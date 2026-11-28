@@ -19,7 +19,7 @@
 #
 #   cat > ~/.config/333-observe.env <<'EOF'
 #   THE333_SITE_NODE=333<61 more lower-case hex digits>
-#   THE333_INVITATION=333:158.69.112.10:3333
+#   THE333_INVITATION=333:158.69.112.119:3333
 #   EOF
 #
 #   journalctl --user -u 333-observe    what it said

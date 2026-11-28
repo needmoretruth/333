@@ -46,15 +46,28 @@ jobs:
           done
           exit 1
 
-      - name: The node accepts a connection on 158.69.112.10:3333
+      - name: The founder node accepts a connection on 158.69.112.119:3333
         if: always()
         run: |
           for attempt in 1 2 3; do
-            if timeout 10 bash -c 'exec 3<>/dev/tcp/158.69.112.10/3333'; then
-              echo "attempt $attempt: 158.69.112.10:3333 accepted a connection"
+            if timeout 10 bash -c 'exec 3<>/dev/tcp/158.69.112.119/3333'; then
+              echo "attempt $attempt: 158.69.112.119:3333 accepted a connection"
               exit 0
             fi
-            echo "attempt $attempt: 158.69.112.10:3333 did not accept a connection within 10s"
+            echo "attempt $attempt: 158.69.112.119:3333 did not accept a connection within 10s"
+            sleep 20
+          done
+          exit 1
+
+      - name: The second node accepts a connection on 158.69.112.119:3334
+        if: always()
+        run: |
+          for attempt in 1 2 3; do
+            if timeout 10 bash -c 'exec 3<>/dev/tcp/158.69.112.119/3334'; then
+              echo "attempt $attempt: 158.69.112.119:3334 accepted a connection"
+              exit 0
+            fi
+            echo "attempt $attempt: 158.69.112.119:3334 did not accept a connection within 10s"
             sleep 20
           done
           exit 1
