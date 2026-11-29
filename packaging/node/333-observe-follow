@@ -2,11 +2,11 @@
 # Keeps the observer's ~/.local/bin/333-site built from the commit the site is running,
 # so that the file `observe` writes and the site that reads it never come from two
 # different commits for longer than one build. Run every two minutes by
-# 333-observe-follow.timer as the node's owner (`ubuntu`).
+# 333-observe-follow.timer as the node's owner (`the333node`).
 #
-# The site's own binary is never run here. `the333` faces the internet and `ubuntu`
+# The site's own binary is never run here. `the333` faces the internet and `the333node`
 # holds the node's key (and sudo), so nothing `the333` can write may decide what runs
-# as `ubuntu`. What is taken from `the333` is one commit name, from
+# as `the333node`. What is taken from `the333` is one commit name, from
 # /home/the333/releases/current/COMMIT; it is used only if it is on GitHub's main, and
 # the code is checked out from this user's own clone of GitHub and built here.
 #
@@ -18,12 +18,12 @@
 # failure the script stays silent until the site runs another commit, instead of
 # rebuilding the same broken commit every two minutes for as long as the site runs it.
 #
-# Install (once, as root, so that `ubuntu` alone may pass through the333's home to
+# Install (once, as root, so that `the333node` alone may pass through the333's home to
 # read that one file; nothing else in it changes hands):
-#   apt-get install -y acl && setfacl -m u:ubuntu:x /home/the333
-# Then as ubuntu:
-#   install -m 0755 packaging/vps/333-observe-follow ~/.local/bin/333-observe-follow
-#   cp packaging/vps/333-observe-follow.service packaging/vps/333-observe-follow.timer ~/.config/systemd/user/
+#   setfacl -m u:the333node:x /home/the333
+# Then as the333node:
+#   install -m 0755 packaging/node/333-observe-follow ~/.local/bin/333-observe-follow
+#   cp packaging/node/333-observe-follow.service packaging/node/333-observe-follow.timer ~/.config/systemd/user/
 #   systemctl --user daemon-reload && systemctl --user enable --now 333-observe-follow.timer
 #   journalctl --user -u 333-observe-follow    what it did
 set -euo pipefail

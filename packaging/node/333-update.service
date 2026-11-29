@@ -1,5 +1,5 @@
-# Runs 333-update once, as the node's owner (`ubuntu`). Started by 333-update.timer; the
-# steps to install both are at the top of packaging/vps/333-update.
+# Runs 333-update once, as the node's owner (`the333node`). Started by 333-update.timer; the
+# steps to install both are at the top of packaging/node/333-update.
 #
 #   systemctl --user start 333-update.service   look for a release now
 #   journalctl --user -u 333-update             what it did

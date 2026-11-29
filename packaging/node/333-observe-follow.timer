@@ -1,4 +1,4 @@
-# Runs 333-observe-follow.service every two minutes, as the node's owner (`ubuntu`).
+# Runs 333-observe-follow.service every two minutes, as the node's owner (`the333node`).
 # Each run that finds nothing new reads one file and stops.
 
 [Unit]

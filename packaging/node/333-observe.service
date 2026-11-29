@@ -1,14 +1,14 @@
 # Writes the public observation of this machine's node to
 # /var/lib/333-observation/network.json, run every 15 seconds by 333-observe.timer as
-# the node's owner (`ubuntu`). It reads the node's files without writing them, never
+# the node's owner (`the333node`). It reads the node's files without writing them, never
 # opens identity.key, and asks the running node for `status --json` over its socket.
 #
 # Its binary is built by this user, not taken from the site: the site's user must not
 # be able to change what runs in the account that holds the key. 333-observe-follow
-# (packaging/vps/) rebuilds it from GitHub at whatever commit the site runs, so the
+# (packaging/node/) rebuilds it from GitHub at whatever commit the site runs, so the
 # file this writes and the site that reads it come from the same commit.
 #
-#   sudo install -d -o ubuntu -g ubuntu -m 0755 /var/lib/333-observation    (once)
+#   sudo install -d -o the333node -g the333node -m 0755 /var/lib/333-observation    (once)
 #   (install 333-observe-follow as its header says; its first run builds ~/.local/bin/333-site)
 #   cp packaging/site/333-observe.service packaging/site/333-observe.timer ~/.config/systemd/user/
 #   systemctl --user daemon-reload

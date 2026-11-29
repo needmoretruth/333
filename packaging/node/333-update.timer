@@ -1,4 +1,4 @@
-# Runs 333-update.service once a day, as the node's owner (`ubuntu`). Between 01:33 and
+# Runs 333-update.service once a day, as the node's owner (`the333node`). Between 01:33 and
 # 02:33 UTC: well before 04:30, when unattended-upgrades reboots if it has to, so that
 # a reboot never lands between installing a release and checking that it runs.
 

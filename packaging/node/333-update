@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Keeps the node on the machine that publishes the releases on the newest one, run
-# once a day by 333-update.timer as the node's owner (`ubuntu`).
+# once a day by 333-update.timer as the node's owner (`the333node`).
 #
 # This is that one machine's chore, not something 333 does or offers: the program never
 # updates itself, and a node anybody else runs is updated by the person running it.
@@ -33,9 +33,9 @@
 #                            (files `tag`, `333-x86_64-linux`, `SHA256SUMS`); for trying
 #                            the way back with a file that is meant to fail
 #
-# Install (as ubuntu):
-#   install -m 0755 packaging/vps/333-update ~/.local/bin/333-update
-#   cp packaging/vps/333-update.service packaging/vps/333-update.timer ~/.config/systemd/user/
+# Install (as the333node):
+#   install -m 0755 packaging/node/333-update ~/.local/bin/333-update
+#   cp packaging/node/333-update.service packaging/node/333-update.timer ~/.config/systemd/user/
 #   systemctl --user daemon-reload && systemctl --user enable --now 333-update.timer
 #   journalctl --user -u 333-update    what it did
 set -euo pipefail

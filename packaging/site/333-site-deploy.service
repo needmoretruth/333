@@ -15,7 +15,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=%h/releases/current/333-site deploy --repo %h/repo --releases %h/releases --unit 333-site.service
+ExecStart=%h/releases/current/333-site deploy --repo %h/repo --releases %h/releases --unit 333-site.service --listen 127.0.0.1:10580
 # cargo and the toolchain rustup installed for this user.
 Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
 # Up to an hour waiting for the machine's build lock, then the build itself.
