@@ -92,9 +92,31 @@ opt-level = 3
 opt-level = 3
 
 # What is shipped. The binary size budget (2.5 MB) is measured on this profile.
+# The Linux nano release is `cargo nano` (.cargo/config.toml): this profile on
+# static musl. Size first ("z": fewer code pages resident, RSS under 1 MB idle),
+# except the hashing that signatures and presence trees spend their time in, which
+# stays at 3 so begin and signing do not slow down.
 [profile.release]
 strip = "symbols"
 lto = "fat"
 codegen-units = 1
 panic = "abort"
+opt-level = "z"
+
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.sha3]
+opt-level = 3
+
+[profile.release.package.keccak]
+opt-level = 3
+
+[profile.release.package.slh-dsa]
+opt-level = 3
+
+[profile.release.package.n333-crypto]
+opt-level = 3
+
+[profile.release.package.n333-presence]
 opt-level = 3

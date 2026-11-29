@@ -139,7 +139,7 @@ impl Board {
             return Vec::new();
         };
         let mut newest: Vec<&Kept> = kept.iter().collect();
-        newest.sort_by_key(|k| core::cmp::Reverse(k.seq));
+        newest.sort_unstable_by_key(|k| core::cmp::Reverse(k.seq));
         newest.into_iter().take(MEET_MAX).map(|k| k.bytes.clone()).collect()
     }
 

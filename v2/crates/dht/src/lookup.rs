@@ -11,7 +11,7 @@
 //! holder is enough. Program default, not protocol.
 
 use crate::route::{Level, distance, group};
-use crate::table::Contact;
+use crate::table::{Contact, nearest_first};
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use n333_wire::Identity;
@@ -70,7 +70,7 @@ impl Lookup {
     #[must_use]
     pub fn new(target: [u8; 32], seeds: &[Contact], paths: usize, k: usize) -> Self {
         let mut sorted: Vec<Contact> = seeds.to_vec();
-        sorted.sort_by_key(|c| distance(&c.route, &target));
+        nearest_first(&mut sorted, &target);
         let mut groups: Vec<[u8; 17]> = Vec::new();
         let mut me = Self { target, paths: alloc::vec![Path::default(); paths.max(1)], seen: BTreeSet::new(), k: k.max(1) };
         for c in sorted {
@@ -147,7 +147,7 @@ impl Lookup {
     #[must_use]
     pub fn answered(&self, n: usize) -> Vec<Contact> {
         let mut out: Vec<Contact> = self.paths.iter().flat_map(|p| p.cands.iter()).filter(|(_, s)| *s == State::Answered).map(|(c, _)| *c).collect();
-        out.sort_by_key(|c| distance(&c.route, &self.target));
+        nearest_first(&mut out, &self.target);
         out.truncate(n);
         out
     }

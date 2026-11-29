@@ -47,6 +47,12 @@ fn priority(kind: u16) -> u8 {
     }
 }
 
+/// Orders records addresses first, keeping arrival order within a kind (one sort
+/// for every caller, so one copy of it in the binary).
+fn by_priority(items: &mut [Item]) {
+    items.sort_by_key(|i| priority(i.kind));
+}
+
 /// The signing domain of the records inside an encoded equivocation.
 fn equivocation_domain(bytes: &[u8]) -> &'static [u8] {
     match Equivocation::from_bytes(bytes).and_then(|e| Kind::from_number(e.kind)) {
@@ -58,7 +64,7 @@ fn equivocation_domain(bytes: &[u8]) -> &'static [u8] {
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// Takes a batch of records, addresses first, then retries what was pending.
     pub(crate) fn take_items(&mut self, mut items: Vec<Item>) {
-        items.sort_by_key(|i| priority(i.kind));
+        by_priority(&mut items);
         for item in items {
             self.take_or_hold(item);
         }
@@ -76,7 +82,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     fn retry_pending(&mut self) {
         loop {
             let mut waiting = core::mem::take(&mut self.pending);
-            waiting.sort_by_key(|i| priority(i.kind));
+            by_priority(&mut waiting);
             let before = waiting.len();
             for item in waiting {
                 self.take_or_hold(item);

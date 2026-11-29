@@ -1,0 +1,5 @@
+# `cargo nano` builds the Linux release of 333-nano: static musl, so the node maps
+# no shared C library or loader (about 2 MB of resident pages with glibc) and runs
+# on any Linux of the same architecture.
+[alias]
+nano = "build --release --target x86_64-unknown-linux-musl -p n333-nano"

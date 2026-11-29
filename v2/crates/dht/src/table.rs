@@ -31,6 +31,13 @@ pub struct Contact {
     pub route: RouteId,
 }
 
+/// Sorts contacts nearest `target` first. One function for every such sort keeps
+/// one copy of the sorting code in the binary; contacts at the same place (one
+/// address, two ports) may come in either order.
+pub fn nearest_first(contacts: &mut [Contact], target: &RouteId) {
+    contacts.sort_unstable_by_key(|c| distance(&c.route, target));
+}
+
 impl Contact {
     /// A contact for identity `id` at `addr`.
     #[must_use]
@@ -133,7 +140,7 @@ impl Table {
     #[must_use]
     pub fn closest(&self, target: &[u8; 32], n: usize) -> Vec<Contact> {
         let mut all: Vec<Contact> = self.iter().copied().collect();
-        all.sort_by_key(|c| distance(&c.route, target));
+        nearest_first(&mut all, target);
         all.truncate(n);
         all
     }

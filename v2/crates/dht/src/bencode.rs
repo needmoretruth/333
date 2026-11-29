@@ -82,7 +82,7 @@ fn write(out: &mut Vec<u8>, v: &Value) {
         }
         Value::Dict(d) => {
             let mut sorted: Vec<&(Vec<u8>, Value)> = d.iter().collect();
-            sorted.sort_by(|a, b| a.0.cmp(&b.0));
+            sorted.sort_unstable_by(|a, b| a.0.cmp(&b.0));
             out.push(b'd');
             for (k, x) in sorted {
                 put_len(out, k);

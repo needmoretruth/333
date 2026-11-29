@@ -103,7 +103,7 @@ pub fn choose(cands: &[Candidate], pinned: &[Identity], want: usize, secrets: &[
     }
     // Fewer secrets than slots (or many pinned): fill by the tie secret.
     let mut rest: Vec<&Candidate> = cands.iter().filter(|c| !out.contains(&c.id)).collect();
-    rest.sort_by_key(|c| rank_of(&tie, c));
+    rest.sort_unstable_by_key(|c| rank_of(&tie, c));
     out.extend(rest.into_iter().take(want.saturating_sub(out.len())).map(|c| c.id));
     out
 }
