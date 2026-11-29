@@ -1,0 +1,48 @@
+# Heavy modules, kept out of the main workspace: cargo unifies the features of
+# everything a workspace builds together, so arti's and rustls's would reach
+# 333-nano's own build (a multi-thread runtime, TLS) and its size:
+#
+#   333-mod-arti    Tor inside the module (arti). Its directory cache is SQLite,
+#                   built from C source (rusqlite "bundled"); its TLS to relays
+#                   is rustls.
+#   333-mod-update  the heavy updater: HTTPS of its own (rustls), mirrors,
+#                   resumed downloads, rollback.
+#
+# Each is its own program; the node reaches it only through the module socket
+# (n333-modkit, shared by path with the main workspace).
+
+[workspace]
+resolver = "3"
+members = ["arti", "update"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+repository = "https://github.com/needmoretruth/333"
+
+[workspace.dependencies]
+n333-modkit = { path = "../crates/modkit" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio = { version = "1.54", default-features = false, features = ["rt", "net", "time", "io-util", "macros", "sync"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+panic = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+indexing_slicing = "warn"
+too_many_lines = "warn"
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+opt-level = "s"
