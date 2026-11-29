@@ -82,14 +82,22 @@ expect_used = "warn"
 indexing_slicing = "warn"
 too_many_lines = "warn"
 
+# Debug info: line tables for our own crates, none for dependencies. Backtraces
+# still name the file and line; full debug info multiplies the size of every test
+# binary and fills the disk when several worktrees build at once.
+[profile.dev]
+debug = "line-tables-only"
+
 # Dependencies are optimised even in test builds: unoptimised SHA-256 and lattice
 # arithmetic turn a presence proof or a signature from microseconds into
 # milliseconds, and the multi-epoch simulations would look like hangs.
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
 
 [profile.test.package."*"]
 opt-level = 3
+debug = false
 
 # What is shipped. The binary size budget (2.5 MB) is measured on this profile.
 # The Linux nano release is `cargo nano` (.cargo/config.toml): this profile on
