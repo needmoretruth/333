@@ -52,6 +52,7 @@ pub(crate) fn compute(b: &Block) -> Out {
         "info_hash" => entry::info_hash(b),
         "krpc" => entry::krpc(b),
         "find" => entry::find(b),
+        "show" => entry::show(b),
         "meet" => entry::meet(b),
         "beacon" => entry::beacon(b),
         "visit" => entry::visit(b),

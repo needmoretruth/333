@@ -45,6 +45,8 @@ pub enum Kind {
     /// Before a reconciliation: the part of the key space the sender samples, so
     /// both sides reconcile only the records it would keep.
     Range,
+    /// After a dialler's Hello: the identity it expects at the address it dialled.
+    Show,
     /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
     /// Record: the root of an identity's next presence batch, signed by it.
@@ -56,7 +58,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -73,6 +75,7 @@ impl Kind {
         Self::Meet,
         Self::Met,
         Self::Range,
+        Self::Show,
         Self::Address,
         Self::Batch,
         Self::Equivocation,
@@ -98,6 +101,7 @@ impl Kind {
             Self::Meet => 16,
             Self::Met => 17,
             Self::Range => 18,
+            Self::Show => 19,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,

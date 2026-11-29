@@ -33,6 +33,11 @@ pub trait Journal {
     fn append(&mut self, log: Log, bytes: &[u8]) -> Option<u32>;
     /// The record at `at`.
     fn read(&self, log: Log, at: u32) -> Option<Vec<u8>>;
+    /// The length of the record at `at`. A journal that knows it without reading
+    /// the record says so (frames are planned before their records are read).
+    fn size(&self, log: Log, at: u32) -> Option<u32> {
+        self.read(log, at).and_then(|b| u32::try_from(b.len()).ok())
+    }
     /// The positions of every record of `log`, in order.
     fn positions(&self, log: Log) -> Vec<u32>;
     /// The epochs that have leaf logs.
@@ -126,6 +131,10 @@ impl Journal for MemJournal {
         }
         self.count(kind_of(log), out.len());
         Some(out)
+    }
+
+    fn size(&self, log: Log, at: u32) -> Option<u32> {
+        u32::try_from(self.logs.get(&log)?.get(usize::try_from(at).ok()?)?.len()).ok()
     }
 
     fn positions(&self, log: Log) -> Vec<u32> {

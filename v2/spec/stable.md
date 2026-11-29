@@ -110,6 +110,7 @@ wherever they travel. FROZEN numbers:
 | 12 | Ages: seen periods (identity, first epoch seen) |
 | 13 | File: the bytes of `333.txt` |
 | 18 | Range: the part of the record space a node samples, `centre` and `reach` (spec/sample.md) |
+| 19 | Show: the identity a dialler expects at the address it dialled (spec/entry.md) |
 | 102 | Address record |
 | 105 | Batch record |
 | 107 | Equivocation proof |
@@ -130,6 +131,7 @@ appears.
 | 1 | set reconciliation (rateless IBLT) |
 | 2 | several records in one Items frame |
 | 3 | Range frames (spec/sample.md) |
+| 4 | a Show frame follows this Hello; listed only by a dialler that sends one (spec/entry.md) |
 
 ## 7. The network
 

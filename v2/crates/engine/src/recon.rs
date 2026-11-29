@@ -15,13 +15,14 @@
 use crate::command::ConnId;
 use crate::engine::Engine;
 use crate::journal::{Journal, Log};
+use crate::outbox::Stored;
 use crate::platform::Platform;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
-use n333_msg::{Difference, Item, Items, Range, Symbols};
+use n333_msg::{Difference, Items, Range, Symbols};
 use n333_roll::{Decoder, NONE, symbols};
 use n333_rules::distance;
-use n333_wire::{Frame, Kind, MAX_FRAME};
+use n333_wire::{Frame, Kind};
 
 /// Symbols in the first batch; each further batch doubles, up to [`MAX_BATCH`].
 const FIRST_BATCH: u32 = 32;
@@ -30,9 +31,6 @@ const MAX_BATCH: u32 = 4096;
 /// Symbols after which a reconciliation gives up (a difference of about 48,000
 /// records; a node that far behind catches up over several exchanges).
 const MAX_SYMBOLS: u32 = 1 << 16;
-/// Records per Items frame.
-const ITEMS_PER_FRAME: usize = 48;
-
 /// One record a node holds, as reconciliation sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Entry {
@@ -42,6 +40,13 @@ pub(crate) struct Entry {
     pub at: u32,
     /// The sample key of the identity the record is about.
     pub key: u64,
+}
+
+impl Entry {
+    /// Where the record is, to be read when it is sent.
+    const fn stored(&self) -> Stored {
+        Stored { kind: self.kind, log: self.log, at: self.at }
+    }
 }
 
 /// The reconciliation state of one connection.
@@ -150,12 +155,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(r) = self.own_range() {
             self.send(conn, &Frame::of(Kind::Range.number(), &r));
         }
-        let frames = self.item_frames(&mine);
+        let frames = self.plan_frames(mine.iter().map(Entry::stored));
         let n = u32::try_from(frames.len()).unwrap_or(u32::MAX);
         self.send(conn, &Frame::of(Kind::Difference.number(), &Difference { more: false, want, frames: n }));
-        for f in frames {
-            self.send(conn, &f);
-        }
+        self.queue_frames(conn, frames);
         true
     }
 
@@ -178,9 +181,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let want: BTreeSet<u64> = d.want.iter().copied().collect();
         let wanted: Vec<Entry> = entries.iter().filter(|e| want.contains(&e.id) && inside(range, e.key)).copied().collect();
         c.recon = Recon::Expecting { left: d.frames };
-        for f in self.item_frames(&wanted) {
-            self.send(conn, &f);
-        }
+        self.queue_records(conn, wanted.iter().map(Entry::stored));
         if d.frames == 0 {
             self.finish(conn);
         }
@@ -207,27 +208,5 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         self.send(conn, &Frame::of(Kind::Bye.number(), &n333_msg::Bye));
         self.close(conn);
-    }
-
-    /// The records of `entries` read from storage, in Items frames.
-    fn item_frames(&self, entries: &[Entry]) -> Vec<Frame> {
-        let mut frames = Vec::new();
-        let mut batch: Vec<Item> = Vec::new();
-        let mut size = 0usize;
-        for e in entries {
-            let Some(bytes) = self.journal.read(e.log, e.at) else {
-                continue;
-            };
-            if batch.len() == ITEMS_PER_FRAME || size + bytes.len() > MAX_FRAME / 2 {
-                frames.push(Frame::of(Kind::Items.number(), &Items { items: core::mem::take(&mut batch) }));
-                size = 0;
-            }
-            size += bytes.len();
-            batch.push(Item { kind: e.kind, bytes });
-        }
-        if !batch.is_empty() {
-            frames.push(Frame::of(Kind::Items.number(), &Items { items: batch }));
-        }
-        frames
     }
 }

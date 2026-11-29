@@ -263,3 +263,19 @@ copies it already counted, 3.4 MB and 3.1 MB after (read calls 31,379 and
 86,499 before, 14,081 and 18,694 after). What remains is read to be sent (own
 leaves, the upper trees that prove them) or the identity document a pull needs
 for each identity it asks for.
+
+Memory while joining does not grow with the records taken in (default). A
+connection that owes records keeps their places in the journal and reads two
+Items frames of at most 128 KB at a time, the next when the runtime says it wrote
+them; a node's own pushes wait the same way. The runtime reads a frame off a
+socket only while the frames not yet handled fit in 256 KB over all connections
+(one larger frame is read alone), so a slow verifier slows the sender through
+TCP instead of filling memory. Records wait for a missing signer up to 256 KB.
+Peak resident memory of the node holding 1,000 identities and of the node that
+joins it (`n333-lab many`): 35.7 MB and 32.2 MB before, when every record owed
+was read into frames at once and every frame received was queued; 6.8 MB and
+4.4 MB after. The joining node's peak with 10, 300 and 1,000 identities is
+3.8, 4.5 and 4.4 MB, about 0.6 KB an identity over a 3.8 MB base (2 MB of it the
+runtime's mappings), so about 5.5 MB at K = 3,000 and 3.9 MB at K = 300. Its
+working set over three epochs is 3.2, 3.3 and 3.7 MB. Taking 1,000 records takes
+3 s instead of 2 s.

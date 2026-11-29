@@ -24,7 +24,14 @@ Each rule below is one of three kinds, and says which:
 - **No source can forge a contact.** Every candidate that came with an identity
   (a signed address record, a DHT peer, a beacon) must show that identity in its
   Hello, or it is dropped. A signed address record verifies under
-  `bound(333.v2.rec.addr, genesis)` like any record.
+  `bound(333.v2.rec.addr, genesis)` like any record. One node may run several
+  identities at one address, so a dialler that expects an identity lists
+  capability 4 in its Hello and sends a Show frame (19) naming it right after; a
+  node that lists it waits for the Show and answers with a Hello as that identity
+  if it runs it, otherwise as before. A node that does not know capability 4
+  answers at once and skips the Show, and the dialler drops it as before. In
+  `n333-lab many` (one node running 1,000 identities) the two nodes dropped each
+  other 2,781 and 2,448 times in one run before Show, never after.
 - **No one picks a node's places in the DHT.** The routing id is computed from the
   address the node is dialled at or seen from, never read from a message
   (section 2).

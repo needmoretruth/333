@@ -44,7 +44,10 @@ pub type Node = Engine<FsJournal, OsPlatform>;
 pub(crate) enum Input {
     Accepted(TcpStream),
     Connected(ConnId, TcpStream),
-    Frame(ConnId, Frame),
+    /// A frame, holding its share of the read budget until it is handled.
+    Frame(ConnId, Frame, net::Held),
+    /// A writer wrote everything it was given.
+    Flushed(ConnId),
     Closed(ConnId),
     Failed(ConnId),
     Control(String, oneshot::Sender<String>),
@@ -149,6 +152,7 @@ pub async fn run(home: Home) -> io::Result<()> {
     control::serve(&home.control(), tx.clone())?;
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let mut writers: BTreeMap<ConnId, UnboundedSender<Out>> = BTreeMap::new();
+    let budget = net::Budget::new();
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
@@ -159,7 +163,7 @@ pub async fn run(home: Home) -> io::Result<()> {
             }
             Some(input) = rx.recv() => match input {
                 Input::Entry(a) => { sources.arrived(&mut engine, a); false }
-                other => handle(&mut engine, &settings.listen, &mut writers, &tx, other),
+                other => handle(&mut engine, &settings.listen, &mut writers, (&tx, &budget), other),
             },
         };
         for c in engine.drain() {
@@ -176,19 +180,32 @@ pub async fn run(home: Home) -> io::Result<()> {
 }
 
 /// Handles one input; true when the node is to stop.
-fn handle(engine: &mut Node, listen: &Option<String>, writers: &mut BTreeMap<ConnId, UnboundedSender<Out>>, tx: &UnboundedSender<Input>, input: Input) -> bool {
+fn handle(
+    engine: &mut Node,
+    listen: &Option<String>,
+    writers: &mut BTreeMap<ConnId, UnboundedSender<Out>>,
+    (tx, budget): (&UnboundedSender<Input>, &net::Budget),
+    input: Input,
+) -> bool {
     match input {
         Input::Accepted(s) => {
             let conn = engine.accept();
-            writers.insert(conn, net::attach(conn, s, tx.clone()));
+            writers.insert(conn, net::attach(conn, s, tx, budget));
         }
         Input::Connected(conn, s) => {
-            writers.insert(conn, net::attach(conn, s, tx.clone()));
+            writers.insert(conn, net::attach(conn, s, tx, budget));
             engine.connected(conn);
         }
-        Input::Frame(conn, f) => {
+        // The frame's share of the budget goes back when `_held` drops, after
+        // the engine took the frame (its records are on disk or refused by then).
+        Input::Frame(conn, f, _held) => {
             if writers.contains_key(&conn) {
                 engine.received(conn, &f);
+            }
+        }
+        Input::Flushed(conn) => {
+            if writers.contains_key(&conn) {
+                engine.flushed(conn);
             }
         }
         Input::Closed(conn) => {

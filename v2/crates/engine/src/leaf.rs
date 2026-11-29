@@ -75,23 +75,31 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    /// Pushes the local identities' leaves of the current epoch whole.
+    /// Pushes the local identities' leaves of the current epoch whole, each read
+    /// when the wire takes it (a node may run many identities).
     pub(crate) fn push_own(&mut self, conn: ConnId) {
-        let epoch = self.epoch;
         let ids: Vec<Identity> = self.locals.iter().map(|l| l.id).collect();
-        for id in ids {
-            // A record signed this epoch or the last goes along: the node pushed to
-            // samples the new key and may not have it yet (one read per re-sign).
-            let fresh = self.watch.find(&id).filter(|(_, e)| e.stated != NONE && u64::from(e.stated) + 1 >= epoch).map(|(_, e)| e.address_at);
-            if let Some(bytes) = fresh.and_then(|at| self.journal.read(crate::journal::Log::Address, at)) {
-                let items = n333_msg::Items { items: alloc::vec![n333_msg::Item { kind: Kind::Address.number(), bytes }] };
-                self.send(conn, &Frame::of(Kind::Items.number(), &items));
-            }
-            let leaf = self.watch.find(&id).and_then(|(_, e)| self.stored(e, epoch));
-            if let Some(l) = leaf {
-                self.send(conn, &Frame::of(Kind::Leaf.number(), &l));
-            }
+        self.queue_own(conn, ids);
+    }
+
+    /// The frames that push local identity `id`: its address record if it was
+    /// signed this epoch or the last (the node pushed to samples the new key and
+    /// may not have it yet; one read per re-sign), then its leaf of the epoch.
+    pub(crate) fn own_frames(&self, id: &Identity) -> Vec<Vec<u8>> {
+        let epoch = self.epoch;
+        let Some((_, e)) = self.watch.find(id) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        let fresh = (e.stated != NONE && u64::from(e.stated) + 1 >= epoch).then_some(e.address_at);
+        if let Some(bytes) = fresh.and_then(|at| self.journal.read(Log::Address, at)) {
+            let items = n333_msg::Items { items: alloc::vec![n333_msg::Item { kind: Kind::Address.number(), bytes }] };
+            out.push(Frame::of(Kind::Items.number(), &items).to_bytes());
         }
+        if let Some(l) = self.stored(e, epoch) {
+            out.push(Frame::of(Kind::Leaf.number(), &l).to_bytes());
+        }
+        out
     }
 
     /// A pushed leaf: counted if it proves and came in time.

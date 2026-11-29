@@ -160,6 +160,15 @@ pub struct Range {
     pub reach: u64,
 }
 
+/// Sent right after its Hello by a node that dialled an identity it found at an
+/// address (its Hello then lists capability 4): one node can run several
+/// identities at one address, and it answers as the one named here if it runs it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Show {
+    /// The identity the dialler expects.
+    pub identity: Identity,
+}
+
 /// Records, sent after a Difference.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Items {

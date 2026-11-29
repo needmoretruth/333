@@ -40,6 +40,18 @@ fn records_and_values_survive_reopening() {
 }
 
 #[test]
+fn sizes_come_from_the_offsets_and_the_last_prefix() {
+    let d = dir("journal-sizes");
+    let mut j = FsJournal::open(&d).unwrap();
+    for r in [&b"a"[..], b"three", b"seven b"] {
+        j.append(Log::Address, r).unwrap();
+    }
+    let sizes: Vec<Option<u32>> = (0..4).map(|at| j.size(Log::Address, at)).collect();
+    assert_eq!(sizes, vec![Some(1), Some(5), Some(7), None]);
+    assert_eq!(j.size(Log::Batch, 0), None);
+}
+
+#[test]
 fn a_torn_append_is_cut_off() {
     let d = dir("journal-torn");
     {

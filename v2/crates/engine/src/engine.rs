@@ -327,6 +327,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.on_frame(conn, frame);
     }
 
+    /// The runtime wrote to the socket of `conn` everything it was given for it.
+    /// Records a connection owes go out a few frames at a time, the next ones
+    /// after this call, so a runtime calls it whenever a connection's queue empties.
+    pub fn flushed(&mut self, conn: ConnId) {
+        self.on_flushed(conn);
+    }
+
     /// A connection closed (or could not be opened).
     pub fn closed(&mut self, conn: ConnId) {
         self.on_closed(conn);
@@ -339,14 +346,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     pub(crate) fn log(&mut self, event: Event) {
         self.out.push(Command::Log(event));
-    }
-
-    pub(crate) fn send(&mut self, conn: ConnId, frame: &Frame) {
-        self.out.push(Command::Send { conn, bytes: frame.to_bytes(), delay_ms: 0 });
-    }
-
-    pub(crate) fn close(&mut self, conn: ConnId) {
-        self.out.push(Command::Close { conn });
     }
 
     pub(crate) fn connect(&mut self, addr: String, mut conn: Conn) -> ConnId {

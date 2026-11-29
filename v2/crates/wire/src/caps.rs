@@ -20,6 +20,12 @@ pub const CAP_BUNDLE: u16 = 2;
 /// only the records of the part of the key space it samples (spec/sample.md).
 pub const CAP_RANGE: u16 = 3;
 
+/// FROZEN number: a Show frame follows this Hello, and the node dialled answers
+/// once it has read it. Listed only by a dialler that expects an identity, so it is
+/// not in [`Caps::ours`]; a node that does not know it answers at once and skips
+/// the Show.
+pub const CAP_SHOW: u16 = 4;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);

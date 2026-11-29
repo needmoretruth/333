@@ -144,6 +144,23 @@ impl Journal for FsJournal {
         self.try_read(log, at).ok()
     }
 
+    fn size(&self, log: Log, at: u32) -> Option<u32> {
+        let list = self.offsets.get(&log)?;
+        let i = usize::try_from(at).ok()?;
+        match (list.get(i), list.get(i + 1)) {
+            // From the offsets in memory; only the last record's prefix is read.
+            (Some(a), Some(b)) => u32::try_from(b.checked_sub(*a)?.checked_sub(4)?).ok(),
+            (Some(a), None) => {
+                let mut f = File::open(self.path(log)).ok()?;
+                f.seek(SeekFrom::Start(*a)).ok()?;
+                let mut prefix = [0u8; 4];
+                f.read_exact(&mut prefix).ok()?;
+                Some(u32::from_be_bytes(prefix))
+            }
+            _ => None,
+        }
+    }
+
     fn positions(&self, log: Log) -> Vec<u32> {
         let n = self.offsets.get(&log).map_or(0, Vec::len);
         (0..u32::try_from(n).unwrap_or(u32::MAX)).collect()

@@ -23,6 +23,9 @@ use serde::Serialize;
 
 /// How many records may wait for their signer.
 const PENDING_MAX: usize = 512;
+/// How many bytes of records may wait (eight address records): a record left out
+/// comes again at the next reconciliation, so the list need not grow with a sync.
+const PENDING_BYTES: usize = 256 * 1024;
 
 /// What became of a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +76,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     fn take_or_hold(&mut self, item: Item) -> Outcome {
         let outcome = self.take(&item);
-        if outcome == Outcome::Pending && self.pending.len() < PENDING_MAX && !self.pending.contains(&item) {
+        let held: usize = self.pending.iter().map(|i| i.bytes.len()).sum();
+        let room = self.pending.len() < PENDING_MAX && held + item.bytes.len() <= PENDING_BYTES;
+        if outcome == Outcome::Pending && room && !self.pending.contains(&item) {
             self.pending.push(item);
         }
         outcome
