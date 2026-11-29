@@ -24,7 +24,7 @@ mod identity;
 mod inception;
 mod kind;
 
-pub use caps::{CAP_BUNDLE, CAP_RECONCILE, Caps, grease, is_grease};
+pub use caps::{CAP_BUNDLE, CAP_RANGE, CAP_RECONCILE, CAP_SHOW, Caps, grease, is_grease};
 pub use codec::{DecodeError, decode, encode};
 pub use frame::{Frame, LENGTH_LEN, MAX_FRAME, Signed, frame_length};
 pub use identity::{HRP, Identity, Prefix, TEXT_LEN};

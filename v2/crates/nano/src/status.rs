@@ -50,6 +50,9 @@ fn head(lines: &str, out: &mut String) {
     line(say("status.head", &[value("epoch"), value("net")]));
     line(say("status.took", &[value("took-leaf"), value("took-leaf-before")]));
     line(say("status.believers", &[value("watched"), value("active"), value("limit")]));
+    if value("exact") == "0" {
+        line(say("status.estimate", &[value("held"), value("estimate")]));
+    }
     let first: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("first-contacts ")).collect();
     if !first.is_empty() {
         line(say("status.first", &[&first.join(", ")]));

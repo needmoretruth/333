@@ -5,7 +5,8 @@
 //! down (as when a Tor transport is not ready yet), and through each entry path.
 
 use crate::netns::LAN;
-use crate::scene::{MEET, NO_DEFAULTS, Run, pause, topology};
+use crate::run::{Run, pause};
+use crate::scene::{MEET, NO_DEFAULTS, topology};
 use std::io;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -41,9 +42,7 @@ fn report(what: &str, t: Option<f64>) {
 /// # Errors
 /// When the namespaces or the processes cannot be set up.
 pub(crate) fn first_run(bin: &str, dir: &Path) -> io::Result<()> {
-    let _ = std::fs::remove_dir_all(dir);
-    std::fs::create_dir_all(dir)?;
-    let mut run = Run { bin: bin.to_string(), dir: dir.to_path_buf(), nodes: Vec::new(), helpers: Vec::new() };
+    let mut run = Run::new(bin, dir)?;
     let result = scene(&mut run);
     run.stop();
     result

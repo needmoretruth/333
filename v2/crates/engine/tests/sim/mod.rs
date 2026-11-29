@@ -57,6 +57,11 @@ pub struct Machine {
     pub sent: BTreeMap<u16, u64>,
     /// Every address it dialled.
     pub dialled: Vec<String>,
+    /// Its runtime never reports bytes written (a peer that stopped reading).
+    pub unwritten: bool,
+    /// The most Items frames it handed over on one connection before hearing
+    /// they were written.
+    pub most_unflushed: u32,
 }
 
 /// The network.
@@ -68,12 +73,31 @@ pub struct Net {
     /// Machine pairs that cannot connect (either way).
     pub blocked: BTreeSet<(usize, usize)>,
     links: BTreeMap<(usize, ConnId), (usize, ConnId)>,
+    /// Items frames handed over on a connection and not yet reported written.
+    unflushed: BTreeMap<(usize, ConnId), u32>,
 }
 
 impl Net {
     /// A network with epochs of `net` seconds and presence batches of `height`.
     pub fn new(net: u32, height: u8) -> Self {
-        Self { net, height, now: 1_800_000_000, machines: Vec::new(), blocked: BTreeSet::new(), links: BTreeMap::new() }
+        Self { net, height, now: 1_800_000_000, machines: Vec::new(), blocked: BTreeSet::new(), links: BTreeMap::new(), unflushed: BTreeMap::new() }
+    }
+
+    /// Machine `i`'s runtime wrote everything it was given on `conn`.
+    fn flush(&mut self, i: usize, conn: ConnId) {
+        self.unflushed.remove(&(i, conn));
+        self.node_mut(i).flushed(conn);
+    }
+
+    /// Machine `i`'s runtime writes again: what it held on every open connection
+    /// is written now.
+    pub fn written(&mut self, i: usize) {
+        self.machines[i].unwritten = false;
+        let open: Vec<ConnId> = self.links.keys().filter(|(m, _)| *m == i).map(|(_, c)| *c).collect();
+        for conn in open {
+            self.flush(i, conn);
+        }
+        self.pump();
     }
 
     pub fn epoch(&self) -> u64 {
@@ -100,7 +124,12 @@ impl Net {
 
     /// The identity the next machine added will have.
     pub fn next_identity(&self) -> Identity {
-        let seed = hash(b"sim.seed", &(self.machines.len() as u64).to_be_bytes());
+        self.identity_of(self.machines.len())
+    }
+
+    /// The identity machine `i` has or will have if added in this epoch.
+    pub fn identity_of(&self, i: usize) -> Identity {
+        let seed = hash(b"sim.seed", &(i as u64).to_be_bytes());
         Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap().0.id
     }
 
@@ -120,7 +149,18 @@ impl Net {
         let (local, upper) = Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap();
         engine.journal_mut().put(&Local::upper_key(&local.id, 0), &upper);
         engine.add_local(local);
-        self.machines.push(Machine { engine: Some(engine), cfg, seed, up: true, hides: false, events: Vec::new(), sent: BTreeMap::new(), dialled: Vec::new() });
+        self.machines.push(Machine {
+            engine: Some(engine),
+            cfg,
+            seed,
+            up: true,
+            hides: false,
+            events: Vec::new(),
+            sent: BTreeMap::new(),
+            dialled: Vec::new(),
+            unwritten: false,
+            most_unflushed: 0,
+        });
         i
     }
 
@@ -255,7 +295,17 @@ impl Net {
                     }
                     let frame = self.rewritten(i, frame);
                     *self.machines[i].sent.entry(frame.kind).or_default() += 4 + n as u64;
+                    if frame.kind == Kind::Items.number() {
+                        let held = self.unflushed.entry((i, conn)).or_default();
+                        *held += 1;
+                        let most = self.machines[i].most_unflushed.max(*held);
+                        self.machines[i].most_unflushed = most;
+                    }
                     self.node_mut(t).received(c2, &frame);
+                }
+                // Delivered at once: the bytes are written as soon as they are given.
+                if !self.machines[i].unwritten && self.machines[i].engine.is_some() {
+                    self.flush(i, conn);
                 }
             }
             Command::Close { conn } => {

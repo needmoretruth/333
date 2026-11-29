@@ -1,0 +1,114 @@
+//! The many-identities run: one real `333-nano` process holding many identities
+//! (a thousand by default) in a network-namespace lab, with one ordinary peer
+//! joined to it. It measures what the process costs once every identity has
+//! signed its address: resident memory, the pages it touches (working set),
+//! private dirty pages, and how much it reads from its journal each epoch.
+
+use crate::netns::{self, LAN, open_host};
+use crate::run::{Run, pause};
+use n333_crypto::Seed;
+use n333_engine::{Journal, Local};
+use n333_run_std::Home;
+use n333_store_fs::FsJournal;
+use std::io;
+use std::path::Path;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// Epoch length of the lab network, in seconds.
+const EPOCH: u64 = 20;
+
+/// Batch height of the added identities: 1,024 epochs of 20 seconds outlast the
+/// run, and the trees build in microseconds (height 20 takes about a second each).
+const HEIGHT: u8 = 10;
+
+/// What the nodes pass so that no entry source runs: the peer joins by invitation.
+const QUIET: [&str; 3] = ["--no-default-sources", "--no-mainline", "--no-nearby"];
+
+/// Adds `count` identities to the stopped node at `home`: their seeds and documents
+/// in the home, their upper presence trees in its journal.
+fn add_identities(home: &Path, count: usize) -> io::Result<()> {
+    let home = Home::new(home.to_path_buf());
+    let mut journal = FsJournal::open(&home.journal())?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let epoch = now / EPOCH;
+    for _ in 0..count {
+        let mut seed = [0u8; 32];
+        getrandom::fill(&mut seed).map_err(|e| io::Error::other(e.to_string()))?;
+        let (local, upper) = Local::create(Seed::from_bytes(seed), epoch, HEIGHT).ok_or_else(|| io::Error::other("identity"))?;
+        home.save_identity(local.seed(), &local.inception)?;
+        journal.put(&Local::upper_key(&local.id, 0), &upper);
+    }
+    Ok(())
+}
+
+/// Identities node `i` watches now, from its status table.
+fn watched(run: &Run, i: usize) -> usize {
+    let home = run.home(i).to_string_lossy().into_owned();
+    netns::sh(&[&run.bin, "--home", &home, "status"]).map_or(0, |t| t.lines().filter(|l| l.starts_with("333")).count())
+}
+
+/// (bytes read through system calls, bytes read from the disk, read calls) of a
+/// process so far.
+fn reads(pid: u32) -> (u64, u64, u64) {
+    let io = std::fs::read_to_string(format!("/proc/{pid}/io")).unwrap_or_default();
+    let get = |k: &str| io.lines().find_map(|l| l.strip_prefix(k)?.trim().parse().ok()).unwrap_or(0);
+    (get("rchar:"), get("read_bytes:"), get("syscr:"))
+}
+
+/// The run; `Err` only for a broken lab, not for a failed expectation (printed).
+///
+/// # Errors
+/// When the namespaces or the processes cannot be set up.
+pub(crate) fn many_run(bin: &str, dir: &Path, count: usize) -> io::Result<()> {
+    let mut run = Run::new(bin, dir)?;
+    let result = scene(&mut run, count);
+    run.stop();
+    result
+}
+
+fn scene(run: &mut Run, count: usize) -> io::Result<()> {
+    netns::router(&run.dir)?;
+    open_host("a", 11)?;
+    open_host("b", 12)?;
+    let file = run.dir.join("333.txt");
+    std::fs::write(&file, b"333")?;
+    let epoch = EPOCH.to_string();
+    let base = [&["--epoch-seconds", epoch.as_str()][..], &QUIET[..]].concat();
+    let a = run.node("a", &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat())?;
+    pause(2);
+    run.halt(a)?;
+    let t = Instant::now();
+    add_identities(&run.home(a), count.saturating_sub(1))?;
+    println!("ADDED {} identities in {:.1} s", count.saturating_sub(1), t.elapsed().as_secs_f64());
+    run.resume(a)?;
+    // Every identity signs its address once (a third of a second each).
+    let t = Instant::now();
+    while watched(run, a) < count && t.elapsed() < Duration::from_secs(1200) {
+        pause(5);
+    }
+    println!("SIGNED {} of {count} after {:.0} s", watched(run, a), t.elapsed().as_secs_f64());
+    let invite = run.nano(None, &run.home(a), &["invite"])?.trim().to_string();
+    let b = run.node("b", &[&base[..], &["--listen", &format!("{LAN}.12:3333"), "join", &invite]].concat())?;
+    let seen = run.seen_by_all(&[a], &run.id(b), 4 * EPOCH);
+    println!("JOINED b counted present by a after {seen:?} s; b watches {}", watched(run, b));
+    pause(2 * EPOCH);
+    run.memory();
+    for n in &run.nodes {
+        let Some(pid) = n.pid else { continue };
+        let before = reads(pid);
+        let t = Instant::now();
+        pause(2 * EPOCH);
+        let after = reads(pid);
+        let per = |x: u64, y: u64| (x.saturating_sub(y)) as f64 * EPOCH as f64 / t.elapsed().as_secs_f64();
+        println!(
+            "READS {} rchar_per_epoch={:.0} disk_read_bytes_per_epoch={:.0} read_calls_per_epoch={:.0}",
+            n.name,
+            per(after.0, before.0),
+            per(after.1, before.1),
+            per(after.2, before.2)
+        );
+    }
+    run.working_set(1, 3 * EPOCH)?;
+    run.memory();
+    run.nano(None, &run.home(b), &["status"]).map(drop)
+}

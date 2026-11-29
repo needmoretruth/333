@@ -109,6 +109,8 @@ wherever they travel. FROZEN numbers:
 | 11 | Ask: for seen periods, for `333.txt`, or both |
 | 12 | Ages: seen periods (identity, first epoch seen) |
 | 13 | File: the bytes of `333.txt` |
+| 18 | Range: the part of the record space a node samples, `centre` and `reach` (spec/sample.md) |
+| 19 | Show: the identity a dialler expects at the address it dialled (spec/entry.md) |
 | 102 | Address record |
 | 105 | Batch record |
 | 107 | Equivocation proof |
@@ -128,6 +130,8 @@ appears.
 |---|---|
 | 1 | set reconciliation (rateless IBLT) |
 | 2 | several records in one Items frame |
+| 3 | Range frames (spec/sample.md) |
+| 4 | a Show frame follows this Hello; listed only by a dialler that sends one (spec/entry.md) |
 
 ## 7. The network
 
@@ -197,12 +201,16 @@ anybody's absence, and no node's count is read by another.
   333. A display; no rule reads it.
 
 **Watching.** A node watches at most K identities (program default 3,000 on a
-PC, 300 on a small board): the first that reach it, plus the identities its user
-pins and its own, which are always watched. It pushes its own leaves each epoch to
-the pinned identities, to the identities nearest each of its own in identity
-space, and to a few its peer policy picks; it pulls the leaves it lacks with the
-epoch of the last leaf it holds of each, so the answer carries only the lowest
-siblings (section 3). Records spread by set reconciliation.
+PC, 300 on a small board), plus the identities its user pins and its own, which
+are always watched. While it heard of no more than K it watches all of them and
+counts the network exactly. Beyond K it watches the K whose address records lie
+nearest its centre and estimates the rest from them: `spec/sample.md` (the rule,
+what an attacker cannot do and what it can do at a cost, and the measurements).
+It pushes its own leaves each epoch to the pinned identities, to the nodes whose
+centres lie nearest each of its own record keys (they sample it), and to a few
+its peer policy picks; it pulls the leaves it lacks with the epoch of the last
+leaf it holds of each, so the answer carries only the lowest siblings (section
+3). Records spread by set reconciliation, restricted to the sampled ranges.
 
 ## 9. Storage (n333-store-fs)
 
@@ -223,7 +231,7 @@ reads until the node closes the connection. The answer starts with the line
 
 | request | answer lines |
 |---|---|
-| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. Per attached module: `module <name> version=V state=waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
+| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. Per attached module: `module <name> version=V state=waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `stop` | `stopping`; the node then exits |
 | `reload` | `reloaded` after the node read its modules and their settings again (starting, restarting and stopping modules to match), or `restart` when a Tor module came or went, which changes how the node listens and dials: the caller restarts the node |

@@ -16,6 +16,8 @@ n333-wire.workspace = true
 n333-dht.workspace = true
 n333-meet.workspace = true
 n333-modkit.workspace = true
+n333-roll.workspace = true
+n333-rules.workspace = true
 
 [lints]
 workspace = true

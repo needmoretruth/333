@@ -1,5 +1,5 @@
 //! Vectors of entering the network (spec `entry.md`): routing ids, the mainline
-//! info-hash and KRPC messages, the Find, Found, Meet and Met frames, the beacon
+//! info-hash and KRPC messages, the Find, Found, Show, Meet and Met frames, the beacon
 //! datagram, and what a meeting point keeps.
 
 use crate::compute::{Out, b32, block, bytes, need, num, pair};
@@ -9,7 +9,7 @@ use core::net::{IpAddr, SocketAddrV4};
 use n333_dht::krpc::{self, Body, Message, Query, Response};
 use n333_dht::route_id;
 use n333_meet::{Board, Refusal};
-use n333_msg::{Beacon, Find, Found, Meet, Met, Peer};
+use n333_msg::{Beacon, Find, Found, Meet, Met, Peer, Show};
 use n333_wire::{Frame, Identity, Kind};
 
 fn ip(b: &Block, key: &str) -> Result<IpAddr, String> {
@@ -64,6 +64,12 @@ pub(crate) fn find(b: &Block) -> Out {
             &Found { target, peers: vec![Peer { identity: Identity(b32(b, "peer_identity")?), addr: addr.into() }], items: Vec::new() },
         ),
     };
+    Ok(vec![pair("wire", hex(&f.to_bytes()))])
+}
+
+/// A Show frame: the identity a dialler expects at the address it dialled.
+pub(crate) fn show(b: &Block) -> Out {
+    let f = Frame::of(Kind::Show.number(), &Show { identity: Identity(b32(b, "identity")?) });
     Ok(vec![pair("wire", hex(&f.to_bytes()))])
 }
 
@@ -130,6 +136,7 @@ pub(crate) fn samples() -> Vec<Block> {
     ));
     out.push(block("find", &[("target", hex(&[0x44; 32])), ("peer", "-".into())]));
     out.push(block("find", &[("target", hex(&[0x44; 32])), ("peer", "192.0.2.1:3333".into()), ("peer_identity", hex(&[0x33; 32]))]));
+    out.push(block("show", &[("identity", hex(&[0x33; 32]))]));
     out.push(block("meet", &[("genesis", genesis.clone()), ("visit", "-".into())]));
     out.push(block("meet", &[("genesis", genesis.clone()), ("visit", "0102".into())]));
     out.push(block("meet", &[("genesis", "-".into()), ("record", "0102".into())]));

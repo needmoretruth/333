@@ -14,15 +14,18 @@ use crate::journal::{Journal, Log};
 use crate::platform::Platform;
 use alloc::vec::Vec;
 use n333_crypto::{PublicKey, domain};
-use n333_msg::{Address, Batch, Equivocation, Item, bound, open_signed, seal};
+use n333_msg::{Address, Batch, Equivocation, Item, bound, item_id, open_canonical, open_signed, seal};
 use n333_presence::Proof;
-use n333_roll::{Entry, NONE};
+use n333_roll::{Admit, Entry, NONE};
 use n333_rules::known;
 use n333_wire::{Inception, Kind, Prefix, Signed, encode};
 use serde::Serialize;
 
 /// How many records may wait for their signer.
 const PENDING_MAX: usize = 512;
+/// How many bytes of records may wait (eight address records): a record left out
+/// comes again at the next reconciliation, so the list need not grow with a sync.
+const PENDING_BYTES: usize = 256 * 1024;
 
 /// What became of a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,7 +76,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     fn take_or_hold(&mut self, item: Item) -> Outcome {
         let outcome = self.take(&item);
-        if outcome == Outcome::Pending && self.pending.len() < PENDING_MAX && !self.pending.contains(&item) {
+        let held: usize = self.pending.iter().map(|i| i.bytes.len()).sum();
+        let room = self.pending.len() < PENDING_MAX && held + item.bytes.len() <= PENDING_BYTES;
+        if outcome == Outcome::Pending && room && !self.pending.contains(&item) {
             self.pending.push(item);
         }
         outcome
@@ -119,12 +124,20 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         Some(self.platform.verify(key, &dom, &signed.body, signed.scheme, &signed.signature).is_ok())
     }
 
-    /// Starts watching the identity of `inc`: stores its document and adds an entry.
-    /// Refused when the table holds K identities (a pinned or local one still goes in).
-    fn learn(&mut self, inc: &Inception) -> Outcome {
+    /// Starts watching the identity of `inc`, whose address record has sample key
+    /// `key` and epoch `stated`: stores its document and adds an entry. Once the
+    /// table holds K, only an identity nearer the centre than the farthest one
+    /// held gets in, and that farthest one leaves (spec/sample.md); a pinned or
+    /// local one always gets in.
+    fn learn(&mut self, inc: &Inception, key: u64, stated: u64) -> Outcome {
         let id = inc.identity();
-        if !self.room_for(&id) {
-            return Outcome::Refused("the watch table is full");
+        if !self.beyond_limit(&id) {
+            let Self { watch, cfg, local_ids, .. } = self;
+            match watch.admit(key, stated, self.epoch, |x| cfg.pinned.contains(x) || local_ids.contains_key(x)) {
+                Admit::Room => {}
+                Admit::Evicted(e) => self.forget_entry(&e),
+                Admit::Refused => return Outcome::Refused("outside this node's sample"),
+            }
         }
         let Some(at) = self.journal.append(Log::Inception, &inc.to_bytes()) else {
             return Outcome::Refused("storage");
@@ -133,11 +146,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(age) = self.inherited.get(&id).and_then(|a| u32::try_from(*a).ok()) {
             entry.first_seen = entry.first_seen.min(age);
         }
-        if self.watch.insert(entry, self.beyond_limit(&id)) { Outcome::Stored } else { Outcome::Refused("the watch table is full") }
+        if self.watch.insert(entry, true) { Outcome::Stored } else { Outcome::Refused("already watched") }
     }
 
     fn take_address(&mut self, bytes: &[u8]) -> Outcome {
-        let Ok(o) = open_signed::<Address>(bytes) else {
+        // Only the one encoding: otherwise the same signed record would have many
+        // item ids, and so many sample keys, without a new signature.
+        let Ok(o) = open_canonical::<Address>(bytes) else {
             return Outcome::Refused("malformed address");
         };
         let Some(inc) = o.body.document() else {
@@ -147,9 +162,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if !self.rule_known(o.body.rule) || o.body.epoch > self.epoch + 1 || id.prefix() != Prefix::Faithful || inc.created > self.epoch + 1 {
             return Outcome::Refused("address fails its checks");
         }
-        let current_at = self.watch.find(&id).map_or(NONE, |(_, m)| m.address_at);
-        let current = self.address_record(current_at);
-        if current.as_ref().is_some_and(|c| c.epoch > o.body.epoch) {
+        let key = item_id(Kind::Address.number(), bytes);
+        let (current_at, current, held_key) = self.watch.find(&id).map_or((NONE, NONE, None), |(_, m)| (m.address_at, m.stated, Some(m.key)));
+        if current != NONE && (held_key == Some(key) || u64::from(current) > o.body.epoch) {
             return Outcome::Known;
         }
         match self.signed_by(&inc.key, domain::REC_ADDR, &o.signed) {
@@ -157,18 +172,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(false) => return Outcome::Refused("address signature"),
             Some(true) => {}
         }
-        if current.is_some_and(|c| c.epoch == o.body.epoch) {
+        if current != NONE && u64::from(current) == o.body.epoch {
             return self.contradicts(Kind::Address, Log::Address, current_at, bytes);
         }
-        if self.watch.find(&id).is_none()
-            && let Outcome::Refused(why) = self.learn(&inc)
+        if held_key.is_none()
+            && let Outcome::Refused(why) = self.learn(&inc, key, o.body.epoch)
         {
             return Outcome::Refused(why);
         }
         let Some(at) = self.journal.append(Log::Address, bytes) else {
             return Outcome::Refused("storage");
         };
-        self.set_address(&o, at);
+        self.set_address(&o, at, key);
         Outcome::Stored
     }
 
@@ -178,7 +193,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         let b = &o.body;
         let held = self.batches.get(&(b.identity, b.batch)).copied();
-        if held.is_some_and(|(root, _)| root == b.root) {
+        if held.is_some_and(|(root, ..)| root == b.root) {
             return Outcome::Known;
         }
         let Some(inc) = self.inception_of(&b.identity) else {
@@ -192,13 +207,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(false) => return Outcome::Refused("batch signature"),
             Some(true) => {}
         }
-        if let Some((_, at)) = held {
+        if let Some((_, at, _)) = held {
             return self.contradicts(Kind::Batch, Log::Batch, at, bytes);
         }
         let Some(at) = self.journal.append(Log::Batch, bytes) else {
             return Outcome::Refused("storage");
         };
-        self.batches.insert((b.identity, b.batch), (b.root, at));
+        self.batches.insert((b.identity, b.batch), (b.root, at, item_id(Kind::Batch.number(), bytes)));
         Outcome::Stored
     }
 
@@ -236,7 +251,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let Some(at) = self.journal.append(Log::Equivocation, bytes) else {
             return Outcome::Refused("storage");
         };
-        self.duplicity.insert(d.identity, at);
+        self.duplicity.insert(d.identity, (at, item_id(Kind::Equivocation.number(), bytes)));
         self.log(Event::Equivocation { identity: d.identity });
         Outcome::Stored
     }

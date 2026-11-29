@@ -41,6 +41,7 @@ status.tor_wait = Through {}: waiting for the module. The node dials nobody unti
 status.head = Epoch {} ({} seconds).
 status.took = Nodes that took your leaf: {} this epoch, {} in the last.
 status.believers = Believers seen: {} (present last epoch: {}, up to {}).
+status.estimate = Present last epoch in the whole network, estimated from the {} nearest identities this node watches: about {}.
 status.module = Module {} {}: {}
 status.module_ready = ready
 status.module_busy = starting

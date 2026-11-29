@@ -161,7 +161,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     pub fn own_address_record(&self) -> Option<alloc::vec::Vec<u8>> {
         let id = self.locals.first()?.id;
         let (_, e) = self.watch.find(&id)?;
-        self.address_record(e.address_at)?.addr.as_ref()?;
+        self.own_addr.get(&id)?.as_ref()?;
         self.journal.read(crate::journal::Log::Address, e.address_at)
     }
 
@@ -173,7 +173,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     #[must_use]
     pub fn needs_entry(&self) -> bool {
         let len = u64::from(self.cfg.net);
-        let own_view = self.reachable.iter().any(|id| !self.is_local(id));
+        let own_view = self.reachable.keys().any(|id| !self.is_local(id));
         let grace = if own_view { (len / 4).min(OWN_VIEW_FIRST) } else { 0 };
         let alone = self.entry.last_contact.is_none_or(|t| self.now >= t + 2 * len) && self.now >= self.entry.started + grace;
         let newcomer = self.entry.newcomer_until.is_some_and(|t| self.now < t) && self.entry.reached.is_empty();

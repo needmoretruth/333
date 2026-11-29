@@ -3,7 +3,7 @@
 //! The watch table is what a node keeps in memory about each identity it watches,
 //! at most K of them (design 2.4): the identity, its seen period, where its records
 //! are on disk, and one bit per epoch of the attendance window for the epochs this
-//! node counted it present in. 120 bytes an identity; keys, documents, paths and
+//! node counted it present in. 128 bytes an identity; keys, documents, paths and
 //! signatures stay on disk (owner, B33: per-node memory extremely small). The
 //! table's snapshot is the node's observation record, evidence for itself only.
 //!
@@ -19,9 +19,11 @@
 extern crate alloc;
 
 mod riblt;
+mod sample;
 mod watch;
 mod window;
 
 pub use riblt::{Decoder, checksum, symbols};
+pub use sample::{Admit, Estimate};
 pub use watch::{Entry, NONE, Slot, Watch};
 pub use window::Window;

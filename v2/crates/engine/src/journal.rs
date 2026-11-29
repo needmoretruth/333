@@ -8,6 +8,7 @@
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::cell::Cell;
 
 /// One append-only log of records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -32,6 +33,11 @@ pub trait Journal {
     fn append(&mut self, log: Log, bytes: &[u8]) -> Option<u32>;
     /// The record at `at`.
     fn read(&self, log: Log, at: u32) -> Option<Vec<u8>>;
+    /// The length of the record at `at`. A journal that knows it without reading
+    /// the record says so (frames are planned before their records are read).
+    fn size(&self, log: Log, at: u32) -> Option<u32> {
+        self.read(log, at).and_then(|b| u32::try_from(b.len()).ok())
+    }
     /// The positions of every record of `log`, in order.
     fn positions(&self, log: Log) -> Vec<u32>;
     /// The epochs that have leaf logs.
@@ -52,6 +58,25 @@ pub trait Journal {
 pub struct MemJournal {
     logs: BTreeMap<Log, Vec<Vec<u8>>>,
     values: BTreeMap<String, Vec<u8>>,
+    /// Records read from the logs so far, and their bytes (for measurement: a
+    /// file journal pays a system call and a copy for each).
+    reads: Cell<(u64, u64)>,
+    /// Address records read so far (each about 30 KB on the main network).
+    address_reads: Cell<u64>,
+    /// Reads and bytes by what was read: the five logs in [`Log`] order (all
+    /// leaf logs as one), then the named values (for measurement).
+    by_kind: Cell<[(u64, u64); 6]>,
+}
+
+/// The place of `log` in [`MemJournal::reads_by_kind`].
+const fn kind_of(log: Log) -> usize {
+    match log {
+        Log::Inception => 0,
+        Log::Address => 1,
+        Log::Batch => 2,
+        Log::Equivocation => 3,
+        Log::Leaves(_) => 4,
+    }
 }
 
 impl MemJournal {
@@ -60,6 +85,33 @@ impl MemJournal {
     pub fn bytes(&self) -> usize {
         let logs: usize = self.logs.values().flatten().map(Vec::len).sum();
         logs + self.values.values().map(Vec::len).sum::<usize>()
+    }
+
+    /// Records read from the logs so far and their bytes (for measurement).
+    #[must_use]
+    pub fn reads(&self) -> (u64, u64) {
+        self.reads.get()
+    }
+
+    /// Address records read from the log so far (for measurement).
+    #[must_use]
+    pub fn address_reads(&self) -> u64 {
+        self.address_reads.get()
+    }
+
+    /// Reads and bytes so far by what was read: inception, address, batch,
+    /// equivocation and leaf logs, then named values (for measurement).
+    #[must_use]
+    pub fn reads_by_kind(&self) -> [(u64, u64); 6] {
+        self.by_kind.get()
+    }
+
+    fn count(&self, kind: usize, bytes: usize) {
+        let mut all = self.by_kind.get();
+        if let Some(k) = all.get_mut(kind) {
+            *k = (k.0 + 1, k.1 + bytes as u64);
+        }
+        self.by_kind.set(all);
     }
 }
 
@@ -71,7 +123,18 @@ impl Journal for MemJournal {
     }
 
     fn read(&self, log: Log, at: u32) -> Option<Vec<u8>> {
-        self.logs.get(&log)?.get(usize::try_from(at).ok()?).cloned()
+        let out = self.logs.get(&log)?.get(usize::try_from(at).ok()?).cloned()?;
+        let (n, b) = self.reads.get();
+        self.reads.set((n + 1, b + out.len() as u64));
+        if log == Log::Address {
+            self.address_reads.set(self.address_reads.get() + 1);
+        }
+        self.count(kind_of(log), out.len());
+        Some(out)
+    }
+
+    fn size(&self, log: Log, at: u32) -> Option<u32> {
+        u32::try_from(self.logs.get(&log)?.get(usize::try_from(at).ok()?)?.len()).ok()
     }
 
     fn positions(&self, log: Log) -> Vec<u32> {
@@ -92,7 +155,9 @@ impl Journal for MemJournal {
     }
 
     fn get(&self, key: &str) -> Option<Vec<u8>> {
-        self.values.get(key).cloned()
+        let out = self.values.get(key).cloned();
+        self.count(5, out.as_ref().map_or(0, Vec::len));
+        out
     }
 
     fn remove(&mut self, key: &str) {

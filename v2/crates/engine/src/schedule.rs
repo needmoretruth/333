@@ -9,7 +9,8 @@ use crate::platform::Platform;
 use alloc::vec::Vec;
 use n333_crypto::domain;
 use n333_msg::{Address, Batch, Item};
-use n333_rules::{Mark, closes, epoch_at, epoch_start};
+use n333_roll::NONE;
+use n333_rules::{Mark, RESIGN_AGE, closes, epoch_at, epoch_start};
 use n333_wire::{Identity, Kind};
 
 /// Connections a node keeps open at once for its own errands.
@@ -70,9 +71,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         for e in self.watch.iter_mut() {
             e.forget_before(keep_from);
         }
+        self.trim_sample();
         self.publish_own();
         self.renew_neighbours(epoch);
         self.plan_pushes();
+        self.plan_lookups();
+        self.nb.round = 0;
         let snapshot = self.watch.snapshot();
         self.journal.put(WATCH_KEY, &snapshot);
         let active = self.watch.counted(epoch.saturating_sub(1));
@@ -88,31 +92,42 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return;
         }
         let mut targets: Vec<Identity> = self.nb.chosen.clone();
-        let locals: Vec<Identity> = self.locals.iter().map(|l| l.id).collect();
-        for l in locals {
-            for id in self.holders(&l.0, self.cfg.holders) {
+        // The nodes that sample an identity are those whose centre lies near its
+        // sample key: the holders of the key (spec/sample.md).
+        let keys: Vec<u64> = self.locals.iter().filter_map(|l| self.watch.find(&l.id)).map(|(_, m)| m.key).collect();
+        for key in keys {
+            for id in self.holders(&crate::find::key_target(key), self.cfg.holders) {
                 if !targets.contains(&id) {
                     targets.push(id);
                 }
             }
         }
-        self.pushes = targets.into_iter().map(|target| Push { target, done: false, busy: false, last_try: 0 }).collect();
+        self.pushes = targets.into_iter().map(|target| Push { target, addr: None, done: false, busy: false, last_try: 0 }).collect();
     }
 
-    /// States each local identity's address when there is none or it changed (at
-    /// most once an epoch, so this node never signs two addresses for one epoch).
+    /// States each local identity's address when there is none, it changed, or
+    /// the record is [`RESIGN_AGE`] epochs old (so it stays fresh, spec/sample.md);
+    /// at most once an epoch, so this node never signs two addresses for one
+    /// epoch. Reads no record: the epoch and address stated are kept in memory.
     pub(crate) fn refresh_address(&mut self, epoch: u64) {
         if self.genesis.is_none() || !self.has_file {
             return;
         }
         for local in 0..self.locals.len() {
-            let Some((id, inception)) = self.locals.get(local).map(|l| (l.id, l.inception.to_bytes().to_vec())) else {
+            let Some(id) = self.locals.get(local).map(|l| l.id) else {
                 continue;
             };
-            let stated = self.watch.find(&id).and_then(|(_, m)| self.address_record(m.address_at));
-            if stated.as_ref().is_some_and(|a| a.addr == self.cfg.listen || a.epoch >= epoch) {
-                continue;
+            let stated = self.watch.find(&id).map_or(NONE, |(_, m)| m.stated);
+            if stated != NONE {
+                let stated = u64::from(stated);
+                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen);
+                if stated >= epoch || same && epoch < stated + RESIGN_AGE {
+                    continue;
+                }
             }
+            let Some(inception) = self.locals.get(local).map(|l| l.inception.to_bytes().to_vec()) else {
+                continue;
+            };
             let a = Address { rule: self.cfg.rule, epoch, inception, addr: self.cfg.listen.clone() };
             if let Some(bytes) = self.sign_record(local, domain::REC_ADDR, &a) {
                 self.take(&Item { kind: Kind::Address.number(), bytes });
@@ -183,10 +198,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 return;
             }
             let now = self.now;
-            let Some(target) = self.pushes.get(i).filter(|p| !p.done && !p.busy && (p.last_try == 0 || now >= p.last_try + interval)).map(|p| p.target) else {
+            let Some((target, at)) =
+                self.pushes.get(i).filter(|p| !p.done && !p.busy && (p.last_try == 0 || now >= p.last_try + interval)).map(|p| (p.target, p.addr.clone()))
+            else {
                 continue;
             };
-            let Some(addr) = self.address_of(&target) else {
+            let Some(addr) = at.or_else(|| self.address_of(&target)) else {
                 continue;
             };
             if let Some(p) = self.pushes.get_mut(i) {
@@ -197,8 +214,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    /// Now and then, pulls from and reconciles with one neighbour, drawn by this
-    /// node's own randomness.
+    /// Now and then, pulls from and reconciles with one peer drawn by this node's
+    /// own randomness: in turn a neighbour and a holder of its centre (whose
+    /// sample is nearly its own, so their difference is small).
     fn maybe_reconcile(&mut self) {
         if self.now < self.next_reconcile || self.genesis.is_none() || self.watch.is_empty() || self.locals.is_empty() {
             return;
@@ -208,9 +226,15 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let [a, b, c, d, .., hi, lo] = r;
         let jitter = u64::from(u16::from_be_bytes([hi, lo])) % (len / 8).max(1);
         self.next_reconcile = self.now + (len / 4).max(1) + jitter;
-        let n = u32::try_from(self.nb.chosen.len()).unwrap_or(u32::MAX).max(1);
+        let near = if self.watch.reach() == u64::MAX || hi & 1 == 0 {
+            Vec::new()
+        } else {
+            self.holders(&crate::find::key_target(self.watch.centre()), self.cfg.holders).into_iter().filter(|h| !self.is_local(h)).collect()
+        };
+        let from = if near.is_empty() { &self.nb.chosen } else { &near };
+        let n = u32::try_from(from.len()).unwrap_or(u32::MAX).max(1);
         let pick = usize::try_from(u32::from_be_bytes([a, b, c, d]) % n).unwrap_or(0);
-        let Some(peer) = self.nb.chosen.get(pick).copied() else {
+        let Some(peer) = from.get(pick).copied() else {
             return;
         };
         if let Some(addr) = self.address_of(&peer) {

@@ -6,7 +6,7 @@ use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
 use alloc::vec::Vec;
-use n333_roll::Watch;
+use n333_roll::{Estimate, Watch};
 use n333_rules::standing;
 use n333_wire::Identity;
 
@@ -75,6 +75,9 @@ pub struct Status {
     pub took_leaf_before: usize,
     /// When a node this node chose to dial (or its inviter) last answered.
     pub last_contact: Option<u64>,
+    /// How many identities were present in the epoch before, by this node's
+    /// sample (spec/sample.md); a count while it watches everybody it heard of.
+    pub estimate: Estimate,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -95,7 +98,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                     absent,
                     standing: standing(present, absent),
                     now: e.present.get(base, epoch) || epoch.checked_sub(1).is_some_and(|p| e.present.get(base, p)),
-                    reachable: self.reachable.contains(&e.id),
+                    reachable: self.reachable.contains_key(&e.id),
                     duplicity: self.duplicity.contains_key(&e.id),
                 }
             })
@@ -119,6 +122,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             took_leaf: self.took_counts().0,
             took_leaf_before: self.took_counts().1,
             last_contact: self.entry.last_contact,
+            estimate: self.watch.estimate(epoch.saturating_sub(1)),
         }
     }
 }
