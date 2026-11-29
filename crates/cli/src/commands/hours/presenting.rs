@@ -44,9 +44,11 @@ pub(super) async fn present_myself(node: &Node, dialer: &Dialer, standing: Stand
     if going.is_empty() {
         return;
     }
-    if standing.published.is_none() {
+    // A node still finding out whether it can be reached says neither: both would be
+    // a claim about it that nobody has checked yet.
+    if standing.nobody_can_come() {
         aloud_in!("hours-asking-going", drawn = going.len());
-    } else {
+    } else if standing.published.is_some() {
         aloud_in!("hours-asking-going-to-plain", drawn = going.len());
     }
     for address in going {
@@ -71,7 +73,7 @@ pub(super) async fn present_myself(node: &Node, dialer: &Dialer, standing: Stand
 /// An address this build cannot read goes on, to be reported where it fails.
 fn goes_to(standing: Standing, address: Option<&str>) -> bool {
     let Some(address) = address else {
-        return standing.published.is_none();
+        return standing.nobody_can_come();
     };
     address
         .parse::<PeerAddress>()

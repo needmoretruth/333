@@ -41,9 +41,28 @@ pub(crate) struct Dialer {
     /// The Tor client, started at most once and only if something needs it.
     #[cfg(feature = "tor")]
     tor: std::sync::Arc<tokio::sync::OnceCell<n333_net::tor::Client>>,
-    /// How many times anything asked for Tor, so a test can see that nothing did.
-    #[cfg(test)]
-    asked_for_tor: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// Whether this node has found out that strangers cannot open a connection to it.
+    ///
+    /// Kept here, not on the node, because whatever chooses a road holds the dialler
+    /// and the part that finds out (the knock on its own door) holds a clone of it.
+    shut: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// Every ask for Tor and every dial in this test process, with the home of the node
+/// that made it: a test of a whole vigil cannot reach the vigil's own dialler.
+#[cfg(test)]
+static SEEN: std::sync::Mutex<Vec<(std::path::PathBuf, String)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// What the node at `home` asked for: `tor`, or an address it dialled.
+#[cfg(test)]
+pub(crate) fn seen_from(home: &std::path::Path) -> Vec<String> {
+    SEEN.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|(from, _)| from == home)
+        .map(|(_, what)| what.clone())
+        .collect()
 }
 
 impl Dialer {
@@ -59,9 +78,15 @@ impl Dialer {
             roads,
             #[cfg(feature = "tor")]
             tor: std::sync::Arc::default(),
-            #[cfg(test)]
-            asked_for_tor: std::sync::Arc::default(),
+            shut: std::sync::Arc::default(),
         }
+    }
+
+    /// Note that strangers cannot open a connection to this node, as its knock on its
+    /// own outside address found. From then on it may start Tor for a peer that only
+    /// Tor reaches, since that peer cannot come here.
+    pub(crate) fn found_shut(&self) {
+        self.shut.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Where this node stands for choosing roads, given the address it gives out.
@@ -75,21 +100,33 @@ impl Dialer {
             published: published
                 .filter(|address| address.worth_telling_a_stranger())
                 .map(Kind::of),
+            shut: self.shut.load(std::sync::atomic::Ordering::SeqCst),
         }
     }
 
-    /// How many times anything asked this dialler for Tor.
+    /// How many times anything asked for Tor on behalf of this dialler's node.
     #[cfg(test)]
     pub(crate) fn times_asked_for_tor(&self) -> usize {
-        self.asked_for_tor.load(std::sync::atomic::Ordering::SeqCst)
+        seen_from(self.common.paths.root())
+            .iter()
+            .filter(|what| *what == "tor")
+            .count()
     }
 
-    /// Count one ask for Tor. Nothing at all outside tests.
-    #[cfg_attr(not(test), allow(clippy::unused_self, reason = "counts only in tests"))]
-    fn asking_for_tor(&self) {
+    /// Note one ask for Tor, or one dial. Nothing at all outside tests.
+    #[cfg_attr(not(test), allow(clippy::unused_self, reason = "notes only in tests"))]
+    fn noting(&self, what: impl FnOnce() -> String) {
         #[cfg(test)]
-        self.asked_for_tor
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        SEEN.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((self.common.paths.root().to_path_buf(), what()));
+        #[cfg(not(test))]
+        let _ = what;
+    }
+
+    /// Note one ask for Tor.
+    fn asking_for_tor(&self) {
+        self.noting(|| "tor".to_owned());
     }
 
     /// Open a connection to `address`, giving up after the shared timeout.
@@ -98,6 +135,7 @@ impl Dialer {
     /// Fails if the address cannot be reached in time, or if it needs Tor and this
     /// build has none.
     pub(crate) async fn dial(&self, address: &PeerAddress) -> anyhow::Result<Stream> {
+        self.noting(|| address.to_string());
         if address.needs_tor() || self.roads == Roads::OnlyUnseen {
             return self.through_tor(address).await;
         }

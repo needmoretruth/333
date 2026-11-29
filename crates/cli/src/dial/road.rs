@@ -10,8 +10,14 @@
 //! WHY A NODE THAT DOES NOT HIDE KEEPS TOR OFF. Tor is an add-on (owner, 2026-09-04),
 //! and an arti client is most of the memory a node uses. So a node with an address
 //! strangers can dial never starts Tor to reach a peer: a peer that hides reaches it,
-//! through Tor, on its own side. The one exception is a node with no such address
-//! talking to a peer known only by an onion address, because then no other road exists.
+//! through Tor, on its own side. The one exception is a node that has found out that
+//! strangers cannot open a connection to it, talking to a peer known only by an onion
+//! address, because then no other road exists.
+//!
+//! NOT KNOWING YET IS NOT THE EXCEPTION. A node starting up does not know its own
+//! address until the knock on its outside door comes back, and the first round runs
+//! before that. 0.10.1 took "no address yet" for "no address", and the founder node,
+//! reachable all along, started Tor in its first minute and kept it (48 MB).
 
 use n333_net::PeerAddress;
 
@@ -78,6 +84,10 @@ pub(crate) struct Standing {
     pub(crate) tor_up: bool,
     /// The kind of address it gives strangers, if it has one they can dial.
     pub(crate) published: Option<Kind>,
+    /// Whether it has found out that strangers cannot open a connection to it: its
+    /// knock on its own outside address did not come back to it. False while that is
+    /// still unknown, and for good on a node that has no way to find out.
+    pub(crate) shut: bool,
 }
 
 impl Standing {
@@ -86,15 +96,18 @@ impl Standing {
         !matches!(self.roads, Roads::Plain) || self.tor_up
     }
 
+    /// Whether this node is known to have no address a stranger can dial.
+    pub(crate) const fn nobody_can_come(self) -> bool {
+        self.published.is_none() && self.shut
+    }
+
     /// The road to a peer known by `to`, or `None` where the peer comes here instead.
     pub(crate) const fn road_to(self, to: Kind) -> Option<Road> {
         match to {
             Kind::Plain if matches!(self.roads, Roads::OnlyUnseen) => Some(Road::ThroughTor),
             Kind::Plain => Some(Road::Direct),
-            // Nobody can come to a node with no address, so it goes, Tor or not.
-            Kind::Unseen if self.carries_tor() || self.published.is_none() => {
-                Some(Road::ThroughTor)
-            }
+            // Nobody can come to a node strangers cannot dial, so it goes, Tor or not.
+            Kind::Unseen if self.carries_tor() || self.nobody_can_come() => Some(Road::ThroughTor),
             Kind::Unseen => None,
         }
     }

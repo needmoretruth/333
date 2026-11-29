@@ -15,6 +15,7 @@ use n333_core::{Epoch, NodeId};
 
 use super::Node;
 use super::sources::{self, Counts, Heard, Learned, Mine, Sighting, Source};
+use nearby::{Neighbourhood, Scope};
 
 impl Node {
     /// Keep a node's statement about where it is, if it is newer than what is held,
@@ -120,14 +121,44 @@ impl Node {
         self.write_down_sources(now).await
     }
 
-    /// Where a node last said it could be found.
+    /// Where a node last said it could be found, if this node will knock there.
+    ///
+    /// See [`Neighbourhood`] for the one kind of signed address it will not.
     pub(crate) async fn address_of(&self, node: &[u8; 32]) -> Option<String> {
-        self.state
+        let said = self
+            .state
             .lock()
             .await
             .directory
             .address_of(node)
-            .map(ToOwned::to_owned)
+            .map(ToOwned::to_owned)?;
+        if Scope::of(&said) == Scope::Anywhere {
+            return Some(said);
+        }
+        self.neighbourhood().await.takes(&said).then_some(said)
+    }
+
+    /// Where this node is, as far as knocking on somebody else's word goes.
+    async fn neighbourhood(&self) -> Neighbourhood {
+        let mut neighbourhood = {
+            let state = self.state.lock().await;
+            Neighbourhood {
+                found: state
+                    .sources
+                    .given_by_hand()
+                    .map(|(address, _)| address.to_owned())
+                    .chain(state.sources.heard_on_this_network().map(ToOwned::to_owned))
+                    .collect(),
+                mine: state
+                    .directory
+                    .address_of(&self.identity.public_key())
+                    .map(Scope::of),
+            }
+        };
+        neighbourhood
+            .found
+            .extend(self.found.lock().await.iter().cloned());
+        neighbourhood
     }
 
     /// Everywhere this node could knock: what nodes signed, what somebody typed, and
@@ -144,7 +175,15 @@ impl Node {
     /// window. Except when what answered there was this node's own name somewhere
     /// this node is not. That is another copy, and knocking is how each of the two
     /// hands the other the statement that shows it.
+    ///
+    /// A signed address that only means something nearby is left out unless this node
+    /// is nearby too: see [`Neighbourhood`].
     pub(crate) async fn where_others_are(&self) -> Vec<String> {
+        self.everywhere(Some(self.neighbourhood().await)).await
+    }
+
+    /// Every address held, or with `knocking`, only those this node will knock at.
+    async fn everywhere(&self, knocking: Option<Neighbourhood>) -> Vec<String> {
         let me = self.identity.public_key();
         let mut everywhere = BTreeSet::new();
         {
@@ -162,7 +201,8 @@ impl Node {
                     .directory
                     .entries()
                     .filter(|(key, _)| **key != me)
-                    .map(|(_, address)| address.to_owned()),
+                    .map(|(_, address)| address.to_owned())
+                    .filter(|address| knocking.as_ref().is_none_or(|near| near.takes(address))),
             );
             everywhere.extend(
                 state
@@ -250,7 +290,7 @@ impl Node {
     /// announcements the vigil heard. The record has, and an address this node was
     /// told of is an address it holds, whether or not it will knock there again.
     pub(crate) async fn held(&self) -> Vec<String> {
-        let mut held: BTreeSet<String> = self.where_others_are().await.into_iter().collect();
+        let mut held: BTreeSet<String> = self.everywhere(None).await.into_iter().collect();
         let state = self.state.lock().await;
         held.extend(state.sources.heard_on_this_network().map(ToOwned::to_owned));
         held.into_iter().collect()
@@ -317,6 +357,8 @@ pub(crate) fn say_what_the_sources_held(opened: &super::Opened) {
         aloud_in!("node-addresses-copies", copies = opened.copies);
     }
 }
+
+mod nearby;
 
 #[cfg(test)]
 mod tests {
@@ -597,5 +639,52 @@ mod tests {
             vec!["new.example:3333"],
             "their own word replaces what was typed"
         );
+    }
+
+    #[tokio::test]
+    async fn a_place_inside_somebody_elses_machine_is_knocked_on_only_if_found_here() {
+        // What the founder node did on 0.10.1: a test node somewhere had once signed
+        // 127.0.0.1 ports, and every epoch the founder dialled its own machine there.
+        let (node, _, _dirs) = a_node_and_its_copy("nearby-only");
+        let now = Epoch::now();
+        let mut said = Vec::new();
+        for (seed, address) in [
+            (11_u8, "127.0.0.1:33339"),
+            (12, "192.168.1.20:3333"),
+            (13, "169.254.7.7:3333"),
+            (14, "[fd00::7]:3333"),
+            (15, "158.69.112.119:3333"),
+        ] {
+            let someone = n333_core::Identity::from_seed(&[seed; 32]);
+            let frame = Whereabouts::of(&someone, address.into(), now)
+                .seal(&someone)
+                .expect("seals");
+            node.hear(&[frame], now, &from_a_peer())
+                .await
+                .expect("hears");
+            said.push(someone.public_key());
+        }
+        assert_eq!(node.where_others_are().await, vec!["158.69.112.119:3333"]);
+        assert_eq!(node.address_of(&said[0]).await, None);
+        assert_eq!(node.address_of(&said[3]).await, None);
+        assert_eq!(
+            node.address_of(&said[4]).await.as_deref(),
+            Some("158.69.112.119:3333")
+        );
+
+        // Two nodes on one machine, or in one house, found each other here: that is
+        // where those addresses mean something.
+        node.found("127.0.0.1:33339".into()).await;
+        assert_eq!(
+            node.address_of(&said[0]).await.as_deref(),
+            Some("127.0.0.1:33339")
+        );
+        assert!(
+            node.where_others_are()
+                .await
+                .contains(&"127.0.0.1:33339".to_owned())
+        );
+        // Still kept, and still passed on as it was signed.
+        assert_eq!(node.tidings(now).await.expect("gathers").frames.len(), 5);
     }
 }

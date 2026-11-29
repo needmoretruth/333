@@ -19,6 +19,8 @@ mod door;
 mod ending;
 mod invitation;
 #[cfg(test)]
+mod keeping_tor_off;
+#[cfg(test)]
 mod learning;
 mod neighbours;
 mod onion;

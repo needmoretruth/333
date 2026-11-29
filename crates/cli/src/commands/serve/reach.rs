@@ -104,6 +104,7 @@ pub(super) fn tell_them(
             let outside = PeerAddress::from(SocketAddr::new(seen, port));
             if only_the_router && !outside.worth_telling_a_stranger() {
                 aloud_in!("serve-reach-shut-behind-another", seen = seen.to_string());
+                dialer.found_shut();
                 return;
             }
             knock_and_say(&dialer, &node, outside, &found_address).await;
@@ -150,7 +151,13 @@ async fn knock_and_say(
     outside: PeerAddress,
     found_address: &watch::Sender<Option<PeerAddress>>,
 ) {
-    match knock(dialer, node, &outside).await {
+    let answer = knock(dialer, node, &outside).await;
+    // Whatever else came back, strangers knocking there do not reach this node, and a
+    // peer only Tor reaches cannot come to it: it may go, through Tor, from now on.
+    if !matches!(answer, Answer::ItWasUs) {
+        dialer.found_shut();
+    }
+    match answer {
         Answer::ItWasUs => {
             aloud_in!(
                 "serve-reach-open",

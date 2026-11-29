@@ -30,6 +30,18 @@ const fn standing(node: Node) -> Standing {
         roads,
         tor_up: false,
         published,
+        // Its knock on its own door came back to nobody: that is what unreachable is.
+        shut: matches!(node, PlainUnreachable),
+    }
+}
+
+/// A plain node in its first round, before the knock on its own door has come back.
+const fn starting_up() -> Standing {
+    Standing {
+        roads: Roads::Plain,
+        tor_up: false,
+        published: None,
+        shut: false,
     }
 }
 
@@ -143,6 +155,28 @@ fn a_hiding_verifier_reaches_a_node_it_knows_only_by_its_socket() {
     };
     assert_eq!(between(standing(TorOnly), early), (TOR, None));
     assert_eq!(between(standing(PlainReachable), early), (DIRECT, None));
+}
+
+#[test]
+fn a_plain_node_that_does_not_know_yet_whether_it_can_be_reached_keeps_tor_off() {
+    // 0.10.1 on the founder node: its first round ran before its knock came back, it
+    // took that for being unreachable, and started Tor for the onions in its directory.
+    let first = starting_up();
+    assert_eq!(first.road_to(Kind::Unseen), None);
+    assert_eq!(first.road_to(Kind::Plain), DIRECT);
+    for other in EVERY {
+        let known = standing(other).published;
+        assert_ne!(
+            known.and_then(|kind| first.road_to(kind)),
+            TOR,
+            "asking {other:?}"
+        );
+        assert_ne!(
+            known.and_then(|kind| first.presenting_to(kind)),
+            TOR,
+            "asked by {other:?}"
+        );
+    }
 }
 
 #[test]
