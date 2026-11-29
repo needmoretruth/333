@@ -1,0 +1,65 @@
+//! Source files: size and `no_std`.
+//!
+//! A file holds one responsibility; past 400 lines (counted up to its tests) it
+//! holds more than one and is split. Pure crates declare `#![no_std]` so that the
+//! protocol cannot reach the operating system by accident. (`unsafe` is forbidden
+//! by the workspace lints, which `layers` checks every crate takes.)
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// The longest a source file may be, in lines before `#[cfg(test)]`.
+const MAX_LINES: usize = 400;
+
+/// Pure crates (they must be `no_std`).
+const PURE: [&str; 7] = ["crypto", "presence", "wire", "msg", "rules", "roll", "engine"];
+
+fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            rust_files(&path, out)?;
+        } else if path.extension().is_some_and(|e| e == "rs") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// Lines before the first `#[cfg(test)]`.
+fn counted_lines(text: &str) -> usize {
+    text.lines().take_while(|l| l.trim() != "#[cfg(test)]").count()
+}
+
+/// Every broken file rule.
+pub(crate) fn check(root: &Path) -> io::Result<Vec<String>> {
+    let mut problems = Vec::new();
+    let mut files = Vec::new();
+    rust_files(&root.join("crates"), &mut files)?;
+    for path in &files {
+        let text = fs::read_to_string(path)?;
+        let shown = path.display();
+        let n = counted_lines(&text);
+        if n > MAX_LINES {
+            problems.push(format!("{shown}: {n} lines before its tests (at most {MAX_LINES})"));
+        }
+    }
+    for c in PURE {
+        let lib = root.join("crates").join(c).join("src/lib.rs");
+        if !fs::read_to_string(&lib)?.contains("#![no_std]") {
+            problems.push(format!("{}: a pure crate without #![no_std]", lib.display()));
+        }
+    }
+    Ok(problems)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_up_to_the_tests() {
+        assert_eq!(counted_lines("a\nb\n#[cfg(test)]\nmod tests {}\n"), 2);
+    }
+}

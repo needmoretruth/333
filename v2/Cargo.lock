@@ -213,6 +213,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "n333-check"
+version = "0.1.0"
+
+[[package]]
+name = "n333-conform"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-presence",
+ "n333-wire",
+]
+
+[[package]]
 name = "n333-crypto"
 version = "0.1.0"
 dependencies = [
@@ -267,6 +280,13 @@ version = "0.1.0"
 dependencies = [
  "n333-crypto",
  "n333-wire",
+]
+
+[[package]]
+name = "n333-store-fs"
+version = "0.1.0"
+dependencies = [
+ "n333-engine",
 ]
 
 [[package]]
