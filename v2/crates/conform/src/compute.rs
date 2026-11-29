@@ -7,8 +7,8 @@
 //! document and its text form, and frames. The network layer's records and
 //! frames are in `network.rs`.
 
-use crate::network;
 use crate::text::{Block, hex, unhex, unhex32};
+use crate::{entry, network};
 use n333_crypto::{SecretKey, Seed, hash, sign, verify};
 use n333_presence::{UpperTree, batch_seed, prove};
 use n333_wire::{Frame, Identity, Inception, Prefix};
@@ -48,6 +48,13 @@ pub(crate) fn compute(b: &Block) -> Out {
         "hello" => network::hello(b),
         "leaf" => network::leaf(b),
         "resume" => network::resumed(b),
+        "route" => entry::route(b),
+        "info_hash" => entry::info_hash(b),
+        "krpc" => entry::krpc(b),
+        "find" => entry::find(b),
+        "meet" => entry::meet(b),
+        "beacon" => entry::beacon(b),
+        "visit" => entry::visit(b),
         "frame" => {
             let f = Frame { kind: num(b, "kind_number")?, body: bytes(b, "body")? };
             Ok(vec![pair("wire", hex(&f.to_bytes()))])

@@ -13,7 +13,7 @@ type Made = (Vec<u8>, Vec<u8>, Vec<u8>);
 
 /// The address record `addr` of the sample identity of `seed` for `epoch` in the
 /// network of `genesis`, with its signature made from `randomness`.
-fn address_record(seed: [u8; 32], epoch: u64, addr: &str, genesis: &Identity, randomness: [u8; 32]) -> Result<Made, String> {
+pub(crate) fn address_record(seed: [u8; 32], epoch: u64, addr: &str, genesis: &Identity, randomness: [u8; 32]) -> Result<Made, String> {
     let doc = sample_document(&Seed::from_bytes(seed));
     let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()) };
     let dom = bound(domain::REC_ADDR, genesis);

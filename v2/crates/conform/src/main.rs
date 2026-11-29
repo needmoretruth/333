@@ -4,11 +4,13 @@
 //! inputs and compares the outputs; another implementation passes when it computes
 //! the same outputs from the same file. `n333-conform write <file>` writes the
 //! reference vectors from this implementation (done once per spec version; the file
-//! is then frozen with the version).
+//! is then frozen with the version). `write-entry` writes the vectors of entering
+//! the network (`spec/entry.md`).
 
 #![forbid(unsafe_code)]
 
 mod compute;
+mod entry;
 mod network;
 mod text;
 
@@ -40,12 +42,16 @@ fn check(path: &str) -> Result<usize, String> {
     if failures.is_empty() { Ok(blocks.len()) } else { Err(failures.join("\n")) }
 }
 
-fn write(path: &str) -> Result<usize, String> {
-    let mut blocks: Vec<Block> = compute::samples();
+const ENTRY_HEADER: &str = "333 v2 test vectors of entering the network (spec/entry.md).\n\
+Format: blocks separated by blank lines; `key: value`; hex for bytes.\n\
+Inputs come before the line `out:`, expected outputs after it.\n\
+Check an implementation with: n333-conform check <this file>";
+
+fn write(path: &str, header: &str, mut blocks: Vec<Block>) -> Result<usize, String> {
     for b in &mut blocks {
         b.outputs = compute::compute(b)?;
     }
-    std::fs::write(path, text::format(HEADER, &blocks)).map_err(|e| format!("{path}: {e}"))?;
+    std::fs::write(path, text::format(header, &blocks)).map_err(|e| format!("{path}: {e}"))?;
     Ok(blocks.len())
 }
 
@@ -53,8 +59,9 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let result = match (args.get(1).map(String::as_str), args.get(2)) {
         (Some("check"), Some(p)) => check(p).map(|n| format!("{n} vectors pass")),
-        (Some("write"), Some(p)) => write(p).map(|n| format!("{n} vectors written")),
-        _ => Err("usage: n333-conform check|write <vector file>".into()),
+        (Some("write"), Some(p)) => write(p, HEADER, compute::samples()).map(|n| format!("{n} vectors written")),
+        (Some("write-entry"), Some(p)) => write(p, ENTRY_HEADER, entry::samples()).map(|n| format!("{n} vectors written")),
+        _ => Err("usage: n333-conform check|write|write-entry <vector file>".into()),
     };
     match result {
         Ok(msg) => {
