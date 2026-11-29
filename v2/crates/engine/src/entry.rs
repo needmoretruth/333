@@ -147,7 +147,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Whether the node should consult its entry sources now: it knows the genesis,
     /// is not joining by invitation, and no node of its network said Hello for two
     /// epochs (its own stored view gets a quarter epoch first).
-    pub(crate) fn needs_entry(&self) -> bool {
+    #[must_use]
+    pub fn needs_entry(&self) -> bool {
         let len = u64::from(self.cfg.net);
         let own_view = self.reachable.iter().any(|id| !self.is_local(id));
         let grace = if own_view { len / 4 } else { 0 };
@@ -194,6 +195,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if expect.is_some() && shown != expect {
             return self.drop_conn(conn, "the node is not the identity it was offered as");
         }
+        self.entry.last_contact = Some(self.now);
         *self.entry.reached.entry(source.number()).or_default() += 1;
         self.log(Event::FirstContact { source });
         self.ask_file(conn);

@@ -198,7 +198,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if reply {
             self.send_hello(conn);
         }
-        if same_network {
+        // Only a node this node chose to dial counts as a contact: a lookup's answer
+        // does not, a first contact counts once it shows the identity it was offered
+        // as (`first_hello`), and a node that dials in could be anyone, so none of
+        // them can hold the entry sources back.
+        if same_network && matches!(purpose, Some(Purpose::Push(_) | Purpose::Reconcile(_) | Purpose::Ask(_) | Purpose::Join)) {
             self.entry.last_contact = Some(self.now);
         }
         match purpose {

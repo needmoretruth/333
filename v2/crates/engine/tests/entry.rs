@@ -152,6 +152,7 @@ fn a_poisoned_source_gets_no_more_than_its_share_of_first_contacts() {
     assert!(reached.contains(&(Source::File, 1)) && reached.contains(&(Source::Nearby, 1)), "{reached:?}");
     for of in [g, a, b] {
         assert!(net.attendance(v, of).is_some_and(|(p, _)| p >= 1), "V is on the network and counts {of}");
+        assert!(net.attendance(of, v).is_some_and(|(p, _)| p >= 1), "{of} counts V present");
     }
 }
 
@@ -183,9 +184,29 @@ fn a_hostile_meeting_point_cannot_forge_a_contact() {
     // A beacon that names A's identity at H's address: H must show A's identity.
     let a_id = net.id(a);
     net.node_mut(v).offer(Source::Nearby, sock(&at(9, 0, 9)), Some(a_id));
-    net.node_mut(v).offer(Source::File, sock(&at(2, 0, 1)), None);
-    net.run(2);
-    let reached = net.node(v).status().first_contacts;
-    assert_eq!(reached, vec![(Source::File, 1)], "H was not taken as a first contact");
+    net.run(1);
+    assert!(net.node(v).status().first_contacts.is_empty(), "H was not taken as a first contact");
     assert!(net.machines[v].events.iter().any(|e| matches!(e, Event::Dropped { reason } if reason.contains("offered"))));
+    // H's Hello did not hold the sources back: the next honest candidate is dialled
+    // within the next round, not two epochs later.
+    net.node_mut(v).offer(Source::File, sock(&at(2, 0, 1)), None);
+    net.step(u64::from(NET / 8) + 1);
+    assert_eq!(net.node(v).status().first_contacts, vec![(Source::File, 1)]);
+}
+
+#[test]
+fn a_dht_walk_from_one_seed_finds_first_contacts() {
+    let mut net = Net::new(NET, 5);
+    let (g, a, b) = three(&mut net);
+    let genesis = net.id(g);
+    let v = net.add_with(None, |c| c.genesis = Some(genesis));
+    net.node_mut(v).add_seeds(&[sock(&at(2, 0, 1))]);
+    net.step(u64::from(NET / 8) + 1);
+    net.step(u64::from(NET / 8) + 1);
+    let reached = net.node(v).status().first_contacts;
+    assert!(reached.first().is_some_and(|(s, n)| *s == Source::Dht && *n >= 1), "{reached:?}");
+    net.run(2);
+    for of in [g, a, b] {
+        assert!(net.attendance(of, v).is_some_and(|(p, _)| p >= 1), "{of} counts V present");
+    }
 }
