@@ -6,6 +6,10 @@
 //!   `unshare -rn --mount`, which leaves no link to any outside network.
 //! - `n333-lab first BIN DIR` runs the same lab at the real epoch length and
 //!   times each new node's first contact (by invitation and by each entry path).
+//! - `n333-lab invite BIN DIR` runs an invitation directly and over a stand-in
+//!   Tor at the real epoch length and times what the newcomer and its inviter
+//!   see: a neighbour, the leaf taken, each other counted, both connected.
+//!   `n333-lab fake-tor LABDIR IP ...` is that stand-in, started by `333-mod-tor`.
 //! - `n333-lab many BIN DIR COUNT` runs one `333-nano` holding COUNT identities
 //!   next to one peer and measures its memory and journal reads (same isolation).
 //! - `n333-lab sample N K EPOCHS` compares the sampling rules on a simulated
@@ -20,7 +24,9 @@
 #![forbid(unsafe_code)]
 
 mod attacks;
+mod faketor;
 mod first;
+mod invite;
 mod mainline;
 mod many;
 mod netns;
@@ -94,6 +100,8 @@ fn main() -> ExitCode {
         }
         ["entry", bin, dir] => scene::entry_run(bin, std::path::Path::new(dir)),
         ["first", bin, dir] => first::first_run(bin, std::path::Path::new(dir)),
+        ["invite", bin, dir] => invite::invite_run(bin, std::path::Path::new(dir)),
+        ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["many", bin, dir, count] => match count.parse() {
             Ok(n) => many::many_run(bin, std::path::Path::new(dir), n),
@@ -104,7 +112,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | many BIN DIR COUNT | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | many BIN DIR COUNT | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

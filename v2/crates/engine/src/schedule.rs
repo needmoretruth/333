@@ -109,10 +109,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// the record is [`RESIGN_AGE`] epochs old (so it stays fresh, spec/sample.md);
     /// at most once an epoch, so this node never signs two addresses for one
     /// epoch. Reads no record: the epoch and address stated are kept in memory.
+    /// An identity's first record makes it watched, so its leaf of the epoch is
+    /// stored then too (a Tor node signs its first record only with its onion).
     pub(crate) fn refresh_address(&mut self, epoch: u64) {
-        if self.genesis.is_none() || !self.has_file {
+        if self.genesis.is_none() || !self.has_file || (self.cfg.address_later && self.cfg.listen.is_none()) {
             return;
         }
+        let unwatched = self.locals.iter().any(|l| self.watch.find(&l.id).is_none());
         for local in 0..self.locals.len() {
             let Some(id) = self.locals.get(local).map(|l| l.id) else {
                 continue;
@@ -132,6 +135,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             if let Some(bytes) = self.sign_record(local, domain::REC_ADDR, &a) {
                 self.take(&Item { kind: Kind::Address.number(), bytes });
             }
+        }
+        if unwatched {
+            self.own_leaves();
         }
     }
 

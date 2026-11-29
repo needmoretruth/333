@@ -24,6 +24,15 @@ fn row(id: &str, id_width: usize, cols: &[&str], tail: &str) -> String {
     out
 }
 
+/// A span of seconds as a person says it: seconds, minutes, or hours and minutes.
+fn ago(s: u64) -> String {
+    match s {
+        0..120 => say("time.seconds", &[&s.to_string()]),
+        120..7200 => say("time.minutes", &[&(s / 60).to_string()]),
+        _ => say("time.hours", &[&(s / 3600).to_string(), &(s % 3600 / 60).to_string()]),
+    }
+}
+
 /// The lines above the table: whether the node is connected, how, and what it saw.
 fn head(lines: &str, out: &mut String) {
     let value = |k: &str| lines.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' '))).unwrap_or("-");
@@ -31,21 +40,31 @@ fn head(lines: &str, out: &mut String) {
         out.push_str(&text);
         out.push('\n');
     };
-    // Connected: a node this one dialled answered within two epochs (after that the
-    // node asks its entry sources again). A chosen neighbour alone proves nothing:
-    // after a restart it is only remembered.
+    // Connected: within two epochs this node reached a node of the network, or one
+    // reached it (the entry logic trusts only the first; status tells both). A
+    // chosen neighbour alone proves nothing: after a restart it is only remembered.
     let (neighbours, dht) = (value("neighbours"), value("dht-nodes"));
-    let age = value("contact-age").parse::<u64>().ok();
+    let age = |k: &str| value(k).parse::<u64>().ok();
+    let (dialled, reached) = (age("contact-age"), age("reached-age"));
     let net = value("net").parse::<u64>().unwrap_or(19_980);
-    line(match age {
-        Some(a) if a < 2 * net => say("status.connected", &[neighbours, dht]),
-        Some(a) => say("status.lost", &[&(a / 60).to_string(), dht]),
-        None => say("status.alone", &[dht]),
+    line(match (dialled, reached) {
+        (Some(a), _) if a < 2 * net => say("status.connected", &[&ago(a)]),
+        (_, Some(r)) if r < 2 * net => say("status.reached", &[&ago(r)]),
+        (None, None) => say("status.alone", &[]),
+        (a, r) => say("status.lost", &[&ago(a.into_iter().chain(r).min().unwrap_or(0))]),
     });
+    let neighbours = if neighbours == "0" { say("status.none_yet", &[]) } else { neighbours.to_string() };
+    line(say("status.neighbours", &[&neighbours, dht]));
     if let Some(t) = lines.lines().find_map(|l| l.strip_prefix("transport ")) {
         let name = t.split(' ').next().unwrap_or("-");
         let ready = t.split(' ').any(|w| w == "ready=1");
         line(if ready { say("status.tor_ready", &[name, value("address")]) } else { say("status.tor_wait", &[name]) });
+    }
+    if let Some(old) = lines.lines().find_map(|l| l.strip_prefix("stated-address ")) {
+        let (now, epoch) = (value("now").parse::<u64>().unwrap_or(0), value("epoch").parse::<u64>().unwrap_or(0));
+        let left = (epoch + 1).saturating_mul(net).saturating_sub(now);
+        let old = if old == "-" { say("status.no_address", &[]) } else { old.to_string() };
+        line(say("status.address_next", &[&old, value("address"), &ago(left)]));
     }
     line(say("status.head", &[value("epoch"), value("net")]));
     line(say("status.took", &[value("took-leaf"), value("took-leaf-before")]));
@@ -144,17 +163,38 @@ mod tests {
             transport tor ready=1 socks=127.0.0.1:9050\nmodule tor version=0.1.0 state=running ready=1 restarts=0\n\
             module meet version=0.1.0 state=waiting ready=0 restarts=3\nmodule-problem meet cannot listen\n";
         let t = show(lines);
-        assert!(t.starts_with("Connected. Neighbours: 2."), "{t}");
+        assert!(t.starts_with("Connected: this node reached a node of the network 30 seconds ago."), "{t}");
+        assert!(t.contains("Neighbours this epoch: 2. Nodes in the DHT table: 7."), "{t}");
         assert!(t.contains("Through tor: ready. Address: abc.onion:3333"), "{t}");
         assert!(t.contains("Nodes that took your leaf: 2 this epoch, 3 in the last."), "{t}");
         assert!(t.contains("Module tor 0.1.0: ready") && t.contains("Module meet 0.1.0: stopped"), "{t}");
         assert!(t.contains("  meet: cannot listen"), "{t}");
         let waiting = show("neighbours 0\ntransport tor ready=0\n");
         assert!(waiting.contains("Through tor: waiting"), "{waiting}");
-        let remembered = show("net 20\nneighbours 3\ncontact-age -\n");
-        assert!(remembered.starts_with("Not connected: no node has answered yet"), "{remembered}");
-        let lost = show("net 20\nneighbours 3\ncontact-age 600\n");
-        assert!(lost.starts_with("Not connected: the last answer came 10 minutes ago"), "{lost}");
+        let remembered = show("net 20\nneighbours 3\ncontact-age -\nreached-age -\n");
+        assert!(remembered.starts_with("Not connected: no node of the network has answered yet"), "{remembered}");
+        let lost = show("net 20\nneighbours 3\ncontact-age 600\nreached-age 900\n");
+        assert!(lost.starts_with("Not connected: a node of the network was last heard from 10 minutes ago"), "{lost}");
+    }
+
+    #[test]
+    fn a_node_that_was_dialled_says_so() {
+        // An inviter, or a founder others dial: nobody it dialled answered, but a
+        // node of the network reached it.
+        let t = show("net 19980\nneighbours 0\ndht-nodes 1\ncontact-age -\nreached-age 75\n");
+        assert!(t.starts_with("Connected: a node of the network reached this node 75 seconds ago."), "{t}");
+        assert!(t.contains("Neighbours this epoch: none yet. Nodes in the DHT table: 1."), "{t}");
+        let old = show("net 19980\ncontact-age 9000\nreached-age 50000\n");
+        assert!(old.starts_with("Connected: this node reached a node of the network 2 h 30 min ago."), "{old}");
+    }
+
+    #[test]
+    fn an_address_that_waits_for_the_next_epoch_says_when() {
+        let t = show("now 1798\nepoch 89\nnet 20\naddress abc.onion:3333\nstated-address 10.0.0.1:3333\n");
+        assert!(t.contains("still names 10.0.0.1:3333. The address abc.onion:3333 takes over when the next epoch begins, in 2 seconds."), "{t}");
+        let none = show("now 1798\nepoch 89\nnet 20\naddress abc.onion:3333\nstated-address -\n");
+        assert!(none.contains("still names no address."), "{none}");
+        assert!(!show("now 1\naddress abc.onion:3333\n").contains("still names"));
     }
 
     #[test]

@@ -159,6 +159,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// The Hello of a node that dialled in was answered.
     fn inbound_hello(&mut self, conn: ConnId, same_network: bool) {
         if same_network {
+            // What status tells the user: a node of this network reached this one.
+            self.entry.last_reached = Some(self.now);
             self.ask_file(conn);
             // The side that was dialled pulls too: a node behind a router can only be
             // asked on the connections it opens.
@@ -258,6 +260,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             && purpose.is_some_and(|p| *p != Purpose::Inbound)
         {
             self.learn_contact(id, addr);
+        }
+        // A push goes out as the connection opens, before the peer's Hello names
+        // it: the peer took this node's leaf once it shows the identity pushed to.
+        if let Some(Purpose::Push(target)) = purpose
+            && shown == Some(*target)
+            && self.locals.iter().any(|l| self.holds_leaf(&l.id, self.epoch))
+        {
+            self.took_leaf(conn);
         }
     }
 

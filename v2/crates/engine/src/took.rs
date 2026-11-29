@@ -53,10 +53,21 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Changes the address others dial. A Tor transport learns its onion address
-    /// only after the node started; until then the node states no address. The
-    /// next tick signs a new address record with it.
+    /// only after the node started; until then the node signs no address record
+    /// ([`crate::Config::address_later`]). The next tick signs one with it, unless
+    /// a record of this epoch already states another address: one record an
+    /// epoch, so the new address takes over at the next epoch.
     pub fn set_listen(&mut self, listen: Option<String>) {
         self.cfg.listen = listen;
+    }
+
+    /// The address the first local identity's record of this epoch states, if it
+    /// is not the one this node states now.
+    pub(crate) fn stated_before(&self) -> Option<Option<String>> {
+        let id = self.locals.first()?.id;
+        let (_, m) = self.watch.find(&id)?;
+        let stated = self.own_addr.get(&id)?;
+        (m.stated != n333_roll::NONE && u64::from(m.stated) >= self.epoch && *stated != self.cfg.listen).then(|| stated.clone())
     }
 
     /// The address others dial, as this node states it.
