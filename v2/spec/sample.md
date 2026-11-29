@@ -123,11 +123,36 @@ watches.
   (the opener its own range plus its own identities), and sends only wanted
   records within the other's range. An old node skips the frame and reconciles
   everything, as before (protocol).
+- **The DHT table holds nodes met anywhere** (entry.md 3), not only watched
+  identities: 16 a bucket, 2 a /24 or /48. A node that samples needs paths to the
+  nodes near its centre, and those are mostly identities it does not watch once N
+  is far above K² (default).
 - **Pushes.** Each epoch a node pushes its own leaves to the DHT holders of each
   of its keys (the nodes whose routing ids lie nearest `key || 0^24`, so whose
   centres lie nearest the key: those that sample it), besides its neighbours and
-  pinned identities. In the epoch it signs a new record, the record goes along
-  (default).
+  pinned identities. Each epoch it looks up its own place and the holders of up
+  to 4 of its keys (in turn), and pushes to the holders the lookups found, at the
+  addresses they were found at. In the epoch it signs a new record, the record
+  goes along (default).
+- **Gathering.** Every sixteenth of an epoch while a leaf of a sampled identity is
+  missing, the node asks, for each bucket of its table that is the path of a
+  missing key, one contact of that bucket, the next one each round. A key's path
+  is the bucket the key falls in, seen from this node: every contact there lies
+  nearer the key than this node, so it samples the key as well and holds its
+  leaf. When that bucket is empty, the nearest nonempty bucket farther out is the
+  path, and the key is looked up once that epoch so the nodes near it enter the
+  table. The connection pulls only the leaves whose path it is (and the peer's
+  own) and reconciles the records of both samples. From the eighth round of each
+  epoch the node also asks up to 8 missing identities' own nodes a round, those
+  that take connections (default).
+- **Pinned identities outside the sample.** The user chose to watch them, so
+  their records must keep coming although no reconciliation carries them. On a
+  connection to a pinned identity whose key lies outside this node's range, when
+  its record is 37 epochs old (`RESIGN_AGE`) or the batch record its leaves will need next
+  is missing, the node sends Find for the identity; the answer carries its
+  address record and its two newest batch records (entry.md 3). A pinned
+  identity that moved to an address nobody near this node knows is found by the
+  DHT lookup of its record only (default).
 - **Reconciliation partners.** In turn a neighbour and a holder of the node's own
   centre, whose sample is nearly its own (default).
 
@@ -196,3 +221,45 @@ Hypothesis B shows only the identities some source happened to hold, a share of
 about `1 - (1 - K/N)^S` with S sources (8 here): a source cannot hold an interval
 chosen after the epoch unless it holds everybody, so it undercounts by most of the
 network.
+
+Routing at N above K² (`n333-lab route N K EPOCHS [1]`, 12 measured epochs,
+24 observers): every node holds a DHT table of the nodes it met (16 a bucket,
+a full table unless said), leaves move as section 5 says, a node keeps a leaf only
+of an identity it samples, a leaf counts while it arrives in its epoch or the
+next. Present is the share of the sampled identities that ran whose leaf reached
+the observer in time; the honest network has every identity running, churn as
+above. The quarter table holds each contact a full table would hold with odds
+1/4 (a node that met few nodes), and looks a key up when its bucket is empty.
+
+| N | K | network | table | present | estimate mean, RMS, p95 | connections an epoch |
+|---|---|---|---|---|---|---|
+| 1,000,000 | 300 | all run | full | 100.000% | +0.60%, 5.34%, 10.72% | 19 |
+| 1,000,000 | 300 | all run | quarter | 100.000% | +0.60%, 5.34%, 10.72% | 18 |
+| 1,000,000 | 300 | churn | full | 99.909% | +0.26%, 5.48%, 10.99% | 26 |
+| 1,000,000 | 300 | churn | quarter | 99.115% | -0.57%, 5.61%, 12.05% | 36 |
+| 10,000,000 | 3,000 | all run | full | 100.000% | -0.06%, 1.57%, 3.29% | 38 |
+| 10,000,000 | 3,000 | all run | quarter | 100.000% | -0.06%, 1.57%, 3.29% | 38 |
+| 10,000,000 | 3,000 | churn | full | 99.990% | +0.20%, 2.11%, 4.08% | 74 |
+| 10,000,000 | 3,000 | churn | quarter | 98.982% | -0.80%, 3.69%, 6.26% | 143 |
+
+Asking for each key its nearest contact instead of a bucket's contacts in turn
+delivers the same and opens 3.5 to 4.7 times the connections (68 against 19 at
+1,000,000 and K = 300, 179 against 38 at 10,000,000 and K = 3,000). Without own
+nodes from the eighth round, churn leaves 99.714% (1,000,000) and 99.966%
+(10,000,000) present. Without the lookup of an empty bucket the quarter table
+leaves 99.710% present in the honest network. A table that met few nodes is the weak case under churn: about 1% of sampled leaves miss, and at K = 3,000 the estimate's RMS error grows from 2.1% to 3.7% (a running node's table fills as it meets nodes, which this run does not model). The engine's lookup finds all 8
+true holders of a key in 100% of 200 lookups at both sizes with everybody
+running (44 and 46 questions), 99.5% at 1,000,000 under churn.
+
+The table grows with the logarithm of N, not with N: about 260 nodes in 19.5
+buckets, 25 KB at N = 1,000,000; 315 nodes, 30 KB at 10,000,000; 376 nodes,
+36 KB at 100,000,000 (`n333-lab table N`). Its bound is 16 nodes of 96 bytes a
+bucket whatever N.
+
+Reads of a node holding 1,000 identities and of its one peer (`n333-lab many`,
+bytes read through system calls an epoch): 7.0 MB and 12.8 MB before leaf
+handling stopped reading a leaf to learn whether it holds one and checking
+copies it already counted, 3.4 MB and 3.1 MB after (read calls 31,379 and
+86,499 before, 14,081 and 18,694 after). What remains is read to be sent (own
+leaves, the upper trees that prove them) or the identity document a pull needs
+for each identity it asks for.

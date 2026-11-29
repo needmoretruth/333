@@ -90,6 +90,19 @@ impl Nearest {
         }
     }
 
+    /// A copy to count one way of delivering leaves on (`n333-lab route`).
+    pub(crate) fn fork(&self) -> Self {
+        Self { watch: self.watch.clone() }
+    }
+
+    /// Counts present the identities `ids` whose leaves of `epoch` reached it.
+    pub(crate) fn count_delivered(&mut self, epoch: u64, ids: &[n333_wire::Identity]) {
+        self.watch.advance(epoch);
+        for id in ids {
+            self.watch.count(id, epoch, epoch);
+        }
+    }
+
     pub(crate) fn estimate(&self, epoch: u64) -> f64 {
         self.watch.estimate(epoch).present as f64
     }

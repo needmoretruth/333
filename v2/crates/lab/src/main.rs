@@ -23,6 +23,8 @@ mod many;
 mod netns;
 mod observers;
 mod population;
+mod route;
+mod routing;
 mod run;
 mod scene;
 mod traffic;
@@ -64,6 +66,21 @@ fn costs() {
     }
 }
 
+/// The simulations: `sample N K EPOCHS`, `attacks N K`, `route N K EPOCHS [1]`
+/// (1: with churn), `table N`.
+fn simulate(cmd: &str, nums: &[&str]) -> std::io::Result<()> {
+    let n: Vec<usize> = nums.iter().filter_map(|x| x.parse().ok()).collect();
+    match (cmd, n.as_slice()) {
+        ("sample", [n, k, e]) => trial::compare(*n, *k, *e as u64),
+        ("attacks", [n, k]) => attacks::attacks(*n, *k),
+        ("route", [n, k, e]) => route::route_run(*n, *k, *e as u64, false),
+        ("route", [n, k, e, 1]) => route::route_run(*n, *k, *e as u64, true),
+        ("table", [n]) => route::table_run(*n),
+        _ => return Err(std::io::Error::other("the simulations take numbers: sample N K EPOCHS, attacks N K, route N K EPOCHS, table N")),
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -73,20 +90,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         ["entry", bin, dir] => scene::entry_run(bin, std::path::Path::new(dir)),
-        ["sample", n, k, epochs] => match (n.parse(), k.parse(), epochs.parse()) {
-            (Ok(n), Ok(k), Ok(e)) => {
-                trial::compare(n, k, e);
-                Ok(())
-            }
-            _ => Err(std::io::Error::other("N, K and EPOCHS are numbers")),
-        },
-        ["attacks", n, k] => match (n.parse(), k.parse()) {
-            (Ok(n), Ok(k)) => {
-                attacks::attacks(n, k);
-                Ok(())
-            }
-            _ => Err(std::io::Error::other("N and K are numbers")),
-        },
+        [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["many", bin, dir, count] => match count.parse() {
             Ok(n) => many::many_run(bin, std::path::Path::new(dir), n),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
