@@ -97,8 +97,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 c.recon = Recon::Receiving { decoder, entries };
             }
         }
-        let Some(c) = self.conns.get_mut(&conn) else { return true };
-        let Recon::Receiving { decoder, entries } = &mut c.recon else { return false };
+        let Some(c) = self.conns.get_mut(&conn) else {
+            return true;
+        };
+        let Recon::Receiving { decoder, entries } = &mut c.recon else {
+            return false;
+        };
         if !decoder.add(s.start, &s.symbols) {
             if decoder.received() >= MAX_SYMBOLS {
                 return false;
@@ -119,8 +123,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     pub(crate) fn on_difference(&mut self, conn: ConnId, d: &Difference) -> bool {
-        let Some(c) = self.conns.get_mut(&conn) else { return true };
-        let Recon::Sending { entries, next, batch } = &mut c.recon else { return false };
+        let Some(c) = self.conns.get_mut(&conn) else {
+            return true;
+        };
+        let Recon::Sending { entries, next, batch } = &mut c.recon else {
+            return false;
+        };
         if d.more {
             *batch = (*batch * 2).min(MAX_BATCH);
             let ids: Vec<u64> = entries.iter().map(|e| e.id).collect();
@@ -142,7 +150,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     pub(crate) fn on_items(&mut self, conn: ConnId, items: Items) -> bool {
         self.take_items(items.items);
-        let Some(c) = self.conns.get_mut(&conn) else { return true };
+        let Some(c) = self.conns.get_mut(&conn) else {
+            return true;
+        };
         if let Recon::Expecting { left } = &mut c.recon {
             *left = left.saturating_sub(1);
             if *left == 0 {
@@ -166,7 +176,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let mut batch: Vec<Item> = Vec::new();
         let mut size = 0usize;
         for e in entries {
-            let Some(bytes) = self.journal.read(e.log, e.at) else { continue };
+            let Some(bytes) = self.journal.read(e.log, e.at) else {
+                continue;
+            };
             if batch.len() == ITEMS_PER_FRAME || size + bytes.len() > MAX_FRAME / 2 {
                 frames.push(Frame::of(Kind::Items.number(), &Items { items: core::mem::take(&mut batch) }));
                 size = 0;

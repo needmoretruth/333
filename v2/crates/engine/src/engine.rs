@@ -136,7 +136,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     pub(crate) fn set_address(&mut self, o: &Opened<Address>, at: u32) -> bool {
-        let Some((i, m)) = self.roll.find(&o.body.identity) else { return false };
+        let Some((i, m)) = self.roll.find(&o.body.identity) else {
+            return false;
+        };
         if let Some(old) = self.address_record(m.address_at)
             && old.epoch >= o.body.epoch
         {
@@ -295,7 +297,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// The first `k` eligible verifiers clockwise from `prover`'s aim in `epoch`.
     pub(crate) fn reach(&mut self, epoch: u64, prover: &Identity, k: usize) -> Vec<Identity> {
-        let Some((index, _)) = self.roll.find(prover) else { return Vec::new() };
+        let Some((index, _)) = self.roll.find(prover) else {
+            return Vec::new();
+        };
         let indices = self.ring(epoch).first(index, prover, k);
         indices.into_iter().filter_map(|i| self.roll.get(i).map(|m| m.id)).collect()
     }

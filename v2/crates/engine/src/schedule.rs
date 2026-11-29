@@ -67,7 +67,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.presents.clear();
         self.asks.clear();
         for local in 0..self.locals.len() {
-            let Some(id) = self.locals.get(local).map(|l| l.id) else { continue };
+            let Some(id) = self.locals.get(local).map(|l| l.id) else {
+                continue;
+            };
             if self.is_candidate(epoch, &id) {
                 self.plan_prover(local, id, epoch);
             }
@@ -111,8 +113,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     pub(crate) fn refresh_records(&mut self, epoch: u64) {
         let mid = epoch_start(epoch, self.cfg.net) + u64::from(self.cfg.net / 2);
         for local in 0..self.locals.len() {
-            let Some(id) = self.locals.get(local).map(|l| l.id) else { continue };
-            let Some((_, m)) = self.roll.find(&id) else { continue };
+            let Some(id) = self.locals.get(local).map(|l| l.id) else {
+                continue;
+            };
+            let Some((_, m)) = self.roll.find(&id) else {
+                continue;
+            };
             let (live, address_at) = (u64::from(m.live), m.address_at);
             let stale = self.now >= mid && !m.has_leaf(epoch) && !m.has_leaf(epoch.saturating_sub(1));
             if (stale || bucket(epoch) > bucket(live))
@@ -135,15 +141,21 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// begins: builds its tree, stores the upper part, signs a batch record.
     fn chain_batches(&mut self, epoch: u64) {
         for local in 0..self.locals.len() {
-            let Some(l) = self.locals.get(local) else { continue };
+            let Some(l) = self.locals.get(local) else {
+                continue;
+            };
             let (id, inc) = (l.id, l.inception);
-            let Some(at) = inc.leaf_at(epoch) else { continue };
+            let Some(at) = inc.leaf_at(epoch) else {
+                continue;
+            };
             let next = at.batch.saturating_add(1);
             let half = (1u64 << inc.height) / 2;
             if epoch + half < inc.batch_start(next) || self.batches.contains_key(&(id, next)) || self.roll.find(&id).is_none() {
                 continue;
             }
-            let Some(tree) = l.build_batch(next) else { continue };
+            let Some(tree) = l.build_batch(next) else {
+                continue;
+            };
             self.journal.put(&Local::upper_key(&id, next), &tree.to_bytes());
             let b = Batch { rule: BASE_RULE, identity: id, batch: next, root: tree.root() };
             if let Some(bytes) = self.sign_record(local, domain::REC_BATCH, &b) {
@@ -156,7 +168,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     fn try_join(&mut self) {
         let interval = u64::from(self.cfg.net / 4).max(1);
         let now = self.now;
-        let Some(j) = self.joining.as_mut() else { return };
+        let Some(j) = self.joining.as_mut() else {
+            return;
+        };
         if j.busy || (j.last_try != 0 && now < j.last_try + interval) {
             return;
         }
@@ -186,7 +200,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let Some(d) = list.get_mut(i) else { continue };
             d.last_try = self.now;
             let d = d.clone();
-            let Some(addr) = self.address_of(&d.other) else { continue };
+            let Some(addr) = self.address_of(&d.other) else {
+                continue;
+            };
             let purpose = if presents { Purpose::Present { epoch: d.epoch, verifier: d.other } } else { Purpose::Ask { epoch: d.epoch, prover: d.other } };
             let list = if presents { &mut self.presents } else { &mut self.asks };
             if let Some(x) = list.get_mut(i) {
@@ -207,7 +223,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.next_reconcile = self.now + (len / 4).max(1) + jitter;
         let options: Vec<&n333_roll::Member> =
             self.roll.iter().filter(|m| self.local_index(&m.id).is_none() && self.address_record(m.address_at).is_some_and(|a| a.addr.is_some())).collect();
-        let Some(peer) = crate::policy::pick(&options, &self.cfg.pinned, self.epoch, &r).map(|m| m.id) else { return };
+        let Some(peer) = crate::policy::pick(&options, &self.cfg.pinned, self.epoch, &r).map(|m| m.id) else {
+            return;
+        };
         if let Some(addr) = self.address_of(&peer) {
             self.connect(addr, Conn::outbound(0, Purpose::Reconcile));
         }

@@ -152,7 +152,9 @@ impl Decoder {
     fn peel(&mut self) {
         let mut queue: Vec<usize> = (0..self.diff.len()).collect();
         while let Some(i) = queue.pop() {
-            let Some(s) = self.diff.get(i).copied() else { continue };
+            let Some(s) = self.diff.get(i).copied() else {
+                continue;
+            };
             if (s.count != 1 && s.count != -1) || checksum(s.sum) != s.check {
                 continue;
             }

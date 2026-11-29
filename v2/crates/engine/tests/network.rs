@@ -21,7 +21,13 @@ fn grow(listen: &[Option<&str>]) -> Net {
     for i in 1..listen.len() {
         net.join(i, 0);
         net.run(1);
-        assert!(!net.node(i).joining(), "machine {i} joined: {:?} / {:?} / {:?}", &net.machines[i].events, &net.machines[0].events, net.node(i).status().refused);
+        assert!(
+            !net.node(i).joining(),
+            "machine {i} joined: {:?} / {:?} / {:?}",
+            &net.machines[i].events,
+            &net.machines[0].events,
+            net.node(i).status().refused
+        );
     }
     net
 }

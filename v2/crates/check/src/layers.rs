@@ -22,6 +22,11 @@ const TOOLS: [&str; 3] = ["check", "conform", "lab"];
 /// Crates that compile C or find system libraries.
 const C_BUILDERS: [&str; 5] = ["cc", "cmake", "pkg-config", "bindgen", "vcpkg"];
 
+/// Lock entries that are compiled only for Windows targets (tokio and getrandom
+/// declare them there). They are plain Rust declarations of Windows calls; the
+/// release measurement confirms with `cargo tree --target` that no C crate is built.
+const WINDOWS_ONLY: [&str; 1] = ["windows-sys"];
+
 /// Outside crates a pure crate may use: they build for `no_std`.
 const PURE_OUTSIDE: [&str; 5] = ["sha2", "slh-dsa", "postcard", "serde", "zeroize"];
 
@@ -84,7 +89,7 @@ fn lock_problems(lock: &str) -> Vec<String> {
     let mut out = Vec::new();
     for block in lock.split("[[package]]") {
         let name = block.lines().find_map(|l| l.strip_prefix("name = ")).map(|n| n.trim_matches('"')).unwrap_or_default();
-        if name.ends_with("-sys") || C_BUILDERS.contains(&name) {
+        if (name.ends_with("-sys") && !WINDOWS_ONLY.contains(&name)) || C_BUILDERS.contains(&name) {
             out.push(format!("Cargo.lock: {name} builds C or links a system library"));
         }
     }

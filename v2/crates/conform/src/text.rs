@@ -44,7 +44,9 @@ pub(crate) fn parse(text: &str) -> Vec<Block> {
             outputs = true;
             continue;
         }
-        let Some((k, v)) = line.split_once(':') else { continue };
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
         let (k, v) = (k.trim().to_string(), v.trim().to_string());
         if k == "kind" {
             cur.kind = v;

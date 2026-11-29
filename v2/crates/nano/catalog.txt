@@ -1,0 +1,19 @@
+# Every sentence 333-nano shows. One message per line: key = text.
+# {} is replaced by a value, in order. \n is a line break.
+usage = Usage: 333-nano [--home DIR] [--listen IP:PORT] [--epoch-seconds N] COMMAND\n\nCommands:\n  begin          Start a new network with a new identity.\n  join INVITE    Make a new identity and ask the member in INVITE to enroll it.\n  run            Run the node in this terminal.\n  start          Run the node in the background.\n  stop           Stop the node.\n  status         Show the members and their attendance.\n  invite         Show the invitation for this node.
+unknown = Unknown command: {}
+begin.done = Your identity: {}\nRun `333-nano start` to keep the network running.
+begin.exists = This home already has an identity: {}
+join.done = Your identity: {}\nRun `333-nano start`. The member enrolls you once your node reaches it.
+join.bad_invite = An invitation looks like PIN@IP:PORT.
+no_identity = This home has no identity. Run `333-nano begin` or `333-nano join INVITE` first.
+start.done = The node runs in the background (process {}). Log: {}
+stop.done = The node stopped.
+not_running = The node is not running.
+invite.none = Others cannot dial this node. Start it with --listen IP:PORT to invite them.
+status.head = Epoch {} ({} seconds). Active members: {}.
+status.joining = Waiting to be enrolled.
+status.refused = The member refused to enroll you: {}
+status.columns = IDENTITY                                                        ENROLLED  PRESENT  ABSENT  DIALABLE
+status.you = you
+error = Could not use {}: {}

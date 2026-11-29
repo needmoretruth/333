@@ -56,7 +56,18 @@ mod tests {
     use n333_roll::NONE;
 
     fn member(n: u8, enrolled: u32) -> Member {
-        Member { id: Identity([n; 32]), enrolled, live: 900, enrollment_at: 0, inception_at: 0, live_at: NONE, address_at: NONE, present: 0, absent: 0, recent: 0 }
+        Member {
+            id: Identity([n; 32]),
+            enrolled,
+            live: 900,
+            enrollment_at: 0,
+            inception_at: 0,
+            live_at: NONE,
+            address_at: NONE,
+            present: 0,
+            absent: 0,
+            recent: 0,
+        }
     }
 
     #[test]

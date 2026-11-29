@@ -26,12 +26,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// in the current epoch, an ordinary member from then on (D-91).
     pub fn found(&mut self) -> bool {
         let epoch = self.epoch;
-        let (Some(l), Some(proof)) = (self.locals.first(), self.prove_local(0, epoch)) else { return false };
+        let (Some(l), Some(proof)) = (self.locals.first(), self.prove_local(0, epoch)) else {
+            return false;
+        };
         let id = l.id;
         let body = Enrollment { rule: BASE_RULE, epoch, giver: id, inception: l.inception.to_bytes().to_vec(), proof };
         self.genesis = Some(id);
         self.journal.put("genesis", &id.0);
-        let Some(bytes) = self.sign_record(0, domain::REC_ENROLL, &body) else { return false };
+        let Some(bytes) = self.sign_record(0, domain::REC_ENROLL, &body) else {
+            return false;
+        };
         self.take(&Item { kind: Kind::Enrollment.number(), bytes });
         self.refresh_records(epoch);
         self.roll.find(&id).is_some()
@@ -56,7 +60,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.answer(conn, Err(Refusal::Busy), 0);
             return true;
         };
-        let Some(inc) = Inception::from_bytes(&r.inception) else { return false };
+        let Some(inc) = Inception::from_bytes(&r.inception) else {
+            return false;
+        };
         match inc.identity().prefix() {
             Prefix::Heresy => self.answer(conn, Err(Refusal::Heresy), HERESY_DELAY_MS),
             Prefix::Plain => self.answer(conn, Err(Refusal::Prefix), 0),
@@ -76,9 +82,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if r.epoch != self.epoch || !proves {
             return self.answer(conn, Err(Refusal::Invalid), 0);
         }
-        let Some(giver) = self.locals.get(local).map(|l| l.id) else { return };
+        let Some(giver) = self.locals.get(local).map(|l| l.id) else {
+            return;
+        };
         let body = Enrollment { rule: BASE_RULE, epoch: self.epoch, giver, inception: r.inception.clone(), proof: r.proof.clone() };
-        let Some(bytes) = self.sign_record(local, domain::REC_ENROLL, &body) else { return };
+        let Some(bytes) = self.sign_record(local, domain::REC_ENROLL, &body) else {
+            return;
+        };
         let item = Item { kind: Kind::Enrollment.number(), bytes };
         if self.take(&item) == crate::accept::Outcome::Stored {
             self.log(Event::Enrolled { identity: id });

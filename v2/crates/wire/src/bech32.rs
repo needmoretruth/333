@@ -101,7 +101,13 @@ mod tests {
     /// Valid bech32m strings from BIP 350.
     #[test]
     fn bip_350_vectors_are_accepted() {
-        for v in ["A1LQFN3A", "a1lqfn3a", "abcdef1l7aum6echk45nj3s0wdvt2fg8x9yrzpqzd3ryx", "split1checkupstagehandshakeupstreamerranterredcaperredlc445v", "?1v759aa"] {
+        for v in [
+            "A1LQFN3A",
+            "a1lqfn3a",
+            "abcdef1l7aum6echk45nj3s0wdvt2fg8x9yrzpqzd3ryx",
+            "split1checkupstagehandshakeupstreamerranterredcaperredlc445v",
+            "?1v759aa",
+        ] {
             assert!(decode(v).is_some(), "{v}");
         }
     }
@@ -109,7 +115,20 @@ mod tests {
     /// Invalid strings from BIP 350, and a bech32 (not m) string.
     #[test]
     fn bip_350_invalid_vectors_are_refused() {
-        for v in ["1xj0phk", "qyrz8wqd2c9m", "y1b0jsk6g", "lt1igcx5c0", "in1muywd", "mm1crxm3i", "au1s5cgom", "M1VUXWEZ", "16plkw9", "1p2gdwpf", "A1LqFN3A", "a12uel5l"] {
+        for v in [
+            "1xj0phk",
+            "qyrz8wqd2c9m",
+            "y1b0jsk6g",
+            "lt1igcx5c0",
+            "in1muywd",
+            "mm1crxm3i",
+            "au1s5cgom",
+            "M1VUXWEZ",
+            "16plkw9",
+            "1p2gdwpf",
+            "A1LqFN3A",
+            "a12uel5l",
+        ] {
             assert!(decode(v).is_none(), "{v}");
         }
     }

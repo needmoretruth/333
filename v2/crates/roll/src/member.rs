@@ -57,7 +57,9 @@ impl Member {
 
     /// Notes a revealed leaf of `epoch`. Returns whether anything changed.
     pub fn saw_leaf(&mut self, epoch: u64) -> bool {
-        let Ok(e) = u32::try_from(epoch) else { return false };
+        let Ok(e) = u32::try_from(epoch) else {
+            return false;
+        };
         if self.has_leaf(epoch) {
             return false;
         }
@@ -199,7 +201,18 @@ mod tests {
     use super::*;
 
     fn m(b: u8, enrolled: u32, live: u32) -> Member {
-        Member { id: Identity([b; 32]), enrolled, live, enrollment_at: 0, inception_at: 0, live_at: NONE, address_at: NONE, present: 0, absent: 0, recent: u32::MAX }
+        Member {
+            id: Identity([b; 32]),
+            enrolled,
+            live,
+            enrollment_at: 0,
+            inception_at: 0,
+            live_at: NONE,
+            address_at: NONE,
+            present: 0,
+            absent: 0,
+            recent: u32::MAX,
+        }
     }
 
     #[test]

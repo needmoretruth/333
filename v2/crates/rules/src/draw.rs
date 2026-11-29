@@ -115,7 +115,9 @@ impl Ring {
         let mut out = Vec::with_capacity(k);
         for step in 0..n {
             // `(start + step) % n` is below `n`, the length of `slots`.
-            let Some(&(_, v)) = self.slots.get((start + step) % n) else { break };
+            let Some(&(_, v)) = self.slots.get((start + step) % n) else {
+                break;
+            };
             if v != index {
                 out.push(v);
             }

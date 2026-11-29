@@ -54,7 +54,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let mut s = Seen { testified: BTreeSet::new(), unjudged: BTreeSet::new() };
         let index = |id: &Identity| self.roll.find(id).map(|(i, _)| i);
         for at in self.journal.positions(Log::Witness(epoch)) {
-            let Some(o) = self.journal.read(Log::Witness(epoch), at).and_then(|b| open_signed::<Witness>(&b).ok()) else { continue };
+            let Some(o) = self.journal.read(Log::Witness(epoch), at).and_then(|b| open_signed::<Witness>(&b).ok()) else {
+                continue;
+            };
             if !self.rules.counts(o.body.rule, epoch)
                 && let Some(v) = index(&o.body.verifier)
             {
@@ -62,8 +64,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             }
         }
         for at in self.journal.positions(Log::Testimony(epoch)) {
-            let Some(t) = self.journal.read(Log::Testimony(epoch), at).and_then(|b| decode::<Testimony>(&b).ok()) else { continue };
-            let (Some(p), Some(v)) = (index(&t.prover), index(&t.verifier)) else { continue };
+            let Some(t) = self.journal.read(Log::Testimony(epoch), at).and_then(|b| decode::<Testimony>(&b).ok()) else {
+                continue;
+            };
+            let (Some(p), Some(v)) = (index(&t.prover), index(&t.verifier)) else {
+                continue;
+            };
             if self.rules.counts(t.rule, epoch) {
                 s.testified.insert((p, v));
             } else {
@@ -104,7 +110,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 Verdict::Absent => ABSENT,
                 Verdict::Excluded => continue,
             };
-            if code == PRESENT { present += 1 } else { absent += 1 }
+            if code == PRESENT {
+                present += 1
+            } else {
+                absent += 1
+            }
             stored.extend_from_slice(&id.0);
             stored.push(code);
         }
@@ -127,10 +137,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Adds (or removes) stored verdicts to the counters.
     fn count(&mut self, verdicts: &[u8], add: bool) {
         for v in verdicts.chunks_exact(33) {
-            let Some((code, id)) = v.split_last() else { continue };
-            let Ok(id) = <[u8; 32]>::try_from(id) else { continue };
-            let Some((i, _)) = self.roll.find(&Identity(id)) else { continue };
-            let Some(m) = self.roll.get_mut(i) else { continue };
+            let Some((code, id)) = v.split_last() else {
+                continue;
+            };
+            let Ok(id) = <[u8; 32]>::try_from(id) else {
+                continue;
+            };
+            let Some((i, _)) = self.roll.find(&Identity(id)) else {
+                continue;
+            };
+            let Some(m) = self.roll.get_mut(i) else {
+                continue;
+            };
             let counter = if *code == PRESENT { &mut m.present } else { &mut m.absent };
             *counter = if add { counter.saturating_add(1) } else { counter.saturating_sub(1) };
         }

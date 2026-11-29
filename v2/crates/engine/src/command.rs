@@ -101,13 +101,19 @@ pub enum Event {
 impl fmt::Display for Event {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Epoch { epoch, active } => write!(f, "epoch {epoch} began, {active} active peers"),
+            Self::Epoch { epoch, active } => {
+                write!(f, "epoch {epoch} began, {active} active peers")
+            }
             Self::Seen { epoch, prover } => write!(f, "presence seen: {prover} in epoch {epoch}"),
-            Self::Witnessed { epoch, provers } => write!(f, "attestation signed for epoch {epoch}: {provers} provers"),
+            Self::Witnessed { epoch, provers } => {
+                write!(f, "attestation signed for epoch {epoch}: {provers} provers")
+            }
             Self::Batch { batch } => write!(f, "presence batch {batch} committed"),
             Self::Stored { kind } => write!(f, "record stored, kind {kind}"),
             Self::Enrolled { identity } => write!(f, "enrolled {identity:?}"),
-            Self::Joined { accepted } => write!(f, "join {}", if *accepted { "accepted" } else { "refused" }),
+            Self::Joined { accepted } => {
+                write!(f, "join {}", if *accepted { "accepted" } else { "refused" })
+            }
             Self::Settled { epoch, present, absent } => write!(f, "epoch {epoch} settled: {present} present, {absent} absent"),
             Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
         }

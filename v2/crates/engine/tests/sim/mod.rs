@@ -150,7 +150,9 @@ impl Net {
         loop {
             let mut any = false;
             for i in 0..self.machines.len() {
-                let Some(e) = self.machines[i].engine.as_mut() else { continue };
+                let Some(e) = self.machines[i].engine.as_mut() else {
+                    continue;
+                };
                 for c in e.drain() {
                     any = true;
                     self.apply(i, c);
@@ -177,7 +179,9 @@ impl Net {
                 }
             }
             Command::Send { conn, bytes, .. } => {
-                let Some(&(t, c2)) = self.links.get(&(i, conn)) else { return };
+                let Some(&(t, c2)) = self.links.get(&(i, conn)) else {
+                    return;
+                };
                 let mut rest = &bytes[..];
                 while rest.len() >= 4 {
                     let n = u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize;

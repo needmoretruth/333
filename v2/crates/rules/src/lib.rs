@@ -18,10 +18,10 @@ mod table;
 mod verdict;
 
 pub use draw::{DRAWN, REACH, Ring, aim, point};
+pub use eligible::{FRESH, Standing, VERIFIER_AGE, aged, eligible};
 pub use epoch::{
-    ATTENDANCE_WINDOW, BUCKET, EXTINCTION_YEARS, LIVE_WINDOW, MAIN_EPOCH_SECONDS, NOVICE, SETTLE, YEAR_SECONDS, bucket, candidate,
-    epoch_at, epoch_start, extinction_at, live_better, settled,
+    ATTENDANCE_WINDOW, BUCKET, EXTINCTION_YEARS, LIVE_WINDOW, MAIN_EPOCH_SECONDS, NOVICE, SETTLE, YEAR_SECONDS, bucket, candidate, epoch_at, epoch_start,
+    extinction_at, live_better, settled,
 };
 pub use table::{BASE_RULE, RULES, Rule, Rules, known};
 pub use verdict::{ABSENT_QUORUM, Tally, Verdict, can_meet, qualified};
-pub use eligible::{FRESH, Standing, VERIFIER_AGE, aged, eligible};

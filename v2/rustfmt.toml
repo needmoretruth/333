@@ -1,0 +1,5 @@
+# Wide lines and short functions: the 50-line function limit counts lines, so
+# rustfmt's default width would split one-line expressions into many.
+edition = "2024"
+max_width = 160
+use_small_heuristics = "Max"

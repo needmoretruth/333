@@ -115,8 +115,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     fn take_enrollment(&mut self, bytes: &[u8]) -> Outcome {
-        let Ok(o) = open_signed::<Enrollment>(bytes) else { return Outcome::Refused("malformed enrollment") };
-        let Some(inc) = Inception::from_bytes(&o.body.inception) else { return Outcome::Refused("malformed document") };
+        let Ok(o) = open_signed::<Enrollment>(bytes) else {
+            return Outcome::Refused("malformed enrollment");
+        };
+        let Some(inc) = Inception::from_bytes(&o.body.inception) else {
+            return Outcome::Refused("malformed document");
+        };
         let (id, epoch, giver) = (inc.identity(), o.body.epoch, o.body.giver);
         if self.roll.find(&id).is_some() {
             return Outcome::Known;
@@ -160,7 +164,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 None => Err(Outcome::Pending),
             };
         }
-        let Some((_, gm)) = self.roll.find(&giver) else { return Err(Outcome::Pending) };
+        let Some((_, gm)) = self.roll.find(&giver) else {
+            return Err(Outcome::Pending);
+        };
         if u64::from(gm.enrolled) > o.body.epoch {
             return Err(Outcome::Refused("giver enrolled after the enrollment"));
         }
@@ -168,8 +174,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     fn take_address(&mut self, bytes: &[u8]) -> Outcome {
-        let Ok(o) = open_signed::<Address>(bytes) else { return Outcome::Refused("malformed address") };
-        let Some(inc) = self.inception_of(&o.body.identity) else { return Outcome::Pending };
+        let Ok(o) = open_signed::<Address>(bytes) else {
+            return Outcome::Refused("malformed address");
+        };
+        let Some(inc) = self.inception_of(&o.body.identity) else {
+            return Outcome::Pending;
+        };
         if !self.rules.counts(o.body.rule, o.body.epoch) || o.body.epoch > self.epoch + 1 {
             return Outcome::Refused("address fails its checks");
         }
@@ -180,7 +190,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if !self.signed_by(&inc.key, domain::REC_ADDR, &o.signed) {
             return Outcome::Refused("address signature");
         }
-        let Some(at) = self.journal.append(Log::Address, bytes) else { return Outcome::Refused("storage") };
+        let Some(at) = self.journal.append(Log::Address, bytes) else {
+            return Outcome::Refused("storage");
+        };
         self.set_address(&o, at);
         Outcome::Stored
     }
@@ -193,7 +205,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     fn take_live(&mut self, bytes: &[u8]) -> Outcome {
-        let Ok(p) = decode::<LiveProof>(bytes) else { return Outcome::Refused("malformed live proof") };
+        let Ok(p) = decode::<LiveProof>(bytes) else {
+            return Outcome::Refused("malformed live proof");
+        };
         if self.roll.find(&p.identity).is_none() {
             return Outcome::Pending;
         }
@@ -207,7 +221,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Err(o) = self.member_leaf(&p.identity, p.epoch, &p.proof) {
             return o;
         }
-        let Some(at) = self.journal.append(Log::Live, bytes) else { return Outcome::Refused("storage") };
+        let Some(at) = self.journal.append(Log::Live, bytes) else {
+            return Outcome::Refused("storage");
+        };
         self.saw_leaf(&p.identity, p.epoch);
         if let Some((i, _)) = self.roll.find(&p.identity)
             && let Some(m) = self.roll.get_mut(i)
@@ -218,12 +234,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     fn take_batch(&mut self, bytes: &[u8]) -> Outcome {
-        let Ok(o) = open_signed::<Batch>(bytes) else { return Outcome::Refused("malformed batch") };
+        let Ok(o) = open_signed::<Batch>(bytes) else {
+            return Outcome::Refused("malformed batch");
+        };
         let b = &o.body;
         if self.batches.contains_key(&(b.identity, b.batch)) {
             return Outcome::Known;
         }
-        let Some(inc) = self.inception_of(&b.identity) else { return Outcome::Pending };
+        let Some(inc) = self.inception_of(&b.identity) else {
+            return Outcome::Pending;
+        };
         if b.batch == 0 || !self.rules.counts(b.rule, self.epoch) {
             return Outcome::Refused("batch fails its checks");
         }

@@ -69,7 +69,9 @@ pub fn seen_proves(leaf: &Digest, index: u32, count: u32, path: &[Digest], root:
     while width > 1 {
         let has_sibling = (i ^ 1) < width;
         if has_sibling {
-            let Some(s) = siblings.next() else { return false };
+            let Some(s) = siblings.next() else {
+                return false;
+            };
             node_now = if i & 1 == 0 { node(&node_now, s) } else { node(s, &node_now) };
         }
         i /= 2;

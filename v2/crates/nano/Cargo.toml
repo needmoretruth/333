@@ -1,0 +1,23 @@
+[package]
+name = "n333-nano"
+description = "333-nano: a small node of the 333 v2 network."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-nano"
+path = "src/main.rs"
+
+[dependencies]
+n333-crypto.workspace = true
+n333-wire.workspace = true
+n333-rules.workspace = true
+n333-engine.workspace = true
+n333-run-std.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

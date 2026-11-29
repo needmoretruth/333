@@ -59,7 +59,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     fn send_hello(&mut self, conn: ConnId) {
-        let Some(c) = self.conns.get_mut(&conn) else { return };
+        let Some(c) = self.conns.get_mut(&conn) else {
+            return;
+        };
         c.hello_sent = true;
         let local = c.local;
         let h = self.hello(local);
@@ -73,12 +75,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     pub(crate) fn on_connected(&mut self, conn: ConnId) {
-        let Some(c) = self.conns.get(&conn) else { return };
+        let Some(c) = self.conns.get(&conn) else {
+            return;
+        };
         let (local, purpose) = (c.local, c.purpose.clone());
         self.send_hello(conn);
         match purpose {
             Purpose::Ask { epoch, prover } => {
-                let Some(verifier) = self.locals.get(local).map(|l| l.id) else { return };
+                let Some(verifier) = self.locals.get(local).map(|l| l.id) else {
+                    return;
+                };
                 self.send(conn, &Frame::of(Kind::Ask.number(), &Ask { epoch, verifier, prover }));
             }
             Purpose::Present { epoch, verifier } => self.present(conn, local, epoch, verifier),
@@ -89,7 +95,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     fn present(&mut self, conn: ConnId, local: usize, epoch: u64, verifier: Identity) {
-        let (Some(prover), Some(proof)) = (self.locals.get(local).map(|l| l.id), self.prove_local(local, epoch)) else { return };
+        let (Some(prover), Some(proof)) = (self.locals.get(local).map(|l| l.id), self.prove_local(local, epoch)) else {
+            return;
+        };
         self.send(conn, &Frame::of(Kind::Presence.number(), &Presence { epoch, verifier, prover, proof }));
         if let Some(d) = self.presents.iter_mut().find(|d| d.local == local && d.other == verifier && d.epoch == epoch) {
             d.done = true;
@@ -99,13 +107,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     fn send_join_request(&mut self, conn: ConnId, local: usize) {
         let epoch = self.epoch;
-        let (Some(l), Some(proof)) = (self.locals.get(local), self.prove_local(local, epoch)) else { return };
+        let (Some(l), Some(proof)) = (self.locals.get(local), self.prove_local(local, epoch)) else {
+            return;
+        };
         let req = JoinRequest { inception: l.inception.to_bytes().to_vec(), epoch, proof };
         self.send(conn, &Frame::of(Kind::JoinRequest.number(), &req));
     }
 
     pub(crate) fn on_frame(&mut self, conn: ConnId, frame: &Frame) {
-        let Some(c) = self.conns.get(&conn) else { return };
+        let Some(c) = self.conns.get(&conn) else {
+            return;
+        };
         let kind = Kind::from_number(frame.kind);
         if c.peer.is_none() && kind != Some(Kind::Hello) {
             return self.drop_conn(conn, "first frame was not a Hello");
@@ -153,7 +165,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             (Some(Purpose::Join), Some(j)) => h.identity.is_some_and(|id| id.starts_with(&j.pin)),
             _ => true,
         };
-        let Some(c) = self.conns.get_mut(&conn) else { return true };
+        let Some(c) = self.conns.get_mut(&conn) else {
+            return true;
+        };
         c.peer = Some(h);
         let reply = !c.hello_sent;
         if !pin_ok {
@@ -170,12 +184,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// A verifier asks a local prover for its presence: answered when the asker is
     /// one the prover would present to anyway.
     fn on_ask(&mut self, conn: ConnId, a: &Ask) -> bool {
-        let Some(local) = self.local_index(&a.prover) else { return false };
+        let Some(local) = self.local_index(&a.prover) else {
+            return false;
+        };
         if a.epoch != self.epoch || !self.reach(a.epoch, &a.prover, REACH).contains(&a.verifier) {
             self.drop_conn(conn, "asked by a verifier that is not drawn now");
             return true;
         }
-        let Some(proof) = self.prove_local(local, a.epoch) else { return false };
+        let Some(proof) = self.prove_local(local, a.epoch) else {
+            return false;
+        };
         if let Some(c) = self.conns.get_mut(&conn) {
             c.local = local;
         }
@@ -185,7 +203,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     fn on_presence(&mut self, conn: ConnId, p: Presence) -> bool {
-        let Some(local) = self.local_index(&p.verifier) else { return false };
+        let Some(local) = self.local_index(&p.verifier) else {
+            return false;
+        };
         let asked = matches!(self.conns.get(&conn).map(|c| &c.purpose), Some(Purpose::Ask { .. }));
         self.see(local, p.prover, p.epoch, p.proof);
         if asked {
@@ -195,7 +215,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     pub(crate) fn on_closed(&mut self, conn: ConnId) {
-        let Some(c) = self.conns.remove(&conn) else { return };
+        let Some(c) = self.conns.remove(&conn) else {
+            return;
+        };
         let (list, other, epoch) = match c.purpose {
             Purpose::Ask { epoch, prover } => (&mut self.asks, prover, epoch),
             Purpose::Present { epoch, verifier } => (&mut self.presents, verifier, epoch),
@@ -212,4 +234,3 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 }
-
