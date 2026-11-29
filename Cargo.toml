@@ -189,12 +189,19 @@ unwrap_used = "warn"
 expect_used = "warn"
 indexing_slicing = "warn"
 
+# Debug info: line tables for our own crates, none for dependencies. Backtraces
+# still name the file and line; full debug info multiplies the size of every test
+# binary and fills the disk when several worktrees build at once.
+[profile.dev]
+debug = "line-tables-only"
+
 # Dependencies are compiled with optimization even in dev builds. Without this the
 # curve arithmetic runs unoptimized and one key pair costs milliseconds instead of
 # microseconds, which turns the identity search from under a second into over a
 # minute — and makes every test that touches a key look like a hang.
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
 
 # What is shipped. Debug symbols are a third of the binary and are of no use to
 # somebody running it: whoever is debugging has the source and builds their own.
