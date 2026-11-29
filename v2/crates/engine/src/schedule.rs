@@ -6,7 +6,6 @@ use crate::engine::{Engine, Push};
 use crate::journal::Journal;
 use crate::local::Local;
 use crate::platform::Platform;
-use crate::policy::{pick, weight};
 use alloc::vec::Vec;
 use n333_crypto::domain;
 use n333_msg::{Address, Batch, Item};
@@ -30,8 +29,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.refresh_address(epoch);
         self.chain_batches(epoch);
         self.try_join();
+        self.try_enter();
+        self.top_up_neighbours();
         self.work_pushes();
+        self.gather();
         self.maybe_reconcile();
+        self.drive_lookups();
     }
 
     fn begin_epoch(&mut self, epoch: u64) {
@@ -57,6 +60,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             e.forget_before(keep_from);
         }
         self.publish_own();
+        self.renew_neighbours(epoch);
         self.plan_pushes();
         let snapshot = self.watch.snapshot();
         self.journal.put(WATCH_KEY, &snapshot);
@@ -64,42 +68,22 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.log(Event::Epoch { epoch, active });
     }
 
-    /// The dialable identities with their policy weights.
-    fn dialable(&self) -> Vec<(Identity, u64)> {
-        let epoch = self.epoch;
-        self.watch
-            .iter()
-            .filter(|e| self.reachable.contains(&e.id) && self.local_index(&e.id).is_none())
-            .map(|e| (e.id, weight(epoch.saturating_sub(u64::from(e.first_seen)), self.watch.present(e))))
-            .collect()
-    }
-
-    /// This epoch's pushes: the pinned identities, the identities nearest each local
-    /// identity in identity space (where pullers look first), and a few the peer
-    /// policy picks.
+    /// This epoch's pushes: the neighbours (pinned first), and each local identity's
+    /// DHT holders (the dialable nodes whose routing ids are nearest it, where
+    /// pullers look).
     pub(crate) fn plan_pushes(&mut self) {
         self.pushes.clear();
         if self.genesis.is_none() || !self.has_file || !self.locals.iter().any(|l| self.watch.find(&l.id).is_some()) {
             return;
         }
-        let options = self.dialable();
-        let mut targets: Vec<Identity> = self.cfg.pinned.iter().filter(|p| options.iter().any(|o| o.0 == **p)).copied().collect();
-        for l in &self.locals {
-            let mut near: Vec<Identity> = options.iter().map(|o| o.0).collect();
-            near.sort_by_key(|id| xor(id, &l.id));
-            for id in near.into_iter().take(self.cfg.nearest) {
+        let mut targets: Vec<Identity> = self.nb.chosen.clone();
+        let locals: Vec<Identity> = self.locals.iter().map(|l| l.id).collect();
+        for l in locals {
+            for id in self.holders(&l.0, self.cfg.holders) {
                 if !targets.contains(&id) {
                     targets.push(id);
                 }
             }
-        }
-        for _ in 0..self.cfg.contacts {
-            let rest: Vec<(Identity, u64)> = options.iter().filter(|o| !targets.contains(&o.0)).copied().collect();
-            let r = self.platform.random();
-            let Some(id) = pick(&rest, &[], &r) else {
-                break;
-            };
-            targets.push(id);
         }
         self.pushes = targets.into_iter().map(|target| Push { target, done: false, busy: false, last_try: 0 }).collect();
     }
@@ -199,30 +183,24 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    /// Now and then, pulls from and reconciles with an identity the peer policy picks.
+    /// Now and then, pulls from and reconciles with one neighbour, drawn by this
+    /// node's own randomness.
     fn maybe_reconcile(&mut self) {
         if self.now < self.next_reconcile || self.genesis.is_none() || self.watch.is_empty() || self.locals.is_empty() {
             return;
         }
         let r = self.platform.random();
         let len = u64::from(self.cfg.net);
-        let [.., hi, lo] = r;
+        let [a, b, c, d, .., hi, lo] = r;
         let jitter = u64::from(u16::from_be_bytes([hi, lo])) % (len / 8).max(1);
         self.next_reconcile = self.now + (len / 4).max(1) + jitter;
-        let Some(peer) = pick(&self.dialable(), &self.cfg.pinned, &r) else {
+        let n = u32::try_from(self.nb.chosen.len()).unwrap_or(u32::MAX).max(1);
+        let pick = usize::try_from(u32::from_be_bytes([a, b, c, d]) % n).unwrap_or(0);
+        let Some(peer) = self.nb.chosen.get(pick).copied() else {
             return;
         };
         if let Some(addr) = self.address_of(&peer) {
-            self.connect(addr, Conn::outbound(0, Purpose::Reconcile));
+            self.connect(addr, Conn::outbound(0, Purpose::Reconcile(peer)));
         }
     }
-}
-
-/// The XOR distance of two identities, as a big-endian number (Kademlia).
-fn xor(a: &Identity, b: &Identity) -> [u8; 32] {
-    let mut out = [0u8; 32];
-    for ((o, x), y) in out.iter_mut().zip(a.0).zip(b.0) {
-        *o = x ^ y;
-    }
-    out
 }

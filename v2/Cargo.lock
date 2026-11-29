@@ -276,10 +276,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "n333-dht"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-wire",
+]
+
+[[package]]
 name = "n333-engine"
 version = "0.1.0"
 dependencies = [
  "n333-crypto",
+ "n333-dht",
+ "n333-meet",
  "n333-msg",
  "n333-presence",
  "n333-roll",
@@ -294,6 +304,15 @@ version = "0.1.0"
 dependencies = [
  "n333-crypto",
  "n333-presence",
+]
+
+[[package]]
+name = "n333-meet"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-msg",
+ "n333-wire",
 ]
 
 [[package]]

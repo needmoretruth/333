@@ -20,12 +20,14 @@
 extern crate alloc;
 
 mod duplicity;
+mod entry;
 mod file;
 mod item;
 mod records;
 mod session;
 
 pub use duplicity::{Duplicity, Equivocation};
+pub use entry::{BEACON_MAGIC, Beacon, Find, Found, MEET_MAX, Meet, Met, Peer};
 pub use file::{FILE_HASH, is_the_file};
 pub use item::{Item, item_id};
 pub use records::{Address, Batch, Opened, bound, open_signed, seal};

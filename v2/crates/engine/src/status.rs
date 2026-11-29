@@ -63,6 +63,12 @@ pub struct Status {
     pub file: bool,
     /// Bytes of memory per watched identity.
     pub bytes_per_identity: usize,
+    /// The neighbours this epoch (pinned first).
+    pub neighbours: Vec<Identity>,
+    /// First contacts reached in this run, by entry source.
+    pub first_contacts: Vec<(crate::entry::Source, usize)>,
+    /// Nodes in the DHT routing table.
+    pub dht_nodes: usize,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -101,6 +107,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             refused: self.refused,
             file: self.has_file,
             bytes_per_identity: Watch::bytes_per_entry(),
+            neighbours: self.nb.chosen.clone(),
+            first_contacts: self.entry.reached.iter().filter_map(|(s, n)| Some((crate::entry::Source::from_number(*s)?, *n))).collect(),
+            dht_nodes: self.dht.table.len(),
         }
     }
 }

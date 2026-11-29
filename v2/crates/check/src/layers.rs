@@ -11,7 +11,7 @@ use std::io;
 use std::path::Path;
 
 /// The pure crates, each allowed to depend only on those before it.
-const PURE: [&str; 7] = ["crypto", "presence", "wire", "msg", "rules", "roll", "engine"];
+const PURE: [&str; 9] = ["crypto", "presence", "wire", "dht", "msg", "meet", "rules", "roll", "engine"];
 /// The platform crates.
 const PLATFORM: [&str; 2] = ["store-fs", "run-std"];
 /// The assembly crates.

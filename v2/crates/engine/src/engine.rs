@@ -36,12 +36,14 @@ pub struct Config {
     pub height: u8,
     /// K, the most identities this node watches (program default [`WATCH_PC`]).
     pub watch: usize,
-    /// Contacts the peer policy picks each epoch to push this node's leaves to,
-    /// besides the pinned identities (program default 8, design 2.7).
-    pub contacts: usize,
-    /// Identities nearest each local identity in identity space that also get its
-    /// leaves, so pullers know where to look (program default 8, Kademlia's k).
-    pub nearest: usize,
+    /// How many neighbours this node keeps: the nodes it pushes its leaves to,
+    /// reconciles with and asks first, pinned ones included (program default 8;
+    /// the user's choice).
+    pub neighbours: usize,
+    /// DHT holders that also get each local identity's leaves: the dialable nodes
+    /// whose routing ids are nearest the identity, where pullers look (program
+    /// default 8).
+    pub holders: usize,
     /// The genesis identity this program is for, or `None` for a test network that
     /// takes the genesis of its first contact (or makes its own).
     pub genesis: Option<Identity>,
@@ -57,7 +59,7 @@ impl Config {
     /// The program defaults for a network of `net`-second epochs.
     #[must_use]
     pub const fn new(net: u32, listen: Option<String>, height: u8) -> Self {
-        Self { net, listen, pinned: Vec::new(), height, watch: WATCH_PC, contacts: 8, nearest: 8, genesis: None, inherit_age: true, rule: BASE_RULE }
+        Self { net, listen, pinned: Vec::new(), height, watch: WATCH_PC, neighbours: 8, holders: 8, genesis: None, inherit_age: true, rule: BASE_RULE }
     }
 }
 
@@ -117,14 +119,22 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) next_reconcile: u64,
     pub(crate) out: Vec<Command>,
     pub(crate) refused: Option<crate::contact::JoinFailure>,
+    /// The neighbour set (program default policy).
+    pub(crate) nb: crate::policy::Neighbours,
+    /// The DHT routing table and the lookups under way.
+    pub(crate) dht: crate::find::Dht,
+    /// Entry sources and first contacts.
+    pub(crate) entry: crate::entry::Entry,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// An engine over `journal` at unix time `now`, with the watch table rebuilt
     /// from it.
-    pub fn new(cfg: Config, journal: J, platform: P, now: u64) -> Self {
+    pub fn new(cfg: Config, journal: J, mut platform: P, now: u64) -> Self {
         let epoch = epoch_at(now, cfg.net);
         let (watch, genesis) = (Watch::new(cfg.watch, epoch), cfg.genesis);
+        let secrets = (0..=crate::policy::SECRET_SLOTS).map(|_| platform.random()).collect();
+        let entry = crate::entry::Entry::new(platform.random(), now);
         let mut e = Self {
             cfg,
             journal,
@@ -149,6 +159,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             next_reconcile: now,
             out: Vec::new(),
             refused: None,
+            nb: crate::policy::Neighbours { secrets, ..Default::default() },
+            dht: crate::find::Dht::default(),
+            entry,
         };
         e.load();
         e
@@ -173,6 +186,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.reachable.insert(id);
         } else {
             self.reachable.remove(&id);
+        }
+        match o.body.addr.as_deref().and_then(n333_dht::socket) {
+            Some(addr) if self.local_index(&id).is_none() => {
+                self.dht.table.insert(n333_dht::Contact::new(id, addr));
+            }
+            _ => self.dht.table.remove(&id),
         }
         true
     }
@@ -200,7 +219,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Adds an identity this process holds the seed of.
     pub fn add_local(&mut self, local: Local) {
         if !self.locals.iter().any(|l| l.id == local.id) {
+            self.dht.table.remove(&local.id);
             self.locals.push(local);
+            self.recenter();
         }
     }
 
@@ -295,7 +316,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.out.push(Command::Close { conn });
     }
 
-    pub(crate) fn connect(&mut self, addr: String, conn: Conn) -> ConnId {
+    pub(crate) fn connect(&mut self, addr: String, mut conn: Conn) -> ConnId {
+        conn.addr = n333_dht::socket(&addr);
         let id = self.next_conn;
         self.next_conn += 1;
         self.conns.insert(id, conn);
@@ -309,12 +331,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.local_index(id).is_some()
     }
 
-    /// Whether uid=1000(user) gid=1000(user) groups=1000(user),10(wheel),18(dialout),963(docker) context=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 may go into the watch table past K (a pinned or local identity).
+    /// Whether `id` may go into the watch table past K (a pinned or local identity).
     pub(crate) fn beyond_limit(&self, id: &Identity) -> bool {
         self.cfg.pinned.contains(id) || self.local_index(id).is_some()
     }
 
-    /// Whether the watch table has room for uid=1000(user) gid=1000(user) groups=1000(user),10(wheel),18(dialout),963(docker) context=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023.
+    /// Whether the watch table has room for `id`.
     pub(crate) fn room_for(&self, id: &Identity) -> bool {
         self.watch.len() < self.watch.limit() || self.beyond_limit(id)
     }

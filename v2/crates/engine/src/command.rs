@@ -81,6 +81,18 @@ pub enum Event {
         /// Why.
         reason: &'static str,
     },
+    /// A first contact an entry source offered answered as a node of this network.
+    FirstContact {
+        /// The source.
+        source: crate::entry::Source,
+    },
+    /// A DHT lookup ended.
+    Looked {
+        /// A walk for first contacts (else a lookup of an identity's record).
+        walk: bool,
+        /// How many nodes answered.
+        answered: usize,
+    },
 }
 
 impl fmt::Display for Event {
@@ -93,6 +105,8 @@ impl fmt::Display for Event {
             Self::Joined { accepted } => write!(f, "join {}", if *accepted { "done" } else { "failed" }),
             Self::Equivocation { identity } => write!(f, "{identity:?} signed two contradicting records"),
             Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
+            Self::FirstContact { source } => write!(f, "first contact through {source:?}"),
+            Self::Looked { walk, answered } => write!(f, "DHT {} ended, {answered} nodes answered", if *walk { "walk" } else { "lookup" }),
         }
     }
 }

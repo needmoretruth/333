@@ -2,10 +2,12 @@
 
 use crate::command::{ConnId, Event};
 use crate::engine::Engine;
+use crate::entry::Source;
 use crate::journal::Journal;
 use crate::platform::Platform;
 use crate::recon::Recon;
 use alloc::vec::Vec;
+use core::net::SocketAddr;
 use n333_msg::{Bye, Hello, VERSION};
 use n333_wire::{Caps, Frame, Identity, Kind};
 
@@ -16,10 +18,27 @@ pub(crate) enum Purpose {
     Inbound,
     /// We push our leaves to this identity's node, then pull and reconcile.
     Push(Identity),
-    /// We pull and reconcile.
-    Reconcile,
+    /// We pull from and reconcile with this neighbour.
+    Reconcile(Identity),
+    /// We ask this identity's node for the leaves we still lack.
+    Ask(Identity),
     /// We dial the contact an invitation named, to take its network.
     Join,
+    /// We dial a first contact an entry source offered; it must show `expect`.
+    First { source: Source, expect: Option<Identity> },
+    /// We ask a DHT node, listed as `id`, on `path` of lookup `lookup`; `known` is
+    /// false for a seed address whose identity nobody listed.
+    Find { lookup: u32, path: usize, id: Identity, known: bool },
+}
+
+impl Purpose {
+    /// The identity the node dialled must show, if one was expected.
+    const fn expected(&self) -> Option<Identity> {
+        match self {
+            Self::Push(t) | Self::Reconcile(t) | Self::Ask(t) => Some(*t),
+            _ => None,
+        }
+    }
 }
 
 /// One connection's state.
@@ -27,6 +46,8 @@ pub(crate) enum Purpose {
 pub(crate) struct Conn {
     pub local: usize,
     pub purpose: Purpose,
+    /// The address dialled (outgoing connections to an `IP:PORT`).
+    pub addr: Option<SocketAddr>,
     pub peer: Option<Hello>,
     pub hello_sent: bool,
     pub recon: Recon,
@@ -41,7 +62,7 @@ impl Conn {
     }
 
     pub(crate) const fn outbound(local: usize, purpose: Purpose) -> Self {
-        Self { local, purpose, peer: None, hello_sent: false, recon: Recon::Idle, asked: Vec::new() }
+        Self { local, purpose, addr: None, peer: None, hello_sent: false, recon: Recon::Idle, asked: Vec::new() }
     }
 }
 
@@ -89,11 +110,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 self.send_pulls(conn);
                 self.start_recon(conn);
             }
-            Purpose::Reconcile => {
+            Purpose::Reconcile(_) => {
                 self.send_pulls(conn);
                 self.start_recon(conn);
             }
-            Purpose::Join | Purpose::Inbound => {}
+            Purpose::Ask(_) => self.send_pulls(conn),
+            Purpose::Join | Purpose::Inbound | Purpose::First { .. } | Purpose::Find { .. } => {}
         }
     }
 
@@ -116,6 +138,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Symbols) => frame.read().is_ok_and(|s| self.on_symbols(conn, &s)),
             Some(Kind::Difference) => frame.read().is_ok_and(|d| self.on_difference(conn, &d)),
             Some(Kind::Items) => frame.read().is_ok_and(|i| self.on_items(conn, i)),
+            Some(Kind::Find) => frame.read().is_ok_and(|f| self.on_find(conn, &f)),
+            Some(Kind::Found) => frame.read().is_ok_and(|f| self.on_found(conn, f)),
             Some(Kind::Bye) => {
                 self.close(conn);
                 true
@@ -129,19 +153,29 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
+    /// The peer's Hello names another network: say who we are and part.
+    fn other_network(&mut self, conn: ConnId, purpose: Option<&Purpose>, other_genesis: bool) {
+        if self.conns.get(&conn).is_some_and(|c| !c.hello_sent) {
+            self.send_hello(conn);
+        }
+        if purpose == Some(&Purpose::Join) {
+            self.joining = None;
+            self.refused = Some(crate::contact::JoinFailure::Genesis);
+        }
+        self.drop_conn(conn, if other_genesis { "other genesis" } else { "other network" });
+    }
+
     fn on_hello(&mut self, conn: ConnId, h: Hello) -> bool {
         let purpose = self.conns.get(&conn).map(|c| c.purpose.clone());
         let other_genesis = h.genesis.is_some() && self.genesis.is_some() && h.genesis != self.genesis;
-        if h.net != self.cfg.net || other_genesis {
-            // Say who we are before parting, so the other side knows why.
-            if self.conns.get(&conn).is_some_and(|c| !c.hello_sent) {
-                self.send_hello(conn);
-            }
-            if purpose == Some(Purpose::Join) {
-                self.joining = None;
-                self.refused = Some(crate::contact::JoinFailure::Genesis);
-            }
-            self.drop_conn(conn, if other_genesis { "other genesis" } else { "other network" });
+        let entering = matches!(purpose, Some(Purpose::First { .. } | Purpose::Find { .. }));
+        if h.net != self.cfg.net || other_genesis || (entering && h.genesis.is_none()) {
+            self.other_network(conn, purpose.as_ref(), other_genesis);
+            return true;
+        }
+        if let Some(t) = purpose.as_ref().and_then(Purpose::expected).filter(|t| h.identity != Some(*t)) {
+            self.neighbour_failed(t);
+            self.drop_conn(conn, "the node is not the identity it states");
             return true;
         }
         let pin_ok = match (&purpose, &self.joining) {
@@ -149,7 +183,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             _ => true,
         };
         let same_network = h.genesis.is_some() && h.genesis == self.genesis;
-        let peer_genesis = h.genesis;
+        let (peer_genesis, shown) = (h.genesis, h.identity);
         let Some(c) = self.conns.get_mut(&conn) else {
             return true;
         };
@@ -164,17 +198,21 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if reply {
             self.send_hello(conn);
         }
-        if purpose == Some(Purpose::Join) {
-            self.joined_via(conn, peer_genesis);
-            return true;
-        }
         if same_network {
-            self.ask_file(conn);
-            // The side that was dialled pulls too: a node behind a router can only be
-            // asked on the connections it opens.
-            if purpose == Some(Purpose::Inbound) {
+            self.entry.last_contact = Some(self.now);
+        }
+        match purpose {
+            Some(Purpose::Join) => self.joined_via(conn, peer_genesis),
+            Some(Purpose::First { .. }) => self.first_hello(conn, shown),
+            Some(Purpose::Find { .. }) => self.find_hello(conn, shown),
+            Some(Purpose::Inbound) if same_network => {
+                self.ask_file(conn);
+                // The side that was dialled pulls too: a node behind a router can only be
+                // asked on the connections it opens.
                 self.send_pulls(conn);
             }
+            _ if same_network => self.ask_file(conn),
+            _ => {}
         }
         true
     }
@@ -183,18 +221,27 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let Some(c) = self.conns.remove(&conn) else {
             return;
         };
+        let never_answered = c.peer.is_none();
         match c.purpose {
             Purpose::Push(target) => {
                 if let Some(p) = self.pushes.iter_mut().find(|p| p.target == target) {
                     p.busy = false;
                 }
+                if never_answered {
+                    self.neighbour_failed(target);
+                }
+            }
+            Purpose::Reconcile(target) | Purpose::Ask(target) if never_answered => {
+                self.neighbour_failed(target);
+                self.nb.next_ask = self.now;
             }
             Purpose::Join => {
                 if let Some(j) = self.joining.as_mut() {
                     j.busy = false;
                 }
             }
-            Purpose::Inbound | Purpose::Reconcile => {}
+            Purpose::Find { .. } => self.find_closed(&c),
+            Purpose::Inbound | Purpose::Reconcile(_) | Purpose::Ask(_) | Purpose::First { .. } => {}
         }
     }
 }

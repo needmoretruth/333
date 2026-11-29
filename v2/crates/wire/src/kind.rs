@@ -33,6 +33,15 @@ pub enum Kind {
     Ages,
     /// The bytes of `333.txt`, answering an Ask.
     File,
+    /// A DHT lookup step: the nodes nearest a target, and its records.
+    Find,
+    /// The answer to a Find.
+    Found,
+    /// A visit to a meeting point (sent without a Hello: a meeting point has no
+    /// identity).
+    Meet,
+    /// A meeting point's answer: signed address records of recent visitors.
+    Met,
     /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
     /// Record: the root of an identity's next presence batch, signed by it.
@@ -44,7 +53,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 18] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -56,6 +65,10 @@ impl Kind {
         Self::Ask,
         Self::Ages,
         Self::File,
+        Self::Find,
+        Self::Found,
+        Self::Meet,
+        Self::Met,
         Self::Address,
         Self::Batch,
         Self::Equivocation,
@@ -76,6 +89,10 @@ impl Kind {
             Self::Ask => 11,
             Self::Ages => 12,
             Self::File => 13,
+            Self::Find => 14,
+            Self::Found => 15,
+            Self::Meet => 16,
+            Self::Met => 17,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,

@@ -6,9 +6,10 @@
 #
 # The crates fall into four layers, and a dependency only ever points down:
 #
-#   pure      n333-crypto, n333-presence, n333-wire, n333-msg, n333-rules,
-#             n333-roll, n333-engine. `no_std` + `alloc`, no I/O, no clock, no
-#             randomness of their own. The whole protocol lives here.
+#   pure      n333-crypto, n333-presence, n333-wire, n333-dht, n333-msg,
+#             n333-meet, n333-rules, n333-roll, n333-engine. `no_std` + `alloc`,
+#             no I/O, no clock, no randomness of their own. The whole protocol
+#             lives here.
 #   platform  n333-store-fs, n333-run-std. Files, sockets, the OS clock.
 #   assembly  n333-nano (the `333-nano` binary).
 #   tools     n333-check (the boundary and budget check), n333-lab (the
@@ -59,7 +60,9 @@ fips205 = { version = "=0.5.0", default-features = false, features = ["default-r
 n333-crypto = { path = "crates/crypto" }
 n333-presence = { path = "crates/presence" }
 n333-wire = { path = "crates/wire" }
+n333-dht = { path = "crates/dht" }
 n333-msg = { path = "crates/msg" }
+n333-meet = { path = "crates/meet" }
 n333-rules = { path = "crates/rules" }
 n333-roll = { path = "crates/roll" }
 n333-engine = { path = "crates/engine" }

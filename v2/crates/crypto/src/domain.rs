@@ -37,3 +37,10 @@ pub const BATCH_SEED: &[u8] = b"333.v2.batch";
 pub const REC_ADDR: &[u8] = b"333.v2.rec.addr";
 /// The hash of the one file, `333.txt`.
 pub const FILE: &[u8] = b"333.v2.file";
+/// A routing identifier in the 333 DHT: the hash of the node's masked IP address
+/// and a number 0 to 7 (BEP 42's idea), so a node cannot choose where it stands in
+/// the DHT by choosing identities, only by holding addresses.
+pub const ROUTE: &[u8] = b"333.v2.route";
+/// The BitTorrent mainline info-hash 333 nodes of one network meet under: the
+/// first 20 bytes of this domain's hash of the genesis identity.
+pub const MAINLINE: &[u8] = b"333.v2.mainline";

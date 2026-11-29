@@ -9,7 +9,7 @@
 
 use n333_crypto::{Error, PublicKey, SecretKey, Seed, domain, hash, hash_parts};
 use n333_engine::{Command, Config, ConnId, Engine, Event, Journal, Local, MemJournal, Platform};
-use n333_msg::{Address, Leaf, bound, seal};
+use n333_msg::{Address, Found, Leaf, Peer, bound, seal};
 use n333_rules::epoch_at;
 use n333_wire::{Frame, Identity, Kind, encode};
 use std::collections::{BTreeMap, BTreeSet};
@@ -55,6 +55,8 @@ pub struct Machine {
     pub events: Vec<Event>,
     /// Bytes sent, by frame kind.
     pub sent: BTreeMap<u16, u64>,
+    /// Every address it dialled.
+    pub dialled: Vec<String>,
 }
 
 /// The network.
@@ -96,6 +98,18 @@ impl Net {
         self.add_with(listen, |_| {})
     }
 
+    /// The identity the next machine added will have.
+    pub fn next_identity(&self) -> Identity {
+        let seed = hash(b"sim.seed", &(self.machines.len() as u64).to_be_bytes());
+        Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap().0.id
+    }
+
+    /// The DHT nodes of the hiding machines, which they list in every Found.
+    fn hostile_peers(&self) -> Vec<Peer> {
+        let hiders = self.machines.iter().enumerate().filter(|(_, m)| m.hides && m.cfg.listen.is_some());
+        hiders.map(|(i, m)| Peer { identity: self.id(i), addr: m.cfg.listen.clone().unwrap() }).collect()
+    }
+
     /// A machine whose program settings `tweak` changes.
     pub fn add_with(&mut self, listen: Option<&str>, tweak: impl FnOnce(&mut Config)) -> usize {
         let i = self.machines.len();
@@ -106,7 +120,7 @@ impl Net {
         let (local, upper) = Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap();
         engine.journal_mut().put(&Local::upper_key(&local.id, 0), &upper);
         engine.add_local(local);
-        self.machines.push(Machine { engine: Some(engine), cfg, seed, up: true, hides: false, events: Vec::new(), sent: BTreeMap::new() });
+        self.machines.push(Machine { engine: Some(engine), cfg, seed, up: true, hides: false, events: Vec::new(), sent: BTreeMap::new(), dialled: Vec::new() });
         i
     }
 
@@ -202,9 +216,20 @@ impl Net {
         }
     }
 
+    /// What machine `i` sends instead of `f`: a hiding machine answers every lookup
+    /// with only hiding machines and no records (a captured DHT region).
+    fn rewritten(&self, i: usize, f: Frame) -> Frame {
+        if !self.machines[i].hides || f.kind != Kind::Found.number() {
+            return f;
+        }
+        let found: Found = f.read().unwrap();
+        Frame::of(Kind::Found.number(), &Found { target: found.target, peers: self.hostile_peers(), items: Vec::new() })
+    }
+
     fn apply(&mut self, i: usize, c: Command) {
         match c {
             Command::Connect { conn, addr } => {
+                self.machines[i].dialled.push(addr.clone());
                 let target = self.machines.iter().position(|m| m.up && m.cfg.listen.as_deref() == Some(addr.as_str()));
                 match target {
                     Some(t) if self.machines[i].up && self.can_link(i, t) => {
@@ -228,6 +253,7 @@ impl Net {
                     if self.hidden(i, &frame) {
                         continue;
                     }
+                    let frame = self.rewritten(i, frame);
                     *self.machines[i].sent.entry(frame.kind).or_default() += 4 + n as u64;
                     self.node_mut(t).received(c2, &frame);
                 }
@@ -266,14 +292,19 @@ impl Net {
     /// Address records of `n` identities that exist only as records (they never
     /// reveal a leaf), signed for the network of `genesis`.
     pub fn sybils(&self, n: u64, genesis: Identity) -> Vec<Vec<u8>> {
-        (0..n)
-            .map(|k| {
-                let seed = hash(b"sim.sybil", &k.to_be_bytes());
-                let (local, _) = Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap();
-                let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr: None };
-                let dom = bound(domain::REC_ADDR, &genesis);
-                encode(&seal(&a, |b| (1, fake_sign(&local.inception.key, &dom, b))))
-            })
-            .collect()
+        (0..n).map(|k| self.address_record(&self.stranger(k), genesis, None)).collect()
+    }
+
+    /// Identity number `k` that no machine runs.
+    pub fn stranger(&self, k: u64) -> Local {
+        Local::create(Seed::from_bytes(hash(b"sim.sybil", &k.to_be_bytes())), self.epoch(), self.height).unwrap().0
+    }
+
+    /// The address record of `local` for this epoch, signed for the network of
+    /// `genesis`.
+    pub fn address_record(&self, local: &Local, genesis: Identity, addr: Option<String>) -> Vec<u8> {
+        let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr };
+        let dom = bound(domain::REC_ADDR, &genesis);
+        encode(&seal(&a, |b| (1, fake_sign(&local.inception.key, &dom, b))))
     }
 }
