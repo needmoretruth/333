@@ -1,6 +1,6 @@
 # 333 Privacy Policy
 
-Version: 2026-11-29-v1
+Version: 2026-11-29-v3
 Effective: 2026-11-29
 
 This policy covers visits to the333.dev and the board where 333 nodes say where they can be reached.
@@ -9,7 +9,7 @@ This policy covers visits to the333.dev and the board where 333 nodes say where 
 
 We are 채주성, one person who runs the333.dev from the Republic of Korea under the trade name NeedMoreTruth (니드모어트루스): the controller (개인정보처리자 under the Personal Information Protection Act, "PIPA") and the person in charge of personal data protection under PIPA Article 31.
 
-Contact: needmoretruth@needmoretruth.com, in English or Korean.
+Contact: 333@needmoretruth.com, in English or Korean.
 
 ## 2. What 333 handles, and why
 
@@ -31,7 +31,7 @@ We entrust the work below to providers outside the Republic of Korea. This is en
 
 ## 4. Your rights, and how to use them
 
-You may ask us to show you the personal data we hold about you, to correct or delete it, or to stop or restrict processing it. **Where we rely on legitimate interests, you may object at any time, on grounds relating to your particular situation;** we then stop, unless we have compelling legitimate grounds that override your interests, rights and freedoms, or need the data for a legal claim. A legal representative may make the same requests for a child under fourteen. Write to needmoretruth@needmoretruth.com.
+You may ask us to show you the personal data we hold about you, to correct or delete it, or to stop or restrict processing it. **Where we rely on legitimate interests, you may object at any time, on grounds relating to your particular situation;** we then stop, unless we have compelling legitimate grounds that override your interests, rights and freedoms, or need the data for a legal claim. A legal representative may make the same requests for a child under fourteen. Write to 333@needmoretruth.com.
 
 You can complain to a data protection authority and go to court. In Korea that is the Personal Information Protection Commission (개인정보보호위원회), and you can also apply to the 개인정보 분쟁조정위원회; in the European Union, the authority where you live, work or where the problem happened.
 

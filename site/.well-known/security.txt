@@ -1,0 +1,4 @@
+Contact: mailto:333@needmoretruth.com
+Expires: 2027-06-30T00:00:00.000Z
+Preferred-Languages: en, ko
+Canonical: https://the333.dev/.well-known/security.txt
