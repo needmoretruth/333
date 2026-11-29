@@ -18,6 +18,14 @@
 //!
 //! No I/O, no clock, no randomness of its own: signing takes its hedging randomness
 //! from the caller.
+//!
+//! Every SHA-256 and SHA-512 computation, here and inside slh-dsa, goes through the
+//! `sha2` crate and nothing else. That is the hash backend seam: a firmware build
+//! patches `sha2` with `v2/forks/sha2`, whose hook hands each compression to the
+//! chip's SHA accelerator (one key generation and signature is about 3.2 million
+//! SHA-256 and 0.4 million SHA-512 blocks, which software alone takes most of an
+//! hour to do on an ESP32-S3). `v2/forks/hook-check` cross-tests that path against
+//! fips205. Keep it that way: a second SHA implementation here would bypass the hook.
 
 #![no_std]
 #![forbid(unsafe_code)]

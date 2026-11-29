@@ -1,0 +1,23 @@
+# Checks the sha2 fork the way a firmware uses it: sha2 patched to the fork, a hook
+# set, and SLH-DSA-SHA2-256s through n333-crypto cross-tested against fips205
+# (which runs on upstream sha2 0.10, so the two share no SHA code).
+[package]
+name = "n333-hook-check"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+n333-crypto = { path = "../../crates/crypto" }
+sha2 = { version = "0.11", default-features = false }
+upstream = { package = "sha2", version = "0.10", default-features = false, features = ["compress"] }
+fips205 = { version = "=0.5.0", default-features = false, features = ["default-rng", "slh-dsa-sha2-256s"] }
+
+[patch.crates-io]
+sha2 = { path = "../sha2" }
+
+[lints.rust]
+unsafe_code = "forbid"
