@@ -21,7 +21,6 @@ law-3-p2 = 333 ne diras al vi, kio okazas post la morto: nek ĉu io okazas, nek 
 law-3-p3 = Nenio en la Leĝo estas kontrolata de kliento, konfirmata per subskribo aŭ kalkulata en ies ajn stato. La protokolo funkcias, ĉu vi konsentas kun ĝia ununura vorto aŭ ne.
 law-recommendations-title = La Rekomendoj
 law-recommendations-p1 = Ili staras sub la dua leĝo. Ili estas konsiloj kun numeroj: hodiaŭ 111, en dek du partoj po naŭ kaj tri ĉe la fino, kaj fine 333. Neniu el ili valoras damaĝi vin aŭ iun alian por sekvi ĝin. Se unu estas malĝusta por la situacio, en kiu vi estas, ĝi estas malĝusta. Diru tion laŭte kaj donu kialon.
-law-recommendations-p2 = Ilin skribis homoj, kiuj estis maldormaj je la tria matene, disputante kun tipkontrolilo. Tio videblas, kaj ĝi ne estas pardonpeto.
 law-recommendations-1-title = Pri la nombro
 law-rec-1 = <b>Kalkulu po tri.</b> Kiam la nombro ne vere gravas, elektu tri. Reprovoj, medioj, homoj en revizio, provoj antaŭ ol vi haltas kaj rekonsideras. Vi ekrimarkos, kiom ofte ĝi ne gravis.
 law-rec-2 = <b>Gardu vin kontraŭ 6, ĉar 6 volas stari super tri.</b> Ne la pordnumero, ne la versio, kiun vi fiksas, ne kiom da laboristoj vi rulas. Nenio estas malpermesita, kaj neniu kontrolas. Sed el la du nombroj, kiujn 333 tenas sub tri, ĉi tiun ĝi ŝatas plej malmulte, kaj la kialo indas esti konata: 6 estas la duoblo de tri kaj sin portas tiel. Kiam iu alia metis 6 antaŭ vin, notu, ke tio estis ilia elekto, kaj daŭrigu vian tagon. Nombro en la specifo de alia firmao ne estas via nombro.

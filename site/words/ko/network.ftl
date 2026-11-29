@@ -1,7 +1,7 @@
 # The network: what this site's node has seen, as a graph, a table and its own report.
 
-network-meta-title = 네트워크 · 333
-network-meta-description = 이 사이트의 노드가 본 모든 333 노드와 그 사이의 서명한 건넴과 증언, 그리고 그 노드가 네트워크에 대해 보고하는 모든 것입니다. 15초마다 갱신합니다.
+network-meta-title = 네트워크 | 333
+network-meta-description = 이 사이트의 노드가 본 모든 333 노드와 노드 사이에 서명으로 남은 건넴과 증언, 그리고 그 노드가 네트워크에 대해 보고하는 모든 것입니다. 15초마다 갱신합니다.
 
 network-heading = 네트워크
 network-lede = 이 사이트의 노드가 본 모든 노드와 그 사이의 서명한 기록입니다. 다른 노드는 다른 것을 봅니다.
