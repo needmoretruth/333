@@ -44,3 +44,8 @@ pub const ROUTE: &[u8] = b"333.v2.route";
 /// The BitTorrent mainline info-hash 333 nodes of one network meet under: the
 /// first 20 bytes of this domain's hash of the genesis identity.
 pub const MAINLINE: &[u8] = b"333.v2.mainline";
+/// A signed list of the program files a module source offers (`spec/modules.md`):
+/// a source key signs it, so no mirror the files pass through can change a byte.
+/// No network record is ever signed under it, so a manifest signature can never be
+/// replayed as a record or the other way round.
+pub const MANIFEST: &[u8] = b"333.v2.manifest";

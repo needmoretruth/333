@@ -72,6 +72,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let leaf = self.watch.find(&id).and_then(|(_, e)| self.stored(e, epoch));
             if let Some(l) = leaf {
                 self.send(conn, &Frame::of(Kind::Leaf.number(), &l));
+                self.took_leaf(conn);
             }
         }
     }
@@ -139,6 +140,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let Some(l) = self.watch.find(&w.identity).and_then(|(_, e)| self.stored(e, p.epoch)) else {
                 continue;
             };
+            if p.epoch == self.epoch && self.local_index(&w.identity).is_some() {
+                self.took_leaf(conn);
+            }
             let lower: Vec<Digest> = l.path.iter().take(usize::from(w.lower)).copied().collect();
             size += 40 + 32 * lower.len();
             answers.push(Answer { at, leaf: l.leaf, lower });

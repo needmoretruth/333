@@ -1,0 +1,67 @@
+//! What the runtime may change while the node runs, and what it counts for
+//! `333-nano status` beyond the protocol's own numbers.
+
+use crate::command::ConnId;
+use crate::engine::Engine;
+use crate::journal::Journal;
+use crate::platform::Platform;
+use alloc::collections::BTreeSet;
+use alloc::string::String;
+use n333_wire::Identity;
+
+/// The most peers [`Took`] remembers in one epoch (a bound on memory; more than
+/// this many takers is shown as this many).
+const MAX_TAKERS: usize = 4096;
+
+/// The peers that took a local identity's leaf from this node in one epoch: by a
+/// push to them or by their pull answered here. It is what the user asks first
+/// ("does anybody see me?"); no rule reads it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Took {
+    epoch: u64,
+    peers: BTreeSet<Identity>,
+    /// How many took one in the epoch before `epoch`.
+    before: usize,
+}
+
+impl<J: Journal, P: Platform> Engine<J, P> {
+    /// Notes that the peer on `conn` was handed a local identity's leaf.
+    pub(crate) fn took_leaf(&mut self, conn: ConnId) {
+        let Some(peer) = self.conns.get(&conn).and_then(|c| c.peer.as_ref()).and_then(|h| h.identity) else {
+            return;
+        };
+        if self.took.epoch != self.epoch {
+            let (_, before) = self.took_counts();
+            self.took = Took { epoch: self.epoch, peers: BTreeSet::new(), before };
+        }
+        if self.took.peers.len() < MAX_TAKERS {
+            self.took.peers.insert(peer);
+        }
+    }
+
+    /// How many peers took a local identity's leaf in the current epoch so far,
+    /// and in the epoch before (the whole count, while the current one fills).
+    #[must_use]
+    pub fn took_counts(&self) -> (usize, usize) {
+        if self.took.epoch == self.epoch {
+            (self.took.peers.len(), self.took.before)
+        } else if self.took.epoch + 1 == self.epoch {
+            (0, self.took.peers.len())
+        } else {
+            (0, 0)
+        }
+    }
+
+    /// Changes the address others dial. A Tor transport learns its onion address
+    /// only after the node started; until then the node states no address. The
+    /// next tick signs a new address record with it.
+    pub fn set_listen(&mut self, listen: Option<String>) {
+        self.cfg.listen = listen;
+    }
+
+    /// The address others dial, as this node states it.
+    #[must_use]
+    pub fn listen(&self) -> Option<&str> {
+        self.cfg.listen.as_deref()
+    }
+}

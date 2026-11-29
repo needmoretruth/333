@@ -18,7 +18,7 @@ tokio.workspace = true
 getrandom.workspace = true
 n333-msg.workspace = true
 n333-dht.workspace = true
-n333-meet.workspace = true
+n333-modkit.workspace = true
 
 [lints]
 workspace = true

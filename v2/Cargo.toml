@@ -48,7 +48,7 @@ zeroize = { version = "1.8", default-features = false, features = ["derive"] }
 
 # --- platform side ---------------------------------------------------------------
 # One thread: the current-thread runtime and nothing that spawns a pool.
-tokio = { version = "1.54", default-features = false, features = ["rt", "net", "time", "io-util", "macros", "sync", "signal"] }
+tokio = { version = "1.54", default-features = false, features = ["rt", "net", "time", "io-util", "macros", "sync"] }
 # The operating system's randomness, on every system the nano edition will reach.
 getrandom = { version = "0.3", default-features = false }
 
@@ -67,6 +67,7 @@ n333-rules = { path = "crates/rules" }
 n333-roll = { path = "crates/roll" }
 n333-engine = { path = "crates/engine" }
 n333-store-fs = { path = "crates/store-fs" }
+n333-modkit = { path = "crates/modkit" }
 n333-run-std = { path = "crates/run-std" }
 
 [workspace.lints.rust]

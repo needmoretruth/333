@@ -10,6 +10,7 @@
 
 use crate::home::Settings;
 use crate::node::{Input, Node, unix_now};
+use crate::socks::Via;
 use n333_engine::Source;
 use n333_msg::Beacon;
 use n333_wire::Identity;
@@ -43,8 +44,12 @@ pub const ANNOUNCE_SPREAD: u64 = 180;
 /// How long resolving one name may take before the source gives nothing.
 const RESOLVE: Duration = Duration::from_secs(5);
 
+/// The port of the onion service a Tor transport publishes (program default): the
+/// node's address is `<56 characters>.onion:3333`.
+pub const ONION_PORT: u16 = 3333;
+
 /// Resolves `HOST:PORT` (or reads `IP:PORT`) without blocking the event loop.
-async fn resolve(name: &str) -> Vec<SocketAddr> {
+pub(crate) async fn resolve(name: &str) -> Vec<SocketAddr> {
     match tokio::time::timeout(RESOLVE, tokio::net::lookup_host(name)).await {
         Ok(Ok(found)) => found.collect(),
         _ => Vec::new(),
@@ -136,7 +141,10 @@ impl Sources {
     }
 
     /// Runs what is due: a beacon, a visit to each meeting point, a rendezvous.
-    pub(crate) fn due(&mut self, engine: &Node, tx: &UnboundedSender<Input>) {
+    /// Through Tor (`via` not direct) only the visits run, and they leave no
+    /// record: a meeting point keeps a record only from the address it names, and
+    /// the visit comes from a Tor exit.
+    pub(crate) fn due(&mut self, engine: &Node, tx: &UnboundedSender<Input>, via: Via) {
         let Some(genesis) = engine.genesis() else {
             return;
         };
@@ -154,16 +162,13 @@ impl Sources {
             let b = Beacon { net: self.net, genesis, identity: me.id, port: l.port() };
             let _ = out.send_to(&b.to_bytes(), (Ipv4Addr::BROADCAST, BEACON_PORT));
         }
-        let record = engine.own_address_record();
-        if !self.meets.is_empty() && now >= self.next_meet && (needed || record.is_some()) {
+        let record = engine.own_address_record().filter(|_| via == Via::Direct);
+        if !self.meets.is_empty() && via != Via::Down && now >= self.next_meet && (needed || record.is_some()) {
             self.next_meet = now + period;
             for name in &self.meets {
                 let (tx, record, name) = (tx.clone(), record.clone(), name.clone());
                 tokio::spawn(async move {
-                    let Some(&m) = resolve(&name).await.first() else {
-                        return;
-                    };
-                    let records = crate::meet::visit(m, genesis, record, needed).await;
+                    let records = crate::meet::visit(name, via, genesis, record, needed).await;
                     let _ = tx.send(Input::Entry(Arrival::Records(records)));
                 });
             }

@@ -1,0 +1,17 @@
+[package]
+name = "n333-sign"
+description = "n333-sign: make a module source's signing key and sign its manifest."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+n333-crypto.workspace = true
+n333-modkit.workspace = true
+getrandom.workspace = true
+
+[lints]
+workspace = true

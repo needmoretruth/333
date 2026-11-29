@@ -36,6 +36,7 @@ pub mod policy;
 mod recon;
 mod schedule;
 mod status;
+mod took;
 
 pub use command::{Command, ConnId, Event};
 pub use contact::JoinFailure;

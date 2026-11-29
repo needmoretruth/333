@@ -13,11 +13,11 @@ use std::path::Path;
 /// The pure crates, each allowed to depend only on those before it.
 const PURE: [&str; 9] = ["crypto", "presence", "wire", "dht", "msg", "meet", "rules", "roll", "engine"];
 /// The platform crates.
-const PLATFORM: [&str; 2] = ["store-fs", "run-std"];
+const PLATFORM: [&str; 3] = ["store-fs", "modkit", "run-std"];
 /// The assembly crates.
-const ASSEMBLY: [&str; 1] = ["nano"];
+const ASSEMBLY: [&str; 3] = ["nano", "mod-meet", "mod-tor"];
 /// The tool crates.
-const TOOLS: [&str; 3] = ["check", "conform", "lab"];
+const TOOLS: [&str; 4] = ["check", "conform", "lab", "sign"];
 
 /// Crates that compile C or find system libraries.
 const C_BUILDERS: [&str; 5] = ["cc", "cmake", "pkg-config", "bindgen", "vcpkg"];

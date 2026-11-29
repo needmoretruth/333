@@ -142,8 +142,9 @@ fn topology(run: &mut Run) -> io::Result<()> {
     run.helpers.push(netns::spawn("ml2", &[&me, "mainline", &ml2, &ml1], &run.dir.join("ml2.log"))?);
     run.helpers.push(netns::spawn("ml2", &[&me, "mainline", &ml3, &ml1], &run.dir.join("ml3.log"))?);
     let mp = MEET.to_string();
-    let home = run.dir.join("mp").to_string_lossy().into_owned();
-    run.helpers.push(netns::spawn("mp", &[&run.bin, "--home", &home, "--listen", &mp, "meet"], &run.dir.join("mp.log"))?);
+    // The meeting point is the module program beside 333-nano, run on its own.
+    let meet = Path::new(&run.bin).with_file_name("333-mod-meet").to_string_lossy().into_owned();
+    run.helpers.push(netns::spawn("mp", &[&meet, "--listen", &mp], &run.dir.join("mp.log"))?);
     Ok(())
 }
 

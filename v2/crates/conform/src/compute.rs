@@ -8,7 +8,7 @@
 //! frames are in `network.rs`.
 
 use crate::text::{Block, hex, unhex, unhex32};
-use crate::{entry, network};
+use crate::{entry, modules, network};
 use n333_crypto::{SecretKey, Seed, hash, sign, verify};
 use n333_presence::{UpperTree, batch_seed, prove};
 use n333_wire::{Frame, Identity, Inception, Prefix};
@@ -48,6 +48,8 @@ pub(crate) fn compute(b: &Block) -> Out {
         "hello" => network::hello(b),
         "leaf" => network::leaf(b),
         "resume" => network::resumed(b),
+        "module_frame" => modules::module_frame(b),
+        "manifest" => modules::manifest(b),
         "route" => entry::route(b),
         "info_hash" => entry::info_hash(b),
         "krpc" => entry::krpc(b),

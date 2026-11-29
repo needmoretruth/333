@@ -223,9 +223,10 @@ reads until the node closes the connection. The answer starts with the line
 
 | request | answer lines |
 |---|---|
-| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity` |
+| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (connected neighbours), `dht-nodes`, `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. Per attached module: `module <name> version=V state=waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `stop` | `stopping`; the node then exits |
+| `reload` | `reloaded` after the node read its modules and their settings again (starting, restarting and stopping modules to match), or `restart` when a Tor module came or went, which changes how the node listens and dials: the caller restarts the node |
 
 Any other request is answered `error unknown request`. Keys a client does not
 know are to be ignored; new keys may appear within version 1.

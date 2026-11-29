@@ -1,0 +1,23 @@
+[package]
+name = "n333-mod-meet"
+description = "333-mod-meet: a meeting point of the 333 v2 network, as a module of 333-nano or on its own."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-mod-meet"
+path = "src/main.rs"
+
+[dependencies]
+n333-crypto.workspace = true
+n333-wire.workspace = true
+n333-msg.workspace = true
+n333-meet.workspace = true
+n333-modkit.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

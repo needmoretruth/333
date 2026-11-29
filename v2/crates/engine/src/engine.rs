@@ -125,6 +125,8 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) dht: crate::find::Dht,
     /// Entry sources and first contacts.
     pub(crate) entry: crate::entry::Entry,
+    /// The peers that took a local leaf this epoch (status only).
+    pub(crate) took: crate::took::Took,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -162,6 +164,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             nb: crate::policy::Neighbours { secrets, ..Default::default() },
             dht: crate::find::Dht::default(),
             entry,
+            took: crate::took::Took::default(),
         };
         e.load();
         e

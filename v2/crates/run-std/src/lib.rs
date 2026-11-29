@@ -11,8 +11,10 @@ pub mod entry;
 pub mod home;
 mod mainline;
 pub mod meet;
+mod modules;
 mod net;
 pub mod node;
+pub mod socks;
 
 pub use home::{Home, Settings};
 pub use node::{Node, OsPlatform, invite, open, run, status_lines, unix_now};

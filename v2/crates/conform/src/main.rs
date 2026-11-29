@@ -5,12 +5,14 @@
 //! the same outputs from the same file. `n333-conform write <file>` writes the
 //! reference vectors from this implementation (done once per spec version; the file
 //! is then frozen with the version). `write-entry` writes the vectors of entering
-//! the network (`spec/entry.md`).
+//! the network (`spec/entry.md`), `write-modules` those of modules
+//! (`spec/modules.md`).
 
 #![forbid(unsafe_code)]
 
 mod compute;
 mod entry;
+mod modules;
 mod network;
 mod text;
 
@@ -47,6 +49,11 @@ Format: blocks separated by blank lines; `key: value`; hex for bytes.\n\
 Inputs come before the line `out:`, expected outputs after it.\n\
 Check an implementation with: n333-conform check <this file>";
 
+const MODULES_HEADER: &str = "333 v2 test vectors of modules (spec/modules.md).\n\
+Format: blocks separated by blank lines; `key: value`; hex for bytes.\n\
+Inputs come before the line `out:`, expected outputs after it.\n\
+Check an implementation with: n333-conform check <this file>";
+
 fn write(path: &str, header: &str, mut blocks: Vec<Block>) -> Result<usize, String> {
     for b in &mut blocks {
         b.outputs = compute::compute(b)?;
@@ -61,7 +68,8 @@ fn main() -> ExitCode {
         (Some("check"), Some(p)) => check(p).map(|n| format!("{n} vectors pass")),
         (Some("write"), Some(p)) => write(p, HEADER, compute::samples()).map(|n| format!("{n} vectors written")),
         (Some("write-entry"), Some(p)) => write(p, ENTRY_HEADER, entry::samples()).map(|n| format!("{n} vectors written")),
-        _ => Err("usage: n333-conform check|write|write-entry <vector file>".into()),
+        (Some("write-modules"), Some(p)) => write(p, MODULES_HEADER, modules::samples()).map(|n| format!("{n} vectors written")),
+        _ => Err("usage: n333-conform check|write|write-entry|write-modules <vector file>".into()),
     };
     match result {
         Ok(msg) => {

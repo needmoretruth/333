@@ -3,6 +3,9 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
+mod life;
+mod manage;
+mod service;
 mod status;
 
 use catalog::say;
@@ -10,12 +13,12 @@ use n333_crypto::Seed;
 use n333_engine::{Journal, Local, Platform};
 use n333_rules::epoch_at;
 use n333_run_std::node::PINNED_GENESIS;
-use n333_run_std::{Home, OsPlatform, Settings, control, open, run, unix_now};
+use n333_run_std::{Home, OsPlatform, Settings, open, run, unix_now};
 use n333_wire::Identity;
-use std::fs::{self, File};
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
-use std::process::{ExitCode, Stdio};
+use std::process::ExitCode;
 
 /// The command line after the options.
 #[derive(Default)]
@@ -25,6 +28,8 @@ struct Args {
     net: Option<u32>,
     /// Settings a new identity's home starts with (`--genesis`, `--seed`, ...).
     choices: Choices,
+    /// Modules to add right after a new identity is made (`--with tor`).
+    with: Vec<String>,
     command: Vec<String>,
 }
 
@@ -69,13 +74,14 @@ fn parse() -> Result<Args, String> {
             "--contacts" => c.contacts = Some(it.next().ok_or_else(usage)?),
             "--no-default-sources" => c.no_default_sources = true,
             "--no-mainline" => c.no_mainline = true,
+            "--with" => a.with.push(it.next().ok_or_else(usage)?),
             _ => a.command.push(w),
         }
     }
     Ok(a)
 }
 
-fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
+pub(crate) fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
     say("error", &[&what.display().to_string(), &e.to_string()])
 }
 
@@ -127,26 +133,6 @@ fn runtime() -> Result<tokio::runtime::Runtime, String> {
     tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build().map_err(|e| e.to_string())
 }
 
-fn ask(home: &Home, what: &str) -> Result<String, String> {
-    runtime()?.block_on(control::request(&home.control(), what)).ok_or_else(|| say("not_running", &[]))
-}
-
-fn start(home: &Home) -> Result<String, String> {
-    let log = File::create(home.log()).map_err(|e| io_error(&home.log(), &e))?;
-    let err = log.try_clone().map_err(|e| io_error(&home.log(), &e))?;
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let child = std::process::Command::new(exe)
-        .arg("--home")
-        .arg(&home.dir)
-        .arg("run")
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(say("start.done", &[&child.id().to_string(), &home.log().display().to_string()]))
-}
-
 /// Makes a new identity that enters the network of a known genesis without an
 /// invitation, through the entry sources the user chose.
 fn enter(args: &Args) -> Result<String, String> {
@@ -162,27 +148,41 @@ fn enter(args: &Args) -> Result<String, String> {
     new_identity(args, None, None).map(|id| say("enter.done", &[&id]))
 }
 
-/// Runs a meeting point in this terminal.
-fn meet(args: &Args) -> Result<String, String> {
-    let listen = args.listen.as_deref().and_then(|l| l.parse().ok()).ok_or_else(|| say("meet.no_listen", &[]))?;
-    runtime()?.block_on(n333_run_std::meet::serve(listen)).map_err(|e| e.to_string())?;
-    Ok(String::new())
+/// Adds the modules of `--with` after a new identity: each result on its own line.
+/// A module that cannot be added does not undo the identity; the user sees why.
+fn with_modules(args: &Args, made: String) -> String {
+    let home = args.home();
+    let mut out = made;
+    for name in &args.with {
+        out.push('\n');
+        out.push_str(&manage::command(&home, &["add", name]).unwrap_or_else(|e| say("with.failed", &[name, &e])));
+    }
+    out
+}
+
+/// Whether `addr` is something to dial: `IP:PORT`, or an onion service's
+/// `<name>.onion:PORT` (reached through a Tor module).
+fn dialable(addr: &str) -> bool {
+    addr.parse::<std::net::SocketAddr>().is_ok() || addr.rsplit_once(':').is_some_and(|(h, p)| h.ends_with(".onion") && p.parse::<u16>().is_ok())
 }
 
 fn command(args: &Args) -> Result<String, String> {
     let words: Vec<&str> = args.command.iter().map(String::as_str).collect();
     match words.as_slice() {
-        ["enter"] => enter(args),
-        ["meet"] => meet(args),
-        ["begin"] => begin(args, "333.txt"),
-        ["begin", file] => begin(args, file),
+        ["enter"] => enter(args).map(|m| with_modules(args, m)),
+        ["meet", ..] => Err(say("meet.moved", &[])),
+        ["begin"] => begin(args, "333.txt").map(|m| with_modules(args, m)),
+        ["begin", file] => begin(args, file).map(|m| with_modules(args, m)),
         ["join", invite] => {
-            let ok = invite.split_once('@').is_some_and(|(pin, addr)| pin.starts_with("3331") && addr.parse::<std::net::SocketAddr>().is_ok());
+            let ok = invite.split_once('@').is_some_and(|(pin, addr)| pin.starts_with("3331") && dialable(addr));
             if !ok {
                 return Err(say("join.bad_invite", &[]));
             }
-            new_identity(args, Some((*invite).to_string()), None).map(|id| say("join.done", &[&id]))
+            new_identity(args, Some((*invite).to_string()), None).map(|id| with_modules(args, say("join.done", &[&id])))
         }
+        ["module", rest @ ..] => manage::command(&args.home(), rest),
+        ["update"] => life::update(&args.home(), false),
+        ["update", "rollback"] => life::update(&args.home(), true),
         ["run"] => {
             if args.home().identities().map_err(|e| io_error(&args.home().dir, &e))?.is_empty() {
                 return Err(say("no_identity", &[]));
@@ -190,10 +190,10 @@ fn command(args: &Args) -> Result<String, String> {
             runtime()?.block_on(run(args.home())).map_err(|e| io_error(&args.home().dir, &e))?;
             Ok(say("stop.done", &[]))
         }
-        ["start"] => start(&args.home()),
-        ["stop"] => ask(&args.home(), "stop").map(|_| say("stop.done", &[])),
-        ["status"] => ask(&args.home(), "status").map(|lines| status::show(&lines)),
-        ["invite"] => ask(&args.home(), "invite").map(|l| match l.trim().strip_prefix("invite ") {
+        ["start"] => life::start(&args.home()),
+        ["stop"] => life::stop(&args.home()),
+        ["status"] => life::ask(&args.home(), "status").ok_or_else(|| say("not_running", &[])).map(|lines| status::show(&lines)),
+        ["invite"] => life::ask(&args.home(), "invite").ok_or_else(|| say("not_running", &[])).map(|l| match l.trim().strip_prefix("invite ") {
             Some(i) if i != "-" => i.to_string(),
             _ => say("invite.none", &[]),
         }),

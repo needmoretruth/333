@@ -69,6 +69,10 @@ pub struct Status {
     pub first_contacts: Vec<(crate::entry::Source, usize)>,
     /// Nodes in the DHT routing table.
     pub dht_nodes: usize,
+    /// Peers that took a local identity's leaf from this node this epoch so far.
+    pub took_leaf: usize,
+    /// The same in the epoch before.
+    pub took_leaf_before: usize,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -110,6 +114,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             neighbours: self.nb.chosen.clone(),
             first_contacts: self.entry.reached.iter().filter_map(|(s, n)| Some((crate::entry::Source::from_number(*s)?, *n))).collect(),
             dht_nodes: self.dht.table.len(),
+            took_leaf: self.took_counts().0,
+            took_leaf_before: self.took_counts().1,
         }
     }
 }

@@ -2,9 +2,9 @@
 //! bytes out over channels to the node's single loop.
 
 use crate::node::Input;
+use crate::socks::{self, Via};
 use n333_engine::ConnId;
 use n333_wire::{Frame, LENGTH_LEN, frame_length};
-use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -13,8 +13,6 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 /// How long a connection may stay silent before it is dropped.
 const IDLE: Duration = Duration::from_secs(60);
-/// How long a dial may take.
-const DIAL: Duration = Duration::from_secs(10);
 
 /// What a writer task is told.
 #[derive(Debug)]
@@ -35,17 +33,13 @@ pub(crate) fn attach(conn: ConnId, stream: TcpStream, to_node: UnboundedSender<I
     tx
 }
 
-/// Dials `addr` (an IP address and port; names are not looked up, which would need
-/// a thread pool) and reports the result to the loop.
-pub(crate) fn dial(conn: ConnId, addr: String, to_node: UnboundedSender<Input>) {
+/// Dials `addr` the way `via` says (`crate::socks`) and reports the result to
+/// the loop.
+pub(crate) fn dial(conn: ConnId, addr: String, via: Via, to_node: UnboundedSender<Input>) {
     tokio::spawn(async move {
-        let result = match addr.parse::<SocketAddr>() {
-            Ok(a) => tokio::time::timeout(DIAL, TcpStream::connect(a)).await.ok().and_then(Result::ok),
-            Err(_) => None,
-        };
-        let _ = to_node.send(match result {
-            Some(s) => Input::Connected(conn, s),
-            None => Input::Failed(conn),
+        let _ = to_node.send(match socks::connect(via, &addr).await {
+            Ok(s) => Input::Connected(conn, s),
+            Err(_) => Input::Failed(conn),
         });
     });
 }

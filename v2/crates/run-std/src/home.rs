@@ -55,6 +55,9 @@ pub struct Settings {
     pub mainline_dht: bool,
     /// A contact file: lines `[IDENTITY@]IP:PORT`.
     pub contacts: Option<String>,
+    /// Module settings, `mod.<module>.<key> <value>` lines in file order (a key
+    /// may repeat, like Tor bridges); each module gets its own in its Setup.
+    pub modules: Vec<(String, String)>,
 }
 
 impl Default for Settings {
@@ -76,11 +79,19 @@ impl Default for Settings {
             default_sources: true,
             mainline_dht: true,
             contacts: None,
+            modules: Vec::new(),
         }
     }
 }
 
 impl Settings {
+    /// The settings of module `name`: `(key, value)` without the `mod.<name>.` prefix.
+    #[must_use]
+    pub fn module(&self, name: &str) -> Vec<(String, String)> {
+        let prefix = format!("mod.{name}.");
+        self.modules.iter().filter_map(|(k, v)| Some((k.strip_prefix(&prefix)?.to_string(), v.clone()))).collect()
+    }
+
     /// The meeting points to visit: the user's, then the built-in ones unless the
     /// user dropped them.
     #[must_use]
@@ -166,6 +177,7 @@ impl Home {
                 "default-sources" => s.default_sources = v != "0",
                 "mainline-dht" => s.mainline_dht = v != "0",
                 "contacts" => s.contacts = Some(v.to_string()),
+                _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
                 _ => {}
             }
         }
@@ -192,6 +204,9 @@ impl Home {
             for v in vs {
                 out.push_str(&format!("{k} {v}\n"));
             }
+        }
+        for (k, v) in &s.modules {
+            out.push_str(&format!("{k} {v}\n"));
         }
         fs::write(self.dir.join("settings"), out)
     }

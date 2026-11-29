@@ -43,6 +43,8 @@ fn three_nodes_one_behind_a_router_count_each_other() {
     for at in 0..3 {
         assert!(net.node(at).has_file(), "machine {at} got 333.txt from its contact");
         assert_eq!(net.node(at).watch().len(), 3);
+        let took = net.node(at).status().took_leaf_before;
+        assert!((1..=2).contains(&took), "machine {at}: {took} peers took its leaf in the last whole epoch");
         for of in 0..3 {
             let (present, absent) = net.attendance(at, of).unwrap();
             assert!(present >= 115, "machine {at} counts {of} present {present} times");
@@ -90,6 +92,7 @@ fn a_lone_node_counts_itself() {
     let (present, absent) = net.attendance(0, 0).unwrap();
     assert!(present >= 10, "{present}");
     assert_eq!(absent, 0);
+    assert_eq!(net.node(0).status().took_leaf, 0, "nobody else is there to take it");
 }
 
 #[test]

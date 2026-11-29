@@ -24,18 +24,56 @@ fn row(id: &str, id_width: usize, cols: &[&str], tail: &str) -> String {
     out
 }
 
+/// The lines above the table: whether the node is connected, how, and what it saw.
+fn head(lines: &str, out: &mut String) {
+    let value = |k: &str| lines.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' '))).unwrap_or("-");
+    let mut line = |text: String| {
+        out.push_str(&text);
+        out.push('\n');
+    };
+    let neighbours = value("neighbours");
+    let connected = neighbours.parse::<u32>().is_ok_and(|n| n > 0);
+    line(if connected { say("status.connected", &[neighbours, value("dht-nodes")]) } else { say("status.alone", &[value("dht-nodes")]) });
+    if let Some(t) = lines.lines().find_map(|l| l.strip_prefix("transport ")) {
+        let name = t.split(' ').next().unwrap_or("-");
+        let ready = t.split(' ').any(|w| w == "ready=1");
+        line(if ready { say("status.tor_ready", &[name, value("address")]) } else { say("status.tor_wait", &[name]) });
+    }
+    line(say("status.head", &[value("epoch"), value("net")]));
+    line(say("status.took", &[value("took-leaf"), value("took-leaf-before")]));
+    line(say("status.believers", &[value("watched"), value("active"), value("limit")]));
+    let first: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("first-contacts ")).collect();
+    if !first.is_empty() {
+        line(say("status.first", &[&first.join(", ")]));
+    }
+}
+
+/// The module lines: each attached module, its state, and what it reports.
+fn modules(lines: &str, out: &mut String) {
+    for l in lines.lines() {
+        if let Some(m) = l.strip_prefix("module ") {
+            let name = m.split(' ').next().unwrap_or("-");
+            let state = match (field(m, "state"), field(m, "ready")) {
+                ("running", "1") => say("status.module_ready", &[]),
+                ("running", _) => say("status.module_busy", &[]),
+                _ => say("status.module_down", &[field(m, "restarts")]),
+            };
+            out.push_str(&say("status.module", &[name, field(m, "version"), &state]));
+            out.push('\n');
+        } else if let Some((name, text)) = l.strip_prefix("module-problem ").and_then(|r| r.split_once(' ')) {
+            out.push_str(&format!("  {name}: {text}\n"));
+        } else if let Some((name, text)) = l.strip_prefix("module-notice ").and_then(|r| r.split_once(' ')) {
+            out.push_str(&format!("  {name}: {text}\n"));
+        }
+    }
+}
+
 /// The table for the answer to `status`.
 pub(crate) fn show(lines: &str) -> String {
     let value = |k: &str| lines.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' '))).unwrap_or("-");
-    let mut out = say("status.head", &[value("epoch"), value("net"), value("active"), value("watched"), value("limit")]);
-    out.push('\n');
-    out.push_str(&say("status.links", &[value("neighbours"), value("dht-nodes")]));
-    out.push('\n');
-    let first: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("first-contacts ")).collect();
-    if !first.is_empty() {
-        out.push_str(&say("status.first", &[&first.join(", ")]));
-        out.push('\n');
-    }
+    let mut out = String::new();
+    head(lines, &mut out);
+    modules(lines, &mut out);
     let mut note = |key: &str| {
         out.push_str(&say(key, &[]));
         out.push('\n');
@@ -73,7 +111,7 @@ pub(crate) fn show(lines: &str) -> String {
 }
 
 #[cfg(test)]
-#[allow(clippy::indexing_slicing)]
+#[allow(clippy::indexing_slicing, clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -81,10 +119,27 @@ mod tests {
     fn an_identity_line_becomes_a_row() {
         let lines = "now 1\nepoch 9\nnet 20\ngenesis 3331g\nactive 3\nwatched 4\nlimit 3000\nfile 1\njoining 0\nidentity 3331abc local=1 seen=4 present=5 absent=0 standing=1 now=1 reachable=1 duplicity=0\n";
         let t = show(lines);
-        assert!(t.starts_with("Epoch 9 (20 seconds). Present last epoch: 3. Watching 4 of up to 3000."), "{t}");
+        assert!(t.starts_with("Not connected"), "{t}");
+        assert!(t.contains("Believers seen: 4 (present last epoch: 3, up to 3000)."), "{t}");
         let rows: Vec<&str> = t.lines().collect();
-        assert_eq!(rows[1].find("SEEN").map(|i| i + 4), rows[2].find(" 4 ").map(|i| i + 2), "columns line up: {t}");
+        let header = rows.iter().position(|r| r.starts_with("IDENTITY")).unwrap();
+        assert_eq!(rows[header].find("SEEN").map(|i| i + 4), rows[header + 1].find(" 4 ").map(|i| i + 2), "columns line up: {t}");
         assert!(t.trim_end().ends_with("you"));
+    }
+
+    #[test]
+    fn the_head_says_connected_how_and_what_was_seen() {
+        let lines = "epoch 9\nnet 20\nactive 3\nwatched 4\nlimit 3000\nneighbours 2\ndht-nodes 7\ntook-leaf 2\ntook-leaf-before 3\naddress abc.onion:3333\n\
+            transport tor ready=1 socks=127.0.0.1:9050\nmodule tor version=0.1.0 state=running ready=1 restarts=0\n\
+            module meet version=0.1.0 state=waiting ready=0 restarts=3\nmodule-problem meet cannot listen\n";
+        let t = show(lines);
+        assert!(t.starts_with("Connected. Neighbours: 2."), "{t}");
+        assert!(t.contains("Through tor: ready. Address: abc.onion:3333"), "{t}");
+        assert!(t.contains("Nodes that took your leaf: 2 this epoch, 3 in the last."), "{t}");
+        assert!(t.contains("Module tor 0.1.0: ready") && t.contains("Module meet 0.1.0: stopped"), "{t}");
+        assert!(t.contains("  meet: cannot listen"), "{t}");
+        let waiting = show("neighbours 0\ntransport tor ready=0\n");
+        assert!(waiting.contains("Through tor: waiting"), "{waiting}");
     }
 
     #[test]
