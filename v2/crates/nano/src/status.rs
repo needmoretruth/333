@@ -29,6 +29,13 @@ pub(crate) fn show(lines: &str) -> String {
     let value = |k: &str| lines.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' '))).unwrap_or("-");
     let mut out = say("status.head", &[value("epoch"), value("net"), value("active"), value("watched"), value("limit")]);
     out.push('\n');
+    out.push_str(&say("status.links", &[value("neighbours"), value("dht-nodes")]));
+    out.push('\n');
+    let first: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("first-contacts ")).collect();
+    if !first.is_empty() {
+        out.push_str(&say("status.first", &[&first.join(", ")]));
+        out.push('\n');
+    }
     let mut note = |key: &str| {
         out.push_str(&say(key, &[]));
         out.push('\n');

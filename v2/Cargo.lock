@@ -260,6 +260,8 @@ name = "n333-conform"
 version = "0.1.0"
 dependencies = [
  "n333-crypto",
+ "n333-dht",
+ "n333-meet",
  "n333-msg",
  "n333-presence",
  "n333-wire",
@@ -302,7 +304,9 @@ dependencies = [
 name = "n333-lab"
 version = "0.1.0"
 dependencies = [
+ "getrandom 0.3.4",
  "n333-crypto",
+ "n333-dht",
  "n333-presence",
 ]
 
@@ -364,7 +368,9 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
  "n333-crypto",
+ "n333-dht",
  "n333-engine",
+ "n333-meet",
  "n333-msg",
  "n333-presence",
  "n333-rules",

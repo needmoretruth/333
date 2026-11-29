@@ -35,6 +35,20 @@ pub struct Settings {
     /// The genesis (identity text) this node keeps to; none means the network its
     /// first contact names.
     pub genesis: Option<String>,
+    /// How many neighbours the node keeps (pinned ones count).
+    pub neighbours: usize,
+    /// Same-network beacons: listen for them, and send them if others can dial
+    /// this node.
+    pub nearby: bool,
+    /// DHT seed addresses (`IP:PORT`) to walk from while the node has no contact.
+    pub seeds: Vec<String>,
+    /// Meeting points (`IP:PORT`). Each learns this node's address.
+    pub meets: Vec<String>,
+    /// Mainline DHT bootstrap nodes (`IP:PORT`); none means the mainline
+    /// rendezvous is off.
+    pub mainline: Vec<String>,
+    /// A contact file: lines `[IDENTITY@]IP:PORT`.
+    pub contacts: Option<String>,
 }
 
 impl Default for Settings {
@@ -48,6 +62,12 @@ impl Default for Settings {
             watch: n333_engine::WATCH_PC,
             inherit_age: true,
             genesis: None,
+            neighbours: 8,
+            nearby: true,
+            seeds: Vec::new(),
+            meets: Vec::new(),
+            mainline: Vec::new(),
+            contacts: None,
         }
     }
 }
@@ -109,6 +129,12 @@ impl Home {
                 "watch" => s.watch = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "inherit-age" => s.inherit_age = v != "0",
                 "genesis" => s.genesis = Some(v.to_string()),
+                "neighbours" => s.neighbours = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
+                "nearby" => s.nearby = v != "0",
+                "seed" => s.seeds.push(v.to_string()),
+                "meet" => s.meets.push(v.to_string()),
+                "mainline" => s.mainline.push(v.to_string()),
+                "contacts" => s.contacts = Some(v.to_string()),
                 _ => {}
             }
         }
@@ -122,17 +148,18 @@ impl Home {
     pub fn save_settings(&self, s: &Settings) -> io::Result<()> {
         fs::create_dir_all(&self.dir)?;
         let mut out = format!("net {}\nheight {}\nwatch {}\ninherit-age {}\n", s.net, s.height, s.watch, u8::from(s.inherit_age));
-        if let Some(g) = &s.genesis {
-            out.push_str(&format!("genesis {g}\n"));
+        out.push_str(&format!("neighbours {}\nnearby {}\n", s.neighbours, u8::from(s.nearby)));
+        let one = [("genesis", &s.genesis), ("listen", &s.listen), ("join", &s.join), ("contacts", &s.contacts)];
+        for (k, v) in one {
+            if let Some(v) = v {
+                out.push_str(&format!("{k} {v}\n"));
+            }
         }
-        if let Some(l) = &s.listen {
-            out.push_str(&format!("listen {l}\n"));
-        }
-        if let Some(j) = &s.join {
-            out.push_str(&format!("join {j}\n"));
-        }
-        for p in &s.pinned {
-            out.push_str(&format!("pin {p}\n"));
+        let many = [("pin", &s.pinned), ("seed", &s.seeds), ("meet", &s.meets), ("mainline", &s.mainline)];
+        for (k, vs) in many {
+            for v in vs {
+                out.push_str(&format!("{k} {v}\n"));
+            }
         }
         fs::write(self.dir.join("settings"), out)
     }

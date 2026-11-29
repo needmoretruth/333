@@ -1,6 +1,6 @@
 [package]
 name = "n333-lab"
-description = "Release measurements of 333 v2: time of the costly operations on this machine."
+description = "Release measurements of 333 v2: costly operations, and a run of real nodes in network namespaces."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,8 @@ publish = false
 [dependencies]
 n333-crypto.workspace = true
 n333-presence.workspace = true
+n333-dht.workspace = true
+getrandom.workspace = true
 
 [lints]
 workspace = true

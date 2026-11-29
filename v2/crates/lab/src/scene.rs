@@ -1,0 +1,214 @@
+//! The entry run: real `333-nano` processes in network namespaces. Four nodes make
+//! a network by invitation (one behind NAT); then one new node per entry path
+//! enters with no invitation (beacon, DHT seed, mainline stand-in, meeting point,
+//! contact file; two of them behind NAT), and the run measures how long the others
+//! take to count each new node present, and what a node costs.
+
+use crate::netns::{self, LAN, link_bytes, memory, nat_host, open_host};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Child;
+use std::time::{Duration, Instant};
+
+/// Epoch length of the lab network, in seconds.
+const EPOCH: u64 = 20;
+
+/// One node of the run.
+struct Nano {
+    name: &'static str,
+    home: PathBuf,
+    pid: Option<u32>,
+    id: String,
+}
+
+/// The run's paths and processes.
+struct Run {
+    bin: String,
+    dir: PathBuf,
+    nodes: Vec<Nano>,
+    helpers: Vec<Child>,
+}
+
+fn pause(seconds: u64) {
+    std::thread::sleep(Duration::from_secs(seconds));
+}
+
+impl Run {
+    /// `333-nano` in namespace `ns` (or the outer one for the local API).
+    fn nano(&self, ns: Option<&str>, home: &Path, args: &[&str]) -> io::Result<String> {
+        let home = home.to_string_lossy();
+        let mut all = vec![self.bin.as_str(), "--home", &home];
+        all.extend_from_slice(args);
+        let out = match ns {
+            Some(n) => netns::ns(n, &all),
+            None => netns::sh(&all),
+        };
+        println!("$ {} {}\n{}", ns.unwrap_or("-"), args.join(" "), out.as_deref().unwrap_or("(failed)").trim_end());
+        out
+    }
+
+    /// Makes node `name` with `args` (ending in its command), starts it, and
+    /// returns its index.
+    fn node(&mut self, name: &'static str, args: &[&str]) -> io::Result<usize> {
+        let home = self.dir.join(name);
+        let made = self.nano(Some(name), &home, args)?;
+        let id = made.split_whitespace().find(|w| w.starts_with("333")).unwrap_or_default().to_string();
+        let started = self.nano(Some(name), &home, &["start"])?;
+        let pid = started.split("process ").nth(1).and_then(|r| r.split(')').next()).and_then(|p| p.parse().ok());
+        self.nodes.push(Nano { name, home, pid, id });
+        Ok(self.nodes.len() - 1)
+    }
+
+    fn home(&self, i: usize) -> PathBuf {
+        self.nodes.get(i).map(|n| n.home.clone()).unwrap_or_default()
+    }
+
+    fn id(&self, i: usize) -> String {
+        self.nodes.get(i).map(|n| n.id.clone()).unwrap_or_default()
+    }
+
+    fn name(&self, i: usize) -> &str {
+        self.nodes.get(i).map_or("-", |n| n.name)
+    }
+
+    /// The PRESENT count node `at` shows for identity `id`.
+    fn present(&self, at: usize, id: &str) -> Option<u32> {
+        let n = self.nodes.get(at)?;
+        let table = netns::sh(&[&self.bin, "--home", &n.home.to_string_lossy(), "status"]).ok()?;
+        let row = table.lines().find(|l| l.starts_with(id))?;
+        row.split_whitespace().nth(2)?.parse().ok()
+    }
+
+    /// Seconds until every node in `watchers` counts `id` present, if within
+    /// `limit` seconds.
+    fn seen_by_all(&self, watchers: &[usize], id: &str, limit: u64) -> Option<f64> {
+        let t = Instant::now();
+        while t.elapsed() < Duration::from_secs(limit) {
+            if watchers.iter().all(|&w| self.present(w, id).is_some_and(|p| p >= 1)) {
+                return Some(t.elapsed().as_secs_f64());
+            }
+            pause(1);
+        }
+        None
+    }
+
+    fn stop(&mut self) {
+        for n in &self.nodes {
+            let _ = netns::sh(&[&self.bin, "--home", &n.home.to_string_lossy(), "stop"]);
+        }
+        pause(1);
+        for n in &self.nodes {
+            if let Some(pid) = n.pid.filter(|p| Path::new(&format!("/proc/{p}")).exists()) {
+                let _ = netns::sh(&["kill", &pid.to_string()]);
+            }
+        }
+        for h in &mut self.helpers {
+            let _ = h.kill();
+            let _ = h.wait();
+        }
+    }
+}
+
+/// The topology: router, open hosts, NAT hosts, helpers. Returns the genesis's
+/// address and the helpers' addresses.
+fn topology(run: &mut Run) -> io::Result<()> {
+    netns::router(&run.dir)?;
+    for (name, last) in [("a", 11), ("b", 12), ("d", 13), ("mp", 30), ("ml1", 31), ("ml2", 32), ("nlan", 21), ("ndht", 22), ("nml", 23)] {
+        open_host(name, last)?;
+    }
+    for (name, seg) in [("c", 33), ("nmeet", 34), ("nfile", 35)] {
+        nat_host(name, seg)?;
+    }
+    let me = std::env::current_exe()?.to_string_lossy().into_owned();
+    let ml1 = format!("{LAN}.31:6881");
+    let ml2 = format!("{LAN}.32:6881");
+    run.helpers.push(netns::spawn("ml1", &[&me, "mainline", &ml1, &ml2], &run.dir.join("ml1.log"))?);
+    run.helpers.push(netns::spawn("ml2", &[&me, "mainline", &ml2, &ml1], &run.dir.join("ml2.log"))?);
+    let mp = format!("{LAN}.30:3334");
+    let home = run.dir.join("mp").to_string_lossy().into_owned();
+    run.helpers.push(netns::spawn("mp", &[&run.bin, "--home", &home, "--listen", &mp, "meet"], &run.dir.join("mp.log"))?);
+    Ok(())
+}
+
+/// The run; `Err` only for a broken lab, not for a failed expectation (printed).
+///
+/// # Errors
+/// When the namespaces or the processes cannot be set up.
+pub(crate) fn entry_run(bin: &str, dir: &Path) -> io::Result<()> {
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir)?;
+    let mut run = Run { bin: bin.to_string(), dir: dir.to_path_buf(), nodes: Vec::new(), helpers: Vec::new() };
+    let result = scene(&mut run);
+    run.stop();
+    result
+}
+
+fn scene(run: &mut Run) -> io::Result<()> {
+    topology(run)?;
+    let epoch = EPOCH.to_string();
+    let (meet, ml) = (format!("{LAN}.30:3334"), format!("{LAN}.31:6881"));
+    let file = run.dir.join("333.txt");
+    std::fs::write(&file, b"333")?;
+    let base = ["--epoch-seconds", &epoch, "--meet", &meet, "--mainline", &ml];
+    let a = run.node("a", &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat())?;
+    pause(1);
+    let invite = run.nano(None, &run.home(a), &["invite"])?.trim().to_string();
+    let genesis = run.id(a);
+    let b = run.node("b", &[&base[..], &["--listen", &format!("{LAN}.12:3333"), "join", &invite]].concat())?;
+    let d = run.node("d", &[&base[..], &["--listen", &format!("{LAN}.13:3333"), "join", &invite]].concat())?;
+    let c = run.node("c", &[&base[..], &["join", &invite]].concat())?;
+    let watchers = [a, b, d, c];
+    for w in [b, d, c] {
+        let id = run.id(w);
+        let t = run.seen_by_all(&[a], &id, 4 * EPOCH);
+        println!("base {}: counted present by a after {t:?} s", run.name(w));
+    }
+    pause(EPOCH);
+    let contacts = run.dir.join("contacts");
+    std::fs::write(&contacts, format!("{LAN}.13:3333\n"))?;
+    let contacts = contacts.to_string_lossy().into_owned();
+    let common = ["--epoch-seconds", &epoch, "--genesis", &genesis];
+    let paths: [(&'static str, &str, Vec<String>); 5] = [
+        ("nlan", "beacon", vec!["--listen".into(), format!("{LAN}.21:3333")]),
+        ("ndht", "dht", vec!["--no-nearby".into(), "--listen".into(), format!("{LAN}.22:3333"), "--seed".into(), format!("{LAN}.12:3333")]),
+        ("nml", "mainline", vec!["--no-nearby".into(), "--listen".into(), format!("{LAN}.23:3333"), "--mainline".into(), ml.clone()]),
+        ("nmeet", "meeting point", vec!["--no-nearby".into(), "--meet".into(), meet.clone()]),
+        ("nfile", "contact file", vec!["--no-nearby".into(), "--contacts".into(), contacts.clone()]),
+    ];
+    let mut results = Vec::new();
+    for (name, path, extra) in &paths {
+        let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
+        let i = run.node(name, &[&common[..], &extra, &["enter"]].concat())?;
+        let id = run.id(i);
+        let t = run.seen_by_all(&watchers, &id, 3 * EPOCH);
+        println!(
+            "ENTRY {path}: {name} counted present by a, b, d, c after {}",
+            t.map_or("never (3 epochs)".into(), |s| format!("{s:.0} s = {:.2} epochs", s / EPOCH as f64))
+        );
+        results.push((*path, t));
+    }
+    measure(run)?;
+    for (path, t) in results {
+        println!("RESULT {path} {}", t.map_or("fail".into(), |s| format!("{:.2}", s / EPOCH as f64)));
+    }
+    Ok(())
+}
+
+/// Traffic over two quiet epochs, memory and threads of every node.
+fn measure(run: &Run) -> io::Result<()> {
+    let start: Vec<(u64, u64)> = run.nodes.iter().map(|n| link_bytes(n.name)).collect();
+    let t = Instant::now();
+    pause(2 * EPOCH);
+    let epochs = t.elapsed().as_secs_f64() / EPOCH as f64;
+    for (n, (tx0, rx0)) in run.nodes.iter().zip(start) {
+        let (tx, rx) = link_bytes(n.name);
+        let (rss, hwm, threads) = n.pid.and_then(memory).unwrap_or_default();
+        let per = |now: u64, then: u64| (now.saturating_sub(then)) as f64 / epochs;
+        println!("NODE {} rss_kib={rss} peak_kib={hwm} threads={threads} tx_per_epoch={:.0} rx_per_epoch={:.0}", n.name, per(tx, tx0), per(rx, rx0));
+    }
+    for n in &run.nodes {
+        run.nano(None, &n.home, &["status"])?;
+    }
+    println!("BINARY {} bytes", std::fs::metadata(&run.bin)?.len());
+    Ok(())
+}

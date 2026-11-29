@@ -2,6 +2,7 @@
 //! engine, and the engine's commands go back out.
 
 use crate::control;
+use crate::entry::Sources;
 use crate::home::Home;
 use crate::net::{self, Out};
 use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local, Platform};
@@ -47,6 +48,7 @@ pub(crate) enum Input {
     Closed(ConnId),
     Failed(ConnId),
     Control(String, oneshot::Sender<String>),
+    Entry(crate::entry::Arrival),
 }
 
 /// Unix time now.
@@ -66,6 +68,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.pinned = pinned;
     cfg.watch = s.watch;
     cfg.inherit_age = s.inherit_age;
+    cfg.neighbours = s.neighbours;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform, unix_now());
     for (seed, inc) in home.identities()? {
@@ -88,6 +91,10 @@ pub fn status_lines(engine: &Node) -> String {
             JoinFailure::NoNetwork => "no-network",
         };
         out.push_str(&format!("refused {why}\n"));
+    }
+    out.push_str(&format!("neighbours {}\ndht-nodes {}\n", s.neighbours.len(), s.dht_nodes));
+    for (source, n) in &s.first_contacts {
+        out.push_str(&format!("first-contacts {} {n}\n", format!("{source:?}").to_lowercase()));
     }
     for m in &s.identities {
         out.push_str(&format!(
@@ -139,12 +146,20 @@ pub async fn run(home: Home) -> io::Result<()> {
         });
     }
     control::serve(&home.control(), tx.clone())?;
+    let mut sources = Sources::start(&settings, &mut engine, &tx);
     let mut writers: BTreeMap<ConnId, UnboundedSender<Out>> = BTreeMap::new();
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
-            _ = tick.tick() => { engine.tick(unix_now()); false }
-            Some(input) = rx.recv() => handle(&mut engine, &settings.listen, &mut writers, &tx, input),
+            _ = tick.tick() => {
+                engine.tick(unix_now());
+                sources.due(&engine, &tx);
+                false
+            }
+            Some(input) = rx.recv() => match input {
+                Input::Entry(a) => { sources.arrived(&mut engine, a); false }
+                other => handle(&mut engine, &settings.listen, &mut writers, &tx, other),
+            },
         };
         for c in engine.drain() {
             apply(&mut engine, &mut writers, &tx, c);
@@ -182,6 +197,7 @@ fn handle(engine: &mut Node, listen: &Option<String>, writers: &mut BTreeMap<Con
             }
         }
         Input::Failed(conn) => engine.closed(conn),
+        Input::Entry(_) => {}
         Input::Control(what, reply) => {
             let (answer, stop) = match what.as_str() {
                 "status" => (status_lines(engine), false),

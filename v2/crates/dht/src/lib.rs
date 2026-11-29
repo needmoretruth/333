@@ -27,6 +27,7 @@ extern crate alloc;
 pub mod bencode;
 pub mod krpc;
 pub mod lookup;
+pub mod mainline;
 pub mod quota;
 pub mod rank;
 pub mod route;

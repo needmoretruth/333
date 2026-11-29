@@ -1,6 +1,6 @@
 # Every sentence 333-nano shows. One message per line: key = text.
 # {} is replaced by a value, in order. \n is a line break.
-usage = Usage: 333-nano [--home DIR] [--listen IP:PORT] [--epoch-seconds N] COMMAND\n\nCommands:\n  begin [FILE]   Start a new network with a new identity. FILE is 333.txt (default: ./333.txt).\n  join INVITE    Make a new identity and join the network of the node in INVITE.\n  run            Run the node in this terminal.\n  start          Run the node in the background.\n  stop           Stop the node.\n  status         Show the identities this node watches and how often each was present.\n  invite         Show the invitation for this node.
+usage = Usage: 333-nano [--home DIR] [--listen IP:PORT] [--epoch-seconds N] [ENTRY OPTIONS] COMMAND\n\nCommands:\n  begin [FILE]   Start a new network with a new identity. FILE is 333.txt (default: ./333.txt).\n  join INVITE    Make a new identity and join the network of the node in INVITE.\n  enter          Make a new identity and enter the network of --genesis without an invitation.\n  run            Run the node in this terminal.\n  start          Run the node in the background.\n  stop           Stop the node.\n  status         Show the identities this node watches and how often each was present.\n  invite         Show the invitation for this node.\n  meet           Run a meeting point on --listen. It learns the address of every node that visits it.\n\nEntry options (saved with a new identity):\n  --genesis ID        The network to enter: its genesis identity.\n  --neighbours N      How many nodes to keep in touch with (default 8).\n  --no-nearby         Do not listen for or send beacons on this network segment.\n  --seed IP:PORT      A node to start a DHT walk from.\n  --meet IP:PORT      A meeting point. It learns this node's address.\n  --mainline IP:PORT  A BitTorrent DHT node to meet other nodes through. Its network learns this node's address.\n  --contacts FILE     A file of addresses, one per line: [IDENTITY@]IP:PORT
 unknown = Unknown command: {}
 begin.done = Your identity: {}\nRun `333-nano start` to keep the network running.
 begin.exists = This home already has an identity: {}
@@ -8,12 +8,18 @@ begin.no_file = Could not read {}. Give the path of 333.txt: 333-nano begin FILE
 begin.bad_file = That file is not 333.txt.
 join.done = Your identity: {}\nRun `333-nano start`. Your node joins once it reaches the node in the invitation.
 join.bad_invite = An invitation looks like PIN@IP:PORT.
+enter.done = Your identity: {}\nRun `333-nano start`. Your node looks for the network through the entry sources you gave.
+enter.no_genesis = Give the network to enter: --genesis ID.
+enter.no_source = Give at least one way to find the network: --seed, --meet, --mainline or --contacts (or leave beacons on).
+meet.no_listen = A meeting point needs an address to take visits on: --listen IP:PORT.
 no_identity = This home has no identity. Run `333-nano begin` or `333-nano join INVITE` first.
 start.done = The node runs in the background (process {}). Log: {}
 stop.done = The node stopped.
 not_running = The node is not running.
 invite.none = Others cannot dial this node. Start it with --listen IP:PORT to invite them.
 status.head = Epoch {} ({} seconds). Present last epoch: {}. Watching {} of up to {}.
+status.links = Neighbours: {}. Nodes in the DHT table: {}.
+status.first = First contacts: {}.
 status.joining = Waiting to reach the node in the invitation.
 status.no_file = Waiting for 333.txt from a node of the network.
 status.refused.pin = The node at that address is not the one in the invitation.
