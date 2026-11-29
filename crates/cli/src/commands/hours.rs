@@ -31,6 +31,7 @@
 mod asking;
 mod judging;
 mod meeting;
+mod presenting;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,9 +46,10 @@ use crate::node::Node;
 use crate::words::Arg;
 
 pub(crate) use asking::trade_at_once;
-use asking::{ask_those_drawn, present_myself, trade_news};
+use asking::{ask_those_drawn, trade_news};
 pub(crate) use judging::judge_what_is_ready;
 pub(crate) use meeting::Board;
+use presenting::present_myself;
 
 /// Run the hours until the process is stopped.
 ///
@@ -116,14 +118,15 @@ pub(crate) async fn one_round(
         aloud_in!("hours-failed-marking", why = format!("{e:#}"));
     }
     say_where_i_am(node, address.as_ref(), board, now).await;
-    trade_news(node, dialer, now).await;
-    ask_those_drawn(node, dialer, now).await;
-    // A node with no address a stranger could dial cannot be asked, and an epoch nobody
-    // asked it about is an epoch it is not in. So it goes to them instead. A node that
-    // can be reached does not do this: its verifiers are already on their way.
-    if !address.is_some_and(|address| address.worth_telling_a_stranger()) {
-        present_myself(node, dialer, now).await;
-    }
+    // Once, for the whole round: who this node dials and who it waits for follow from
+    // the same answer, so that the two sides of every pair agree on who moves.
+    let standing = dialer.standing(address.as_ref());
+    trade_news(node, dialer, standing, now).await;
+    ask_those_drawn(node, dialer, standing, now).await;
+    // A verifier that cannot be counted on to come is gone to instead: every one, for a
+    // node nobody can dial, and those that may not run Tor, for a node known by an
+    // onion address. An epoch nobody asked a node about is an epoch it is not in.
+    present_myself(node, dialer, standing, now).await;
     judge_what_is_ready(node, now).await;
     forget_the_old(node, now).await;
     // Last, so that everything this round heard of is in it. Nothing reads it but the

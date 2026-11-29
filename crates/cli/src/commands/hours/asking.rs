@@ -5,17 +5,19 @@
 //! by peers this node has no control over: rounds run concurrently, and the whole step
 //! has a deadline. A node that spends its epoch dialling has not kept the hours, it has
 //! only been busy.
+//!
+//! Which peers are dialled at all is [`Standing`]'s to say. A node that does not run
+//! Tor leaves onion addresses to come to it, rather than start Tor to go to them.
 
 use std::time::Duration;
 
 use anyhow::Context as _;
 use futures::StreamExt as _;
 use n333_core::challenge::RESPONSE_WINDOW_SECONDS;
-use n333_core::presenting::Presenting;
 use n333_core::{Epoch, draw};
 use n333_net::{PeerAddress, gossip, liveness};
 
-use crate::dial::Dialer;
+use crate::dial::{Dialer, Kind, Standing};
 use crate::node::Node;
 
 /// How long one round with one peer may take.
@@ -45,7 +47,9 @@ const AT_ONCE: usize = 16;
 /// Every one of them, not a sample: at this cadence a node with a thousand neighbours
 /// opens three connections a minute, and choosing a few would mean choosing, which
 /// means a rule about whom to prefer, which is a thing this protocol does not have.
-pub(super) async fn trade_news(node: &Node, dialer: &Dialer, now: Epoch) {
+/// The only ones left out are those `standing` has no road to, and they trade with
+/// this node by dialling it.
+pub(super) async fn trade_news(node: &Node, dialer: &Dialer, standing: Standing, now: Epoch) {
     let mine = match node.tidings(now).await {
         Ok(mine) => mine,
         Err(e) => {
@@ -55,14 +59,17 @@ pub(super) async fn trade_news(node: &Node, dialer: &Dialer, now: Epoch) {
     };
     crate::commands::report_left_behind(&mine);
 
-    let addresses = node.where_others_are().await;
+    let (addresses, left) = with_a_road(standing, node.where_others_are().await);
+    if left {
+        aloud_in!("hours-asking-not-trading-unseen");
+    }
     if addresses.is_empty() {
         return;
     }
     // Before the rounds, not inside one: a round is bounded by the response window and
     // a bootstrap is allowed longer than that, so paying for it inside a round means
     // giving up on a peer for being slow when what was slow was this node starting.
-    dialer.wake_for(&addresses).await;
+    dialer.wake_for(standing, &addresses).await;
     // Concurrently and under a deadline, because the alternative is a node that spends
     // its whole epoch dialling. A hundred and twelve addresses nobody answers, one after
     // another at three minutes each, is longer than an epoch — the questions this node
@@ -90,6 +97,19 @@ pub(super) async fn trade_news(node: &Node, dialer: &Dialer, now: Epoch) {
             time = super::minutes(TRADING_BUDGET)
         );
     }
+}
+
+/// The addresses `standing` has a road to, and whether any were left out.
+///
+/// One this build cannot read is kept, so that the round says what is wrong with it.
+fn with_a_road(standing: Standing, addresses: Vec<String>) -> (Vec<String>, bool) {
+    let (kept, left): (Vec<String>, Vec<String>) = addresses.into_iter().partition(|address| {
+        address
+            .parse::<PeerAddress>()
+            .ok()
+            .is_none_or(|known| standing.road_to(Kind::of(&known)).is_some())
+    });
+    (kept, !left.is_empty())
 }
 
 /// Trade with one address now, without waiting for the next epoch.
@@ -154,94 +174,10 @@ async fn trade_with(
 }
 
 /// Ask everybody this node was drawn to ask this epoch.
-/// Go to whoever was drawn to ask this node, because nobody can come here.
 ///
-/// The other side of [`ask_those_drawn`], for a node that answers on nothing a stranger
-/// can dial. It is not a workaround. The draw takes the epoch, the prover's key and the
-/// candidate's key and nothing else, so this node can work out which of us were drawn to
-/// ask it as exactly as they can — and once the connection is open, the question travels
-/// down it in the ordinary direction.
-///
-/// Nothing is claimed by arriving. A verifier that was not drawn says nothing and hangs
-/// up, and the statement a verifier that was drawn ends up publishing is the one it would
-/// have published had it dialled.
-pub(super) async fn present_myself(node: &Node, dialer: &Dialer, now: Epoch) {
-    let pool = node.pool().await;
-    let me = node.identity().public_key();
-    // Everybody who may ask this node, which in the changeover includes whoever the
-    // roll alone would have drawn: a verifier still on that build is waiting for it.
-    let verifiers: Vec<_> = pool
-        .everyone()
-        .filter(|verifier| **verifier != me)
-        .filter(|verifier| draw::may_ask(now, &me, verifier, &pool))
-        .copied()
-        .collect();
-    if verifiers.is_empty() {
-        return;
-    }
-    aloud_in!("hours-asking-going", drawn = verifiers.len());
-    for verifier in verifiers {
-        let Some(address) = node.address_of(&verifier).await else {
-            aloud_in!("hours-asking-unknown-drawn-by");
-            continue;
-        };
-        if let Err(e) = present_to(node, dialer, &address, now).await {
-            aloud_in!(
-                "hours-asking-unasked",
-                epoch = now.0,
-                why = format!("{e:#}")
-            );
-        }
-    }
-}
-
-/// Arrive, say what for, and answer if there is a question waiting.
-async fn present_to(node: &Node, dialer: &Dialer, address: &str, now: Epoch) -> anyhow::Result<()> {
-    let address: PeerAddress = address
-        .parse()
-        .with_context(|| words!("hours-asking-reading-address"))?;
-    let mut stream = tokio::time::timeout(ROUND_TIMEOUT, dialer.dial(&address))
-        .await
-        .map_err(|_| {
-            let what = words!("hours-asking-did-not-answer", address = address.to_string());
-            within(&what, ROUND_TIMEOUT)
-        })??;
-    tokio::time::timeout(
-        ROUND_TIMEOUT,
-        n333_net::initiate(&mut stream, node.identity()),
-    )
-    .await
-    .map_err(|_| {
-        let what = words!("hours-asking-did-not-finish", address = address.to_string());
-        within(&what, ROUND_TIMEOUT)
-    })?
-    .with_context(|| words!("hours-asking-exchanging-heartbeats"))?;
-
-    let frame = Presenting::of(node.identity(), now)
-        .seal(node.identity())
-        .with_context(|| words!("hours-asking-sealing-presenting"))?;
-    n333_net::frame::write_frame(&mut stream, &frame)
-        .await
-        .with_context(|| words!("hours-asking-saying-what-for"))?;
-
-    // A verifier that was not drawn hangs up, and that is this node reading `None`. It
-    // is the ordinary outcome and not a failure of anything.
-    let Some(question) = tokio::time::timeout(
-        ROUND_TIMEOUT,
-        n333_net::liveness::take_question(&mut stream),
-    )
-    .await
-    .map_err(|_| {
-        let what = words!("hours-asking-neither", address = address.to_string());
-        within(&what, ROUND_TIMEOUT)
-    })??
-    else {
-        return Ok(());
-    };
-    crate::commands::serve::answering::be_asked(&mut stream, node, question).await
-}
-
-pub(super) async fn ask_those_drawn(node: &Node, dialer: &Dialer, now: Epoch) {
+/// Once each: one that came here first to be asked has been, and a prover known by an
+/// onion address, to a node that does not run Tor, comes here instead.
+pub(super) async fn ask_those_drawn(node: &Node, dialer: &Dialer, standing: Standing, now: Epoch) {
     let pool = node.pool().await;
     let me = node.identity().public_key();
     // Provers are read off the roll alone. A founder is drawn to ask and is never
@@ -262,19 +198,27 @@ pub(super) async fn ask_those_drawn(node: &Node, dialer: &Dialer, now: Epoch) {
     aloud_in!("hours-asking-drawn", epoch = now.0, asked = asked.len());
 
     for peer in asked {
+        if node.witnessed_in(now, &peer).await {
+            continue;
+        }
         let Some(address) = node.address_of(&peer).await else {
             // Drawn to ask somebody nobody has said the whereabouts of. Not their
             // fault and not a silence worth publishing: this node simply cannot ask.
             aloud_in!("hours-asking-unknown-drawn-to-ask");
             continue;
         };
-        match ask_one(node, dialer, &address, peer, now).await {
-            Ok(()) => {}
-            Err(e) => aloud_in!(
+        if let Ok(known) = address.parse::<PeerAddress>()
+            && standing.road_to(Kind::of(&known)).is_none()
+        {
+            aloud_in!("hours-asking-waiting-for", epoch = now.0);
+            continue;
+        }
+        if let Err(e) = ask_one(node, dialer, &address, peer, now).await {
+            aloud_in!(
                 "hours-asking-unheard",
                 epoch = now.0,
                 why = format!("{e:#}")
-            ),
+            );
         }
     }
 }
@@ -373,7 +317,7 @@ async fn unanswered(
 ///
 /// The deadline's own words are "deadline has elapsed", which says the same thing again
 /// and not how long.
-fn within(what: &str, deadline: Duration) -> anyhow::Error {
+pub(super) fn within(what: &str, deadline: Duration) -> anyhow::Error {
     anyhow::anyhow!(words!(
         "hours-asking-within",
         what = what,
@@ -382,92 +326,4 @@ fn within(what: &str, deadline: Duration) -> anyhow::Error {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn in_english_every_moved_line_says_exactly_what_it_said_before() {
-        let pairs = crate::words::speaking("en", crate::words::count::Base::Ten, || {
-            [
-                (
-                    words!("hours-asking-failed-gathering", why = "disk full"),
-                    "failed   gathering what this node could pass on: disk full".to_owned(),
-                ),
-                (
-                    words!("hours-asking-quiet", address = "192.0.2.7:3333", why = "refused"),
-                    "quiet    192.0.2.7:3333: refused".to_owned(),
-                ),
-                (
-                    words!("hours-asking-going", drawn = 2_usize),
-                    "going    nobody outside can open a connection to this node, so it goes to the\n\
-                     \x20        2 of us drawn to ask it this epoch. The draw falls out of the epoch\n\
-                     \x20        and the keys, so this node knows who they are without being told."
-                        .to_owned(),
-                ),
-                (
-                    words!("hours-asking-unknown-drawn-by"),
-                    "unknown  drawn to be asked by one of us that nobody has said the whereabouts of"
-                        .to_owned(),
-                ),
-                (
-                    words!("hours-asking-unasked", epoch = 9_u64, why = "no"),
-                    "unasked  epoch 9: no".to_owned(),
-                ),
-                (
-                    words!("hours-asking-drawn", epoch = 9_u64, asked = 3_usize),
-                    "drawn    epoch 9 — to ask 3 of us. Nobody chose that: the names fall out of\n\
-                     \x20        the epoch and the keys, identically on every machine."
-                        .to_owned(),
-                ),
-                (
-                    words!("hours-asking-unknown-drawn-to-ask"),
-                    "unknown  drawn to ask one of us that nobody has said the whereabouts of"
-                        .to_owned(),
-                ),
-                (
-                    words!("hours-asking-unheard", epoch = 9_u64, why = "no"),
-                    "unheard  epoch 9: no".to_owned(),
-                ),
-                (
-                    words!("hours-asking-witness", epoch = 9_u64, prover = "333ab"),
-                    "witness  epoch 9 answered by 333ab".to_owned(),
-                ),
-                (
-                    words!("hours-asking-silence", epoch = 9_u64, why = "no"),
-                    "silence  epoch 9: no".to_owned(),
-                ),
-                (
-                    words!("hours-asking-nothing-within", seconds = 180_u64),
-                    "nothing within the 180 s the window allows".to_owned(),
-                ),
-                (
-                    within(
-                        &words!("hours-asking-did-not-answer", address = "192.0.2.7:3333"),
-                        ROUND_TIMEOUT,
-                    )
-                    .to_string(),
-                    format!(
-                        "192.0.2.7:3333 did not answer within the {} s the window allows",
-                        ROUND_TIMEOUT.as_secs()
-                    ),
-                ),
-            ]
-        });
-        for (now, before) in pairs {
-            assert_eq!(now, before);
-        }
-    }
-
-    #[test]
-    fn a_trading_that_ran_out_of_time_says_so_in_a_keyword_that_fits_the_column() {
-        // It was `unfinished  `, three columns too wide, with its next line to match.
-        let said = crate::words::speaking("en", crate::words::count::Base::Ten, || {
-            words!("hours-asking-unended", time = "111 minutes")
-        });
-        assert_eq!(
-            said,
-            "unended  the trading did not finish within 111 minutes of this epoch, and the\n\
-             \x20        rest of the hours will not wait for it"
-        );
-    }
-}
+mod tests;

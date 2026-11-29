@@ -1,7 +1,18 @@
 //! The other way to be reachable: an onion address, for a node that is hiding. Kept
 //! apart from the socket listener because only this half depends on Tor being built in.
+//!
+//! AN ADD-ON BESIDE A SOCKET. A node that also answers on a socket is already doing its
+//! job, and an onion that is slow or failing must not take that down with it: the
+//! second official node once exited after 300 s of an onion that would not come up and
+//! dropped a listener that was working. Beside a socket the onion waits past the
+//! timeout, and starts again after a pause if it stops. A node with no socket still
+//! ends when its onion does: it has nothing else to answer on, and a stuck guard is
+//! only left behind by a fresh client, which arti 0.46 offers no stable way to make
+//! inside a running one.
 
 use std::sync::Arc;
+#[cfg(any(feature = "tor", test))]
+use std::time::Duration;
 
 use n333_net::PeerAddress;
 use tokio::sync::watch;
@@ -21,13 +32,100 @@ use {
     n333_net::tor::host::OnionHost,
 };
 
+/// Keep an onion address up beside a socket that already answers. Never ends.
+///
+/// Every failure is said and followed by a pause and a fresh start; none of them
+/// reaches the vigil, which would end the socket with it.
+#[cfg(feature = "tor")]
+pub(super) async fn beside_a_socket(
+    dialer: Dialer,
+    node: Arc<Node>,
+    found_address: watch::Sender<Option<PeerAddress>>,
+) -> anyhow::Result<()> {
+    let pause = dialer.timeout();
+    keep_raising(
+        || {
+            answer(
+                dialer.clone(),
+                Arc::clone(&node),
+                Door::new(),
+                found_address.clone(),
+                true,
+            )
+        },
+        pause,
+    )
+    .await
+}
+
+/// Without Tor built in there is no onion to keep up, and saying so once is the job.
+#[cfg(not(feature = "tor"))]
+pub(super) async fn beside_a_socket(
+    dialer: Dialer,
+    node: Arc<Node>,
+    found_address: watch::Sender<Option<PeerAddress>>,
+) -> anyhow::Result<()> {
+    answer(dialer, node, Door::new(), found_address, true).await
+}
+
+/// Run `raise` again after every time it ends, `pause` apart, saying why each time.
+#[cfg(any(feature = "tor", test))]
+async fn keep_raising<F, Raising>(mut raise: F, pause: Duration) -> anyhow::Result<()>
+where
+    F: FnMut() -> Raising,
+    Raising: Future<Output = anyhow::Result<()>>,
+{
+    loop {
+        if let Err(e) = raise().await {
+            aloud_in!(
+                "serve-onion-again",
+                why = format!("{e:#}"),
+                seconds = pause.as_secs()
+            );
+        }
+        tokio::time::sleep(pause).await;
+    }
+}
+
+/// Wait until `reachable` is done. A `patient` node goes on waiting past `waiting`,
+/// saying so once; any other gives up there.
+///
+/// Arti keeps trying to publish the descriptor for as long as the service runs, so
+/// waiting on is trying on: nothing is gained by tearing the service down.
+#[cfg(any(feature = "tor", test))]
+async fn until_reachable<E>(
+    reachable: impl Future<Output = Result<(), E>>,
+    waiting: Duration,
+    patient: bool,
+) -> anyhow::Result<()>
+where
+    E: std::error::Error + Send + Sync + 'static,
+{
+    use anyhow::Context as _;
+    let mut reachable = std::pin::pin!(reachable);
+    match tokio::time::timeout(waiting, &mut reachable).await {
+        Ok(done) => return done.with_context(|| words!("serve-onion-waiting")),
+        Err(_) if !patient => anyhow::bail!(words!(
+            "serve-onion-not-reachable",
+            seconds = waiting.as_secs()
+        )),
+        Err(_) => aloud_in!("serve-onion-still-raising", seconds = waiting.as_secs()),
+    }
+    reachable
+        .await
+        .with_context(|| words!("serve-onion-waiting"))
+}
+
 /// Publish an onion address and answer every peer that arrives on it.
+///
+/// `patient` is for a node that answers on a socket as well: see the module comment.
 #[cfg(feature = "tor")]
 pub(super) async fn answer(
     dialer: Dialer,
     node: Arc<Node>,
     door: Door,
     found_address: watch::Sender<Option<PeerAddress>>,
+    patient: bool,
 ) -> anyhow::Result<()> {
     let client = dialer.tor().await?;
     let mut host = OnionHost::launch(&client, SERVICE_NICKNAME, ONION_PORT)
@@ -37,16 +135,7 @@ pub(super) async fn answer(
     // The address is deliberately not shown until here. Handed to a peer before
     // the network holds the descriptor, it produces a connection failure that
     // looks like a bug in one of the two clients and is not one.
-    let waiting = dialer.timeout();
-    tokio::time::timeout(waiting, host.wait_until_reachable())
-        .await
-        .map_err(|_| {
-            anyhow::anyhow!(words!(
-                "serve-onion-not-reachable",
-                seconds = waiting.as_secs()
-            ))
-        })?
-        .with_context(|| words!("serve-onion-waiting"))?;
+    until_reachable(host.wait_until_reachable(), dialer.timeout(), patient).await?;
     let address = PeerAddress::Onion {
         host: host.address()?,
         port: ONION_PORT,
@@ -79,57 +168,10 @@ pub(super) async fn answer(
     _node: Arc<Node>,
     _door: Door,
     _found_address: watch::Sender<Option<PeerAddress>>,
+    _patient: bool,
 ) -> anyhow::Result<()> {
     anyhow::bail!(words!("serve-onion-not-built"))
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn in_english_every_moved_line_says_exactly_what_it_said_before() {
-        let pairs = crate::words::speaking("en", crate::words::count::Base::Ten, || {
-            [
-                (
-                    words!("serve-onion-launching"),
-                    "launching the onion service",
-                ),
-                (
-                    words!("serve-onion-raising"),
-                    "raising  the unseen address. this can take minutes.",
-                ),
-                (
-                    words!("serve-onion-not-reachable", seconds = 180_u64),
-                    "not reachable after 180 s",
-                ),
-                (
-                    words!("serve-onion-waiting"),
-                    "waiting for the service to be reachable",
-                ),
-                (
-                    words!("serve-onion-unseen", address = "abc.onion:3333"),
-                    "unseen   abc.onion:3333",
-                ),
-                (
-                    words!("serve-onion-invite", invitation = "333:abc.onion:3333"),
-                    "invite   333:abc.onion:3333",
-                ),
-                (words!("serve-onion-accepting"), "accepting a peer"),
-            ]
-        });
-        for (now, before) in pairs {
-            assert_eq!(now, before);
-        }
-    }
-
-    #[test]
-    fn a_client_without_tor_says_so_in_lines_a_terminal_can_hold() {
-        // One line nine columns too wide under `failed` before; broken once now.
-        let said = crate::words::speaking("en", crate::words::count::Base::Ten, || {
-            words!("serve-onion-not-built")
-        });
-        assert_eq!(
-            said,
-            "this client was built without Tor, so it cannot publish an onion\naddress"
-        );
-    }
-}
+mod tests;

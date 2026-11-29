@@ -248,6 +248,8 @@ impl Carrier {
                 Arc::clone(&self.node),
                 Door::new(),
                 self.found_address.clone(),
+                // Whoever typed `tor on` is waiting for a yes or a no.
+                false,
             );
             let listening = async move {
                 let ended = answering.await;

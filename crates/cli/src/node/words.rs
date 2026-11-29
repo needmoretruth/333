@@ -82,6 +82,27 @@ impl Node {
             .with_context(|| words!("node-words-reading-statements", epoch = Arg::exact(epoch.0)))
     }
 
+    /// Whether this node has already witnessed `prover` answer in `epoch`.
+    ///
+    /// So that a pair is asked once an epoch, whichever side opened the connection.
+    /// Only its own positive statement counts: a silence it signed is no reason to stop
+    /// asking, because a prover that comes later and answers has answered, and one
+    /// positive statement outweighs any number of silences.
+    pub(crate) async fn witnessed_in(&self, epoch: Epoch, prover: &[u8; 32]) -> bool {
+        let me = self.identity.public_key();
+        let Ok(frames) = self.statements(epoch).await else {
+            return false;
+        };
+        frames.iter().any(|frame| {
+            attestation::open(frame).is_ok_and(|signed| {
+                signed.is_positive()
+                    && signed.attestation.verifier == me
+                    && signed.attestation.prover == *prover
+                    && signed.attestation.epoch == epoch.0
+            })
+        })
+    }
+
     /// Keep an utterance, whoever it came from, filed under the epoch it was said in.
     ///
     /// # Errors

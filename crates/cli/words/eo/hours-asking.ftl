@@ -52,3 +52,16 @@ hours-asking-witness = epoko { $epoch } respondita de { $prover }
 
 hours-asking-silence = epoko { $epoch }: { $why }
     .keyword = silento
+
+hours-asking-going-to-plain = la { $drawn } el ni lotitaj demandi ĉi tiun nodon ĉi-epoke estas konataj
+    per klara adreso kaj eble ne uzas Tor, do eble ne venos al nevidebla.
+    Ĉi tiu nodo iras al ili anstataŭe.
+    .keyword = iras
+
+hours-asking-waiting-for = epoko { $epoch }: lotita demandi unu el ni konatan nur per nevidebla
+    adreso. Ĉi tiu nodo ne uzas Tor, do tiu venas ĉi tien anstataŭe.
+    .keyword = atendas
+
+hours-asking-not-trading-unseen = neniu interŝanĝo kun nodoj ĉe nevideblaj adresoj: ĉi tiu nodo ne uzas
+    Tor, kaj ili interŝanĝas kun ĝi venante ĉi tien.
+    .keyword = preter

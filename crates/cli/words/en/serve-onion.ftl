@@ -19,3 +19,11 @@ serve-onion-accepting = accepting a peer
 
 serve-onion-not-built = this client was built without Tor, so it cannot publish an onion
     address
+
+serve-onion-still-raising = the unseen address is not up after { $seconds } s. the socket answers
+    meanwhile, and Tor goes on trying.
+    .keyword = slow
+
+serve-onion-again = the unseen address stopped: { $why }. trying again in { $seconds } s;
+    the socket answers meanwhile.
+    .keyword = again

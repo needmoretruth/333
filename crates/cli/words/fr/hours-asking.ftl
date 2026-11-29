@@ -54,3 +54,16 @@ hours-asking-witness = époque { $epoch }, répondue par { $prover }
 
 hours-asking-silence = époque { $epoch } : { $why }
     .keyword = silence
+
+hours-asking-going-to-plain = les { $drawn } d’entre nous tirés pour interroger ce nœud à cette époque
+    sont connus par une adresse ordinaire et n’ont peut-être pas Tor,
+    donc ne viendront peut-être pas à une cachée. Ce nœud va vers eux.
+    .keyword = va
+
+hours-asking-waiting-for = époque { $epoch } : tiré pour interroger l’un de nous connu seulement par
+    une adresse cachée. Ce nœud n’utilise pas Tor, alors il vient ici.
+    .keyword = attend
+
+hours-asking-not-trading-unseen = pas d’échange avec les nœuds aux adresses cachées : ce nœud n’utilise
+    pas Tor, et ils échangent avec lui en venant ici.
+    .keyword = cachées

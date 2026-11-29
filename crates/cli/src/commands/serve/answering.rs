@@ -171,6 +171,11 @@ where
         // ask most of us, and this is the ordinary answer.
         return Ok(());
     }
+    // Already asked this epoch, by dialling it or on an earlier visit. The answer it
+    // gave then is the one that counts, and one question a pair is the rule.
+    if node.witnessed_in(now, &prover).await {
+        return Ok(());
+    }
     let witnessed = liveness::ask(stream, node.identity(), prover, now).await?;
     aloud_in!(
         "serve-answering-witness",

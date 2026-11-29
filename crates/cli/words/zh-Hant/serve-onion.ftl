@@ -18,3 +18,11 @@ serve-onion-invite = { $invitation }
 serve-onion-accepting = 正在接受對方
 
 serve-onion-not-built = 本客戶端編譯時沒有 Tor，無法釋出 onion 地址
+
+serve-onion-still-raising = { $seconds } 秒後隱藏地址仍未開啟。
+    在此期間普通地址照常應答，Tor 會繼續嘗試。
+    .keyword = 緩慢
+
+serve-onion-again = 隱藏地址停止了：{ $why }
+    { $seconds } 秒後再試。在此期間普通地址照常應答。
+    .keyword = 重試

@@ -51,3 +51,16 @@ hours-asking-witness = epoch { $epoch } answered by { $prover }
 
 hours-asking-silence = epoch { $epoch }: { $why }
     .keyword = silence
+
+hours-asking-going-to-plain = { $drawn } of us drawn to ask this node this epoch are known by a plain
+    address and may not run Tor, so they may not come to an unseen one.
+    This node goes to them instead.
+    .keyword = going
+
+hours-asking-waiting-for = epoch { $epoch }: drawn to ask one of us known only by an unseen
+    address. This node does not run Tor, so that one comes here instead.
+    .keyword = waiting
+
+hours-asking-not-trading-unseen = not trading with the nodes at unseen addresses: this node does not
+    run Tor, and they trade with it by coming here.
+    .keyword = unseen

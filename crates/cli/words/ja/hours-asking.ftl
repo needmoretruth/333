@@ -52,3 +52,16 @@ hours-asking-witness = エポック { $epoch } に { $prover } が応答
 
 hours-asking-silence = エポック { $epoch }: { $why }
     .keyword = 沈黙
+
+hours-asking-going-to-plain = このエポックでこのノードに質問するよう抽選された { $drawn } 人は
+    普通のアドレスでしか知られておらず、Tor を使わないかもしれない
+    ので隠れたアドレスには来られません。こちらから出向きます。
+    .keyword = 出向く
+
+hours-asking-waiting-for = エポック { $epoch }: 質問する相手は隠れたアドレスでしか知られて
+    いません。このノードは Tor を使わないので、相手がこちらに来ます。
+    .keyword = 待つ
+
+hours-asking-not-trading-unseen = 隠れたアドレスのノードとはやり取りしません。このノードは Tor を
+    使わず、相手のほうからこちらへ来てやり取りします。
+    .keyword = 見送り

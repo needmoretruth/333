@@ -1,11 +1,8 @@
 ### Reaching another node, whichever way its address says to.
 
-dial-would-show = このノードはアドレスを隠しているので、それが見えてしまう
-    { $address } への接続は開きません
-
 dial-no-answer = { $seconds } 秒たっても応答がありません
 
-dial-waking = つなぐ価値のある相手が隠れたアドレスにいて、Tor が動いて
+dial-waking = つなぐ価値のある相手に Tor 経由でつなぐ必要があり、Tor が動いて
     いません。最初の起動には数秒から数分かかり、終わるまで誰にも
     何も尋ねません。
     .keyword = 起動

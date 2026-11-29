@@ -104,17 +104,15 @@ pub(crate) async fn run(common: &Common, how: Vigil) -> anyhow::Result<()> {
     }
     aloud_in!("serve-hand");
 
-    // A node that answers on no socket is hiding, and a hiding node that dials
-    // clearnet peers has shown its address itself, at the far end, where it can be
-    // written down.
-    let dialer = Dialer::travelling(
-        common.clone(),
-        if bind.is_none() {
-            Roads::OnlyUnseen
-        } else {
-            Roads::Whichever
-        },
-    );
+    // A node that answers on no socket is hiding, and takes every road through Tor: one
+    // that dialled clearnet peers itself would show its address at the far end. A node
+    // without `--tor` keeps Tor off in its hours, where hiding peers come to it.
+    let roads = match (bind, tor) {
+        (None, _) => Roads::OnlyUnseen,
+        (Some(_), true) => Roads::Whichever,
+        (Some(_), false) => Roads::Plain,
+    };
+    let dialer = Dialer::travelling(common.clone(), roads);
     // Where this node will tell others to look, once it knows. Empty until a listener
     // has an address worth handing out, and written again if the onion address comes
     // up later: an onion address is reachable from anywhere and a socket address may
@@ -172,14 +170,24 @@ pub(crate) async fn run(common: &Common, how: Vigil) -> anyhow::Result<()> {
 
     if tor {
         // Its own door, so that a stalled circuit cannot shut the socket and a full
-        // socket cannot shut the unseen road.
+        // socket cannot shut the unseen road. Beside a socket the onion is an add-on that
+        // keeps trying and never ends the vigil; without one it is the only way in.
         let node = Arc::clone(&node);
-        listening.spawn(onion::answer(
-            dialer.clone(),
-            node,
-            Door::new(),
-            found_address.clone(),
-        ));
+        if bound_at.is_some() {
+            listening.spawn(onion::beside_a_socket(
+                dialer.clone(),
+                node,
+                found_address.clone(),
+            ));
+        } else {
+            listening.spawn(onion::answer(
+                dialer.clone(),
+                node,
+                Door::new(),
+                found_address.clone(),
+                false,
+            ));
+        }
     }
 
     // Where a node that nobody introduced goes looking. It reads what others left and
@@ -433,6 +441,14 @@ mod tests {
             1,
             "and the statement that says so is kept, in somebody else's hand"
         );
+
+        // The same epoch again, as a node restarted in the middle of it would run it:
+        // the pair has been asked, and one question a pair is the rule.
+        let asked_key = asked.identity().public_key();
+        assert!(asker.witnessed_in(now, &asked_key).await);
+        hours::one_round(&asker, &Dialer::new(asker_common), None, None, now).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(asked.witnessed().await, 1, "asked once, not twice");
     }
 
     #[tokio::test]

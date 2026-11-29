@@ -1,11 +1,8 @@
 ### Reaching another node, whichever way its address says to.
 
-dial-would-show = dieser Knoten hält seine Adresse verdeckt, also öffnet er keine
-    Verbindung zu { $address }, die sie zeigen würde
-
 dial-no-answer = keine Antwort nach { $seconds } s
 
-dial-waking = jemand, den es zu erreichen lohnt, hat eine verdeckte Adresse, und
+dial-waking = jemand, den es zu erreichen lohnt, ist über Tor zu erreichen, und
     Tor läuft nicht. Der erste Start dauert Sekunden bis Minuten, und
     bis dahin wird niemand etwas gefragt.
     .keyword = weckt

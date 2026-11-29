@@ -19,3 +19,11 @@ serve-onion-accepting = nehme ein Gegenüber an
 
 serve-onion-not-built = dieser Client wurde ohne Tor gebaut, also kann er keine
     Onion-Adresse veröffentlichen
+
+serve-onion-still-raising = die verdeckte Adresse steht nach { $seconds } s noch nicht. der Socket
+    antwortet derweil, und Tor versucht es weiter.
+    .keyword = langsam
+
+serve-onion-again = die verdeckte Adresse ist ausgefallen: { $why }. neuer Versuch in
+    { $seconds } s; der Socket antwortet derweil.
+    .keyword = erneut

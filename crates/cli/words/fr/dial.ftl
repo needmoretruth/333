@@ -1,11 +1,8 @@
 ### Reaching another node, whichever way its address says to.
 
-dial-would-show = ce nœud garde son adresse cachée, il n’ouvrira donc pas de
-    connexion vers { $address }, qui la montrerait
-
 dial-no-answer = pas de réponse après { $seconds } s
 
-dial-waking = quelqu’un qui vaut d’être atteint est à une adresse cachée et Tor
+dial-waking = quelqu’un qui vaut d’être atteint ne l’est que par Tor, et Tor
     n’est pas actif. Le premier démarrage prend de quelques secondes à
     quelques minutes, et rien n’est demandé à personne avant la fin.
     .keyword = réveil

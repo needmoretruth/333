@@ -54,3 +54,17 @@ hours-asking-witness = época { $epoch }, respondida por { $prover }
 
 hours-asking-silence = época { $epoch }: { $why }
     .keyword = silencio
+
+hours-asking-going-to-plain = los { $drawn } de nosotros sorteados para preguntar a este nodo en esta
+    época se conocen por una dirección normal y quizá no usen Tor, así que
+    quizá no vengan a una oculta. Este nodo va hacia ellos.
+    .keyword = va
+
+hours-asking-waiting-for = época { $epoch }: sorteado para preguntar a uno de nosotros que solo se
+    conoce por una dirección oculta. Este nodo no usa Tor, así que ese
+    viene aquí.
+    .keyword = espera
+
+hours-asking-not-trading-unseen = sin intercambio con nodos en direcciones ocultas: este nodo no usa Tor,
+    y ellos intercambian con él viniendo aquí.
+    .keyword = ocultas

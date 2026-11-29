@@ -19,3 +19,11 @@ serve-onion-accepting = aceptando un par
 
 serve-onion-not-built = este cliente se compiló sin Tor, así que no puede publicar una
     dirección onion
+
+serve-onion-still-raising = la dirección oculta no está lista tras { $seconds } s. el socket
+    responde mientras tanto, y Tor sigue intentándolo.
+    .keyword = lento
+
+serve-onion-again = la dirección oculta se detuvo: { $why }. otro intento en { $seconds } s;
+    el socket responde mientras tanto.
+    .keyword = otra vez

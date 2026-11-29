@@ -1,19 +1,24 @@
 //! Reaching another node, whichever way its address says to.
 //!
 //! THE ADDRESS DECIDES, not a setting: a plain host opens a socket, a `.onion`
-//! address goes through Tor. That rule lives in `n333-net`; what lives here is the
-//! one Tor client a process is allowed to have.
+//! address goes through Tor. The one exception is a node that hides, which takes every
+//! road through Tor. Whether to dial at all, in the hours, is [`road`]'s to say; what
+//! lives here is the one Tor client a process is allowed to have.
 //!
 //! WHY ONE CLIENT. Arti holds directory state and a pool of circuits, and starting a
 //! second one in the same process pays the whole bootstrap again and fights over the
-//! same state directory. So it is started at most once, on the first onion address
-//! anybody dials or hosts, and never at all by a node that does neither. That is what
+//! same state directory. So it is started at most once, on the first road through Tor
+//! anybody takes or hosts, and never at all by a node that does neither. That is what
 //! makes Tor a thing this client carries rather than a thing it costs.
+
+mod road;
 
 use futures::{AsyncRead, AsyncWrite};
 use n333_net::{PeerAddress, direct};
 
 use crate::commands::Common;
+
+pub(crate) use road::{Kind, Roads, Standing};
 
 /// Anything a node can be spoken to over.
 ///
@@ -26,21 +31,6 @@ impl<T: AsyncRead + AsyncWrite + Unpin + Send> Wire for T {}
 /// An open connection to a peer, however it was reached.
 pub(crate) type Stream = Box<dyn Wire>;
 
-/// Which roads a node is willing to travel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Roads {
-    /// Whatever the address says. The ordinary case.
-    Whichever,
-    /// Only the unseen ones.
-    ///
-    /// For a node that is hiding. It is not enough to refuse to *answer* on a socket:
-    /// a node that keeps its address off the wire and then opens a clearnet connection
-    /// to every peer it knows, once an epoch, has put its address on the wire itself —
-    /// at the far end, where it can be written down. A hiding node reaches only peers
-    /// that are also hiding, and does not reach the rest at all.
-    OnlyUnseen,
-}
-
 /// The one thing in a process that knows how to reach a peer.
 #[derive(Clone)]
 pub(crate) struct Dialer {
@@ -51,6 +41,9 @@ pub(crate) struct Dialer {
     /// The Tor client, started at most once and only if something needs it.
     #[cfg(feature = "tor")]
     tor: std::sync::Arc<tokio::sync::OnceCell<n333_net::tor::Client>>,
+    /// How many times anything asked for Tor, so a test can see that nothing did.
+    #[cfg(test)]
+    asked_for_tor: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl Dialer {
@@ -66,7 +59,37 @@ impl Dialer {
             roads,
             #[cfg(feature = "tor")]
             tor: std::sync::Arc::default(),
+            #[cfg(test)]
+            asked_for_tor: std::sync::Arc::default(),
         }
+    }
+
+    /// Where this node stands for choosing roads, given the address it gives out.
+    ///
+    /// Read at the start of a round rather than kept: Tor can come up in the middle of
+    /// a vigil (`tor on` from the screen), and the address can arrive late.
+    pub(crate) fn standing(&self, published: Option<&PeerAddress>) -> Standing {
+        Standing {
+            roads: self.roads,
+            tor_up: self.tor_is_up(),
+            published: published
+                .filter(|address| address.worth_telling_a_stranger())
+                .map(Kind::of),
+        }
+    }
+
+    /// How many times anything asked this dialler for Tor.
+    #[cfg(test)]
+    pub(crate) fn times_asked_for_tor(&self) -> usize {
+        self.asked_for_tor.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Count one ask for Tor. Nothing at all outside tests.
+    #[cfg_attr(not(test), allow(clippy::unused_self, reason = "counts only in tests"))]
+    fn asking_for_tor(&self) {
+        #[cfg(test)]
+        self.asked_for_tor
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Open a connection to `address`, giving up after the shared timeout.
@@ -75,11 +98,8 @@ impl Dialer {
     /// Fails if the address cannot be reached in time, or if it needs Tor and this
     /// build has none.
     pub(crate) async fn dial(&self, address: &PeerAddress) -> anyhow::Result<Stream> {
-        if address.needs_tor() {
+        if address.needs_tor() || self.roads == Roads::OnlyUnseen {
             return self.through_tor(address).await;
-        }
-        if self.roads == Roads::OnlyUnseen {
-            anyhow::bail!(words!("dial-would-show", address = address.to_string()));
         }
         // Neither of these names the address. Every caller that prints one of these
         // has already said which peer it was reaching, and a line that says the
@@ -122,15 +142,18 @@ impl Dialer {
     /// answer — which is a sentence about somebody else's node describing a state of
     /// this one. Waking here, before any round starts, spends the time where it is
     /// actually being spent and lets a failure to wake say so.
-    pub(crate) async fn wake_for(&self, addresses: &[String]) {
+    ///
+    /// Only for the roads `standing` takes: a node that does not dial onion addresses
+    /// has no reason to start Tor because some are in its directory.
+    pub(crate) async fn wake_for(&self, standing: Standing, addresses: &[String]) {
         if self.tor.get().is_some() {
             return;
         }
-        let any_unseen = addresses
+        let any_through_tor = addresses
             .iter()
             .filter_map(|address| address.parse::<PeerAddress>().ok())
-            .any(|address| address.needs_tor());
-        if !any_unseen {
+            .any(|address| standing.road_to(Kind::of(&address)) == Some(road::Road::ThroughTor));
+        if !any_through_tor {
             return;
         }
         aloud_in!("dial-waking");
@@ -152,22 +175,31 @@ impl Dialer {
     /// # Errors
     /// Fails if arti cannot start, or does not bootstrap inside the timeout.
     pub(crate) async fn tor(&self) -> anyhow::Result<n333_net::tor::Client> {
+        self.asking_for_tor();
         self.tor
             .get_or_try_init(|| crate::commands::bootstrap(&self.common))
             .await
             .cloned()
     }
 
-    /// Reach an onion address, starting Tor if this is the first one.
+    /// Reach an address through Tor, starting it if this is the first road there.
+    ///
+    /// An onion address by rendezvous, a plain one by an exit relay, which is the only
+    /// way a hiding node reaches a socket without being seen at the far end.
     async fn through_tor(&self, address: &PeerAddress) -> anyhow::Result<Stream> {
         let client = self.tor().await?;
-        let stream = tokio::time::timeout(
-            self.common.timeout,
-            n333_net::tor::connect(&client, address.host(), address.port()),
-        )
-        .await
-        .map_err(|_| anyhow::Error::msg(self.gave_up_on()))?
-        .with_context(|| words!("dial-connecting", address = address.to_string()))?;
+        let (host, port) = (address.host(), address.port());
+        let connecting = async {
+            if address.needs_tor() {
+                n333_net::tor::connect(&client, host, port).await
+            } else {
+                n333_net::tor::connect_through_exit(&client, host, port).await
+            }
+        };
+        let stream = tokio::time::timeout(self.common.timeout, connecting)
+            .await
+            .map_err(|_| anyhow::Error::msg(self.gave_up_on()))?
+            .with_context(|| words!("dial-connecting", address = address.to_string()))?;
         Ok(Box::new(stream))
     }
 }
@@ -176,16 +208,17 @@ impl Dialer {
 #[cfg(not(feature = "tor"))]
 impl Dialer {
     /// Nothing to wake. An onion address is refused by name when it is dialled.
-    pub(crate) async fn wake_for(&self, _addresses: &[String]) {}
+    pub(crate) async fn wake_for(&self, _standing: Standing, _addresses: &[String]) {}
 
     /// Never, in a build with no Tor in it to be up.
     pub(crate) const fn tor_is_up(&self) -> bool {
         false
     }
 
-    /// Refuse an onion address by name, rather than fail further down with a
+    /// Refuse a road through Tor by name, rather than fail further down with a
     /// name-resolution error that reads like a broken network.
     async fn through_tor(&self, address: &PeerAddress) -> anyhow::Result<Stream> {
+        self.asking_for_tor();
         anyhow::bail!(words!("dial-without-tor", address = address.to_string()))
     }
 }
@@ -197,17 +230,12 @@ mod tests {
         let pairs = crate::words::speaking("en", crate::words::count::Base::Ten, || {
             [
                 (
-                    words!("dial-would-show", address = "192.0.2.7:3333"),
-                    "this node keeps its address unseen, so it will not open a connection \
-                     to 192.0.2.7:3333, which would show it",
-                ),
-                (
                     words!("dial-no-answer", seconds = 300_u64),
                     "no answer after 300 s",
                 ),
                 (
                     words!("dial-waking"),
-                    "waking   somebody worth reaching is at an unseen address and Tor is not up.\n\
+                    "waking   somebody worth reaching is reached through Tor, and Tor is not up.\n\
                      \x20        The first bootstrap takes seconds to minutes, and nothing is\n\
                      \x20        asked of anybody until it is over.",
                 ),

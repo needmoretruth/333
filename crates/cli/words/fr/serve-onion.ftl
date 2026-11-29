@@ -19,3 +19,11 @@ serve-onion-accepting = accueil d’un pair
 
 serve-onion-not-built = ce client a été compilé sans Tor, il ne peut donc pas publier
     d’adresse onion
+
+serve-onion-still-raising = l’adresse cachée n’est pas prête après { $seconds } s. le socket
+    répond en attendant, et Tor continue d’essayer.
+    .keyword = lent
+
+serve-onion-again = l’adresse cachée s’est arrêtée : { $why }. nouvel essai dans
+    { $seconds } s ; le socket répond en attendant.
+    .keyword = encore

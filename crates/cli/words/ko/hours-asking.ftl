@@ -50,3 +50,16 @@ hours-asking-witness = 에포크 { $epoch }, { $prover }이(가) 답했습니다
 
 hours-asking-silence = 에포크 { $epoch }: { $why }
     .keyword = 침묵
+
+hours-asking-going-to-plain = 이번 에포크에 이 노드에게 묻도록 뽑힌 { $drawn }명은 일반 주소만 알려져
+    있어서 Tor를 안 쓸 수도 있고, 그러면 어니언 주소로 오지 못합니다.
+    그래서 이 노드가 찾아갑니다.
+    .keyword = 찾아감
+
+hours-asking-waiting-for = 에포크 { $epoch }: 물을 상대가 어니언 주소로만 알려져 있습니다. 이 노드는
+    Tor를 쓰지 않으므로 그 노드가 이리로 찾아옵니다.
+    .keyword = 기다림
+
+hours-asking-not-trading-unseen = 어니언 주소의 노드와는 주고받지 않습니다. 이 노드는 Tor를 쓰지 않고,
+    그 노드들이 이리로 와서 주고받습니다.
+    .keyword = 건너뜀

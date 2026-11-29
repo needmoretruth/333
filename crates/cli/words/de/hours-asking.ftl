@@ -54,3 +54,18 @@ hours-asking-witness = Epoche { $epoch } beantwortet von { $prover }
 
 hours-asking-silence = Epoche { $epoch }: { $why }
     .keyword = Stille
+
+hours-asking-going-to-plain = die { $drawn } von uns, die ausgelost wurden, diesen Knoten in dieser Epoche
+    zu fragen, sind unter einer offenen Adresse bekannt und nutzen
+    vielleicht kein Tor, kommen also vielleicht nicht zu einer verdeckten.
+    Dieser Knoten geht stattdessen zu ihnen.
+    .keyword = geht
+
+hours-asking-waiting-for = Epoche { $epoch }: ausgelost, einen von uns zu fragen, der nur unter einer
+    verdeckten Adresse bekannt ist. Dieser Knoten nutzt kein Tor, also
+    kommt jener hierher.
+    .keyword = wartet
+
+hours-asking-not-trading-unseen = kein Tausch mit Knoten unter verdeckten Adressen: dieser Knoten nutzt
+    kein Tor, und sie tauschen mit ihm, indem sie hierher kommen.
+    .keyword = verdeckt

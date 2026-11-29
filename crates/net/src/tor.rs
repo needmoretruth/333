@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use arti_client::config::pt::TransportConfigBuilder;
 use arti_client::config::{BridgeConfigBuilder, CfgPath};
-use arti_client::{DataStream, TorClient, TorClientConfig};
+use arti_client::{DataStream, TorAddr, TorClient, TorClientConfig};
 
 pub use crate::bridges::Bridges;
 use tor_rtcompat::PreferredRuntime;
@@ -119,6 +119,28 @@ pub async fn connect(client: &Client, onion_address: &str, port: u16) -> Result<
         .connect((onion_address, port))
         .await
         .map_err(Box::new)?)
+}
+
+/// Open a stream to a plain address through an exit relay.
+///
+/// For a node that hides: the far end sees the relay, never this machine, so reaching
+/// a node that only answers on a socket does not put this node's address on the wire.
+/// An IP address is handed to arti as one, never resolved here; a name is resolved by
+/// the exit, so no lookup leaves this machine either.
+///
+/// # Errors
+/// Fails if the address is malformed or local, no exit allows the port, or the far
+/// end does not answer.
+pub async fn connect_through_exit(
+    client: &Client,
+    host: &str,
+    port: u16,
+) -> Result<DataStream, Error> {
+    let target = match host.parse::<std::net::IpAddr>() {
+        Ok(ip) => TorAddr::dangerously_from((ip, port))?,
+        Err(_) => TorAddr::from((host, port))?,
+    };
+    Ok(client.connect(target).await.map_err(Box::new)?)
 }
 
 /// Add whatever bridges were given, and the program that speaks for them.

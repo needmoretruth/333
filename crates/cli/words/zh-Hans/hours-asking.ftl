@@ -50,3 +50,14 @@ hours-asking-witness = 纪元 { $epoch } 由 { $prover } 应答
 
 hours-asking-silence = 纪元 { $epoch }：{ $why }
     .keyword = 沉默
+
+hours-asking-going-to-plain = 本纪元被抽中来问这个节点的 { $drawn } 位同伴只有普通地址，可能不用
+    Tor，就到不了隐藏地址。所以这个节点主动去找他们。
+    .keyword = 前往
+
+hours-asking-waiting-for = 纪元 { $epoch }：要问的同伴只有隐藏地址。这个节点不用 Tor，所以由对方
+    前来这里。
+    .keyword = 等待
+
+hours-asking-not-trading-unseen = 不与隐藏地址上的节点交换：这个节点不用 Tor，它们会自己来这里交换。
+    .keyword = 跳过

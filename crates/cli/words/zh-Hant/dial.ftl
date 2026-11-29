@@ -1,12 +1,9 @@
 ### Reaching another node, whichever way its address says to.
 
-dial-would-show = 這個節點隱藏自己的地址，所以不會開啟到 { $address } 的連線，
-    那會暴露地址
-
 dial-no-answer = { $seconds } 秒後仍無應答
 
-dial-waking = 值得聯絡的人在隱藏地址上，而 Tor 沒有執行。首次啟動需要幾秒到
-    幾分鐘，結束前不會向任何人提問。
+dial-waking = 值得聯絡的人要經由 Tor 才能到達，而 Tor 沒有執行。首次啟動需要
+    幾秒到幾分鐘，結束前不會向任何人提問。
     .keyword = 喚醒
 
 dial-unwoken = Tor 未能啟動：{ $why }

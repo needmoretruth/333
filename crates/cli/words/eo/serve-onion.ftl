@@ -19,3 +19,11 @@ serve-onion-accepting = akceptante samulon
 
 serve-onion-not-built = ĉi tiu kliento estis konstruita sen Tor, do ĝi ne povas publikigi
     onion-adreson
+
+serve-onion-still-raising = la nevidebla adreso ne funkcias post { $seconds } s. la ingo respondas
+    intertempe, kaj Tor plu provas.
+    .keyword = malfrua
+
+serve-onion-again = la nevidebla adreso haltis: { $why }. nova provo post { $seconds } s;
+    la ingo respondas intertempe.
+    .keyword = denove

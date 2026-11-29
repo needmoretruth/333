@@ -1,12 +1,9 @@
 ### Reaching another node, whichever way its address says to.
 
-dial-would-show = este nodo mantiene oculta su dirección, así que no abrirá una
-    conexión a { $address }, que la mostraría
-
 dial-no-answer = sin respuesta tras { $seconds } s
 
-dial-waking = alguien a quien vale la pena llegar está en una dirección oculta y
-    Tor no está activo. El primer arranque tarda de segundos a minutos,
+dial-waking = alguien a quien vale la pena llegar se alcanza por Tor, y Tor
+    no está activo. El primer arranque tarda de segundos a minutos,
     y no se pregunta nada a nadie hasta que termine.
     .keyword = arranca
 

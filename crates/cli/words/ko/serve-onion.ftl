@@ -18,3 +18,11 @@ serve-onion-invite = { $invitation }
 serve-onion-accepting = 연결 받기
 
 serve-onion-not-built = 이 클라이언트는 Tor 없이 빌드되어 어니언 주소를 열 수 없습니다
+
+serve-onion-still-raising = { $seconds }초가 지나도 어니언 주소가 열리지 않았습니다.
+    그동안 일반 주소로 계속 응답하고, Tor는 계속 시도합니다.
+    .keyword = 지연
+
+serve-onion-again = 어니언 주소가 멈췄습니다: { $why }
+    { $seconds }초 뒤에 다시 시도합니다. 그동안 일반 주소로 계속 응답합니다.
+    .keyword = 재시도
