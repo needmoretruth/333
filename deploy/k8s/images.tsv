@@ -1,0 +1,4 @@
+# The images the host builds for the namespace the333; paths are relative to this repository.
+# name	context	file
+the333/runtime	deploy/k8s	deploy/k8s/runtime.Containerfile
+the333/builder	deploy/k8s	deploy/k8s/builder.Containerfile

@@ -1,0 +1,152 @@
+# the333.dev (namespace the333): the meeting point and pages, served from the newest release the deploy job built
+# from main. The site and the official nodes are one namespace: both are this repository, and the site reads
+# the observation file the founder node's observer writes (nodes.yaml), a volume both mount.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: site}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: site}}
+  template:
+    metadata:
+      labels: {app: site}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: site
+          image: registry.host:5000/the333/runtime
+          command: [/releases/current/333-site, serve, --site, /releases/current/site, --state, /state,
+                    --observation, /observation/network.json, --version-file, /releases/current/VERSION,
+                    --listen, "0.0.0.0:8080"]
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+            periodSeconds: 5
+          resources:
+            requests: {memory: 64Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: releases, mountPath: /releases, readOnly: true}
+            - {name: state, mountPath: /state}
+            - {name: observation, mountPath: /observation, readOnly: true}
+      volumes:
+        - {name: releases, persistentVolumeClaim: {claimName: releases}}
+        - {name: state, persistentVolumeClaim: {claimName: state}}
+        - {name: observation, persistentVolumeClaim: {claimName: observation}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: site}
+spec:
+  # Fixed, because 333-site deploy takes an address to ask for the home page after a switch (deploy.sh).
+  clusterIP: 10.43.10.82
+  selector: {app: site}
+  ports: [{port: 8080}]
+---
+# Every five minutes: build what main holds and switch to it, or keep what runs (deploy.sh, crates/site/src/
+# deploy.rs). The clone, cargo's downloads and its build cache stay on the volume work between runs.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: deploy}
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 5400
+      template:
+        metadata:
+          # GitHub for main, crates.io for cargo, and IndexNow (the cluster's internet policy).
+          labels: {app: deploy, host.nmt/internet: "yes"}
+        spec:
+          serviceAccountName: deploy
+          restartPolicy: Never
+          securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: deploy
+              image: registry.host:5000/the333/builder
+              command: [sh, /app/deploy.sh]
+              env:
+                - {name: HOME, value: /work}
+                - {name: CARGO_HOME, value: /work/cargo}
+              resources:
+                requests: {memory: 512Mi}
+                limits: {memory: 3Gi}
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+              volumeMounts:
+                - {name: app, mountPath: /app}
+                - {name: work, mountPath: /work}
+                - {name: releases, mountPath: /releases}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - {name: app, configMap: {name: deploy}}
+            - {name: work, persistentVolumeClaim: {claimName: work}}
+            - {name: releases, persistentVolumeClaim: {claimName: releases}}
+            - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: deploy}
+---
+# The switch restarts the site: a rollout restart of the Deployment site and waiting for it, nothing else
+# (rollout status lists and watches it by name, which resourceNames allows; ReplicaSets and pods are read unnamed).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: restart-site}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [site]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: restart-site}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: restart-site}
+subjects: [{kind: ServiceAccount, name: deploy}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: kube-api}
+spec:
+  podSelector: {matchExpressions: [{key: app, operator: In, values: [deploy, update]}]}
+  policyTypes: [Egress]
+  egress:
+    - ports: [{port: 6443}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: from-edge}
+spec:
+  podSelector: {matchLabels: {app: site}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: edge}}}]
+      ports: [{port: 8080}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: state}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: releases}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 2Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: work}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 8Gi}}}

@@ -1,0 +1,269 @@
+# The three official 333 nodes: node-1 (founder, public on 3333), node-2 (public on 3334 and through Tor), node-3
+# (Tor only, no port). Each keeps its own data volume; all three run the release binary on the bin volume that the
+# update job keeps (update.sh). node-1's observer writes what the site shows (site.yaml) every 15 seconds.
+# Peer discovery on the local network (mDNS) stays off (--no-mdns). A node refuses a data folder
+# others can reach, and any folder above it that others can write; a volume's root is open to all (local-path), so
+# each node keeps its data in node/ of its volume, made and closed to 0700 by the node's user (the init container
+# home), and sees only that folder, at /data.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: node-1}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: node-1}}
+  template:
+    metadata:
+      labels: {app: node-1, role: node, host.nmt/internet: "yes"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: home
+          image: registry.host:5000/the333/runtime
+          command: [sh, -c, 'mkdir -p /vol/node && chmod 700 /vol/node']
+          resources:
+            requests: {memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /vol}]
+      containers:
+        - name: node
+          image: registry.host:5000/the333/runtime
+          command: [sh, -c, 'exec /bin333/333 --data-dir /data serve --plain --bind "[::]:3333" --no-mdns --no-router --announce "$ADDRESS:3333"']
+          envFrom: [{configMapRef: {name: public}}]
+          ports: [{containerPort: 3333}]
+          readinessProbe:
+            tcpSocket: {port: 3333}
+            periodSeconds: 5
+          resources:
+            requests: {memory: 128Mi}
+            limits: {memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: bin, mountPath: /bin333, readOnly: true}
+            - {name: data, mountPath: /data, subPath: node}
+            - {name: tmp, mountPath: /tmp}
+        # The site node written down for the public pages: reads the node's files read-only and asks it for its
+        # status on its control socket, then replaces network.json (crates/site/src/observe.rs). The observer is
+        # the site's own 333-site of the running release, so it is always the site's commit.
+        - name: observe
+          image: registry.host:5000/the333/runtime
+          command: [sh, -c, 'while :; do /releases/current/333-site observe --node /data --out /observation/network.json || true; sleep 15; done']
+          resources:
+            requests: {memory: 16Mi}
+            limits: {memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: data, mountPath: /data, subPath: node, readOnly: true}
+            - {name: releases, mountPath: /releases, readOnly: true}
+            - {name: observation, mountPath: /observation}
+      volumes:
+        - {name: bin, persistentVolumeClaim: {claimName: bin}}
+        - {name: data, persistentVolumeClaim: {claimName: node-1}}
+        - {name: releases, persistentVolumeClaim: {claimName: releases}}
+        - {name: observation, persistentVolumeClaim: {claimName: observation}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: node-2}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: node-2}}
+  template:
+    metadata:
+      labels: {app: node-2, role: node, host.nmt/internet: "yes"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: home
+          image: registry.host:5000/the333/runtime
+          command: [sh, -c, 'mkdir -p /vol/node && chmod 700 /vol/node']
+          resources:
+            requests: {memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /vol}]
+      containers:
+        - name: node
+          image: registry.host:5000/the333/runtime
+          # A node that exits with an error drops Tor's guard and timeout state before it is started again (the
+          # old unit's ExecStopPost).
+          command: [sh, -c, '/bin333/333 --data-dir /data serve --plain --tor --bind "[::]:3334" --no-mdns --no-router --announce "$ADDRESS:3334"; rc=$?; for f in guards.json circuit_timeouts.json; do [ -f /data/tor/state/state/$f ] && mv -f /data/tor/state/state/$f /data/tor/state/state/$f.dropped; done; exit $rc']
+          envFrom: [{configMapRef: {name: public}}]
+          ports: [{containerPort: 3334}]
+          readinessProbe:
+            tcpSocket: {port: 3334}
+            periodSeconds: 5
+          resources:
+            requests: {memory: 128Mi}
+            limits: {memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: bin, mountPath: /bin333, readOnly: true}
+            - {name: data, mountPath: /data, subPath: node}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: bin, persistentVolumeClaim: {claimName: bin}}
+        - {name: data, persistentVolumeClaim: {claimName: node-2}}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: node-3}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: node-3}}
+  template:
+    metadata:
+      labels: {app: node-3, role: node, host.nmt/internet: "yes"}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: home
+          image: registry.host:5000/the333/runtime
+          command: [sh, -c, 'mkdir -p /vol/node && chmod 700 /vol/node']
+          resources:
+            requests: {memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /vol}]
+      containers:
+        - name: node
+          image: registry.host:5000/the333/runtime
+          command: [sh, -c, '/bin333/333 --data-dir /data serve --plain --tor --no-direct --no-mdns --no-router; rc=$?; for f in guards.json circuit_timeouts.json; do [ -f /data/tor/state/state/$f ] && mv -f /data/tor/state/state/$f /data/tor/state/state/$f.dropped; done; exit $rc']
+          resources:
+            requests: {memory: 128Mi}
+            limits: {memory: 1Gi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: bin, mountPath: /bin333, readOnly: true}
+            - {name: data, mountPath: /data, subPath: node}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: bin, persistentVolumeClaim: {claimName: bin}}
+        - {name: data, persistentVolumeClaim: {claimName: node-3}}
+        - {name: tmp, emptyDir: {}}
+---
+# Public on the server's own address; Local keeps each peer's real address (a node judges its peers by it).
+apiVersion: v1
+kind: Service
+metadata: {name: node-1}
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: {app: node-1}
+  ports: [{port: 3333, protocol: TCP}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: node-2}
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local
+  selector: {app: node-2}
+  ports: [{port: 3334, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: peers}
+spec:
+  podSelector: {matchLabels: {role: node}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ipBlock: {cidr: 0.0.0.0/0}}, {ipBlock: {cidr: "::/0"}}]
+      ports: [{port: 3333}, {port: 3334}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: update}
+spec:
+  schedule: "33 1 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          # GitHub for the release (the cluster's internet policy), the API for the rollout (site.yaml kube-api).
+          labels: {app: update, host.nmt/internet: "yes"}
+        spec:
+          serviceAccountName: update
+          restartPolicy: Never
+          securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+          containers:
+            - name: update
+              image: registry.host:5000/the333/runtime
+              command: [sh, /app/update.sh]
+              resources:
+                requests: {memory: 32Mi}
+                limits: {memory: 256Mi}
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+              volumeMounts:
+                - {name: app, mountPath: /app}
+                - {name: bin, mountPath: /bin333}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - {name: app, configMap: {name: update}}
+            - {name: bin, persistentVolumeClaim: {claimName: bin}}
+            - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: update}
+---
+# The update rolls the three nodes onto a new binary and waits for each: nothing else (as restart-site, site.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: restart-nodes}
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [node-1, node-2, node-3]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: restart-nodes}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: restart-nodes}
+subjects: [{kind: ServiceAccount, name: update}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: bin}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: observation}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: node-1}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: node-2}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: node-3}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
