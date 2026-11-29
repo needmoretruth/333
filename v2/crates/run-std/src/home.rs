@@ -42,11 +42,17 @@ pub struct Settings {
     pub nearby: bool,
     /// DHT seed addresses (`IP:PORT`) to walk from while the node has no contact.
     pub seeds: Vec<String>,
-    /// Meeting points (`IP:PORT`). Each learns this node's address.
+    /// Meeting points (`HOST:PORT` or `IP:PORT`) besides the built-in ones. Each
+    /// learns this node's address.
     pub meets: Vec<String>,
-    /// Mainline DHT bootstrap nodes (`IP:PORT`); none means the mainline
-    /// rendezvous is off.
+    /// Mainline DHT bootstrap nodes (`HOST:PORT` or `IP:PORT`) besides the
+    /// built-in ones.
     pub mainline: Vec<String>,
+    /// Whether the built-in meeting points and mainline bootstrap nodes are used
+    /// (`crate::entry::DEFAULT_MEETS`, `crate::entry::DEFAULT_MAINLINE`).
+    pub default_sources: bool,
+    /// Whether the mainline DHT rendezvous runs.
+    pub mainline_dht: bool,
     /// A contact file: lines `[IDENTITY@]IP:PORT`.
     pub contacts: Option<String>,
 }
@@ -67,8 +73,31 @@ impl Default for Settings {
             seeds: Vec::new(),
             meets: Vec::new(),
             mainline: Vec::new(),
+            default_sources: true,
+            mainline_dht: true,
             contacts: None,
         }
+    }
+}
+
+impl Settings {
+    /// The meeting points to visit: the user's, then the built-in ones unless the
+    /// user dropped them.
+    #[must_use]
+    pub fn meet_points(&self) -> Vec<String> {
+        let builtin = crate::entry::DEFAULT_MEETS.iter().filter(|_| self.default_sources).map(|s| (*s).to_string());
+        self.meets.iter().cloned().chain(builtin).collect()
+    }
+
+    /// The mainline bootstrap nodes: none when the rendezvous is off, else the
+    /// user's, then the built-in ones unless the user dropped them.
+    #[must_use]
+    pub fn mainline_bootstrap(&self) -> Vec<String> {
+        if !self.mainline_dht {
+            return Vec::new();
+        }
+        let builtin = crate::entry::DEFAULT_MAINLINE.iter().filter(|_| self.default_sources).map(|s| (*s).to_string());
+        self.mainline.iter().cloned().chain(builtin).collect()
     }
 }
 
@@ -134,6 +163,8 @@ impl Home {
                 "seed" => s.seeds.push(v.to_string()),
                 "meet" => s.meets.push(v.to_string()),
                 "mainline" => s.mainline.push(v.to_string()),
+                "default-sources" => s.default_sources = v != "0",
+                "mainline-dht" => s.mainline_dht = v != "0",
                 "contacts" => s.contacts = Some(v.to_string()),
                 _ => {}
             }
@@ -149,6 +180,7 @@ impl Home {
         fs::create_dir_all(&self.dir)?;
         let mut out = format!("net {}\nheight {}\nwatch {}\ninherit-age {}\n", s.net, s.height, s.watch, u8::from(s.inherit_age));
         out.push_str(&format!("neighbours {}\nnearby {}\n", s.neighbours, u8::from(s.nearby)));
+        out.push_str(&format!("default-sources {}\nmainline-dht {}\n", u8::from(s.default_sources), u8::from(s.mainline_dht)));
         let one = [("genesis", &s.genesis), ("listen", &s.listen), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {
             if let Some(v) = v {

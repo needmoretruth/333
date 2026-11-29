@@ -2,10 +2,9 @@
 //! network's info-hash from the bootstrap nodes the user gave, then `announce_peer`
 //! to the nearest nodes that handed out a token.
 //!
-//! Pure: the runtime sends the datagrams, feeds the answers back and says when a
-//! round timed out. Bootstrap nodes come only from the user (no built-in public
-//! nodes and no name lookups), so a node never contacts the public mainline DHT
-//! unless its user asked it to.
+//! Pure: the runtime resolves the bootstrap nodes (its built-in list and the
+//! user's), sends the datagrams, feeds the answers back and says when a round
+//! timed out.
 
 use crate::krpc::{Body, Message, NodeId, Query, Response, decode, encode};
 use alloc::collections::BTreeSet;
@@ -103,7 +102,7 @@ impl Search {
                 self.cands.push(Cand { distance: xor(id, &self.info_hash), addr: *addr, state: State::New, token: None });
             }
         }
-        self.cands.sort_by_key(|c| c.distance);
+        self.cands.sort_unstable_by_key(|c| c.distance);
         // Drop the farthest candidates not yet asked, never one waiting for an answer.
         while self.cands.len() > KEPT {
             let Some(at) = self.cands.iter().rposition(|c| c.state == State::New || c.state == State::Failed) else {

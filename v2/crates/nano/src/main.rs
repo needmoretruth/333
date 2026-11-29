@@ -38,6 +38,8 @@ struct Choices {
     meets: Vec<String>,
     mainline: Vec<String>,
     contacts: Option<String>,
+    no_default_sources: bool,
+    no_mainline: bool,
 }
 
 impl Args {
@@ -65,6 +67,8 @@ fn parse() -> Result<Args, String> {
             "--meet" => c.meets.push(it.next().ok_or_else(usage)?),
             "--mainline" => c.mainline.push(it.next().ok_or_else(usage)?),
             "--contacts" => c.contacts = Some(it.next().ok_or_else(usage)?),
+            "--no-default-sources" => c.no_default_sources = true,
+            "--no-mainline" => c.no_mainline = true,
             _ => a.command.push(w),
         }
     }
@@ -91,6 +95,8 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     s.meets.extend(c.meets.iter().cloned());
     s.mainline.extend(c.mainline.iter().cloned());
     s.contacts = c.contacts.clone().or(s.contacts);
+    s.default_sources = s.default_sources && !c.no_default_sources;
+    s.mainline_dht = s.mainline_dht && !c.no_mainline;
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
     let _ = fs::set_permissions(&home.dir, fs::Permissions::from_mode(0o700));
     let seed = Seed::from_bytes(OsPlatform.random());
@@ -148,7 +154,8 @@ fn enter(args: &Args) -> Result<String, String> {
     if c.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS).is_none() {
         return Err(say("enter.no_genesis", &[]));
     }
-    let any = !c.no_nearby || !c.seeds.is_empty() || !c.meets.is_empty() || !c.mainline.is_empty() || c.contacts.is_some();
+    let mainline = !c.no_mainline && (!c.no_default_sources || !c.mainline.is_empty());
+    let any = !c.no_nearby || !c.no_default_sources || mainline || !c.seeds.is_empty() || !c.meets.is_empty() || c.contacts.is_some();
     if !any {
         return Err(say("enter.no_source", &[]));
     }

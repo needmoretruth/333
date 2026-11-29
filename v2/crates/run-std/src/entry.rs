@@ -2,9 +2,11 @@
 //! meeting points, the mainline rendezvous, and the contact file. Each only offers
 //! candidates to the engine, which decides whom to dial (`n333_engine::Source`).
 //!
-//! Every source is the user's choice: beacons can be turned off, and meeting
-//! points, mainline bootstrap nodes and seed addresses are used only if the user
-//! named them. The program names none.
+//! A fresh install finds the network with no settings: the program ships a list
+//! of meeting points and of mainline bootstrap nodes (program defaults, not
+//! protocol). The user adds to them, drops the built-in lists, or turns any source
+//! off. Names are resolved when used, off the event loop, and a name that does not
+//! resolve only means that source gives nothing this time.
 
 use crate::home::Settings;
 use crate::node::{Input, Node, unix_now};
@@ -12,11 +14,49 @@ use n333_engine::Source;
 use n333_msg::Beacon;
 use n333_wire::Identity;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// FROZEN: the UDP port of same-network beacons (every node of every 333 network
 /// must listen on the same one to hear the others).
 pub const BEACON_PORT: u16 = 3333;
+
+/// Built-in meeting points (program default): the meeting points of known
+/// operators. Anyone can run one; a meeting point can hide or choose records but
+/// never forge one, and it learns each visitor's address.
+pub const DEFAULT_MEETS: &[&str] = &["meet.the333.dev:3330"];
+
+/// Built-in mainline DHT bootstrap nodes (program default): the ones Transmission
+/// ships (`DefaultBootstraps` in `tr-dht.cc`), which include libtorrent's default
+/// (`dht_bootstrap_nodes`).
+pub const DEFAULT_MAINLINE: &[&str] = &["dht.transmissionbt.com:6881", "router.bittorrent.com:6881", "dht.libtorrent.org:25401"];
+
+/// How often a node on the network announces itself in the mainline DHT, plus up
+/// to [`ANNOUNCE_SPREAD`] seconds drawn from the OS (program default). Mainline nodes
+/// drop an announced peer after 32 minutes (jech/dht, which Transmission uses) or
+/// 45 (libtorrent); Transmission announces every 25 to 28 minutes.
+pub const ANNOUNCE_EVERY: u64 = 25 * 60;
+
+/// The random spread of mainline announces, in seconds.
+pub const ANNOUNCE_SPREAD: u64 = 180;
+
+/// How long resolving one name may take before the source gives nothing.
+const RESOLVE: Duration = Duration::from_secs(5);
+
+/// Resolves `HOST:PORT` (or reads `IP:PORT`) without blocking the event loop.
+async fn resolve(name: &str) -> Vec<SocketAddr> {
+    match tokio::time::timeout(RESOLVE, tokio::net::lookup_host(name)).await {
+        Ok(Ok(found)) => found.collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Seconds until the next mainline announce.
+fn announce_period() -> u64 {
+    let mut b = [0u8; 8];
+    let _ = getrandom::fill(&mut b);
+    ANNOUNCE_EVERY + u64::from_le_bytes(b) % (ANNOUNCE_SPREAD + 1)
+}
 
 /// What an entry source found.
 #[derive(Debug)]
@@ -52,11 +92,14 @@ pub(crate) struct Sources {
     net: u32,
     listen: Option<SocketAddr>,
     beacon_out: Option<UdpSocket>,
-    meets: Vec<SocketAddr>,
-    mainline: Vec<SocketAddrV4>,
+    meets: Vec<String>,
+    mainline: Vec<String>,
     next_beacon: u64,
     next_meet: u64,
+    /// The next search while the node needs entry.
     next_mainline: u64,
+    /// The next announce while it is on the network.
+    next_announce: u64,
     needed: bool,
 }
 
@@ -82,11 +125,12 @@ impl Sources {
             net: s.net,
             listen,
             beacon_out,
-            meets: addrs(&s.meets),
-            mainline: addrs(&s.mainline),
+            meets: s.meet_points(),
+            mainline: s.mainline_bootstrap(),
             next_beacon: 0,
             next_meet: 0,
             next_mainline: 0,
+            next_announce: 0,
             needed: false,
         }
     }
@@ -113,25 +157,46 @@ impl Sources {
         let record = engine.own_address_record();
         if !self.meets.is_empty() && now >= self.next_meet && (needed || record.is_some()) {
             self.next_meet = now + period;
-            for &m in &self.meets {
-                let (tx, record) = (tx.clone(), record.clone());
+            for name in &self.meets {
+                let (tx, record, name) = (tx.clone(), record.clone(), name.clone());
                 tokio::spawn(async move {
+                    let Some(&m) = resolve(&name).await.first() else {
+                        return;
+                    };
                     let records = crate::meet::visit(m, genesis, record, needed).await;
                     let _ = tx.send(Input::Entry(Arrival::Records(records)));
                 });
             }
         }
-        if !self.mainline.is_empty() && now >= self.next_mainline && (needed || self.listen.is_some()) {
-            self.next_mainline = now + period;
-            let (tx, boot, port) = (tx.clone(), self.mainline.clone(), self.listen.map(|l| l.port()));
-            let mut own = [0u8; 20];
-            let _ = getrandom::fill(&mut own);
-            let hash = n333_dht::krpc::info_hash(&genesis);
-            tokio::spawn(async move {
-                let peers = crate::mainline::rendezvous(boot, hash, own, port).await;
-                let _ = tx.send(Input::Entry(Arrival::Peers(peers)));
-            });
+        self.rendezvous(now, period, genesis, tx);
+    }
+
+    /// Searches the mainline DHT each `period` while the node needs entry, and
+    /// announces itself on its own timer while others can dial it.
+    fn rendezvous(&mut self, now: u64, period: u64, genesis: Identity, tx: &UnboundedSender<Input>) {
+        let search = self.needed && now >= self.next_mainline;
+        let announce = self.listen.is_some() && now >= self.next_announce;
+        if self.mainline.is_empty() || !(search || announce) {
+            return;
         }
+        if search {
+            self.next_mainline = now + period;
+        }
+        if self.listen.is_some() {
+            self.next_announce = now + announce_period();
+        }
+        let (tx, names, port) = (tx.clone(), self.mainline.clone(), self.listen.map(|l| l.port()));
+        let mut own = [0u8; 20];
+        let _ = getrandom::fill(&mut own);
+        let hash = n333_dht::krpc::info_hash(&genesis);
+        tokio::spawn(async move {
+            let mut boot: Vec<SocketAddrV4> = Vec::new();
+            for n in &names {
+                boot.extend(resolve(n).await.into_iter().filter_map(|a| if let SocketAddr::V4(v4) = a { Some(v4) } else { None }));
+            }
+            let peers = crate::mainline::rendezvous(boot, hash, own, port).await;
+            let _ = tx.send(Input::Entry(Arrival::Peers(peers)));
+        });
     }
 
     /// Hands what a source found to the engine.

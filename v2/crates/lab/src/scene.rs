@@ -1,8 +1,10 @@
 //! The entry run: real `333-nano` processes in network namespaces. Four nodes make
 //! a network by invitation (one behind NAT); then one new node per entry path
 //! enters with no invitation (beacon, DHT seed, mainline stand-in, meeting point,
-//! contact file; two of them behind NAT), and the run measures how long the others
-//! take to count each new node present, and what a node costs.
+//! contact file; two of them behind NAT), then one with no entry flag at all
+//! behind NAT, whom only the built-in sources can lead in: the lab's `/etc/hosts`
+//! maps the built-in names to stand-ins. The run measures how long the others take
+//! to count each new node present, and what a node costs.
 
 use crate::netns::{self, LAN, link_bytes, memory, nat_host, open_host};
 use std::io;
@@ -12,6 +14,13 @@ use std::time::{Duration, Instant};
 
 /// Epoch length of the lab network, in seconds.
 const EPOCH: u64 = 20;
+
+/// The lab's meeting point: the address `meet.the333.dev:3330` resolves to here.
+const MEET: &str = "10.33.0.30:3330";
+
+/// What every node but the one that tests the built-in sources passes, so each
+/// path is tested alone.
+const NO_DEFAULTS: &str = "--no-default-sources";
 
 /// One node of the run.
 struct Nano {
@@ -113,18 +122,26 @@ impl Run {
 /// address and the helpers' addresses.
 fn topology(run: &mut Run) -> io::Result<()> {
     netns::router(&run.dir)?;
+    // The program's built-in names lead to the lab's stand-ins (ports as built in).
+    let (mp_ip, ml1_ip, ml2_ip) = (format!("{LAN}.30"), format!("{LAN}.31"), format!("{LAN}.32"));
+    netns::names(
+        &run.dir,
+        &[(&mp_ip, "meet.the333.dev"), (&ml1_ip, "router.bittorrent.com"), (&ml2_ip, "dht.transmissionbt.com"), (&ml2_ip, "dht.libtorrent.org")],
+    )?;
     for (name, last) in [("a", 11), ("b", 12), ("d", 13), ("mp", 30), ("ml1", 31), ("ml2", 32), ("nlan", 21), ("ndht", 22), ("nml", 23)] {
         open_host(name, last)?;
     }
-    for (name, seg) in [("c", 33), ("nmeet", 34), ("nfile", 35)] {
+    for (name, seg) in [("c", 33), ("nmeet", 34), ("nfile", 35), ("ndef", 36)] {
         nat_host(name, seg)?;
     }
     let me = std::env::current_exe()?.to_string_lossy().into_owned();
-    let ml1 = format!("{LAN}.31:6881");
-    let ml2 = format!("{LAN}.32:6881");
+    let ml1 = format!("{ml1_ip}:6881");
+    let ml2 = format!("{ml2_ip}:6881");
+    let ml3 = format!("{ml2_ip}:25401");
     run.helpers.push(netns::spawn("ml1", &[&me, "mainline", &ml1, &ml2], &run.dir.join("ml1.log"))?);
     run.helpers.push(netns::spawn("ml2", &[&me, "mainline", &ml2, &ml1], &run.dir.join("ml2.log"))?);
-    let mp = format!("{LAN}.30:3334");
+    run.helpers.push(netns::spawn("ml2", &[&me, "mainline", &ml3, &ml1], &run.dir.join("ml3.log"))?);
+    let mp = MEET.to_string();
     let home = run.dir.join("mp").to_string_lossy().into_owned();
     run.helpers.push(netns::spawn("mp", &[&run.bin, "--home", &home, "--listen", &mp, "meet"], &run.dir.join("mp.log"))?);
     Ok(())
@@ -146,10 +163,10 @@ pub(crate) fn entry_run(bin: &str, dir: &Path) -> io::Result<()> {
 fn scene(run: &mut Run) -> io::Result<()> {
     topology(run)?;
     let epoch = EPOCH.to_string();
-    let (meet, ml) = (format!("{LAN}.30:3334"), format!("{LAN}.31:6881"));
+    let (meet, ml) = (MEET.to_string(), format!("{LAN}.31:6881"));
     let file = run.dir.join("333.txt");
     std::fs::write(&file, b"333")?;
-    let base = ["--epoch-seconds", &epoch, "--meet", &meet, "--mainline", &ml];
+    let base = ["--epoch-seconds", &epoch, NO_DEFAULTS, "--meet", &meet, "--mainline", &ml];
     let a = run.node("a", &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat())?;
     pause(1);
     let invite = run.nano(None, &run.home(a), &["invite"])?.trim().to_string();
@@ -168,12 +185,16 @@ fn scene(run: &mut Run) -> io::Result<()> {
     std::fs::write(&contacts, format!("{LAN}.13:3333\n"))?;
     let contacts = contacts.to_string_lossy().into_owned();
     let common = ["--epoch-seconds", &epoch, "--genesis", &genesis];
-    let paths: [(&'static str, &str, Vec<String>); 5] = [
-        ("nlan", "beacon", vec!["--listen".into(), format!("{LAN}.21:3333")]),
-        ("ndht", "dht", vec!["--no-nearby".into(), "--listen".into(), format!("{LAN}.22:3333"), "--seed".into(), format!("{LAN}.12:3333")]),
-        ("nml", "mainline", vec!["--no-nearby".into(), "--listen".into(), format!("{LAN}.23:3333"), "--mainline".into(), ml.clone()]),
-        ("nmeet", "meeting point", vec!["--no-nearby".into(), "--meet".into(), meet.clone()]),
-        ("nfile", "contact file", vec!["--no-nearby".into(), "--contacts".into(), contacts.clone()]),
+    let quiet = |more: &[&str]| -> Vec<String> { [NO_DEFAULTS, "--no-nearby"].iter().chain(more).map(|s| (*s).to_string()).collect() };
+    let paths: [(&'static str, &str, Vec<String>); 6] = [
+        ("nlan", "beacon", vec![NO_DEFAULTS.into(), "--listen".into(), format!("{LAN}.21:3333")]),
+        ("ndht", "dht", quiet(&["--listen", &format!("{LAN}.22:3333"), "--seed", &format!("{LAN}.12:3333")])),
+        ("nml", "mainline", quiet(&["--listen", &format!("{LAN}.23:3333"), "--mainline", &ml])),
+        ("nmeet", "meeting point", quiet(&["--meet", &meet])),
+        ("nfile", "contact file", quiet(&["--contacts", &contacts])),
+        // No entry flag at all, behind NAT and alone on its segment: only the
+        // built-in meeting point and mainline nodes can lead it in.
+        ("ndef", "built-in sources", Vec::new()),
     ];
     let mut results = Vec::new();
     for (name, path, extra) in &paths {
@@ -205,6 +226,8 @@ fn measure(run: &Run) -> io::Result<()> {
         let (rss, hwm, threads) = n.pid.and_then(memory).unwrap_or_default();
         let per = |now: u64, then: u64| (now.saturating_sub(then)) as f64 / epochs;
         println!("NODE {} rss_kib={rss} peak_kib={hwm} threads={threads} tx_per_epoch={:.0} rx_per_epoch={:.0}", n.name, per(tx, tx0), per(rx, rx0));
+        let (code, heap, stack, other, dirty) = n.pid.and_then(|p| netns::smaps(p, &run.bin)).unwrap_or_default();
+        println!("SMAPS {} program={code} heap_anon={heap} stack={stack} other={other} private_dirty={dirty}", n.name);
     }
     for n in &run.nodes {
         run.nano(None, &n.home, &["status"])?;

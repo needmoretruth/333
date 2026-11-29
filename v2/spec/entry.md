@@ -28,10 +28,11 @@ Each rule below is one of three kinds, and says which:
 - **No one picks a node's places in the DHT.** The routing id is computed from the
   address the node is dialled at or seen from, never read from a message
   (section 2).
-- **No shared randomness, no allow-lists, no helper servers.** Every random value
-  that decides whom a node dials comes from that node's operating system. No
-  message carries a list of nodes to trust, and no address is built into the
-  program: the user gives every seed, meeting point, mainline bootstrap and contact.
+- **No shared randomness, no trust lists, no required helper server.** Every
+  random value that decides whom a node dials comes from that node's operating
+  system. No message carries a list of nodes to trust. No server is needed to
+  enter: any one of the paths below is enough, and a meeting point anyone runs is
+  as good as any other.
 
 ## 2. Routing ids (protocol)
 
@@ -93,7 +94,7 @@ What a meeting point can and cannot do, said plainly:
 **Default.** A board keeps 64 records per network, 2 per IP, of 4 networks, the
 least recently visited going first. A node on the network leaves its record each
 epoch and does not read the answer; a node looking for the network visits every
-eighth of an epoch.
+eighth of an epoch. The meeting points a node visits are listed in section 9.
 
 ## 5. The same-segment beacon (protocol)
 
@@ -118,8 +119,14 @@ A node walks the mainline DHT (BEP 5) with `get_peers` for this info-hash and
 `announce_peer` with its listening port (`implied_port` 0), and offers the peers
 found as candidates with no identity. Vectors: kinds `info_hash`, `krpc`.
 
-**Choice.** The program has no built-in bootstrap address: the user gives one or
-more with `--mainline IP:PORT`. Mainline peers learn that the address runs 333.
+**Default.** On. A node that needs entry searches every eighth of an epoch. A node
+others can dial announces every 25 minutes plus up to 3 minutes drawn from its
+operating system, whatever the epoch length: mainline nodes drop an announced peer
+after 32 minutes (jech/dht, which Transmission uses) or 45 (libtorrent). Each
+announce is one search for tokens, at most 48 `get_peers` and 8 `announce_peer`.
+Mainline peers learn that the address runs 333.
+
+**Choice.** `--no-mainline` turns it off.
 
 ## 7. Contact file (protocol of the file)
 
@@ -143,7 +150,31 @@ identity does not count as a contact, so none of them can quiet the sources.
 
 With one source only, the node still enters, through at most 3 contacts.
 
-## 9. Neighbours (default and choice)
+A node that just joined by invitation also consults its sources, with the same
+share per source, until one of them gives it a first contact (two epochs at
+most), so a hostile inviter is not its only view (design 2.8 rule 1).
+
+## 9. What this program ships (default and choice)
+
+A fresh install finds the network with no settings. The program ships:
+
+| source | built in |
+|---|---|
+| meeting points | `meet.the333.dev:3330` (the meeting points of known operators; at release only this one) |
+| mainline bootstrap | `dht.transmissionbt.com:6881`, `router.bittorrent.com:6881`, `dht.libtorrent.org:25401` (Transmission's list, which holds libtorrent's default) |
+| beacons | on |
+| mainline rendezvous | on |
+
+Names are resolved when used, off the node's event loop; a name that does not
+resolve within 5 seconds gives nothing that time. Contact file entries are never
+resolved.
+
+**Choice.** `--meet HOST:PORT`, `--mainline HOST:PORT` and `--seed IP:PORT` add to
+the built-in lists; `--no-default-sources` drops both built-in lists;
+`--no-mainline` and `--no-nearby` turn those paths off. Another implementation may
+ship other lists, or none.
+
+## 10. Neighbours (default and choice)
 
 A node talks to a bounded set of nodes, never to all of them.
 

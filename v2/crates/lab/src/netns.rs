@@ -67,6 +67,13 @@ fn wire(name: &str) -> io::Result<()> {
 /// # Errors
 /// When a command fails.
 pub(crate) fn router(dir: &Path) -> io::Result<()> {
+    // The nodes ship built-in public addresses: refuse to run anywhere a link to
+    // the outside could exist (only `lo` may be there before the lab adds its own).
+    let dev = std::fs::read_to_string("/proc/self/net/dev")?;
+    let links: Vec<&str> = dev.lines().skip(2).filter_map(|l| Some(l.split_once(':')?.0.trim())).collect();
+    if links.iter().any(|l| *l != "lo") {
+        return Err(io::Error::other(format!("not isolated (links {links:?}): run inside `unshare -rn --mount`")));
+    }
     sh(&["mount", "-t", "tmpfs", "none", "/run"])?;
     std::fs::create_dir_all("/run/netns")?;
     host(ROUTER)?;
@@ -81,6 +88,57 @@ pub(crate) fn router(dir: &Path) -> io::Result<()> {
     let file = dir.join("nat.nft");
     std::fs::write(&file, rules)?;
     ns(ROUTER, &["nft", "-f", &file.to_string_lossy()]).map(drop)
+}
+
+/// Gives the lab its own `/etc/hosts` (the built-in names of the program mapped to
+/// lab stand-ins) and a `/etc/resolv.conf` that names no reachable server, by bind
+/// mounts in the lab's mount namespace, so a name a node resolves can only lead
+/// into the lab.
+///
+/// # Errors
+/// When a file cannot be written or mounted.
+pub(crate) fn names(dir: &Path, map: &[(&str, &str)]) -> io::Result<()> {
+    let mut hosts = String::from("127.0.0.1 localhost\n");
+    for (ip, name) in map {
+        hosts.push_str(&format!("{ip} {name}\n"));
+    }
+    let (h, r) = (dir.join("hosts"), dir.join("resolv.conf"));
+    std::fs::write(&h, hosts)?;
+    std::fs::write(&r, "nameserver 127.0.0.1\n")?;
+    sh(&["mount", "--bind", &h.to_string_lossy(), "/etc/hosts"])?;
+    sh(&["mount", "--bind", &r.to_string_lossy(), "/etc/resolv.conf"]).map(drop)
+}
+
+/// Resident KiB of a process by kind of mapping: (its program file, heap and
+/// anonymous memory, stack, everything else, all private dirty pages).
+#[must_use]
+pub(crate) fn smaps(pid: u32, program: &str) -> Option<(u64, u64, u64, u64, u64)> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/smaps")).ok()?;
+    let (mut out, mut kind) = ((0, 0, 0, 0, 0), 3);
+    for line in text.lines() {
+        let mut words = line.split_whitespace();
+        let first = words.next().unwrap_or_default();
+        if first.contains('-') && !first.ends_with(':') {
+            let path = words.nth(4).unwrap_or_default();
+            kind = match path {
+                p if p == program => 0,
+                "" | "[heap]" => 1,
+                "[stack]" => 2,
+                _ => 3,
+            };
+            continue;
+        }
+        let kib: u64 = words.next().and_then(|w| w.parse().ok()).unwrap_or(0);
+        match (first, kind) {
+            ("Rss:", 0) => out.0 += kib,
+            ("Rss:", 1) => out.1 += kib,
+            ("Rss:", 2) => out.2 += kib,
+            ("Rss:", _) => out.3 += kib,
+            ("Private_Dirty:", _) => out.4 += kib,
+            _ => {}
+        }
+    }
+    Some(out)
 }
 
 /// A host on the open segment at `10.33.0.<last>`.
