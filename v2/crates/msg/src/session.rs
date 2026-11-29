@@ -149,6 +149,17 @@ pub struct Difference {
     pub frames: u32,
 }
 
+/// Sent before the first Symbols by a node that samples (spec/sample.md): both
+/// sides then reconcile only the address records whose sample keys lie nearer
+/// `centre` than `reach`, with the batch records and proofs of those identities.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Range {
+    /// The centre of the part of the key space.
+    pub centre: u64,
+    /// Keys at this distance from the centre and farther are left out.
+    pub reach: u64,
+}
+
 /// Records, sent after a Difference.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Items {

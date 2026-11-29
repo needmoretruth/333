@@ -55,6 +55,10 @@ pub(crate) fn compute(b: &Block) -> Out {
         "meet" => entry::meet(b),
         "beacon" => entry::beacon(b),
         "visit" => entry::visit(b),
+        "sample_key" => crate::sample::key(b),
+        "sample_fresh" => crate::sample::fresh(b),
+        "sample_estimate" => crate::sample::estimate(b),
+        "sample_admit" => crate::sample::admit(b),
         "frame" => {
             let f = Frame { kind: num(b, "kind_number")?, body: bytes(b, "body")? };
             Ok(vec![pair("wire", hex(&f.to_bytes()))])

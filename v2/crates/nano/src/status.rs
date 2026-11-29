@@ -31,6 +31,10 @@ pub(crate) fn show(lines: &str) -> String {
     out.push('\n');
     out.push_str(&say("status.links", &[value("neighbours"), value("dht-nodes")]));
     out.push('\n');
+    if value("exact") == "0" {
+        out.push_str(&say("status.estimate", &[value("held"), value("estimate")]));
+        out.push('\n');
+    }
     let first: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("first-contacts ")).collect();
     if !first.is_empty() {
         out.push_str(&say("status.first", &[&first.join(", ")]));

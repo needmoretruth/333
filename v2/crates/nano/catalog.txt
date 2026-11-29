@@ -19,6 +19,7 @@ not_running = The node is not running.
 invite.none = Others cannot dial this node. Start it with --listen IP:PORT to invite them.
 status.head = Epoch {} ({} seconds). Present last epoch: {}. Watching {} of up to {}.
 status.links = Neighbours: {}. Nodes in the DHT table: {}.
+status.estimate = Present last epoch in the whole network, estimated from the {} nearest identities this node watches: about {}.
 status.first = First contacts: {}.
 status.joining = Waiting to reach the node in the invitation.
 status.no_file = Waiting for 333.txt from a node of the network.

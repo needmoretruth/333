@@ -68,6 +68,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             _ => [0; 32],
         };
         self.dht.table.recenter(center);
+        let [a, b, c, d, e, f, g, h, ..] = center;
+        self.watch.set_centre(u64::from_be_bytes([a, b, c, d, e, f, g, h]));
     }
 
     /// The dialable identities whose routing ids are nearest `target`.
@@ -199,4 +201,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         self.drive_lookups();
     }
+}
+
+/// The routing target of a sample key: its eight bytes, then zeros. A node's
+/// centre is the first eight bytes of its routing id, so the nodes nearest this
+/// target are those whose samples hold the key.
+pub(crate) fn key_target(key: u64) -> Digest {
+    let mut t = [0u8; 32];
+    let (head, _) = t.split_at_mut(8);
+    head.copy_from_slice(&key.to_be_bytes());
+    t
 }

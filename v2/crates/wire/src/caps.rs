@@ -16,6 +16,10 @@ pub const CAP_RECONCILE: u16 = 1;
 /// FROZEN number: the node accepts several records in one Items frame.
 pub const CAP_BUNDLE: u16 = 2;
 
+/// FROZEN number: the node understands Range before a reconciliation and keeps
+/// only the records of the part of the key space it samples (spec/sample.md).
+pub const CAP_RANGE: u16 = 3;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);
@@ -24,7 +28,7 @@ impl Caps {
     /// The capabilities this build has, plus one GREASE value picked by `salt`.
     #[must_use]
     pub fn ours(salt: u8) -> Self {
-        Self(alloc::vec![CAP_RECONCILE, grease(salt), CAP_BUNDLE])
+        Self(alloc::vec![CAP_RECONCILE, grease(salt), CAP_BUNDLE, CAP_RANGE])
     }
 
     /// Whether both sides can use capability `cap`.

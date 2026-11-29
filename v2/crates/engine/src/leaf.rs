@@ -69,6 +69,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let epoch = self.epoch;
         let ids: Vec<Identity> = self.locals.iter().map(|l| l.id).collect();
         for id in ids {
+            // A record signed this epoch or the last goes along: the node pushed to
+            // samples the new key and may not have it yet (one read per re-sign).
+            let fresh = self.watch.find(&id).filter(|(_, e)| e.stated != NONE && u64::from(e.stated) + 1 >= epoch).map(|(_, e)| e.address_at);
+            if let Some(bytes) = fresh.and_then(|at| self.journal.read(crate::journal::Log::Address, at)) {
+                let items = n333_msg::Items { items: alloc::vec![n333_msg::Item { kind: Kind::Address.number(), bytes }] };
+                self.send(conn, &Frame::of(Kind::Items.number(), &items));
+            }
             let leaf = self.watch.find(&id).and_then(|(_, e)| self.stored(e, epoch));
             if let Some(l) = leaf {
                 self.send(conn, &Frame::of(Kind::Leaf.number(), &l));

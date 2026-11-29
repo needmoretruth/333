@@ -14,8 +14,10 @@
 
 mod count;
 mod epoch;
+mod sample;
 mod version;
 
 pub use count::{Mark, mark, received_in_time, standing};
 pub use epoch::{ATTENDANCE_WINDOW, EXTINCTION_YEARS, MAIN_EPOCH_SECONDS, RECEIVE_WINDOW, YEAR_SECONDS, closes, epoch_at, epoch_start, extinction_at};
+pub use sample::{RECORD_LIFE, RESIGN_AGE, distance, estimate, fresh};
 pub use version::{BASE_RULE, KNOWN, known};

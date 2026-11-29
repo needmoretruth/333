@@ -264,6 +264,8 @@ dependencies = [
  "n333-meet",
  "n333-msg",
  "n333-presence",
+ "n333-roll",
+ "n333-rules",
  "n333-wire",
 ]
 
@@ -307,7 +309,14 @@ dependencies = [
  "getrandom 0.3.4",
  "n333-crypto",
  "n333-dht",
+ "n333-engine",
+ "n333-msg",
  "n333-presence",
+ "n333-roll",
+ "n333-rules",
+ "n333-run-std",
+ "n333-store-fs",
+ "n333-wire",
 ]
 
 [[package]]

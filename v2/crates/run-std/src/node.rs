@@ -93,6 +93,7 @@ pub fn status_lines(engine: &Node) -> String {
         out.push_str(&format!("refused {why}\n"));
     }
     out.push_str(&format!("neighbours {}\ndht-nodes {}\n", s.neighbours.len(), s.dht_nodes));
+    out.push_str(&format!("estimate {}\nheld {}\nexact {}\n", s.estimate.present, s.estimate.held, u8::from(s.estimate.exact)));
     for (source, n) in &s.first_contacts {
         out.push_str(&format!("first-contacts {} {n}\n", format!("{source:?}").to_lowercase()));
     }

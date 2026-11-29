@@ -6,7 +6,7 @@ use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
 use alloc::vec::Vec;
-use n333_roll::Watch;
+use n333_roll::{Estimate, Watch};
 use n333_rules::standing;
 use n333_wire::Identity;
 
@@ -69,6 +69,9 @@ pub struct Status {
     pub first_contacts: Vec<(crate::entry::Source, usize)>,
     /// Nodes in the DHT routing table.
     pub dht_nodes: usize,
+    /// How many identities were present in the epoch before, by this node's
+    /// sample (spec/sample.md); a count while it watches everybody it heard of.
+    pub estimate: Estimate,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -89,7 +92,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                     absent,
                     standing: standing(present, absent),
                     now: e.present.get(base, epoch) || epoch.checked_sub(1).is_some_and(|p| e.present.get(base, p)),
-                    reachable: self.reachable.contains(&e.id),
+                    reachable: self.reachable.contains_key(&e.id),
                     duplicity: self.duplicity.contains_key(&e.id),
                 }
             })
@@ -110,6 +113,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             neighbours: self.nb.chosen.clone(),
             first_contacts: self.entry.reached.iter().filter_map(|(s, n)| Some((crate::entry::Source::from_number(*s)?, *n))).collect(),
             dht_nodes: self.dht.table.len(),
+            estimate: self.watch.estimate(epoch.saturating_sub(1)),
         }
     }
 }

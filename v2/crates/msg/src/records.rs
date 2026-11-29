@@ -94,6 +94,18 @@ pub fn open_signed<T: DeserializeOwned>(bytes: &[u8]) -> Result<Opened<T>, Decod
     Ok(Opened { signed, body })
 }
 
+/// Reads a signed record like [`open_signed`], and refuses it unless its bytes
+/// are the one encoding of what they decode to (envelope and body). Otherwise one
+/// signed record would have many byte strings and so many item ids, and an
+/// identity could move its sample key (spec/sample.md) without a new signature.
+///
+/// # Errors
+/// [`DecodeError`] when the record is malformed or not canonical.
+pub fn open_canonical<T: DeserializeOwned + Serialize>(bytes: &[u8]) -> Result<Opened<T>, DecodeError> {
+    let o = open_signed::<T>(bytes)?;
+    if encode(&o.signed) == bytes && encode(&o.body) == o.signed.body { Ok(o) } else { Err(DecodeError::Malformed) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

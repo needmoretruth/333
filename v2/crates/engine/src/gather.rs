@@ -25,8 +25,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     fn neighbour_candidates(&self) -> Vec<Candidate> {
         self.watch
             .iter()
-            .filter(|e| self.reachable.contains(&e.id) && !self.is_local(&e.id) && !self.nb.failed.contains(&e.id))
-            .map(|e| Candidate { id: e.id, ip: self.address_of(&e.id).as_deref().and_then(socket).map(|a| a.ip()), present: self.watch.present(e) })
+            .filter(|e| !self.is_local(&e.id) && !self.nb.failed.contains(&e.id))
+            .filter_map(|e| Some(Candidate { id: e.id, ip: socket(self.reachable.get(&e.id)?).map(|a| a.ip()), present: self.watch.present(e) }))
             .collect()
     }
 
@@ -100,7 +100,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(n) = self.nb.chosen.iter().find(|n| fresh(n)) {
             return Some(*n);
         }
-        if let Some(m) = missing.iter().find(|m| fresh(m) && self.reachable.contains(*m)) {
+        if let Some(m) = missing.iter().find(|m| fresh(m) && self.reachable.contains_key(*m)) {
             return Some(*m);
         }
         missing.iter().flat_map(|m| self.holders(&m.0, self.cfg.holders)).find(|h| fresh(h))

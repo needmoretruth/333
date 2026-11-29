@@ -5,12 +5,12 @@ use crate::conn::Conn;
 use crate::journal::{Journal, Log};
 use crate::local::Local;
 use crate::platform::Platform;
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 use n333_crypto::Digest;
-use n333_msg::{Address, Item, Opened, open_signed};
-use n333_roll::{NONE, Watch};
+use n333_msg::{Address, Item, Opened};
+use n333_roll::{Entry, NONE, Watch};
 use n333_rules::{BASE_RULE, epoch_at};
 use n333_wire::{Frame, Identity, Inception};
 
@@ -100,13 +100,20 @@ pub struct Engine<J: Journal, P: Platform> {
     /// The first epoch this run covers whole; an epoch whose receive window this
     /// run did not cover is excluded, never absent.
     pub(crate) ran_from: u64,
-    /// Roots of later presence batches, from batch records, with where each is stored.
-    pub(crate) batches: BTreeMap<(Identity, u32), (Digest, u32)>,
+    /// Roots of later presence batches, from batch records, with where each is
+    /// stored and its item id (so reconciliation reads no record to list it).
+    pub(crate) batches: BTreeMap<(Identity, u32), (Digest, u32, u64)>,
     /// Identities proven to have signed two contradicting records, with where the
-    /// proof is stored.
-    pub(crate) duplicity: BTreeMap<Identity, u32>,
-    /// The watched identities that stated an address others can dial.
-    pub(crate) reachable: BTreeSet<Identity>,
+    /// proof is stored and its item id.
+    pub(crate) duplicity: BTreeMap<Identity, (u32, u64)>,
+    /// The watched identities that stated an address others can dial, and that
+    /// address (kept here so that dialling reads no 30 KB record).
+    pub(crate) reachable: BTreeMap<Identity, String>,
+    /// Where each local identity is in `locals`.
+    pub(crate) local_ids: BTreeMap<Identity, usize>,
+    /// The address each local identity's newest record states (so that
+    /// re-stating it reads no record).
+    pub(crate) own_addr: BTreeMap<Identity, Option<String>>,
     /// Whether this node holds `333.txt`.
     pub(crate) has_file: bool,
     /// Seen periods taken from the contact an invitation named.
@@ -148,7 +155,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             ran_from: epoch + 1,
             batches: BTreeMap::new(),
             duplicity: BTreeMap::new(),
-            reachable: BTreeSet::new(),
+            reachable: BTreeMap::new(),
+            local_ids: BTreeMap::new(),
+            own_addr: BTreeMap::new(),
             has_file: false,
             inherited: BTreeMap::new(),
             conns: BTreeMap::new(),
@@ -167,28 +176,38 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         e
     }
 
-    pub(crate) fn set_address(&mut self, o: &Opened<Address>, at: u32) -> bool {
+    /// Notes the newest address record of a watched identity, stored at `at`
+    /// with item id `key`: where it is, its epoch and key, and the address. An
+    /// identity whose new key fell beyond the sample's reach leaves the table.
+    /// Returns whether the record was newer than the one held.
+    pub(crate) fn set_address(&mut self, o: &Opened<Address>, at: u32, key: u64) -> bool {
         let Some(id) = o.body.identity() else {
             return false;
         };
         let Some((_, m)) = self.watch.find(&id) else {
             return false;
         };
-        if let Some(old) = self.address_record(m.address_at)
-            && old.epoch >= o.body.epoch
-        {
+        if m.stated != NONE && u64::from(m.stated) >= o.body.epoch {
             return false;
         }
         if let Some(m) = self.watch.find_mut(&id) {
             m.address_at = at;
         }
-        if o.body.addr.is_some() {
-            self.reachable.insert(id);
-        } else {
-            self.reachable.remove(&id);
+        if !self.watch.restate(&id, key, o.body.epoch, self.beyond_limit(&id)) {
+            if let Some(e) = self.watch.remove(&id) {
+                self.forget_entry(&e);
+            }
+            return true;
         }
+        if self.is_local(&id) {
+            self.own_addr.insert(id, o.body.addr.clone());
+        }
+        match o.body.addr.clone() {
+            Some(addr) => self.reachable.insert(id, addr),
+            None => self.reachable.remove(&id),
+        };
         match o.body.addr.as_deref().and_then(n333_dht::socket) {
-            Some(addr) if self.local_index(&id).is_none() => {
+            Some(addr) if !self.is_local(&id) => {
                 self.dht.table.insert(n333_dht::Contact::new(id, addr));
             }
             _ => self.dht.table.remove(&id),
@@ -196,18 +215,28 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         true
     }
 
-    pub(crate) fn address_record(&self, at: u32) -> Option<Address> {
-        if at == NONE {
-            return None;
+    /// Drops what this node kept about an identity that left the table.
+    pub(crate) fn forget_entry(&mut self, e: &Entry) {
+        self.reachable.remove(&e.id);
+        self.dht.table.remove(&e.id);
+        self.batches.retain(|(id, _), _| *id != e.id);
+        self.duplicity.remove(&e.id);
+        self.nb.chosen.retain(|n| *n != e.id);
+    }
+
+    /// Takes identities that fell out of the sample (after a restart, a new
+    /// centre or a smaller K) off the table.
+    pub(crate) fn trim_sample(&mut self) {
+        let Self { watch, cfg, local_ids, .. } = self;
+        let left = watch.trim(self.epoch, |id| cfg.pinned.contains(id) || local_ids.contains_key(id));
+        for e in &left {
+            self.forget_entry(e);
         }
-        let bytes = self.journal.read(Log::Address, at)?;
-        open_signed::<Address>(&bytes).ok().map(|o| o.body)
     }
 
     /// The dialable address of a watched identity, if it stated one.
     pub(crate) fn address_of(&self, id: &Identity) -> Option<String> {
-        let (_, m) = self.watch.find(id)?;
-        self.address_record(m.address_at)?.addr
+        self.reachable.get(id).cloned()
     }
 
     /// The identity document of a watched identity.
@@ -218,8 +247,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// Adds an identity this process holds the seed of.
     pub fn add_local(&mut self, local: Local) {
-        if !self.locals.iter().any(|l| l.id == local.id) {
+        if !self.local_ids.contains_key(&local.id) {
             self.dht.table.remove(&local.id);
+            self.local_ids.insert(local.id, self.locals.len());
             self.locals.push(local);
             self.recenter();
         }
@@ -333,16 +363,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// Whether `id` may go into the watch table past K (a pinned or local identity).
     pub(crate) fn beyond_limit(&self, id: &Identity) -> bool {
-        self.cfg.pinned.contains(id) || self.local_index(id).is_some()
-    }
-
-    /// Whether the watch table has room for `id`.
-    pub(crate) fn room_for(&self, id: &Identity) -> bool {
-        self.watch.len() < self.watch.limit() || self.beyond_limit(id)
+        self.cfg.pinned.contains(id) || self.local_ids.contains_key(id)
     }
 
     /// The index of local identity `id`.
     pub(crate) fn local_index(&self, id: &Identity) -> Option<usize> {
-        self.locals.iter().position(|l| l.id == *id)
+        self.local_ids.get(id).copied()
     }
 }

@@ -8,6 +8,7 @@
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::cell::Cell;
 
 /// One append-only log of records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -52,6 +53,11 @@ pub trait Journal {
 pub struct MemJournal {
     logs: BTreeMap<Log, Vec<Vec<u8>>>,
     values: BTreeMap<String, Vec<u8>>,
+    /// Records read from the logs so far, and their bytes (for measurement: a
+    /// file journal pays a system call and a copy for each).
+    reads: Cell<(u64, u64)>,
+    /// Address records read so far (each about 30 KB on the main network).
+    address_reads: Cell<u64>,
 }
 
 impl MemJournal {
@@ -60,6 +66,18 @@ impl MemJournal {
     pub fn bytes(&self) -> usize {
         let logs: usize = self.logs.values().flatten().map(Vec::len).sum();
         logs + self.values.values().map(Vec::len).sum::<usize>()
+    }
+
+    /// Records read from the logs so far and their bytes (for measurement).
+    #[must_use]
+    pub fn reads(&self) -> (u64, u64) {
+        self.reads.get()
+    }
+
+    /// Address records read from the log so far (for measurement).
+    #[must_use]
+    pub fn address_reads(&self) -> u64 {
+        self.address_reads.get()
     }
 }
 
@@ -71,7 +89,13 @@ impl Journal for MemJournal {
     }
 
     fn read(&self, log: Log, at: u32) -> Option<Vec<u8>> {
-        self.logs.get(&log)?.get(usize::try_from(at).ok()?).cloned()
+        let out = self.logs.get(&log)?.get(usize::try_from(at).ok()?).cloned()?;
+        let (n, b) = self.reads.get();
+        self.reads.set((n + 1, b + out.len() as u64));
+        if log == Log::Address {
+            self.address_reads.set(self.address_reads.get() + 1);
+        }
+        Some(out)
     }
 
     fn positions(&self, log: Log) -> Vec<u32> {

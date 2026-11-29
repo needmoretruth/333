@@ -22,7 +22,7 @@ impl Slot {
     pub const EMPTY: Self = Self { epoch: NONE, at: NONE };
 }
 
-/// What a node keeps in memory about one identity it watches: 112 bytes.
+/// What a node keeps in memory about one identity it watches: 128 bytes.
 ///
 /// Epochs are `u32` here (they are `u64` on the wire): the main network reaches
 /// epoch 2^32 in 2.7 million years, and a test network of one-second epochs in 2106.
@@ -40,6 +40,9 @@ pub struct Entry {
     pub inception_at: u32,
     /// Where its newest address statement is on disk, or [`NONE`].
     pub address_at: u32,
+    /// The epoch of that statement, or [`NONE`]: it stays in the sample while
+    /// fresh (spec/sample.md).
+    pub stated: u32,
     /// Its newest stored leaf (the path that later leaves resume from).
     pub last: Slot,
     /// The stored leaf before that, so a late puller of the previous epoch is
@@ -47,6 +50,9 @@ pub struct Entry {
     pub prev: Slot,
     /// The epochs this node counted it present in (C1).
     pub present: Window,
+    /// The sample key of that statement: its item id (spec/sample.md), kept so
+    /// that neither sampling nor reconciliation reads the 30 KB record again.
+    pub key: u64,
 }
 
 impl Entry {
@@ -56,7 +62,18 @@ impl Entry {
     #[must_use]
     pub fn new(id: Identity, epoch: u64, inception_at: u32) -> Self {
         let e = u32::try_from(epoch).unwrap_or(NONE);
-        Self { id, first_seen: e, since: e.saturating_add(1), inception_at, address_at: NONE, last: Slot::EMPTY, prev: Slot::EMPTY, present: Window::default() }
+        Self {
+            id,
+            first_seen: e,
+            since: e.saturating_add(1),
+            inception_at,
+            address_at: NONE,
+            stated: NONE,
+            last: Slot::EMPTY,
+            prev: Slot::EMPTY,
+            present: Window::default(),
+            key: 0,
+        }
     }
 
     /// The stored leaf of `epoch`, if any.
@@ -89,20 +106,24 @@ impl Entry {
     }
 }
 
-/// The identities a node watches, sorted by identity, at most `limit` of them.
+/// The identities a node watches, sorted by identity, at most `limit` of them
+/// besides the pinned and local ones; which ones is the sample's choice
+/// (`sample.rs`).
 #[derive(Clone, Debug)]
 pub struct Watch {
-    entries: Vec<Entry>,
-    limit: usize,
-    base: u64,
+    pub(crate) entries: Vec<Entry>,
+    pub(crate) limit: usize,
+    pub(crate) base: u64,
     ran: Window,
+    pub(crate) centre: u64,
+    pub(crate) reach: u64,
 }
 
 impl Watch {
     /// An empty table of at most `limit` identities, its windows ending at `base`.
     #[must_use]
     pub const fn new(limit: usize, base: u64) -> Self {
-        Self { entries: Vec::new(), limit, base, ran: Window([0; 6]) }
+        Self { entries: Vec::new(), limit, base, ran: Window([0; 6]), centre: 0, reach: u64::MAX }
     }
 
     /// The most identities it holds (K).
@@ -231,11 +252,13 @@ impl Watch {
         core::mem::size_of::<Entry>()
     }
 
-    /// The observation record: the base, the epochs run through, and for each
-    /// entry its identity, first seen, watched since and present window (88 bytes).
+    /// The observation record: the base, the epochs run through, for each entry
+    /// its identity, first seen, watched since and present window (88 bytes), and
+    /// last the sample's centre and reach (a record without them, from before
+    /// sampling, reads as a sample that left nobody out).
     #[must_use]
     pub fn snapshot(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(56 + self.entries.len() * 88);
+        let mut out = Vec::with_capacity(72 + self.entries.len() * 88);
         out.extend_from_slice(&self.base.to_be_bytes());
         out.extend_from_slice(&self.ran.to_bytes());
         for e in &self.entries {
@@ -244,6 +267,8 @@ impl Watch {
             out.extend_from_slice(&e.since.to_be_bytes());
             out.extend_from_slice(&e.present.to_bytes());
         }
+        out.extend_from_slice(&self.centre.to_be_bytes());
+        out.extend_from_slice(&self.reach.to_be_bytes());
         out
     }
 
@@ -258,7 +283,12 @@ impl Watch {
         };
         self.base = u64::from_be_bytes(head);
         self.ran = ran;
-        for chunk in rest.chunks_exact(88) {
+        let entries = rest.chunks_exact(88);
+        if let [c0, c1, c2, c3, c4, c5, c6, c7, r0, r1, r2, r3, r4, r5, r6, r7] = *entries.remainder() {
+            self.centre = u64::from_be_bytes([c0, c1, c2, c3, c4, c5, c6, c7]);
+            self.reach = u64::from_be_bytes([r0, r1, r2, r3, r4, r5, r6, r7]);
+        }
+        for chunk in entries {
             let (id, rest) = chunk.split_at(32);
             let (seen, rest) = rest.split_at(4);
             let (since, present) = rest.split_at(4);
@@ -287,7 +317,7 @@ mod tests {
 
     #[test]
     fn small_sorted_and_bounded() {
-        assert_eq!(Watch::bytes_per_entry(), 112);
+        assert_eq!(Watch::bytes_per_entry(), 128);
         let mut w = Watch::new(2, 100);
         assert!(w.insert(Entry::new(id(9), 100, 0), false));
         assert!(w.insert(Entry::new(id(3), 100, 1), false));
@@ -354,7 +384,11 @@ mod tests {
         let bytes = w.snapshot();
         let mut v = Watch::new(10, 0);
         v.insert(Entry::new(id(1), 120, 0), false);
-        assert!(v.restore(&bytes));
+        w.centre = 5;
+        w.reach = 77;
+        assert!(v.restore(&w.snapshot()));
+        assert_eq!((v.centre, v.reach), (5, 77));
+        assert!(v.restore(&bytes[..bytes.len() - 16]), "a record from before sampling");
         v.advance(105);
         let (_, r) = v.find(&id(1)).unwrap();
         assert_eq!((r.first_seen, r.since), (50, 51));

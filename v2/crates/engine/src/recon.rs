@@ -2,16 +2,25 @@
 //!
 //! The side that opened the connection streams coded symbols of every record it
 //! holds (addresses, which carry the identity documents, batch records and
-//! equivocation proofs; leaves travel by push and pull, not here); the other side decodes the difference, sends what the opener lacks and names what it
-//! lacks itself. One exchange, both sides end with the union.
+//! equivocation proofs; leaves travel by push and pull, not here); the other side
+//! decodes the difference, sends what the opener lacks and names what it lacks
+//! itself. One exchange, both sides end with the union.
+//!
+//! A node that samples (spec/sample.md) first says which part of the record space
+//! it samples (a Range frame), and both sides keep to the part the other samples:
+//! the answerer codes only its records in the opener's range, and the opener sends
+//! only the wanted records in the answerer's range. So an exchange costs what the
+//! two samples hold, not what the network holds.
 
 use crate::command::ConnId;
 use crate::engine::Engine;
 use crate::journal::{Journal, Log};
 use crate::platform::Platform;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
-use n333_msg::{Difference, Item, Items, Symbols, item_id};
+use n333_msg::{Difference, Item, Items, Range, Symbols};
 use n333_roll::{Decoder, NONE, symbols};
+use n333_rules::distance;
 use n333_wire::{Frame, Kind, MAX_FRAME};
 
 /// Symbols in the first batch; each further batch doubles, up to [`MAX_BATCH`].
@@ -31,6 +40,8 @@ pub(crate) struct Entry {
     pub kind: u16,
     pub log: Log,
     pub at: u32,
+    /// The sample key of the identity the record is about.
+    pub key: u64,
 }
 
 /// The reconciliation state of one connection.
@@ -47,31 +58,51 @@ pub(crate) enum Recon {
     Expecting { left: u32 },
 }
 
+/// Whether sample key `key` lies in `range` (no range: everything does).
+fn inside(range: Option<Range>, key: u64) -> bool {
+    range.is_none_or(|r| r.reach == u64::MAX || distance(key, r.centre) < r.reach)
+}
+
 impl<J: Journal, P: Platform> Engine<J, P> {
-    /// Everything this node offers in reconciliation.
-    pub(crate) fn entries(&self) -> Vec<Entry> {
+    /// The part of the record space this node samples, once it left anybody out.
+    pub(crate) fn own_range(&self) -> Option<Range> {
+        (self.watch.reach() != u64::MAX).then(|| Range { centre: self.watch.centre(), reach: self.watch.reach() })
+    }
+
+    /// The records this node offers in reconciliation: those of identities whose
+    /// sample keys lie in `range`, and with `locals` its own identities' too. Reads
+    /// no record: every item id is kept in memory.
+    pub(crate) fn entries(&self, range: Option<Range>, locals: bool) -> Vec<Entry> {
         let mut out = Vec::with_capacity(self.watch.len() + self.batches.len());
-        let mut add = |log: Log, kind: Kind, at: u32, journal: &J| {
-            if at != NONE
-                && let Some(b) = journal.read(log, at)
-            {
-                out.push(Entry { id: item_id(kind.number(), &b), kind: kind.number(), log, at });
+        let mut keys = BTreeMap::new();
+        for m in self.watch.iter().filter(|m| m.address_at != NONE && m.stated != NONE) {
+            if inside(range, m.key) || locals && self.is_local(&m.id) {
+                keys.insert(m.id, m.key);
+                out.push(Entry { id: m.key, kind: Kind::Address.number(), log: Log::Address, at: m.address_at, key: m.key });
             }
-        };
-        for m in self.watch.iter() {
-            add(Log::Address, Kind::Address, m.address_at, &self.journal);
         }
-        for (_, at) in self.batches.values() {
-            add(Log::Batch, Kind::Batch, *at, &self.journal);
+        for ((id, _), (_, at, item)) in &self.batches {
+            if let Some(key) = keys.get(id) {
+                out.push(Entry { id: *item, kind: Kind::Batch.number(), log: Log::Batch, at: *at, key: *key });
+            }
         }
-        for at in self.duplicity.values() {
-            add(Log::Equivocation, Kind::Equivocation, *at, &self.journal);
+        for (id, (at, item)) in &self.duplicity {
+            if let Some(key) = keys.get(id) {
+                out.push(Entry { id: *item, kind: Kind::Equivocation.number(), log: Log::Equivocation, at: *at, key: *key });
+            }
         }
         out
     }
 
+    /// Opens a reconciliation: says which part of the record space this node
+    /// samples (an old peer skips the frame), then streams symbols of its records
+    /// in that part.
     pub(crate) fn start_recon(&mut self, conn: ConnId) {
-        let entries = self.entries();
+        let range = self.own_range();
+        if let Some(r) = range {
+            self.send(conn, &Frame::of(Kind::Range.number(), &r));
+        }
+        let entries = self.entries(range, true);
         let ids: Vec<u64> = entries.iter().map(|e| e.id).collect();
         let first = Symbols { start: 0, symbols: symbols(&ids, 0, FIRST_BATCH) };
         self.send(conn, &Frame::of(Kind::Symbols.number(), &first));
@@ -80,10 +111,19 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
+    /// The peer said which part of the record space it samples.
+    pub(crate) fn on_range(&mut self, conn: ConnId, r: Range) -> bool {
+        if let Some(c) = self.conns.get_mut(&conn) {
+            c.range = Some(r);
+        }
+        true
+    }
+
     pub(crate) fn on_symbols(&mut self, conn: ConnId, s: &Symbols) -> bool {
         let fresh = self.conns.get(&conn).is_some_and(|c| matches!(c.recon, Recon::Idle));
         if fresh {
-            let entries = self.entries();
+            let range = self.conns.get(&conn).and_then(|c| c.range);
+            let entries = self.entries(range, false);
             let decoder = Decoder::new(entries.iter().map(|e| e.id).collect());
             if let Some(c) = self.conns.get_mut(&conn) {
                 c.recon = Recon::Receiving { decoder, entries };
@@ -103,8 +143,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return true;
         }
         let want = decoder.remote_only().to_vec();
-        let mine: Vec<Entry> = entries.iter().filter(|e| decoder.local_only().contains(&e.id)).copied().collect();
+        let only: BTreeSet<u64> = decoder.local_only().iter().copied().collect();
+        let mine: Vec<Entry> = entries.iter().filter(|e| only.contains(&e.id)).copied().collect();
         c.recon = Recon::Idle;
+        // So that the opener sends only what this node samples.
+        if let Some(r) = self.own_range() {
+            self.send(conn, &Frame::of(Kind::Range.number(), &r));
+        }
         let frames = self.item_frames(&mine);
         let n = u32::try_from(frames.len()).unwrap_or(u32::MAX);
         self.send(conn, &Frame::of(Kind::Difference.number(), &Difference { more: false, want, frames: n }));
@@ -118,6 +163,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let Some(c) = self.conns.get_mut(&conn) else {
             return true;
         };
+        let range = c.range;
         let Recon::Sending { entries, next, batch } = &mut c.recon else {
             return false;
         };
@@ -129,7 +175,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.send(conn, &Frame::of(Kind::Symbols.number(), &s));
             return true;
         }
-        let wanted: Vec<Entry> = entries.iter().filter(|e| d.want.contains(&e.id)).copied().collect();
+        let want: BTreeSet<u64> = d.want.iter().copied().collect();
+        let wanted: Vec<Entry> = entries.iter().filter(|e| want.contains(&e.id) && inside(range, e.key)).copied().collect();
         c.recon = Recon::Expecting { left: d.frames };
         for f in self.item_frames(&wanted) {
             self.send(conn, &f);

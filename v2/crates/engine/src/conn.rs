@@ -51,6 +51,8 @@ pub(crate) struct Conn {
     pub peer: Option<Hello>,
     pub hello_sent: bool,
     pub recon: Recon,
+    /// The part of the record space the peer samples, when it said (spec/sample.md).
+    pub range: Option<n333_msg::Range>,
     /// The pulls sent on this connection: the epoch, and for each identity asked
     /// the epoch of the path this node held then.
     pub asked: Vec<(u64, Vec<(Identity, u32)>)>,
@@ -62,7 +64,7 @@ impl Conn {
     }
 
     pub(crate) const fn outbound(local: usize, purpose: Purpose) -> Self {
-        Self { local, purpose, addr: None, peer: None, hello_sent: false, recon: Recon::Idle, asked: Vec::new() }
+        Self { local, purpose, addr: None, peer: None, hello_sent: false, recon: Recon::Idle, range: None, asked: Vec::new() }
     }
 }
 
@@ -135,6 +137,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Ask) => frame.read().is_ok_and(|a| self.on_ask(conn, a)),
             Some(Kind::Ages) => frame.read().is_ok_and(|a| self.on_ages(conn, &a)),
             Some(Kind::File) => frame.read().is_ok_and(|f| self.on_file(&f)),
+            Some(Kind::Range) => frame.read().is_ok_and(|r| self.on_range(conn, r)),
             Some(Kind::Symbols) => frame.read().is_ok_and(|s| self.on_symbols(conn, &s)),
             Some(Kind::Difference) => frame.read().is_ok_and(|d| self.on_difference(conn, &d)),
             Some(Kind::Items) => frame.read().is_ok_and(|i| self.on_items(conn, i)),

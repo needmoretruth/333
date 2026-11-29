@@ -5,9 +5,9 @@ use crate::journal::{Journal, Log};
 use crate::platform::Platform;
 use crate::schedule::WATCH_KEY;
 use alloc::vec::Vec;
-use n333_msg::{Address, Batch, Equivocation, Leaf, open_signed};
+use n333_msg::{Address, Batch, Equivocation, Leaf, item_id, open_signed};
 use n333_roll::Entry;
-use n333_wire::{Identity, Inception, decode};
+use n333_wire::{Identity, Inception, Kind, decode};
 
 /// The storage key of the inherited seen periods (identity and epoch, 40 bytes each).
 pub(crate) const AGES_KEY: &str = "ages";
@@ -68,20 +68,27 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     fn load_records(&mut self) {
         for at in self.journal.positions(Log::Batch) {
-            let Some(o) = self.journal.read(Log::Batch, at).and_then(|b| open_signed::<Batch>(&b).ok()) else {
+            let Some(b) = self.journal.read(Log::Batch, at) else {
                 continue;
             };
-            self.batches.insert((o.body.identity, o.body.batch), (o.body.root, at));
+            if let Ok(o) = open_signed::<Batch>(&b) {
+                self.batches.insert((o.body.identity, o.body.batch), (o.body.root, at, item_id(Kind::Batch.number(), &b)));
+            }
         }
         for at in self.journal.positions(Log::Address) {
-            let Some(o) = self.journal.read(Log::Address, at).and_then(|b| open_signed::<Address>(&b).ok()) else {
+            let Some(b) = self.journal.read(Log::Address, at) else {
                 continue;
             };
-            self.set_address(&o, at);
+            if let Ok(o) = open_signed::<Address>(&b) {
+                self.set_address(&o, at, item_id(Kind::Address.number(), &b));
+            }
         }
         for at in self.journal.positions(Log::Equivocation) {
-            if let Some(d) = self.journal.read(Log::Equivocation, at).and_then(|b| Equivocation::from_bytes(&b)).and_then(|e| e.check()) {
-                self.duplicity.insert(d.identity, at);
+            let Some(b) = self.journal.read(Log::Equivocation, at) else {
+                continue;
+            };
+            if let Some(d) = Equivocation::from_bytes(&b).and_then(|e| e.check()) {
+                self.duplicity.insert(d.identity, (at, item_id(Kind::Equivocation.number(), &b)));
             }
         }
     }
