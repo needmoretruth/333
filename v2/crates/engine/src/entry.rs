@@ -80,8 +80,13 @@ pub(crate) struct Entry {
     pub next_round: u64,
     /// Rounds since the node last needed no first contact, for the backoff.
     pub rounds: u32,
-    /// The last time a node of this network said Hello on any connection.
+    /// The last time a node this node chose to dial answered as a node of this
+    /// network (the entry sources rest only on these).
     pub last_contact: Option<u64>,
+    /// The last time a node of this network dialled this one and said Hello
+    /// (status only: a node that dials in could be anyone, so the entry sources
+    /// never rest on it).
+    pub last_reached: Option<u64>,
     pub started: u64,
     /// First contacts reached in this run, by source number.
     pub reached: BTreeMap<u8, usize>,
@@ -101,6 +106,7 @@ impl Entry {
             next_round: 0,
             rounds: 0,
             last_contact: None,
+            last_reached: None,
             started: now,
             reached: BTreeMap::new(),
             seeds: Vec::new(),

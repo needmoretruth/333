@@ -45,7 +45,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         self.set_genesis(id);
         self.publish_own();
-        self.watch.find(&id).is_some()
+        // A Tor node is watched from its first record, signed with its onion.
+        self.watch.find(&id).is_some() || self.cfg.address_later && self.cfg.listen.is_none()
     }
 
     /// Whether this node holds `333.txt`.

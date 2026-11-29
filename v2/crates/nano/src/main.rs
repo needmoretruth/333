@@ -28,7 +28,7 @@ struct Args {
     net: Option<u32>,
     /// Settings a new identity's home starts with (`--genesis`, `--seed`, ...).
     choices: Choices,
-    /// Modules to add right after a new identity is made (`--with tor`).
+    /// Modules to add as a new identity is made, before its first address record (`--with tor`).
     with: Vec<String>,
     command: Vec<String>,
 }
@@ -85,9 +85,10 @@ pub(crate) fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
     say("error", &[&what.display().to_string(), &e.to_string()])
 }
 
-/// Makes a new identity in the home and stores its presence tree; returns its text.
-/// `file` is `333.txt` for a new network, none when joining one.
-fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<String, String> {
+/// Makes a new identity in the home and stores its presence tree; returns its text
+/// and what adding the `--with` modules said. `file` is `333.txt` for a new
+/// network, none when joining one.
+fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<(String, String), String> {
     let home = &args.home();
     if let Some((_, inc)) = home.identities().map_err(|e| io_error(&home.dir, &e))?.first() {
         return Err(say("begin.exists", &[&inc.identity().text()]));
@@ -105,6 +106,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     s.mainline_dht = s.mainline_dht && !c.no_mainline;
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
     let _ = fs::set_permissions(&home.dir, fs::Permissions::from_mode(0o700));
+    let added = with_modules(args)?;
     let seed = Seed::from_bytes(OsPlatform.random());
     let (local, upper) = Local::create(seed, epoch_at(unix_now(), s.net), s.height).ok_or_else(|| say("no_identity", &[]))?;
     home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
@@ -116,7 +118,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     {
         return Err(say("begin.bad_file", &[]));
     }
-    Ok(text)
+    Ok((text, added))
 }
 
 /// Starts a new network; `file` is the path of `333.txt`, which the program does
@@ -126,7 +128,7 @@ fn begin(args: &Args, file: &str) -> Result<String, String> {
     if !n333_msg::is_the_file(&bytes) {
         return Err(say("begin.bad_file", &[]));
     }
-    new_identity(args, None, Some(&bytes)).map(|id| say("begin.done", &[&id]))
+    new_identity(args, None, Some(&bytes)).map(|(id, added)| say("begin.done", &[&id]) + &added)
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime, String> {
@@ -145,19 +147,23 @@ fn enter(args: &Args) -> Result<String, String> {
     if !any {
         return Err(say("enter.no_source", &[]));
     }
-    new_identity(args, None, None).map(|id| say("enter.done", &[&id]))
+    new_identity(args, None, None).map(|(id, added)| say("enter.done", &[&id]) + &added)
 }
 
-/// Adds the modules of `--with` after a new identity: each result on its own line.
-/// A module that cannot be added does not undo the identity; the user sees why.
-fn with_modules(args: &Args, made: String) -> String {
+/// Adds the modules of `--with` before a new identity is made, so a Tor module is
+/// in place before the identity's first address record, which then names only
+/// the onion address. Each result goes on its own line. A module that cannot be
+/// added stops the command before any identity exists (one added on an earlier
+/// try is kept and not added again).
+fn with_modules(args: &Args) -> Result<String, String> {
     let home = args.home();
-    let mut out = made;
-    for name in &args.with {
+    let have: Vec<String> = n333_modkit::Registry::of_home(&home.dir).modules().map(|m| m.into_iter().map(|m| m.name).collect()).unwrap_or_default();
+    let mut out = String::new();
+    for name in args.with.iter().filter(|n| !have.contains(n)) {
         out.push('\n');
-        out.push_str(&manage::command(&home, &["add", name]).unwrap_or_else(|e| say("with.failed", &[name, &e])));
+        out.push_str(&manage::command(&home, &["add", name]).map_err(|e| say("with.failed", &[name, &e]))?);
     }
-    out
+    Ok(out)
 }
 
 /// Whether `addr` is something to dial: `IP:PORT`, or an onion service's
@@ -169,16 +175,16 @@ fn dialable(addr: &str) -> bool {
 fn command(args: &Args) -> Result<String, String> {
     let words: Vec<&str> = args.command.iter().map(String::as_str).collect();
     match words.as_slice() {
-        ["enter"] => enter(args).map(|m| with_modules(args, m)),
+        ["enter"] => enter(args),
         ["meet", ..] => Err(say("meet.moved", &[])),
-        ["begin"] => begin(args, "333.txt").map(|m| with_modules(args, m)),
-        ["begin", file] => begin(args, file).map(|m| with_modules(args, m)),
+        ["begin"] => begin(args, "333.txt"),
+        ["begin", file] => begin(args, file),
         ["join", invite] => {
             let ok = invite.split_once('@').is_some_and(|(pin, addr)| pin.starts_with("3331") && dialable(addr));
             if !ok {
                 return Err(say("join.bad_invite", &[]));
             }
-            new_identity(args, Some((*invite).to_string()), None).map(|id| with_modules(args, say("join.done", &[&id])))
+            new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added)
         }
         ["module", rest @ ..] => manage::command(&args.home(), rest),
         ["update"] => life::update(&args.home(), false),

@@ -5,6 +5,7 @@ use crate::contact::JoinFailure;
 use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
+use alloc::string::String;
 use alloc::vec::Vec;
 use n333_roll::{Estimate, Watch};
 use n333_rules::standing;
@@ -75,6 +76,12 @@ pub struct Status {
     pub took_leaf_before: usize,
     /// When a node this node chose to dial (or its inviter) last answered.
     pub last_contact: Option<u64>,
+    /// When a node of this network last dialled this one.
+    pub last_reached: Option<u64>,
+    /// The address the first local identity's record of this epoch states, when
+    /// it differs from the one this node states now (one record an epoch: the
+    /// new address takes over at the next epoch).
+    pub stated_before: Option<Option<String>>,
     /// How many identities were present in the epoch before, by this node's
     /// sample (spec/sample.md); a count while it watches everybody it heard of.
     pub estimate: Estimate,
@@ -122,6 +129,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             took_leaf: self.took_counts().0,
             took_leaf_before: self.took_counts().1,
             last_contact: self.entry.last_contact,
+            last_reached: self.entry.last_reached,
+            stated_before: self.stated_before(),
             estimate: self.watch.estimate(epoch.saturating_sub(1)),
         }
     }

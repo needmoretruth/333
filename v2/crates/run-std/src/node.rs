@@ -71,7 +71,16 @@ pub fn unix_now() -> u64 {
 pub fn open(home: &Home) -> io::Result<Node> {
     let s = home.settings()?;
     let pinned = s.pinned.iter().filter_map(|p| Identity::parse(p)).collect();
-    let mut cfg = Config::new(s.net, s.listen.clone(), s.height);
+    // Through a Tor transport the node states only its onion address: the one its
+    // transport last reported, or none until the transport reports one (design
+    // 11.2). The user's --listen never reaches a record then.
+    let transport = Registry::of_home(&home.dir).transport()?;
+    let listen = match &transport {
+        Some(t) => std::fs::read_to_string(onion_file(home, t)).ok().map(|o| o.trim().to_string()).filter(|o| o.ends_with(".onion:3333")),
+        None => s.listen.clone(),
+    };
+    let mut cfg = Config::new(s.net, listen, s.height);
+    cfg.address_later = transport.is_some();
     cfg.pinned = pinned;
     cfg.watch = s.watch;
     cfg.inherit_age = s.inherit_age;
@@ -107,7 +116,11 @@ pub fn status_lines(engine: &Node) -> String {
         s.took_leaf_before
     ));
     out.push_str(&format!("address {}\n", engine.listen().unwrap_or("-")));
-    out.push_str(&format!("contact-age {}\n", s.last_contact.map_or_else(|| "-".into(), |t| s.now.saturating_sub(t).to_string())));
+    let age = |t: Option<u64>| t.map_or_else(|| "-".into(), |t| s.now.saturating_sub(t).to_string());
+    out.push_str(&format!("contact-age {}\nreached-age {}\n", age(s.last_contact), age(s.last_reached)));
+    if let Some(before) = &s.stated_before {
+        out.push_str(&format!("stated-address {}\n", before.as_deref().unwrap_or("-")));
+    }
     out.push_str(&format!("estimate {}\nheld {}\nexact {}\n", s.estimate.present, s.estimate.held, u8::from(s.estimate.exact)));
     for (source, n) in &s.first_contacts {
         out.push_str(&format!("first-contacts {} {n}\n", format!("{source:?}").to_lowercase()));
@@ -170,18 +183,18 @@ async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>) -> io::Result<u16>
 /// Opens the listening socket: the user's address, or with a Tor transport a
 /// loopback port its onion service forwards to (design 11.2: then nothing that
 /// shows this machine's address runs). Returns the transport and that port.
-async fn bind(home: &Home, settings: &mut crate::home::Settings, engine: &mut Node, tx: &UnboundedSender<Input>) -> io::Result<(Option<String>, Option<u16>)> {
+async fn bind(home: &Home, settings: &mut crate::home::Settings, tx: &UnboundedSender<Input>) -> io::Result<(Option<String>, Option<u16>)> {
     let transport = Registry::of_home(&home.dir).transport()?;
-    let Some(t) = &transport else {
+    if transport.is_none() {
         if let Some(l) = &settings.listen {
             listen(l.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone()).await?;
         }
         return Ok((None, None));
-    };
-    (settings.nearby, settings.mainline_dht) = (false, false);
+    }
+    // Nothing of this run sees the machine's address: no beacons, no BitTorrent
+    // DHT, no --listen.
+    (settings.nearby, settings.mainline_dht, settings.listen) = (false, false, None);
     let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone()).await?;
-    let cached = std::fs::read_to_string(onion_file(home, t)).ok().map(|s| s.trim().to_string()).filter(|s| s.ends_with(".onion:3333"));
-    engine.set_listen(cached);
     Ok((transport, Some(forward)))
 }
 
@@ -197,7 +210,7 @@ pub async fn run(home: Home) -> io::Result<()> {
         engine.join(addr.to_string(), pin.to_string());
     }
     let (tx, mut rx) = unbounded_channel::<Input>();
-    let (transport, forward) = bind(&home, &mut settings, &mut engine, &tx).await?;
+    let (transport, forward) = bind(&home, &mut settings, &tx).await?;
     control::serve(&home.control(), tx.clone())?;
     let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, tx.clone()).await;
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
@@ -358,5 +371,33 @@ impl Running {
             }
             Command::Log(e) => println!("{} {e}", unix_now()),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use n333_crypto::Seed;
+    use n333_modkit::{Installed, SourceKey};
+
+    #[test]
+    fn a_tor_home_states_only_its_onion() {
+        let dir = std::env::temp_dir().join(format!("n333-open-tor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let home = Home::new(dir.clone());
+        let settings = crate::home::Settings { listen: Some("10.0.0.1:3333".into()), ..Default::default() };
+        home.save_settings(&settings).unwrap();
+        let (local, _) = Local::create(Seed::from_bytes([7; 32]), 1, 5).unwrap();
+        home.save_identity(local.seed(), &local.inception).unwrap();
+        assert_eq!(open(&home).unwrap().listen(), Some("10.0.0.1:3333"), "without Tor the user's --listen");
+        let key = SourceKey::of_seed(&Seed::from_bytes([1; 32]));
+        Registry::of_home(&dir).record(Installed { name: "tor".into(), version: "0.1.0".into(), sha256: [3; 32], key }).unwrap();
+        assert_eq!(open(&home).unwrap().listen(), None, "with Tor nothing until the onion");
+        let onion = onion_file(&home, "tor");
+        std::fs::create_dir_all(onion.parent().unwrap()).unwrap();
+        std::fs::write(&onion, "abc.onion:3333\n").unwrap();
+        assert_eq!(open(&home).unwrap().listen(), Some("abc.onion:3333"), "the onion the transport reported last");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -53,13 +53,18 @@ pub struct Config {
     /// The rule number this node's software writes into its records (program
     /// default [`BASE_RULE`]). Its records of other rules are refused.
     pub rule: u16,
+    /// The node learns the address it states only after it started (a Tor
+    /// transport's onion address): while `listen` is `None` it signs no address
+    /// record, so the first one it signs names the address it is reached at.
+    pub address_later: bool,
 }
 
 impl Config {
     /// The program defaults for a network of `net`-second epochs.
     #[must_use]
     pub const fn new(net: u32, listen: Option<String>, height: u8) -> Self {
-        Self { net, listen, pinned: Vec::new(), height, watch: WATCH_PC, neighbours: 8, holders: 8, genesis: None, inherit_age: true, rule: BASE_RULE }
+        let (watch, rule) = (WATCH_PC, BASE_RULE);
+        Self { net, listen, pinned: Vec::new(), height, watch, neighbours: 8, holders: 8, genesis: None, inherit_age: true, rule, address_later: false }
     }
 }
 
