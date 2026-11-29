@@ -1,0 +1,16 @@
+[package]
+name = "n333-meet"
+description = "Meeting points of 333 v2: anyone runs one, it keeps recent signed address records per network, and it cannot forge one."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+n333-crypto.workspace = true
+n333-wire.workspace = true
+n333-msg.workspace = true
+
+[lints]
+workspace = true

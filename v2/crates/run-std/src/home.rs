@@ -1,0 +1,250 @@
+//! A node's directory: its settings, its identities and its journal.
+//!
+//! ```text
+//! <home>/settings          key value lines (see `Settings`)
+//! <home>/identities/<n>    32-byte seed (mode 0600) followed by the 146-byte document
+//! <home>/journal/          the journal (n333-store-fs)
+//! <home>/control.sock      the local API while the node runs
+//! <home>/log               the log of a node started in the background
+//! ```
+
+use n333_crypto::Seed;
+use n333_wire::{INCEPTION_LEN, Inception};
+use std::fs;
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::PathBuf;
+
+/// The user's settings. Program defaults apply to what the file does not say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// Epoch length in seconds (the main network's unless testing).
+    pub net: u32,
+    /// The address others dial, or none behind a router.
+    pub listen: Option<String>,
+    /// Presence batch height for new identities.
+    pub height: u8,
+    /// An invitation still to be used (`<pin>@<host:port>`).
+    pub join: Option<String>,
+    /// Identities (texts) to reconcile with first.
+    pub pinned: Vec<String>,
+    /// How many identities this node watches (K).
+    pub watch: usize,
+    /// Whether to take seen periods from the contact an invitation named.
+    pub inherit_age: bool,
+    /// The genesis (identity text) this node keeps to; none means the network its
+    /// first contact names.
+    pub genesis: Option<String>,
+    /// How many neighbours the node keeps (pinned ones count).
+    pub neighbours: usize,
+    /// Same-network beacons: listen for them, and send them if others can dial
+    /// this node.
+    pub nearby: bool,
+    /// DHT seed addresses (`IP:PORT`) to walk from while the node has no contact.
+    pub seeds: Vec<String>,
+    /// Meeting points (`HOST:PORT` or `IP:PORT`) besides the built-in ones. Each
+    /// learns this node's address.
+    pub meets: Vec<String>,
+    /// Mainline DHT bootstrap nodes (`HOST:PORT` or `IP:PORT`) besides the
+    /// built-in ones.
+    pub mainline: Vec<String>,
+    /// Whether the built-in meeting points and mainline bootstrap nodes are used
+    /// (`crate::entry::DEFAULT_MEETS`, `crate::entry::DEFAULT_MAINLINE`).
+    pub default_sources: bool,
+    /// Whether the mainline DHT rendezvous runs.
+    pub mainline_dht: bool,
+    /// A contact file: lines `[IDENTITY@]IP:PORT`.
+    pub contacts: Option<String>,
+    /// Module settings, `mod.<module>.<key> <value>` lines in file order (a key
+    /// may repeat, like Tor bridges); each module gets its own in its Setup.
+    pub modules: Vec<(String, String)>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            net: n333_rules::MAIN_EPOCH_SECONDS,
+            listen: None,
+            height: u8::try_from(n333_presence::DEFAULT_HEIGHT).unwrap_or(20),
+            join: None,
+            pinned: Vec::new(),
+            watch: n333_engine::WATCH_PC,
+            inherit_age: true,
+            genesis: None,
+            neighbours: 8,
+            nearby: true,
+            seeds: Vec::new(),
+            meets: Vec::new(),
+            mainline: Vec::new(),
+            default_sources: true,
+            mainline_dht: true,
+            contacts: None,
+            modules: Vec::new(),
+        }
+    }
+}
+
+impl Settings {
+    /// The settings of module `name`: `(key, value)` without the `mod.<name>.` prefix.
+    #[must_use]
+    pub fn module(&self, name: &str) -> Vec<(String, String)> {
+        let prefix = format!("mod.{name}.");
+        self.modules.iter().filter_map(|(k, v)| Some((k.strip_prefix(&prefix)?.to_string(), v.clone()))).collect()
+    }
+
+    /// The meeting points to visit: the user's, then the built-in ones unless the
+    /// user dropped them.
+    #[must_use]
+    pub fn meet_points(&self) -> Vec<String> {
+        let builtin = crate::entry::DEFAULT_MEETS.iter().filter(|_| self.default_sources).map(|s| (*s).to_string());
+        self.meets.iter().cloned().chain(builtin).collect()
+    }
+
+    /// The mainline bootstrap nodes: none when the rendezvous is off, else the
+    /// user's, then the built-in ones unless the user dropped them.
+    #[must_use]
+    pub fn mainline_bootstrap(&self) -> Vec<String> {
+        if !self.mainline_dht {
+            return Vec::new();
+        }
+        let builtin = crate::entry::DEFAULT_MAINLINE.iter().filter(|_| self.default_sources).map(|s| (*s).to_string());
+        self.mainline.iter().cloned().chain(builtin).collect()
+    }
+}
+
+/// A node's directory.
+#[derive(Clone, Debug)]
+pub struct Home {
+    /// Where it is.
+    pub dir: PathBuf,
+}
+
+impl Home {
+    /// The home at `dir`.
+    #[must_use]
+    pub const fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    /// The journal directory.
+    #[must_use]
+    pub fn journal(&self) -> PathBuf {
+        self.dir.join("journal")
+    }
+
+    /// The local API socket.
+    #[must_use]
+    pub fn control(&self) -> PathBuf {
+        self.dir.join("control.sock")
+    }
+
+    /// The log file of a background node.
+    #[must_use]
+    pub fn log(&self) -> PathBuf {
+        self.dir.join("log")
+    }
+
+    /// Reads the settings; defaults when there is no file.
+    ///
+    /// # Errors
+    /// When the file exists but cannot be read.
+    pub fn settings(&self) -> io::Result<Settings> {
+        let text = match fs::read_to_string(self.dir.join("settings")) {
+            Ok(t) => t,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Settings::default()),
+            Err(e) => return Err(e),
+        };
+        let mut s = Settings::default();
+        for line in text.lines() {
+            let Some((k, v)) = line.split_once(' ') else {
+                continue;
+            };
+            let v = v.trim();
+            match k {
+                "net" => s.net = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
+                "listen" => s.listen = Some(v.to_string()),
+                "height" => s.height = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
+                "join" => s.join = Some(v.to_string()),
+                "pin" => s.pinned.push(v.to_string()),
+                "watch" => s.watch = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
+                "inherit-age" => s.inherit_age = v != "0",
+                "genesis" => s.genesis = Some(v.to_string()),
+                "neighbours" => s.neighbours = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
+                "nearby" => s.nearby = v != "0",
+                "seed" => s.seeds.push(v.to_string()),
+                "meet" => s.meets.push(v.to_string()),
+                "mainline" => s.mainline.push(v.to_string()),
+                "default-sources" => s.default_sources = v != "0",
+                "mainline-dht" => s.mainline_dht = v != "0",
+                "contacts" => s.contacts = Some(v.to_string()),
+                _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
+                _ => {}
+            }
+        }
+        Ok(s)
+    }
+
+    /// Writes the settings.
+    ///
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn save_settings(&self, s: &Settings) -> io::Result<()> {
+        fs::create_dir_all(&self.dir)?;
+        let mut out = format!("net {}\nheight {}\nwatch {}\ninherit-age {}\n", s.net, s.height, s.watch, u8::from(s.inherit_age));
+        out.push_str(&format!("neighbours {}\nnearby {}\n", s.neighbours, u8::from(s.nearby)));
+        out.push_str(&format!("default-sources {}\nmainline-dht {}\n", u8::from(s.default_sources), u8::from(s.mainline_dht)));
+        let one = [("genesis", &s.genesis), ("listen", &s.listen), ("join", &s.join), ("contacts", &s.contacts)];
+        for (k, v) in one {
+            if let Some(v) = v {
+                out.push_str(&format!("{k} {v}\n"));
+            }
+        }
+        let many = [("pin", &s.pinned), ("seed", &s.seeds), ("meet", &s.meets), ("mainline", &s.mainline)];
+        for (k, vs) in many {
+            for v in vs {
+                out.push_str(&format!("{k} {v}\n"));
+            }
+        }
+        for (k, v) in &s.modules {
+            out.push_str(&format!("{k} {v}\n"));
+        }
+        fs::write(self.dir.join("settings"), out)
+    }
+
+    /// Stores a new identity. The file is readable by its owner only.
+    ///
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn save_identity(&self, seed: &Seed, inception: &Inception) -> io::Result<()> {
+        let dir = self.dir.join("identities");
+        fs::create_dir_all(&dir)?;
+        let n = fs::read_dir(&dir)?.count();
+        let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(dir.join(n.to_string()))?;
+        let mut bytes = seed.as_bytes().to_vec();
+        bytes.extend_from_slice(&inception.to_bytes());
+        f.write_all(&bytes)
+    }
+
+    /// Every stored identity, in the order made.
+    ///
+    /// # Errors
+    /// When the directory cannot be read or a file is damaged.
+    pub fn identities(&self) -> io::Result<Vec<(Seed, Inception)>> {
+        let dir = self.dir.join("identities");
+        let mut names: Vec<u32> = match fs::read_dir(&dir) {
+            Ok(r) => r.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()).collect(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        names.sort_unstable();
+        let mut out = Vec::new();
+        for n in names {
+            let bytes = fs::read(dir.join(n.to_string()))?;
+            let (seed, doc) = bytes.split_at_checked(32).ok_or(io::ErrorKind::InvalidData)?;
+            let seed: [u8; 32] = seed.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
+            let inc = Inception::from_bytes(doc.get(..INCEPTION_LEN).ok_or(io::ErrorKind::InvalidData)?).ok_or(io::ErrorKind::InvalidData)?;
+            out.push((Seed::from_bytes(seed), inc));
+        }
+        Ok(out)
+    }
+}

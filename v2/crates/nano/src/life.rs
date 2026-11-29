@@ -1,0 +1,144 @@
+//! `333-nano start`, `stop` and `update`: the node's life on this machine.
+
+use crate::catalog::say;
+use crate::service::{self, Job, Kind};
+use n333_run_std::{Home, control};
+use std::fs::File;
+use std::process::Stdio;
+
+/// Asks the running node.
+pub(crate) fn ask(home: &Home, what: &str) -> Option<String> {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build().ok()?;
+    rt.block_on(control::request(&home.control(), what))
+}
+
+/// Runs the node in the background until the next boot; the old way, and the one
+/// left when there is no service manager.
+fn background(home: &Home) -> Result<String, String> {
+    let log = File::create(home.log()).map_err(|e| crate::io_error(&home.log(), &e))?;
+    let err = log.try_clone().map_err(|e| crate::io_error(&home.log(), &e))?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut child = std::process::Command::new(exe)
+        .arg("--home")
+        .arg(&home.dir)
+        .arg("run")
+        .stdin(Stdio::null())
+        .stdout(log)
+        .stderr(err)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // A node that cannot run (a broken home, a port in use) ends within moments:
+    // say so with its last words instead of a start that did not happen.
+    for _ in 0..50 {
+        if home.control().exists() {
+            break;
+        }
+        if child.try_wait().ok().flatten().is_some() {
+            let log = std::fs::read_to_string(home.log()).unwrap_or_default();
+            let tail: Vec<&str> = log.lines().rev().take(5).collect();
+            return Err(say(
+                "start.ended",
+                &[&tail.into_iter().rev().collect::<Vec<_>>().join(
+                    "
+",
+                )],
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    Ok(say("start.done", &[&child.id().to_string(), &home.log().display().to_string()]))
+}
+
+/// Whether `home` is the default home (`~/.333-nano`): its service has the plain name.
+fn is_default(home: &Home) -> bool {
+    std::env::var_os("HOME").is_some_and(|h| std::path::PathBuf::from(h).join(".333-nano") == home.dir)
+}
+
+/// How the user names each kind of service.
+fn shown(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Systemd | Kind::SystemdRoot => "systemd",
+        Kind::Launchd => "launchd",
+        Kind::Wsl => "Windows Task Scheduler",
+        Kind::None => "-",
+    }
+}
+
+/// `start`: registers the node with the machine's service manager, so it runs
+/// again after every reboot, and starts it.
+pub(crate) fn start(home: &Home) -> Result<String, String> {
+    if ask(home, "status").is_some() {
+        return Ok(say("start.running", &[]));
+    }
+    if home.identities().unwrap_or_default().is_empty() {
+        return Err(say("no_identity", &[]));
+    }
+    let kind = service::kind();
+    if kind == Kind::None {
+        return background(home).map(|m| format!("{m}\n{}", say("start.no_service", &[])));
+    }
+    let job = Job::here(&home.dir, is_default(home))?;
+    let done = service::register(kind, &job).and_then(|p| service::execute(&p));
+    match done {
+        Ok(warnings) => {
+            let mut out = say("start.service", &[&job.name, shown(kind), &home.log().display().to_string()]);
+            for w in warnings {
+                out.push('\n');
+                out.push_str(&say("start.warning", &[&w]));
+            }
+            Ok(out)
+        }
+        Err(e) => background(home).map(|m| format!("{m}\n{}", say("start.service_failed", &[shown(kind), &e]))),
+    }
+}
+
+/// `stop`: stops the node and removes its registration, so it no longer starts
+/// with the machine.
+pub(crate) fn stop(home: &Home) -> Result<String, String> {
+    let was_running = ask(home, "stop").is_some();
+    let kind = service::kind();
+    let job = Job::here(&home.dir, is_default(home))?;
+    let removed = match service::unregister(kind, &job)? {
+        Some(p) => {
+            service::execute(&p)?;
+            true
+        }
+        None => false,
+    };
+    match (was_running, removed) {
+        (_, true) => Ok(say("stop.unregistered", &[shown(kind)])),
+        (true, false) => Ok(say("stop.done", &[])),
+        (false, false) => Err(say("not_running", &[])),
+    }
+}
+
+/// Restarts a running node (after a new program or a new transport): through its
+/// service when it has one, else as a background process again.
+pub(crate) fn restart(home: &Home) -> Result<(), String> {
+    let kind = service::kind();
+    let job = Job::here(&home.dir, is_default(home))?;
+    if let Some(p) = service::restart(kind, &job)? {
+        return service::execute(&p).map(|_| ());
+    }
+    let _ = ask(home, "stop");
+    // The old node removes its socket as it ends; wait for that, then start.
+    for _ in 0..50 {
+        if !home.control().exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    background(home).map(|_| ())
+}
+
+/// `update`: replaces this program with a newer signed release and restarts a
+/// running node with it.
+pub(crate) fn update(home: &Home, rollback: bool) -> Result<String, String> {
+    let (mut out, changed) = if rollback { crate::manage::rollback_self(home)? } else { crate::manage::update_self(home)? };
+    if changed && ask(home, "status").is_some() {
+        restart(home)?;
+        out.push('\n');
+        out.push_str(&say("update.restarted", &[]));
+    }
+    Ok(out)
+}

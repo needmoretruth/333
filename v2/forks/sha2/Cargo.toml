@@ -1,0 +1,33 @@
+# A fork of RustCrypto sha2 0.11.2 (MIT OR Apache-2.0) for firmware builds.
+# Changes: the CPU-specific backends (all of the unsafe code) are removed, the
+# software backend is the compact one, and each compression first asks
+# the hook a firmware sets with its hardware SHA (src/hook.rs).
+# Only firmware workspaces use it, through:
+#   [patch.crates-io]
+#   sha2 = { path = ".../v2/forks/sha2" }
+# The desktop workspace keeps upstream sha2.
+[package]
+edition = "2024"
+rust-version = "1.88"
+name = "sha2"
+version = "0.11.2"
+authors = ["RustCrypto Developers"]
+description = "SHA-2 with a platform hook for hardware compression (fork of RustCrypto sha2 0.11.2)."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+
+[features]
+alloc = ["digest/alloc"]
+default = ["alloc", "oid"]
+oid = ["digest/oid"]
+zeroize = ["digest/zeroize"]
+
+[dependencies]
+cfg-if = "1"
+digest = "0.11"
+spin = { version = "0.9.8", default-features = false, features = ["once"] }
+
+[lints.rust]
+unsafe_code = "forbid"

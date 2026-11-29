@@ -1,0 +1,137 @@
+//! Identities and their text form.
+
+use crate::bech32;
+use alloc::string::String;
+use core::fmt;
+use n333_crypto::Digest;
+use serde::{Deserialize, Serialize};
+
+/// An identity: the SHA-256 of its identity document (`333.v2.ident`).
+///
+/// Thirty-two bytes, and the only thing a node keeps in memory per identity it knows
+/// besides a few epoch numbers: keys and roots stay on disk.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default)]
+pub struct Identity(pub Digest);
+
+/// What the first twelve bits of an identity say (SPEC 4.2, 4.3).
+///
+/// The rule is on the hash bits, not on any text form, so the text form can be
+/// chosen for people and could change without touching the rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Prefix {
+    /// The hash starts with the hex digits `333`: an identity the network takes.
+    Faithful,
+    /// The hash starts with `666` or `111`: refused, with the curse (SPEC 4.3).
+    Heresy,
+    /// Anything else: refused without ceremony.
+    Plain,
+}
+
+/// FROZEN: the human-readable part of an identity's text. It says what the string
+/// is, and it is inside the checksum, so a 333 identity can never be mistaken for
+/// another bech32m string.
+pub const HRP: &str = "333";
+
+/// Length of an identity's text: `333`, the separator, 52 data characters and a
+/// six-character checksum.
+pub const TEXT_LEN: usize = 3 + 1 + 52 + 6;
+
+impl Identity {
+    /// The first three hex digits as a number (`0x333` for a faithful identity).
+    #[must_use]
+    pub fn head(&self) -> u16 {
+        let [a, b, ..] = self.0;
+        (u16::from(a) << 4) | u16::from(b >> 4)
+    }
+
+    /// Which kind of prefix this identity has.
+    ///
+    /// Checking the prefix is the one verifiable fact about vanity mining (SPEC 4.2):
+    /// how the identity was found is not checked and cannot be.
+    #[must_use]
+    pub fn prefix(&self) -> Prefix {
+        match self.head() {
+            0x333 => Prefix::Faithful,
+            0x666 | 0x111 => Prefix::Heresy,
+            _ => Prefix::Plain,
+        }
+    }
+
+    /// The text form: bech32m with the human-readable part `333`.
+    #[must_use]
+    pub fn text(&self) -> String {
+        bech32::encode(HRP, &self.0)
+    }
+
+    /// Whether the text form starts with `start` (case-blind).
+    ///
+    /// An invitation pins its introducer by the first characters of its text.
+    #[must_use]
+    pub fn starts_with(&self, start: &str) -> bool {
+        self.text().starts_with(&start.to_ascii_lowercase())
+    }
+
+    /// Reads the text form. `None` for a typo (the checksum catches it), another
+    /// human-readable part, or the wrong length.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let (hrp, bytes) = bech32::decode(text)?;
+        if hrp != HRP {
+            return None;
+        }
+        Some(Self(bytes.try_into().ok()?))
+    }
+}
+
+impl fmt::Display for Identity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.text())
+    }
+}
+
+impl fmt::Debug for Identity {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let [a, b, c, d, ..] = self.0;
+        write!(f, "Identity({a:02x}{b:02x}{c:02x}{d:02x}..)")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefixes_are_on_the_hash_bits() {
+        let mut id = Identity([0; 32]);
+        id.0[0] = 0x33;
+        id.0[1] = 0x3f;
+        assert_eq!(id.prefix(), Prefix::Faithful);
+        id.0[0] = 0x66;
+        id.0[1] = 0x60;
+        assert_eq!(id.prefix(), Prefix::Heresy);
+        id.0[0] = 0x11;
+        id.0[1] = 0x1a;
+        assert_eq!(id.prefix(), Prefix::Heresy);
+        id.0[0] = 0x12;
+        assert_eq!(id.prefix(), Prefix::Plain);
+    }
+
+    #[test]
+    fn text_round_trips_and_refuses_typos_and_strangers() {
+        let mut b = [0u8; 32];
+        b[0] = 0x33;
+        b[1] = 0x37;
+        let id = Identity(b);
+        let text = id.text();
+        assert_eq!(text.len(), TEXT_LEN);
+        assert!(text.starts_with("3331"));
+        assert_eq!(Identity::parse(&text), Some(id));
+        assert_eq!(Identity::parse(&text.to_ascii_uppercase()), Some(id));
+        assert!(id.starts_with(&text[..12].to_ascii_uppercase()));
+        let mut typo = text.clone().into_bytes();
+        typo[20] = if typo[20] == b'q' { b'p' } else { b'q' };
+        assert_eq!(Identity::parse(core::str::from_utf8(&typo).unwrap()), None);
+        assert_eq!(Identity::parse(&bech32::encode("bc", &b)), None);
+        assert_eq!(Identity::parse(&bech32::encode(HRP, &b[..31])), None);
+    }
+}

@@ -1,0 +1,20 @@
+//! The 333 v2 runtime on an operating system.
+//!
+//! One thread (tokio's current-thread runtime): the engine is a state machine that
+//! never waits, so a second thread would only add memory. Sockets, the clock, the
+//! files and the local API live here; the protocol lives in the pure crates.
+
+#![forbid(unsafe_code)]
+
+pub mod control;
+pub mod entry;
+pub mod home;
+mod mainline;
+pub mod meet;
+mod modules;
+mod net;
+pub mod node;
+pub mod socks;
+
+pub use home::{Home, Settings};
+pub use node::{Node, OsPlatform, invite, open, run, status_lines, unix_now};

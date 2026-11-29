@@ -1,0 +1,13 @@
+[package]
+name = "n333-rules"
+description = "The rules of 333 v2 as pure functions: epochs, the receive window, counting by one's own reception and rule numbers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

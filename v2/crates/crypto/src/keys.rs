@@ -1,0 +1,120 @@
+//! Keys, all derived from one 32-byte seed.
+//!
+//! An identity's whole secret is its seed: the presence tree and every key
+//! generation come out of it by domain-separated hashing. That is why a backup is
+//! 32 bytes, and why several nodes holding the same seed are the same identity
+//! (design section 7.1).
+
+use crate::Digest;
+use crate::domain;
+use crate::hash::hash_parts;
+use crate::scheme::Params;
+use slh_dsa::{SigningKey, VerifyingKey};
+use zeroize::{Zeroize, ZeroizeOnDrop};
+
+/// Length of the security parameter `n` of the frozen parameter set, in bytes.
+pub(crate) const N: usize = 32;
+
+/// Length of a public key: `PK.seed || PK.root`, `2n` bytes (FIPS 205).
+pub const PUBLIC_KEY_LEN: usize = 2 * N;
+
+/// The 32 secret bytes of one identity, wiped from memory when dropped.
+#[derive(Clone, Zeroize, ZeroizeOnDrop)]
+pub struct Seed([u8; 32]);
+
+impl Seed {
+    /// Wraps bytes that came from the operating system's randomness (or a backup).
+    #[must_use]
+    pub const fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    /// The raw bytes, for the presence tree and for writing the backup file.
+    #[must_use]
+    pub const fn as_bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+}
+
+impl core::fmt::Debug for Seed {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Seed(..)")
+    }
+}
+
+/// The public key of one key generation: what others verify signatures with.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PublicKey(pub [u8; PUBLIC_KEY_LEN]);
+
+impl PublicKey {
+    /// The pre-rotation commitment to this key.
+    ///
+    /// An identity document carries the commitment of the *next* generation. When the
+    /// identity rotates, it reveals the key and anybody checks it hashes to the
+    /// commitment (KERI pre-rotation). If a key is stolen, the thief cannot rotate,
+    /// because the next key was never shown.
+    #[must_use]
+    pub fn commitment(&self) -> Digest {
+        hash_parts(domain::NEXT_KEYS, &[&self.0])
+    }
+
+    pub(crate) fn verifying(&self) -> Option<VerifyingKey<Params>> {
+        VerifyingKey::<Params>::try_from(&self.0[..]).ok()
+    }
+}
+
+impl core::fmt::Debug for PublicKey {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "PublicKey({:02x?}..)", self.0.get(N..N + 4).unwrap_or_default())
+    }
+}
+
+/// The secret key of one key generation (`4n` = 128 bytes, zeroized on drop).
+pub struct SecretKey(pub(crate) SigningKey<Params>);
+
+impl SecretKey {
+    /// Derives generation `generation` of the key of `seed`.
+    ///
+    /// FROZEN: the derivation is part of every identity. `SK.seed`, `SK.prf` and
+    /// `PK.seed` are `H("333.v2.key.slh", seed, generation, part)` for parts 0, 1, 2,
+    /// fed to `slh_keygen_internal` (FIPS 205, Algorithm 18). Key generation builds
+    /// the top XMSS tree of the hypertree; it is done once per identity per process.
+    #[must_use]
+    pub fn derive(seed: &Seed, generation: u32) -> Self {
+        let g = generation.to_be_bytes();
+        let mut parts = [[0u8; N]; 3];
+        for (i, part) in (0u8..).zip(parts.iter_mut()) {
+            *part = hash_parts(domain::KEY_SLH, &[seed.as_bytes(), &g, &[i]]);
+        }
+        let [sk_seed, sk_prf, pk_seed] = &parts;
+        let key = SigningKey::<Params>::slh_keygen_internal(sk_seed, sk_prf, pk_seed);
+        parts.zeroize();
+        Self(key)
+    }
+
+    /// The public key of this generation.
+    #[must_use]
+    pub fn public(&self) -> PublicKey {
+        let bytes = self.0.as_ref().to_bytes();
+        let mut out = [0u8; PUBLIC_KEY_LEN];
+        out.copy_from_slice(&bytes);
+        PublicKey(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn derivation_is_deterministic_and_separated() {
+        let seed = Seed::from_bytes([7; 32]);
+        let a = SecretKey::derive(&seed, 0).public();
+        let b = SecretKey::derive(&seed, 0).public();
+        let c = SecretKey::derive(&seed, 1).public();
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert_ne!(a.commitment(), c.commitment());
+        assert!(a.verifying().is_some());
+    }
+}

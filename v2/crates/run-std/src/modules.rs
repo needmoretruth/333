@@ -1,0 +1,303 @@
+//! The node's modules: started with the node, watched, started again.
+//!
+//! Each installed module runs as its own process, `333-mod-<name>`, with one end
+//! of a Unix socket pair as its standard input (`n333_modkit::link`). It prints
+//! into `modules/<name>.log`. A module that ends is started again after 1 second,
+//! then 2, 4, up to 60, and the wait drops back to 1 second once it has run for a
+//! minute. A module that does not say Hello within 10 seconds is ended and
+//! started again the same way. When the node stops, each module gets Stop and two
+//! seconds before it is killed.
+
+use crate::node::Input;
+use n333_modkit::frame::{self, ASK, HELLO, SETUP, STATE, STOP};
+use n333_modkit::{Installed, Message, Registry};
+use std::collections::BTreeMap;
+use std::fs::{self, OpenOptions};
+use std::io;
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+
+/// How long a new module may take to say Hello.
+const HELLO_WITHIN: Duration = Duration::from_secs(10);
+/// The longest wait before a start again.
+const MAX_BACKOFF: Duration = Duration::from_secs(60);
+/// A log past this many bytes is moved to `<name>.log.old` at the next start.
+const MAX_LOG: u64 = 1 << 20;
+
+/// What a module's socket brought to the loop: the module, which start of it
+/// (older starts' frames are dropped), and the frame or `None` when it closed.
+#[derive(Debug)]
+pub(crate) struct FromModule {
+    pub name: String,
+    pub run: u64,
+    pub frame: Option<Message>,
+}
+
+struct Slot {
+    installed: Installed,
+    child: Option<Child>,
+    to: Option<UnboundedSender<Message>>,
+    run: u64,
+    hello: Option<Message>,
+    state: Option<Message>,
+    started: Instant,
+    next_start: Instant,
+    backoff: Duration,
+    restarts: u32,
+}
+
+impl Slot {
+    fn new(installed: Installed) -> Self {
+        let now = Instant::now();
+        Self { installed, child: None, to: None, run: 0, hello: None, state: None, started: now, next_start: now, backoff: Duration::from_secs(1), restarts: 0 }
+    }
+}
+
+/// The modules of a running node.
+pub(crate) struct Modules {
+    reg: Registry,
+    home: PathBuf,
+    /// Settings lines each module gets in its Setup, by module.
+    settings: Vec<(String, String)>,
+    /// Where a transport module forwards the onion service (the node's own port).
+    forward: Option<u16>,
+    slots: BTreeMap<String, Slot>,
+    tx: UnboundedSender<Input>,
+    runs: u64,
+}
+
+impl Modules {
+    /// Starts every installed module.
+    pub(crate) async fn start(home: PathBuf, settings: Vec<(String, String)>, forward: Option<u16>, tx: UnboundedSender<Input>) -> Self {
+        let reg = Registry::of_home(&home);
+        let mut m = Self { reg, home, settings: settings.clone(), forward, slots: BTreeMap::new(), tx, runs: 0 };
+        m.reload(settings).await;
+        m
+    }
+
+    /// The settings lines of module `name`.
+    fn settings_of<'a>(all: &'a [(String, String)], name: &str) -> Vec<&'a (String, String)> {
+        let prefix = format!("mod.{name}.");
+        all.iter().filter(|(k, _)| k.starts_with(&prefix)).collect()
+    }
+
+    /// Reads the installed list and the settings again: starts new modules,
+    /// restarts replaced ones and those whose settings changed, stops removed ones.
+    pub(crate) async fn reload(&mut self, settings: Vec<(String, String)>) {
+        let installed = self.reg.modules().unwrap_or_default();
+        let old = core::mem::replace(&mut self.settings, settings);
+        let changed: Vec<String> = self.slots.keys().filter(|n| Self::settings_of(&old, n) != Self::settings_of(&self.settings, n)).cloned().collect();
+        let mut gone: Vec<Slot> = Vec::new();
+        self.slots.retain(|n, s| {
+            let keep = installed.iter().any(|i| &i.name == n);
+            if !keep {
+                gone.push(core::mem::replace(s, Slot::new(s.installed.clone())));
+            }
+            keep
+        });
+        let now = Instant::now();
+        let mut replaced: Vec<&mut Slot> = self
+            .slots
+            .values_mut()
+            .filter(|s| changed.contains(&s.installed.name) || installed.iter().any(|i| i.name == s.installed.name && i.sha256 != s.installed.sha256))
+            .collect();
+        for s in &mut replaced {
+            (s.backoff, s.next_start) = (Duration::from_secs(1), now);
+        }
+        replaced.extend(gone.iter_mut());
+        stop_slots(&mut replaced).await;
+        for i in installed {
+            match self.slots.get_mut(&i.name) {
+                Some(s) if s.installed.sha256 == i.sha256 => {}
+                Some(s) => {
+                    (s.installed, s.backoff, s.next_start) = (i, Duration::from_secs(1), now);
+                }
+                None => {
+                    self.slots.insert(i.name.clone(), Slot::new(i));
+                }
+            }
+        }
+        self.tick();
+    }
+
+    /// Reaps ended modules, ends silent ones, starts what is due.
+    pub(crate) fn tick(&mut self) {
+        let now = Instant::now();
+        let names: Vec<String> = self.slots.keys().cloned().collect();
+        for name in names {
+            let Some(s) = self.slots.get_mut(&name) else { continue };
+            let ended = s.child.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None)));
+            let silent = s.child.is_some() && s.hello.is_none() && now.duration_since(s.started) > HELLO_WITHIN;
+            if ended || silent {
+                kill_slot(s);
+                if now.duration_since(s.started) > MAX_BACKOFF {
+                    s.backoff = Duration::from_secs(1);
+                }
+                s.next_start = now + s.backoff;
+                s.backoff = (s.backoff * 2).min(MAX_BACKOFF);
+                s.restarts += 1;
+            }
+            if s.child.is_none() && now >= s.next_start {
+                self.runs += 1;
+                let run = self.runs;
+                if let Err(e) = self.spawn(&name, run) {
+                    println!("{} module {name} cannot start: {e}", crate::node::unix_now());
+                    if let Some(s) = self.slots.get_mut(&name) {
+                        s.next_start = now + s.backoff;
+                        s.backoff = (s.backoff * 2).min(MAX_BACKOFF);
+                    }
+                }
+            }
+        }
+    }
+
+    fn spawn(&mut self, name: &str, run: u64) -> io::Result<()> {
+        let data = self.reg.data(name);
+        fs::create_dir_all(&data)?;
+        let log_path = self.reg.log(name);
+        if fs::metadata(&log_path).is_ok_and(|m| m.len() > MAX_LOG) {
+            let _ = fs::rename(&log_path, log_path.with_extension("log.old"));
+        }
+        let log = OpenOptions::new().create(true).append(true).open(&log_path)?;
+        let (mine, theirs) = std::os::unix::net::UnixStream::pair()?;
+        let child =
+            Command::new(self.reg.program(name)).current_dir(&data).stdin(Stdio::from(OwnedFd::from(theirs))).stdout(log.try_clone()?).stderr(log).spawn()?;
+        mine.set_nonblocking(true)?;
+        let (mut r, mut w) = tokio::net::UnixStream::from_std(mine)?.into_split();
+        let (to, mut rx) = unbounded_channel::<Message>();
+        tokio::spawn(async move {
+            while let Some(m) = rx.recv().await {
+                if frame::write(&mut w, &m).await.is_err() {
+                    return;
+                }
+            }
+        });
+        let (tx, owned) = (self.tx.clone(), name.to_string());
+        tokio::spawn(async move {
+            loop {
+                let frame = frame::read(&mut r).await.ok().flatten();
+                let end = frame.is_none();
+                if tx.send(Input::Module(FromModule { name: owned.clone(), run, frame })).is_err() || end {
+                    return;
+                }
+            }
+        });
+        if let Some(s) = self.slots.get_mut(name) {
+            (s.child, s.to, s.run, s.hello, s.state, s.started) = (Some(child), Some(to), run, None, None, Instant::now());
+        }
+        Ok(())
+    }
+
+    /// The Setup of module `name`.
+    fn setup(&self, name: &str) -> Message {
+        let mut m = Message::new(SETUP)
+            .with("home", &self.reg.data(name).display().to_string())
+            .with("node-home", &self.home.display().to_string())
+            .with("node-version", env!("CARGO_PKG_VERSION"));
+        if let Some(p) = self.forward.filter(|_| n333_modkit::TRANSPORTS.contains(&name)) {
+            m.push("forward", &format!("{} 127.0.0.1:{p}", crate::entry::ONION_PORT));
+        }
+        let prefix = format!("mod.{name}.");
+        for (k, v) in &self.settings {
+            if let Some(key) = k.strip_prefix(&prefix).filter(|k| frame::valid_key(k)) {
+                m.push(key, v);
+            }
+        }
+        m
+    }
+
+    /// A frame from a module. Returns the module's new state when it sent one.
+    pub(crate) fn on_frame(&mut self, f: FromModule) -> Option<(String, Message)> {
+        let current = self.slots.get(&f.name).is_some_and(|s| s.run == f.run);
+        if !current {
+            return None;
+        }
+        let Some(m) = f.frame else {
+            // The socket closed: the module ended or is ending; the tick reaps it.
+            if let Some(s) = self.slots.get_mut(&f.name) {
+                s.to = None;
+            }
+            return Some((f.name, Message::new(STATE)));
+        };
+        match m.kind {
+            HELLO => {
+                let setup = self.setup(&f.name);
+                if let Some(s) = self.slots.get_mut(&f.name) {
+                    s.hello = Some(m);
+                    if let Some(to) = &s.to {
+                        let _ = to.send(setup);
+                        let _ = to.send(Message::new(ASK));
+                    }
+                }
+                None
+            }
+            STATE => {
+                if let Some(s) = self.slots.get_mut(&f.name) {
+                    s.state = Some(m.clone());
+                }
+                Some((f.name, m))
+            }
+            _ => None,
+        }
+    }
+
+    /// The modules' lines for the local API's `status`.
+    pub(crate) fn status_lines(&self) -> String {
+        let mut out = String::new();
+        for (name, s) in &self.slots {
+            let st = s.state.as_ref();
+            let phase = match (&s.child, &s.hello) {
+                (None, _) => "waiting",
+                (Some(_), None) => "starting",
+                (Some(_), Some(_)) => "running",
+            };
+            let ready = st.and_then(|m| m.get("ready")).unwrap_or("0");
+            out.push_str(&format!("module {name} version={} state={phase} ready={ready} restarts={}\n", s.installed.version, s.restarts));
+            for p in st.into_iter().flat_map(|m| m.all("problem")) {
+                out.push_str(&format!("module-problem {name} {p}\n"));
+            }
+            for p in st.into_iter().flat_map(|m| m.all("notice")) {
+                out.push_str(&format!("module-notice {name} {p}\n"));
+            }
+        }
+        out
+    }
+
+    /// Stops every module: Stop, two seconds, then kill.
+    pub(crate) async fn stop_all(&mut self) {
+        let mut all: Vec<&mut Slot> = self.slots.values_mut().collect();
+        stop_slots(&mut all).await;
+    }
+}
+
+/// Ends a module's process now (kill, then reap) and forgets its socket: for a
+/// module that already ended or never said Hello.
+fn kill_slot(s: &mut Slot) {
+    s.to = None;
+    if let Some(mut c) = s.child.take() {
+        if matches!(c.try_wait(), Ok(None)) {
+            let _ = c.kill();
+        }
+        let _ = c.wait();
+    }
+    (s.hello, s.state) = (None, None);
+}
+
+/// Ends a module's process the polite way: Stop, up to two seconds, then kill.
+async fn stop_slots(slots: &mut [&mut Slot]) {
+    for s in slots.iter_mut() {
+        if let Some(to) = s.to.take() {
+            let _ = to.send(Message::new(STOP));
+        }
+    }
+    let until = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < until && slots.iter_mut().any(|s| s.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))) {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    for s in slots.iter_mut() {
+        kill_slot(s);
+    }
+}

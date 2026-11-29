@@ -1,0 +1,258 @@
+//! Time: what a node does as an epoch begins and while it runs.
+
+use crate::command::Event;
+use crate::conn::{Conn, Purpose};
+use crate::engine::{Engine, Push};
+use crate::journal::Journal;
+use crate::local::Local;
+use crate::platform::Platform;
+use alloc::vec::Vec;
+use n333_crypto::domain;
+use n333_msg::{Address, Batch, Item};
+use n333_roll::NONE;
+use n333_rules::{Mark, RESIGN_AGE, closes, epoch_at, epoch_start};
+use n333_wire::{Identity, Kind};
+
+/// Connections a node keeps open at once for its own errands.
+const MAX_OUTGOING: usize = 16;
+
+/// The longest wait between two tries of a first contact, in seconds.
+const MOST_BACKOFF: u64 = 300;
+
+/// The wait before try `tries + 1` of a first contact: 2, 4, 8 ... seconds, up to
+/// five minutes, and never longer than `cap` (the epoch-fraction rhythm the rest
+/// of the protocol keeps). First contacts run on the clock, not on the epoch: at
+/// the real epoch length a fraction of an epoch is an hour or more.
+pub(crate) fn backoff(tries: u32, cap: u64) -> u64 {
+    1u64.checked_shl(tries.saturating_add(1)).unwrap_or(u64::MAX).min(MOST_BACKOFF).min(cap).max(1)
+}
+
+/// The storage key of the observation record (the watch table's snapshot).
+pub(crate) const WATCH_KEY: &str = "watch";
+
+impl<J: Journal, P: Platform> Engine<J, P> {
+    /// The time is now `now` (unix seconds). Call it often (twice a second is plenty).
+    pub fn tick(&mut self, now: u64) {
+        self.now = now;
+        let epoch = epoch_at(now, self.cfg.net);
+        if epoch != self.epoch || self.began != Some(epoch) {
+            self.begin_epoch(epoch);
+        }
+        self.refresh_address(epoch);
+        self.chain_batches(epoch);
+        self.try_join();
+        self.try_enter();
+        self.top_up_neighbours();
+        self.work_pushes();
+        self.gather();
+        self.maybe_reconcile();
+        self.drive_lookups();
+    }
+
+    fn begin_epoch(&mut self, epoch: u64) {
+        let continuous = self.began.is_some_and(|b| b.checked_add(1) == Some(epoch));
+        if !continuous {
+            // This run did not see the start of this epoch: it covers the next one whole.
+            self.ran_from = epoch + 1;
+        }
+        self.epoch = epoch;
+        self.watch.advance(epoch);
+        if let Some(c) = closes(epoch).filter(|c| continuous && *c >= self.ran_from) {
+            self.watch.ran(c);
+            let present = self.watch.counted(c);
+            let absent = self.watch.iter().filter(|e| self.watch.mark(e, c) == Mark::Absent).count();
+            self.log(Event::Closed { epoch: c, present, absent });
+        }
+        self.began = Some(epoch);
+        let keep_from = epoch.saturating_sub(2);
+        for old in self.journal.epochs().into_iter().filter(|e| *e < keep_from) {
+            self.journal.forget(old);
+        }
+        for e in self.watch.iter_mut() {
+            e.forget_before(keep_from);
+        }
+        self.trim_sample();
+        self.publish_own();
+        self.renew_neighbours(epoch);
+        self.plan_pushes();
+        self.plan_lookups();
+        self.nb.round = 0;
+        let snapshot = self.watch.snapshot();
+        self.journal.put(WATCH_KEY, &snapshot);
+        let active = self.watch.counted(epoch.saturating_sub(1));
+        self.log(Event::Epoch { epoch, active });
+    }
+
+    /// This epoch's pushes: the neighbours (pinned first), and each local identity's
+    /// DHT holders (the dialable nodes whose routing ids are nearest it, where
+    /// pullers look).
+    pub(crate) fn plan_pushes(&mut self) {
+        self.pushes.clear();
+        if self.genesis.is_none() || !self.has_file || !self.locals.iter().any(|l| self.watch.find(&l.id).is_some()) {
+            return;
+        }
+        let mut targets: Vec<Identity> = self.nb.chosen.clone();
+        // The nodes that sample an identity are those whose centre lies near its
+        // sample key: the holders of the key (spec/sample.md).
+        let keys: Vec<u64> = self.locals.iter().filter_map(|l| self.watch.find(&l.id)).map(|(_, m)| m.key).collect();
+        for key in keys {
+            for id in self.holders(&crate::find::key_target(key), self.cfg.holders) {
+                if !targets.contains(&id) {
+                    targets.push(id);
+                }
+            }
+        }
+        self.pushes = targets.into_iter().map(|target| Push { target, addr: None, done: false, busy: false, last_try: 0 }).collect();
+    }
+
+    /// States each local identity's address when there is none, it changed, or
+    /// the record is [`RESIGN_AGE`] epochs old (so it stays fresh, spec/sample.md);
+    /// at most once an epoch, so this node never signs two addresses for one
+    /// epoch. Reads no record: the epoch and address stated are kept in memory.
+    pub(crate) fn refresh_address(&mut self, epoch: u64) {
+        if self.genesis.is_none() || !self.has_file {
+            return;
+        }
+        for local in 0..self.locals.len() {
+            let Some(id) = self.locals.get(local).map(|l| l.id) else {
+                continue;
+            };
+            let stated = self.watch.find(&id).map_or(NONE, |(_, m)| m.stated);
+            if stated != NONE {
+                let stated = u64::from(stated);
+                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen);
+                if stated >= epoch || same && epoch < stated + RESIGN_AGE {
+                    continue;
+                }
+            }
+            let Some(inception) = self.locals.get(local).map(|l| l.inception.to_bytes().to_vec()) else {
+                continue;
+            };
+            let a = Address { rule: self.cfg.rule, epoch, inception, addr: self.cfg.listen.clone() };
+            if let Some(bytes) = self.sign_record(local, domain::REC_ADDR, &a) {
+                self.take(&Item { kind: Kind::Address.number(), bytes });
+            }
+        }
+    }
+
+    /// Commits each local identity's next presence batch half a batch before it
+    /// begins: builds its tree, stores the upper part, signs a batch record.
+    fn chain_batches(&mut self, epoch: u64) {
+        for local in 0..self.locals.len() {
+            let Some(l) = self.locals.get(local) else {
+                continue;
+            };
+            let (id, inc) = (l.id, l.inception);
+            let Some(at) = inc.leaf_at(epoch) else {
+                continue;
+            };
+            let next = at.batch.saturating_add(1);
+            let half = (1u64 << inc.height) / 2;
+            if epoch + half < inc.batch_start(next) || self.batches.contains_key(&(id, next)) || self.watch.find(&id).is_none() {
+                continue;
+            }
+            let Some(tree) = l.build_batch(next) else {
+                continue;
+            };
+            self.journal.put(&Local::upper_key(&id, next), &tree.to_bytes());
+            let b = Batch { rule: self.cfg.rule, identity: id, batch: next, root: tree.root() };
+            if let Some(bytes) = self.sign_record(local, domain::REC_BATCH, &b) {
+                self.take(&Item { kind: Kind::Batch.number(), bytes });
+                self.log(Event::Batch { batch: next });
+            }
+        }
+    }
+
+    fn try_join(&mut self) {
+        let cap = u64::from(self.cfg.net / 4).max(1);
+        let now = self.now;
+        let Some(j) = self.joining.as_mut() else {
+            return;
+        };
+        if j.busy || (j.last_try != 0 && now < j.last_try + backoff(j.tries, cap)) {
+            return;
+        }
+        if j.last_try != 0 {
+            j.tries = j.tries.saturating_add(1);
+        }
+        j.busy = true;
+        j.last_try = now;
+        let addr = j.addr.clone();
+        self.connect(addr, Conn::outbound(0, Purpose::Join));
+    }
+
+    fn outgoing(&self) -> usize {
+        self.conns.values().filter(|c| c.purpose != Purpose::Inbound).count()
+    }
+
+    /// Works the pushes, a sixteenth of an epoch in (so clocks a little behind have
+    /// begun the epoch too), retrying each eighth of an epoch.
+    fn work_pushes(&mut self) {
+        let len = u64::from(self.cfg.net);
+        let interval = (len / 8).max(1);
+        if self.now < epoch_start(self.epoch, self.cfg.net) + len / 16 {
+            return;
+        }
+        for i in 0..self.pushes.len() {
+            if self.outgoing() >= MAX_OUTGOING {
+                return;
+            }
+            let now = self.now;
+            let Some((target, at)) =
+                self.pushes.get(i).filter(|p| !p.done && !p.busy && (p.last_try == 0 || now >= p.last_try + interval)).map(|p| (p.target, p.addr.clone()))
+            else {
+                continue;
+            };
+            let Some(addr) = at.or_else(|| self.address_of(&target)) else {
+                continue;
+            };
+            if let Some(p) = self.pushes.get_mut(i) {
+                p.last_try = now;
+                p.busy = true;
+            }
+            self.connect(addr, Conn::outbound(0, Purpose::Push(target)));
+        }
+    }
+
+    /// Now and then, pulls from and reconciles with one peer drawn by this node's
+    /// own randomness: in turn a neighbour and a holder of its centre (whose
+    /// sample is nearly its own, so their difference is small).
+    fn maybe_reconcile(&mut self) {
+        if self.now < self.next_reconcile || self.genesis.is_none() || self.watch.is_empty() || self.locals.is_empty() {
+            return;
+        }
+        let r = self.platform.random();
+        let len = u64::from(self.cfg.net);
+        let [a, b, c, d, .., hi, lo] = r;
+        let jitter = u64::from(u16::from_be_bytes([hi, lo])) % (len / 8).max(1);
+        self.next_reconcile = self.now + (len / 4).max(1) + jitter;
+        let near = if self.watch.reach() == u64::MAX || hi & 1 == 0 {
+            Vec::new()
+        } else {
+            self.holders(&crate::find::key_target(self.watch.centre()), self.cfg.holders).into_iter().filter(|h| !self.is_local(h)).collect()
+        };
+        let from = if near.is_empty() { &self.nb.chosen } else { &near };
+        let n = u32::try_from(from.len()).unwrap_or(u32::MAX).max(1);
+        let pick = usize::try_from(u32::from_be_bytes([a, b, c, d]) % n).unwrap_or(0);
+        let Some(peer) = from.get(pick).copied() else {
+            return;
+        };
+        if let Some(addr) = self.address_of(&peer) {
+            self.connect(addr, Conn::outbound(0, Purpose::Reconcile(peer)));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::backoff;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn first_contacts_back_off_in_seconds_up_to_five_minutes() {
+        let waits: Vec<u64> = (0..10).map(|t| backoff(t, 19_980 / 4)).collect();
+        assert_eq!(waits, [2, 4, 8, 16, 32, 64, 128, 256, 300, 300]);
+        assert_eq!(backoff(9, 5), 5, "a short test epoch caps it");
+        assert_eq!(backoff(u32::MAX, 0), 1);
+    }
+}

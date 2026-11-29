@@ -1,0 +1,23 @@
+[package]
+name = "n333-conform"
+description = "The 333 v2 conformance runner: writes and checks the test vectors of the spec."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+n333-crypto.workspace = true
+n333-msg.workspace = true
+n333-presence.workspace = true
+n333-wire.workspace = true
+n333-dht.workspace = true
+n333-meet.workspace = true
+n333-modkit.workspace = true
+n333-roll.workspace = true
+n333-rules.workspace = true
+
+[lints]
+workspace = true

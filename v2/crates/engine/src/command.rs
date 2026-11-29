@@ -1,0 +1,112 @@
+//! What the engine asks the runtime to do, and what it reports.
+
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::fmt;
+use n333_wire::Identity;
+
+/// A connection, numbered by the engine (outgoing) or the runtime (incoming, from
+/// [`crate::Engine::accept`]).
+pub type ConnId = u64;
+
+/// One thing for the runtime to do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// Open a TCP connection to `addr` and report it with `connected` or `closed`.
+    Connect {
+        /// The engine's number for it.
+        conn: ConnId,
+        /// `host:port`.
+        addr: String,
+    },
+    /// Write bytes (whole frames) after `delay_ms` milliseconds.
+    Send {
+        /// The connection.
+        conn: ConnId,
+        /// The frames.
+        bytes: Vec<u8>,
+        /// Milliseconds to wait first (the refusal of a heretic waits 333).
+        delay_ms: u32,
+    },
+    /// Close the connection after what was sent.
+    Close {
+        /// The connection.
+        conn: ConnId,
+    },
+    /// Write a line to the log.
+    Log(Event),
+}
+
+/// Something worth a log line. Standard terms: epoch, active peer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// A new epoch began.
+    Epoch {
+        /// The epoch.
+        epoch: u64,
+        /// Active peers: identities this node counted present in the epoch before.
+        active: usize,
+    },
+    /// The receive window of an epoch closed: its counts are final here.
+    Closed {
+        /// The epoch.
+        epoch: u64,
+        /// Identities counted present.
+        present: usize,
+        /// Identities watched and not received.
+        absent: usize,
+    },
+    /// A local identity began a new presence batch (its next tree is committed).
+    Batch {
+        /// The batch number.
+        batch: u32,
+    },
+    /// A record was taken into storage.
+    Stored {
+        /// The record kind number.
+        kind: u16,
+    },
+    /// The contact an invitation named answered.
+    Joined {
+        /// On the network now (true), or the contact did not fit.
+        accepted: bool,
+    },
+    /// An identity was proven to have signed two contradicting records.
+    Equivocation {
+        /// The identity.
+        identity: Identity,
+    },
+    /// A connection was dropped for a protocol reason.
+    Dropped {
+        /// Why.
+        reason: &'static str,
+    },
+    /// A first contact an entry source offered answered as a node of this network.
+    FirstContact {
+        /// The source.
+        source: crate::entry::Source,
+    },
+    /// A DHT lookup ended.
+    Looked {
+        /// A walk for first contacts (else a lookup of an identity's record).
+        walk: bool,
+        /// How many nodes answered.
+        answered: usize,
+    },
+}
+
+impl fmt::Display for Event {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Epoch { epoch, active } => write!(f, "epoch {epoch} began, {active} active peers"),
+            Self::Closed { epoch, present, absent } => write!(f, "epoch {epoch} closed: {present} present, {absent} absent"),
+            Self::Batch { batch } => write!(f, "presence batch {batch} committed"),
+            Self::Stored { kind } => write!(f, "record stored, kind {kind}"),
+            Self::Joined { accepted } => write!(f, "join {}", if *accepted { "done" } else { "failed" }),
+            Self::Equivocation { identity } => write!(f, "{identity:?} signed two contradicting records"),
+            Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
+            Self::FirstContact { source } => write!(f, "first contact through {source:?}"),
+            Self::Looked { walk, answered } => write!(f, "DHT {} ended, {answered} nodes answered", if *walk { "walk" } else { "lookup" }),
+        }
+    }
+}

@@ -1,0 +1,131 @@
+# The rebuilt 333, version 2 of the protocol.
+#
+# It is its own workspace so that the running version 1 (`crates/` at the root)
+# keeps building and shipping unchanged until version 2 replaces it. Nothing here
+# depends on anything there.
+#
+# The crates fall into four layers, and a dependency only ever points down:
+#
+#   pure      n333-crypto, n333-presence, n333-wire, n333-dht, n333-msg,
+#             n333-meet, n333-rules, n333-roll, n333-engine. `no_std` + `alloc`,
+#             no I/O, no clock, no randomness of their own. The whole protocol
+#             lives here.
+#   platform  n333-store-fs, n333-run-std. Files, sockets, the OS clock.
+#   assembly  n333-nano (the `333-nano` binary).
+#   tools     n333-check (the boundary and budget check), n333-lab (the
+#             network-namespace test bed and the measurements).
+#
+# `n333-check` enforces the direction; see crates/check/src/layers.rs.
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+repository = "https://github.com/needmoretruth/333"
+
+[workspace.dependencies]
+# --- pure side: everything here must build for no_std + alloc -------------------
+# SHA-2 is the one assumption the whole protocol rests on: the presence tree and the
+# signature scheme. RustCrypto's crate picks the SHA extensions at run time on x86
+# and ARM; no C, no assembly feature. 0.11 is the version slh-dsa uses, so the tree
+# holds one copy.
+sha2 = { version = "0.11", default-features = false }
+# The signature scheme (FIPS 205, SLH-DSA), hash-based like the presence tree.
+# RustCrypto's implementation: no_std, pure Rust, Apache-2.0 OR MIT. Pinned exactly:
+# it is a release candidate, and a signature format must not move under a caret.
+# `default-features` off drops pkcs8 and alloc, which the protocol does not use.
+slh-dsa = { version = "=0.2.0-rc.5", default-features = false, features = ["zeroize"] }
+# postcard documents a frozen wire format (stable since 1.0.0); the body of every
+# message is postcard. `alloc` only: the pure crates have no `std`.
+postcard = { version = "1.1.3", default-features = false, features = ["alloc"] }
+serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
+zeroize = { version = "1.8", default-features = false, features = ["derive"] }
+
+# --- platform side ---------------------------------------------------------------
+# One thread: the current-thread runtime and nothing that spawns a pool.
+tokio = { version = "1.54", default-features = false, features = ["rt", "net", "time", "io-util", "macros", "sync"] }
+# The operating system's randomness, on every system the nano edition will reach.
+getrandom = { version = "0.3", default-features = false }
+
+# --- tests only ------------------------------------------------------------------
+# A second, independent SLH-DSA implementation, used only to cross-test the first:
+# same keys, same signatures, each accepts the other's.
+fips205 = { version = "=0.5.0", default-features = false, features = ["default-rng", "slh-dsa-sha2-256s"] }
+
+n333-crypto = { path = "crates/crypto" }
+n333-presence = { path = "crates/presence" }
+n333-wire = { path = "crates/wire" }
+n333-dht = { path = "crates/dht" }
+n333-msg = { path = "crates/msg" }
+n333-meet = { path = "crates/meet" }
+n333-rules = { path = "crates/rules" }
+n333-roll = { path = "crates/roll" }
+n333-engine = { path = "crates/engine" }
+n333-store-fs = { path = "crates/store-fs" }
+n333-modkit = { path = "crates/modkit" }
+n333-run-std = { path = "crates/run-std" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+panic = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+indexing_slicing = "warn"
+too_many_lines = "warn"
+
+# Debug info: line tables for our own crates, none for dependencies. Backtraces
+# still name the file and line; full debug info multiplies the size of every test
+# binary and fills the disk when several worktrees build at once.
+[profile.dev]
+debug = "line-tables-only"
+
+# Dependencies are optimised even in test builds: unoptimised SHA-256 and lattice
+# arithmetic turn a presence proof or a signature from microseconds into
+# milliseconds, and the multi-epoch simulations would look like hangs.
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.test.package."*"]
+opt-level = 3
+debug = false
+
+# What is shipped. The binary size budget (2.5 MB) is measured on this profile.
+# The Linux nano release is `cargo nano` (.cargo/config.toml): this profile on
+# static musl. Size first ("z": fewer code pages resident, RSS under 1 MB idle),
+# except the hashing that signatures and presence trees spend their time in, which
+# stays at 3 so begin and signing do not slow down.
+[profile.release]
+strip = "symbols"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+opt-level = "z"
+
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.sha3]
+opt-level = 3
+
+[profile.release.package.keccak]
+opt-level = 3
+
+[profile.release.package.slh-dsa]
+opt-level = 3
+
+[profile.release.package.n333-crypto]
+opt-level = 3
+
+[profile.release.package.n333-presence]
+opt-level = 3

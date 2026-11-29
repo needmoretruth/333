@@ -1,0 +1,128 @@
+//! What `333-nano status` shows, as data. Every number is this node's own
+//! observation; another node may see other numbers, and neither is wrong.
+
+use crate::contact::JoinFailure;
+use crate::engine::Engine;
+use crate::journal::Journal;
+use crate::platform::Platform;
+use alloc::vec::Vec;
+use n333_roll::{Estimate, Watch};
+use n333_rules::standing;
+use n333_wire::Identity;
+
+/// One watched identity as status shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdentityStatus {
+    /// The identity.
+    pub id: Identity,
+    /// Whether this process holds its seed.
+    pub local: bool,
+    /// My seen period: the epochs this node has seen it in, from the first (or
+    /// from the age it inherited) to the current one, both counted, so that it is
+    /// never smaller than the present count.
+    pub seen_for: u64,
+    /// Epochs this node counted it present in, of the last 333.
+    pub present: u32,
+    /// Epochs this node watched it and did not receive its leaf, of the last 333.
+    pub absent: u32,
+    /// Present in at least two thirds of the epochs marked (shown to the user;
+    /// no rule reads it).
+    pub standing: bool,
+    /// Counted present in this epoch or the one before.
+    pub now: bool,
+    /// Others can dial it (it stated an address).
+    pub reachable: bool,
+    /// It was proven to have signed two contradicting records.
+    pub duplicity: bool,
+}
+
+/// The state of a node.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Status {
+    /// Unix time.
+    pub now: u64,
+    /// The current epoch.
+    pub epoch: u64,
+    /// Epoch length in seconds.
+    pub net: u32,
+    /// The genesis identity, once known.
+    pub genesis: Option<Identity>,
+    /// Active peers: identities counted present in the epoch before.
+    pub active: usize,
+    /// Identities watched.
+    pub watched: usize,
+    /// K, the most identities this node watches.
+    pub limit: usize,
+    /// Every watched identity.
+    pub identities: Vec<IdentityStatus>,
+    /// A join is under way.
+    pub joining: bool,
+    /// Why the join stopped, if it did.
+    pub refused: Option<JoinFailure>,
+    /// Whether this node holds `333.txt`.
+    pub file: bool,
+    /// Bytes of memory per watched identity.
+    pub bytes_per_identity: usize,
+    /// The neighbours this epoch (pinned first).
+    pub neighbours: Vec<Identity>,
+    /// First contacts reached in this run, by entry source.
+    pub first_contacts: Vec<(crate::entry::Source, usize)>,
+    /// Nodes in the DHT routing table.
+    pub dht_nodes: usize,
+    /// Peers that took a local identity's leaf from this node this epoch so far.
+    pub took_leaf: usize,
+    /// The same in the epoch before.
+    pub took_leaf_before: usize,
+    /// When a node this node chose to dial (or its inviter) last answered.
+    pub last_contact: Option<u64>,
+    /// How many identities were present in the epoch before, by this node's
+    /// sample (spec/sample.md); a count while it watches everybody it heard of.
+    pub estimate: Estimate,
+}
+
+impl<J: Journal, P: Platform> Engine<J, P> {
+    /// The node's state now.
+    #[must_use]
+    pub fn status(&self) -> Status {
+        let (epoch, base) = (self.epoch, self.watch.base());
+        let identities = self
+            .watch
+            .iter()
+            .map(|e| {
+                let (present, absent) = (self.watch.present(e), self.watch.absent(e));
+                IdentityStatus {
+                    id: e.id,
+                    local: self.local_index(&e.id).is_some(),
+                    seen_for: epoch.saturating_sub(u64::from(e.first_seen)) + 1,
+                    present,
+                    absent,
+                    standing: standing(present, absent),
+                    now: e.present.get(base, epoch) || epoch.checked_sub(1).is_some_and(|p| e.present.get(base, p)),
+                    reachable: self.reachable.contains_key(&e.id),
+                    duplicity: self.duplicity.contains_key(&e.id),
+                }
+            })
+            .collect();
+        Status {
+            now: self.now,
+            epoch,
+            net: self.cfg.net,
+            genesis: self.genesis,
+            active: self.watch.counted(epoch.saturating_sub(1)),
+            watched: self.watch.len(),
+            limit: self.watch.limit(),
+            identities,
+            joining: self.joining.is_some(),
+            refused: self.refused,
+            file: self.has_file,
+            bytes_per_identity: Watch::bytes_per_entry(),
+            neighbours: self.nb.chosen.clone(),
+            first_contacts: self.entry.reached.iter().filter_map(|(s, n)| Some((crate::entry::Source::from_number(*s)?, *n))).collect(),
+            dht_nodes: self.dht.table.len(),
+            took_leaf: self.took_counts().0,
+            took_leaf_before: self.took_counts().1,
+            last_contact: self.entry.last_contact,
+            estimate: self.watch.estimate(epoch.saturating_sub(1)),
+        }
+    }
+}

@@ -1,0 +1,50 @@
+//! The 333 v2 node as a state machine without I/O.
+//!
+//! The runtime gives it the time, connection events and frames; it gives back
+//! commands (connect, send, close, log). Storage is a trait, randomness and the
+//! signature scheme are a trait. So the same engine runs in the nano binary on
+//! tokio, in tests on a virtual clock with hundreds of epochs in seconds, and later
+//! on a microcontroller or in a browser, unchanged.
+//!
+//! Each epoch, each local identity reveals its leaf: pushed whole to a few nodes,
+//! and sent to whoever pulls it here. The node pulls the leaves it lacks of the
+//! identities it watches (at most K), with only the siblings its last path does not
+//! give. A leaf received while this node's clock is in its epoch or the next counts
+//! that identity present (rule C1); nobody's word decides anything. Records travel
+//! by set reconciliation.
+
+#![no_std]
+#![forbid(unsafe_code)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
+
+extern crate alloc;
+
+mod accept;
+mod command;
+mod conn;
+mod contact;
+mod engine;
+mod entry;
+mod find;
+mod gather;
+mod journal;
+mod leaf;
+mod load;
+mod local;
+mod outbox;
+mod platform;
+pub mod policy;
+mod recon;
+mod schedule;
+mod status;
+mod took;
+
+pub use command::{Command, ConnId, Event};
+pub use contact::JoinFailure;
+pub use engine::{Config, Engine, WATCH_PC, WATCH_SMALL};
+pub use entry::Source;
+pub use find::FOUND_PEERS;
+pub use journal::{Journal, Log, MemJournal};
+pub use local::Local;
+pub use platform::Platform;
+pub use status::{IdentityStatus, Status};

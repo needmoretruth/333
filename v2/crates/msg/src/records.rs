@@ -1,0 +1,124 @@
+//! Record bodies, and sealing and opening signed records.
+
+use alloc::string::String;
+use alloc::vec::Vec;
+use n333_crypto::Digest;
+use n333_wire::{DecodeError, Identity, Inception, Signed, decode, encode};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+
+/// The root of an identity's next presence batch (signed by the identity).
+///
+/// An identity has no lifetime: before one batch runs out, the node makes the next
+/// tree (which may take long; nothing waits for it) and publishes its root here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Batch {
+    /// The rule number this record was made under.
+    pub rule: u16,
+    /// The identity, who signs.
+    pub identity: Identity,
+    /// The batch number (1 or more; batch 0 is in the identity document).
+    pub batch: u32,
+    /// The root of that batch's presence tree.
+    pub root: Digest,
+}
+
+/// An identity on this network, and where it can be reached (signed by the
+/// identity over a domain bound to the genesis, see [`bound`]).
+///
+/// The identity document is inside, so the record alone is enough to check the
+/// signature and the identity's presence proofs; an identity is watched once a node
+/// holds such a record. `None` says the identity is behind a router and cannot be
+/// dialled: it pushes its leaves and pulls what it lacks itself. The newest
+/// statement wins; two different statements for one epoch are an equivocation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Address {
+    /// The rule number this record was made under.
+    pub rule: u16,
+    /// The epoch of the statement; a newer one replaces an older one.
+    pub epoch: u64,
+    /// The identity document of the signer (`Inception::to_bytes`, 146 bytes).
+    pub inception: Vec<u8>,
+    /// `host:port`, or `None` for "dial me never, I will come to you".
+    pub addr: Option<String>,
+}
+
+impl Address {
+    /// The signer's identity document, if it reads.
+    #[must_use]
+    pub fn document(&self) -> Option<Inception> {
+        Inception::from_bytes(&self.inception)
+    }
+
+    /// The signer: the hash of its identity document.
+    #[must_use]
+    pub fn identity(&self) -> Option<Identity> {
+        self.document().map(|d| d.identity())
+    }
+}
+
+/// The domain a record of `domain` is signed under on the network of `genesis`:
+/// the domain followed by the genesis identity. A record of another network never
+/// verifies here, so two networks cannot mix records.
+#[must_use]
+pub fn bound(domain: &[u8], genesis: &Identity) -> Vec<u8> {
+    let mut out = Vec::with_capacity(domain.len() + 32);
+    out.extend_from_slice(domain);
+    out.extend_from_slice(&genesis.0);
+    out
+}
+
+/// A signed record opened: the envelope and the body read from it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Opened<T> {
+    /// The envelope, kept for verifying and forwarding.
+    pub signed: Signed,
+    /// The body.
+    pub body: T,
+}
+
+/// Seals a body into a signed record, with `sign` producing (scheme, signature)
+/// over the encoded body.
+pub fn seal<T: Serialize>(body: &T, sign: impl FnOnce(&[u8]) -> (u8, Vec<u8>)) -> Signed {
+    let body = encode(body);
+    let (scheme, signature) = sign(&body);
+    Signed { body, scheme, signature }
+}
+
+/// Reads a signed record's bytes and its body; the signature is not checked here.
+///
+/// # Errors
+/// [`DecodeError`] when the envelope or the body is malformed.
+pub fn open_signed<T: DeserializeOwned>(bytes: &[u8]) -> Result<Opened<T>, DecodeError> {
+    let signed: Signed = decode(bytes)?;
+    let body = decode(&signed.body)?;
+    Ok(Opened { signed, body })
+}
+
+/// Reads a signed record like [`open_signed`], and refuses it unless its bytes
+/// are the one encoding of what they decode to (envelope and body). Otherwise one
+/// signed record would have many byte strings and so many item ids, and an
+/// identity could move its sample key (spec/sample.md) without a new signature.
+///
+/// # Errors
+/// [`DecodeError`] when the record is malformed or not canonical.
+pub fn open_canonical<T: DeserializeOwned + Serialize>(bytes: &[u8]) -> Result<Opened<T>, DecodeError> {
+    let o = open_signed::<T>(bytes)?;
+    if encode(&o.signed) == bytes && encode(&o.body) == o.signed.body { Ok(o) } else { Err(DecodeError::Malformed) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seal_and_open() {
+        let a = Address { rule: 1, epoch: 5, inception: alloc::vec![3; 146], addr: Some("10.0.0.1:3333".into()) };
+        let s = seal(&a, |b| (1, b.to_vec()));
+        let bytes = encode(&s);
+        let o: Opened<Address> = open_signed(&bytes).unwrap();
+        assert_eq!(o.body, a);
+        assert_eq!(o.signed.signature, o.signed.body);
+        assert!(open_signed::<Batch>(&bytes).is_err());
+        assert_eq!(bound(b"d", &Identity([7; 32])).len(), 33);
+    }
+}

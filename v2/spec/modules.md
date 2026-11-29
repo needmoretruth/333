@@ -1,0 +1,134 @@
+# 333 v2: modules
+
+This file specifies how `333-nano` attaches modules: separate programs that add
+a way to reach the network (Tor), a service for others (a meeting point) or a
+heavier tool (an updater), without making the node itself bigger. It specifies
+the socket between node and module and the signed list a module source
+publishes. `spec/vectors/modules.txt` holds its test vectors;
+`n333-conform check spec/vectors/modules.txt` checks an implementation.
+
+Each rule is **protocol** (another implementation of a module or of a source
+must do the same), **default** (what this program does) or **choice** (what the
+user sets), as in `entry.md`.
+
+## 1. A module (protocol)
+
+- A module is one executable named `333-mod-<name>`; `<name>` is 1 to 32 of
+  `a-z`, `0-9` and `-`. It is not a library: it may be written in any language
+  and may link what the node must not (an embedded Tor, TLS).
+- The node starts each installed module with one end of a Unix stream socket as
+  its standard input, its working directory set to its data folder, and its
+  standard output and error appended to its log. The module speaks the frames of
+  section 2 on that socket and ends when the socket closes.
+- The node owns the module's life: it starts it with the node, restarts it when
+  it ends (after 1 second, doubling to at most 60, back to 1 after a minute of
+  running), ends it when it sends no Hello within 10 seconds, and stops it with
+  the node (Stop, then after 2 seconds a kill).
+
+Default layout in the node's home:
+
+| path | what |
+|---|---|
+| `modules/333-mod-<name>` | the program |
+| `modules/<name>/` | its data; kept when the module is removed |
+| `modules/<name>.log` | its output; moved to `.log.old` past 1 MiB |
+| `modules/installed` | `module <name> <version> <sha256> <source key>` per module |
+| `modules/sources` | `source <url> <source key>` per source the user added |
+| `modules/seen` | the highest `issued` seen per source key (section 3) |
+| `modules/previous/` | the version the last update of each module (and of `333-nano`) replaced, laid out as `modules/` |
+| `modules/staged/` | checked files `333-mod-update` brought; installed only by a user's command |
+
+## 2. The module socket, version 1 (protocol)
+
+A frame is `length (4 bytes, big-endian, counts what follows) || kind (2 bytes,
+big-endian) || body`, the header of the network's frames. The length is at most
+65536. The body is UTF-8 lines `key value` (or a bare `key`), each ended by a
+line feed; a key is 1 to 32 of `a-z`, `0-9`, `-` and `.`; a value has no line
+feed or carriage return. A key may repeat. A frame with an invalid body ends
+the connection; unknown kinds and unknown keys are skipped.
+
+| kind | name | from | keys |
+|---|---|---|---|
+| 1 | Hello | module, first | `module <name>`, `version <v>`, `protocol 1`, any `provides <what>` |
+| 2 | Setup | node, answers Hello | `home <data folder>`, `node-home <node's home>`, `node-version <v>`; for a Tor module `forward 3333 127.0.0.1:<port>` (where its onion service forwards); then each user setting `mod.<name>.<key>` as `<key> <value>` |
+| 3 | State | module, whenever it changes and when asked | the whole state: `ready 0\|1`, any `problem <text>`, any `notice <text>`, and what the module offers (below) |
+| 4 | Ask | node | none: send your State now |
+| 5 | Stop | node | none: stop now |
+
+A Tor module (`tor` or `arti`) states `socks <IP:PORT>` (a SOCKS5 proxy that
+takes user name and password, so each peer gets its own circuit) and, once its
+onion service is up, `onion <56 base32 letters>.onion:3333`. A meeting point
+module states `listening <IP:PORT>`.
+
+## 3. A module source and its manifest (protocol)
+
+A source is a folder reachable by `https://` or `http://` (a release page, a
+mirror, a friend's disk) holding `333-manifest.txt`, `333-manifest.sig` and the
+files it lists. The manifest is text, version 1:
+
+```text
+333-manifest 1
+issued <unix seconds>
+file <program> <version> <target> <size> <sha256, 64 hex digits>
+```
+
+- `issued` appears once; any number of `file` lines follow. A line this
+  reader cannot read refuses the whole manifest.
+- `<program>` is `333-nano` or `333-mod-<name>`; `<version>` is 1 to 4 dotted
+  numbers, compared number by number; `<target>` is `<arch>-<os>` such as
+  `x86_64-linux`, `aarch64-macos`. The file's name in the source is
+  `<program>-<version>-<target>`.
+- `333-manifest.sig` is the scheme byte (1: SLH-DSA-SHA2-256s) followed by the
+  signature of the manifest's exact bytes under the domain `333.v2.manifest`
+  with the source key.
+- A source key's text form is `333key:<scheme>:<public key in hex>`.
+
+A downloader:
+
+1. verifies the signature with a key it already trusts (the program's built-in
+   key, or one its user added with `module source add URL KEY`); a manifest
+   that does not verify is refused;
+2. refuses a manifest whose `issued` is lower than the highest it has seen from
+   that key, so a mirror cannot replay an old list to bring back an old version;
+3. checks each downloaded file's size and SHA-256 against its line before it
+   writes the file into place (a new file, then a rename).
+
+## 4. The manager (default)
+
+- Nothing changes by itself. Every add, update, reinstall and removal is a
+  command the user typed; a node never updates a module or itself on its own.
+- A module updates only from the key it was installed with, and only to a
+  higher version. Reinstall fetches the same version again; a source that no
+  longer has it is refused rather than moved to another version.
+- `module add ./FILE` installs a file from disk only with its source's signed
+  manifest beside it, from a key the user trusts.
+- Downloads use `curl` (or `wget`) from the machine: the node carries no HTTPS.
+  Once a Tor module is installed, every download goes through its SOCKS port
+  (`socks5h`, so names resolve inside Tor) and waits until it is ready; only
+  the first Tor module itself is fetched directly.
+- One Tor module at a time. Adding or removing one restarts the node, because
+  it changes how the node listens and dials.
+- An update keeps the version it replaced; `module rollback NAME` and
+  `update rollback` put it back (and keep the replaced one, so a second
+  rollback goes forward again). A rollback is the user's command too.
+- The module `update` looks for new versions on its own schedule (every 24
+  hours by default) at each trusted source and at mirrors the user lists
+  (`module set update mirror URL`), checks each manifest as in section 3,
+  downloads newer files into `modules/staged/` (resuming a part an earlier try
+  left) and states a `notice` naming the command that installs them. It never
+  installs: the manager takes a staged file only when the user asks for that
+  version, and checks it again.
+
+## 5. Tor mode (default; design 11.2)
+
+While a Tor module is installed:
+
+- the node listens on a loopback port only, which the onion service forwards
+  to, and states only its onion address;
+- beacons and BitTorrent DHT rendezvous are off;
+- every dial goes through the module's SOCKS port, names resolve inside Tor,
+  and each peer gets its own circuit (SOCKS user name = the target);
+- meeting points are only read (a visit through Tor leaves no record, since the
+  meeting point would see the exit's address);
+- while the module is not ready the node dials nobody: there is no direct
+  fallback.

@@ -1,0 +1,275 @@
+//! Taking records in: every check a record must pass before it is stored.
+//!
+//! A record is checked once, when it arrives, and stored as the exact bytes that
+//! arrived; it is forwarded as those bytes. Every signature is checked over a
+//! domain bound to this node's genesis, so a record of another network never
+//! checks. A record whose signer is not known yet waits in a short pending list:
+//! records travel in no fixed order. A record of a rule this node's software does
+//! not know is not taken (excluded, not false). For one sequence number the first
+//! record seen stays; a different second one makes an equivocation proof.
+
+use crate::command::Event;
+use crate::engine::Engine;
+use crate::journal::{Journal, Log};
+use crate::platform::Platform;
+use alloc::vec::Vec;
+use n333_crypto::{PublicKey, domain};
+use n333_msg::{Address, Batch, Equivocation, Item, bound, item_id, open_canonical, open_signed, seal};
+use n333_presence::Proof;
+use n333_roll::{Admit, Entry, NONE};
+use n333_rules::known;
+use n333_wire::{Inception, Kind, Prefix, Signed, encode};
+use serde::Serialize;
+
+/// How many records may wait for their signer.
+const PENDING_MAX: usize = 512;
+/// How many bytes of records may wait (eight address records): a record left out
+/// comes again at the next reconciliation, so the list need not grow with a sync.
+const PENDING_BYTES: usize = 256 * 1024;
+
+/// What became of a record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    /// Checked and stored.
+    Stored,
+    /// Already known (or superseded).
+    Known,
+    /// Its signer or the network is not known yet.
+    Pending,
+    /// It fails a check.
+    Refused(&'static str),
+}
+
+/// The order records are taken in within one batch: addresses (which carry the
+/// identity documents) first, then what refers to them.
+fn priority(kind: u16) -> u8 {
+    match Kind::from_number(kind) {
+        Some(Kind::Address) => 0,
+        Some(Kind::Batch) => 1,
+        _ => 2,
+    }
+}
+
+/// Orders records addresses first, keeping arrival order within a kind (one sort
+/// for every caller, so one copy of it in the binary).
+fn by_priority(items: &mut [Item]) {
+    items.sort_by_key(|i| priority(i.kind));
+}
+
+/// The signing domain of the records inside an encoded equivocation.
+fn equivocation_domain(bytes: &[u8]) -> &'static [u8] {
+    match Equivocation::from_bytes(bytes).and_then(|e| Kind::from_number(e.kind)) {
+        Some(Kind::Batch) => domain::REC_BATCH,
+        _ => domain::REC_ADDR,
+    }
+}
+
+impl<J: Journal, P: Platform> Engine<J, P> {
+    /// Takes a batch of records, addresses first, then retries what was pending.
+    pub(crate) fn take_items(&mut self, mut items: Vec<Item>) {
+        by_priority(&mut items);
+        for item in items {
+            self.take_or_hold(item);
+        }
+        self.retry_pending();
+    }
+
+    fn take_or_hold(&mut self, item: Item) -> Outcome {
+        let outcome = self.take(&item);
+        let held: usize = self.pending.iter().map(|i| i.bytes.len()).sum();
+        let room = self.pending.len() < PENDING_MAX && held + item.bytes.len() <= PENDING_BYTES;
+        if outcome == Outcome::Pending && room && !self.pending.contains(&item) {
+            self.pending.push(item);
+        }
+        outcome
+    }
+
+    fn retry_pending(&mut self) {
+        loop {
+            let mut waiting = core::mem::take(&mut self.pending);
+            by_priority(&mut waiting);
+            let before = waiting.len();
+            for item in waiting {
+                self.take_or_hold(item);
+            }
+            if self.pending.len() >= before {
+                return;
+            }
+        }
+    }
+
+    /// Checks and stores one record.
+    pub(crate) fn take(&mut self, item: &Item) -> Outcome {
+        let outcome = match Kind::from_number(item.kind) {
+            Some(Kind::Address) => self.take_address(&item.bytes),
+            Some(Kind::Batch) => self.take_batch(&item.bytes),
+            Some(Kind::Equivocation) => self.take_equivocation(&item.bytes),
+            _ => Outcome::Refused("not a record kind this build knows"),
+        };
+        if outcome == Outcome::Stored {
+            self.log(Event::Stored { kind: item.kind });
+        }
+        outcome
+    }
+
+    /// Whether this node's software takes records of rule `number`.
+    pub(crate) fn rule_known(&self, number: u16) -> bool {
+        known(number) || number == self.cfg.rule
+    }
+
+    /// Whether `signed` is signed by `key` under `dom` on this node's network.
+    /// `None` while the network is not known.
+    fn signed_by(&mut self, key: &PublicKey, dom: &[u8], signed: &Signed) -> Option<bool> {
+        let dom = bound(dom, &self.genesis?);
+        Some(self.platform.verify(key, &dom, &signed.body, signed.scheme, &signed.signature).is_ok())
+    }
+
+    /// Starts watching the identity of `inc`, whose address record has sample key
+    /// `key` and epoch `stated`: stores its document and adds an entry. Once the
+    /// table holds K, only an identity nearer the centre than the farthest one
+    /// held gets in, and that farthest one leaves (spec/sample.md); a pinned or
+    /// local one always gets in.
+    fn learn(&mut self, inc: &Inception, key: u64, stated: u64) -> Outcome {
+        let id = inc.identity();
+        if !self.beyond_limit(&id) {
+            let Self { watch, cfg, local_ids, .. } = self;
+            match watch.admit(key, stated, self.epoch, |x| cfg.pinned.contains(x) || local_ids.contains_key(x)) {
+                Admit::Room => {}
+                Admit::Evicted(e) => self.forget_entry(&e),
+                Admit::Refused => return Outcome::Refused("outside this node's sample"),
+            }
+        }
+        let Some(at) = self.journal.append(Log::Inception, &inc.to_bytes()) else {
+            return Outcome::Refused("storage");
+        };
+        let mut entry = Entry::new(id, self.epoch, at);
+        if let Some(age) = self.inherited.get(&id).and_then(|a| u32::try_from(*a).ok()) {
+            entry.first_seen = entry.first_seen.min(age);
+        }
+        if self.watch.insert(entry, true) { Outcome::Stored } else { Outcome::Refused("already watched") }
+    }
+
+    fn take_address(&mut self, bytes: &[u8]) -> Outcome {
+        // Only the one encoding: otherwise the same signed record would have many
+        // item ids, and so many sample keys, without a new signature.
+        let Ok(o) = open_canonical::<Address>(bytes) else {
+            return Outcome::Refused("malformed address");
+        };
+        let Some(inc) = o.body.document() else {
+            return Outcome::Refused("malformed identity document");
+        };
+        let id = inc.identity();
+        if !self.rule_known(o.body.rule) || o.body.epoch > self.epoch + 1 || id.prefix() != Prefix::Faithful || inc.created > self.epoch + 1 {
+            return Outcome::Refused("address fails its checks");
+        }
+        let key = item_id(Kind::Address.number(), bytes);
+        let (current_at, current, held_key) = self.watch.find(&id).map_or((NONE, NONE, None), |(_, m)| (m.address_at, m.stated, Some(m.key)));
+        if current != NONE && (held_key == Some(key) || u64::from(current) > o.body.epoch) {
+            return Outcome::Known;
+        }
+        match self.signed_by(&inc.key, domain::REC_ADDR, &o.signed) {
+            None => return Outcome::Pending,
+            Some(false) => return Outcome::Refused("address signature"),
+            Some(true) => {}
+        }
+        if current != NONE && u64::from(current) == o.body.epoch {
+            return self.contradicts(Kind::Address, Log::Address, current_at, bytes);
+        }
+        if held_key.is_none()
+            && let Outcome::Refused(why) = self.learn(&inc, key, o.body.epoch)
+        {
+            return Outcome::Refused(why);
+        }
+        let Some(at) = self.journal.append(Log::Address, bytes) else {
+            return Outcome::Refused("storage");
+        };
+        self.set_address(&o, at, key);
+        Outcome::Stored
+    }
+
+    fn take_batch(&mut self, bytes: &[u8]) -> Outcome {
+        let Ok(o) = open_signed::<Batch>(bytes) else {
+            return Outcome::Refused("malformed batch");
+        };
+        let b = &o.body;
+        let held = self.batches.get(&(b.identity, b.batch)).copied();
+        if held.is_some_and(|(root, ..)| root == b.root) {
+            return Outcome::Known;
+        }
+        let Some(inc) = self.inception_of(&b.identity) else {
+            return Outcome::Pending;
+        };
+        if b.batch == 0 || !self.rule_known(b.rule) {
+            return Outcome::Refused("batch fails its checks");
+        }
+        match self.signed_by(&inc.key, domain::REC_BATCH, &o.signed) {
+            None => return Outcome::Pending,
+            Some(false) => return Outcome::Refused("batch signature"),
+            Some(true) => {}
+        }
+        if let Some((_, at, _)) = held {
+            return self.contradicts(Kind::Batch, Log::Batch, at, bytes);
+        }
+        let Some(at) = self.journal.append(Log::Batch, bytes) else {
+            return Outcome::Refused("storage");
+        };
+        self.batches.insert((b.identity, b.batch), (b.root, at, item_id(Kind::Batch.number(), bytes)));
+        Outcome::Stored
+    }
+
+    /// A checked record contradicts the one stored at `at`: keeps the stored one
+    /// (first seen wins) and takes the pair as an equivocation proof.
+    fn contradicts(&mut self, kind: Kind, log: Log, at: u32, bytes: &[u8]) -> Outcome {
+        let Some(first) = self.journal.read(log, at) else {
+            return Outcome::Refused("storage");
+        };
+        if first != bytes
+            && let Some(e) = Equivocation::of(kind.number(), &first, bytes)
+        {
+            self.take(&Item { kind: Kind::Equivocation.number(), bytes: encode(&e) });
+        }
+        Outcome::Known
+    }
+
+    fn take_equivocation(&mut self, bytes: &[u8]) -> Outcome {
+        let Some(d) = Equivocation::from_bytes(bytes).and_then(|e| e.check()) else {
+            return Outcome::Refused("not an equivocation");
+        };
+        if self.duplicity.contains_key(&d.identity) {
+            return Outcome::Known;
+        }
+        let Some(inc) = self.inception_of(&d.identity) else {
+            return Outcome::Pending;
+        };
+        let dom = equivocation_domain(bytes);
+        let [a, b] = &d.signed;
+        match (self.signed_by(&inc.key, dom, a), self.signed_by(&inc.key, dom, b)) {
+            (Some(true), Some(true)) => {}
+            (None, _) | (_, None) => return Outcome::Pending,
+            _ => return Outcome::Refused("equivocation signatures"),
+        }
+        let Some(at) = self.journal.append(Log::Equivocation, bytes) else {
+            return Outcome::Refused("storage");
+        };
+        self.duplicity.insert(d.identity, (at, item_id(Kind::Equivocation.number(), bytes)));
+        self.log(Event::Equivocation { identity: d.identity });
+        Outcome::Stored
+    }
+
+    /// Signs a record body as local identity `local` on this node's network; the
+    /// encoded signed record.
+    pub(crate) fn sign_record<T: Serialize>(&mut self, local: usize, dom: &[u8], body: &T) -> Option<Vec<u8>> {
+        let dom = bound(dom, &self.genesis?);
+        let Self { locals, platform, .. } = self;
+        let key = locals.get(local)?.key();
+        Some(encode(&seal(body, |b| platform.sign(key, &dom, b))))
+    }
+
+    /// The presence proof of local identity `local` for `epoch`.
+    pub(crate) fn prove_local(&self, local: usize, epoch: u64) -> Option<Proof> {
+        let l = self.locals.get(local)?;
+        let at = l.inception.leaf_at(epoch)?;
+        let upper = self.journal.get(&crate::local::Local::upper_key(&l.id, at.batch))?;
+        l.prove(epoch, &upper)
+    }
+}

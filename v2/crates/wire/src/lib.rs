@@ -1,0 +1,32 @@
+//! The bytes of 333 v2 that are not a message body: identities, the identity
+//! document, frames, kind numbers, capability flags and the decoding rules.
+//!
+//! FROZEN as a whole after 3.3.3. Two choices carry the rest:
+//!
+//! - A frame names its kind with a number, and a signed frame carries its body's
+//!   length, its scheme number and then the signature. A node that does not know a
+//!   kind, a scheme or a capability skips it without dropping the connection
+//!   (Nostr NIP-01 grew this way), which is what lets parts be replaced while the
+//!   network runs (design section 10.2).
+//! - Decoding refuses trailing bytes (D-45): one message has one encoding.
+
+#![no_std]
+#![forbid(unsafe_code)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
+
+extern crate alloc;
+
+mod bech32;
+mod caps;
+mod codec;
+mod frame;
+mod identity;
+mod inception;
+mod kind;
+
+pub use caps::{CAP_BUNDLE, CAP_RANGE, CAP_RECONCILE, CAP_SHOW, Caps, grease, is_grease};
+pub use codec::{DecodeError, decode, encode};
+pub use frame::{Frame, LENGTH_LEN, MAX_FRAME, Signed, frame_length};
+pub use identity::{HRP, Identity, Prefix, TEXT_LEN};
+pub use inception::{INCEPTION_LEN, Inception, LeafAt};
+pub use kind::Kind;

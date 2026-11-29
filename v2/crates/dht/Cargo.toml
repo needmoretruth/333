@@ -1,0 +1,15 @@
+[package]
+name = "n333-dht"
+description = "Where 333 v2 nodes find each other without one entry point: routing ids bound to IP groups, disjoint-path lookups, node-secret ranking and source quotas."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+n333-crypto.workspace = true
+n333-wire.workspace = true
+
+[lints]
+workspace = true

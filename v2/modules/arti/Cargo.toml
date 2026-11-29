@@ -1,0 +1,27 @@
+[package]
+name = "n333-mod-arti"
+description = "333-mod-arti: reach the 333 v2 network through Tor built into the module (arti), as a module of 333-nano."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-mod-arti"
+path = "src/main.rs"
+
+[dependencies]
+n333-modkit.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+arti-client = { version = "0.48", default-features = false, features = ["tokio", "rustls", "compression", "static-sqlite", "pt-client", "bridge-client", "onion-service-client", "onion-service-service"] }
+tor-hsservice = "0.48"
+tor-cell = "0.48"
+tor-proto = "0.48"
+tor-rtcompat = "0.48"
+safelog = "0.10"
+rustls.workspace = true
+futures = "0.3"
+
+[lints]
+workspace = true

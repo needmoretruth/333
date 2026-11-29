@@ -1,0 +1,22 @@
+[package]
+name = "n333-engine"
+description = "The 333 v2 node as a state machine without I/O: frames and time in, commands out."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+n333-crypto.workspace = true
+n333-presence.workspace = true
+n333-wire.workspace = true
+n333-dht.workspace = true
+n333-msg.workspace = true
+n333-meet.workspace = true
+n333-rules.workspace = true
+n333-roll.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

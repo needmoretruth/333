@@ -1,0 +1,24 @@
+[package]
+name = "n333-mod-update"
+description = "333-mod-update: look for, download, resume and check new versions of 333-nano and its modules from several mirrors; never installs by itself."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-mod-update"
+path = "src/main.rs"
+
+[dependencies]
+n333-modkit.workspace = true
+tokio.workspace = true
+rustls.workspace = true
+webpki-roots = "1"
+
+[dev-dependencies]
+n333-crypto = { path = "../../crates/crypto" }
+
+[lints]
+workspace = true
