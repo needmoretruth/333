@@ -1,0 +1,19 @@
+[package]
+name = "n333-mod-tor"
+description = "333-mod-tor: reach the 333 v2 network through the machine's own tor, as a module of 333-nano."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-mod-tor"
+path = "src/main.rs"
+
+[dependencies]
+n333-modkit.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
