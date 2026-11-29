@@ -109,12 +109,13 @@ pub(crate) fn names(dir: &Path, map: &[(&str, &str)]) -> io::Result<()> {
     sh(&["mount", "--bind", &r.to_string_lossy(), "/etc/resolv.conf"]).map(drop)
 }
 
-/// Resident KiB of a process by kind of mapping: (its program file, heap and
-/// anonymous memory, stack, everything else, all private dirty pages).
+/// KiB of one smaps `field` (such as `Rss` or `Referenced`) of a process by kind
+/// of mapping: [its program file, heap and anonymous memory, stack, everything
+/// else].
 #[must_use]
-pub(crate) fn smaps(pid: u32, program: &str) -> Option<(u64, u64, u64, u64, u64)> {
+pub(crate) fn smaps(pid: u32, program: &str, field: &str) -> Option<[u64; 4]> {
     let text = std::fs::read_to_string(format!("/proc/{pid}/smaps")).ok()?;
-    let (mut out, mut kind) = ((0, 0, 0, 0, 0), 3);
+    let (mut out, mut kind) = ([0u64; 4], 3);
     for line in text.lines() {
         let mut words = line.split_whitespace();
         let first = words.next().unwrap_or_default();
@@ -128,17 +129,22 @@ pub(crate) fn smaps(pid: u32, program: &str) -> Option<(u64, u64, u64, u64, u64)
             };
             continue;
         }
-        let kib: u64 = words.next().and_then(|w| w.parse().ok()).unwrap_or(0);
-        match (first, kind) {
-            ("Rss:", 0) => out.0 += kib,
-            ("Rss:", 1) => out.1 += kib,
-            ("Rss:", 2) => out.2 += kib,
-            ("Rss:", _) => out.3 += kib,
-            ("Private_Dirty:", _) => out.4 += kib,
-            _ => {}
+        if first.strip_suffix(':') == Some(field)
+            && let Some(slot) = out.get_mut(kind)
+        {
+            *slot += words.next().and_then(|w| w.parse::<u64>().ok()).unwrap_or(0);
         }
     }
     Some(out)
+}
+
+/// Clears the referenced bits of every page of a process, so a later
+/// `Referenced` count shows only what it touched since.
+///
+/// # Errors
+/// When the file cannot be written.
+pub(crate) fn clear_refs(pid: u32) -> io::Result<()> {
+    std::fs::write(format!("/proc/{pid}/clear_refs"), "1")
 }
 
 /// A host on the open segment at `10.33.0.<last>`.

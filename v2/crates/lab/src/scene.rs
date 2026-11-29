@@ -226,12 +226,34 @@ fn measure(run: &Run) -> io::Result<()> {
         let (rss, hwm, threads) = n.pid.and_then(memory).unwrap_or_default();
         let per = |now: u64, then: u64| (now.saturating_sub(then)) as f64 / epochs;
         println!("NODE {} rss_kib={rss} peak_kib={hwm} threads={threads} tx_per_epoch={:.0} rx_per_epoch={:.0}", n.name, per(tx, tx0), per(rx, rx0));
-        let (code, heap, stack, other, dirty) = n.pid.and_then(|p| netns::smaps(p, &run.bin)).unwrap_or_default();
+        let [code, heap, stack, other] = n.pid.and_then(|p| netns::smaps(p, &run.bin, "Rss")).unwrap_or_default();
+        let dirty: u64 = n.pid.and_then(|p| netns::smaps(p, &run.bin, "Private_Dirty")).unwrap_or_default().iter().sum();
         println!("SMAPS {} program={code} heap_anon={heap} stack={stack} other={other} private_dirty={dirty}", n.name);
     }
+    working_set(run, 1)?;
+    working_set(run, 2)?;
     for n in &run.nodes {
         run.nano(None, &n.home, &["status"])?;
     }
     println!("BINARY {} bytes", std::fs::metadata(&run.bin)?.len());
+    Ok(())
+}
+
+/// The pages each node touches over three quiet epochs (its working set): RSS
+/// counts every cached program page the kernel maps around a touched one, so
+/// it overstates what a node needs.
+fn working_set(run: &Run, round: u32) -> io::Result<()> {
+    for pid in run.nodes.iter().filter_map(|n| n.pid) {
+        netns::clear_refs(pid)?;
+    }
+    pause(3 * EPOCH);
+    for n in &run.nodes {
+        let Some(pid) = n.pid else { continue };
+        let [code, heap, stack, other] = netns::smaps(pid, &run.bin, "Referenced").unwrap_or_default();
+        let pss: u64 = netns::smaps(pid, &run.bin, "Pss").unwrap_or_default().iter().sum();
+        let dirty: u64 = netns::smaps(pid, &run.bin, "Private_Dirty").unwrap_or_default().iter().sum();
+        let total = code + heap + stack + other;
+        println!("WSET{round} {} total={total} program={code} heap_anon={heap} stack={stack} other={other} pss={pss} private_dirty={dirty}", n.name);
+    }
     Ok(())
 }
