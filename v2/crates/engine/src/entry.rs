@@ -10,7 +10,8 @@
 //! source vouched for with a signed record must show that identity. Once one node
 //! of the network answers, the node takes the union of what its contacts hold and
 //! stops asking the sources; they are consulted again only after two epochs without
-//! any contact.
+//! any contact. A node that joined by invitation also asks them once, so its first
+//! view is not its inviter's alone.
 
 use crate::command::{ConnId, Event};
 use crate::conn::{Conn, Purpose};
@@ -80,11 +81,24 @@ pub(crate) struct Entry {
     pub reached: BTreeMap<u8, usize>,
     /// DHT seed addresses.
     pub seeds: Vec<SocketAddr>,
+    /// Until when a node that just joined by invitation also asks its entry sources
+    /// (design 2.8 rule 1: one inviter is not a newcomer's only view).
+    pub newcomer_until: Option<u64>,
 }
 
 impl Entry {
     pub(crate) const fn new(secret: [u8; 32], now: u64) -> Self {
-        Self { secret, cands: Vec::new(), tried: BTreeSet::new(), next_round: 0, last_contact: None, started: now, reached: BTreeMap::new(), seeds: Vec::new() }
+        Self {
+            secret,
+            cands: Vec::new(),
+            tried: BTreeSet::new(),
+            next_round: 0,
+            last_contact: None,
+            started: now,
+            reached: BTreeMap::new(),
+            seeds: Vec::new(),
+            newcomer_until: None,
+        }
     }
 }
 
@@ -145,17 +159,26 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Whether the node should consult its entry sources now: it knows the genesis,
-    /// is not joining by invitation, and no node of its network said Hello for two
-    /// epochs (its own stored view gets a quarter epoch first).
+    /// is not in the middle of joining by invitation, and either no node it chose to
+    /// dial said Hello for two epochs (its own stored view gets a quarter epoch
+    /// first), or it just joined by invitation and no other source has given it a
+    /// first contact yet (for two epochs at most).
     #[must_use]
     pub fn needs_entry(&self) -> bool {
         let len = u64::from(self.cfg.net);
         let own_view = self.reachable.iter().any(|id| !self.is_local(id));
         let grace = if own_view { len / 4 } else { 0 };
-        self.genesis.is_some()
-            && self.joining.is_none()
-            && self.entry.last_contact.is_none_or(|t| self.now >= t + 2 * len)
-            && self.now >= self.entry.started + grace
+        let alone = self.entry.last_contact.is_none_or(|t| self.now >= t + 2 * len) && self.now >= self.entry.started + grace;
+        let newcomer = self.entry.newcomer_until.is_some_and(|t| self.now < t) && self.entry.reached.is_empty();
+        self.genesis.is_some() && self.joining.is_none() && (alone || newcomer)
+    }
+
+    /// The node just joined by invitation: it also takes first contacts from its
+    /// entry sources, the same share from each, so a hostile inviter is not all it
+    /// sees.
+    pub(crate) fn newcomer(&mut self) {
+        self.entry.newcomer_until = Some(self.now + 2 * u64::from(self.cfg.net));
+        self.entry.next_round = self.now;
     }
 
     /// One round of first contacts each eighth of an epoch while the node needs them.

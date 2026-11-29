@@ -195,6 +195,21 @@ fn a_hostile_meeting_point_cannot_forge_a_contact() {
 }
 
 #[test]
+fn an_invited_newcomer_also_takes_a_first_contact_from_another_source() {
+    // V is invited by A and also has a contact file naming B: on its first entry
+    // it reaches B through the file too, so A is not its only view.
+    let mut net = Net::new(NET, 5);
+    let (_, a, _) = three(&mut net);
+    let v = net.add(None);
+    net.node_mut(v).offer(Source::File, sock(&at(3, 0, 1)), None);
+    net.join(v, a);
+    net.step(u64::from(NET / 8) + 1);
+    net.step(u64::from(NET / 8) + 1);
+    assert_eq!(net.node(v).status().first_contacts, vec![(Source::File, 1)]);
+    assert!(!net.node(v).needs_entry(), "one other source is enough");
+}
+
+#[test]
 fn a_dht_walk_from_one_seed_finds_first_contacts() {
     let mut net = Net::new(NET, 5);
     let (g, a, b) = three(&mut net);

@@ -97,6 +97,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.set_genesis(g);
         }
         self.joining = None;
+        // The inviter is a contact (its Hello came before this node knew the
+        // genesis); only the newcomer rule keeps the other sources asked.
+        self.entry.last_contact = Some(self.now);
+        self.newcomer();
         self.log(Event::Joined { accepted: true });
         let ask = Ask { ages: self.cfg.inherit_age, file: !self.has_file };
         self.send(conn, &Frame::of(Kind::Ask.number(), &ask));
