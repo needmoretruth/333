@@ -1,10 +1,10 @@
-//! Dependency direction and the lock file.
+//! Dependency direction.
 //!
 //! The workspace has four layers and a dependency only points down (see the root
 //! `Cargo.toml`). Inside the pure layer the crates are ordered too, so the protocol
-//! has no cycles a later change could slip in. The lock file must hold no crate that
-//! builds C or links a system library: every such crate is either named `-sys` or
-//! depends on one of the build helpers listed in [`C_BUILDERS`].
+//! has no cycles a later change could slip in. The language of an outside crate is
+//! not a rule (only its licence is); what must stay pure Rust for a technical reason
+//! is guarded by the `no_std` target build of the pure crates.
 
 use std::fs;
 use std::io;
@@ -18,14 +18,6 @@ const PLATFORM: [&str; 3] = ["store-fs", "modkit", "run-std"];
 const ASSEMBLY: [&str; 3] = ["nano", "mod-meet", "mod-tor"];
 /// The tool crates.
 const TOOLS: [&str; 4] = ["check", "conform", "lab", "sign"];
-
-/// Crates that compile C or find system libraries.
-const C_BUILDERS: [&str; 5] = ["cc", "cmake", "pkg-config", "bindgen", "vcpkg"];
-
-/// Lock entries that are compiled only for Windows targets (tokio and getrandom
-/// declare them there). They are plain Rust declarations of Windows calls; the
-/// release measurement confirms with `cargo tree --target` that no C crate is built.
-const WINDOWS_ONLY: [&str; 1] = ["windows-sys"];
 
 /// Outside crates a pure crate may use: they build for `no_std`.
 const PURE_OUTSIDE: [&str; 5] = ["sha2", "slh-dsa", "postcard", "serde", "zeroize"];
@@ -55,7 +47,7 @@ fn dependencies(manifest: &str) -> Vec<String> {
     out
 }
 
-/// Every broken direction rule and C crate.
+/// Every broken direction rule.
 pub(crate) fn check(root: &Path) -> io::Result<Vec<String>> {
     let mut problems = Vec::new();
     for entry in fs::read_dir(root.join("crates"))? {
@@ -80,20 +72,7 @@ pub(crate) fn check(root: &Path) -> io::Result<Vec<String>> {
             }
         }
     }
-    problems.extend(lock_problems(&fs::read_to_string(root.join("Cargo.lock"))?));
     Ok(problems)
-}
-
-/// C crates in the lock file.
-fn lock_problems(lock: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    for block in lock.split("[[package]]") {
-        let name = block.lines().find_map(|l| l.strip_prefix("name = ")).map(|n| n.trim_matches('"')).unwrap_or_default();
-        if (name.ends_with("-sys") && !WINDOWS_ONLY.contains(&name)) || C_BUILDERS.contains(&name) {
-            out.push(format!("Cargo.lock: {name} builds C or links a system library"));
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -101,11 +80,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_dependencies_and_finds_c() {
+    fn reads_dependencies_and_ranks_layers() {
         let m = "[package]\nname = \"x\"\n[dependencies]\nn333-wire.workspace = true\nserde = { version = \"1\" }\n\n[lints]\nworkspace = true\n";
         assert_eq!(dependencies(m), vec!["n333-wire", "serde"]);
-        let lock = "[[package]]\nname = \"cc\"\n\n[[package]]\nname = \"sha2\"\n\n[[package]]\nname = \"libz-sys\"\n";
-        assert_eq!(lock_problems(lock).len(), 2);
         assert!(rank("crypto") < rank("engine") && rank("engine") < rank("store-fs"));
     }
 }

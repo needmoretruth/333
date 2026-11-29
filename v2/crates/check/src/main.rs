@@ -1,7 +1,7 @@
 //! `n333-check`: the rules of this workspace that the compiler does not enforce.
 //!
 //! Run from the `v2` directory: `cargo run -p n333-check`. It reads the manifests,
-//! the lock file and the sources, prints each broken rule with its place, and exits
+//! the sources, prints each broken rule with its place, and exits
 //! with 1 if any rule is broken. Written in Rust with the standard library only, so
 //! the check itself adds nothing to trust.
 
@@ -25,7 +25,7 @@ fn main() -> ExitCode {
         Err(e) => problems.push(format!("cannot read the sources: {e}")),
     }
     if problems.is_empty() {
-        println!("check passed: layers, lock file, file sizes, no_std");
+        println!("check passed: layers, file sizes, no_std");
         ExitCode::SUCCESS
     } else {
         for p in &problems {
