@@ -26,9 +26,10 @@ bootstrap-begun = the file is in this node's directory and this node is the star
 
     That is the founder's position and not an ordinary one. A roll
     admits whoever received the file, so a node that received it from
-    nobody is on no roll: nobody will come here to ask anything, and
-    this node is never drawn to ask anybody. It can still go to the
-    ones drawn to ask it and be witnessed that way.
+    nobody is on no roll and is never counted, and nobody will come
+    here to ask anything. Once it has handed the file on, it is drawn
+    to ask others like anybody on the roll. It can still go to the ones
+    drawn to ask it and be witnessed that way.
 
     Whoever you hand the file to afterwards is admitted the ordinary
     way, with both of you signing, and is counted from that moment.

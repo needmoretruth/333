@@ -25,14 +25,13 @@
 //! inside the wire's frame limit. A peer that says nothing is the caller's deadline
 //! to handle, and a peer that says the wrong thing ends the round.
 
-use std::collections::BTreeSet;
-
 use futures::{AsyncRead, AsyncWrite};
 use n333_core::attestation::{self, Attestation, SignedAttestation};
 use n333_core::chain::Head;
 use n333_core::challenge::{self, Answer, Challenge, Exchange, SignedChallenge};
+use n333_core::draw::{self, Pool};
 use n333_core::epoch::MAX_CLOCK_SKEW_EPOCHS;
-use n333_core::{Epoch, Identity, draw};
+use n333_core::{Epoch, Identity};
 
 use crate::frame::{self, AsReceived};
 
@@ -240,9 +239,10 @@ pub struct Answered {
 
 /// Read the question, answer it, and take the statement handed back.
 ///
-/// `roll` is this node's own membership roll: a challenge from somebody the draw did
-/// not choose is refused, because otherwise one node could make this one sign as many
-/// statements as it liked.
+/// `pool` is who this node knows the draw takes from: a challenge from somebody the draw
+/// did not choose is refused, because otherwise one node could make this one sign as
+/// many statements as it liked. During the changeover after founders joined the draw,
+/// whoever the roll alone would have drawn is answered too ([`draw::may_ask`]).
 ///
 /// `now` is this node's own epoch, and a question about any other one is refused. The
 /// draw is computable for every epoch that will ever exist, so without this a node can
@@ -258,7 +258,7 @@ pub async fn answer<S>(
     prover: &Identity,
     now: Epoch,
     head: Head,
-    roll: &BTreeSet<[u8; 32]>,
+    pool: &Pool,
     question: AsReceived<SignedChallenge>,
 ) -> Result<Answered, Error>
 where
@@ -271,11 +271,11 @@ where
             now: now.0,
         });
     }
-    if !draw::is_entitled(
+    if !draw::may_ask(
         epoch,
         &prover.public_key(),
         &question.message.challenge.verifier,
-        roll,
+        pool,
     ) {
         return Err(Error::NotEntitled { epoch: epoch.0 });
     }
@@ -318,249 +318,4 @@ where
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use n333_core::attestation::{Evidence, judge};
-    use n333_core::presence::Attendance;
-    use tokio_util::compat::TokioAsyncReadCompatExt as _;
-
-    fn identity(seed: u8) -> Identity {
-        Identity::from_seed(&[seed; 32])
-    }
-
-    /// A roll of ten, and a verifier the draw actually chose for the prover.
-    fn cast(epoch: Epoch) -> (Identity, Identity, BTreeSet<[u8; 32]>) {
-        let prover = identity(1);
-        let pool: Vec<_> = (2..12_u8).map(identity).collect();
-        let mut roll: BTreeSet<_> = pool.iter().map(Identity::public_key).collect();
-        roll.insert(prover.public_key());
-
-        let drawn = draw::verifiers_for(epoch, &prover.public_key(), &roll);
-        let verifier = pool
-            .into_iter()
-            .find(|i| drawn.contains(&i.public_key()))
-            .expect("somebody was drawn");
-        (prover, verifier, roll)
-    }
-
-    /// Run both sides of one round over a pipe.
-    async fn round(
-        prover: Identity,
-        verifier: Identity,
-        roll: BTreeSet<[u8; 32]>,
-        epoch: Epoch,
-        head: Head,
-    ) -> (Result<Witnessed, Error>, Result<Answered, Error>) {
-        let (a, b) = tokio::io::duplex(64 * 1024);
-        let (mut a, mut b) = (a.compat(), b.compat());
-        let prover_key = prover.public_key();
-
-        let answering = tokio::spawn(async move {
-            let question = take_question(&mut b).await?.expect("a question arrives");
-            answer(&mut b, &prover, epoch, head, &roll, question).await
-        });
-        let asked = ask(&mut a, &verifier, prover_key, epoch).await;
-        (asked, answering.await.expect("task"))
-    }
-
-    #[tokio::test]
-    async fn one_round_leaves_both_sides_with_what_they_need() {
-        let epoch = Epoch(89_516);
-        let (prover, verifier, roll) = cast(epoch);
-        let (prover_key, verifier_key) = (prover.public_key(), verifier.public_key());
-        let head = Head {
-            digest: [7_u8; 32],
-            length: 42,
-        };
-
-        let (witnessed, answered) = round(prover, verifier, roll.clone(), epoch, head).await;
-        let witnessed = witnessed.expect("the verifier finishes");
-        let answered = answered.expect("the prover finishes");
-
-        // The prover signed its own chain head back, which is the only thing outside
-        // it that is ever committed to its record.
-        assert_eq!(witnessed.exchange.answer.answer.chain_head, [7_u8; 32]);
-        assert_eq!(witnessed.exchange.answer.answer.chain_len, 42);
-
-        // The prover holds both the verifier's statement and its own receipt.
-        let held = answered.attestation.expect("the statement was handed back");
-        assert!(held.message.is_positive());
-        assert_eq!(held.message.attestation.prover, prover_key);
-        assert_eq!(held.message.attestation.verifier, verifier_key);
-        assert_eq!(answered.receipt.epoch(), epoch);
-        // Kept as the bytes that arrived, not as something re-encoded here.
-        assert_eq!(held.frame, witnessed.attestation);
-
-        // And a third party, holding only the published bytes, reads a presence.
-        let published = attestation::open(&witnessed.attestation).expect("opens");
-        assert_eq!(
-            judge(
-                epoch,
-                &prover_key,
-                &roll,
-                &Evidence {
-                    attestations: vec![&published],
-                    receipt: None,
-                }
-            ),
-            Attendance::Present
-        );
-    }
-
-    #[tokio::test]
-    async fn a_node_that_was_not_drawn_is_refused() {
-        // Otherwise one node could make this one sign as many statements as it liked
-        // simply by asking over and over.
-        let epoch = Epoch(11);
-        let (prover, _, roll) = cast(epoch);
-        let drawn = draw::verifiers_for(epoch, &prover.public_key(), &roll);
-        let uninvited = (2..12_u8)
-            .map(identity)
-            .find(|i| !drawn.contains(&i.public_key()))
-            .expect("somebody was not drawn");
-
-        let (_, answered) = round(prover, uninvited, roll, epoch, Head::default()).await;
-        assert!(matches!(answered, Err(Error::NotEntitled { epoch: 11 })));
-    }
-
-    #[tokio::test]
-    async fn the_same_verifier_is_refused_for_an_epoch_it_was_not_drawn_for() {
-        // Entitlement is about this epoch, not about that node: the very verifier
-        // that may ask now may not ask about a different epoch.
-        let epoch = Epoch(11);
-        let (prover, verifier, roll) = cast(epoch);
-        let elsewhere = (0..500_u64)
-            .map(Epoch)
-            .find(|e| !draw::is_entitled(*e, &prover.public_key(), &verifier.public_key(), &roll))
-            .expect("some epoch does not draw them");
-
-        let (_, answered) = round(prover, verifier, roll, elsewhere, Head::default()).await;
-        assert!(matches!(answered, Err(Error::NotEntitled { .. })));
-    }
-
-    #[tokio::test]
-    async fn a_verifier_that_reached_a_node_and_heard_nothing_says_so_and_it_binds() {
-        // The path that makes the two-thirds rule able to bind on anybody at all. If
-        // no negative is ever published, Attendance::Absent is unreachable and nobody
-        // can lose standing by not being there.
-        //
-        // A roll of exactly four draws all three of the others, so every verifier here
-        // is drawn and the judgement is not left to depend on the draw.
-        let epoch = Epoch(89_516);
-        let prover = identity(1);
-        let key = prover.public_key();
-        let others: Vec<Identity> = (2..=4).map(identity).collect();
-        let roll: BTreeSet<[u8; 32]> = std::iter::once(key)
-            .chain(others.iter().map(Identity::public_key))
-            .collect();
-        let drawn = draw::verifiers_for(epoch, &key, &roll);
-        assert_eq!(drawn.len(), 3, "a roll of four draws the other three");
-
-        let mut nothing = futures::io::Cursor::new(Vec::new());
-        let mut sealed = Vec::new();
-        for who in &others {
-            let question = put(&mut nothing, who, key, epoch).await.expect("puts");
-            sealed.push(question.unanswered(who).expect("seals"));
-        }
-        let opened: Vec<_> = sealed
-            .iter()
-            .map(|frame| attestation::open(frame).expect("opens"))
-            .collect();
-        for signed in &opened {
-            assert!(!signed.is_positive(), "silence is not an answer");
-            assert_eq!(signed.attestation.prover, key);
-            assert_eq!(signed.attestation.epoch, epoch.0);
-        }
-
-        let evidence = Evidence {
-            attestations: opened.iter().collect(),
-            receipt: None,
-        };
-        assert_eq!(judge(epoch, &key, &roll, &evidence), Attendance::Absent);
-
-        // And one of the three keeping quiet is enough to stop it, because a verifier
-        // that published nothing said nothing.
-        let two_of_three = Evidence {
-            attestations: opened.iter().take(2).collect(),
-            receipt: None,
-        };
-        assert_eq!(
-            judge(epoch, &key, &roll, &two_of_three),
-            Attendance::Excluded
-        );
-    }
-
-    #[tokio::test]
-    async fn a_question_about_some_other_epoch_is_refused_however_it_was_drawn() {
-        // Without this, the draw being computable for every epoch that will ever exist
-        // means a node can be asked about next year and made to sign that it was awake
-        // then. One epoch of slack, because boundaries pass mid-round on their own.
-        let epoch = Epoch(89_516);
-        let (prover, verifier, roll) = cast(epoch);
-
-        // Two epochs away is refused before entitlement is even consulted.
-        let (_, answered) = round_asking(prover, verifier, roll, epoch, Epoch(epoch.0 + 2)).await;
-        assert!(matches!(
-            answered,
-            Err(Error::NotNow {
-                asked,
-                now
-            }) if asked == epoch.0 + 2 && now == epoch.0
-        ));
-    }
-
-    /// One round where the asker and the answerer disagree about what epoch it is.
-    async fn round_asking(
-        prover: Identity,
-        verifier: Identity,
-        roll: BTreeSet<[u8; 32]>,
-        prover_thinks: Epoch,
-        asked_about: Epoch,
-    ) -> (Result<Witnessed, Error>, Result<Answered, Error>) {
-        let prover_key = prover.public_key();
-        let (a, b) = tokio::io::duplex(64 * 1024);
-        let (mut a, mut b) = (a.compat(), b.compat());
-        let answering = tokio::spawn(async move {
-            let question = take_question(&mut b).await?.expect("a question arrives");
-            answer(
-                &mut b,
-                &prover,
-                prover_thinks,
-                Head::default(),
-                &roll,
-                question,
-            )
-            .await
-        });
-        let asked = ask(&mut a, &verifier, prover_key, asked_about).await;
-        (asked, answering.await.expect("task"))
-    }
-
-    #[tokio::test]
-    async fn a_prover_whose_verifier_hangs_up_still_holds_its_receipt() {
-        // The case the receipt exists for. No statement arrives, and the prover can
-        // still show two signatures from two nodes.
-        let epoch = Epoch(11);
-        let (prover, verifier, roll) = cast(epoch);
-        let prover_key = prover.public_key();
-
-        let (a, b) = tokio::io::duplex(64 * 1024);
-        let (mut a, mut b) = (a.compat(), b.compat());
-        let answering = tokio::spawn(async move {
-            let question = take_question(&mut b).await?.expect("a question arrives");
-            answer(&mut b, &prover, epoch, Head::default(), &roll, question).await
-        });
-
-        let question = Challenge::new(&verifier, prover_key, epoch);
-        frame::write_frame(&mut a, &question.seal(&verifier).expect("seals"))
-            .await
-            .expect("writes");
-        let _ = frame::read_frame(&mut a).await.expect("reads the answer");
-        drop(a);
-
-        let answered = answering.await.expect("task").expect("the prover finishes");
-        assert!(answered.attestation.is_none(), "nothing was handed back");
-        assert_eq!(answered.receipt.epoch(), epoch);
-        assert_eq!(answered.receipt.answer.answer.prover, prover_key);
-    }
-}
+mod tests;

@@ -506,10 +506,12 @@ and nobody signed for it, which anybody reading your record can see.
 
 That is the founder's position rather than an ordinary one, and it is worth knowing before
 you take it. A roll admits whoever *received* the file, so a node that received it from
-nobody is on no roll: no other node will come to ask it anything, and it is never drawn to
-ask anybody. It can still go to the ones drawn to ask it, which is what a node behind a
-router already does, and be witnessed that way. Whoever you hand the file to afterwards is
-admitted the ordinary way, with both of you signing, and is counted from that moment.
+nobody is on no roll and is never counted: no other node will come to ask it anything. Once
+it has handed the file on, it is drawn to ask others like anybody on the roll (from epoch
+89,888; before that, a founder was never drawn). It can still go to the ones drawn to ask it,
+which is what a node behind a router already does, and be witnessed that way. Whoever you
+hand the file to afterwards is admitted the ordinary way, with both of you signing, and is
+counted from that moment.
 
 The rule was never that the file is impossible to make. It is three bytes and they are
 written in this file. The rule is that a client will not pretend to have been given

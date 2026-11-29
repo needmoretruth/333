@@ -26,9 +26,10 @@ bootstrap-begun = la dosiero estas en la dosierujo de ĉi tiu nodo, kaj ĉi tiu 
 
     Tio estas la pozicio de la fondinto, ne ordinara. Nomlisto akceptas
     tiun, kiu ricevis la dosieron, do nodo, kiu ricevis ĝin de neniu,
-    estas en neniu nomlisto: neniu venos ĉi tien por demandi ion, kaj
-    ĉi tiu nodo neniam estas lotita por demandi iun. Ĝi tamen povas iri
-    al tiuj lotitaj por demandi ĝin kaj tiel esti atestita.
+    estas en neniu nomlisto kaj neniam estas kalkulata, kaj neniu venos
+    ĉi tien por demandi ion. Post kiam ĝi transdonis la dosieron, ĝi
+    estas lotita por demandi aliajn kiel ĉiu en la nomlisto. Ĝi ankaŭ
+    povas iri al tiuj lotitaj por demandi ĝin kaj tiel esti atestita.
 
     Kiun ajn vi poste donos la dosieron, tiu estas akceptita laŭ la
     ordinara maniero, kun subskriboj de vi ambaŭ, kaj estas kalkulata

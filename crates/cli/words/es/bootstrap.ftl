@@ -26,9 +26,11 @@ bootstrap-begun = el archivo está en el directorio de este nodo, y este nodo es
 
     Esa es la posición del fundador, y no es una cualquiera. Un padrón
     admite a quien recibió el archivo, así que un nodo que no lo recibió
-    de nadie no está en ningún padrón: nadie vendrá a preguntarle nada y
-    nunca saldrá sorteado para preguntar a nadie. Aun así puede ir a los
-    que salgan sorteados para preguntarle y recibir testimonio de ese modo.
+    de nadie no está en ningún padrón ni se cuenta, y nadie vendrá a
+    preguntarle nada. Una vez que ha entregado el archivo, sale sorteado
+    para preguntar a otros como cualquiera del padrón. También puede ir a
+    los que salgan sorteados para preguntarle y recibir testimonio de ese
+    modo.
 
     A quien le entregues el archivo después lo admites de la forma
     habitual, firmando los dos, y cuenta desde ese momento.

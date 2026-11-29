@@ -27,10 +27,11 @@ bootstrap-begun = die Datei liegt im Verzeichnis dieses Knotens, und dieser Knot
 
     Das ist die Stellung des Gründers, und sie ist keine gewöhnliche.
     Eine Liste nimmt auf, wer die Datei bekommen hat; ein Knoten, der sie
-    von niemandem bekam, steht also auf keiner Liste: niemand kommt, um
-    ihn etwas zu fragen, und er wird nie ausgelost, um jemanden zu
-    fragen. Er kann aber zu denen gehen, die ausgelost wurden, ihn zu
-    fragen, und so bezeugt werden.
+    von niemandem bekam, steht also auf keiner Liste und wird nie
+    mitgezählt, und niemand kommt, um ihn etwas zu fragen. Sobald er die
+    Datei weitergegeben hat, wird er wie jeder auf der Liste ausgelost,
+    um andere zu fragen. Er kann auch zu denen gehen, die ausgelost
+    wurden, ihn zu fragen, und so bezeugt werden.
 
     Wem du die Datei danach gibst, der wird auf gewöhnliche Weise
     aufgenommen, ihr unterschreibt beide, und er zählt ab diesem Moment.

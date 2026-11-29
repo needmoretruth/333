@@ -49,7 +49,7 @@ pub(crate) async fn judge_what_is_ready(node: &Node, now: Epoch) {
 async fn judge_one(node: &Node, epoch: Epoch) -> anyhow::Result<()> {
     let frames = node.statements(epoch).await?;
     let me = node.identity().public_key();
-    let roll = node.roll().await;
+    let pool = node.pool().await;
 
     let published: Vec<_> = frames
         .iter()
@@ -60,7 +60,7 @@ async fn judge_one(node: &Node, epoch: Epoch) -> anyhow::Result<()> {
         attestations: published.iter().collect(),
         receipt: receipt.as_ref(),
     };
-    let verdict = attestation::read(epoch, &me, &roll, &evidence);
+    let verdict = attestation::read(epoch, &me, &pool, &evidence);
     let head = node
         .record(epoch, verdict.attendance, evidence_digest(&frames))
         .await?;

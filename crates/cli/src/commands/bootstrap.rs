@@ -189,9 +189,10 @@ mod tests {
                  \n\
                  \x20        That is the founder's position and not an ordinary one. A roll\n\
                  \x20        admits whoever received the file, so a node that received it from\n\
-                 \x20        nobody is on no roll: nobody will come here to ask anything, and\n\
-                 \x20        this node is never drawn to ask anybody. It can still go to the\n\
-                 \x20        ones drawn to ask it and be witnessed that way.\n\
+                 \x20        nobody is on no roll and is never counted, and nobody will come\n\
+                 \x20        here to ask anything. Once it has handed the file on, it is drawn\n\
+                 \x20        to ask others like anybody on the roll. It can still go to the ones\n\
+                 \x20        drawn to ask it and be witnessed that way.\n\
                  \n\
                  \x20        Whoever you hand the file to afterwards is admitted the ordinary\n\
                  \x20        way, with both of you signing, and is counted from that moment."

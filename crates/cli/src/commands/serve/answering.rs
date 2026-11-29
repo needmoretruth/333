@@ -51,11 +51,11 @@ where
 {
     let epoch = question.message.challenge.epoch();
     let asked_by = question.message.verifier;
-    let roll = node.roll().await;
+    let pool = node.pool().await;
     let head = node.head().await;
 
     let answered =
-        liveness::answer(stream, node.identity(), Epoch::now(), head, &roll, question).await?;
+        liveness::answer(stream, node.identity(), Epoch::now(), head, &pool, question).await?;
     aloud_in!(
         "serve-answering-asked",
         epoch = epoch.0,
@@ -165,8 +165,8 @@ where
         return Ok(());
     }
     let me = node.identity().public_key();
-    let roll = node.roll().await;
-    if !draw::is_entitled(now, &prover, &me, &roll) {
+    let pool = node.pool().await;
+    if !draw::is_entitled(now, &prover, &me, &pool) {
         // Not a refusal and not worth a line every time: most of us were not drawn to
         // ask most of us, and this is the ordinary answer.
         return Ok(());

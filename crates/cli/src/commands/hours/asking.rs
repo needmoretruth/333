@@ -166,12 +166,14 @@ async fn trade_with(
 /// up, and the statement a verifier that was drawn ends up publishing is the one it would
 /// have published had it dialled.
 pub(super) async fn present_myself(node: &Node, dialer: &Dialer, now: Epoch) {
-    let roll = node.roll().await;
+    let pool = node.pool().await;
     let me = node.identity().public_key();
-    let verifiers: Vec<_> = roll
-        .iter()
+    // Everybody who may ask this node, which in the changeover includes whoever the
+    // roll alone would have drawn: a verifier still on that build is waiting for it.
+    let verifiers: Vec<_> = pool
+        .everyone()
         .filter(|verifier| **verifier != me)
-        .filter(|verifier| draw::is_entitled(now, &me, verifier, &roll))
+        .filter(|verifier| draw::may_ask(now, &me, verifier, &pool))
         .copied()
         .collect();
     if verifiers.is_empty() {
@@ -240,12 +242,15 @@ async fn present_to(node: &Node, dialer: &Dialer, address: &str, now: Epoch) -> 
 }
 
 pub(super) async fn ask_those_drawn(node: &Node, dialer: &Dialer, now: Epoch) {
-    let roll = node.roll().await;
+    let pool = node.pool().await;
     let me = node.identity().public_key();
-    let asked: Vec<_> = roll
+    // Provers are read off the roll alone. A founder is drawn to ask and is never
+    // asked: it is on no roll, so it is nobody's prover.
+    let asked: Vec<_> = pool
+        .members()
         .iter()
         .filter(|peer| **peer != me)
-        .filter(|peer| draw::is_entitled(now, peer, &me, &roll))
+        .filter(|peer| draw::is_entitled(now, peer, &me, &pool))
         .copied()
         .collect();
     if asked.is_empty() {

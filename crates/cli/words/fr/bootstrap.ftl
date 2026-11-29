@@ -25,11 +25,12 @@ bootstrap-begun = le fichier est dans le répertoire de ce nœud, et ce nœud es
     l’a faite, et quiconque lit le registre de ce nœud peut le voir.
 
     C’est la place du fondateur, et elle n’est pas ordinaire. Un rôle
-    admet quiconque a reçu le fichier ; un nœud qui ne l’a reçu de
-    personne n’est donc sur aucun rôle : personne ne viendra lui demander
-    quoi que ce soit, et il n’est jamais tiré au sort pour interroger qui
-    que ce soit. Il peut encore aller vers ceux tirés au sort pour
-    l’interroger, et recevoir ainsi leur témoignage.
+    admet quiconque a reçu le fichier ; un nœud qui ne l’a reçu de
+    personne n’est donc sur aucun rôle et n’est jamais compté, et
+    personne ne viendra lui demander quoi que ce soit. Dès qu’il a remis
+    le fichier à quelqu’un, il est tiré au sort pour interroger les
+    autres comme n’importe qui sur le rôle. Il peut aussi aller vers ceux
+    tirés au sort pour l’interroger, et recevoir ainsi leur témoignage.
 
     Celui à qui vous remettez ensuite le fichier est admis de la façon
     ordinaire, vous signez tous les deux, et il compte dès cet instant.

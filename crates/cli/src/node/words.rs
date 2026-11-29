@@ -166,13 +166,16 @@ impl Node {
     /// Its own observation and nobody else's. Two nodes will not agree on this number
     /// and are not meant to. This node is never in it: a count that included the
     /// counter could never reach zero, and reaching zero is the one thing the number
-    /// is for.
+    /// is for. Nor is a founder, for the same reason: a founder signs a question and a
+    /// statement every epoch it is drawn to ask, and counting that would put somebody
+    /// in the number who is never counted among us.
     ///
     /// # Errors
     /// Fails if the window cannot be read.
     pub(crate) async fn answering(&self, now: Epoch) -> anyhow::Result<BTreeSet<[u8; 32]>> {
         let me = self.identity.public_key();
         let state = self.state.lock().await;
+        let founders = state.admissions.roll().founders();
         let mut here = BTreeSet::new();
         for number in [now.0.saturating_sub(1), now.0] {
             let epoch = Epoch(number);
@@ -182,7 +185,7 @@ impl Node {
                 .with_context(|| words!("node-words-reading-epoch", epoch = Arg::exact(number)))?
             {
                 for who in signers_of(&frame, epoch) {
-                    if who != me {
+                    if who != me && !founders.contains(&who) {
                         here.insert(who);
                     }
                 }
@@ -321,6 +324,41 @@ mod tests {
         for (now, before) in pairs {
             assert_eq!(now, before);
         }
+    }
+
+    #[tokio::test]
+    async fn a_founder_who_asks_somebody_is_not_counted_as_answering() {
+        // A founder is drawn to ask from the epoch founders joined the draw, so its
+        // questions and statements reach everybody. None of that may put it in the count
+        // of us answering: a count with the founder in it can never reach zero.
+        use n333_core::transfer::{Half, Record};
+        let home = scratch("founder-not-counted");
+        let (node, _) = Node::open(&mistrust(), &home, Keeping::TheWindow).expect("opens a node");
+        let (founder, member) = (Identity::from_seed(&[1; 32]), Identity::from_seed(&[2; 32]));
+        let epoch = Epoch(1000);
+        let digest = n333_core::subject::DIGEST;
+        node.admit(&[
+            Record::new(&founder, member.public_key(), epoch, digest)
+                .seal(Half::Gave, &founder)
+                .expect("seals"),
+            Record::new(&member, founder.public_key(), epoch, digest)
+                .seal(Half::Received, &member)
+                .expect("seals"),
+        ])
+        .await
+        .expect("admits");
+
+        let now = Epoch(1010);
+        for verifier in [&founder, &member] {
+            let frame = Attestation::silent(verifier, [9; 32], now, [3; 32])
+                .seal(verifier)
+                .expect("seals");
+            node.keep(now, &frame).await.expect("keeps");
+        }
+        let answering = node.answering(now).await.expect("reads");
+        assert!(answering.contains(&member.public_key()));
+        assert!(!answering.contains(&founder.public_key()));
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[tokio::test]

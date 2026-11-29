@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use anyhow::Context as _;
 use n333_core::attestation;
+use n333_core::draw::Pool;
 use n333_core::roll::Member;
 use n333_core::transfer::{self, Half};
 use n333_core::whereabouts::{self};
@@ -21,6 +22,11 @@ impl Node {
     /// The members this node knows of, in the shape the draw takes.
     pub(crate) async fn roll(&self) -> BTreeSet<[u8; 32]> {
         self.state.lock().await.admissions.roll().keys()
+    }
+
+    /// Everybody the verifier draw may pick from: the roll, and the founders.
+    pub(crate) async fn pool(&self) -> Pool {
+        self.state.lock().await.admissions.roll().pool()
     }
 
     /// Keep halves of admissions, and put anyone they complete on the roll.
