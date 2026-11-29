@@ -1,0 +1,19 @@
+[package]
+name = "n333-crypto"
+description = "The SLH-DSA signature, SHA-256 and the domain strings of 333 v2."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+sha2.workspace = true
+slh-dsa.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+fips205.workspace = true
+
+[lints]
+workspace = true

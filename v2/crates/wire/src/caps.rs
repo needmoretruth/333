@@ -1,0 +1,68 @@
+//! Capability flags.
+//!
+//! A node lists the capability numbers it has in its Hello. Two nodes use a feature
+//! only when both list it. Unknown numbers are ignored, never refused: that is what
+//! lets a newer node talk to an older one. To keep every node honest about that,
+//! each Hello also carries one GREASE number (RFC 8701's idea): a value of the form
+//! `0x?a?a` that means nothing. A node that refused unknown numbers would break on
+//! the first Hello it saw, long before a real new capability appeared.
+
+use alloc::vec::Vec;
+use serde::{Deserialize, Serialize};
+
+/// FROZEN number: the node takes part in set reconciliation (rateless IBLT).
+pub const CAP_RECONCILE: u16 = 1;
+
+/// FROZEN number: the node accepts several records in one Items frame.
+pub const CAP_BUNDLE: u16 = 2;
+
+/// The capability numbers a node has, in the order it sent them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Caps(pub Vec<u16>);
+
+impl Caps {
+    /// The capabilities this build has, plus one GREASE value picked by `salt`.
+    #[must_use]
+    pub fn ours(salt: u8) -> Self {
+        Self(alloc::vec![CAP_RECONCILE, grease(salt), CAP_BUNDLE])
+    }
+
+    /// Whether both sides can use capability `cap`.
+    #[must_use]
+    pub fn shared(&self, other: &Self, cap: u16) -> bool {
+        !is_grease(cap) && self.0.contains(&cap) && other.0.contains(&cap)
+    }
+}
+
+/// One of the sixteen GREASE values `0x0a0a, 0x1a1a, .. 0xfafa`.
+#[must_use]
+pub const fn grease(salt: u8) -> u16 {
+    let nibble = (salt & 0x0f) as u16;
+    0x0a0a | (nibble << 12) | (nibble << 4)
+}
+
+/// Whether `value` is a GREASE value (meaning nothing, to be ignored).
+#[must_use]
+pub const fn is_grease(value: u16) -> bool {
+    value & 0x0f0f == 0x0a0a && (value >> 12) == ((value >> 4) & 0x0f)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grease_values_are_recognised_and_never_shared() {
+        for s in 0..=255u8 {
+            assert!(is_grease(grease(s)));
+        }
+        assert!(!is_grease(CAP_RECONCILE));
+        assert!(!is_grease(CAP_BUNDLE));
+        let a = Caps::ours(1);
+        let b = Caps::ours(2);
+        assert!(a.shared(&b, CAP_RECONCILE));
+        assert!(!a.shared(&b, grease(1)));
+        let old = Caps(alloc::vec![CAP_RECONCILE, 0x7777]);
+        assert!(!a.shared(&old, CAP_BUNDLE));
+    }
+}
