@@ -20,7 +20,12 @@ pub(crate) fn xml(state: &State) -> String {
          xmlns:xhtml=\"http://www.w3.org/1999/xhtml\">\n",
     );
     for page in &PAGES {
-        for language in published {
+        // A page shown in English inside another language's frame is not listed in it.
+        let written: Vec<_> = published
+            .iter()
+            .filter(|language| page.written_in(&state.site, language))
+            .collect();
+        for language in &written {
             let _ = write!(out, "<url><loc>{}</loc>", language.url(page));
             let changed = state
                 .lastmod
@@ -29,7 +34,7 @@ pub(crate) fn xml(state: &State) -> String {
             if let Some(changed) = changed {
                 let _ = write!(out, "<lastmod>{changed}</lastmod>");
             }
-            for other in published {
+            for other in &written {
                 let _ = write!(
                     out,
                     r#"<xhtml:link rel="alternate" hreflang="{}" href="{}"/>"#,

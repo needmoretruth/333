@@ -17,6 +17,7 @@ foot-board = El tablón
 foot-law = La Ley
 foot-about = Qué es esto
 foot-start = Obtener el programa
+foot-privacy = Privacidad
 figure-answering = Responden
 figure-roll = En el padrón
 figure-epoch = Época

@@ -6,17 +6,32 @@
 //! only one, the list is not drawn at all and each page names only itself.
 
 use std::fmt::Write as _;
+use std::path::Path;
 
 use super::template::html_escaped;
 use crate::site::{ENGLISH, Language, PAGES, Page};
 use crate::words::{Speaker, Words};
 
 /// The links and Open Graph lines of one page's head, for `{{html:head}}`.
-pub(crate) fn links(words: &Words, language: &Language, page: &Page) -> String {
+///
+/// A page shown in English inside another language's frame names English as itself and
+/// is not named as an alternate: its words are English's.
+pub(crate) fn links(words: &Words, language: &Language, page: &Page, site: &Path) -> String {
     let mut out = String::new();
-    let own = language.url(page);
+    let shown = if page.written_in(site, language) {
+        language
+    } else {
+        &ENGLISH
+    };
+    let own = shown.url(page);
+    let written: Vec<&Language> = words
+        .published()
+        .iter()
+        .copied()
+        .filter(|other| page.written_in(site, other))
+        .collect();
     let _ = writeln!(out, r#"<link rel="canonical" href="{own}">"#);
-    for other in words.published() {
+    for other in &written {
         let _ = writeln!(
             out,
             r#"<link rel="alternate" hreflang="{}" href="{}">"#,
@@ -34,13 +49,9 @@ pub(crate) fn links(words: &Words, language: &Language, page: &Page) -> String {
     let _ = writeln!(
         out,
         r#"<meta property="og:locale" content="{}">"#,
-        language.og_locale
+        shown.og_locale
     );
-    for other in words
-        .published()
-        .iter()
-        .filter(|other| other.tag != language.tag)
-    {
+    for other in written.iter().filter(|other| other.tag != shown.tag) {
         let _ = writeln!(
             out,
             r#"<meta property="og:locale:alternate" content="{}">"#,

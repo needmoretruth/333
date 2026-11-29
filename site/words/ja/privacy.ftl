@@ -1,0 +1,5 @@
+# The privacy policy: its title and description. Its body is privacy.md beside this file,
+# copied in as it is; a language without one shows English's.
+
+privacy-meta-title = プライバシーポリシー · 333
+privacy-meta-description = the333.dev と掲示板が扱う個人データ、その目的、委託先、権利の行使方法。英語版です。

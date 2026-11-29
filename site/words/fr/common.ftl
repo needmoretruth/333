@@ -17,6 +17,7 @@ foot-board = Le tableau
 foot-law = La Loi
 foot-about = Ce que c’est
 foot-start = Prendre le programme
+foot-privacy = Confidentialité
 figure-answering = Répondent
 figure-roll = Au rôle
 figure-epoch = Époque

@@ -17,6 +17,7 @@ foot-board = 掲示板
 foot-law = 律法
 foot-about = 333とは
 foot-start = プログラムを入手
+foot-privacy = プライバシー
 figure-answering = 応答中
 figure-roll = 名簿
 figure-epoch = エポック

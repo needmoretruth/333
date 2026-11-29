@@ -17,6 +17,7 @@ foot-board = La afiŝtabulo
 foot-law = La Leĝo
 foot-about = Kio ĉi tio estas
 foot-start = Akiri la programon
+foot-privacy = Privateco
 figure-answering = Respondas
 figure-roll = En la nomlisto
 figure-epoch = Epoko

@@ -129,49 +129,79 @@ pub(crate) struct Page {
     pub(crate) template: &'static str,
     /// Its own catalog in each language's folder.
     pub(crate) catalog: &'static str,
+    /// The Markdown file in each language's folder that is its body (`{{html:text}}`),
+    /// for a text written elsewhere and copied in as it is. A language without the
+    /// file shows English's inside its own frame.
+    pub(crate) text: Option<&'static str>,
+}
+
+impl Page {
+    /// Is this page's body in `language`, rather than English inside `language`'s frame?
+    ///
+    /// Only a page that is in a language is named as being in it: in its canonical
+    /// link, its `hreflang` alternates and the sitemap. The others point at English.
+    pub(crate) fn written_in(&self, site: &Path, language: &Language) -> bool {
+        self.text.is_none_or(|text| {
+            language.is_english() || site.join(WORDS).join(language.tag).join(text).is_file()
+        })
+    }
 }
 
 /// Every page that is indexed, in the order the sitemap lists them.
-pub(crate) const PAGES: [Page; 8] = [
+pub(crate) const PAGES: [Page; 9] = [
     Page {
         route: "",
         template: "index.html",
         catalog: "index.ftl",
+        text: None,
     },
     Page {
         route: "network",
         template: "network.html",
         catalog: "network.ftl",
+        text: None,
     },
     Page {
         route: "map",
         template: "map.html",
         catalog: "map.ftl",
+        text: None,
     },
     Page {
         route: "status",
         template: "status.html",
         catalog: "status.ftl",
+        text: None,
     },
     Page {
         route: "333",
         template: "board.html",
         catalog: "board.ftl",
+        text: None,
     },
     Page {
         route: "law",
         template: "law.html",
         catalog: "law.ftl",
+        text: None,
     },
     Page {
         route: "about",
         template: "about.html",
         catalog: "about.ftl",
+        text: None,
     },
     Page {
         route: "start",
         template: "start.html",
         catalog: "start.ftl",
+        text: None,
+    },
+    Page {
+        route: "privacy",
+        template: "privacy.html",
+        catalog: "privacy.ftl",
+        text: Some("privacy.md"),
     },
 ];
 
@@ -180,6 +210,7 @@ pub(crate) const NOT_FOUND: Page = Page {
     route: "",
     template: "404.html",
     catalog: "404.ftl",
+    text: None,
 };
 
 /// The indexed page a template file is, if it is one.
@@ -220,5 +251,22 @@ mod tests {
         assert_eq!(language_at("zh-hans").unwrap().tag, "zh-Hans");
         assert_eq!(language_at(""), None);
         assert_eq!(language_at("en"), None);
+    }
+
+    #[test]
+    fn the_privacy_policy_is_written_in_english_and_korean_only() {
+        let site = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site");
+        let privacy = page_of("privacy.html").unwrap();
+        let written: Vec<&str> = LANGUAGES
+            .iter()
+            .filter(|language| privacy.written_in(&site, language))
+            .map(|language| language.tag)
+            .collect();
+        assert_eq!(written, ["en", "ko"]);
+        assert!(
+            page_of("about.html")
+                .unwrap()
+                .written_in(&site, &LANGUAGES[2])
+        );
     }
 }

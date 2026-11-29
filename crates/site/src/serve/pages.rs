@@ -19,7 +19,7 @@ use super::respond::{self, NO_CACHE, Reply};
 use super::state::State;
 use super::status_view::{self, Status};
 use super::{
-    board_view, counted, head, map_view, network_view, sitemap, statics, template, values,
+    board_view, counted, head, map_view, network_view, prose, sitemap, statics, template, values,
 };
 use crate::site::{self, ENGLISH, Language};
 
@@ -186,11 +186,21 @@ fn render(state: &State, language: &'static Language, path: &Path, page: &str) -
     if page.contains("{{html:status_") {
         status_view::fill(&mut filled, &status(state, &written, now), &words);
     }
+    if let Some(file) = indexed.and_then(|page| page.text) {
+        // English stands in for a language the text is not written in; `text_lang`
+        // marks it so, inside a frame in the reader's language.
+        let (from, html) = prose::read(&state.site, file, language).unwrap_or_else(|| {
+            tracing::warn!("{file} cannot be read in {} or in English", language.tag);
+            (&ENGLISH, String::new())
+        });
+        filled.html("text", html);
+        filled.text("text_lang", from.tag);
+    }
     filled.json("words", words.script().to_owned());
     filled.html(
         "head",
         indexed.map_or_else(String::new, |page| {
-            head::links(&state.words, language, page)
+            head::links(&state.words, language, page, &state.site)
         }),
     );
     filled.html("languages", head::languages(&state.words, &words, indexed));

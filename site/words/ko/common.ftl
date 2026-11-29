@@ -17,6 +17,7 @@ foot-board = 게시판
 foot-law = 율법
 foot-about = 333이란
 foot-start = 프로그램 받기
+foot-privacy = 개인정보 처리방침
 figure-answering = 응답 중
 figure-roll = 명부
 figure-epoch = 에포크

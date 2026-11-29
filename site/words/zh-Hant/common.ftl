@@ -17,6 +17,7 @@ foot-board = 公告板
 foot-law = 律法
 foot-about = 這是什麼
 foot-start = 取得程式
+foot-privacy = 隱私
 figure-answering = 應答中
 figure-roll = 名冊上
 figure-epoch = 紀元

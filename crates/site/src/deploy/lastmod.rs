@@ -1,13 +1,15 @@
 //! When each page last changed, from git, written into the release for the sitemap.
 //!
-//! A page in one language is its template, its own catalog in that language and the
-//! two shared ones. Its date is the newest commit that touched any of those files
-//! (`git log -1`, in UTC), so a release that changes nothing on a page leaves its
-//! date alone, and a crawler is not sent back to a page that is the same.
+//! A page in one language is its template, its own catalog in that language, the two
+//! shared ones, and the Markdown text it is made of if it has one. Its date is the
+//! newest commit that touched any of those files (`git log -1`, in UTC), so a release
+//! that changes nothing on a page leaves its date alone, and a crawler is not sent back
+//! to a page that is the same.
 //!
-//! Only published languages are dated. A failure is logged and leaves the page undated
-//! rather than failing the deploy: the sitemap is right without a date and wrong with
-//! the time of a build.
+//! Only published languages are dated, and a page only in the languages it is written
+//! in: one shown in English inside another frame is not listed there. A failure is
+//! logged and leaves the page undated rather than failing the deploy: the sitemap is
+//! right without a date and wrong with the time of a build.
 
 use std::path::Path;
 use std::process::Command;
@@ -22,11 +24,15 @@ pub(crate) fn write(repo: &Path, site_copy: &Path) {
     let mut dates = Lastmod::new();
     for language in words.published() {
         let catalogs = Path::new("site").join(site::WORDS).join(language.tag);
-        for page in &PAGES {
+        for page in PAGES
+            .iter()
+            .filter(|page| page.written_in(site_copy, language))
+        {
             let mut files = vec![
                 Path::new("site").join(page.template),
                 catalogs.join(page.catalog),
             ];
+            files.extend(page.text.map(|text| catalogs.join(text)));
             files.extend(SHARED_CATALOGS.iter().map(|shared| catalogs.join(shared)));
             match last_change(repo, &files) {
                 Some(date) => {

@@ -17,6 +17,7 @@ foot-board = The board
 foot-law = The Law
 foot-about = What this is
 foot-start = Take the program
+foot-privacy = Privacy
 figure-answering = Answering
 figure-roll = On the roll
 figure-epoch = Epoch

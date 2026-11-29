@@ -12,6 +12,7 @@ mod map_view;
 mod meeting;
 mod network_view;
 mod pages;
+mod prose;
 mod respond;
 mod routes;
 mod sitemap;

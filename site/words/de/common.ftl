@@ -17,6 +17,7 @@ foot-board = Das Brett
 foot-law = Das Gesetz
 foot-about = Was das ist
 foot-start = Das Programm holen
+foot-privacy = Datenschutz
 figure-answering = Antworten
 figure-roll = Auf der Liste
 figure-epoch = Epoche
