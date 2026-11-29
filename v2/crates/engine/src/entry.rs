@@ -63,6 +63,10 @@ impl Source {
     }
 }
 
+/// Seconds a node that kept a view from an earlier run dials that view alone
+/// before it also asks its entry sources (its pushes go out at once).
+const OWN_VIEW_FIRST: u64 = 120;
+
 /// Candidates kept per source; the oldest goes (program default).
 const KEPT_PER_SOURCE: usize = 64;
 
@@ -74,6 +78,8 @@ pub(crate) struct Entry {
     /// Addresses dialled since the candidates last ran out.
     pub tried: BTreeSet<SocketAddr>,
     pub next_round: u64,
+    /// Rounds since the node last needed no first contact, for the backoff.
+    pub rounds: u32,
     /// The last time a node of this network said Hello on any connection.
     pub last_contact: Option<u64>,
     pub started: u64,
@@ -93,6 +99,7 @@ impl Entry {
             cands: Vec::new(),
             tried: BTreeSet::new(),
             next_round: 0,
+            rounds: 0,
             last_contact: None,
             started: now,
             reached: BTreeMap::new(),
@@ -160,14 +167,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// Whether the node should consult its entry sources now: it knows the genesis,
     /// is not in the middle of joining by invitation, and either no node it chose to
-    /// dial said Hello for two epochs (its own stored view gets a quarter epoch
-    /// first), or it just joined by invitation and no other source has given it a
+    /// dial said Hello for two epochs (its own stored view gets two minutes first,
+    /// at most a quarter epoch), or it just joined by invitation and no other source has given it a
     /// first contact yet (for two epochs at most).
     #[must_use]
     pub fn needs_entry(&self) -> bool {
         let len = u64::from(self.cfg.net);
         let own_view = self.reachable.iter().any(|id| !self.is_local(id));
-        let grace = if own_view { len / 4 } else { 0 };
+        let grace = if own_view { (len / 4).min(OWN_VIEW_FIRST) } else { 0 };
         let alone = self.entry.last_contact.is_none_or(|t| self.now >= t + 2 * len) && self.now >= self.entry.started + grace;
         let newcomer = self.entry.newcomer_until.is_some_and(|t| self.now < t) && self.entry.reached.is_empty();
         self.genesis.is_some() && self.joining.is_none() && (alone || newcomer)
@@ -181,12 +188,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.entry.next_round = self.now;
     }
 
-    /// One round of first contacts each eighth of an epoch while the node needs them.
+    /// Rounds of first contacts while the node needs them: after 2, 4, 8 ...
+    /// seconds, then every five minutes (an eighth of an epoch when that is less).
     pub(crate) fn try_enter(&mut self) {
-        if self.now < self.entry.next_round || !self.needs_entry() {
+        if !self.needs_entry() {
+            self.entry.rounds = 0;
             return;
         }
-        self.entry.next_round = self.now + u64::from(self.cfg.net / 8).max(1);
+        if self.now < self.entry.next_round {
+            return;
+        }
+        self.entry.next_round = self.now + crate::schedule::backoff(self.entry.rounds, u64::from(self.cfg.net / 8).max(1));
+        self.entry.rounds = self.entry.rounds.saturating_add(1);
         if !self.entry.seeds.is_empty() {
             let seeds = self.entry.seeds.clone();
             self.seed(&seeds);

@@ -16,35 +16,35 @@ use std::time::{Duration, Instant};
 const EPOCH: u64 = 20;
 
 /// The lab's meeting point: the address `meet.the333.dev:3330` resolves to here.
-const MEET: &str = "10.33.0.30:3330";
+pub(crate) const MEET: &str = "10.33.0.30:3330";
 
 /// What every node but the one that tests the built-in sources passes, so each
 /// path is tested alone.
-const NO_DEFAULTS: &str = "--no-default-sources";
+pub(crate) const NO_DEFAULTS: &str = "--no-default-sources";
 
 /// One node of the run.
-struct Nano {
+pub(crate) struct Nano {
     name: &'static str,
-    home: PathBuf,
+    pub home: PathBuf,
     pid: Option<u32>,
     id: String,
 }
 
 /// The run's paths and processes.
-struct Run {
-    bin: String,
-    dir: PathBuf,
-    nodes: Vec<Nano>,
-    helpers: Vec<Child>,
+pub(crate) struct Run {
+    pub bin: String,
+    pub dir: PathBuf,
+    pub nodes: Vec<Nano>,
+    pub helpers: Vec<Child>,
 }
 
-fn pause(seconds: u64) {
+pub(crate) fn pause(seconds: u64) {
     std::thread::sleep(Duration::from_secs(seconds));
 }
 
 impl Run {
     /// `333-nano` in namespace `ns` (or the outer one for the local API).
-    fn nano(&self, ns: Option<&str>, home: &Path, args: &[&str]) -> io::Result<String> {
+    pub(crate) fn nano(&self, ns: Option<&str>, home: &Path, args: &[&str]) -> io::Result<String> {
         let home = home.to_string_lossy();
         let mut all = vec![self.bin.as_str(), "--home", &home];
         all.extend_from_slice(args);
@@ -58,7 +58,7 @@ impl Run {
 
     /// Makes node `name` with `args` (ending in its command), starts it, and
     /// returns its index.
-    fn node(&mut self, name: &'static str, args: &[&str]) -> io::Result<usize> {
+    pub(crate) fn node(&mut self, name: &'static str, args: &[&str]) -> io::Result<usize> {
         let home = self.dir.join(name);
         let made = self.nano(Some(name), &home, args)?;
         let id = made.split_whitespace().find(|w| w.starts_with("333")).unwrap_or_default().to_string();
@@ -68,11 +68,11 @@ impl Run {
         Ok(self.nodes.len() - 1)
     }
 
-    fn home(&self, i: usize) -> PathBuf {
+    pub(crate) fn home(&self, i: usize) -> PathBuf {
         self.nodes.get(i).map(|n| n.home.clone()).unwrap_or_default()
     }
 
-    fn id(&self, i: usize) -> String {
+    pub(crate) fn id(&self, i: usize) -> String {
         self.nodes.get(i).map(|n| n.id.clone()).unwrap_or_default()
     }
 
@@ -101,7 +101,7 @@ impl Run {
         None
     }
 
-    fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         for n in &self.nodes {
             let _ = netns::sh(&[&self.bin, "--home", &n.home.to_string_lossy(), "stop"]);
         }
@@ -120,7 +120,7 @@ impl Run {
 
 /// The topology: router, open hosts, NAT hosts, helpers. Returns the genesis's
 /// address and the helpers' addresses.
-fn topology(run: &mut Run) -> io::Result<()> {
+pub(crate) fn topology(run: &mut Run) -> io::Result<()> {
     netns::router(&run.dir)?;
     // The program's built-in names lead to the lab's stand-ins (ports as built in).
     let (mp_ip, ml1_ip, ml2_ip) = (format!("{LAN}.30"), format!("{LAN}.31"), format!("{LAN}.32"));

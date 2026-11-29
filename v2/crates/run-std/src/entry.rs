@@ -106,6 +106,18 @@ pub(crate) struct Sources {
     /// The next announce while it is on the network.
     next_announce: u64,
     needed: bool,
+    /// Visits and searches since the node began to need entry, for the backoff.
+    meet_tries: u32,
+    search_tries: u32,
+    /// Whether this run left its address record at the meeting points yet.
+    left: bool,
+}
+
+/// The wait after try `tries` while the node needs entry: 2, 4, 8 ... seconds up
+/// to an eighth of an epoch, at most ten minutes. On the clock, not the epoch: at
+/// the real epoch length an eighth of one is 41 minutes.
+fn backoff(tries: u32, len: u64) -> u64 {
+    (2u64 << tries.min(20)).min((len / 8).clamp(2, 600))
 }
 
 impl Sources {
@@ -137,6 +149,9 @@ impl Sources {
             next_mainline: 0,
             next_announce: 0,
             needed: false,
+            meet_tries: 0,
+            search_tries: 0,
+            left: false,
         }
     }
 
@@ -151,10 +166,9 @@ impl Sources {
         let (now, len) = (unix_now(), u64::from(self.net));
         let needed = engine.needs_entry();
         if needed && !self.needed {
-            (self.next_meet, self.next_mainline) = (now, now);
+            (self.next_meet, self.next_mainline, self.meet_tries, self.search_tries) = (now, now, 0, 0);
         }
         self.needed = needed;
-        let period = if needed { (len / 8).clamp(2, 600) } else { len };
         if let (Some(out), Some(l), Some(me)) = (&self.beacon_out, self.listen, engine.locals().first())
             && now >= self.next_beacon
         {
@@ -163,8 +177,13 @@ impl Sources {
             let _ = out.send_to(&b.to_bytes(), (Ipv4Addr::BROADCAST, BEACON_PORT));
         }
         let record = engine.own_address_record().filter(|_| via == Via::Direct);
-        if !self.meets.is_empty() && via != Via::Down && now >= self.next_meet && (needed || record.is_some()) {
-            self.next_meet = now + period;
+        // The first record of this run goes at once, not after an epoch: others
+        // entering find this node only once it is there.
+        let first_record = record.is_some() && !self.left;
+        if !self.meets.is_empty() && via != Via::Down && (now >= self.next_meet || first_record) && (needed || record.is_some()) {
+            self.next_meet = now + if needed { backoff(self.meet_tries, len) } else { len };
+            self.meet_tries = self.meet_tries.saturating_add(u32::from(needed));
+            self.left |= record.is_some();
             for name in &self.meets {
                 let (tx, record, name) = (tx.clone(), record.clone(), name.clone());
                 tokio::spawn(async move {
@@ -173,19 +192,20 @@ impl Sources {
                 });
             }
         }
-        self.rendezvous(now, period, genesis, tx);
+        self.rendezvous(now, len, genesis, tx);
     }
 
-    /// Searches the mainline DHT each `period` while the node needs entry, and
+    /// Searches the mainline DHT on the backoff while the node needs entry, and
     /// announces itself on its own timer while others can dial it.
-    fn rendezvous(&mut self, now: u64, period: u64, genesis: Identity, tx: &UnboundedSender<Input>) {
+    fn rendezvous(&mut self, now: u64, len: u64, genesis: Identity, tx: &UnboundedSender<Input>) {
         let search = self.needed && now >= self.next_mainline;
         let announce = self.listen.is_some() && now >= self.next_announce;
         if self.mainline.is_empty() || !(search || announce) {
             return;
         }
         if search {
-            self.next_mainline = now + period;
+            self.next_mainline = now + backoff(self.search_tries, len);
+            self.search_tries = self.search_tries.saturating_add(1);
         }
         if self.listen.is_some() {
             self.next_announce = now + announce_period();

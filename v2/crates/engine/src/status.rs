@@ -73,6 +73,8 @@ pub struct Status {
     pub took_leaf: usize,
     /// The same in the epoch before.
     pub took_leaf_before: usize,
+    /// When a node this node chose to dial (or its inviter) last answered.
+    pub last_contact: Option<u64>,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -116,6 +118,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             dht_nodes: self.dht.table.len(),
             took_leaf: self.took_counts().0,
             took_leaf_before: self.took_counts().1,
+            last_contact: self.entry.last_contact,
         }
     }
 }

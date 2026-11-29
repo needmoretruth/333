@@ -79,6 +79,8 @@ pub(crate) struct Joining {
     pub pin: String,
     pub busy: bool,
     pub last_try: u64,
+    /// Tries that did not reach it, for the backoff.
+    pub tries: u32,
 }
 
 /// A 333 v2 node without I/O.
@@ -264,7 +266,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Starts joining the network through the node at `addr` whose identity text
     /// starts with `pin`.
     pub fn join(&mut self, addr: String, pin: String) {
-        self.joining = Some(Joining { addr, pin, busy: false, last_try: 0 });
+        self.joining = Some(Joining { addr, pin, busy: false, last_try: 0, tries: 0 });
+    }
+
+    /// The way out just opened (a Tor transport became ready): the node dials its
+    /// invitation and its first contacts again now instead of after its backoff,
+    /// since every try before went nowhere.
+    pub fn transport_ready(&mut self) {
+        if let Some(j) = self.joining.as_mut() {
+            (j.last_try, j.tries) = (0, 0);
+        }
+        (self.entry.next_round, self.entry.rounds) = (self.now, 0);
     }
 
     /// Whether a join is still under way.

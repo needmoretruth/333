@@ -31,9 +31,17 @@ fn head(lines: &str, out: &mut String) {
         out.push_str(&text);
         out.push('\n');
     };
-    let neighbours = value("neighbours");
-    let connected = neighbours.parse::<u32>().is_ok_and(|n| n > 0);
-    line(if connected { say("status.connected", &[neighbours, value("dht-nodes")]) } else { say("status.alone", &[value("dht-nodes")]) });
+    // Connected: a node this one dialled answered within two epochs (after that the
+    // node asks its entry sources again). A chosen neighbour alone proves nothing:
+    // after a restart it is only remembered.
+    let (neighbours, dht) = (value("neighbours"), value("dht-nodes"));
+    let age = value("contact-age").parse::<u64>().ok();
+    let net = value("net").parse::<u64>().unwrap_or(19_980);
+    line(match age {
+        Some(a) if a < 2 * net => say("status.connected", &[neighbours, dht]),
+        Some(a) => say("status.lost", &[&(a / 60).to_string(), dht]),
+        None => say("status.alone", &[dht]),
+    });
     if let Some(t) = lines.lines().find_map(|l| l.strip_prefix("transport ")) {
         let name = t.split(' ').next().unwrap_or("-");
         let ready = t.split(' ').any(|w| w == "ready=1");
@@ -129,7 +137,7 @@ mod tests {
 
     #[test]
     fn the_head_says_connected_how_and_what_was_seen() {
-        let lines = "epoch 9\nnet 20\nactive 3\nwatched 4\nlimit 3000\nneighbours 2\ndht-nodes 7\ntook-leaf 2\ntook-leaf-before 3\naddress abc.onion:3333\n\
+        let lines = "epoch 9\nnet 20\nactive 3\nwatched 4\nlimit 3000\nneighbours 2\ncontact-age 30\ndht-nodes 7\ntook-leaf 2\ntook-leaf-before 3\naddress abc.onion:3333\n\
             transport tor ready=1 socks=127.0.0.1:9050\nmodule tor version=0.1.0 state=running ready=1 restarts=0\n\
             module meet version=0.1.0 state=waiting ready=0 restarts=3\nmodule-problem meet cannot listen\n";
         let t = show(lines);
@@ -140,6 +148,10 @@ mod tests {
         assert!(t.contains("  meet: cannot listen"), "{t}");
         let waiting = show("neighbours 0\ntransport tor ready=0\n");
         assert!(waiting.contains("Through tor: waiting"), "{waiting}");
+        let remembered = show("net 20\nneighbours 3\ncontact-age -\n");
+        assert!(remembered.starts_with("Not connected: no node has answered yet"), "{remembered}");
+        let lost = show("net 20\nneighbours 3\ncontact-age 600\n");
+        assert!(lost.starts_with("Not connected: the last answer came 10 minutes ago"), "{lost}");
     }
 
     #[test]

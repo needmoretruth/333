@@ -104,6 +104,7 @@ pub fn status_lines(engine: &Node) -> String {
         s.took_leaf_before
     ));
     out.push_str(&format!("address {}\n", engine.listen().unwrap_or("-")));
+    out.push_str(&format!("contact-age {}\n", s.last_contact.map_or_else(|| "-".into(), |t| s.now.saturating_sub(t).to_string())));
     for (source, n) in &s.first_contacts {
         out.push_str(&format!("first-contacts {} {n}\n", format!("{source:?}").to_lowercase()));
     }
@@ -315,6 +316,9 @@ impl Running {
         if via != self.via {
             println!("{} transport {name} {}", unix_now(), if via == Via::Down { "down: the network is stopped" } else { "ready" });
             self.via = via;
+            if via != Via::Down {
+                self.engine.transport_ready();
+            }
         }
         let onion = state.get("onion").filter(|o| o.ends_with(".onion:3333"));
         if let Some(o) = onion

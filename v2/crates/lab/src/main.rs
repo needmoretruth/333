@@ -4,6 +4,8 @@
 //! - `n333-lab entry BIN DIR` runs real `333-nano` nodes in network namespaces and
 //!   lets new nodes enter through every entry path; run it inside
 //!   `unshare -rn --mount`, which leaves no link to any outside network.
+//! - `n333-lab first BIN DIR` runs the same lab at the real epoch length and
+//!   times each new node's first contact (by invitation and by each entry path).
 //! - `n333-lab mainline LISTEN [PEER...]` is a stand-in mainline DHT node for that
 //!   run.
 //!
@@ -12,6 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+mod first;
 mod mainline;
 mod netns;
 mod scene;
@@ -61,11 +64,12 @@ fn main() -> ExitCode {
             Ok(())
         }
         ["entry", bin, dir] => scene::entry_run(bin, std::path::Path::new(dir)),
+        ["first", bin, dir] => first::first_run(bin, std::path::Path::new(dir)),
         ["mainline", listen, peers @ ..] => match listen.parse() {
             Ok(l) => mainline::serve(l, &peers.iter().filter_map(|p| p.parse().ok()).collect::<Vec<_>>()),
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
-        _ => Err(std::io::Error::other("usage: n333-lab [entry BIN DIR | mainline LISTEN [PEER...]]")),
+        _ => Err(std::io::Error::other("usage: n333-lab [entry BIN DIR | first BIN DIR | mainline LISTEN [PEER...]]")),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

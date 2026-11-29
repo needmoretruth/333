@@ -197,7 +197,8 @@ fn command(args: &Args) -> Result<String, String> {
             Some(i) if i != "-" => i.to_string(),
             _ => say("invite.none", &[]),
         }),
-        [] => Ok(say("usage", &[])),
+        [] | ["help" | "--help" | "-h", ..] => Ok(say("usage", &[])),
+        ["version" | "--version" | "-V"] => Ok(format!("333-nano {}", env!("CARGO_PKG_VERSION"))),
         [other, ..] => Err(say("unknown", &[other])),
     }
 }

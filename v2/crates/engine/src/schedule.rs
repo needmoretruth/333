@@ -15,6 +15,17 @@ use n333_wire::{Identity, Kind};
 /// Connections a node keeps open at once for its own errands.
 const MAX_OUTGOING: usize = 16;
 
+/// The longest wait between two tries of a first contact, in seconds.
+const MOST_BACKOFF: u64 = 300;
+
+/// The wait before try `tries + 1` of a first contact: 2, 4, 8 ... seconds, up to
+/// five minutes, and never longer than `cap` (the epoch-fraction rhythm the rest
+/// of the protocol keeps). First contacts run on the clock, not on the epoch: at
+/// the real epoch length a fraction of an epoch is an hour or more.
+pub(crate) fn backoff(tries: u32, cap: u64) -> u64 {
+    1u64.checked_shl(tries.saturating_add(1)).unwrap_or(u64::MAX).min(MOST_BACKOFF).min(cap).max(1)
+}
+
 /// The storage key of the observation record (the watch table's snapshot).
 pub(crate) const WATCH_KEY: &str = "watch";
 
@@ -138,13 +149,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     fn try_join(&mut self) {
-        let interval = u64::from(self.cfg.net / 4).max(1);
+        let cap = u64::from(self.cfg.net / 4).max(1);
         let now = self.now;
         let Some(j) = self.joining.as_mut() else {
             return;
         };
-        if j.busy || (j.last_try != 0 && now < j.last_try + interval) {
+        if j.busy || (j.last_try != 0 && now < j.last_try + backoff(j.tries, cap)) {
             return;
+        }
+        if j.last_try != 0 {
+            j.tries = j.tries.saturating_add(1);
         }
         j.busy = true;
         j.last_try = now;
@@ -202,5 +216,19 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(addr) = self.address_of(&peer) {
             self.connect(addr, Conn::outbound(0, Purpose::Reconcile(peer)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::backoff;
+    use alloc::vec::Vec;
+
+    #[test]
+    fn first_contacts_back_off_in_seconds_up_to_five_minutes() {
+        let waits: Vec<u64> = (0..10).map(|t| backoff(t, 19_980 / 4)).collect();
+        assert_eq!(waits, [2, 4, 8, 16, 32, 64, 128, 256, 300, 300]);
+        assert_eq!(backoff(9, 5), 5, "a short test epoch caps it");
+        assert_eq!(backoff(u32::MAX, 0), 1);
     }
 }
