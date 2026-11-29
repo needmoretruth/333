@@ -37,30 +37,24 @@ pub enum Command {
     Log(Event),
 }
 
-/// Something worth a log line. Standard terms: epoch, active peer, attestation.
+/// Something worth a log line. Standard terms: epoch, active peer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     /// A new epoch began.
     Epoch {
         /// The epoch.
         epoch: u64,
-        /// Active peers (candidates) in it.
+        /// Active peers: identities this node counted present in the epoch before.
         active: usize,
     },
-    /// A local verifier saw a prover's presence.
-    Seen {
+    /// The receive window of an epoch closed: its counts are final here.
+    Closed {
         /// The epoch.
         epoch: u64,
-        /// The prover.
-        prover: Identity,
-    },
-    /// A local verifier signed its witness of an epoch: one attestation covering
-    /// every prover it saw.
-    Witnessed {
-        /// The epoch.
-        epoch: u64,
-        /// How many provers it covers.
-        provers: usize,
+        /// Identities counted present.
+        present: usize,
+        /// Identities watched and not received.
+        absent: usize,
     },
     /// A local identity began a new presence batch (its next tree is committed).
     Batch {
@@ -72,24 +66,15 @@ pub enum Event {
         /// The record kind number.
         kind: u16,
     },
-    /// A newcomer was enrolled by a local identity.
-    Enrolled {
-        /// The newcomer.
-        identity: Identity,
-    },
-    /// This node's join request was answered.
+    /// The contact an invitation named answered.
     Joined {
-        /// Accepted (true) or refused.
+        /// On the network now (true), or the contact did not fit.
         accepted: bool,
     },
-    /// An epoch was judged.
-    Settled {
-        /// The epoch.
-        epoch: u64,
-        /// Present verdicts.
-        present: usize,
-        /// Absent verdicts.
-        absent: usize,
+    /// An identity was proven to have signed two contradicting records.
+    Equivocation {
+        /// The identity.
+        identity: Identity,
     },
     /// A connection was dropped for a protocol reason.
     Dropped {
@@ -101,20 +86,12 @@ pub enum Event {
 impl fmt::Display for Event {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Epoch { epoch, active } => {
-                write!(f, "epoch {epoch} began, {active} active peers")
-            }
-            Self::Seen { epoch, prover } => write!(f, "presence seen: {prover} in epoch {epoch}"),
-            Self::Witnessed { epoch, provers } => {
-                write!(f, "attestation signed for epoch {epoch}: {provers} provers")
-            }
+            Self::Epoch { epoch, active } => write!(f, "epoch {epoch} began, {active} active peers"),
+            Self::Closed { epoch, present, absent } => write!(f, "epoch {epoch} closed: {present} present, {absent} absent"),
             Self::Batch { batch } => write!(f, "presence batch {batch} committed"),
             Self::Stored { kind } => write!(f, "record stored, kind {kind}"),
-            Self::Enrolled { identity } => write!(f, "enrolled {identity:?}"),
-            Self::Joined { accepted } => {
-                write!(f, "join {}", if *accepted { "accepted" } else { "refused" })
-            }
-            Self::Settled { epoch, present, absent } => write!(f, "epoch {epoch} settled: {present} present, {absent} absent"),
+            Self::Joined { accepted } => write!(f, "join {}", if *accepted { "done" } else { "failed" }),
+            Self::Equivocation { identity } => write!(f, "{identity:?} signed two contradicting records"),
             Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
         }
     }

@@ -1,6 +1,6 @@
 //! Where records live: the engine's view of storage.
 //!
-//! The engine keeps only the roll in memory; every record (with its signature of
+//! The engine keeps only the watch table in memory; every record (with its signature of
 //! 29,792 bytes) is written through this trait and read back by position when
 //! needed. `n333-store-fs` implements it on files; [`MemJournal`] implements it in
 //! memory for tests and measurements.
@@ -12,22 +12,18 @@ use alloc::vec::Vec;
 /// One append-only log of records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Log {
-    /// Enrollment records (signed). Kept for good: they are the roll, and the
-    /// first is the genesis record every node keeps forever (owner, B40).
-    Enrollment,
-    /// Identity documents, in the same order as enrollments.
+    /// Identity documents of the watched identities (copied out of their address
+    /// records, so a key is read without reading a signature).
     Inception,
     /// Address statements (signed).
     Address,
-    /// Live proofs (unsigned).
-    Live,
     /// Batch records (signed): the roots of later presence trees. Kept for good.
     Batch,
-    /// Witnesses of one epoch (signed). Forgotten once the epoch is judged: a nano
-    /// node keeps the verdicts, an archive keeps everything.
-    Witness(u64),
-    /// Testimonies of one epoch (unsigned). Forgotten with the witnesses.
-    Testimony(u64),
+    /// Equivocation proofs (unsigned pairs of signed records). Kept for good.
+    Equivocation,
+    /// The leaves of one epoch this node received, with whole paths. Forgotten two
+    /// epochs later: a nano node keeps its counts, an archive keeps everything.
+    Leaves(u64),
 }
 
 /// Storage as the engine needs it.
@@ -38,11 +34,11 @@ pub trait Journal {
     fn read(&self, log: Log, at: u32) -> Option<Vec<u8>>;
     /// The positions of every record of `log`, in order.
     fn positions(&self, log: Log) -> Vec<u32>;
-    /// The epochs that have witness or testimony logs.
+    /// The epochs that have leaf logs.
     fn epochs(&self) -> Vec<u64>;
-    /// Forgets the witnesses and testimonies of a judged epoch.
+    /// Forgets the leaves of a closed epoch.
     fn forget(&mut self, epoch: u64);
-    /// Stores a small named value (verdicts of an epoch, the genesis, the upper
+    /// Stores a small named value (the observation record, the genesis, the upper
     /// part of a presence tree).
     fn put(&mut self, key: &str, bytes: &[u8]);
     /// Reads a small named value.
@@ -84,15 +80,11 @@ impl Journal for MemJournal {
     }
 
     fn epochs(&self) -> Vec<u64> {
-        let mut e: Vec<u64> = self.logs.keys().filter_map(|l| if let Log::Witness(e) | Log::Testimony(e) = l { Some(*e) } else { None }).collect();
-        e.sort_unstable();
-        e.dedup();
-        e
+        self.logs.keys().filter_map(|l| if let Log::Leaves(e) = l { Some(*e) } else { None }).collect()
     }
 
     fn forget(&mut self, epoch: u64) {
-        self.logs.remove(&Log::Witness(epoch));
-        self.logs.remove(&Log::Testimony(epoch));
+        self.logs.remove(&Log::Leaves(epoch));
     }
 
     fn put(&mut self, key: &str, bytes: &[u8]) {

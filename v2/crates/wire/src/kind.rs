@@ -2,22 +2,21 @@
 
 /// What a frame is.
 ///
-/// FROZEN: the numbers. New kinds take new numbers; a node that does not know a
-/// number skips the frame and keeps the connection (design section 10.2). Records
-/// (enrollment, witness, testimony, address, live proof, batch) have kind numbers too: they are
-/// what set reconciliation exchanges, and the number is part of a record's item id.
+/// FROZEN: the numbers. New kinds take new numbers, and a number is never used
+/// again for something else: 4, 5, 100, 101, 103, 104 and 106 belonged to designs
+/// withdrawn before release and stay unused. A node that does not know a number
+/// skips the frame and keeps the connection (design section 10.2). Records
+/// (address, batch, equivocation) have kind numbers too: they are what set
+/// reconciliation exchanges, and the number is part of a record's item id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Kind {
-    /// First frame on every connection: network, version, capabilities, identity.
+    /// First frame on every connection: network, genesis, version, capabilities,
+    /// identity.
     Hello,
-    /// A verifier asks a prover for its presence proof of an epoch.
-    Ask,
-    /// A prover's presence proof of an epoch, asked for or presented.
-    Presence,
-    /// A newcomer asks a member to enroll it.
-    JoinRequest,
-    /// A member's answer to a join request: the enrollment, or a refusal.
-    JoinAnswer,
+    /// A node asks for the leaves of an epoch it lacks.
+    Pull,
+    /// One identity's leaf of an epoch with its whole path, pushed.
+    Leaf,
     /// Coded symbols of set reconciliation.
     Symbols,
     /// The decoded difference: ids wanted, and the items the other side lacks.
@@ -26,39 +25,40 @@ pub enum Kind {
     Items,
     /// Polite end of a connection.
     Bye,
-    /// Record: an enrollment, signed by the member who brings a newcomer in.
-    Enrollment,
-    /// Record: one verifier's signed root over every prover it saw in an epoch.
-    Witness,
-    /// Record: where an identity can be reached, signed by it.
+    /// The leaves answering a Pull, each with only the siblings asked for.
+    Leaves,
+    /// A node asks a peer for its seen periods or for `333.txt`.
+    Ask,
+    /// A node's seen periods, answering an Ask.
+    Ages,
+    /// The bytes of `333.txt`, answering an Ask.
+    File,
+    /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
-    /// Record: a presence proof that keeps an identity on the live roll (unsigned).
-    LiveProof,
-    /// Record: one prover's place in a witness: its presence proof and the path to
-    /// the signed root (unsigned; the witness carries the signature).
-    Testimony,
     /// Record: the root of an identity's next presence batch, signed by it.
     Batch,
+    /// Record: two signed records of one identity with one sequence number and
+    /// different content (unsigned: the two signatures are the proof).
+    Equivocation,
 }
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 14] = [
         Self::Hello,
-        Self::Ask,
-        Self::Presence,
-        Self::JoinRequest,
-        Self::JoinAnswer,
+        Self::Pull,
+        Self::Leaf,
         Self::Symbols,
         Self::Difference,
         Self::Items,
         Self::Bye,
-        Self::Enrollment,
-        Self::Witness,
+        Self::Leaves,
+        Self::Ask,
+        Self::Ages,
+        Self::File,
         Self::Address,
-        Self::LiveProof,
-        Self::Testimony,
         Self::Batch,
+        Self::Equivocation,
     ];
 
     /// The number on the wire.
@@ -66,20 +66,19 @@ impl Kind {
     pub const fn number(self) -> u16 {
         match self {
             Self::Hello => 1,
-            Self::Ask => 2,
-            Self::Presence => 3,
-            Self::JoinRequest => 4,
-            Self::JoinAnswer => 5,
+            Self::Pull => 2,
+            Self::Leaf => 3,
             Self::Symbols => 6,
             Self::Difference => 7,
             Self::Items => 8,
             Self::Bye => 9,
-            Self::Enrollment => 100,
-            Self::Witness => 101,
+            Self::Leaves => 10,
+            Self::Ask => 11,
+            Self::Ages => 12,
+            Self::File => 13,
             Self::Address => 102,
-            Self::LiveProof => 103,
-            Self::Testimony => 104,
             Self::Batch => 105,
+            Self::Equivocation => 107,
         }
     }
 
@@ -108,5 +107,8 @@ mod tests {
         }
         assert_eq!(Kind::from_number(0), None);
         assert_eq!(Kind::from_number(9999), None);
+        for retired in [4, 5, 100, 101, 103, 104, 106] {
+            assert_eq!(Kind::from_number(retired), None);
+        }
     }
 }

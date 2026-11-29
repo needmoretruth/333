@@ -26,8 +26,15 @@ pub struct Settings {
     pub height: u8,
     /// An invitation still to be used (`<pin>@<host:port>`).
     pub join: Option<String>,
-    /// Members (identity texts) to reconcile with first.
+    /// Identities (texts) to reconcile with first.
     pub pinned: Vec<String>,
+    /// How many identities this node watches (K).
+    pub watch: usize,
+    /// Whether to take seen periods from the contact an invitation named.
+    pub inherit_age: bool,
+    /// The genesis (identity text) this node keeps to; none means the network its
+    /// first contact names.
+    pub genesis: Option<String>,
 }
 
 impl Default for Settings {
@@ -38,6 +45,9 @@ impl Default for Settings {
             height: u8::try_from(n333_presence::DEFAULT_HEIGHT).unwrap_or(20),
             join: None,
             pinned: Vec::new(),
+            watch: n333_engine::WATCH_PC,
+            inherit_age: true,
+            genesis: None,
         }
     }
 }
@@ -96,6 +106,9 @@ impl Home {
                 "height" => s.height = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "join" => s.join = Some(v.to_string()),
                 "pin" => s.pinned.push(v.to_string()),
+                "watch" => s.watch = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
+                "inherit-age" => s.inherit_age = v != "0",
+                "genesis" => s.genesis = Some(v.to_string()),
                 _ => {}
             }
         }
@@ -108,7 +121,10 @@ impl Home {
     /// When the file cannot be written.
     pub fn save_settings(&self, s: &Settings) -> io::Result<()> {
         fs::create_dir_all(&self.dir)?;
-        let mut out = format!("net {}\nheight {}\n", s.net, s.height);
+        let mut out = format!("net {}\nheight {}\nwatch {}\ninherit-age {}\n", s.net, s.height, s.watch, u8::from(s.inherit_age));
+        if let Some(g) = &s.genesis {
+            out.push_str(&format!("genesis {g}\n"));
+        }
         if let Some(l) = &s.listen {
             out.push_str(&format!("listen {l}\n"));
         }

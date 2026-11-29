@@ -5,49 +5,72 @@ use crate::conn::Conn;
 use crate::journal::{Journal, Log};
 use crate::local::Local;
 use crate::platform::Platform;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 use n333_crypto::Digest;
-use n333_msg::{Address, Opened, open_signed};
-use n333_roll::{NONE, Roll};
-use n333_rules::{Ring, Rules, epoch_at};
+use n333_msg::{Address, Item, Opened, open_signed};
+use n333_roll::{NONE, Watch};
+use n333_rules::{BASE_RULE, epoch_at};
 use n333_wire::{Frame, Identity, Inception};
 
-/// How a node is set up. The user's choices live here; the protocol's do not.
+/// How many identities a PC watches unless its user says otherwise (design 2.4).
+pub const WATCH_PC: usize = 3_000;
+
+/// How many identities a small device (ESP32, browser worker) watches by default.
+pub const WATCH_SMALL: usize = 300;
+
+/// How a node is set up. The user's choices and the program's defaults live here;
+/// the protocol's rules do not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
     /// Epoch length in seconds; also the network's name in every Hello.
     pub net: u32,
     /// The address others dial (`host:port`), or `None` behind a router: then this
-    /// node goes to its verifiers, and its provers come to it or it goes to them.
+    /// node pushes its leaves and pulls what it lacks over its own connections.
     pub listen: Option<String>,
-    /// Members the user wants to reconcile with first, whatever the default peer
-    /// policy would pick (program default: none).
+    /// Identities the user picked: always watched, pushed to first and reconciled
+    /// with first (program default: none).
     pub pinned: Vec<Identity>,
     /// Batch height for identities this node makes (program default 20).
     pub height: u8,
+    /// K, the most identities this node watches (program default [`WATCH_PC`]).
+    pub watch: usize,
+    /// Contacts the peer policy picks each epoch to push this node's leaves to,
+    /// besides the pinned identities (program default 8, design 2.7).
+    pub contacts: usize,
+    /// Identities nearest each local identity in identity space that also get its
+    /// leaves, so pullers know where to look (program default 8, Kademlia's k).
+    pub nearest: usize,
+    /// The genesis identity this program is for, or `None` for a test network that
+    /// takes the genesis of its first contact (or makes its own).
+    pub genesis: Option<Identity>,
+    /// Start the seen periods from those of the contact an invitation named
+    /// (program default on, D-99; without an invitation there is nothing to take).
+    pub inherit_age: bool,
+    /// The rule number this node's software writes into its records (program
+    /// default [`BASE_RULE`]). Its records of other rules are refused.
+    pub rule: u16,
 }
 
-/// One meeting owed in the current epoch: a presentation (a local prover goes to a
-/// verifier) or an ask (a local verifier behind a router goes to a dialable prover).
+impl Config {
+    /// The program defaults for a network of `net`-second epochs.
+    #[must_use]
+    pub const fn new(net: u32, listen: Option<String>, height: u8) -> Self {
+        Self { net, listen, pinned: Vec::new(), height, watch: WATCH_PC, contacts: 8, nearest: 8, genesis: None, inherit_age: true, rule: BASE_RULE }
+    }
+}
+
+/// One push owed this epoch: this node's leaves to an identity whose node can be dialled.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Duty {
-    /// Index of the local identity.
-    pub local: usize,
-    /// The verifier (for a presentation) or the prover (for an ask).
-    pub other: Identity,
-    /// The epoch.
-    pub epoch: u64,
-    /// Done: presented, or presence received.
+pub(crate) struct Push {
+    pub target: Identity,
     pub done: bool,
-    /// A connection for it is open.
     pub busy: bool,
-    /// When it was last tried.
     pub last_try: u64,
 }
 
-/// A join in progress (this node is the newcomer).
+/// A join in progress (through an invitation).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Joining {
     pub addr: String,
@@ -60,75 +83,71 @@ pub(crate) struct Joining {
 ///
 /// The runtime feeds it time ([`Self::tick`]), connection events and frames, and
 /// carries out the [`Command`]s it returns from [`Self::drain`]. Several local
-/// identities share one roll, one draw and one set of connections.
+/// identities share one watch table and one set of connections.
 pub struct Engine<J: Journal, P: Platform> {
     pub(crate) cfg: Config,
     pub(crate) journal: J,
     pub(crate) platform: P,
     pub(crate) genesis: Option<Identity>,
-    pub(crate) roll: Roll,
-    pub(crate) rules: Rules,
+    pub(crate) watch: Watch,
     pub(crate) locals: Vec<Local>,
     pub(crate) now: u64,
     pub(crate) epoch: u64,
-    pub(crate) settled: u64,
-    /// Item ids of the witnesses and testimonies of epochs not judged yet.
-    pub(crate) open: BTreeMap<u64, Vec<u64>>,
-    /// Roots of later presence batches, from batch records.
-    pub(crate) batches: BTreeMap<(Identity, u32), Digest>,
-    /// Provers each local verifier saw, by (local, epoch): prover and its proof.
-    pub(crate) seen: BTreeMap<(usize, u64), crate::witness::SeenList>,
-    /// Who each giver enrolled in each epoch (the admission bound).
-    pub(crate) gave: BTreeMap<(Identity, u64), Identity>,
-    /// Witness roots and counts of epochs not judged yet, by (verifier, epoch).
-    pub(crate) roots: BTreeMap<(Identity, u64), (Digest, u32)>,
-    pub(crate) rings: Vec<(u64, u64, Ring)>,
+    /// The last epoch begun in this run (none before the first tick).
+    pub(crate) began: Option<u64>,
+    /// The first epoch this run covers whole; an epoch whose receive window this
+    /// run did not cover is excluded, never absent.
+    pub(crate) ran_from: u64,
+    /// Roots of later presence batches, from batch records, with where each is stored.
+    pub(crate) batches: BTreeMap<(Identity, u32), (Digest, u32)>,
+    /// Identities proven to have signed two contradicting records, with where the
+    /// proof is stored.
+    pub(crate) duplicity: BTreeMap<Identity, u32>,
+    /// The watched identities that stated an address others can dial.
+    pub(crate) reachable: BTreeSet<Identity>,
+    /// Whether this node holds `333.txt`.
+    pub(crate) has_file: bool,
+    /// Seen periods taken from the contact an invitation named.
+    pub(crate) inherited: BTreeMap<Identity, u64>,
     pub(crate) conns: BTreeMap<ConnId, Conn>,
     pub(crate) next_conn: ConnId,
-    pub(crate) presents: Vec<Duty>,
-    pub(crate) asks: Vec<Duty>,
+    pub(crate) pushes: Vec<Push>,
     pub(crate) joining: Option<Joining>,
-    pub(crate) pending: Vec<n333_msg::Item>,
-    pub(crate) met: BTreeMap<Identity, Vec<u16>>,
+    pub(crate) pending: Vec<Item>,
     pub(crate) next_reconcile: u64,
     pub(crate) out: Vec<Command>,
-    pub(crate) ended: Option<u64>,
-    pub(crate) planned: Option<u64>,
-    pub(crate) refused: Option<n333_msg::Refusal>,
+    pub(crate) refused: Option<crate::contact::JoinFailure>,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
-    /// An engine over `journal` at unix time `now`, with the roll rebuilt from it.
+    /// An engine over `journal` at unix time `now`, with the watch table rebuilt
+    /// from it.
     pub fn new(cfg: Config, journal: J, platform: P, now: u64) -> Self {
         let epoch = epoch_at(now, cfg.net);
+        let (watch, genesis) = (Watch::new(cfg.watch, epoch), cfg.genesis);
         let mut e = Self {
             cfg,
             journal,
             platform,
-            genesis: None,
-            roll: Roll::default(),
-            rules: Rules::default(),
+            genesis,
+            watch,
             locals: Vec::new(),
             now,
             epoch,
-            settled: 0,
-            open: BTreeMap::new(),
+            began: None,
+            ran_from: epoch + 1,
             batches: BTreeMap::new(),
-            seen: BTreeMap::new(),
-            gave: BTreeMap::new(),
-            roots: BTreeMap::new(),
-            rings: Vec::new(),
+            duplicity: BTreeMap::new(),
+            reachable: BTreeSet::new(),
+            has_file: false,
+            inherited: BTreeMap::new(),
             conns: BTreeMap::new(),
             next_conn: 1,
-            presents: Vec::new(),
-            asks: Vec::new(),
+            pushes: Vec::new(),
             joining: None,
             pending: Vec::new(),
-            met: BTreeMap::new(),
             next_reconcile: now,
             out: Vec::new(),
-            ended: None,
-            planned: None,
             refused: None,
         };
         e.load();
@@ -136,7 +155,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     pub(crate) fn set_address(&mut self, o: &Opened<Address>, at: u32) -> bool {
-        let Some((i, m)) = self.roll.find(&o.body.identity) else {
+        let Some(id) = o.body.identity() else {
+            return false;
+        };
+        let Some((_, m)) = self.watch.find(&id) else {
             return false;
         };
         if let Some(old) = self.address_record(m.address_at)
@@ -144,8 +166,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         {
             return false;
         }
-        if let Some(m) = self.roll.get_mut(i) {
+        if let Some(m) = self.watch.find_mut(&id) {
             m.address_at = at;
+        }
+        if o.body.addr.is_some() {
+            self.reachable.insert(id);
+        } else {
+            self.reachable.remove(&id);
         }
         true
     }
@@ -158,23 +185,15 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         open_signed::<Address>(&bytes).ok().map(|o| o.body)
     }
 
-    /// The dialable address of a member, if it stated one.
+    /// The dialable address of a watched identity, if it stated one.
     pub(crate) fn address_of(&self, id: &Identity) -> Option<String> {
-        let (_, m) = self.roll.find(id)?;
+        let (_, m) = self.watch.find(id)?;
         self.address_record(m.address_at)?.addr
     }
 
-    /// Whether a member stated an address others can dial.
-    pub(crate) fn dialable(&self, id: &Identity) -> bool {
-        if self.local_index(id).is_some() {
-            return self.cfg.listen.is_some();
-        }
-        self.address_of(id).is_some()
-    }
-
-    /// The identity document of a member.
+    /// The identity document of a watched identity.
     pub(crate) fn inception_of(&self, id: &Identity) -> Option<Inception> {
-        let (_, m) = self.roll.find(id)?;
+        let (_, m) = self.watch.find(id)?;
         Inception::from_bytes(&self.journal.read(Log::Inception, m.inception_at)?)
     }
 
@@ -182,7 +201,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     pub fn add_local(&mut self, local: Local) {
         if !self.locals.iter().any(|l| l.id == local.id) {
             self.locals.push(local);
-            self.load_seen(self.locals.len() - 1);
         }
     }
 
@@ -198,10 +216,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.genesis
     }
 
-    /// The roll (for status and measurement).
+    /// The watch table (for status and measurement).
     #[must_use]
-    pub const fn roll(&self) -> &Roll {
-        &self.roll
+    pub const fn watch(&self) -> &Watch {
+        &self.watch
     }
 
     /// The journal (for measurement and the runtime's own records).
@@ -219,7 +237,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.journal
     }
 
-    /// Starts joining the network through the member at `addr` whose identity text
+    /// Starts joining the network through the node at `addr` whose identity text
     /// starts with `pin`.
     pub fn join(&mut self, addr: String, pin: String) {
         self.joining = Some(Joining { addr, pin, busy: false, last_try: 0 });
@@ -229,6 +247,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     #[must_use]
     pub const fn joining(&self) -> bool {
         self.joining.is_some()
+    }
+
+    /// Takes a record given from outside the network (an import, a test):
+    /// checked like one that arrived from a peer. Returns whether it was stored.
+    pub fn take_record(&mut self, kind: u16, bytes: Vec<u8>) -> bool {
+        self.take(&Item { kind, bytes }) == crate::accept::Outcome::Stored
     }
 
     /// A number for an incoming connection the runtime accepted.
@@ -279,33 +303,24 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         id
     }
 
-    /// The draw ring of `epoch`, cached while the roll does not change.
-    #[allow(clippy::indexing_slicing)] // the one index is checked: see the comment at it
-    pub(crate) fn ring(&mut self, epoch: u64) -> &Ring {
-        let changed = self.roll.changed();
-        let at = self.rings.iter().position(|(e, c, _)| *e == epoch && *c == changed);
-        let at = at.unwrap_or_else(|| {
-            if self.rings.len() >= 4 {
-                self.rings.remove(0);
-            }
-            self.rings.push((epoch, changed, self.roll.ring(epoch)));
-            self.rings.len() - 1
-        });
-        // `at` is a valid index: found by `position`, or the element just pushed.
-        &self.rings[at].2
+    /// Whether `id` is one of this process's identities.
+    #[must_use]
+    pub fn is_local(&self, id: &Identity) -> bool {
+        self.local_index(id).is_some()
     }
 
-    /// The first `k` eligible verifiers clockwise from `prover`'s aim in `epoch`.
-    pub(crate) fn reach(&mut self, epoch: u64, prover: &Identity, k: usize) -> Vec<Identity> {
-        let Some((index, _)) = self.roll.find(prover) else {
-            return Vec::new();
-        };
-        let indices = self.ring(epoch).first(index, prover, k);
-        indices.into_iter().filter_map(|i| self.roll.get(i).map(|m| m.id)).collect()
+    /// Whether uid=1000(user) gid=1000(user) groups=1000(user),10(wheel),18(dialout),963(docker) context=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 may go into the watch table past K (a pinned or local identity).
+    pub(crate) fn beyond_limit(&self, id: &Identity) -> bool {
+        self.cfg.pinned.contains(id) || self.local_index(id).is_some()
     }
 
-    /// Whether `prover` is a candidate of `epoch`.
-    pub(crate) fn is_candidate(&self, epoch: u64, prover: &Identity) -> bool {
-        self.roll.find(prover).is_some_and(|(_, m)| m.candidate(epoch))
+    /// Whether the watch table has room for uid=1000(user) gid=1000(user) groups=1000(user),10(wheel),18(dialout),963(docker) context=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023.
+    pub(crate) fn room_for(&self, id: &Identity) -> bool {
+        self.watch.len() < self.watch.limit() || self.beyond_limit(id)
+    }
+
+    /// The index of local identity `id`.
+    pub(crate) fn local_index(&self, id: &Identity) -> Option<usize> {
+        self.locals.iter().position(|l| l.id == *id)
     }
 }

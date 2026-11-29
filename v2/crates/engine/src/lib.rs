@@ -6,11 +6,12 @@
 //! tokio, in tests on a virtual clock with hundreds of epochs in seconds, and later
 //! on a microcontroller or in a browser, unchanged.
 //!
-//! Each epoch, for each local identity on the roll: present itself to the
-//! verifiers within reach (dialling them, or being asked by those behind a router),
-//! take the presences of the provers it is within reach of, and as the next epoch
-//! begins sign one witness over all of them with a testimony per prover. Records
-//! travel by set reconciliation. Two epochs later, judge the epoch.
+//! Each epoch, each local identity reveals its leaf: pushed whole to a few nodes,
+//! and sent to whoever pulls it here. The node pulls the leaves it lacks of the
+//! identities it watches (at most K), with only the siblings its last path does not
+//! give. A leaf received while this node's clock is in its epoch or the next counts
+//! that identity present (rule C1); nobody's word decides anything. Records travel
+//! by set reconciliation.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -21,23 +22,22 @@ extern crate alloc;
 mod accept;
 mod command;
 mod conn;
+mod contact;
 mod engine;
-mod join;
 mod journal;
+mod leaf;
 mod load;
 mod local;
 mod platform;
 pub mod policy;
 mod recon;
 mod schedule;
-mod settle;
 mod status;
-mod witness;
 
 pub use command::{Command, ConnId, Event};
-pub use engine::{Config, Engine};
-pub use join::ENROLL_PER_EPOCH;
+pub use contact::JoinFailure;
+pub use engine::{Config, Engine, WATCH_PC, WATCH_SMALL};
 pub use journal::{Journal, Log, MemJournal};
 pub use local::Local;
 pub use platform::Platform;
-pub use status::{MemberStatus, Status};
+pub use status::{IdentityStatus, Status};

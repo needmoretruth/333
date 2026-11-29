@@ -20,31 +20,20 @@ pub const IDENTITY: &[u8] = b"333.v2.ident";
 pub const NEXT_KEYS: &[u8] = b"333.v2.next";
 /// Deriving the SLH-DSA key of one key generation from the identity seed.
 pub const KEY_SLH: &[u8] = b"333.v2.key.slh";
-/// The point of a candidate on the draw ring.
-pub const DRAW_POINT: &[u8] = b"333.v2.draw.pt";
-/// The aim of a prover on the draw ring.
-pub const DRAW_AIM: &[u8] = b"333.v2.draw.am";
 /// The short id of an element in set reconciliation.
 pub const ITEM: &[u8] = b"333.v2.item";
 /// The checksum and the index sequence of an element in set reconciliation.
 pub const RIBLT: &[u8] = b"333.v2.riblt";
 /// The message representative every signature is made over.
 pub const SIGNATURE: &[u8] = b"333.v2.sig";
-/// A signed enrollment record: a member brings a newcomer in.
-pub const REC_ENROLL: &[u8] = b"333.v2.rec.enroll";
-/// A signed witness record: one verifier, one epoch, one signature over the root of
-/// every prover it saw, so a signature is shared by all the provers it covers.
-pub const REC_WITNESS: &[u8] = b"333.v2.rec.witness";
-/// A leaf of a witness tree: one prover and the presence leaf it showed.
-pub const SEEN: &[u8] = b"333.v2.seen";
-/// An inner node of a witness tree.
-pub const SEEN_NODE: &[u8] = b"333.v2.seen.node";
 /// A signed batch record: the root of an identity's next presence tree, so an
 /// identity proves presence forever, one batch after another.
 pub const REC_BATCH: &[u8] = b"333.v2.rec.batch";
 /// The seed of one presence-tree batch, derived from the identity seed.
 pub const BATCH_SEED: &[u8] = b"333.v2.batch";
-/// A signed address record: where an identity can be reached.
+/// A signed address record: an identity on a network, and where it can be reached.
+/// Signed records are made over their domain followed by the genesis identity
+/// (`n333_msg::bound`), so a record of one network never checks on another.
 pub const REC_ADDR: &[u8] = b"333.v2.rec.addr";
 /// The hash of the one file, `333.txt`.
 pub const FILE: &[u8] = b"333.v2.file";

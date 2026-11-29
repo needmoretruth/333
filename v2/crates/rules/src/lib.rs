@@ -1,27 +1,21 @@
 //! The rules of 333 v2, as pure functions of plain values.
 //!
-//! Everything a node decides about who counts is here, so that every node decides
-//! it the same way from the same records: when an epoch begins, who is on the live
-//! roll, who verifies whom, what a set of attestations means, and when a new rule
-//! switches on. No state, no I/O.
+//! A node counts by its own reception (design section 2.3): it counts an identity
+//! present in an epoch when it received that identity's leaf of the epoch itself,
+//! while its own clock was in that epoch or the next; absent only when it was
+//! watching the identity and received nothing in that time; excluded otherwise.
+//! No other node's word decides anything, and no record of anybody's absence
+//! exists. Here are those rules, the epochs they run on and the rule numbers. No
+//! state, no I/O.
 
 #![no_std]
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
 
-extern crate alloc;
-
-mod draw;
-mod eligible;
+mod count;
 mod epoch;
-mod table;
-mod verdict;
+mod version;
 
-pub use draw::{DRAWN, REACH, Ring, aim, point};
-pub use eligible::{FRESH, Standing, VERIFIER_AGE, aged, eligible};
-pub use epoch::{
-    ATTENDANCE_WINDOW, BUCKET, EXTINCTION_YEARS, LIVE_WINDOW, MAIN_EPOCH_SECONDS, NOVICE, SETTLE, YEAR_SECONDS, bucket, candidate, epoch_at, epoch_start,
-    extinction_at, live_better, settled,
-};
-pub use table::{BASE_RULE, RULES, Rule, Rules, known};
-pub use verdict::{ABSENT_QUORUM, Tally, Verdict, can_meet, qualified};
+pub use count::{Mark, mark, received_in_time, standing};
+pub use epoch::{ATTENDANCE_WINDOW, EXTINCTION_YEARS, MAIN_EPOCH_SECONDS, RECEIVE_WINDOW, YEAR_SECONDS, closes, epoch_at, epoch_start, extinction_at};
+pub use version::{BASE_RULE, KNOWN, known};

@@ -75,10 +75,10 @@ impl Frame {
 
 /// A signed record: its body, the scheme number and the signature.
 ///
-/// Every record that is passed from node to node (enrollment, attestation, address
-/// statement) is one of these, stored and forwarded as these exact bytes. A record
+/// Every record that is passed from node to node (address statement, batch
+/// root) is one of these, stored and forwarded as these exact bytes. A record
 /// therefore verifies itself wherever it travels: an archive keeps it without
-/// trusting whoever handed it over.
+/// trusting whoever sent it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Signed {
     /// The postcard body of the record.

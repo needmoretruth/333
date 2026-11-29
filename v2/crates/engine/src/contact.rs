@@ -1,0 +1,152 @@
+//! Getting onto the network: the genesis, a first contact, and `333.txt`.
+//!
+//! The network is its genesis identity. A node is on it once it knows the genesis
+//! and talks to nodes of it; any first contact will do, and an invitation
+//! (`PIN@IP:PORT`) is the easiest one: the dialled node must show an identity that
+//! starts with the PIN, and its Hello names the genesis. Nothing is recorded about
+//! the contact. A node that makes its own genesis has made another network.
+//!
+//! The program holds only the hash of `333.txt` (SPEC 2.1). A node without the
+//! file asks peers of its network for it and checks it; until then it publishes
+//! nothing of its own.
+
+use crate::command::{ConnId, Event};
+use crate::conn::Purpose;
+use crate::engine::Engine;
+use crate::journal::Journal;
+use crate::platform::Platform;
+use alloc::vec::Vec;
+use n333_msg::{Age, Ages, Ask, File, is_the_file};
+use n333_wire::{Frame, Identity, Kind};
+
+/// The storage key of `333.txt` once this node holds it.
+pub(crate) const FILE_KEY: &str = "file";
+
+/// Why a join stopped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JoinFailure {
+    /// The dialled node's identity does not start with the invitation's PIN.
+    Pin,
+    /// The dialled node is on another network than the one this program is for.
+    Genesis,
+    /// The dialled node is on no network.
+    NoNetwork,
+}
+
+impl<J: Journal, P: Platform> Engine<J, P> {
+    /// Makes local identity 0 the genesis of a new network. `file` must be
+    /// `333.txt`: the program cannot make it.
+    pub fn make_genesis(&mut self, file: &[u8]) -> bool {
+        let Some(id) = self.locals.first().map(|l| l.id) else {
+            return false;
+        };
+        if !self.keep_file(file) || self.cfg.genesis.is_some_and(|g| g != id) {
+            return false;
+        }
+        self.set_genesis(id);
+        self.publish_own();
+        self.watch.find(&id).is_some()
+    }
+
+    /// Whether this node holds `333.txt`.
+    #[must_use]
+    pub const fn has_file(&self) -> bool {
+        self.has_file
+    }
+
+    fn set_genesis(&mut self, genesis: Identity) {
+        self.genesis = Some(genesis);
+        self.journal.put("genesis", &genesis.0);
+    }
+
+    /// Stores `333.txt` if `bytes` are it.
+    fn keep_file(&mut self, bytes: &[u8]) -> bool {
+        if !is_the_file(bytes) {
+            return false;
+        }
+        if !self.has_file {
+            self.journal.put(FILE_KEY, bytes);
+            self.has_file = true;
+        }
+        true
+    }
+
+    /// The local identities' address records and leaves of this epoch, once the
+    /// node is on a network and holds the file.
+    pub(crate) fn publish_own(&mut self) {
+        if self.genesis.is_some() && self.has_file {
+            self.refresh_address(self.epoch);
+            self.own_leaves();
+        }
+    }
+
+    /// The Hello of the node an invitation named arrived: take its network.
+    pub(crate) fn joined_via(&mut self, conn: ConnId, genesis: Option<Identity>) {
+        let failure = match genesis {
+            None => Some(JoinFailure::NoNetwork),
+            Some(g) if self.cfg.genesis.is_some_and(|p| p != g) || self.genesis.is_some_and(|p| p != g) => Some(JoinFailure::Genesis),
+            Some(_) => None,
+        };
+        if let Some(f) = failure {
+            self.joining = None;
+            self.refused = Some(f);
+            self.log(Event::Joined { accepted: false });
+            return self.drop_conn(conn, "the contact is not on this network");
+        }
+        if let Some(g) = genesis {
+            self.set_genesis(g);
+        }
+        self.joining = None;
+        self.log(Event::Joined { accepted: true });
+        let ask = Ask { ages: self.cfg.inherit_age, file: !self.has_file };
+        self.send(conn, &Frame::of(Kind::Ask.number(), &ask));
+        self.publish_own();
+        self.send_pulls(conn);
+        self.start_recon(conn);
+    }
+
+    /// Asks a peer of this network for the file if this node lacks it.
+    pub(crate) fn ask_file(&mut self, conn: ConnId) {
+        if !self.has_file {
+            self.send(conn, &Frame::of(Kind::Ask.number(), &Ask { ages: false, file: true }));
+        }
+    }
+
+    pub(crate) fn on_ask(&mut self, conn: ConnId, a: Ask) -> bool {
+        if a.ages {
+            let ages: Vec<Age> = self.watch.iter().map(|e| Age { identity: e.id, first_seen: u64::from(e.first_seen) }).collect();
+            self.send(conn, &Frame::of(Kind::Ages.number(), &Ages { ages }));
+        }
+        if a.file
+            && self.has_file
+            && let Some(bytes) = self.journal.get(FILE_KEY)
+        {
+            self.send(conn, &Frame::of(Kind::File.number(), &File { bytes }));
+        }
+        true
+    }
+
+    /// Seen periods: taken only from the contact an invitation named, and only when
+    /// the user leaves age inheritance on.
+    pub(crate) fn on_ages(&mut self, conn: ConnId, a: &Ages) -> bool {
+        let from_contact = self.conns.get(&conn).is_some_and(|c| c.purpose == Purpose::Join);
+        if from_contact && self.cfg.inherit_age {
+            for age in a.ages.iter().filter(|x| x.first_seen <= self.epoch) {
+                self.inherited.insert(age.identity, age.first_seen);
+                if let Some(e) = self.watch.find_mut(&age.identity) {
+                    e.first_seen = e.first_seen.min(u32::try_from(age.first_seen).unwrap_or(u32::MAX));
+                }
+            }
+            self.save_ages();
+        }
+        true
+    }
+
+    pub(crate) fn on_file(&mut self, f: &File) -> bool {
+        if !self.has_file && self.keep_file(&f.bytes) {
+            self.publish_own();
+            self.plan_pushes();
+        }
+        true
+    }
+}

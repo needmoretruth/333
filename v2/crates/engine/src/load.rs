@@ -3,44 +3,66 @@
 use crate::engine::Engine;
 use crate::journal::{Journal, Log};
 use crate::platform::Platform;
+use crate::schedule::WATCH_KEY;
 use alloc::vec::Vec;
-use n333_msg::{Address, Batch, Enrollment, LiveProof, Testimony, Witness, item_id, open_signed};
-use n333_roll::{Member, NONE};
-use n333_wire::{Identity, Inception, Kind, decode};
+use n333_msg::{Address, Batch, Equivocation, Leaf, open_signed};
+use n333_roll::Entry;
+use n333_wire::{Identity, Inception, decode};
 
-/// The storage key of the leaf snapshot: each member's newest leaf epoch and the
-/// mask of the leaves before it, written as each epoch begins.
-const LEAVES_KEY: &str = "leaves";
+/// The storage key of the inherited seen periods (identity and epoch, 40 bytes each).
+pub(crate) const AGES_KEY: &str = "ages";
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     pub(crate) fn load(&mut self) {
-        self.genesis = self.journal.get("genesis").and_then(|b| b.try_into().ok()).map(Identity);
-        self.settled = self.journal.get("settled").and_then(|b| b.try_into().ok()).map_or(0, u64::from_be_bytes);
-        self.ended = self.journal.get("ended").and_then(|b| b.try_into().ok()).map(u64::from_be_bytes);
-        self.load_enrollments();
+        if let Some(g) = self.journal.get("genesis").and_then(|b| b.try_into().ok()).map(Identity) {
+            self.genesis = Some(g);
+        }
+        self.has_file = self.journal.get(crate::contact::FILE_KEY).is_some_and(|b| n333_msg::is_the_file(&b));
+        self.load_ages();
+        self.load_identities();
         self.load_records();
-        self.load_open();
+        if let Some(bytes) = self.journal.get(WATCH_KEY) {
+            self.watch.restore(&bytes);
+        }
+        self.watch.advance(self.epoch);
         self.load_leaves();
-        self.load_counters();
     }
 
-    fn load_enrollments(&mut self) {
-        let enrollments = self.journal.positions(Log::Enrollment);
-        let inceptions = self.journal.positions(Log::Inception);
-        for (e_at, i_at) in enrollments.into_iter().zip(inceptions) {
-            let Some(bytes) = self.journal.read(Log::Enrollment, e_at) else {
-                continue;
-            };
-            let Ok(o) = open_signed::<Enrollment>(&bytes) else {
-                continue;
-            };
-            let Some(inc) = Inception::from_bytes(&o.body.inception) else {
-                continue;
-            };
-            if o.body.giver != inc.identity() {
-                self.gave.insert((o.body.giver, o.body.epoch), inc.identity());
+    fn load_ages(&mut self) {
+        let Some(bytes) = self.journal.get(AGES_KEY) else {
+            return;
+        };
+        for chunk in bytes.chunks_exact(40) {
+            let (id, epoch) = chunk.split_at(32);
+            if let (Ok(id), Ok(epoch)) = (<[u8; 32]>::try_from(id), <[u8; 8]>::try_from(epoch)) {
+                self.inherited.insert(Identity(id), u64::from_be_bytes(epoch));
             }
-            self.roll.insert(new_member(inc.identity(), o.body.epoch, e_at, i_at));
+        }
+    }
+
+    /// Writes the inherited seen periods.
+    pub(crate) fn save_ages(&mut self) {
+        let mut out = Vec::with_capacity(self.inherited.len() * 40);
+        for (id, epoch) in &self.inherited {
+            out.extend_from_slice(&id.0);
+            out.extend_from_slice(&epoch.to_be_bytes());
+        }
+        self.journal.put(AGES_KEY, &out);
+    }
+
+    /// The watch table's entries from the stored identity documents (all of them,
+    /// past K too: they were taken when there was room).
+    fn load_identities(&mut self) {
+        for at in self.journal.positions(Log::Inception) {
+            let Some(inc) = self.journal.read(Log::Inception, at).and_then(|b| Inception::from_bytes(&b)) else {
+                continue;
+            };
+            let id = inc.identity();
+            let mut entry = Entry::new(id, self.epoch, at);
+            if let Some(age) = self.inherited.get(&id).and_then(|a| u32::try_from(*a).ok()) {
+                entry.first_seen = entry.first_seen.min(age);
+            }
+            self.watch.insert(entry, true);
         }
     }
 
@@ -49,7 +71,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let Some(o) = self.journal.read(Log::Batch, at).and_then(|b| open_signed::<Batch>(&b).ok()) else {
                 continue;
             };
-            self.batches.insert((o.body.identity, o.body.batch), o.body.root);
+            self.batches.insert((o.body.identity, o.body.batch), (o.body.root, at));
         }
         for at in self.journal.positions(Log::Address) {
             let Some(o) = self.journal.read(Log::Address, at).and_then(|b| open_signed::<Address>(&b).ok()) else {
@@ -57,97 +79,26 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             };
             self.set_address(&o, at);
         }
-        for at in self.journal.positions(Log::Live) {
-            let Some(p) = self.journal.read(Log::Live, at).and_then(|b| decode::<LiveProof>(&b).ok()) else {
-                continue;
-            };
-            self.saw_leaf(&p.identity, p.epoch);
-            if let Some((i, _)) = self.roll.find(&p.identity)
-                && let Some(m) = self.roll.get_mut(i)
-            {
-                m.live_at = at;
+        for at in self.journal.positions(Log::Equivocation) {
+            if let Some(d) = self.journal.read(Log::Equivocation, at).and_then(|b| Equivocation::from_bytes(&b)).and_then(|e| e.check()) {
+                self.duplicity.insert(d.identity, at);
             }
         }
     }
 
-    /// Item ids and leaves of the witnesses and testimonies not judged yet.
-    fn load_open(&mut self) {
-        for epoch in self.journal.epochs() {
-            let mut ids = Vec::new();
-            for at in self.journal.positions(Log::Witness(epoch)) {
-                let Some(b) = self.journal.read(Log::Witness(epoch), at) else {
-                    continue;
-                };
-                ids.push(item_id(Kind::Witness.number(), &b));
-                if let Ok(o) = open_signed::<Witness>(&b) {
-                    self.saw_leaf(&o.body.verifier, epoch);
-                    self.roots.insert((o.body.verifier, epoch), (o.body.root, o.body.count));
-                }
-            }
-            for at in self.journal.positions(Log::Testimony(epoch)) {
-                let Some(b) = self.journal.read(Log::Testimony(epoch), at) else {
-                    continue;
-                };
-                ids.push(item_id(Kind::Testimony.number(), &b));
-                if let Ok(t) = decode::<Testimony>(&b) {
-                    self.saw_leaf(&t.prover, epoch);
-                }
-            }
-            self.open.insert(epoch, ids);
-        }
-    }
-
+    /// The leaves still on disk: each was received in time when it was stored, so
+    /// it counts again (the observation record may be an epoch older).
     fn load_leaves(&mut self) {
-        let Some(bytes) = self.journal.get(LEAVES_KEY) else {
-            return;
-        };
-        for entry in bytes.chunks_exact(40) {
-            let (Some(id), Some(live), Some(recent)) = (entry.get(..32), entry.get(32..36), entry.get(36..40)) else {
-                continue;
-            };
-            let (Ok(id), Ok(live), Ok(recent)) = (<[u8; 32]>::try_from(id), <[u8; 4]>::try_from(live), <[u8; 4]>::try_from(recent)) else {
-                continue;
-            };
-            let Some((i, _)) = self.roll.find(&Identity(id)) else {
-                continue;
-            };
-            let Some(m) = self.roll.get_mut(i) else {
-                continue;
-            };
-            let (live, recent) = (u32::from_be_bytes(live), u32::from_be_bytes(recent));
-            if live >= m.live {
-                let mut merged = Member { live, recent, ..*m };
-                let _ = merged.saw_leaf(u64::from(m.live));
-                *m = merged;
+        for epoch in self.journal.epochs() {
+            for at in self.journal.positions(Log::Leaves(epoch)) {
+                let Some(l) = self.journal.read(Log::Leaves(epoch), at).and_then(|b| decode::<Leaf>(&b).ok()) else {
+                    continue;
+                };
+                if let Some(e) = self.watch.find_mut(&l.identity) {
+                    e.store(epoch, at);
+                }
+                self.watch.count(&l.identity, epoch, epoch);
             }
         }
-        self.roll.touch();
     }
-
-    /// Writes the leaf snapshot (40 bytes a member).
-    pub(crate) fn save_leaves(&mut self) {
-        let mut out = Vec::with_capacity(self.roll.len() * 40);
-        for m in self.roll.iter() {
-            out.extend_from_slice(&m.id.0);
-            out.extend_from_slice(&m.live.to_be_bytes());
-            out.extend_from_slice(&m.recent.to_be_bytes());
-        }
-        self.journal.put(LEAVES_KEY, &out);
-    }
-
-    /// Notes that a leaf of `id` for `epoch` was revealed in some record.
-    pub(crate) fn saw_leaf(&mut self, id: &Identity, epoch: u64) {
-        let Some((i, _)) = self.roll.find(id) else {
-            return;
-        };
-        if self.roll.get_mut(i).is_some_and(|m| m.saw_leaf(epoch)) {
-            self.roll.touch();
-        }
-    }
-}
-
-/// A member as its enrollment makes it: its leaf of the enrollment epoch is known.
-pub(crate) fn new_member(id: Identity, epoch: u64, enrollment_at: u32, inception_at: u32) -> Member {
-    let epoch = u32::try_from(epoch).unwrap_or(u32::MAX);
-    Member { id, enrolled: epoch, live: epoch, enrollment_at, inception_at, live_at: NONE, address_at: NONE, present: 0, absent: 0, recent: 0 }
 }

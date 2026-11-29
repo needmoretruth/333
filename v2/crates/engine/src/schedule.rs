@@ -2,137 +2,125 @@
 
 use crate::command::Event;
 use crate::conn::{Conn, Purpose};
-use crate::engine::{Duty, Engine};
+use crate::engine::{Engine, Push};
 use crate::journal::Journal;
 use crate::local::Local;
 use crate::platform::Platform;
+use crate::policy::{pick, weight};
 use alloc::vec::Vec;
 use n333_crypto::domain;
-use n333_msg::{Address, Batch, Item, LiveProof};
-use n333_rules::{BASE_RULE, REACH, bucket, can_meet, epoch_at, epoch_start};
-use n333_wire::{Identity, Kind, encode};
+use n333_msg::{Address, Batch, Item};
+use n333_rules::{Mark, closes, epoch_at, epoch_start};
+use n333_wire::{Identity, Kind};
 
 /// Connections a node keeps open at once for its own errands.
 const MAX_OUTGOING: usize = 16;
+
+/// The storage key of the observation record (the watch table's snapshot).
+pub(crate) const WATCH_KEY: &str = "watch";
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// The time is now `now` (unix seconds). Call it often (twice a second is plenty).
     pub fn tick(&mut self, now: u64) {
         self.now = now;
         let epoch = epoch_at(now, self.cfg.net);
-        if epoch != self.epoch || self.planned != Some(epoch) {
+        if epoch != self.epoch || self.began != Some(epoch) {
             self.begin_epoch(epoch);
         }
-        self.refresh_records(epoch);
+        self.refresh_address(epoch);
         self.chain_batches(epoch);
         self.try_join();
-        self.work(false);
-        self.work(true);
+        self.work_pushes();
         self.maybe_reconcile();
     }
 
     fn begin_epoch(&mut self, epoch: u64) {
-        let prev = self.epoch;
-        let met = self.met.len();
-        let ready: Vec<Vec<u16>> = self.met.values().cloned().collect();
-        self.rules.observe(prev, met, |n| ready.iter().filter(|r| r.contains(&n)).count());
-        self.met.clear();
+        let continuous = self.began.is_some_and(|b| b.checked_add(1) == Some(epoch));
+        if !continuous {
+            // This run did not see the start of this epoch: it covers the next one whole.
+            self.ran_from = epoch + 1;
+        }
         self.epoch = epoch;
-        self.sign_witnesses();
-        self.settle_through(epoch);
-        self.save_leaves();
-        self.plan(epoch);
-        self.planned = Some(epoch);
-        let active = self.roll.active(epoch);
-        self.check_end(active);
+        self.watch.advance(epoch);
+        if let Some(c) = closes(epoch).filter(|c| continuous && *c >= self.ran_from) {
+            self.watch.ran(c);
+            let present = self.watch.counted(c);
+            let absent = self.watch.iter().filter(|e| self.watch.mark(e, c) == Mark::Absent).count();
+            self.log(Event::Closed { epoch: c, present, absent });
+        }
+        self.began = Some(epoch);
+        let keep_from = epoch.saturating_sub(2);
+        for old in self.journal.epochs().into_iter().filter(|e| *e < keep_from) {
+            self.journal.forget(old);
+        }
+        for e in self.watch.iter_mut() {
+            e.forget_before(keep_from);
+        }
+        self.publish_own();
+        self.plan_pushes();
+        let snapshot = self.watch.snapshot();
+        self.journal.put(WATCH_KEY, &snapshot);
+        let active = self.watch.counted(epoch.saturating_sub(1));
         self.log(Event::Epoch { epoch, active });
     }
 
-    /// The religion ends when nobody past the novice period is alive (SPEC 7.2).
-    fn check_end(&mut self, active: usize) {
+    /// The dialable identities with their policy weights.
+    fn dialable(&self) -> Vec<(Identity, u64)> {
         let epoch = self.epoch;
-        let grown = self.roll.iter().any(|m| u64::from(m.enrolled) + n333_rules::NOVICE <= epoch);
-        if active == 0 && grown && self.ended.is_none() {
-            self.ended = Some(epoch_start(epoch, self.cfg.net));
-            self.journal.put("ended", &epoch_start(epoch, self.cfg.net).to_be_bytes());
-        }
+        self.watch
+            .iter()
+            .filter(|e| self.reachable.contains(&e.id) && self.local_index(&e.id).is_none())
+            .map(|e| (e.id, weight(epoch.saturating_sub(u64::from(e.first_seen)), self.watch.present(e))))
+            .collect()
     }
 
-    /// This epoch's meetings. For each local prover and each verifier within reach:
-    /// the side that can be dialled is dialled (a prover with an address waits for
-    /// a verifier behind a router to come and ask); two sides behind routers cannot
-    /// meet and their pair is excluded from judgement; two local sides meet inside
-    /// the process.
-    fn plan(&mut self, epoch: u64) {
-        self.presents.clear();
-        self.asks.clear();
+    /// This epoch's pushes: the pinned identities, the identities nearest each local
+    /// identity in identity space (where pullers look first), and a few the peer
+    /// policy picks.
+    pub(crate) fn plan_pushes(&mut self) {
+        self.pushes.clear();
+        if self.genesis.is_none() || !self.has_file || !self.locals.iter().any(|l| self.watch.find(&l.id).is_some()) {
+            return;
+        }
+        let options = self.dialable();
+        let mut targets: Vec<Identity> = self.cfg.pinned.iter().filter(|p| options.iter().any(|o| o.0 == **p)).copied().collect();
+        for l in &self.locals {
+            let mut near: Vec<Identity> = options.iter().map(|o| o.0).collect();
+            near.sort_by_key(|id| xor(id, &l.id));
+            for id in near.into_iter().take(self.cfg.nearest) {
+                if !targets.contains(&id) {
+                    targets.push(id);
+                }
+            }
+        }
+        for _ in 0..self.cfg.contacts {
+            let rest: Vec<(Identity, u64)> = options.iter().filter(|o| !targets.contains(&o.0)).copied().collect();
+            let r = self.platform.random();
+            let Some(id) = pick(&rest, &[], &r) else {
+                break;
+            };
+            targets.push(id);
+        }
+        self.pushes = targets.into_iter().map(|target| Push { target, done: false, busy: false, last_try: 0 }).collect();
+    }
+
+    /// States each local identity's address when there is none or it changed (at
+    /// most once an epoch, so this node never signs two addresses for one epoch).
+    pub(crate) fn refresh_address(&mut self, epoch: u64) {
+        if self.genesis.is_none() || !self.has_file {
+            return;
+        }
         for local in 0..self.locals.len() {
-            let Some(id) = self.locals.get(local).map(|l| l.id) else {
+            let Some((id, inception)) = self.locals.get(local).map(|l| (l.id, l.inception.to_bytes().to_vec())) else {
                 continue;
             };
-            if self.is_candidate(epoch, &id) {
-                self.plan_prover(local, id, epoch);
-            }
-        }
-        if self.cfg.listen.is_none() {
-            self.plan_asks(epoch);
-        }
-    }
-
-    fn plan_prover(&mut self, local: usize, id: Identity, epoch: u64) {
-        for v in self.reach(epoch, &id, REACH) {
-            if let Some(v_local) = self.local_index(&v) {
-                if let Some(proof) = self.prove_local(local, epoch) {
-                    self.see(v_local, id, epoch, proof);
-                }
-            } else if self.dialable(&v) {
-                self.presents.push(Duty { local, other: v, epoch, done: false, busy: false, last_try: 0 });
-            }
-        }
-    }
-
-    /// A local verifier behind a router goes to each dialable prover it is within
-    /// reach of.
-    fn plan_asks(&mut self, epoch: u64) {
-        let provers: Vec<Identity> = self.roll.candidates(epoch).map(|(_, id)| *id).collect();
-        for prover in provers {
-            if self.local_index(&prover).is_some() || !can_meet(self.dialable(&prover), false) {
+            let stated = self.watch.find(&id).and_then(|(_, m)| self.address_record(m.address_at));
+            if stated.as_ref().is_some_and(|a| a.addr == self.cfg.listen || a.epoch >= epoch) {
                 continue;
             }
-            for v in self.reach(epoch, &prover, REACH) {
-                if let Some(local) = self.local_index(&v) {
-                    self.asks.push(Duty { local, other: prover, epoch, done: false, busy: false, last_try: 0 });
-                }
-            }
-        }
-    }
-
-    /// Publishes a live proof when no leaf of the last two epochs is known (so a
-    /// member whose presence was not witnessed stays fresh), and the address when it
-    /// changed.
-    pub(crate) fn refresh_records(&mut self, epoch: u64) {
-        let mid = epoch_start(epoch, self.cfg.net) + u64::from(self.cfg.net / 2);
-        for local in 0..self.locals.len() {
-            let Some(id) = self.locals.get(local).map(|l| l.id) else {
-                continue;
-            };
-            let Some((_, m)) = self.roll.find(&id) else {
-                continue;
-            };
-            let (live, address_at) = (u64::from(m.live), m.address_at);
-            let stale = self.now >= mid && !m.has_leaf(epoch) && !m.has_leaf(epoch.saturating_sub(1));
-            if (stale || bucket(epoch) > bucket(live))
-                && let Some(proof) = self.prove_local(local, epoch)
-            {
-                let p = LiveProof { rule: BASE_RULE, identity: id, epoch, proof };
-                self.take(&Item { kind: Kind::LiveProof.number(), bytes: encode(&p) });
-            }
-            let stated = self.address_record(address_at).map(|a| a.addr);
-            if stated.as_ref() != Some(&self.cfg.listen) {
-                let a = Address { rule: BASE_RULE, epoch, identity: id, addr: self.cfg.listen.clone() };
-                if let Some(bytes) = self.sign_record(local, domain::REC_ADDR, &a) {
-                    self.take(&Item { kind: Kind::Address.number(), bytes });
-                }
+            let a = Address { rule: self.cfg.rule, epoch, inception, addr: self.cfg.listen.clone() };
+            if let Some(bytes) = self.sign_record(local, domain::REC_ADDR, &a) {
+                self.take(&Item { kind: Kind::Address.number(), bytes });
             }
         }
     }
@@ -150,14 +138,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             };
             let next = at.batch.saturating_add(1);
             let half = (1u64 << inc.height) / 2;
-            if epoch + half < inc.batch_start(next) || self.batches.contains_key(&(id, next)) || self.roll.find(&id).is_none() {
+            if epoch + half < inc.batch_start(next) || self.batches.contains_key(&(id, next)) || self.watch.find(&id).is_none() {
                 continue;
             }
             let Some(tree) = l.build_batch(next) else {
                 continue;
             };
             self.journal.put(&Local::upper_key(&id, next), &tree.to_bytes());
-            let b = Batch { rule: BASE_RULE, identity: id, batch: next, root: tree.root() };
+            let b = Batch { rule: self.cfg.rule, identity: id, batch: next, root: tree.root() };
             if let Some(bytes) = self.sign_record(local, domain::REC_BATCH, &b) {
                 self.take(&Item { kind: Kind::Batch.number(), bytes });
                 self.log(Event::Batch { batch: next });
@@ -180,60 +168,61 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.connect(addr, Conn::outbound(0, Purpose::Join));
     }
 
-    /// Works the asks (`presents` false) or the presentations (`presents` true).
-    fn work(&mut self, presents: bool) {
+    fn outgoing(&self) -> usize {
+        self.conns.values().filter(|c| c.purpose != Purpose::Inbound).count()
+    }
+
+    /// Works the pushes, a sixteenth of an epoch in (so clocks a little behind have
+    /// begun the epoch too), retrying each eighth of an epoch.
+    fn work_pushes(&mut self) {
         let len = u64::from(self.cfg.net);
         let interval = (len / 8).max(1);
         if self.now < epoch_start(self.epoch, self.cfg.net) + len / 16 {
             return;
         }
-        let list = if presents { &self.presents } else { &self.asks };
-        let due: Vec<usize> = (0..list.len())
-            .filter(|i| list.get(*i).is_some_and(|d| !d.done && !d.busy && d.epoch == self.epoch && (d.last_try == 0 || self.now >= d.last_try + interval)))
-            .collect();
-        for i in due {
-            let outgoing = self.conns.values().filter(|c| c.purpose != Purpose::Inbound).count();
-            if outgoing >= MAX_OUTGOING {
+        for i in 0..self.pushes.len() {
+            if self.outgoing() >= MAX_OUTGOING {
                 return;
             }
-            let list = if presents { &mut self.presents } else { &mut self.asks };
-            let Some(d) = list.get_mut(i) else { continue };
-            d.last_try = self.now;
-            let d = d.clone();
-            let Some(addr) = self.address_of(&d.other) else {
+            let now = self.now;
+            let Some(target) = self.pushes.get(i).filter(|p| !p.done && !p.busy && (p.last_try == 0 || now >= p.last_try + interval)).map(|p| p.target) else {
                 continue;
             };
-            let purpose = if presents { Purpose::Present { epoch: d.epoch, verifier: d.other } } else { Purpose::Ask { epoch: d.epoch, prover: d.other } };
-            let list = if presents { &mut self.presents } else { &mut self.asks };
-            if let Some(x) = list.get_mut(i) {
-                x.busy = true;
+            let Some(addr) = self.address_of(&target) else {
+                continue;
+            };
+            if let Some(p) = self.pushes.get_mut(i) {
+                p.last_try = now;
+                p.busy = true;
             }
-            self.connect(addr, Conn::outbound(d.local, purpose));
+            self.connect(addr, Conn::outbound(0, Purpose::Push(target)));
         }
     }
 
-    /// Now and then, reconciles with a peer the peer policy picks.
+    /// Now and then, pulls from and reconciles with an identity the peer policy picks.
     fn maybe_reconcile(&mut self) {
-        if self.now < self.next_reconcile || self.genesis.is_none() || self.roll.is_empty() || self.locals.is_empty() {
+        if self.now < self.next_reconcile || self.genesis.is_none() || self.watch.is_empty() || self.locals.is_empty() {
             return;
         }
         let r = self.platform.random();
         let len = u64::from(self.cfg.net);
-        let jitter = u64::from(u16::from_be_bytes([r[30], r[31]])) % (len / 8).max(1);
+        let [.., hi, lo] = r;
+        let jitter = u64::from(u16::from_be_bytes([hi, lo])) % (len / 8).max(1);
         self.next_reconcile = self.now + (len / 4).max(1) + jitter;
-        let options: Vec<&n333_roll::Member> =
-            self.roll.iter().filter(|m| self.local_index(&m.id).is_none() && self.address_record(m.address_at).is_some_and(|a| a.addr.is_some())).collect();
-        let Some(peer) = crate::policy::pick(&options, &self.cfg.pinned, self.epoch, &r).map(|m| m.id) else {
+        let Some(peer) = pick(&self.dialable(), &self.cfg.pinned, &r) else {
             return;
         };
         if let Some(addr) = self.address_of(&peer) {
             self.connect(addr, Conn::outbound(0, Purpose::Reconcile));
         }
     }
+}
 
-    /// Whether `id` is one of this process's identities.
-    #[must_use]
-    pub fn is_local(&self, id: &Identity) -> bool {
-        self.local_index(id).is_some()
+/// The XOR distance of two identities, as a big-endian number (Kademlia).
+fn xor(a: &Identity, b: &Identity) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    for ((o, x), y) in out.iter_mut().zip(a.0).zip(b.0) {
+        *o = x ^ y;
     }
+    out
 }

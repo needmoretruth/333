@@ -1,36 +1,39 @@
-//! What `333-nano status` shows, as data.
+//! What `333-nano status` shows, as data. Every number is this node's own
+//! observation; another node may see other numbers, and neither is wrong.
 
+use crate::contact::JoinFailure;
 use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
 use alloc::vec::Vec;
-use n333_msg::Refusal;
-use n333_rules::{extinction_at, qualified};
+use n333_roll::Watch;
+use n333_rules::standing;
 use n333_wire::Identity;
 
-/// One member as status shows it.
+/// One watched identity as status shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MemberStatus {
+pub struct IdentityStatus {
     /// The identity.
     pub id: Identity,
     /// Whether this process holds its seed.
     pub local: bool,
-    /// Enrollment epoch.
-    pub enrolled: u64,
-    /// Epoch of its best live proof.
-    pub live: u64,
-    /// Judged in the current epoch.
-    pub candidate: bool,
-    /// May verify in the current epoch (fresh presence, old enough).
-    pub eligible: bool,
-    /// Present epochs in the last 333 judged.
-    pub present: u16,
-    /// Absent epochs in the last 333 judged.
-    pub absent: u16,
-    /// Present in at least two thirds of the judged epochs.
-    pub qualified: bool,
+    /// My seen period: the epochs this node has seen it in, from the first (or
+    /// from the age it inherited) to the current one, both counted, so that it is
+    /// never smaller than the present count.
+    pub seen_for: u64,
+    /// Epochs this node counted it present in, of the last 333.
+    pub present: u32,
+    /// Epochs this node watched it and did not receive its leaf, of the last 333.
+    pub absent: u32,
+    /// Present in at least two thirds of the epochs marked (shown to the user;
+    /// no rule reads it).
+    pub standing: bool,
+    /// Counted present in this epoch or the one before.
+    pub now: bool,
     /// Others can dial it (it stated an address).
     pub reachable: bool,
+    /// It was proven to have signed two contradicting records.
+    pub duplicity: bool,
 }
 
 /// The state of a node.
@@ -44,56 +47,60 @@ pub struct Status {
     pub net: u32,
     /// The genesis identity, once known.
     pub genesis: Option<Identity>,
-    /// Active peers (candidates) this epoch.
+    /// Active peers: identities counted present in the epoch before.
     pub active: usize,
-    /// Every member.
-    pub members: Vec<MemberStatus>,
+    /// Identities watched.
+    pub watched: usize,
+    /// K, the most identities this node watches.
+    pub limit: usize,
+    /// Every watched identity.
+    pub identities: Vec<IdentityStatus>,
     /// A join is under way.
     pub joining: bool,
-    /// The last join refusal, if the join stopped.
-    pub refused: Option<Refusal>,
-    /// Unix time the religion ended, if it did.
-    pub ended: Option<u64>,
-    /// Unix time of extinction, if it ended.
-    pub extinction: Option<u64>,
-    /// Bytes of memory per member in the roll.
-    pub bytes_per_member: usize,
+    /// Why the join stopped, if it did.
+    pub refused: Option<JoinFailure>,
+    /// Whether this node holds `333.txt`.
+    pub file: bool,
+    /// Bytes of memory per watched identity.
+    pub bytes_per_identity: usize,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// The node's state now.
     #[must_use]
     pub fn status(&self) -> Status {
-        let eligible = self.roll.eligible(self.epoch);
-        let members = self
-            .roll
+        let (epoch, base) = (self.epoch, self.watch.base());
+        let identities = self
+            .watch
             .iter()
-            .enumerate()
-            .map(|(i, m)| MemberStatus {
-                id: m.id,
-                local: self.local_index(&m.id).is_some(),
-                enrolled: u64::from(m.enrolled),
-                live: u64::from(m.live),
-                candidate: m.candidate(self.epoch),
-                eligible: u32::try_from(i).is_ok_and(|i| eligible.binary_search(&i).is_ok()),
-                present: m.present,
-                absent: m.absent,
-                qualified: qualified(u32::from(m.present), u32::from(m.absent)),
-                reachable: self.address_record(m.address_at).is_some_and(|a| a.addr.is_some()),
+            .map(|e| {
+                let (present, absent) = (self.watch.present(e), self.watch.absent(e));
+                IdentityStatus {
+                    id: e.id,
+                    local: self.local_index(&e.id).is_some(),
+                    seen_for: epoch.saturating_sub(u64::from(e.first_seen)) + 1,
+                    present,
+                    absent,
+                    standing: standing(present, absent),
+                    now: e.present.get(base, epoch) || epoch.checked_sub(1).is_some_and(|p| e.present.get(base, p)),
+                    reachable: self.reachable.contains(&e.id),
+                    duplicity: self.duplicity.contains_key(&e.id),
+                }
             })
             .collect();
         Status {
             now: self.now,
-            epoch: self.epoch,
+            epoch,
             net: self.cfg.net,
             genesis: self.genesis,
-            active: self.roll.active(self.epoch),
-            members,
+            active: self.watch.counted(epoch.saturating_sub(1)),
+            watched: self.watch.len(),
+            limit: self.watch.limit(),
+            identities,
             joining: self.joining.is_some(),
             refused: self.refused,
-            ended: self.ended,
-            extinction: self.ended.map(extinction_at),
-            bytes_per_member: self.roll.bytes_per_member(),
+            file: self.has_file,
+            bytes_per_identity: Watch::bytes_per_entry(),
         }
     }
 }

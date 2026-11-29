@@ -20,16 +20,16 @@ fn records_and_values_survive_reopening() {
     let d = dir("journal-reopen");
     {
         let mut j = FsJournal::open(&d).unwrap();
-        assert_eq!(j.append(Log::Enrollment, b"one"), Some(0));
-        assert_eq!(j.append(Log::Enrollment, b"two"), Some(1));
-        assert_eq!(j.append(Log::Witness(7), b"w"), Some(0));
-        assert_eq!(j.append(Log::Testimony(9), b"t"), Some(0));
+        assert_eq!(j.append(Log::Address, b"one"), Some(0));
+        assert_eq!(j.append(Log::Address, b"two"), Some(1));
+        assert_eq!(j.append(Log::Leaves(7), b"w"), Some(0));
+        assert_eq!(j.append(Log::Leaves(9), b"t"), Some(0));
         j.put("genesis", b"g");
         j.put("../escape", b"x");
     }
     let mut j = FsJournal::open(&d).unwrap();
-    assert_eq!(j.positions(Log::Enrollment), vec![0, 1]);
-    assert_eq!(j.read(Log::Enrollment, 1).unwrap(), b"two");
+    assert_eq!(j.positions(Log::Address), vec![0, 1]);
+    assert_eq!(j.read(Log::Address, 1).unwrap(), b"two");
     assert_eq!(j.epochs(), vec![7, 9]);
     assert_eq!(j.get("genesis").unwrap(), b"g");
     assert_eq!(j.get("../escape"), None);
@@ -44,13 +44,13 @@ fn a_torn_append_is_cut_off() {
     let d = dir("journal-torn");
     {
         let mut j = FsJournal::open(&d).unwrap();
-        j.append(Log::Live, b"whole").unwrap();
+        j.append(Log::Batch, b"whole").unwrap();
     }
-    let mut f = OpenOptions::new().append(true).open(d.join("live.log")).unwrap();
+    let mut f = OpenOptions::new().append(true).open(d.join("batch.log")).unwrap();
     f.write_all(&[0, 0, 0, 9, 1, 2]).unwrap();
     drop(f);
     let mut j = FsJournal::open(&d).unwrap();
-    assert_eq!(j.positions(Log::Live), vec![0]);
-    assert_eq!(j.append(Log::Live, b"next"), Some(1));
-    assert_eq!(j.read(Log::Live, 1).unwrap(), b"next");
+    assert_eq!(j.positions(Log::Batch), vec![0]);
+    assert_eq!(j.append(Log::Batch, b"next"), Some(1));
+    assert_eq!(j.read(Log::Batch, 1).unwrap(), b"next");
 }

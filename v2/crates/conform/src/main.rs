@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 mod compute;
+mod network;
 mod text;
 
 use std::process::ExitCode;

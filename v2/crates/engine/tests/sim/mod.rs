@@ -2,19 +2,29 @@
 //!
 //! Signatures are replaced by a keyed hash (a real SLH-DSA-SHA2-256s signature
 //! takes a third of a second; a run of hundreds of epochs signs thousands). Every
-//! other part, presence proofs included, is the real one.
+//! other part, presence proofs included, is the real one. Links can be blocked and
+//! machines can hide what they hold, for the attack tests.
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs, unreachable_pub)]
 
-use n333_crypto::{Error, PublicKey, SecretKey, Seed, hash, hash_parts};
+use n333_crypto::{Error, PublicKey, SecretKey, Seed, domain, hash, hash_parts};
 use n333_engine::{Command, Config, ConnId, Engine, Event, Journal, Local, MemJournal, Platform};
+use n333_msg::{Address, Leaf, bound, seal};
 use n333_rules::epoch_at;
-use n333_wire::{Frame, Identity};
-use std::collections::BTreeMap;
+use n333_wire::{Frame, Identity, Kind, encode};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The bytes of `333.txt` (tests may hold them; the program holds only the hash).
+pub const FILE: [u8; 3] = [0x33, 0x33, 0x33];
 
 /// Test signatures and deterministic randomness.
 pub struct Fake {
     n: u64,
+}
+
+/// The test signature of `body` under `dom` by the holder of `key`.
+pub fn fake_sign(key: &PublicKey, dom: &[u8], body: &[u8]) -> Vec<u8> {
+    hash_parts(b"sim.sign", &[&key.0, dom, body]).to_vec()
 }
 
 impl Platform for Fake {
@@ -24,11 +34,11 @@ impl Platform for Fake {
     }
 
     fn sign(&mut self, key: &SecretKey, domain: &[u8], body: &[u8]) -> (u8, Vec<u8>) {
-        (1, hash_parts(b"sim.sign", &[&key.public().0, domain, body]).to_vec())
+        (1, fake_sign(&key.public(), domain, body))
     }
 
     fn verify(&mut self, key: &PublicKey, domain: &[u8], body: &[u8], _scheme: u8, signature: &[u8]) -> Result<(), Error> {
-        (signature == hash_parts(b"sim.sign", &[&key.0, domain, body])).then_some(()).ok_or(Error::Invalid)
+        (signature == fake_sign(key, domain, body)).then_some(()).ok_or(Error::Invalid)
     }
 }
 
@@ -37,10 +47,14 @@ pub type Node = Engine<MemJournal, Fake>;
 /// One simulated machine.
 pub struct Machine {
     pub engine: Option<Node>,
-    pub listen: Option<String>,
+    pub cfg: Config,
     pub seed: [u8; 32],
     pub up: bool,
+    /// Drops every leaf it would send that is not its own (an attacker that hides).
+    pub hides: bool,
     pub events: Vec<Event>,
+    /// Bytes sent, by frame kind.
+    pub sent: BTreeMap<u16, u64>,
 }
 
 /// The network.
@@ -49,13 +63,15 @@ pub struct Net {
     pub height: u8,
     pub now: u64,
     pub machines: Vec<Machine>,
+    /// Machine pairs that cannot connect (either way).
+    pub blocked: BTreeSet<(usize, usize)>,
     links: BTreeMap<(usize, ConnId), (usize, ConnId)>,
 }
 
 impl Net {
     /// A network with epochs of `net` seconds and presence batches of `height`.
     pub fn new(net: u32, height: u8) -> Self {
-        Self { net, height, now: 1_800_000_000, machines: Vec::new(), links: BTreeMap::new() }
+        Self { net, height, now: 1_800_000_000, machines: Vec::new(), blocked: BTreeSet::new(), links: BTreeMap::new() }
     }
 
     pub fn epoch(&self) -> u64 {
@@ -66,7 +82,7 @@ impl Net {
         self.machines[i].engine.as_ref().unwrap()
     }
 
-    fn node_mut(&mut self, i: usize) -> &mut Node {
+    pub fn node_mut(&mut self, i: usize) -> &mut Node {
         self.machines[i].engine.as_mut().unwrap()
     }
 
@@ -77,26 +93,32 @@ impl Net {
     /// A machine with one new identity. `listen` is its address, or `None` behind a
     /// router.
     pub fn add(&mut self, listen: Option<&str>) -> usize {
+        self.add_with(listen, |_| {})
+    }
+
+    /// A machine whose program settings `tweak` changes.
+    pub fn add_with(&mut self, listen: Option<&str>, tweak: impl FnOnce(&mut Config)) -> usize {
         let i = self.machines.len();
         let seed = hash(b"sim.seed", &(i as u64).to_be_bytes());
-        let cfg = Config { net: self.net, listen: listen.map(str::to_string), pinned: Vec::new(), height: self.height };
-        let mut engine = Engine::new(cfg, MemJournal::default(), Fake { n: i as u64 * 1_000_000 }, self.now);
+        let mut cfg = Config::new(self.net, listen.map(str::to_string), self.height);
+        tweak(&mut cfg);
+        let mut engine = Engine::new(cfg.clone(), MemJournal::default(), Fake { n: i as u64 * 1_000_000 }, self.now);
         let (local, upper) = Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap();
         engine.journal_mut().put(&Local::upper_key(&local.id, 0), &upper);
         engine.add_local(local);
-        self.machines.push(Machine { engine: Some(engine), listen: listen.map(str::to_string), seed, up: true, events: Vec::new() });
+        self.machines.push(Machine { engine: Some(engine), cfg, seed, up: true, hides: false, events: Vec::new(), sent: BTreeMap::new() });
         i
     }
 
-    /// Machine `i` founds the network.
-    pub fn found(&mut self, i: usize) {
-        assert!(self.node_mut(i).found());
+    /// Machine `i` makes the genesis of a network.
+    pub fn genesis(&mut self, i: usize) {
+        assert!(self.node_mut(i).make_genesis(&FILE));
         self.pump();
     }
 
-    /// Machine `i` joins through machine `via`.
+    /// Machine `i` joins through the invitation of machine `via`.
     pub fn join(&mut self, i: usize, via: usize) {
-        let addr = self.machines[via].listen.clone().unwrap();
+        let addr = self.machines[via].cfg.listen.clone().unwrap();
         let pin = self.id(via).text()[..12].to_string();
         self.node_mut(i).join(addr, pin);
     }
@@ -118,7 +140,7 @@ impl Net {
         self.down(i);
         let old = self.machines[i].engine.take().unwrap();
         let inception = old.locals()[0].inception;
-        let cfg = Config { net: self.net, listen: self.machines[i].listen.clone(), pinned: Vec::new(), height: self.height };
+        let cfg = self.machines[i].cfg.clone();
         let mut engine = Engine::new(cfg, old.into_journal(), Fake { n: i as u64 * 1_000_000 + self.now }, self.now);
         engine.add_local(Local::open(Seed::from_bytes(self.machines[i].seed), inception).unwrap());
         self.machines[i].engine = Some(engine);
@@ -164,12 +186,28 @@ impl Net {
         }
     }
 
+    fn can_link(&self, a: usize, b: usize) -> bool {
+        !self.blocked.contains(&(a, b)) && !self.blocked.contains(&(b, a))
+    }
+
+    /// Whether machine `i` keeps frame `f` to itself.
+    fn hidden(&self, i: usize, f: &Frame) -> bool {
+        if !self.machines[i].hides {
+            return false;
+        }
+        match Kind::from_number(f.kind) {
+            Some(Kind::Leaves) => true,
+            Some(Kind::Leaf) => f.read::<Leaf>().is_ok_and(|l| l.identity != self.id(i)),
+            _ => false,
+        }
+    }
+
     fn apply(&mut self, i: usize, c: Command) {
         match c {
             Command::Connect { conn, addr } => {
-                let target = self.machines.iter().position(|m| m.up && m.listen.as_deref() == Some(addr.as_str()));
+                let target = self.machines.iter().position(|m| m.up && m.cfg.listen.as_deref() == Some(addr.as_str()));
                 match target {
-                    Some(t) if self.machines[i].up => {
+                    Some(t) if self.machines[i].up && self.can_link(i, t) => {
                         let c2 = self.node_mut(t).accept();
                         self.links.insert((i, conn), (t, c2));
                         self.links.insert((t, c2), (i, conn));
@@ -187,6 +225,10 @@ impl Net {
                     let n = u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize;
                     let frame = Frame::from_bytes(rest[4..4 + n].to_vec()).unwrap();
                     rest = &rest[4 + n..];
+                    if self.hidden(i, &frame) {
+                        continue;
+                    }
+                    *self.machines[i].sent.entry(frame.kind).or_default() += 4 + n as u64;
                     self.node_mut(t).received(c2, &frame);
                 }
             }
@@ -201,11 +243,37 @@ impl Net {
         }
     }
 
-    /// (present, absent) of member `of` as machine `at` counts it.
-    pub fn attendance(&self, at: usize, of: usize) -> (u16, u16) {
+    /// (present, absent) of machine `of`'s identity as machine `at` counts it, or
+    /// `None` if `at` does not watch it.
+    pub fn attendance(&self, at: usize, of: usize) -> Option<(u32, u32)> {
         let id = self.id(of);
-        let s = self.node(at).status();
-        let m = s.members.iter().find(|m| m.id == id).expect("member on the roll");
-        (m.present, m.absent)
+        self.node(at).status().identities.iter().find(|m| m.id == id).map(|m| (m.present, m.absent))
+    }
+
+    /// Every (watcher, identity, absences) with absences among `of_these`.
+    pub fn absent_anywhere(&self, of_these: &[usize]) -> Vec<(usize, usize, u32)> {
+        let mut out = Vec::new();
+        for at in (0..self.machines.len()).filter(|a| self.machines[*a].up) {
+            for &of in of_these {
+                if let Some((_, absent)) = self.attendance(at, of).filter(|x| x.1 > 0) {
+                    out.push((at, of, absent));
+                }
+            }
+        }
+        out
+    }
+
+    /// Address records of `n` identities that exist only as records (they never
+    /// reveal a leaf), signed for the network of `genesis`.
+    pub fn sybils(&self, n: u64, genesis: Identity) -> Vec<Vec<u8>> {
+        (0..n)
+            .map(|k| {
+                let seed = hash(b"sim.sybil", &k.to_be_bytes());
+                let (local, _) = Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap();
+                let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr: None };
+                let dom = bound(domain::REC_ADDR, &genesis);
+                encode(&seal(&a, |b| (1, fake_sign(&local.inception.key, &dom, b))))
+            })
+            .collect()
     }
 }

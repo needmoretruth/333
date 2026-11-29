@@ -5,9 +5,9 @@
 /// FROZEN. SLH-DSA-SHA2-256s: the strongest standard set (NIST category 5, the
 /// small-signature variant), and the one set for every node on every platform: a
 /// weaker option anywhere would make the whole network as weak as its weakest
-/// member (owner, D-94, B50). Measured on the release build
+/// identity (owner, D-94, B50). Measured on the release build
 /// (`examples/slh_sets.rs`): signing about 0.33 s, verifying about 0.4 ms, a
-/// 29,792-byte signature. A node signs one witness an epoch, so signing costs
+/// 29,792-byte signature. A node signs one address record an epoch, so signing costs
 /// well under a thousandth of its time; traffic of tens of MB a month is accepted.
 pub(crate) type Params = slh_dsa::Sha2_256s;
 

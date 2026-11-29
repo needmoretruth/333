@@ -43,7 +43,8 @@ fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
 }
 
 /// Makes a new identity in the home and stores its presence tree; returns its text.
-fn new_identity(args: &Args, join: Option<String>) -> Result<String, String> {
+/// `file` is `333.txt` for a new network, none when joining one.
+fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<String, String> {
     let home = &args.home;
     if let Some((_, inc)) = home.identities().map_err(|e| io_error(&home.dir, &e))?.first() {
         return Err(say("begin.exists", &[&inc.identity().text()]));
@@ -58,10 +59,22 @@ fn new_identity(args: &Args, join: Option<String>) -> Result<String, String> {
     let text = local.id.text();
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     engine.journal_mut().put(&Local::upper_key(&local.id, 0), &upper);
-    if s.join.is_none() {
-        engine.found();
+    if let Some(f) = file
+        && !engine.make_genesis(f)
+    {
+        return Err(say("begin.bad_file", &[]));
     }
     Ok(text)
+}
+
+/// Starts a new network; `file` is the path of `333.txt`, which the program does
+/// not carry (it checks the file against the hash it holds).
+fn begin(args: &Args, file: &str) -> Result<String, String> {
+    let bytes = fs::read(file).map_err(|_| say("begin.no_file", &[file]))?;
+    if !n333_msg::is_the_file(&bytes) {
+        return Err(say("begin.bad_file", &[]));
+    }
+    new_identity(args, None, Some(&bytes)).map(|id| say("begin.done", &[&id]))
 }
 
 fn runtime() -> Result<tokio::runtime::Runtime, String> {
@@ -91,13 +104,14 @@ fn start(home: &Home) -> Result<String, String> {
 fn command(args: &Args) -> Result<String, String> {
     let words: Vec<&str> = args.command.iter().map(String::as_str).collect();
     match words.as_slice() {
-        ["begin"] => new_identity(args, None).map(|id| say("begin.done", &[&id])),
+        ["begin"] => begin(args, "333.txt"),
+        ["begin", file] => begin(args, file),
         ["join", invite] => {
             let ok = invite.split_once('@').is_some_and(|(pin, addr)| pin.starts_with("3331") && addr.parse::<std::net::SocketAddr>().is_ok());
             if !ok {
                 return Err(say("join.bad_invite", &[]));
             }
-            new_identity(args, Some((*invite).to_string())).map(|id| say("join.done", &[&id]))
+            new_identity(args, Some((*invite).to_string()), None).map(|id| say("join.done", &[&id]))
         }
         ["run"] => {
             if args.home.identities().map_err(|e| io_error(&args.home.dir, &e))?.is_empty() {

@@ -1,6 +1,6 @@
 [package]
 name = "n333-roll"
-description = "The live roll of 333 v2 in a few bytes per member, and set reconciliation."
+description = "The watch table of 333 v2 in 120 bytes an identity, its observation record, and set reconciliation."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

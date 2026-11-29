@@ -1,14 +1,17 @@
 //! What 333 v2 nodes say to each other: the bodies of frames and of records.
 //!
-//! Records are what the network remembers (enrollments, witnesses, testimonies, addresses, batches,
-//! live proofs). Each is self-verifying: a signed record names its signer, and the
-//! signer's key comes from an identity document whose hash is the signer; an
-//! unsigned live proof verifies against the identity's presence root. So any node,
-//! or an archive, can keep and check every record without trusting the node that
-//! handed it over.
+//! Records are what the network remembers (addresses with the identity document
+//! inside, batches, and proofs that an identity signed two contradicting records).
+//! Each is self-verifying: a signed record carries or names its signer's identity
+//! document, whose hash is the signer, and is signed over a domain bound to the
+//! genesis identity, so it checks on its own network only. So any node, or an
+//! archive, can keep and check every record without trusting the node that sent it.
+//!
+//! Leaves are not records: they are pushed and pulled each epoch, and each receiver
+//! counts them by its own clock.
 //!
 //! Every record carries the number of the rule it was made under. A reader that
-//! does not know the number cannot count the record; it does not call it false.
+//! does not know the number does not take the record; it does not call it false.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -16,12 +19,14 @@
 
 extern crate alloc;
 
+mod duplicity;
+mod file;
 mod item;
 mod records;
-mod seen;
 mod session;
 
+pub use duplicity::{Duplicity, Equivocation};
+pub use file::{FILE_HASH, is_the_file};
 pub use item::{Item, item_id};
-pub use records::{Address, Batch, Enrollment, LiveProof, Opened, Testimony, Witness, open_signed, seal};
-pub use seen::{seen_leaf, seen_path, seen_proves, seen_root};
-pub use session::{Ask, Bye, Difference, Hello, Items, JoinAnswer, JoinRequest, Presence, Refusal, Symbol, Symbols, VERSION};
+pub use records::{Address, Batch, Opened, bound, open_signed, seal};
+pub use session::{Age, Ages, Answer, Ask, Bye, Difference, File, Hello, Items, Leaf, Leaves, Pull, Symbol, Symbols, VERSION, Want};

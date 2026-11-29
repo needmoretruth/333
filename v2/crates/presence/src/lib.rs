@@ -10,8 +10,9 @@
 //! Merkle (1979) and S/KEY (1981) rest on the same assumption, and so does the
 //! signature scheme (SLH-DSA, FIPS 205). The whole protocol rests on SHA-2 alone.
 //!
-//! A leaf alone does not say *when* it was shown; that is what a verifier's signed
-//! witness record adds (`n333-msg`).
+//! A leaf alone does not say *when* it was shown: each receiver decides that by its
+//! own clock (`n333-rules`). A node that keeps watching an identity holds its last
+//! path and needs only the lowest siblings of the next leaf (`resume`).
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -20,9 +21,11 @@
 extern crate alloc;
 
 mod proof;
+mod resume;
 mod tree;
 mod upper;
 
 pub use proof::{Proof, proof_len};
+pub use resume::{lower_needed, resume};
 pub use tree::{DEFAULT_HEIGHT, MAX_HEIGHT, MIN_HEIGHT, Node, batch_seed, leaf, parent, split_nodes, subtree_with_path};
 pub use upper::{DEFAULT_SPLIT, Upper, UpperTree, prove, split_for};

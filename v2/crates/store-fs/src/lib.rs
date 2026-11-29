@@ -29,13 +29,11 @@ pub struct FsJournal {
 /// The file name of a log.
 fn log_name(log: Log) -> String {
     match log {
-        Log::Enrollment => "enrollment.log".into(),
         Log::Inception => "inception.log".into(),
         Log::Address => "address.log".into(),
-        Log::Live => "live.log".into(),
         Log::Batch => "batch.log".into(),
-        Log::Witness(e) => format!("witness-{e}.log"),
-        Log::Testimony(e) => format!("testimony-{e}.log"),
+        Log::Equivocation => "equivocation.log".into(),
+        Log::Leaves(e) => format!("leaves-{e}.log"),
     }
 }
 
@@ -43,18 +41,11 @@ fn log_name(log: Log) -> String {
 fn log_of(name: &str) -> Option<Log> {
     let stem = name.strip_suffix(".log")?;
     Some(match stem {
-        "enrollment" => Log::Enrollment,
         "inception" => Log::Inception,
         "address" => Log::Address,
-        "live" => Log::Live,
         "batch" => Log::Batch,
-        _ => {
-            if let Some(e) = stem.strip_prefix("witness-") {
-                Log::Witness(e.parse().ok()?)
-            } else {
-                Log::Testimony(stem.strip_prefix("testimony-")?.parse().ok()?)
-            }
-        }
+        "equivocation" => Log::Equivocation,
+        _ => Log::Leaves(stem.strip_prefix("leaves-")?.parse().ok()?),
     })
 }
 
@@ -159,17 +150,13 @@ impl Journal for FsJournal {
     }
 
     fn epochs(&self) -> Vec<u64> {
-        let mut e: Vec<u64> = self.offsets.keys().filter_map(|l| if let Log::Witness(e) | Log::Testimony(e) = l { Some(*e) } else { None }).collect();
-        e.sort_unstable();
-        e.dedup();
-        e
+        self.offsets.keys().filter_map(|l| if let Log::Leaves(e) = l { Some(*e) } else { None }).collect()
     }
 
     fn forget(&mut self, epoch: u64) {
-        for log in [Log::Witness(epoch), Log::Testimony(epoch)] {
-            self.offsets.remove(&log);
-            let _ = fs::remove_file(self.path(log));
-        }
+        let log = Log::Leaves(epoch);
+        self.offsets.remove(&log);
+        let _ = fs::remove_file(self.path(log));
     }
 
     fn put(&mut self, key: &str, bytes: &[u8]) {

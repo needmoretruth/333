@@ -4,74 +4,58 @@
 
 mod sim;
 
-use n333_engine::Event;
+use n333_engine::{Event, JoinFailure};
 use sim::Net;
 
 /// Epoch length of the simulated networks, seconds.
 const NET: u32 = 64;
 
-/// Founds a network on machine 0 and lets the others join through it one epoch
-/// apart (the admission bound is one newcomer per member per epoch).
+/// Makes a network's genesis on machine 0 and lets the others join through its
+/// invitation.
 fn grow(listen: &[Option<&str>]) -> Net {
     let mut net = Net::new(NET, 5);
     for l in listen {
         net.add(*l);
     }
-    net.found(0);
-    for i in 1..listen.len() {
+    joined(net)
+}
+
+/// Machine 0 makes the genesis, every other machine joins through it.
+pub fn joined(mut net: Net) -> Net {
+    net.genesis(0);
+    for i in 1..net.machines.len() {
         net.join(i, 0);
-        net.run(1);
-        assert!(
-            !net.node(i).joining(),
-            "machine {i} joined: {:?} / {:?} / {:?}",
-            &net.machines[i].events,
-            &net.machines[0].events,
-            net.node(i).status().refused
-        );
+    }
+    net.run(1);
+    for i in 1..net.machines.len() {
+        assert!(!net.node(i).joining(), "machine {i}: {:?} / {:?}", &net.machines[i].events, net.node(i).status().refused);
     }
     net
 }
 
-fn absent_anywhere(net: &Net, members: &[usize]) -> Vec<(usize, usize, u16)> {
-    let mut out = Vec::new();
-    for at in 0..net.machines.len() {
-        if !net.machines[at].up {
-            continue;
-        }
-        for &of in members {
-            let (_, absent) = net.attendance(at, of);
-            if absent > 0 {
-                out.push((at, of, absent));
-            }
-        }
-    }
-    out
-}
-
 #[test]
 fn three_nodes_one_behind_a_router_count_each_other() {
-    // A and B take connections; C is behind a router: it presents itself to A and B,
-    // and goes to ask them for their presence when it is their verifier.
+    // A and B take connections; C is behind a router: it pushes its leaves to A and
+    // B and pulls theirs.
     let mut net = grow(&[Some("a:1"), Some("b:1"), None]);
+    let start: Vec<u64> = net.machines.iter().map(|m| m.sent.values().sum()).collect();
     net.run(120);
     for at in 0..3 {
-        assert_eq!(net.node(at).roll().len(), 3);
+        assert!(net.node(at).has_file(), "machine {at} got 333.txt from its contact");
+        assert_eq!(net.node(at).watch().len(), 3);
         for of in 0..3 {
-            let (present, absent) = net.attendance(at, of);
-            assert!(present >= 100, "machine {at} counts {of} present {present} times");
+            let (present, absent) = net.attendance(at, of).unwrap();
+            assert!(present >= 115, "machine {at} counts {of} present {present} times");
             assert_eq!(absent, 0, "machine {at} counts {of} absent");
         }
-    }
-    // Every node judged the same: the verdicts of one epoch agree everywhere.
-    let e = net.epoch() - 10;
-    for of in 0..3 {
-        let id = net.id(of);
-        let v: Vec<_> = (0..3).map(|at| net.node(at).verdict_of(e, &id)).collect();
-        assert!(v.iter().all(|x| *x == Some(true)), "{v:?}");
     }
     // Batches of 32 epochs: each identity committed later trees and kept counting.
     for m in &net.machines {
         assert!(m.events.iter().filter(|e| matches!(e, Event::Batch { .. })).count() >= 3);
+    }
+    for (i, m) in net.machines.iter().enumerate() {
+        let total: u64 = m.sent.values().sum::<u64>() - start[i];
+        eprintln!("machine {i}: {} bytes sent per epoch; by kind {:?}", total / 120, m.sent);
     }
 }
 
@@ -81,75 +65,74 @@ fn a_restarted_node_carries_on() {
     net.run(20);
     net.restart(1);
     net.run(20);
-    let (present, absent) = net.attendance(0, 1);
-    assert!(present >= 35, "{present}");
+    let (present, absent) = net.attendance(0, 1).unwrap();
+    assert!(present >= 38, "{present}");
     assert_eq!(absent, 0);
-    assert!(absent_anywhere(&net, &[0, 1, 2]).is_empty());
+    assert!(net.absent_anywhere(&[0, 1, 2]).is_empty(), "{:?}", net.absent_anywhere(&[0, 1, 2]));
 }
 
 #[test]
-fn dead_verifiers_never_make_an_honest_prover_absent() {
+fn the_dead_are_counted_absent_and_the_living_never() {
     let mut net = grow(&[Some("a:1"), Some("b:1"), Some("c:1"), Some("d:1"), Some("e:1")]);
     net.run(10);
-    // Two of five stop. Every living prover still has living verifiers within
-    // reach; the dead are drawn for a few epochs (their last leaves are fresh) and
-    // then skipped. Nobody alive is counted absent at any point.
     net.down(3);
     net.down(4);
     net.run(30);
-    assert!(absent_anywhere(&net, &[0, 1, 2]).is_empty(), "{:?}", absent_anywhere(&net, &[0, 1, 2]));
-    // The dead are counted absent by the living: their verifiers were alive and
-    // reachable and saw nothing.
-    let (_, absent) = net.attendance(0, 3);
-    assert!(absent > 0);
-    // Once their leaves are stale they may not verify.
-    let s = net.node(0).status();
-    let dead = net.id(3);
-    assert!(!s.members.iter().find(|m| m.id == dead).unwrap().eligible);
+    assert!(net.absent_anywhere(&[0, 1, 2]).is_empty(), "{:?}", net.absent_anywhere(&[0, 1, 2]));
+    let (_, absent) = net.attendance(0, 3).unwrap();
+    assert!(absent >= 28, "{absent}");
 }
 
 #[test]
-fn a_prover_whose_verifiers_are_all_gone_is_excluded_not_absent() {
-    let mut net = grow(&[Some("a:1"), Some("b:1"), Some("c:1")]);
+fn a_lone_node_counts_itself() {
+    let mut net = grow(&[Some("a:1")]);
     net.run(10);
-    let before = net.attendance(0, 0);
-    net.down(1);
-    net.down(2);
-    net.run(10);
-    let after = net.attendance(0, 0);
-    assert_eq!(after.1, 0, "A is never absent");
-    // A's own verdicts stop growing: there is nobody to see it.
-    assert!(after.0 <= before.0 + 3, "{before:?} {after:?}");
+    let (present, absent) = net.attendance(0, 0).unwrap();
+    assert!(present >= 10, "{present}");
+    assert_eq!(absent, 0);
 }
 
 #[test]
-fn two_nodes_behind_routers_meet_everyone_else() {
-    // C and D cannot reach each other; their pair is excluded, every other pair
-    // meets, and all four are counted present.
+fn two_nodes_behind_routers_count_each_other() {
+    // C and D cannot reach each other: they pull each other's leaves from A and B.
     let mut net = grow(&[Some("a:1"), Some("b:1"), None, None]);
     net.run(60);
-    assert!(absent_anywhere(&net, &[0, 1, 2, 3]).is_empty(), "{:?}", absent_anywhere(&net, &[0, 1, 2, 3]));
+    assert!(net.absent_anywhere(&[0, 1, 2, 3]).is_empty(), "{:?}", net.absent_anywhere(&[0, 1, 2, 3]));
     for at in 0..4 {
         for of in 0..4 {
-            assert!(net.attendance(at, of).0 >= 40, "{at} {of} {:?}", net.attendance(at, of));
+            assert!(net.attendance(at, of).unwrap().0 >= 55, "{at} {of} {:?}", net.attendance(at, of));
         }
     }
 }
 
 #[test]
-fn one_newcomer_per_member_per_epoch() {
+fn a_node_of_another_genesis_is_refused_at_the_handshake() {
     let mut net = Net::new(NET, 5);
-    for l in [Some("a:1"), None, None] {
-        net.add(l);
-    }
-    net.found(0);
+    net.add(Some("a:1"));
+    net.add(Some("b:1"));
+    net.add(Some("x:1"));
+    net.genesis(0);
     net.join(1, 0);
+    net.genesis(2);
     net.join(2, 0);
+    net.run(3);
+    assert!(net.machines[0].events.contains(&Event::Dropped { reason: "other genesis" }));
+    assert!(net.attendance(0, 2).is_none() && net.attendance(1, 2).is_none(), "records of another network never mix");
+    assert!(net.attendance(2, 0).is_none());
+    assert_eq!(net.node(2).genesis(), Some(net.id(2)));
+}
+
+#[test]
+fn a_program_for_one_genesis_will_not_join_another() {
+    let mut net = Net::new(NET, 5);
+    net.add(Some("a:1"));
+    let other = net.id(0);
+    let mut pinned = other;
+    pinned.0[31] ^= 1;
+    net.add_with(None, |c| c.genesis = Some(pinned));
+    net.genesis(0);
+    net.join(1, 0);
     net.run(1);
-    // A enrolls one of them this epoch, the other is told to come back and does.
-    let joined = (1..3).filter(|i| !net.node(*i).joining()).count();
-    assert_eq!(joined, 1);
-    net.run(2);
-    assert!((1..3).all(|i| !net.node(i).joining()));
-    assert_eq!(net.node(0).roll().len(), 3);
+    assert_eq!(net.node(1).status().refused, Some(JoinFailure::Genesis));
+    assert!(net.attendance(0, 1).is_none());
 }

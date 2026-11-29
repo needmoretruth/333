@@ -4,7 +4,7 @@
 use crate::control;
 use crate::home::Home;
 use crate::net::{self, Out};
-use n333_engine::{Command, Config, ConnId, Engine, Local, Platform};
+use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local, Platform};
 use n333_store_fs::FsJournal;
 use n333_wire::{Frame, Identity};
 use std::collections::BTreeMap;
@@ -29,6 +29,11 @@ impl Platform for OsPlatform {
         b
     }
 }
+
+/// The genesis of the main network, once it opens. Until then a program joins the
+/// network its contact names, or makes its own with `begin`. Owner's choice; FROZEN
+/// once set: a program for one genesis refuses every other.
+pub const PINNED_GENESIS: Option<Identity> = None;
 
 /// A node over files.
 pub type Node = Engine<FsJournal, OsPlatform>;
@@ -57,7 +62,11 @@ pub fn unix_now() -> u64 {
 pub fn open(home: &Home) -> io::Result<Node> {
     let s = home.settings()?;
     let pinned = s.pinned.iter().filter_map(|p| Identity::parse(p)).collect();
-    let cfg = Config { net: s.net, listen: s.listen.clone(), pinned, height: s.height };
+    let mut cfg = Config::new(s.net, s.listen.clone(), s.height);
+    cfg.pinned = pinned;
+    cfg.watch = s.watch;
+    cfg.inherit_age = s.inherit_age;
+    cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform, unix_now());
     for (seed, inc) in home.identities()? {
         engine.add_local(Local::open(seed, inc).ok_or(io::ErrorKind::InvalidData)?);
@@ -70,25 +79,28 @@ pub fn open(home: &Home) -> io::Result<Node> {
 pub fn status_lines(engine: &Node) -> String {
     let s = engine.status();
     let mut out = format!("now {}\nepoch {}\nnet {}\n", s.now, s.epoch, s.net);
-    out.push_str(&format!("genesis {}\nactive {}\njoining {}\n", s.genesis.map_or("-".into(), |g| g.text()), s.active, u8::from(s.joining)));
+    out.push_str(&format!("genesis {}\nactive {}\nwatched {}\nlimit {}\n", s.genesis.map_or("-".into(), |g| g.text()), s.active, s.watched, s.limit));
+    out.push_str(&format!("file {}\njoining {}\nbytes-per-identity {}\n", u8::from(s.file), u8::from(s.joining), s.bytes_per_identity));
     if let Some(r) = s.refused {
-        out.push_str(&format!("refused {r:?}\n"));
+        let why = match r {
+            JoinFailure::Pin => "pin",
+            JoinFailure::Genesis => "genesis",
+            JoinFailure::NoNetwork => "no-network",
+        };
+        out.push_str(&format!("refused {why}\n"));
     }
-    if let Some(e) = s.ended {
-        out.push_str(&format!("ended {e}\nextinction {}\n", s.extinction.unwrap_or(0)));
-    }
-    for m in &s.members {
+    for m in &s.identities {
         out.push_str(&format!(
-            "member {} local={} enrolled={} live={} candidate={} eligible={} present={} absent={} reachable={}\n",
+            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={}\n",
             m.id.text(),
             u8::from(m.local),
-            m.enrolled,
-            m.live,
-            u8::from(m.candidate),
-            u8::from(m.eligible),
+            m.seen_for,
             m.present,
             m.absent,
-            u8::from(m.reachable)
+            u8::from(m.standing),
+            u8::from(m.now),
+            u8::from(m.reachable),
+            u8::from(m.duplicity)
         ));
     }
     out

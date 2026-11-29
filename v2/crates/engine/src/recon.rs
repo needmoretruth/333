@@ -1,9 +1,8 @@
 //! Set reconciliation on a connection.
 //!
-//! The side that opened the connection streams coded symbols of everything it
-//! holds (the roll's records, batch records, and the witnesses and testimonies of
-//! epochs not yet judged); the
-//! other side decodes the difference, sends what the opener lacks and names what it
+//! The side that opened the connection streams coded symbols of every record it
+//! holds (addresses, which carry the identity documents, batch records and
+//! equivocation proofs; leaves travel by push and pull, not here); the other side decodes the difference, sends what the opener lacks and names what it
 //! lacks itself. One exchange, both sides end with the union.
 
 use crate::command::ConnId;
@@ -51,7 +50,7 @@ pub(crate) enum Recon {
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// Everything this node offers in reconciliation.
     pub(crate) fn entries(&self) -> Vec<Entry> {
-        let mut out = Vec::with_capacity(self.roll.len() * 3);
+        let mut out = Vec::with_capacity(self.watch.len() + self.batches.len());
         let mut add = |log: Log, kind: Kind, at: u32, journal: &J| {
             if at != NONE
                 && let Some(b) = journal.read(log, at)
@@ -59,21 +58,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 out.push(Entry { id: item_id(kind.number(), &b), kind: kind.number(), log, at });
             }
         };
-        for m in self.roll.iter() {
-            add(Log::Enrollment, Kind::Enrollment, m.enrollment_at, &self.journal);
-            add(Log::Live, Kind::LiveProof, m.live_at, &self.journal);
+        for m in self.watch.iter() {
             add(Log::Address, Kind::Address, m.address_at, &self.journal);
         }
-        for at in self.journal.positions(Log::Batch) {
-            add(Log::Batch, Kind::Batch, at, &self.journal);
+        for (_, at) in self.batches.values() {
+            add(Log::Batch, Kind::Batch, *at, &self.journal);
         }
-        for epoch in self.open.keys() {
-            for at in self.journal.positions(Log::Witness(*epoch)) {
-                add(Log::Witness(*epoch), Kind::Witness, at, &self.journal);
-            }
-            for at in self.journal.positions(Log::Testimony(*epoch)) {
-                add(Log::Testimony(*epoch), Kind::Testimony, at, &self.journal);
-            }
+        for at in self.duplicity.values() {
+            add(Log::Equivocation, Kind::Equivocation, *at, &self.journal);
         }
         out
     }

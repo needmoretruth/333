@@ -17,5 +17,8 @@ n333-store-fs.workspace = true
 tokio.workspace = true
 getrandom.workspace = true
 
+[dev-dependencies]
+n333-msg.workspace = true
+
 [lints]
 workspace = true

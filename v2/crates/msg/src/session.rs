@@ -2,6 +2,7 @@
 
 use crate::item::Item;
 use alloc::vec::Vec;
+use n333_crypto::Digest;
 use n333_wire::{Caps, Identity};
 use serde::{Deserialize, Serialize};
 
@@ -24,68 +25,97 @@ pub struct Hello {
     pub identity: Option<Identity>,
     /// The sender's current epoch, so a clock far off is noticed.
     pub epoch: u64,
-    /// The rule numbers the sender is ready for (rule activation counts these).
-    pub ready: Vec<u16>,
 }
 
-/// A verifier asks the prover for its presence proof of `epoch`.
+/// One identity's leaf of one epoch with its whole path: 712 bytes at height 20.
+///
+/// Pushed by the identity to its contacts and to the identities nearest it, and kept
+/// by whoever receives it, so anybody can pull it from them. Unsigned: only the seed
+/// holder can make the leaf, and the path checks it against the identity's root.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Ask {
+pub struct Leaf {
+    /// The identity.
+    pub identity: Identity,
     /// The epoch.
     pub epoch: u64,
-    /// The asking verifier (must be drawn for the prover).
-    pub verifier: Identity,
-    /// The prover asked.
-    pub prover: Identity,
+    /// The leaf of that epoch.
+    pub leaf: Digest,
+    /// Its siblings bottom-up (the tree height of them).
+    pub path: Vec<Digest>,
 }
 
-/// A prover's presence proof of `epoch`, answering an Ask or presented unasked by
-/// a prover behind a router.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Presence {
-    /// The epoch.
-    pub epoch: u64,
-    /// The verifier it is for.
-    pub verifier: Identity,
-    /// The prover.
-    pub prover: Identity,
-    /// The proof (`Proof::to_bytes`).
-    pub proof: Vec<u8>,
-}
-
-/// A newcomer asks to be enrolled.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct JoinRequest {
-    /// The newcomer's identity document.
-    pub inception: Vec<u8>,
-    /// The epoch of the proof (the newcomer's current epoch).
-    pub epoch: u64,
-    /// The newcomer's presence proof of `epoch`: it holds the seed.
-    pub proof: Vec<u8>,
-}
-
-/// Why a join request was refused.
+/// One identity a node asks for, and how much of the path it needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Refusal {
-    /// The identity does not start with `333`.
-    Prefix,
-    /// The identity starts with `666` or `111` (SPEC 4.3).
-    Heresy,
-    /// The document or proof does not check out, or the epoch is wrong.
-    Invalid,
-    /// The member has enrolled as many newcomers as it may this epoch.
-    Busy,
-    /// The member is not enrolled itself.
-    NotMember,
+pub struct Want {
+    /// The identity.
+    pub identity: Identity,
+    /// How many of the lowest siblings to send: the tree height for the whole path,
+    /// fewer when the asker holds an earlier path of the same tree
+    /// (`n333_presence::lower_needed`).
+    pub lower: u8,
 }
 
-/// The answer to a join request.
+/// A node asks for the leaves of `epoch` it lacks.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct JoinAnswer {
-    /// The genesis identity of the network.
-    pub genesis: Identity,
-    /// The enrollment record, or why not.
-    pub result: Result<Item, Refusal>,
+pub struct Pull {
+    /// The epoch.
+    pub epoch: u64,
+    /// The identities, in the order the answer refers to.
+    pub want: Vec<Want>,
+}
+
+/// One leaf in answer to a [`Pull`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Answer {
+    /// Its position in the pull's list (4 bytes instead of a 32-byte identity).
+    pub at: u32,
+    /// The leaf.
+    pub leaf: Digest,
+    /// The lowest siblings asked for.
+    pub lower: Vec<Digest>,
+}
+
+/// The leaves a node holds of what was pulled; what it lacks is left out.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Leaves {
+    /// The epoch pulled.
+    pub epoch: u64,
+    /// The answers.
+    pub answers: Vec<Answer>,
+}
+
+/// What a node asks a peer of its network for, besides leaves and records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ask {
+    /// The peer's seen periods (asked of the contact an invitation named).
+    pub ages: bool,
+    /// The bytes of `333.txt` (asked by a node that does not hold them yet).
+    pub file: bool,
+}
+
+/// How long the answering node has seen one identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Age {
+    /// The identity.
+    pub identity: Identity,
+    /// The epoch the node first saw it.
+    pub first_seen: u64,
+}
+
+/// The answering node's seen periods, which the asker may take as the start of its
+/// own (design 2.5, layer 2; program default: only from an invitation's contact).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ages {
+    /// One per watched identity.
+    pub ages: Vec<Age>,
+}
+
+/// The bytes of `333.txt`. The program holds only their hash (SPEC 2.1), so a node
+/// gets them from a peer and checks them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct File {
+    /// The bytes.
+    pub bytes: Vec<u8>,
 }
 
 /// One coded symbol of a rateless invertible Bloom lookup table.
@@ -137,11 +167,31 @@ mod tests {
 
     #[test]
     fn bodies_round_trip() {
-        let h = Hello { net: 19_980, genesis: None, version: VERSION, caps: Caps::ours(3), identity: Some(Identity([1; 32])), epoch: 9, ready: alloc::vec![1] };
+        let h = Hello { net: 19_980, genesis: None, version: VERSION, caps: Caps::ours(3), identity: Some(Identity([1; 32])), epoch: 9 };
         assert_eq!(decode::<Hello>(&encode(&h)), Ok(h));
-        let j = JoinAnswer { genesis: Identity([2; 32]), result: Err(Refusal::Heresy) };
-        assert_eq!(decode::<JoinAnswer>(&encode(&j)), Ok(j));
+        let a = Ages { ages: alloc::vec![Age { identity: Identity([3; 32]), first_seen: 7 }] };
+        assert_eq!(decode::<Ages>(&encode(&a)), Ok(a));
+        let f = File { bytes: alloc::vec![1, 2, 3] };
+        assert_eq!(decode::<File>(&encode(&f)), Ok(f));
+        let k = Ask { ages: true, file: false };
+        assert_eq!(decode::<Ask>(&encode(&k)), Ok(k));
         let s = Symbols { start: 0, symbols: alloc::vec![Symbol { sum: 1, check: 2, count: -1 }] };
         assert_eq!(decode::<Symbols>(&encode(&s)), Ok(s));
+        let p = Pull { epoch: 5, want: alloc::vec![Want { identity: Identity([4; 32]), lower: 1 }] };
+        assert_eq!(decode::<Pull>(&encode(&p)), Ok(p));
+    }
+
+    #[test]
+    fn leaf_sizes_match_the_design() {
+        // Design 2.2: a whole leaf proof is 712 bytes at height 20 with an 8-byte
+        // epoch (postcard's varint epoch makes it 709); one leaf on, an answer to a
+        // watcher is about 72.
+        let epoch = 90_000_000;
+        let full = Leaf { identity: Identity([1; 32]), epoch, leaf: [2; 32], path: alloc::vec![[3; 32]; 20] };
+        let n = encode(&full).len();
+        assert!((709..=718).contains(&n), "{n}");
+        let one = Leaves { epoch, answers: alloc::vec![Answer { at: 1000, leaf: [2; 32], lower: alloc::vec![[3; 32]] }] };
+        let per = encode(&one).len() - encode(&Leaves { epoch, answers: alloc::vec![] }).len();
+        assert!((66..=72).contains(&per), "{per}");
     }
 }

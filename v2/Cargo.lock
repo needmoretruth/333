@@ -260,6 +260,7 @@ name = "n333-conform"
 version = "0.1.0"
 dependencies = [
  "n333-crypto",
+ "n333-msg",
  "n333-presence",
  "n333-wire",
 ]
@@ -310,6 +311,7 @@ version = "0.1.0"
 dependencies = [
  "n333-crypto",
  "n333-engine",
+ "n333-msg",
  "n333-rules",
  "n333-run-std",
  "n333-wire",
@@ -336,10 +338,6 @@ dependencies = [
 [[package]]
 name = "n333-rules"
 version = "0.1.0"
-dependencies = [
- "n333-crypto",
- "n333-wire",
-]
 
 [[package]]
 name = "n333-run-std"
@@ -348,6 +346,7 @@ dependencies = [
  "getrandom 0.3.4",
  "n333-crypto",
  "n333-engine",
+ "n333-msg",
  "n333-presence",
  "n333-rules",
  "n333-store-fs",

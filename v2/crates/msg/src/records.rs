@@ -3,75 +3,8 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 use n333_crypto::Digest;
-use n333_wire::{DecodeError, Identity, Signed, decode, encode};
+use n333_wire::{DecodeError, Identity, Inception, Signed, decode, encode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-
-/// A member brings a newcomer in (signed by the member, the giver).
-///
-/// The newcomer's identity document is inside, so the record carries everything
-/// needed to check the newcomer's later signatures and proofs. The newcomer's
-/// presence proof for the enrollment epoch is inside too: it shows the newcomer
-/// holds the seed, and it is the newcomer's first live proof. The founder's genesis
-/// enrollment is the one where giver and newcomer are the same identity: that is
-/// how the founder counts as an ordinary member (D-91).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Enrollment {
-    /// The rule number this record was made under.
-    pub rule: u16,
-    /// The epoch of the enrollment.
-    pub epoch: u64,
-    /// The member who signs.
-    pub giver: Identity,
-    /// The newcomer's identity document (`Inception::to_bytes`).
-    pub inception: Vec<u8>,
-    /// The newcomer's presence proof of `epoch` (`Proof::to_bytes`).
-    pub proof: Vec<u8>,
-}
-
-/// One verifier's word about one epoch (signed by the verifier).
-///
-/// It covers every prover the verifier saw presence from during the epoch, as the
-/// root of a witness tree (`seen_root`), so the verifier signs once an epoch however
-/// many provers it saw. Its own presence proof of the epoch is inside: a witness
-/// also shows the verifier was alive then. Each prover's share is a [`Testimony`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Witness {
-    /// The rule number this record was made under.
-    pub rule: u16,
-    /// The epoch witnessed.
-    pub epoch: u64,
-    /// The verifier, who signs.
-    pub verifier: Identity,
-    /// The verifier's own presence proof of `epoch` (`Proof::to_bytes`).
-    pub proof: Vec<u8>,
-    /// The root of the witness tree.
-    pub root: Digest,
-    /// How many provers the tree holds.
-    pub count: u32,
-}
-
-/// One prover's place in a witness (unsigned: the witness carries the signature).
-///
-/// The prover's presence proof shows the leaf is real; the path shows the verifier
-/// signed it. Testimonies are keyed by prover, so archives can split the ring by
-/// prover position and each keep a range.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Testimony {
-    /// The rule number this record was made under.
-    pub rule: u16,
-    /// The epoch.
-    pub epoch: u64,
-    /// The verifier whose witness this is part of.
-    pub verifier: Identity,
-    /// The prover.
-    pub prover: Identity,
-    /// The prover's presence proof of `epoch` (`Proof::to_bytes`).
-    pub proof: Vec<u8>,
-    /// The leaf's position in the witness tree.
-    pub index: u32,
-    /// The siblings from the leaf to the witness root (`seen_path`).
-    pub path: Vec<Digest>,
-}
 
 /// The root of an identity's next presence batch (signed by the identity).
 ///
@@ -89,37 +22,49 @@ pub struct Batch {
     pub root: Digest,
 }
 
-/// Where an identity can be reached (signed by the identity).
+/// An identity on this network, and where it can be reached (signed by the
+/// identity over a domain bound to the genesis, see [`bound`]).
 ///
-/// `None` says the identity is behind a router and cannot be dialled: its verifiers
-/// wait for it to present itself. The newest statement wins.
+/// The identity document is inside, so the record alone is enough to check the
+/// signature and the identity's presence proofs; an identity is watched once a node
+/// holds such a record. `None` says the identity is behind a router and cannot be
+/// dialled: it pushes its leaves and pulls what it lacks itself. The newest
+/// statement wins; two different statements for one epoch are an equivocation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Address {
     /// The rule number this record was made under.
     pub rule: u16,
     /// The epoch of the statement; a newer one replaces an older one.
     pub epoch: u64,
-    /// The identity, who signs.
-    pub identity: Identity,
+    /// The identity document of the signer (`Inception::to_bytes`, 146 bytes).
+    pub inception: Vec<u8>,
     /// `host:port`, or `None` for "dial me never, I will come to you".
     pub addr: Option<String>,
 }
 
-/// A presence proof that keeps an identity on the live roll (unsigned).
-///
-/// Only the seed holder can produce leaf `epoch`, and a node accepts a live proof
-/// only for an epoch that has begun, so the proof shows the identity was alive at or
-/// after `epoch`. It verifies against the identity's presence root.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LiveProof {
-    /// The rule number this record was made under.
-    pub rule: u16,
-    /// The identity.
-    pub identity: Identity,
-    /// The epoch whose leaf is revealed.
-    pub epoch: u64,
-    /// The presence proof (`Proof::to_bytes`).
-    pub proof: Vec<u8>,
+impl Address {
+    /// The signer's identity document, if it reads.
+    #[must_use]
+    pub fn document(&self) -> Option<Inception> {
+        Inception::from_bytes(&self.inception)
+    }
+
+    /// The signer: the hash of its identity document.
+    #[must_use]
+    pub fn identity(&self) -> Option<Identity> {
+        self.document().map(|d| d.identity())
+    }
+}
+
+/// The domain a record of `domain` is signed under on the network of `genesis`:
+/// the domain followed by the genesis identity. A record of another network never
+/// verifies here, so two networks cannot mix records.
+#[must_use]
+pub fn bound(domain: &[u8], genesis: &Identity) -> Vec<u8> {
+    let mut out = Vec::with_capacity(domain.len() + 32);
+    out.extend_from_slice(domain);
+    out.extend_from_slice(&genesis.0);
+    out
 }
 
 /// A signed record opened: the envelope and the body read from it.
@@ -155,12 +100,13 @@ mod tests {
 
     #[test]
     fn seal_and_open() {
-        let a = Address { rule: 1, epoch: 5, identity: Identity([3; 32]), addr: Some("10.0.0.1:3333".into()) };
+        let a = Address { rule: 1, epoch: 5, inception: alloc::vec![3; 146], addr: Some("10.0.0.1:3333".into()) };
         let s = seal(&a, |b| (1, b.to_vec()));
         let bytes = encode(&s);
         let o: Opened<Address> = open_signed(&bytes).unwrap();
         assert_eq!(o.body, a);
         assert_eq!(o.signed.signature, o.signed.body);
-        assert!(open_signed::<Witness>(&bytes).is_err());
+        assert!(open_signed::<Batch>(&bytes).is_err());
+        assert_eq!(bound(b"d", &Identity([7; 32])).len(), 33);
     }
 }

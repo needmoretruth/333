@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 /// An identity: the SHA-256 of its identity document (`333.v2.ident`).
 ///
-/// Thirty-two bytes, and the only thing a node keeps in memory per member it knows
+/// Thirty-two bytes, and the only thing a node keeps in memory per identity it knows
 /// besides a few epoch numbers: keys and roots stay on disk.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default)]
 pub struct Identity(pub Digest);
