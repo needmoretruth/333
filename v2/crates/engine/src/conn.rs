@@ -33,7 +33,7 @@ pub(crate) enum Purpose {
 
 impl Purpose {
     /// The identity the node dialled must show, if one was expected.
-    const fn expected(&self) -> Option<Identity> {
+    pub(crate) const fn expected(&self) -> Option<Identity> {
         match self {
             Self::Push(t) | Self::Reconcile(t) | Self::Ask(t) => Some(*t),
             _ => None,
@@ -103,6 +103,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         let purpose = c.purpose.clone();
         self.send_hello(conn);
+        if let Some(t) = purpose.expected() {
+            self.ask_pinned_record(conn, t);
+        }
         match purpose {
             Purpose::Push(target) => {
                 self.push_own(conn);
@@ -168,6 +171,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.drop_conn(conn, if other_genesis { "other genesis" } else { "other network" });
     }
 
+    /// A node this node dialled answered as `shown` at the address it dialled: a
+    /// DHT contact (one that dials in could be anywhere, and listens elsewhere).
+    fn dialled_answered(&mut self, conn: ConnId, purpose: Option<&Purpose>, shown: Option<Identity>) {
+        if let (Some(id), Some(addr)) = (shown, self.conns.get(&conn).and_then(|c| c.addr))
+            && purpose.is_some_and(|p| *p != Purpose::Inbound)
+        {
+            self.learn_contact(id, addr);
+        }
+    }
+
     fn on_hello(&mut self, conn: ConnId, h: Hello) -> bool {
         let purpose = self.conns.get(&conn).map(|c| c.purpose.clone());
         let other_genesis = h.genesis.is_some() && self.genesis.is_some() && h.genesis != self.genesis;
@@ -201,6 +214,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if reply {
             self.send_hello(conn);
         }
+        if peer_genesis.is_some() {
+            self.dialled_answered(conn, purpose.as_ref(), shown);
+        }
         // Only a node this node chose to dial counts as a contact: a lookup's answer
         // does not, a first contact counts once it shows the identity it was offered
         // as (`first_hello`), and a node that dials in could be anyone, so none of
@@ -229,6 +245,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return;
         };
         let never_answered = c.peer.is_none();
+        if let Some(t) = c.purpose.expected().filter(|_| never_answered) {
+            // A contact that does not answer leaves the DHT table.
+            self.dht.table.remove(&t);
+        }
         match c.purpose {
             Purpose::Push(target) => {
                 if let Some(p) = self.pushes.iter_mut().find(|p| p.target == target) {

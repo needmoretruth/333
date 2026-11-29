@@ -58,6 +58,20 @@ pub struct MemJournal {
     reads: Cell<(u64, u64)>,
     /// Address records read so far (each about 30 KB on the main network).
     address_reads: Cell<u64>,
+    /// Reads and bytes by what was read: the five logs in [`Log`] order (all
+    /// leaf logs as one), then the named values (for measurement).
+    by_kind: Cell<[(u64, u64); 6]>,
+}
+
+/// The place of `log` in [`MemJournal::reads_by_kind`].
+const fn kind_of(log: Log) -> usize {
+    match log {
+        Log::Inception => 0,
+        Log::Address => 1,
+        Log::Batch => 2,
+        Log::Equivocation => 3,
+        Log::Leaves(_) => 4,
+    }
 }
 
 impl MemJournal {
@@ -79,6 +93,21 @@ impl MemJournal {
     pub fn address_reads(&self) -> u64 {
         self.address_reads.get()
     }
+
+    /// Reads and bytes so far by what was read: inception, address, batch,
+    /// equivocation and leaf logs, then named values (for measurement).
+    #[must_use]
+    pub fn reads_by_kind(&self) -> [(u64, u64); 6] {
+        self.by_kind.get()
+    }
+
+    fn count(&self, kind: usize, bytes: usize) {
+        let mut all = self.by_kind.get();
+        if let Some(k) = all.get_mut(kind) {
+            *k = (k.0 + 1, k.1 + bytes as u64);
+        }
+        self.by_kind.set(all);
+    }
 }
 
 impl Journal for MemJournal {
@@ -95,6 +124,7 @@ impl Journal for MemJournal {
         if log == Log::Address {
             self.address_reads.set(self.address_reads.get() + 1);
         }
+        self.count(kind_of(log), out.len());
         Some(out)
     }
 
@@ -116,7 +146,9 @@ impl Journal for MemJournal {
     }
 
     fn get(&self, key: &str) -> Option<Vec<u8>> {
-        self.values.get(key).cloned()
+        let out = self.values.get(key).cloned();
+        self.count(5, out.as_ref().map_or(0, Vec::len));
+        out
     }
 
     fn remove(&mut self, key: &str) {

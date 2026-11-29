@@ -100,7 +100,12 @@ impl Net {
 
     /// The identity the next machine added will have.
     pub fn next_identity(&self) -> Identity {
-        let seed = hash(b"sim.seed", &(self.machines.len() as u64).to_be_bytes());
+        self.identity_of(self.machines.len())
+    }
+
+    /// The identity machine `i` has or will have if added in this epoch.
+    pub fn identity_of(&self, i: usize) -> Identity {
+        let seed = hash(b"sim.seed", &(i as u64).to_be_bytes());
         Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap().0.id
     }
 

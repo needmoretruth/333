@@ -136,6 +136,24 @@ impl Table {
         self.buckets.is_empty()
     }
 
+    /// The bucket `target` falls in: the leading bits it shares with the centre.
+    #[must_use]
+    pub fn bucket_index(&self, target: &[u8; 32]) -> u16 {
+        bucket_of(&self.center, target)
+    }
+
+    /// The contacts of bucket `index`, in the order the table took them.
+    #[must_use]
+    pub fn bucket(&self, index: u16) -> &[Contact] {
+        self.buckets.get(&index).map_or(&[], Vec::as_slice)
+    }
+
+    /// The contact of identity `id`, if the table holds it.
+    #[must_use]
+    pub fn get(&self, id: &Identity) -> Option<&Contact> {
+        self.iter().find(|c| c.id == *id)
+    }
+
     /// The `n` contacts nearest `target`, nearest first.
     #[must_use]
     pub fn closest(&self, target: &[u8; 32], n: usize) -> Vec<Contact> {

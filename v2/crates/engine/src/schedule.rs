@@ -64,6 +64,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.publish_own();
         self.renew_neighbours(epoch);
         self.plan_pushes();
+        self.plan_lookups();
+        self.nb.round = 0;
         let snapshot = self.watch.snapshot();
         self.journal.put(WATCH_KEY, &snapshot);
         let active = self.watch.counted(epoch.saturating_sub(1));
@@ -89,7 +91,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 }
             }
         }
-        self.pushes = targets.into_iter().map(|target| Push { target, done: false, busy: false, last_try: 0 }).collect();
+        self.pushes = targets.into_iter().map(|target| Push { target, addr: None, done: false, busy: false, last_try: 0 }).collect();
     }
 
     /// States each local identity's address when there is none, it changed, or
@@ -182,10 +184,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 return;
             }
             let now = self.now;
-            let Some(target) = self.pushes.get(i).filter(|p| !p.done && !p.busy && (p.last_try == 0 || now >= p.last_try + interval)).map(|p| p.target) else {
+            let Some((target, at)) =
+                self.pushes.get(i).filter(|p| !p.done && !p.busy && (p.last_try == 0 || now >= p.last_try + interval)).map(|p| (p.target, p.addr.clone()))
+            else {
                 continue;
             };
-            let Some(addr) = self.address_of(&target) else {
+            let Some(addr) = at.or_else(|| self.address_of(&target)) else {
                 continue;
             };
             if let Some(p) = self.pushes.get_mut(i) {

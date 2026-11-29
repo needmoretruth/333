@@ -58,12 +58,18 @@ is the XOR of two ids read as a big-endian number. Vectors: kind `route`.
 
 Both are postcard bodies in ordinary frames after a Hello (FROZEN numbers).
 `Found.peers` lists at most eight nodes nearest the target by routing id; `items`
-holds the records of the identity `target` the node keeps (its address record).
+holds the records of the identity `target` the node keeps (its address record and
+its two newest batch records).
 The asker computes each peer's routing id from the address; the peer must show its
 identity when dialled. Vectors: kind `find`.
 
 **Default.** Each node keeps a table of K = 16 nodes per distance bucket, at most
-two per IPv4 /24 (IPv6 /48). A lookup walks four disjoint paths (S/Kademlia),
+two per IPv4 /24 (IPv6 /48), old ones kept over newcomers. It holds every node
+met anywhere, watched or not: a node this node dialled that showed its identity
+(a Find, a push, a reconciliation, a question for leaves) enters, one that does
+not answer leaves. So the table does not depend on the watch set, and its size
+grows with the logarithm of N only (about 260 nodes, 25 KB at N = 1,000,000; 376
+nodes, 36 KB at N = 100,000,000; never above 16 a bucket). A lookup walks four disjoint paths (S/Kademlia),
 seeded by distinct IPv4 /16 groups so no group starts two of them; a node answering
 on one path is never asked on another. The lookup returns the union of what every
 path found: one honest path is enough to reach a record.

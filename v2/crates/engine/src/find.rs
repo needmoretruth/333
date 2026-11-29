@@ -1,11 +1,16 @@
 //! The 333 DHT: the routing table, answering lookups, and running them.
 //!
-//! The table holds the dialable identities this node watches, placed by routing
-//! ids computed from their signed addresses (`n333_dht::route`). A lookup asks over
-//! disjoint paths started from different IP groups and takes every record any
-//! holder returns; records are checked like any other, so a holder can withhold a
-//! record but not change one. Lookups serve two ends: a walk from a seed address
-//! finds first contacts, and a lookup of an identity finds its address record.
+//! The table holds DHT nodes met anywhere, not only the identities this node
+//! watches: every node it dialled that showed the identity it was dialled as (a
+//! lookup's answer once asked, a push, a pull, a join), and the dialable
+//! identities it watches. Each is placed by the routing id its address gives it
+//! (`n333_dht::route`), at most 16 a bucket and 2 a site (`n333_dht::table`), so
+//! the table stays a few hundred contacts whatever the network's size; a contact
+//! that does not answer leaves it. Each epoch the node looks up its own place
+//! (which fills the buckets near it) and each of its sample keys (whose holders
+//! get its pushes). A lookup asks over disjoint paths started from different IP
+//! groups and takes every record any holder returns; records are checked like any
+//! other, so a holder can withhold a record but not change one.
 
 use crate::command::{ConnId, Event};
 use crate::conn::{Conn, Purpose};
@@ -29,6 +34,9 @@ pub const FOUND_PEERS: usize = 8;
 /// Lookups under way at once (program default).
 const MAX_LOOKUPS: usize = 4;
 
+/// Local keys whose holders a node looks up each epoch (program default).
+const HOLDER_LOOKUPS: usize = 4;
+
 /// What a lookup is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Why {
@@ -36,6 +44,13 @@ pub(crate) enum Why {
     Walk,
     /// An identity's address record.
     Record,
+    /// This node's own place: the nodes met fill the buckets near it.
+    Place,
+    /// The holders of a local identity's sample key: they get its pushes.
+    Holders,
+    /// The nodes near a sample key whose leaf is missing and whose bucket of the
+    /// table is empty: the nodes met fill it, so the next round has a path.
+    Path,
 }
 
 /// One lookup under way.
@@ -54,6 +69,8 @@ pub(crate) struct Running {
 pub(crate) struct Dht {
     pub table: Table,
     pub lookups: Vec<Running>,
+    /// Lookups waiting for one of the [`MAX_LOOKUPS`] to end.
+    pub queued: Vec<(Why, Digest)>,
     pub next_id: u32,
 }
 
@@ -77,11 +94,56 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.dht.table.closest(target, n).into_iter().map(|c| c.id).collect()
     }
 
+    /// A DHT node that showed identity `id` at `addr`, which this node dialled:
+    /// it joins the table if its bucket has room.
+    pub(crate) fn learn_contact(&mut self, id: Identity, addr: SocketAddr) {
+        if !self.is_local(&id) {
+            self.dht.table.insert(Contact::new(id, addr));
+        }
+    }
+
     /// Looks `target` up in the DHT and takes the records its holders return (for
     /// a pinned identity this node does not hold yet, or any identity).
     pub fn find(&mut self, target: Identity) {
-        let seeds = self.dht.table.closest(&target.0, 4 * K);
-        self.start_lookup(Why::Record, target.0, &seeds, BTreeSet::new());
+        self.queue_lookup(Why::Record, target.0);
+    }
+
+    /// Starts a lookup of `target` from the table, or queues it while
+    /// [`MAX_LOOKUPS`] run.
+    pub(crate) fn queue_lookup(&mut self, why: Why, target: Digest) {
+        let known = self.dht.queued.iter().any(|(_, t)| *t == target) || self.dht.lookups.iter().any(|r| *r.lookup.target() == target);
+        if !known && !self.dht.table.is_empty() {
+            self.dht.queued.push((why, target));
+            self.drive_lookups();
+        }
+    }
+
+    /// The lookups of an epoch's start: this node's place, and each local
+    /// identity's sample key.
+    pub(crate) fn plan_lookups(&mut self) {
+        let place = *self.dht.table.center();
+        self.queue_lookup(Why::Place, place);
+        let keys: Vec<u64> = self.locals.iter().filter_map(|l| self.watch.find(&l.id)).map(|(_, m)| m.key).collect();
+        // A node of many identities looks a few keys up each epoch, in turn; the
+        // others push to the holders its table knows (`plan_pushes`).
+        let first = usize::try_from(self.epoch).unwrap_or(0).wrapping_mul(HOLDER_LOOKUPS);
+        let turn: Vec<u64> = (0..HOLDER_LOOKUPS.min(keys.len())).filter_map(|i| keys.get((first + i) % keys.len())).copied().collect();
+        for key in turn {
+            self.queue_lookup(Why::Holders, key_target(key));
+        }
+    }
+
+    /// A lookup ended: the holders it found of a local key get this epoch's push.
+    fn lookup_ended(&mut self, r: &Running) {
+        self.log(Event::Looked { walk: r.why == Why::Walk, answered: r.lookup.answered(usize::MAX).len() });
+        if r.why != Why::Holders || self.genesis.is_none() || !self.has_file {
+            return;
+        }
+        for c in r.lookup.answered(self.cfg.holders) {
+            if !self.is_local(&c.id) && !self.pushes.iter().any(|p| p.target == c.id) {
+                self.pushes.push(crate::engine::Push { target: c.id, addr: Some(c.addr.to_string()), done: false, busy: false, last_try: 0 });
+            }
+        }
     }
 
     /// Walks the DHT from seed addresses (`IP:PORT`): every node of this network
@@ -111,14 +173,26 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.drive_lookups();
     }
 
-    /// Sends each lookup's next questions; ends the finished and the late ones.
+    /// Sends each lookup's next questions; ends the finished and the late ones and
+    /// starts queued ones in their place.
     pub(crate) fn drive_lookups(&mut self) {
         let now = self.now;
         let (ended, running): (Vec<Running>, Vec<Running>) =
             core::mem::take(&mut self.dht.lookups).into_iter().partition(|r| r.lookup.done() || now >= r.until);
         self.dht.lookups = running;
-        for r in ended {
-            self.log(Event::Looked { walk: r.why == Why::Walk, answered: r.lookup.answered(usize::MAX).len() });
+        for r in &ended {
+            self.lookup_ended(r);
+        }
+        while self.dht.lookups.len() < MAX_LOOKUPS && !self.dht.queued.is_empty() {
+            let (why, target) = self.dht.queued.remove(0);
+            let seeds = self.dht.table.closest(&target, 4 * K);
+            if seeds.is_empty() {
+                continue;
+            }
+            self.dht.next_id = self.dht.next_id.wrapping_add(1);
+            let until = self.now + u64::from(self.cfg.net / 4).max(1);
+            let lookup = Lookup::new(target, &seeds, PATHS, FOUND_PEERS);
+            self.dht.lookups.push(Running { id: self.dht.next_id, why, lookup, until, unknown: BTreeSet::new() });
         }
         let mut asks = Vec::new();
         for r in &mut self.dht.lookups {
@@ -156,22 +230,32 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.send(conn, &Frame::of(Kind::Find.number(), &Find { target }));
     }
 
-    /// Answers a Find with the nearest nodes this node knows and the target's
-    /// address record if it holds one.
+    /// Answers a Find with the nearest nodes this node knows and, if it watches
+    /// the target, the target's address record and its two newest batch records
+    /// (what a node that pinned the target needs to keep checking its leaves).
     pub(crate) fn on_find(&mut self, conn: ConnId, f: &Find) -> bool {
         let peers = self.dht.table.closest(&f.target, FOUND_PEERS).into_iter().map(|c| Peer { identity: c.id, addr: c.addr.to_string() }).collect();
         let target = Identity(f.target);
         let record = self.watch.find(&target).and_then(|(_, e)| self.journal.read(Log::Address, e.address_at));
-        let items = record.map(|bytes| Item { kind: Kind::Address.number(), bytes }).into_iter().collect();
+        let mut items: Vec<Item> = record.map(|bytes| Item { kind: Kind::Address.number(), bytes }).into_iter().collect();
+        let batches: Vec<u32> = self.batches.range((target, 0)..=(target, u32::MAX)).rev().take(2).map(|(_, (_, at, _))| *at).collect();
+        items.extend(batches.into_iter().filter_map(|at| self.journal.read(Log::Batch, at)).map(|bytes| Item { kind: Kind::Batch.number(), bytes }));
         self.send(conn, &Frame::of(Kind::Found.number(), &Found { target: f.target, peers, items }));
         true
     }
 
     /// A Found answering this node's Find: its nodes join the lookup, its records
-    /// are checked and taken.
+    /// are checked and taken. On another connection (a Find this node sent the
+    /// identity's own node for its newest record) only the records count.
     pub(crate) fn on_found(&mut self, conn: ConnId, f: Found) -> bool {
         let Some(Purpose::Find { lookup, path, id, .. }) = self.conns.get(&conn).map(|c| c.purpose.clone()) else {
-            return false;
+            if self.conns.get(&conn).is_some_and(|c| c.purpose == Purpose::Inbound) {
+                return false;
+            }
+            if !f.items.is_empty() && self.genesis.is_some() {
+                self.take_items(f.items);
+            }
+            return true;
         };
         let contacts: Vec<Contact> = f.peers.iter().take(FOUND_PEERS).filter_map(|p| Some(Contact::new(p.identity, socket(&p.addr)?))).collect();
         let walk = self.lookup_mut(lookup).is_some_and(|r| {
@@ -191,13 +275,42 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         true
     }
 
+    /// On a connection to `target`'s own node: when the user pinned `target`, its
+    /// key lies outside this node's sample (so no reconciliation brings its
+    /// records), and a newer address record is due or the batch record of this
+    /// epoch's leaf is missing, asks the node with a Find (its answer carries the
+    /// address and newest batch records, `on_find`). The user chose to watch it;
+    /// its updates must still come.
+    pub(crate) fn ask_pinned_record(&mut self, conn: ConnId, target: Identity) {
+        if !self.cfg.pinned.contains(&target) {
+            return;
+        }
+        let Some((_, m)) = self.watch.find(&target) else {
+            return;
+        };
+        let outside = self.own_range().is_some_and(|r| n333_rules::distance(m.key, r.centre) >= r.reach);
+        let stale = m.stated == n333_roll::NONE || u64::from(m.stated) + n333_rules::RESIGN_AGE <= self.epoch;
+        if !outside {
+            return;
+        }
+        // Half a batch ahead, as the identity commits its next batch then.
+        let ahead = self.inception_of(&target).and_then(|inc| inc.leaf_at(self.epoch + (1u64 << inc.height) / 2)).map(|at| at.batch);
+        let batch_missing = ahead.is_some_and(|b| b > 0 && !self.batches.contains_key(&(target, b)));
+        if stale || batch_missing {
+            self.send(conn, &Frame::of(Kind::Find.number(), &Find { target: target.0 }));
+        }
+    }
+
     /// A Find connection closed: if it never answered, the contact failed.
     pub(crate) fn find_closed(&mut self, c: &Conn) {
-        if let Purpose::Find { lookup, path, id, .. } = c.purpose
-            && let Some(r) = self.lookup_mut(lookup)
-        {
-            // Failing an answered contact changes nothing (only asked ones move).
-            r.lookup.failed(path, &id);
+        if let Purpose::Find { lookup, path, id, .. } = c.purpose {
+            if let Some(r) = self.lookup_mut(lookup) {
+                // Failing an answered contact changes nothing (only asked ones move).
+                r.lookup.failed(path, &id);
+            }
+            if c.peer.is_none() {
+                self.dht.table.remove(&id);
+            }
         }
         self.drive_lookups();
     }

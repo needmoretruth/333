@@ -62,8 +62,16 @@ pub(crate) struct Neighbours {
     pub failed: BTreeSet<Identity>,
     /// Identities asked for missing leaves this epoch.
     pub asked: BTreeSet<Identity>,
+    /// Sample keys looked up this epoch because their bucket was empty.
+    pub looked: BTreeSet<u64>,
     /// When the next missing-leaf question may go out.
     pub next_ask: u64,
+    /// Rounds of questions so far this epoch (a node that samples asks own nodes
+    /// from round `DIRECT_FROM` on).
+    pub round: u8,
+    /// Rounds of questions so far, never reset: each round asks the next contact
+    /// of each bucket, so a leaf still missing in the next epoch meets new paths.
+    pub turn: u32,
     /// How many dialable identities there were when the set was chosen.
     pub chosen_from: usize,
 }

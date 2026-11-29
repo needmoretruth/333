@@ -6,7 +6,7 @@ use crate::journal::{Journal, Log};
 use crate::local::Local;
 use crate::platform::Platform;
 use alloc::collections::BTreeMap;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use n333_crypto::Digest;
 use n333_msg::{Address, Item, Opened};
@@ -67,6 +67,8 @@ impl Config {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Push {
     pub target: Identity,
+    /// Where to dial it when it is not a watched identity (a holder a lookup found).
+    pub addr: Option<String>,
     pub done: bool,
     pub busy: bool,
     pub last_try: u64,
@@ -215,10 +217,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         true
     }
 
-    /// Drops what this node kept about an identity that left the table.
+    /// Drops what this node kept about an identity that left the table (its node
+    /// stays in the DHT table: it is still a DHT node).
     pub(crate) fn forget_entry(&mut self, e: &Entry) {
         self.reachable.remove(&e.id);
-        self.dht.table.remove(&e.id);
         self.batches.retain(|(id, _), _| *id != e.id);
         self.duplicity.remove(&e.id);
         self.nb.chosen.retain(|n| *n != e.id);
@@ -234,9 +236,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    /// The dialable address of a watched identity, if it stated one.
+    /// Where to dial `id`: the address a watched identity stated, or the one the
+    /// DHT table holds it at.
     pub(crate) fn address_of(&self, id: &Identity) -> Option<String> {
-        self.reachable.get(id).cloned()
+        self.reachable.get(id).cloned().or_else(|| self.dht.table.get(id).map(|c| c.addr.to_string()))
     }
 
     /// The identity document of a watched identity.

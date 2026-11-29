@@ -31,20 +31,35 @@ fn a_quiet_epoch_reads_little() {
     let net = &mut super_joined(net);
     net.run(4);
     let before: Vec<(u64, u64, u64)> = (0..4).map(|i| net.node(i).journal()).map(|j| (j.reads().0, j.reads().1, j.address_reads())).collect();
+    let kinds_before: Vec<[(u64, u64); 6]> = (0..4).map(|i| net.node(i).journal().reads_by_kind()).collect();
     net.run(2);
     let mut worst = 0;
+    let mut worst_leaves = 0;
     for (i, b) in before.iter().enumerate() {
         let (n, bytes) = net.node(i).journal().reads();
         let per = ((n - b.0) / 2, (bytes - b.1) / 2);
         let addresses = (net.node(i).journal().address_reads() - b.2) / 2;
-        println!("READS machine {i}: {} records, {} bytes, {addresses} address records per epoch", per.0, per.1);
+        let kinds = net.node(i).journal().reads_by_kind();
+        let by: Vec<String> = ["inception", "address", "batch", "equivocation", "leaves", "values"]
+            .iter()
+            .zip(kinds.iter().zip(&kinds_before[i]))
+            .map(|(name, (a, z))| format!("{name} {}/{} B", (a.0 - z.0) / 2, (a.1 - z.1) / 2))
+            .collect();
+        println!("READS machine {i}: {} records, {} bytes, {addresses} address records per epoch; {}", per.0, per.1, by.join(", "));
         worst = worst.max(addresses);
+        if i != 1 {
+            worst_leaves = worst_leaves.max((kinds[4].0 - kinds_before[i][4].0) / 2);
+        }
     }
     let watched = net.node(0).status().watched;
     assert!(watched > EXTRA as usize, "every identity is known: {watched}");
     // Before address records were kept in memory, every tick read each local
     // identity's record and every reconciliation read every record held.
     assert!(worst <= 2, "a quiet epoch reads at most a record it pushes: {worst}");
+    // A node that runs no other identity reads a leaf to send it or to resume a
+    // path, not to learn whether it holds one (in memory) or to check a copy it
+    // already counted: before that, 750 to 1,060 leaf reads an epoch here.
+    assert!(worst_leaves <= 4 * watched as u64, "leaf reads an epoch: {worst_leaves} for {watched} identities");
 }
 
 /// Machine 0 makes the genesis, the others join through it.
