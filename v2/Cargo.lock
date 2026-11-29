@@ -288,6 +288,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "n333-lab"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-presence",
+]
+
+[[package]]
 name = "n333-msg"
 version = "0.1.0"
 dependencies = [

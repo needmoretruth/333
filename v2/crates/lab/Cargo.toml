@@ -1,0 +1,16 @@
+[package]
+name = "n333-lab"
+description = "Release measurements of 333 v2: time of the costly operations on this machine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+n333-crypto.workspace = true
+n333-presence.workspace = true
+
+[lints]
+workspace = true

@@ -2,7 +2,7 @@
 //!
 //! A client connects, writes one request line and reads the answer until the node
 //! closes the connection. Requests: `status`, `invite`, `stop`. Answers are lines of
-//! `key value` (see `docs/local-api.md` in the spec), so that any program can drive
+//! `key value` (see `spec/stable.md`, section 8), so that any program can drive
 //! a node without linking this code. Only the user who owns the home can reach the
 //! socket: it lives in the home directory, which `begin` and `join` make private.
 
