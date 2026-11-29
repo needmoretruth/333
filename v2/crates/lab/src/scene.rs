@@ -7,10 +7,10 @@
 //! to count each new node present, and what a node costs.
 
 use crate::netns::{self, LAN, link_bytes, memory, nat_host, open_host};
+use crate::run::{Run, pause};
 use std::io;
-use std::path::{Path, PathBuf};
-use std::process::Child;
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::time::Instant;
 
 /// Epoch length of the lab network, in seconds.
 const EPOCH: u64 = 20;
@@ -21,102 +21,6 @@ const MEET: &str = "10.33.0.30:3330";
 /// What every node but the one that tests the built-in sources passes, so each
 /// path is tested alone.
 const NO_DEFAULTS: &str = "--no-default-sources";
-
-/// One node of the run.
-struct Nano {
-    name: &'static str,
-    home: PathBuf,
-    pid: Option<u32>,
-    id: String,
-}
-
-/// The run's paths and processes.
-struct Run {
-    bin: String,
-    dir: PathBuf,
-    nodes: Vec<Nano>,
-    helpers: Vec<Child>,
-}
-
-fn pause(seconds: u64) {
-    std::thread::sleep(Duration::from_secs(seconds));
-}
-
-impl Run {
-    /// `333-nano` in namespace `ns` (or the outer one for the local API).
-    fn nano(&self, ns: Option<&str>, home: &Path, args: &[&str]) -> io::Result<String> {
-        let home = home.to_string_lossy();
-        let mut all = vec![self.bin.as_str(), "--home", &home];
-        all.extend_from_slice(args);
-        let out = match ns {
-            Some(n) => netns::ns(n, &all),
-            None => netns::sh(&all),
-        };
-        println!("$ {} {}\n{}", ns.unwrap_or("-"), args.join(" "), out.as_deref().unwrap_or("(failed)").trim_end());
-        out
-    }
-
-    /// Makes node `name` with `args` (ending in its command), starts it, and
-    /// returns its index.
-    fn node(&mut self, name: &'static str, args: &[&str]) -> io::Result<usize> {
-        let home = self.dir.join(name);
-        let made = self.nano(Some(name), &home, args)?;
-        let id = made.split_whitespace().find(|w| w.starts_with("333")).unwrap_or_default().to_string();
-        let started = self.nano(Some(name), &home, &["start"])?;
-        let pid = started.split("process ").nth(1).and_then(|r| r.split(')').next()).and_then(|p| p.parse().ok());
-        self.nodes.push(Nano { name, home, pid, id });
-        Ok(self.nodes.len() - 1)
-    }
-
-    fn home(&self, i: usize) -> PathBuf {
-        self.nodes.get(i).map(|n| n.home.clone()).unwrap_or_default()
-    }
-
-    fn id(&self, i: usize) -> String {
-        self.nodes.get(i).map(|n| n.id.clone()).unwrap_or_default()
-    }
-
-    fn name(&self, i: usize) -> &str {
-        self.nodes.get(i).map_or("-", |n| n.name)
-    }
-
-    /// The PRESENT count node `at` shows for identity `id`.
-    fn present(&self, at: usize, id: &str) -> Option<u32> {
-        let n = self.nodes.get(at)?;
-        let table = netns::sh(&[&self.bin, "--home", &n.home.to_string_lossy(), "status"]).ok()?;
-        let row = table.lines().find(|l| l.starts_with(id))?;
-        row.split_whitespace().nth(2)?.parse().ok()
-    }
-
-    /// Seconds until every node in `watchers` counts `id` present, if within
-    /// `limit` seconds.
-    fn seen_by_all(&self, watchers: &[usize], id: &str, limit: u64) -> Option<f64> {
-        let t = Instant::now();
-        while t.elapsed() < Duration::from_secs(limit) {
-            if watchers.iter().all(|&w| self.present(w, id).is_some_and(|p| p >= 1)) {
-                return Some(t.elapsed().as_secs_f64());
-            }
-            pause(1);
-        }
-        None
-    }
-
-    fn stop(&mut self) {
-        for n in &self.nodes {
-            let _ = netns::sh(&[&self.bin, "--home", &n.home.to_string_lossy(), "stop"]);
-        }
-        pause(1);
-        for n in &self.nodes {
-            if let Some(pid) = n.pid.filter(|p| Path::new(&format!("/proc/{p}")).exists()) {
-                let _ = netns::sh(&["kill", &pid.to_string()]);
-            }
-        }
-        for h in &mut self.helpers {
-            let _ = h.kill();
-            let _ = h.wait();
-        }
-    }
-}
 
 /// The topology: router, open hosts, NAT hosts, helpers. Returns the genesis's
 /// address and the helpers' addresses.
@@ -152,9 +56,7 @@ fn topology(run: &mut Run) -> io::Result<()> {
 /// # Errors
 /// When the namespaces or the processes cannot be set up.
 pub(crate) fn entry_run(bin: &str, dir: &Path) -> io::Result<()> {
-    let _ = std::fs::remove_dir_all(dir);
-    std::fs::create_dir_all(dir)?;
-    let mut run = Run { bin: bin.to_string(), dir: dir.to_path_buf(), nodes: Vec::new(), helpers: Vec::new() };
+    let mut run = Run::new(bin, dir)?;
     let result = scene(&mut run);
     run.stop();
     result
@@ -230,30 +132,11 @@ fn measure(run: &Run) -> io::Result<()> {
         let dirty: u64 = n.pid.and_then(|p| netns::smaps(p, &run.bin, "Private_Dirty")).unwrap_or_default().iter().sum();
         println!("SMAPS {} program={code} heap_anon={heap} stack={stack} other={other} private_dirty={dirty}", n.name);
     }
-    working_set(run, 1)?;
-    working_set(run, 2)?;
+    run.working_set(1, 3 * EPOCH)?;
+    run.working_set(2, 3 * EPOCH)?;
     for n in &run.nodes {
         run.nano(None, &n.home, &["status"])?;
     }
     println!("BINARY {} bytes", std::fs::metadata(&run.bin)?.len());
-    Ok(())
-}
-
-/// The pages each node touches over three quiet epochs (its working set): RSS
-/// counts every cached program page the kernel maps around a touched one, so
-/// it overstates what a node needs.
-fn working_set(run: &Run, round: u32) -> io::Result<()> {
-    for pid in run.nodes.iter().filter_map(|n| n.pid) {
-        netns::clear_refs(pid)?;
-    }
-    pause(3 * EPOCH);
-    for n in &run.nodes {
-        let Some(pid) = n.pid else { continue };
-        let [code, heap, stack, other] = netns::smaps(pid, &run.bin, "Referenced").unwrap_or_default();
-        let pss: u64 = netns::smaps(pid, &run.bin, "Pss").unwrap_or_default().iter().sum();
-        let dirty: u64 = netns::smaps(pid, &run.bin, "Private_Dirty").unwrap_or_default().iter().sum();
-        let total = code + heap + stack + other;
-        println!("WSET{round} {} total={total} program={code} heap_anon={heap} stack={stack} other={other} pss={pss} private_dirty={dirty}", n.name);
-    }
     Ok(())
 }
