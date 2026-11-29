@@ -239,10 +239,13 @@ mod tests {
         let (from, html) = read(&site, "privacy.md", german).unwrap();
         assert_eq!(from.tag, "en");
         assert!(html.starts_with("<h1>333 Privacy Policy</h1>"));
-        assert!(html.contains(r#"<a href="mailto:needmoretruth@needmoretruth.com">"#));
+        assert!(html.contains(r#"<a href="mailto:333@needmoretruth.com">"#));
         assert!(html.contains("<strong>OVH Hosting Inc.</strong>"));
         let (_, korean) = read(&site, "privacy.md", korean).unwrap();
-        assert_eq!(korean.matches("<strong>").count(), 6, "{korean}");
+        let source = std::fs::read_to_string(site.join("words/ko/privacy.md")).unwrap();
+        let bold = source.matches("**").count() / 2;
+        assert!(bold > 0, "the Korean policy has no bold left to check");
+        assert_eq!(korean.matches("<strong>").count(), bold, "{korean}");
         assert!(!korean.contains("**"));
         assert_eq!(read(&site, "no-such.md", german), None);
     }
