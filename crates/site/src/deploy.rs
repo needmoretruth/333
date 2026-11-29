@@ -1,7 +1,7 @@
 //! `333-site deploy`: build what `main` holds and switch to it, or keep what runs.
 //!
 //! Run by the site's own unprivileged user from a timer every five minutes, inside a
-//! clean clone it owns. One run:
+//! clean clone it owns (on Kubernetes, by a CronJob on a volume). One run:
 //!
 //! 1. `git fetch origin main`. If `origin/main` is the commit in `<releases>/current/COMMIT`,
 //!    stop: nothing changed.
@@ -16,7 +16,8 @@
 //! 4. Refuse it if a language the running release publishes would stop being published,
 //!    or English would not load (see [`guard`]).
 //! 5. Point `<releases>/current` at it by renaming a new symlink over the old one, so
-//!    there is no moment with no `current`; then `systemctl --user restart <unit>`, and
+//!    there is no moment with no `current`; then restart the server (`systemctl --user
+//!    restart <unit>`, or on Kubernetes a rollout restart of the Deployment `<unit>`), and
 //!    ask the server for its home page for about thirty seconds. If the restart fails or
 //!    no page comes, `current` goes back to the release that ran before and that one is
 //!    restarted.
@@ -58,6 +59,12 @@ const KEEP: usize = 3;
 /// How many failed builds in a row it takes to give up on a commit.
 const BUILD_ATTEMPTS: u32 = 3;
 
+/// Where a pod reads the namespace it runs in (beside its service account token).
+const POD_NAMESPACE: &str = "/var/run/secrets/kubernetes.io/serviceaccount/namespace";
+
+/// How long a restarted Deployment may take until its new pod is ready.
+const ROLLOUT_PATIENCE: &str = "--timeout=180s";
+
 /// What `deploy` is told.
 #[derive(clap::Args)]
 pub(crate) struct Args {
@@ -67,7 +74,8 @@ pub(crate) struct Args {
     /// Where releases go; `current` is the symlink to the running one.
     #[arg(long)]
     releases: PathBuf,
-    /// The systemd user unit that serves, restarted after a switch.
+    /// The systemd user unit that serves, restarted after a switch; on Kubernetes the
+    /// Deployment that serves.
     #[arg(long)]
     unit: String,
     /// Where the unit's server listens, asked for the home page after a restart.
@@ -168,11 +176,36 @@ fn build(args: &Args, commit: &str) -> anyhow::Result<()> {
     built
 }
 
-/// Restart the unit that serves `current`.
+/// Restart what serves `current`.
+///
+/// On Kubernetes (the cluster sets `KUBERNETES_SERVICE_HOST` in every pod) `unit` is the
+/// Deployment: it is restarted through the API with the job's service account, and this
+/// waits until its new pod is ready. Elsewhere `unit` is the systemd user unit.
 fn restart(unit: &str) -> anyhow::Result<()> {
+    if std::env::var_os("KUBERNETES_SERVICE_HOST").is_none() {
+        return run_command(
+            Command::new("systemctl").args(["--user", "restart", unit]),
+            "systemctl --user restart",
+        );
+    }
+    let namespace = std::fs::read_to_string(POD_NAMESPACE)
+        .with_context(|| format!("reading {POD_NAMESPACE}"))?;
+    let namespace = namespace.trim();
+    let deployment = format!("deployment/{unit}");
     run_command(
-        Command::new("systemctl").args(["--user", "restart", unit]),
-        "systemctl --user restart",
+        Command::new("kubectl").args(["--namespace", namespace, "rollout", "restart", &deployment]),
+        "kubectl rollout restart",
+    )?;
+    run_command(
+        Command::new("kubectl").args([
+            "--namespace",
+            namespace,
+            "rollout",
+            "status",
+            &deployment,
+            ROLLOUT_PATIENCE,
+        ]),
+        "kubectl rollout status",
     )
 }
 
