@@ -14,9 +14,11 @@ pub mod meet;
 mod modules;
 mod net;
 pub mod node;
+mod platform;
 pub mod serving;
 pub mod socks;
 mod wire_log;
 
 pub use home::{Home, Settings};
-pub use node::{Node, OsPlatform, invite, open, run, status_lines, unix_now};
+pub use node::{Node, invite, open, run, status_lines, unix_now};
+pub use platform::OsPlatform;

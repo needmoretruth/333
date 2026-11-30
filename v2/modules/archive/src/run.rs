@@ -125,7 +125,12 @@ impl Runner {
     /// sealed to the last closed one.
     fn unfilled(&self, epoch: u64) -> String {
         let (from, to) = (self.first_open(), epoch.saturating_sub(2));
-        if from >= to { format!("could not fill epoch {to}") } else { format!("could not fill epochs {from} to {to}") }
+        match from.cmp(&to) {
+            std::cmp::Ordering::Less => format!("could not fill epochs {from} to {to}"),
+            std::cmp::Ordering::Equal => format!("could not fill epoch {to}"),
+            // Every closed epoch is sealed: the round only looked for new values.
+            std::cmp::Ordering::Greater => format!("could not look for new values after epoch {to}"),
+        }
     }
 
     async fn round(&mut self, st: &Status) -> Result<(), String> {

@@ -6,9 +6,10 @@ use crate::entry::Sources;
 use crate::home::Home;
 use crate::modules::{FromModule, Modules};
 use crate::net::{self, Out};
+use crate::platform::OsPlatform;
 use crate::socks::Via;
 use crate::wire_log::WireLog;
-use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local, Platform};
+use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local};
 use n333_modkit::{Message, Registry};
 use n333_store_fs::FsJournal;
 use n333_wire::{Frame, Identity};
@@ -19,28 +20,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
-
-/// Randomness from the operating system; the real signature scheme; the
-/// snapshot an archive beside the node published, read from its directory.
-#[derive(Debug, Default)]
-pub struct OsPlatform {
-    snapshot: Option<std::path::PathBuf>,
-}
-
-impl Platform for OsPlatform {
-    fn random(&mut self) -> [u8; 32] {
-        let mut b = [0u8; 32];
-        // The operating system's generator does not fail on the systems the nano
-        // edition runs on; if it ever did, signing with these bytes would still be
-        // safe (SLH-DSA's randomizer is optional), and the peer picks merely repeat.
-        let _ = getrandom::fill(&mut b);
-        b
-    }
-
-    fn snapshot_part(&mut self, name: &str, offset: u64, most: usize) -> Option<(u64, Vec<u8>)> {
-        crate::serving::part(self.snapshot.as_deref()?, name, offset, most)
-    }
-}
 
 /// The genesis of the main network, once it opens. Until then a program joins the
 /// network its contact names, or makes its own with `begin`. Owner's choice; FROZEN
@@ -95,7 +74,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.neighbours = s.neighbours;
     cfg.serve = s.serve;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
-    let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform { snapshot: Some(crate::serving::snapshot_dir(&home.dir)) }, unix_now());
+    let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform::beside(&home.dir), unix_now());
     for (seed, inc) in home.identities()? {
         engine.add_local(Local::open(seed, inc).ok_or(io::ErrorKind::InvalidData)?);
     }
