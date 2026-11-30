@@ -14,10 +14,11 @@ use crate::journal::{Journal, Log};
 use crate::platform::Platform;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
+use core::net::SocketAddr;
 use n333_msg::{Answer, Leaf, Leaves, Pull};
 use n333_presence::{Value, position};
 use n333_roll::{Entry, NONE};
-use n333_rules::received_in_time;
+use n333_rules::{epoch_start, received_in_time};
 use n333_wire::{Frame, Identity, Kind, MAX_FRAME, encode};
 
 /// The most identities one pull asks for (K of a PC fits).
@@ -36,6 +37,16 @@ const MAX_NAMED: usize = 4;
 /// this. Other peers are asked as before: a peer that takes pulls and never
 /// answers holds back nothing it was not asked.
 const PULL_WAIT: u64 = 5;
+
+/// Seconds into an epoch before a node pulls leaves of it, at most a sixteenth
+/// of the epoch (when asking for missing leaves begins, `gather`; a longer wait
+/// spent those first questions on connections that could not pull yet, and
+/// newcomers were counted later in the lab): until then the nodes' clocks may not all have turned and the
+/// leaves are still being pushed, so a pull finds nothing or what a push
+/// brings anyway. A leaf counts in its epoch or the next, so the wait never
+/// changes a count. A node that did not run at the epoch's start (it started,
+/// or came back, during it) pulls at once.
+const PULL_GRACE: u64 = 4;
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// Stores a checked value (once an epoch), holds it if it is the newest, and
@@ -159,11 +170,22 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// that it asks this peer for (`asks_peer`).
     pub(crate) fn send_pulls(&mut self, conn: ConnId) {
         let peer = self.conns.get(&conn).and_then(|c| Some((c.peer_identity()?, c.addr)));
-        let mut epochs = alloc::vec![self.epoch];
+        let due = self.pulls_from();
+        let mut epochs = Vec::new();
+        if self.now >= due {
+            epochs.push(self.epoch);
+        } else if let Some(c) = self.conns.get_mut(&conn) {
+            c.pull_due = due;
+        }
         if let Some(prev) = self.epoch.checked_sub(1) {
             epochs.push(prev);
         }
-        for epoch in epochs {
+        self.pull_epochs(conn, peer, &epochs);
+    }
+
+    /// Pulls on `conn` the leaves of `epochs` this node lacks and asks `peer` for.
+    fn pull_epochs(&mut self, conn: ConnId, peer: Option<(Identity, Option<SocketAddr>)>, epochs: &[u64]) {
+        for &epoch in epochs {
             let want = self.wants(epoch, peer.map(|(id, _)| id), self.asks_peer(peer));
             if want.is_empty() {
                 continue;
@@ -176,6 +198,29 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 c.asked.retain(|a| a.epoch.saturating_add(1) >= epoch);
                 c.asked.push(Asked { epoch, ids: want, at: self.now, answered: false });
             }
+        }
+    }
+
+    /// When this node pulls leaves of the current epoch from ([`PULL_GRACE`]).
+    fn pulls_from(&self) -> u64 {
+        if self.ran_from > self.epoch {
+            return 0;
+        }
+        let net = u64::from(self.cfg.net);
+        epoch_start(self.epoch, self.cfg.net).saturating_add(PULL_GRACE.min(net / 16))
+    }
+
+    /// Sends the pulls of the current epoch held back at its start, on the
+    /// connections still open.
+    pub(crate) fn due_pulls(&mut self) {
+        let now = self.now;
+        let due: Vec<ConnId> = self.conns.iter().filter(|(_, c)| c.pull_due != 0 && c.pull_due <= now).map(|(id, _)| *id).collect();
+        for conn in due {
+            let peer = self.conns.get_mut(&conn).and_then(|c| {
+                c.pull_due = 0;
+                Some((c.peer_identity()?, c.addr))
+            });
+            self.pull_epochs(conn, peer, &[self.epoch]);
         }
     }
 

@@ -79,6 +79,9 @@ pub(crate) struct Conn {
     pub range: Option<n333_msg::Range>,
     /// The pulls sent on this connection, of the open epochs.
     pub asked: Vec<Asked>,
+    /// When to pull the current epoch on this connection, held back at the
+    /// epoch's start (unix seconds, 0 for nothing held back).
+    pub pull_due: u64,
     /// What is still to be sent, records read as the wire takes them.
     pub outbox: Outbox,
     /// The dialler said a Show follows its Hello: this node answers after it.
@@ -105,6 +108,7 @@ impl Conn {
             recon: Recon::Idle,
             range: None,
             asked: Vec::new(),
+            pull_due: 0,
             outbox: Outbox::default(),
             awaiting_show: false,
         }
