@@ -416,7 +416,12 @@ nearest its centre and estimates the rest from them: `spec/sample.md` (the rule,
 what an attacker cannot do and what it can do at a cost, and the measurements).
 It pushes its own leaves each epoch to the pinned identities, to the nodes whose
 centres lie nearest each of its own record keys (they sample it), and to a few
-its peer policy picks; it pulls the leaves it lacks of the open epochs. Of each
+its peer policy picks; it pulls the leaves it lacks of the open epochs, those of
+the current epoch only once it is 4 seconds old (at most a sixteenth of the epoch)
+unless the node did not run at the epoch's start: clocks turn and pushes arrive
+meanwhile, and a leaf counts in its epoch or the next, so the wait changes no
+count. A leaf asked of a peer is not asked of the same peer again until its
+answer is back or 5 seconds pass. Of each
 watched identity it keeps only the newest value it checked: it checks the next
 one with a hash, and answers a pull of an epoch it counted by hashing that value
 down. Records spread by set reconciliation, restricted to the sampled ranges.

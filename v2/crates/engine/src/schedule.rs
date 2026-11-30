@@ -54,6 +54,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.try_enter();
         self.top_up_neighbours();
         self.work_pushes();
+        self.due_pulls();
         self.gather();
         self.maybe_reconcile();
         self.drive_lookups();
