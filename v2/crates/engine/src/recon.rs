@@ -74,14 +74,20 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         (self.watch.reach() != u64::MAX).then(|| Range { centre: self.watch.centre(), reach: self.watch.reach() })
     }
 
-    /// The records this node offers in reconciliation: those of identities whose
-    /// sample keys lie in `range`, and with `locals` its own identities' too. Reads
-    /// no record: every item id is kept in memory.
+    /// The records this node offers in reconciliation: those of identities in its
+    /// sample whose keys lie in `range`, and with `locals` its own identities'
+    /// too. An old record still waiting for its identity's leaf is not passed on,
+    /// so a replayed one of an identity that stopped goes no farther. Reads no
+    /// record: every item id is kept in memory.
     pub(crate) fn entries(&self, range: Option<Range>, locals: bool) -> Vec<Entry> {
         let mut out = Vec::with_capacity(self.watch.len() + self.batches.len());
         let mut keys = BTreeMap::new();
         for m in self.watch.iter().filter(|m| m.address_at != NONE && m.stated != NONE) {
-            if inside(range, m.key) || locals && self.is_local(&m.id) {
+            let local = self.is_local(&m.id);
+            if !local && !n333_roll::Watch::in_sample(m, self.epoch) {
+                continue;
+            }
+            if inside(range, m.key) || locals && local {
                 keys.insert(m.id, m.key);
                 out.push(Entry { id: m.key, kind: Kind::Address.number(), log: Log::Address, at: m.address_at, key: m.key });
             }
