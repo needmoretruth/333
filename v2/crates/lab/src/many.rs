@@ -88,6 +88,8 @@ fn scene(run: &mut Run, count: usize, encrypt: &str) -> io::Result<()> {
         pause(5);
     }
     println!("SIGNED {} of {count} after {:.0} s", watched(run, a), t.elapsed().as_secs_f64());
+    // The peak so far is the signing's alone, before any peer syncs.
+    run.memory();
     let invite = run.nano(None, &run.home(a), &["invite"])?.trim().to_string();
     let b = run.node("b", &[&base[..], &["--listen", &format!("{LAN}.12:3333"), "join", &invite]].concat())?;
     let seen = run.seen_by_all(&[a], &run.id(b), 4 * EPOCH);

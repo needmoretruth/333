@@ -13,7 +13,7 @@ use crate::node::Input;
 use crate::seal::{self, Link, Sealing};
 use crate::socks::Via;
 use n333_engine::{ConnId, Seal};
-use n333_seal::{Opener, Sealer, chunk_len};
+use n333_seal::{CHUNK_PLAIN, Opener, Sealer, chunk_len};
 use n333_wire::{Frame, LENGTH_LEN, frame_length};
 use std::io;
 use std::sync::Arc;
@@ -162,6 +162,19 @@ async fn read_frames(conn: ConnId, mut r: Source, first: Option<Frame>, to_node:
     let _ = to_node.send(Input::Closed(conn));
 }
 
+/// Writes `b`, sealed chunk by chunk on a sealed connection: a whole sealed copy
+/// of what the engine handed over would double the writer's memory.
+async fn write_out(w: &mut OwnedWriteHalf, sealer: Option<&mut Sealer>, b: &[u8]) -> io::Result<()> {
+    let Some(sealer) = sealer else {
+        return w.write_all(b).await;
+    };
+    for part in b.chunks(CHUNK_PLAIN) {
+        let sealed = sealer.seal(part).map_err(|_| io::ErrorKind::InvalidData)?;
+        w.write_all(&sealed).await?;
+    }
+    Ok(())
+}
+
 async fn write_bytes(conn: ConnId, mut w: OwnedWriteHalf, mut sealer: Option<Sealer>, mut rx: UnboundedReceiver<Out>, to_node: UnboundedSender<Input>) {
     while let Some(out) = rx.recv().await {
         match out {
@@ -169,12 +182,7 @@ async fn write_bytes(conn: ConnId, mut w: OwnedWriteHalf, mut sealer: Option<Sea
                 if delay > 0 {
                     tokio::time::sleep(Duration::from_millis(u64::from(delay))).await;
                 }
-                let b = match sealer.as_mut().map(|s| s.seal(&b)) {
-                    None => b,
-                    Some(Ok(sealed)) => sealed,
-                    Some(Err(_)) => break,
-                };
-                if w.write_all(&b).await.is_err() {
+                if write_out(&mut w, sealer.as_mut(), &b).await.is_err() {
                     break;
                 }
                 if rx.is_empty() && to_node.send(Input::Flushed(conn)).is_err() {
