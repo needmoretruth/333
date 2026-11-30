@@ -5,16 +5,18 @@
 //! Without them every connection would carry the full hybrid handshake, 2,488
 //! bytes, while what most connections carry is a few hundred: sealing would add
 //! more than half to a node's traffic. With them only the first connection to a
-//! node in a day pays for ML-KEM. Both sides keep a bounded number, and every
-//! ticket lapses a day after the full handshake it descends from (a resumption
-//! hands its lapse on to the ticket it leaves), so a node makes a full handshake
-//! with each peer at least once a day and a ticket taken from it reaches no further.
+//! node in a week pays for ML-KEM. Both sides keep a bounded number, and every
+//! ticket lapses a week after the full handshake it descends from (a resumption
+//! hands its lapse on to the ticket it leaves; a week is the most TLS 1.3 allows
+//! a ticket), so a node makes a full handshake with each peer at least once a
+//! week and a ticket taken from it reaches no further. A day would have cost a
+//! small node with 16 steady peers about as much as watching 300 identities.
 
 use n333_seal::{PublicKey, TICKET_ID, Ticket};
 use std::collections::BTreeMap;
 
 /// How long tickets of one full handshake serve, in seconds.
-pub(crate) const LIFETIME: u64 = 24 * 3600;
+pub(crate) const LIFETIME: u64 = 7 * 24 * 3600;
 
 /// The most tickets a node holds to dial with: past it, the one lapsing first goes.
 const MAX_HELD: usize = 512;

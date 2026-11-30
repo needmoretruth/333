@@ -300,9 +300,11 @@ ticket with the dialler holds its key.
 **Keeping tickets (a program choice, not FROZEN).** A ticket is used once. The
 dialler keeps tickets by the address it dialled (at most 3 an address, 512 in
 all), the answering node by id (1,024); past that the one lapsing first goes.
-Every ticket lapses 24 hours after the full handshake it comes from (a
-resumption hands that time on), so two nodes make a full handshake at least once
-a day.
+Every ticket lapses 7 days after the full handshake it comes from (a resumption
+hands that time on; 7 days is the most TLS 1.3 allows a ticket), so two nodes
+make a full handshake at least once a week. A day would cost a small node with
+16 steady peers about 9 KB an epoch in full handshakes, as much as watching 300
+identities; a week costs about 1.3 KB.
 
 ## 6. Capabilities
 

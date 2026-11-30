@@ -49,8 +49,10 @@ pub enum Seal {
     /// in "sealed only" mode never gets this (it keeps no such address).
     Plain,
     /// Nothing says (an invitation, an entry source, a DHT answer): seal and take
-    /// the key the node shows; the runtime's mode decides whether a node that does
-    /// not seal is dialled again in plain.
+    /// the key the node shows, which the engine checks against the record of the
+    /// identity that answers once it holds it ([`crate::Engine::shown`]); the
+    /// runtime's mode decides whether a node that does not seal is dialled again
+    /// in plain.
     Unknown,
 }
 

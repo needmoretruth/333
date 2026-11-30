@@ -18,6 +18,9 @@
 //! - Every key is new per connection (ephemeral X25519 and ML-KEM keys on both
 //!   sides): no two connections share key material, and a key taken from a node
 //!   later opens no connection it made before.
+//! - The next connection to the same node resumes (section 5.2, [`Resume`]): two
+//!   messages, 112 bytes in all, under a one-time ticket from the last handshake instead
+//!   of 2,488 bytes, so ML-KEM is paid for once a week per peer, not per connection.
 //!
 //! Nothing here draws randomness of its own: the runtime gives the generator.
 

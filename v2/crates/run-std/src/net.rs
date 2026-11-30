@@ -177,23 +177,40 @@ async fn write_out(w: &mut OwnedWriteHalf, sealer: Option<&mut Sealer>, b: &[u8]
 }
 
 async fn write_bytes(conn: ConnId, mut w: OwnedWriteHalf, mut sealer: Option<Sealer>, mut rx: UnboundedReceiver<Out>, to_node: UnboundedSender<Input>) {
-    while let Some(out) = rx.recv().await {
-        match out {
-            Out::Bytes(b, delay) => {
-                if delay > 0 {
-                    tokio::time::sleep(Duration::from_millis(u64::from(delay))).await;
-                }
-                if write_out(&mut w, sealer.as_mut(), &b).await.is_err() {
-                    break;
-                }
-                if rx.is_empty() && to_node.send(Input::Flushed(conn)).is_err() {
-                    break;
-                }
-            }
-            Out::Close => break,
+    let mut next = None;
+    while let Some(out) = match next.take() {
+        Some(out) => Some(out),
+        None => rx.recv().await,
+    } {
+        let Out::Bytes(mut b, delay) = out else {
+            break;
+        };
+        if delay > 0 {
+            tokio::time::sleep(Duration::from_millis(u64::from(delay))).await;
+        }
+        next = gather(&mut b, &mut rx);
+        if write_out(&mut w, sealer.as_mut(), &b).await.is_err() {
+            break;
+        }
+        if next.is_none() && rx.is_empty() && to_node.send(Input::Flushed(conn)).is_err() {
+            break;
         }
     }
     let _ = w.shutdown().await;
+}
+
+/// Adds to `b` what the engine already handed over after it, up to one chunk:
+/// the frames of one step go out as one chunk and one segment, not one each (on
+/// a sealed connection each chunk costs 18 bytes of length and tag). Returns
+/// what it took and could not add (a delayed write, a close, or too much).
+fn gather(b: &mut Vec<u8>, rx: &mut UnboundedReceiver<Out>) -> Option<Out> {
+    while let Ok(out) = rx.try_recv() {
+        match out {
+            Out::Bytes(more, 0) if b.len() + more.len() <= CHUNK_PLAIN => b.extend_from_slice(&more),
+            other => return Some(other),
+        }
+    }
+    None
 }
 
 /// Binds the listening socket and feeds its connections to the loop. Through a
