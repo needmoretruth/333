@@ -451,7 +451,7 @@ mod tests {
         let why = reason("ko", "typed-kept-pack");
         let said = line(
             "사용중",
-            &format!("누군가 여기서 철야를 지키고 있으며,\n{why}"),
+            &format!("여기서 이미 노드가 돌고 있으며,\n{why}"),
         );
         let mut lines = said.lines();
         assert_eq!(where_the_words_begin(lines.next().unwrap()), COLUMN);
