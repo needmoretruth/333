@@ -6,7 +6,8 @@
 //! query signature on its own (HMAC-SHA256, not the archive's library), keeps
 //! objects as files under DIR, answers PUT, GET, HEAD and ListObjectsV2, and
 //! refuses DELETE. Each request is one log line (`S3 <method> <key> <bytes>
-//! auth=<ok|bad> sse=<none|...>`), so a scene can count what was sent. With
+//! auth=<ok|bad> sse=<none|...> at=<unix seconds>`), so a scene can count what was
+//! sent and when. With
 //! PRETEND_BYTES it lists one more object of that size it does not hold, so the
 //! archive's 20 GB check can be met without 20 GB.
 
@@ -174,7 +175,7 @@ impl Bucket {
         let auth = signed(method, path, query, host, &self.key, &self.secret, Some(now));
         let rest = decode(path).trim_start_matches('/').to_string();
         let key = rest.strip_prefix(&self.name).map(|k| k.trim_start_matches('/').to_string());
-        let line = |n: usize, key: &str| format!("S3 {method} {key} {n} auth={} sse={}", if auth { "ok" } else { "bad" }, sse.unwrap_or("none"));
+        let line = |n: usize, key: &str| format!("S3 {method} {key} {n} auth={} sse={} at={now}", if auth { "ok" } else { "bad" }, sse.unwrap_or("none"));
         let Some(key) = key.filter(|_| auth) else { return (403, Vec::new(), line(body.len(), &rest)) };
         let file = self.file(&key);
         let (status, out) = match (method, file) {

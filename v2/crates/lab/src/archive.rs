@@ -270,8 +270,11 @@ fn report(run: &Run, modules: &[Module]) {
     let bad = lines_of(&run.dir.join("s3.log"), "S3").iter().filter(|l| l.contains("auth=bad")).count();
     println!("BUCKET puts={} deletes={deletes} encrypted={sse} bad_signatures={bad}", puts.len());
     println!("BUCKET-FULL puts={}", lines_of(&run.dir.join("s3-full.log"), "S3 PUT").len());
-    // Uploads: the epochs of the manifests put, and the least gap between two.
-    let epochs: Vec<u64> = puts.iter().filter(|l| l.contains("/manifest ")).filter_map(|l| l.split('/').nth(1)?.parse().ok()).collect();
+    // Uploads: the node epoch each manifest was put in (the lab's epochs are unix
+    // seconds over EPOCH), and the least gap between two. The key's epoch is the
+    // last one sealed, which trails the node by a varying amount.
+    let at = |l: &str| l.split("at=").nth(1)?.trim().split(' ').next()?.parse::<u64>().ok();
+    let epochs: Vec<u64> = puts.iter().filter(|l| l.contains("/manifest ")).filter_map(|l| Some(at(l)? / EPOCH)).collect();
     let gap = epochs.windows(2).filter_map(|w| Some(w.get(1)? - w.first()?)).min();
     println!("UPLOADS at epochs {epochs:?}, least gap {gap:?}");
     for name in ["half", "full", "second", "third", "bucket"] {
