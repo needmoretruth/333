@@ -2,8 +2,11 @@
 //! each asker's network address, and the local API's list of servers.
 
 use crate::node::Node;
+use n333_wire::{CAP_RECENT, CAP_SNAPSHOT};
 use std::fmt::Write;
+use std::io::{Read, Seek, SeekFrom};
 use std::net::IpAddr;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// The number serving counts an asker's network address under: a keyed hash of
@@ -35,15 +38,49 @@ pub fn source_of(addr: IpAddr) -> u64 {
 }
 
 /// The answer to `servers` in the local API: the network, then one line per
-/// watched node that offers serving, `server <identity> <address> <epochs>`.
+/// watched node that offers serving, `server <identity> <address> <epochs>`,
+/// and one per node that offers a snapshot, `snapshot <identity> <address> <epochs>`.
 #[must_use]
 pub fn servers_lines(engine: &Node) -> String {
     let s = engine.status();
     let mut out = format!("net {}\ngenesis {}\nepoch {}\n", s.net, s.genesis.map_or("-".into(), |g| g.text()), s.epoch);
-    for (id, addr, epochs) in engine.servers() {
-        let _ = writeln!(out, "server {} {addr} {epochs}", id.text());
+    for (word, cap) in [("server", CAP_RECENT), ("snapshot", CAP_SNAPSHOT)] {
+        for (id, addr, epochs) in engine.servers(cap) {
+            let _ = writeln!(out, "{word} {} {addr} {epochs}", id.text());
+        }
     }
     out
+}
+
+/// Where an archive beside the node publishes the snapshot the node offers:
+/// the manifest, the files it lists, and `offer` (the epochs it covers).
+#[must_use]
+pub fn snapshot_dir(home: &Path) -> PathBuf {
+    home.join("snapshot")
+}
+
+/// The epochs the published snapshot covers, when one is published.
+#[must_use]
+pub fn snapshot_span(home: &Path) -> Option<u32> {
+    let dir = snapshot_dir(home);
+    if !dir.join("manifest").is_file() {
+        return None;
+    }
+    std::fs::read_to_string(dir.join("offer")).ok()?.trim().parse().ok()
+}
+
+/// Part of the published file `name`: its length and at most `most` bytes
+/// from `offset`. Only plain names in the directory, never a path.
+pub(crate) fn part(dir: &Path, name: &str, offset: u64, most: usize) -> Option<(u64, Vec<u8>)> {
+    if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) {
+        return None;
+    }
+    let mut f = std::fs::File::open(dir.join(name)).ok()?;
+    let total = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(offset.min(total))).ok()?;
+    let mut bytes = Vec::new();
+    f.take(most as u64).read_to_end(&mut bytes).ok()?;
+    Some((total, bytes))
 }
 
 /// The status line of serving: bytes and refusals in this epoch and the one before.

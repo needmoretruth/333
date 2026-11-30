@@ -20,9 +20,12 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 
-/// Randomness from the operating system; the real signature scheme.
+/// Randomness from the operating system; the real signature scheme; the
+/// snapshot an archive beside the node published, read from its directory.
 #[derive(Debug, Default)]
-pub struct OsPlatform;
+pub struct OsPlatform {
+    snapshot: Option<std::path::PathBuf>,
+}
 
 impl Platform for OsPlatform {
     fn random(&mut self) -> [u8; 32] {
@@ -32,6 +35,10 @@ impl Platform for OsPlatform {
         // safe (SLH-DSA's randomizer is optional), and the peer picks merely repeat.
         let _ = getrandom::fill(&mut b);
         b
+    }
+
+    fn snapshot_part(&mut self, name: &str, offset: u64, most: usize) -> Option<(u64, Vec<u8>)> {
+        crate::serving::part(self.snapshot.as_deref()?, name, offset, most)
     }
 }
 
@@ -88,7 +95,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.neighbours = s.neighbours;
     cfg.serve = s.serve;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
-    let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform, unix_now());
+    let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform { snapshot: Some(crate::serving::snapshot_dir(&home.dir)) }, unix_now());
     for (seed, inc) in home.identities()? {
         engine.add_local(Local::open(seed, inc).ok_or(io::ErrorKind::InvalidData)?);
     }
@@ -167,6 +174,8 @@ struct Running {
     budget: net::Budget,
     /// Bytes sent by kind, logged per epoch when asked (`wire_log`).
     wire: WireLog,
+    /// Ticks since start.
+    ticks: u32,
 }
 
 /// Binds the listening socket and feeds its connections to the loop. Through a
@@ -220,13 +229,13 @@ pub async fn run(home: Home) -> io::Result<()> {
     let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, tx.clone()).await;
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
-    let mut r = Running { home, engine, writers: BTreeMap::new(), tx, modules, transport, via, budget: net::Budget::new(), wire: WireLog::from_env() };
+    let mut r =
+        Running { home, engine, writers: BTreeMap::new(), tx, modules, transport, via, budget: net::Budget::new(), wire: WireLog::from_env(), ticks: 0 };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
             _ = tick.tick() => {
-                r.engine.tick(unix_now());
-                r.modules.tick();
+                r.tick();
                 sources.due(&r.engine, &r.tx, r.via);
                 false
             }
@@ -269,6 +278,16 @@ fn onion_file(home: &Home, transport: &str) -> std::path::PathBuf {
 }
 
 impl Running {
+    fn tick(&mut self) {
+        // Every ten seconds: whether an archive beside it published a snapshot.
+        if self.ticks.is_multiple_of(20) {
+            self.engine.set_snapshot(crate::serving::snapshot_span(&self.home.dir));
+        }
+        self.ticks = self.ticks.wrapping_add(1);
+        self.engine.tick(unix_now());
+        self.modules.tick();
+    }
+
     /// Handles one input; true when the node is to stop.
     fn handle(&mut self, input: Input) -> bool {
         let (engine, writers, tx, budget) = (&mut self.engine, &mut self.writers, &self.tx, &self.budget);

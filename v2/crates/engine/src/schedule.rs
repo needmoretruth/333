@@ -137,7 +137,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let stated = self.watch.find(&id).map_or(NONE, |(_, m)| m.stated);
             if stated != NONE {
                 let stated = u64::from(stated);
-                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen) && self.serving.offered_right(&id, self.cfg.serve && local == 0);
+                let caps: Vec<u16> = if local == 0 { self.offers().iter().map(|o| o.cap).collect() } else { Vec::new() };
+                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen) && self.serving.offered_right(&id, &caps);
                 if stated >= epoch || same && epoch < stated + RESIGN_AGE {
                     continue;
                 }

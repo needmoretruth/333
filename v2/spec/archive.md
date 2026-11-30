@@ -5,7 +5,8 @@ the rest. An archive keeps the record longer: what serving nodes observed of eac
 identity, the identity documents, the newest chain values, and a record chain
 that seals each epoch. This file specifies how a node serves what it observed
 (section 1), the record chain (section 3), an archive's files (section 4), its
-snapshots (section 5) and the bucket layout (section 6).
+snapshots and how they pass from archive to archive over 333 (section 5) and
+the bucket layout (section 6).
 `spec/vectors/archive.txt` holds the test vectors;
 `n333-conform check spec/vectors/archive.txt` checks an implementation.
 
@@ -26,6 +27,9 @@ first identity's record: one record per node is all an asker needs. `n` is
 what the node held when it signed; an asker adds the epochs since the record's
 own epoch, at most 333 in all, so a node never signs a record only to raise the
 number, and one that was down meanwhile says so in the `ran` of its answers.
+A node beside which a full archive published a snapshot also offers
+capability 6 (FROZEN), `(6, n)` with `n` the epochs the snapshot covers
+(section 5); an asker adds the epochs since as for 5, without the 333 bound.
 
 **Request.** Recent (kind 20, FROZEN): `after` (an identity or none), `most`
 (u16), `documents` (bool). It asks for the identities the node watches, in
@@ -60,37 +64,56 @@ absence.
 is set when identities remain after the last one given.
 
 **Refusals** (FROZEN codes): 0 served, 1 this identity's share of the epoch is
-used, 2 this network address's share is used, 3 the node's share is used, 4 the
-node does not serve, 5 no identity shown. A refused answer carries no `seen`.
+used, 2 the fresh share it falls under is used (its network address's, or all
+fresh identities' together), 3 the node's share is used, 4 the node does not
+serve, 5 no identity shown, 6 no such snapshot file now. A refused answer
+carries no `seen`.
 
-**Who is served.** Only a connection whose Hello showed an identity. Each answer
-is charged to the asking identity, to its network address (an IPv4 address or
-an IPv6 /64, never stored, only a keyed hash in memory for the epoch) and to
-the node. Every answer counts at least 16 KiB, so empty asks cost the asker too.
+**Who is served.** Only a connection whose Hello showed an identity. A Hello
+only claims one, so an asker may also prove it: Prove (kind 22, FROZEN),
+`epoch` (u64), `scheme` (u8), `signature` (bytes), the asker's signature under
+`bound("333.v2.serve.prove", genesis)` over the server's identity (the one its
+Hello on this connection showed, 32 bytes) followed by `epoch` as 8 bytes BE,
+taken within one epoch of the server's. Vectors: `serve_prove`. Every answer
+counts at least 16 KiB, so empty asks cost the asker too.
 
-**Shares** (default): per identity 1 MiB an epoch, per network address 2 MiB,
-the whole node 8 MiB; they start again each epoch. Connections from loopback
-(a Tor transport's) share no address share, only the identity and node shares.
-Why these numbers: a whole watch table of 3,000 identities is about 300 KB
-without documents and 750 KB with them, so one asker takes a whole table each
-epoch within its own share; fresh identities cost nothing to make, so the
-address share is what stops a flood from one place (in the lab 400 fresh
-identities from one address got 2 MiB and then only refusals, while an asker
-elsewhere was served in the same epoch); and the node share bounds the worst
-case at 8 MiB an epoch, about 420 bytes a second on the main network's
-19,980-second epoch, while an archive asks a node about once in 111 epochs.
-For scale, a lab node watching 100 identities sent about 300 KB of its own
-traffic in each 20-second epoch.
+**Established and fresh.** An asker is established when it proved itself and
+the serving node has itself counted it present in at least 24 epochs of its
+window (a week of the main network's epochs): history no fresh identity can
+have. An established asker's answers are charged to its identity and to the
+node. Any other asker is fresh: charged to its identity, its network address
+(an IPv4 address or an IPv6 /64, never stored, only a keyed hash in memory for
+the epoch; every loopback connection, as through an onion service, is one
+address), all fresh askers together, and the node. A node checks a proof only
+from an identity it counts as established, at most 4,096 a node an epoch,
+never per address (an onion service is one address for honest and flooding
+askers alike); a proof that fails is charged to the address like an answer.
 
-**Asking** (default). An asker asks servers in random order, a page at a time,
-and stops when three answered and every identity it heard of was reported by
-three. A server that does not answer within 15 seconds is left out for three
-rounds.
+**Shares** (default): per identity 1 MiB an epoch, per network address 2 MiB
+(fresh), all fresh askers 4 MiB, the whole node 8 MiB; they start again each
+epoch. Why these numbers: a whole watch table of 3,000 identities is about
+300 KB without documents and 750 KB with them, so one asker takes a whole
+table each epoch within its own share; fresh identities cost nothing to make,
+so the address share stops a flood from one place, and the fresh share stops
+a flood from many, or through one onion service, from taking the half kept
+for established archives; and the node share bounds the worst case at 8 MiB
+an epoch, about 420 bytes a second on the main network's 19,980-second epoch,
+while an archive asks a node about once in 111 epochs. Each bad proof costs
+its sender a whole signature (about 30 KB), so using up the checks costs a
+flood about 120 MB an epoch.
+
+**Asking** (default). An asker asks only servers whose epochs reach back to
+the first epoch it has still to fill (at most 333): one that ran for less
+would read as absences where it was not looking. It asks them in random order,
+a page at a time, proving its identity on each connection, and stops when
+three answered and every identity it heard of was reported by three. A server
+that does not answer within 15 seconds is left out for three rounds.
 
 **Local API.** The request `servers` answers `net`, `genesis` and `epoch`
 lines, then `server <identity> <address> <epochs>` per watched identity whose
 newest address record offers capability 5 and states an address (never the
-node's own), with `epochs` counted on to the current epoch as above.
+node's own), with `epochs` counted on to the current epoch as above, and
+`snapshot <identity> <address> <epochs>` likewise for capability 6.
 `status` adds `served bytes=<n> refused=<n> bytes-before=<n>
 refused-before=<n>`: what serving gave and refused in this epoch and the one
 before.
@@ -101,7 +124,7 @@ before.
 stays what it is; the standard client carries it switched off.
 
     333-mod-archive --half|--full --node-home DIR [--dir DIR] [--keep 2y|400d]
-                    [--every EPOCHS] [--from DIR|bucket] [--trust IDENTITY]
+                    [--every EPOCHS] [--from DIR|bucket|network] [--trust IDENTITY]
                     [--bucket ENDPOINT NAME REGION] [--upload]
 
 It reads the node's `status` and `servers`, asks servers (section 1) every
@@ -138,8 +161,11 @@ epoch `e`, oldest first:
   as 8 bytes BE)`; before the first head, 32 zero bytes; `estimate` is the
   archiving node's estimate for `e`, `2^64 - 1` when it did not run.
 - Every head with `e` a multiple of 4 (from the archive's start) is signed by
-  the archiving identity (scheme 1) under `bound("333.v2.archive.sig.head",
-  genesis)` over `e as 8 bytes BE || h_e`.
+  the archive that sealed it (scheme 1) under `bound("333.v2.archive.sig.head",
+  genesis)` over `e as 8 bytes BE || h_e`. An archive taken from a snapshot
+  keeps the heads and signatures it took and signs the heads it seals with its
+  own identity; `signers` in `chain.zst` holds each signer's document once, and
+  each signature names its signer by number.
 - One sample proof per epoch: identity `present[p mod n]` of the `n` counted
   present, `p` the first 8 bytes of `h_(e-1)` read BE (the next one when its
   value cannot reach `e`), with its chain value of `e`, hashed down from the
@@ -158,7 +184,7 @@ archive ever written. A new layout gets a new file name.
 | file | value |
 |---|---|
 | `identities.zst` | `(prefixes: [[u8; 16]], first_seen: [i64])`, first-seen epochs as differences from the one before (the first from 0) |
-| `chain.zst` | `(net u32, genesis, mode u8 (0 half, 1 full), start u64, servers [[u8; 16]], rules [(index u32, epoch u64, rule u16)], stats [(epoch u64, (estimate u64, leaves u64))], heads [(epoch u64, ids u32, column, estimate u64, head, sample option (u32, [u8; 32]))], sigs [(epoch u64, scheme u8, signature bytes)], proofs [bytes])` |
+| `chain.zst` | `(net u32, genesis, mode u8 (0 half, 1 full), start u64, servers [[u8; 16]], rules [(index u32, epoch u64, rule u16)], stats [(epoch u64, (estimate u64, leaves u64))], heads [(epoch u64, ids u32, column, estimate u64, head, sample option (u32, [u8; 32]))], signers [bytes], sigs [(epoch u64, by u16, scheme u8, signature bytes)], proofs [bytes])` |
 | `open-<w>.zst`, `on-<w>.zst` (full) | `(window u64, rows [(gap u32, views [(sources [u16], present runs, watched runs)])])` |
 | `half-<w>.zst` (half) | `(window u64, rows [(gap u32, views [(sources [u16], on: Runs(runs) \| Count(u16))])])` |
 | `documents.zst` (full) | `[bytes]`: identity documents by number, empty when not held |
@@ -182,18 +208,38 @@ u64, sha256 [u8; 32])])` (FROZEN), signed under
 `chain.zst`. The hashes are plain SHA-256, so anyone can check a file with
 `sha256sum`. Vectors: `archive_manifest`.
 
-Whoever takes a snapshot, from a directory (a USB stick) or a bucket:
+Whoever takes a snapshot, from a directory (a USB stick), a bucket or over 333:
 
-1. checks the manifest's signature, and that its archiver is the one trusted
-   when one is named (`--trust`);
+1. checks the manifest's signature;
 2. checks every file's length and SHA-256 against the manifest;
-3. hashes every newest chain value down to its anchor;
-4. recomputes the column of every sealed epoch from the bit files, follows the
-   head chain, checks every sample proof and every head signature;
-5. only then moves the files into place, and continues filling as an archive of
+3. when an archive is trusted (`--trust`), checks that it signed the manifest
+   or signed heads of the chain: a snapshot passed on from archive to archive
+   still carries the first one's signatures on every head that one sealed;
+4. hashes every newest chain value down to its anchor;
+5. recomputes the column of every sealed epoch from the bit files, follows the
+   head chain, checks every sample proof and every head signature, each with
+   its signer's key;
+6. only then moves the files into place, and continues filling as an archive of
    its own.
 
-One flipped byte or a manifest signed by anyone else and nothing is taken.
+One flipped byte, a signature by anyone else or a chain the trusted archive
+never signed, and nothing is taken.
+
+**Over 333** (protocol). A full archive publishes its snapshot beside its node
+(default: the node's `snapshot` directory, the files linked so writing on does
+not change them, and `offer` with the epochs it covers, replaced whole), and
+the node offers capability 6. An asker connects as for Recent, proves its
+identity, and asks Take (kind 23, FROZEN): `name` (string), `offset` (u64);
+the node answers Part (kind 24, FROZEN): `refused` (u8, as for Observed),
+`total` (u64, the file's length now), `bytes` (at most 60 KiB from `offset`).
+The manifest is the file `manifest`. Parts are charged to the same shares as
+Recent, so a 20 GB snapshot takes about 2,400 epochs from one archive at
+8 MiB an epoch, less from several: the taker keeps what it has and goes on
+from there, from the same archive or another, in later epochs. A file whose
+`total` or hash changed (the archive published anew) is dropped and taken
+again; a published snapshot stays at least 4 epochs, and twice as long as one
+asker needs to take it at its 1 MiB share (default). Vectors: `serve_take`,
+`serve_part`.
 
 ## 6. Buckets (default)
 

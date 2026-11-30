@@ -6,8 +6,9 @@
 use crate::format::{HalfFile, Summary, get, half_file};
 use crate::s3::Store;
 use crate::seal::Signer;
-use crate::snapshot::{DirSource, MANIFEST, import, write_manifest};
+use crate::snapshot::{DirSource, MANIFEST, check_head_signatures, import, open_manifest, write_manifest};
 use crate::store::{Archive, Fetched, Mode, WINDOW};
+use crate::take::{hold, publish};
 use crate::upload::{EVERY, LIMIT, Outcome, RETRIES, upload};
 use n333_crypto::Seed;
 use n333_engine::Local;
@@ -141,6 +142,39 @@ fn a_snapshot_is_taken_whole_and_continues() {
 }
 
 #[test]
+fn a_continued_snapshot_is_passed_on_and_trusted_as_its_first_archive_or_its_own() {
+    let (from, founder) = snapshot("pass-from");
+    let at_a = scratch("pass-a");
+    import(&DirSource(from), &at_a, Some(&founder.0.id)).unwrap();
+    // A continues with its own identity and offers what it has beside its node.
+    let a_signer = Signer(Local::create(Seed::from_bytes([201; 32]), 0, 5).unwrap().0);
+    let mut a = Archive::load(&at_a).unwrap().unwrap();
+    a.merge(&Identity([4; 32]), &answer(&people(5), 17, |_, _| true));
+    a.seal(17, &a_signer);
+    a.save(&at_a).unwrap();
+    let m = open_manifest(&write_manifest(&at_a, &a, &a_signer).unwrap()).unwrap();
+    assert_eq!(a.signers.len(), 2, "the founder's heads and A's");
+    assert!(a.sigs.iter().any(|g| g.by == 1 && g.epoch == 16));
+    let node = scratch("pass-node");
+    publish(&at_a, &node, &m, 17).unwrap();
+    assert_eq!(std::fs::read_to_string(node.join("snapshot/offer")).unwrap(), "17\n");
+    // B takes it as A offers it: trusting A, or the founder it descends from.
+    let offered = DirSource(node.join("snapshot"));
+    let (b, _) = import(&offered, &scratch("pass-b1"), Some(&a_signer.0.id)).unwrap();
+    assert_eq!(b.sealed(), Some(17));
+    import(&offered, &scratch("pass-b2"), Some(&founder.0.id)).unwrap();
+    let e = import(&offered, &scratch("pass-b3"), Some(&Identity([1; 32]))).unwrap_err();
+    assert!(e.contains("not of the archive trusted"), "{e}");
+    // A head signature moved to another signer no longer checks.
+    let mut forged = Archive::load(&node.join("snapshot")).unwrap().unwrap();
+    if let Some(g) = forged.sigs.iter_mut().find(|g| g.by == 1) {
+        g.by = 0;
+    }
+    assert!(check_head_signatures(&forged).is_err());
+    assert!(hold(0) >= 4 && hold(20 << 20) >= 40, "kept long enough to be taken");
+}
+
+#[test]
 fn a_snapshot_with_one_flipped_byte_or_a_bad_signature_is_refused() {
     let (from, s) = snapshot("bad-from");
     let bytes = std::fs::read(from.join("values.zst")).unwrap();
@@ -160,7 +194,7 @@ fn a_snapshot_with_one_flipped_byte_or_a_bad_signature_is_refused() {
     assert!(e.contains("signature does not check"), "{e}");
     std::fs::write(from.join(MANIFEST), &manifest).unwrap();
     let e = import(&DirSource(from), &scratch("bad-to3"), Some(&Identity([1; 32]))).unwrap_err();
-    assert!(e.contains("not by the archive trusted"), "{e}");
+    assert!(e.contains("not of the archive trusted"), "{e}");
     let _ = s;
 }
 

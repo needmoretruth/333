@@ -6,10 +6,11 @@
 //! identity is covered by three, and keeps the record: `--half` a summary of
 //! each 333-epoch window (D-115), `--full` every bit, every identity document and
 //! every newest chain value (D-118), with snapshots others can check and continue
-//! from, on a disk or in an S3-compatible bucket.
+//! from, on a disk, in an S3-compatible bucket, or over 333 from the node beside
+//! it, which offers the snapshot to other archives within its serving shares.
 //!
 //! Beside a node: `333-mod-archive --half|--full --node-home DIR [--dir DIR]
-//! [--keep 2y] [--every N] [--from DIR|bucket] [--trust IDENTITY]
+//! [--keep 2y] [--every N] [--from DIR|bucket|network] [--trust IDENTITY]
 //! [--bucket ENDPOINT NAME REGION] [--upload]`. Bucket keys come from
 //! `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, or from the file `s3-key`
 //! in the archive's directory (key, then secret, one per line). As a module
@@ -28,6 +29,7 @@ mod seal;
 mod sizes;
 mod snapshot;
 mod store;
+mod take;
 #[cfg(test)]
 mod tests;
 mod upload;
@@ -51,7 +53,7 @@ const EVERY: u64 = 111;
 const LOOK: Duration = Duration::from_secs(2);
 
 const USAGE: &str = "usage: 333-mod-archive --half|--full --node-home DIR [--dir DIR] [--keep 2y|400d] [--every EPOCHS]\n\
-                     \x20      [--from DIR|bucket] [--trust IDENTITY] [--bucket ENDPOINT NAME REGION] [--upload]";
+                     \x20      [--from DIR|bucket|network] [--trust IDENTITY] [--bucket ENDPOINT NAME REGION] [--upload]";
 
 /// A keep period: `<n>d` days, `<n>y` years; in seconds.
 fn keep(text: &str) -> Option<u64> {
@@ -139,7 +141,13 @@ async fn node_status(node: &Path) -> node::Status {
 }
 
 async fn work(o: Opts) -> Result<(), String> {
-    let st = node_status(&o.node).await;
+    let mut st = node_status(&o.node).await;
+    if o.from.as_deref() == Some("network") && !o.dir.join("chain.zst").is_file() {
+        std::fs::create_dir_all(&o.dir).map_err(|e| format!("{}: {e}", o.dir.display()))?;
+        let (a, m) = take::over_333(&o).await?;
+        println!("snapshot taken over 333: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
+        st = node_status(&o.node).await;
+    }
     let node = o.node.clone();
     let mut r = Runner::open(o, &st)?;
     loop {

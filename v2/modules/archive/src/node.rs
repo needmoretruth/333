@@ -49,11 +49,12 @@ pub(crate) fn parse_status(text: &str) -> Option<Status> {
     })
 }
 
-/// Reads a `servers` answer.
-pub(crate) fn parse_servers(text: &str) -> Vec<Server> {
+/// Reads a `servers` answer: the lines that start with `word` (`server` for
+/// nodes that serve recent records, `snapshot` for those with a snapshot).
+pub(crate) fn parse_servers(text: &str, word: &str) -> Vec<Server> {
     text.lines()
         .filter_map(|l| {
-            let mut w = l.strip_prefix("server ")?.split(' ');
+            let mut w = l.strip_prefix(word)?.strip_prefix(' ')?.split(' ');
             Some(Server { id: Identity::parse(w.next()?)?, addr: w.next()?.to_string(), epochs: w.next()?.parse().ok()? })
         })
         .collect()
@@ -64,10 +65,11 @@ pub(crate) async fn status(node: &Path) -> Option<Status> {
     parse_status(&request(&Home::new(node.to_path_buf()).control(), "status").await?)
 }
 
-/// The nodes that serve, one per address (one node may run many identities).
-pub(crate) async fn servers(node: &Path) -> Vec<Server> {
+/// The nodes that serve (`word` as in [`parse_servers`]), one per address (one
+/// node may run many identities).
+pub(crate) async fn servers(node: &Path, word: &str) -> Vec<Server> {
     let mut out: Vec<Server> = Vec::new();
-    for s in parse_servers(&request(&Home::new(node.to_path_buf()).control(), "servers").await.unwrap_or_default()) {
+    for s in parse_servers(&request(&Home::new(node.to_path_buf()).control(), "servers").await.unwrap_or_default(), word) {
         if !out.iter().any(|o| o.addr == s.addr) {
             out.push(s);
         }
@@ -94,7 +96,8 @@ mod tests {
         assert_eq!(t.via, Via::Socks("127.0.0.1:9150".parse().unwrap()));
         assert_eq!(parse_status("epoch 1\nnet 20\ntransport tor ready=0\n").unwrap().via, Via::Down);
         let id = Identity([3; 32]);
-        let list = parse_servers(&format!("net 20\nserver {} 10.0.0.1:3333 40\nserver bad\n", id.text()));
-        assert_eq!(list, vec![Server { id, addr: "10.0.0.1:3333".into(), epochs: 40 }]);
+        let text = format!("net 20\nserver {} 10.0.0.1:3333 40\nserver bad\nsnapshot {} 10.0.0.2:3333 900\n", id.text(), id.text());
+        assert_eq!(parse_servers(&text, "server"), vec![Server { id, addr: "10.0.0.1:3333".into(), epochs: 40 }]);
+        assert_eq!(parse_servers(&text, "snapshot"), vec![Server { id, addr: "10.0.0.2:3333".into(), epochs: 900 }]);
     }
 }

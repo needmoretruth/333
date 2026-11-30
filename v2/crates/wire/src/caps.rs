@@ -32,6 +32,12 @@ pub const CAP_SHOW: u16 = 4;
 /// dialling every node; never in a Hello, where it would tell nobody anything new.
 pub const CAP_RECENT: u16 = 5;
 
+/// FROZEN number: the node answers Take with the files of the snapshot an
+/// archive beside it wrote (spec/archive.md), so a user without a bucket can
+/// pass a full archive on. Stated in the address record with the epochs the
+/// snapshot covers; never in a Hello.
+pub const CAP_SNAPSHOT: u16 = 6;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);

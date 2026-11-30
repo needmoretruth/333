@@ -31,6 +31,61 @@ pub const REFUSED_OFF: u8 = 4;
 /// FROZEN: refused, the asker's Hello showed no identity.
 pub const REFUSED_NO_IDENTITY: u8 = 5;
 
+/// FROZEN: refused, the node holds no snapshot file of that name (any more).
+pub const REFUSED_NO_FILE: u8 = 6;
+
+/// The most bytes of a snapshot file one Part carries.
+pub const PART_BYTES: u32 = 60 << 10;
+
+/// An asker proves it holds the identity its Hello named (spec/archive.md):
+/// a signature under `bound("333.v2.serve.prove", genesis)` over the serving
+/// node's identity (the one its Hello named) and the epoch, both as on the wire.
+/// A node gives its first share to identities it has itself counted present
+/// for many epochs, so the claim has to be proven before it counts.
+///
+/// FROZEN layout (spec/archive.md).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Prove {
+    /// The epoch the asker signed for (the node takes this one and the one before).
+    pub epoch: u64,
+    /// The signature scheme number.
+    pub scheme: u8,
+    /// The signature.
+    pub signature: Vec<u8>,
+}
+
+/// The body a [`Prove`] signs: the serving node's identity, then the epoch (8 bytes BE).
+#[must_use]
+pub fn prove_body(server: &Identity, epoch: u64) -> Vec<u8> {
+    let mut b = server.0.to_vec();
+    b.extend_from_slice(&epoch.to_be_bytes());
+    b
+}
+
+/// An archive asks for part of a file of the snapshot the node offers.
+///
+/// FROZEN layout (spec/archive.md).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Take {
+    /// The file: `manifest` or a name the manifest lists.
+    pub name: alloc::string::String,
+    /// The first byte wanted.
+    pub offset: u64,
+}
+
+/// Part of a snapshot file, or a refusal.
+///
+/// FROZEN layout (spec/archive.md).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Part {
+    /// [`SERVED`] or why not; a refusal carries nothing else.
+    pub refused: u8,
+    /// The file's whole length.
+    pub total: u64,
+    /// At most [`PART_BYTES`] bytes from the offset asked for.
+    pub bytes: Vec<u8>,
+}
+
 /// An archive asks for one page of what the node observed.
 ///
 /// FROZEN layout (spec/archive.md): other implementations serve and ask with it.

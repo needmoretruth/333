@@ -169,6 +169,7 @@ pub(crate) struct ChainFile {
     pub rules: Vec<RuleChange>,
     pub stats: Vec<(u64, Stat)>,
     pub heads: Vec<Head>,
+    pub signers: Vec<Vec<u8>>,
     pub sigs: Vec<HeadSig>,
     pub proofs: Vec<Vec<u8>>,
 }
@@ -276,7 +277,13 @@ impl Archive {
         let mode = u8::from(self.mode == Mode::Full);
         let stats = self.stats.iter().map(|(e, s)| (*e, *s)).collect();
         let (servers, rules, heads, sigs, proofs) = (self.servers.clone(), self.rules.clone(), self.heads.clone(), self.sigs.clone(), self.proofs.clone());
-        put(dir, "chain.zst", &ChainFile { net: self.net, genesis: self.genesis, mode, start: self.start, servers, rules, stats, heads, sigs, proofs }, 9)?;
+        let signers = self.signers.clone();
+        put(
+            dir,
+            "chain.zst",
+            &ChainFile { net: self.net, genesis: self.genesis, mode, start: self.start, servers, rules, stats, heads, signers, sigs, proofs },
+            9,
+        )?;
         for (w, rows) in &self.windows {
             put(dir, &format!("open-{w}.zst"), &on_file(*w, rows), 9)?;
         }
@@ -320,7 +327,7 @@ impl Archive {
                 *slot = v;
             }
         }
-        (a.servers, a.rules, a.heads, a.sigs, a.proofs) = (c.servers, c.rules, c.heads, c.sigs, c.proofs);
+        (a.servers, a.rules, a.heads, a.signers, a.sigs, a.proofs) = (c.servers, c.rules, c.heads, c.signers, c.sigs, c.proofs);
         a.stats = c.stats.into_iter().collect();
         for name in names(dir, "open-")? {
             let f: OnFile = get(dir, &name)?.ok_or(io::ErrorKind::NotFound)?;

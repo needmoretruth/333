@@ -40,6 +40,21 @@ impl Platform for Fake {
     fn verify(&mut self, key: &PublicKey, domain: &[u8], body: &[u8], _scheme: u8, signature: &[u8]) -> Result<(), Error> {
         (signature == fake_sign(key, domain, body)).then_some(()).ok_or(Error::Invalid)
     }
+
+    /// One published snapshot file, `f`, of [`SNAPSHOT_FILE`] bytes.
+    fn snapshot_part(&mut self, name: &str, offset: u64, most: usize) -> Option<(u64, Vec<u8>)> {
+        let all = snapshot_file();
+        let from = usize::try_from(offset).ok()?.min(all.len());
+        (name == "f").then(|| (all.len() as u64, all[from..(from + most).min(all.len())].to_vec()))
+    }
+}
+
+/// The length of the test snapshot file.
+pub const SNAPSHOT_FILE: usize = 200_000;
+
+/// The bytes of the test snapshot file.
+pub fn snapshot_file() -> Vec<u8> {
+    (0..SNAPSHOT_FILE).map(|i| (i % 251) as u8).collect()
 }
 
 pub type Node = Engine<MemJournal, Fake>;

@@ -52,6 +52,13 @@ pub enum Kind {
     Recent,
     /// The answer to a Recent: one page of observations, or a refusal.
     Observed,
+    /// An asker proves the identity its Hello named, to be served as one this
+    /// node has long counted present (spec/archive.md).
+    Prove,
+    /// An archive asks for part of a file of the snapshot a node offers.
+    Take,
+    /// The answer to a Take: part of the file, or a refusal.
+    Part,
     /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
     /// Record: the anchor of an identity's next presence chain, signed by it.
@@ -63,7 +70,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 25] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -83,6 +90,9 @@ impl Kind {
         Self::Show,
         Self::Recent,
         Self::Observed,
+        Self::Prove,
+        Self::Take,
+        Self::Part,
         Self::Address,
         Self::Batch,
         Self::Equivocation,
@@ -111,6 +121,9 @@ impl Kind {
             Self::Show => 19,
             Self::Recent => 20,
             Self::Observed => 21,
+            Self::Prove => 22,
+            Self::Take => 23,
+            Self::Part => 24,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,

@@ -1,9 +1,12 @@
 //! Asking one serving node for what it observed (spec/archive.md): a Hello that
-//! shows the archive's identity, then Recent after Recent until the node has no
-//! more. A node that does not answer in time, or refuses, is left for others.
+//! shows the archive's identity and a Prove that it holds it, then Recent after
+//! Recent until the node has no more. A node that does not answer in time, or
+//! refuses, is left for others.
 
+use crate::seal::Signer;
 use crate::store::Fetched;
-use n333_msg::{Hello, Observed, RECENT_PAGE, Recent, SERVED, VERSION};
+use n333_crypto::domain;
+use n333_msg::{Hello, Observed, Prove, RECENT_PAGE, Recent, SERVED, VERSION, prove_body};
 use n333_run_std::socks::{Via, connect};
 use n333_wire::{Caps, Frame, Identity, Kind, LENGTH_LEN, frame_length};
 use std::time::Duration;
@@ -47,7 +50,7 @@ async fn read_frame(s: &mut TcpStream) -> Option<Frame> {
 
 /// The next frame of `kind`, skipping the others a node sends on a new
 /// connection (its pulls and asks).
-async fn next_of(s: &mut TcpStream, kind: Kind) -> Result<Frame, Failure> {
+pub(crate) async fn next_of(s: &mut TcpStream, kind: Kind) -> Result<Frame, Failure> {
     loop {
         let f = tokio::time::timeout(ANSWER, read_frame(s)).await.map_err(|_| Failure::Silent)?.ok_or(Failure::Silent)?;
         if f.kind == kind.number() {
@@ -59,13 +62,14 @@ async fn next_of(s: &mut TcpStream, kind: Kind) -> Result<Frame, Failure> {
     }
 }
 
-async fn send(s: &mut TcpStream, kind: Kind, body: &impl serde::Serialize) -> Result<(), Failure> {
+pub(crate) async fn send(s: &mut TcpStream, kind: Kind, body: &impl serde::Serialize) -> Result<(), Failure> {
     s.write_all(&Frame::of(kind.number(), body).to_bytes()).await.map_err(|_| Failure::Silent)
 }
 
-/// Asks the node at `addr` for everything it serves. Identities whose document
-/// `known` says the archive lacks are asked again with their documents.
-pub(crate) async fn fetch(addr: &str, via: Via, me: Me, known: &dyn Fn(&Identity) -> bool) -> Result<(Identity, Fetched), Failure> {
+/// Connects to the node at `addr`, shows the archive's identity and proves it
+/// holds it: a node that has long counted that identity present then serves it
+/// from the share fresh identities cannot take (spec/archive.md).
+pub(crate) async fn session(addr: &str, via: Via, me: Me, signer: &Signer) -> Result<(TcpStream, Identity), Failure> {
     let mut s = tokio::time::timeout(ANSWER, connect(via, addr)).await.map_err(|_| Failure::Silent)?.map_err(|_| Failure::Silent)?;
     let salt = u8::try_from(me.epoch % 16).unwrap_or(0);
     let hello = Hello { net: me.net, genesis: Some(me.genesis), version: VERSION, caps: Caps::ours(salt), identity: Some(me.identity), epoch: me.epoch };
@@ -75,6 +79,16 @@ pub(crate) async fn fetch(addr: &str, via: Via, me: Me, known: &dyn Fn(&Identity
         return Err(Failure::Broken);
     }
     let server = theirs.identity.ok_or(Failure::Broken)?;
+    if let Some((scheme, signature)) = signer.sign(domain::SERVE_PROVE, &me.genesis, &prove_body(&server, me.epoch)) {
+        send(&mut s, Kind::Prove, &Prove { epoch: me.epoch, scheme, signature }).await?;
+    }
+    Ok((s, server))
+}
+
+/// Asks the node at `addr` for everything it serves. Identities whose document
+/// `known` says the archive lacks are asked again with their documents.
+pub(crate) async fn fetch(addr: &str, via: Via, me: Me, signer: &Signer, known: &dyn Fn(&Identity) -> bool) -> Result<(Identity, Fetched), Failure> {
+    let (mut s, server) = session(addr, via, me, signer).await?;
     let mut out = Fetched::default();
     let mut after = None;
     for _ in 0..MOST_PAGES {

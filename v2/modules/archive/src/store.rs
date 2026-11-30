@@ -97,6 +97,9 @@ pub(crate) struct Head {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct HeadSig {
     pub epoch: u64,
+    /// The signer's number in the chain's `signers`: an archive taken from a
+    /// snapshot signs on with its own identity.
+    pub by: u16,
     pub scheme: u8,
     pub signature: Vec<u8>,
 }
@@ -136,6 +139,9 @@ pub(crate) struct Archive {
     pub windows: BTreeMap<u64, BTreeMap<u32, Vec<View>>>,
     pub stats: BTreeMap<u64, Stat>,
     pub heads: Vec<Head>,
+    /// The identity documents of the archives that signed heads, in the order
+    /// they first signed.
+    pub signers: Vec<Vec<u8>>,
     pub sigs: Vec<HeadSig>,
     pub proofs: Vec<Vec<u8>>,
     /// Values that did not hash down to what the archive held (refused).
@@ -166,6 +172,7 @@ impl Archive {
             windows: BTreeMap::new(),
             stats: BTreeMap::new(),
             heads: Vec::new(),
+            signers: Vec::new(),
             sigs: Vec::new(),
             proofs: Vec::new(),
             bad_values: 0,

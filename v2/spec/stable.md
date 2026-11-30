@@ -138,6 +138,9 @@ wherever they travel. FROZEN numbers:
 | 19 | Show: the identity a dialler expects at the address it dialled (spec/entry.md) |
 | 20 | Recent: asks a serving node for what it observed (spec/archive.md) |
 | 21 | Observed: the answer to Recent, or its refusal (spec/archive.md) |
+| 22 | Prove: an asker's signature that it holds the identity its Hello showed (spec/archive.md) |
+| 23 | Take: asks for part of a file of a published snapshot (spec/archive.md) |
+| 24 | Part: the answer to Take, or its refusal (spec/archive.md) |
 | 102 | Address record |
 | 105 | Batch record |
 | 107 | Equivocation proof |
@@ -168,6 +171,7 @@ appears.
 | 3 | Range frames (spec/sample.md) |
 | 4 | a Show frame follows this Hello; listed only by a dialler that sends one (spec/entry.md) |
 | 5 | serves recent records; stated in the address record's `offers`, never in Hello (spec/archive.md) |
+| 6 | offers a full archive's snapshot over 333; stated in `offers` only, as 5 (spec/archive.md) |
 
 ## 7. The network
 

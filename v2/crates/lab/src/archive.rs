@@ -8,7 +8,10 @@
 //! uploading to a bucket that pretends to be nearly 20 GB full. From host x a
 //! flood of fresh identities asks b while an honest asker on host h asks in the
 //! same epoch. Then node f takes the founder's snapshot from the bucket and keeps
-//! filling, and two tampered copies on a disk are refused.
+//! filling, and two tampered copies on a disk are refused; node nb takes f's
+//! archive's snapshot over 333 alone, and node t, reached only through a relay
+//! as through an onion service, is flooded while an established archive asks
+//! (`pass.rs`).
 
 use crate::netns::{self, LAN, memory, open_host};
 use crate::run::{Run, pause};
@@ -18,7 +21,7 @@ use std::process::Child;
 use std::time::Instant;
 
 /// Epoch length of the lab network, in seconds.
-const EPOCH: u64 = 20;
+pub(crate) const EPOCH: u64 = 20;
 
 /// The lab bucket's keys (the stand-in checks them; they open nothing else).
 const KEY: &str = "LABKEY0000000000";
@@ -34,10 +37,10 @@ const PRETEND: &str = "19999990000";
 const QUIET: [&str; 3] = ["--no-default-sources", "--no-mainline", "--no-nearby"];
 
 /// A module process and its log.
-struct Module {
-    name: &'static str,
-    child: Child,
-    log: PathBuf,
+pub(crate) struct Module {
+    pub(crate) name: &'static str,
+    pub(crate) child: Child,
+    pub(crate) log: PathBuf,
 }
 
 /// The run; `Err` only for a broken lab, not for a failed expectation (printed).
@@ -60,7 +63,7 @@ pub(crate) fn archive_run(bin: &str, module: &str, dir: &Path, count: usize) -> 
     result
 }
 
-fn lines_of(log: &Path, start: &str) -> Vec<String> {
+pub(crate) fn lines_of(log: &Path, start: &str) -> Vec<String> {
     std::fs::read_to_string(log).unwrap_or_default().lines().filter(|l| l.starts_with(start)).map(String::from).collect()
 }
 
@@ -77,7 +80,8 @@ fn start(run: &Run, module: &str, ns: &str, name: &'static str, home: &Path, mor
 
 fn scene(run: &mut Run, module: &str, count: usize, modules: &mut Vec<Module>) -> io::Result<()> {
     netns::router(&run.dir)?;
-    for (name, last) in [("a", 11), ("b", 12), ("c", 13), ("d", 14), ("e", 15), ("z", 16), ("x", 17), ("h", 18), ("nf", 19), ("s3", 40)] {
+    for (name, last) in [("a", 11), ("b", 12), ("c", 13), ("d", 14), ("e", 15), ("z", 16), ("x", 17), ("h", 18), ("nf", 19), ("nb", 20), ("t", 21), ("s3", 40)]
+    {
         open_host(name, last)?;
     }
     let me = std::env::current_exe()?.to_string_lossy().into_owned();
@@ -101,6 +105,7 @@ fn scene(run: &mut Run, module: &str, count: usize, modules: &mut Vec<Module>) -
     println!("SIGNED {} of {count} after {:.0} s", crate::many::watched(run, a), t.elapsed().as_secs_f64());
     let (invite, genesis) = (run.nano(None, &run.home(a), &["invite"])?.trim().to_string(), run.id(a));
     watchers(run, &base, &invite, count)?;
+    run.helpers.push(netns::spawn("t", &[&me, "relay", crate::pass::RELAY, "127.0.0.1:3333"], &run.dir.join("relay.log"))?);
     let e_home = run.home(5);
     let s3 = format!("http://{S3}");
     let s3_full = format!("http://{S3_FULL}");
@@ -111,17 +116,21 @@ fn scene(run: &mut Run, module: &str, count: usize, modules: &mut Vec<Module>) -
     flood(run, &me, &genesis)?;
     pause(6 * EPOCH);
     let founder = run.id(5);
-    take_snapshot(run, module, &invite, &base, &founder, modules)?;
+    let nf = take_snapshot(run, module, &invite, &base, &founder, modules)?;
+    crate::pass::from_archive(run, module, &invite, &base, nf, modules)?;
+    crate::pass::onion(run, 6, 5)?;
     report(run, modules);
     Ok(())
 }
 
 /// b, c and d watch a's identities and serve; z joins, offers serving, and is
-/// frozen; e joins to run the archives. Measures the watchers' own traffic.
+/// frozen; e joins to run the archives; t joins listening on loopback only.
+/// Measures the watchers' own traffic.
 fn watchers(run: &mut Run, base: &[&str], invite: &str, count: usize) -> io::Result<()> {
     let mut nodes = Vec::new();
-    for (name, last) in [("b", 12), ("c", 13), ("d", 14), ("z", 16), ("e", 15)] {
-        nodes.push(run.node(name, &[base, &["--listen", &format!("{LAN}.{last}:3333"), "join", invite]].concat())?);
+    for (name, last) in [("b", 12), ("c", 13), ("d", 14), ("z", 16), ("e", 15), ("t", 0)] {
+        let listen = if last == 0 { "127.0.0.1:3333".to_string() } else { format!("{LAN}.{last}:3333") };
+        nodes.push(run.node(name, &[base, &["--listen", &listen, "join", invite]].concat())?);
     }
     let t = Instant::now();
     while [1, 2, 3].iter().any(|&i| crate::many::watched(run, i) < count) && t.elapsed().as_secs() < 10 * EPOCH {
@@ -188,7 +197,7 @@ fn tampered(run: &Run, to: &str, name: &str) -> io::Result<String> {
 
 /// Node f joins, refuses two tampered copies on a disk, takes the founder's
 /// snapshot from the bucket and keeps filling.
-fn take_snapshot(run: &mut Run, module: &str, invite: &str, base: &[&str], founder: &str, modules: &mut Vec<Module>) -> io::Result<()> {
+fn take_snapshot(run: &mut Run, module: &str, invite: &str, base: &[&str], founder: &str, modules: &mut Vec<Module>) -> io::Result<usize> {
     let f = run.node("nf", &[base, &["--listen", &format!("{LAN}.19:3333"), "join", invite]].concat())?;
     pause(EPOCH);
     let home = run.home(f).to_string_lossy().into_owned();
@@ -201,7 +210,7 @@ fn take_snapshot(run: &mut Run, module: &str, invite: &str, base: &[&str], found
     let s3 = format!("http://{S3}");
     modules.push(start(run, module, "nf", "second", &run.home(f), &["--full", "--from", "bucket", "--trust", founder, "--bucket", &s3, "lab", "auto"])?);
     pause(5 * EPOCH);
-    Ok(())
+    Ok(f)
 }
 
 /// Sizes of the files in an archive directory.
@@ -251,7 +260,7 @@ fn report(run: &Run, modules: &[Module]) {
         }
     }
     run.memory();
-    for name in ["half", "full", "second"] {
+    for name in ["half", "full", "second", "third"] {
         let s = sizes(&run.dir.join(name));
         println!("FILES {name} {}", s.iter().map(|(n, b)| format!("{n}={b}")).collect::<Vec<_>>().join(" "));
     }
@@ -265,7 +274,7 @@ fn report(run: &Run, modules: &[Module]) {
     let epochs: Vec<u64> = puts.iter().filter(|l| l.contains("/manifest ")).filter_map(|l| l.split('/').nth(1)?.parse().ok()).collect();
     let gap = epochs.windows(2).filter_map(|w| Some(w.get(1)? - w.first()?)).min();
     println!("UPLOADS at epochs {epochs:?}, least gap {gap:?}");
-    for name in ["half", "full", "second", "bucket"] {
+    for name in ["half", "full", "second", "third", "bucket"] {
         let found = addresses_in(&run.dir.join(name));
         println!("NO-ADDRESS {name} {}", if found.is_empty() { "ok".into() } else { found.join(" ") });
     }

@@ -1,5 +1,6 @@
 //! Vectors of archives (spec `archive.md`): serving recent records (the request,
-//! the answer, runs of epochs, the offer in an address record) and an archive's
+//! the answer, runs of epochs, the offer in an address record, the proof of an
+//! asker's identity, snapshot parts over 333) and an archive's
 //! formats (a window file, whole and half, the record chain's column and head,
 //! the snapshot manifest). The archive formats are written here from the spec
 //! alone, apart from the archive module, which checks the same vectors.
@@ -7,8 +8,8 @@
 use crate::compute::{Out, b32, block, need, num, pair, sample_document};
 use crate::text::{Block, hex};
 use n333_crypto::{Seed, domain, hash, hash_parts};
-use n333_msg::{Address, Observed, Offer, Recent, Seen, bound, epochs_of, runs, seal};
-use n333_wire::{CAP_RECENT, Frame, Identity, Kind, encode};
+use n333_msg::{Address, Observed, Offer, Part, Prove, Recent, Seen, Take, bound, epochs_of, prove_body, runs, seal};
+use n333_wire::{CAP_RECENT, CAP_SNAPSHOT, Frame, Identity, Kind, encode};
 use serde::Serialize;
 
 /// Numbers from a comma list (`-` for none).
@@ -72,7 +73,10 @@ pub(crate) fn runs_of(b: &Block) -> Out {
 pub(crate) fn offer(b: &Block) -> Out {
     let seed = Seed::from_bytes(b32(b, "seed")?);
     let doc = sample_document(&seed);
-    let offers = vec![Offer { cap: CAP_RECENT, epochs: num(b, "epochs")? }];
+    let mut offers = vec![Offer { cap: CAP_RECENT, epochs: num(b, "epochs")? }];
+    if let Some(s) = b.input("snapshot") {
+        offers.push(Offer { cap: CAP_SNAPSHOT, epochs: s.parse().map_err(|_| "snapshot is not a number")? });
+    }
     let a = Address { rule: 1, epoch: num(b, "epoch")?, inception: doc.to_bytes().to_vec(), addr: Some(need(b, "addr")?.to_string()), offers };
     let genesis = Identity(b32(b, "genesis")?);
     let key = n333_crypto::SecretKey::derive(&seed, 0);
@@ -80,6 +84,30 @@ pub(crate) fn offer(b: &Block) -> Out {
     let dom = bound(domain::REC_ADDR, &genesis);
     let signed = seal(&a, |body| (1, n333_crypto::sign(&key, &dom, body, r).map(|s| s.0.to_vec()).unwrap_or_default()));
     Ok(vec![pair("body", hex(&signed.body)), pair("record_sha256", hex(&hash(b"", &encode(&signed))))])
+}
+
+/// An asker's proof to the server `server` in `epoch`, by the identity of `seed`.
+pub(crate) fn prove(b: &Block) -> Out {
+    let (seed, genesis, epoch) = (Seed::from_bytes(b32(b, "seed")?), Identity(b32(b, "genesis")?), num(b, "epoch")?);
+    let key = n333_crypto::SecretKey::derive(&seed, 0);
+    let (dom, body) = (bound(domain::SERVE_PROVE, &genesis), prove_body(&Identity(b32(b, "server")?), epoch));
+    let signature = n333_crypto::sign(&key, &dom, &body, b32(b, "randomness")?).map_err(|_| "could not sign")?.0.to_vec();
+    let frame = Frame::of(Kind::Prove.number(), &Prove { epoch, scheme: 1, signature });
+    Ok(vec![pair("signed_domain", hex(&dom)), pair("body", hex(&body)), pair("wire_sha256", hex(&hash(b"", &frame.to_bytes())))])
+}
+
+/// A Take frame.
+pub(crate) fn take(b: &Block) -> Out {
+    let t = Take { name: need(b, "name")?.to_string(), offset: num(b, "offset")? };
+    Ok(vec![pair("wire", hex(&Frame::of(Kind::Take.number(), &t).to_bytes()))])
+}
+
+/// A Part frame.
+pub(crate) fn part(b: &Block) -> Out {
+    let raw = need(b, "bytes")?;
+    let bytes = if raw == "-" { Vec::new() } else { crate::text::unhex(raw).ok_or("bytes is not hex")? };
+    let p = Part { refused: num(b, "refused")?, total: num(b, "total")?, bytes };
+    Ok(vec![pair("wire", hex(&Frame::of(Kind::Part.number(), &p).to_bytes()))])
 }
 
 /// The column of an epoch: identities `present` of `ids`.
@@ -221,9 +249,15 @@ fn serving_samples() -> Vec<Block> {
             ("addr", "192.0.2.1:3333".into()),
             ("genesis", genesis.clone()),
             ("epochs", "333".into()),
-            ("randomness", r),
+            ("snapshot", "4000".into()),
+            ("randomness", r.clone()),
         ],
     ));
+    out.push(block("serve_prove", &[("seed", seed), ("genesis", genesis), ("server", hex(&[0x66; 32])), ("epoch", "28125001".into()), ("randomness", r)]));
+    out.push(block("serve_take", &[("name", "manifest".into()), ("offset", "0".into())]));
+    out.push(block("serve_take", &[("name", "on-84458.zst".into()), ("offset", "61440".into())]));
+    out.push(block("serve_part", &[("refused", "0".into()), ("total", "70000".into()), ("bytes", "33333301".into())]));
+    out.push(block("serve_part", &[("refused", "6".into()), ("total", "0".into()), ("bytes", "-".into())]));
     out
 }
 

@@ -69,15 +69,12 @@ pub(crate) fn write_manifest(dir: &Path, a: &Archive, signer: &Signer) -> Result
     Ok(bytes)
 }
 
-/// Opens a manifest: its signature by the archiver it names, and that archiver
-/// is `trust` when one is given.
-pub(crate) fn open_manifest(bytes: &[u8], trust: Option<&Identity>) -> Result<Manifest, String> {
+/// Opens a manifest: its signature by the archiver it names. Whom to trust is
+/// checked once the chain is read ([`trusted`]).
+pub(crate) fn open_manifest(bytes: &[u8]) -> Result<Manifest, String> {
     let s: Signed = decode(bytes).map_err(|_| "the manifest does not read")?;
     let m: Manifest = decode(&s.body).map_err(|_| "the manifest does not read")?;
     let doc = Inception::from_bytes(&m.archiver).ok_or("the manifest names no archiver")?;
-    if trust.is_some_and(|t| *t != doc.identity()) {
-        return Err(format!("the snapshot is by {}, not by the archive trusted", doc.identity().text()));
-    }
     verify(&doc.key, &bound(domain::ARCHIVE_SIGN_SNAPSHOT, &m.genesis), &s.body, s.scheme, &s.signature)
         .map_err(|_| "the manifest's signature does not check")?;
     Ok(m)
@@ -102,7 +99,7 @@ impl Source for DirSource {
 /// any is kept, then the archive checked whole ([`check_archive`]).
 pub(crate) fn import(src: &dyn Source, dir: &Path, trust: Option<&Identity>) -> Result<(Archive, Manifest), String> {
     let manifest_bytes = src.get(MANIFEST)?;
-    let m = open_manifest(&manifest_bytes, trust)?;
+    let m = open_manifest(&manifest_bytes)?;
     let staging = dir.join("incoming");
     std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     for f in &m.files {
@@ -116,8 +113,8 @@ pub(crate) fn import(src: &dyn Source, dir: &Path, trust: Option<&Identity>) -> 
         std::fs::write(staging.join(&f.name), &bytes).map_err(|e| e.to_string())?;
     }
     let a = Archive::load(&staging).map_err(|e| e.to_string())?.ok_or("the snapshot holds no archive")?;
-    let archiver = Inception::from_bytes(&m.archiver).ok_or("the manifest names no archiver")?;
-    check_archive(&a, &staging, &archiver)?;
+    trusted(&a.signers, &m, trust)?;
+    check_archive(&a, &staging)?;
     if a.mode != Mode::Full || a.genesis != m.genesis || a.net != m.net {
         return Err("the snapshot is not a full archive of this network".into());
     }
@@ -132,7 +129,7 @@ pub(crate) fn import(src: &dyn Source, dir: &Path, trust: Option<&Identity>) -> 
 /// Checks an archive whole: every newest value hashes down to its anchor, every
 /// sample value too, the heads follow one from another, every signature checks,
 /// and every sealed column is what the bit files say.
-pub(crate) fn check_archive(a: &Archive, dir: &Path, archiver: &Inception) -> Result<(), String> {
+pub(crate) fn check_archive(a: &Archive, dir: &Path) -> Result<(), String> {
     for (i, v) in a.values.iter().enumerate() {
         if let Some((e, value)) = v {
             let doc = a.docs.get(i).copied().flatten().ok_or(format!("identity {i}: a value without its document"))?;
@@ -158,14 +155,28 @@ pub(crate) fn check_archive(a: &Archive, dir: &Path, archiver: &Inception) -> Re
         }
         prev = h.head;
     }
-    check_head_signatures(a, archiver)
+    check_head_signatures(a)
 }
 
-/// Checks the head signatures with the archiver's key.
-pub(crate) fn check_head_signatures(a: &Archive, archiver: &Inception) -> Result<(), String> {
+/// Whether the snapshot is by the archive trusted, or descends from it: a
+/// trusted archive's snapshot taken and continued by another still carries the
+/// trusted one's signatures on every head it sealed (`signers`, the chain's).
+/// Without `trust`, any.
+pub(crate) fn trusted(signers: &[Vec<u8>], m: &Manifest, trust: Option<&Identity>) -> Result<(), String> {
+    let Some(t) = trust else { return Ok(()) };
+    let id = |d: &[u8]| Inception::from_bytes(d).map(|d| d.identity());
+    if id(&m.archiver) == Some(*t) || signers.iter().any(|d| id(d) == Some(*t)) {
+        return Ok(());
+    }
+    Err(format!("the snapshot is by {}, and not of the archive trusted", id(&m.archiver).map_or_else(|| "-".into(), |i| i.text())))
+}
+
+/// Checks each head signature with the key of the archive that made it.
+pub(crate) fn check_head_signatures(a: &Archive) -> Result<(), String> {
     for s in &a.sigs {
         let h = a.heads.iter().find(|h| h.epoch == s.epoch).ok_or(format!("epoch {}: a signature on no head", s.epoch))?;
-        verify(&archiver.key, &bound(domain::ARCHIVE_SIGN_HEAD, &a.genesis), &head_body(h.epoch, &h.head), s.scheme, &s.signature)
+        let signer = a.signers.get(usize::from(s.by)).and_then(|d| Inception::from_bytes(d)).ok_or(format!("epoch {}: a signature by no archive", s.epoch))?;
+        verify(&signer.key, &bound(domain::ARCHIVE_SIGN_HEAD, &a.genesis), &head_body(h.epoch, &h.head), s.scheme, &s.signature)
             .map_err(|_| format!("epoch {}: the head's signature does not check", s.epoch))?;
     }
     Ok(())

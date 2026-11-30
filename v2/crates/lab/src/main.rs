@@ -38,6 +38,7 @@ mod mainline;
 mod many;
 mod netns;
 mod observers;
+mod pass;
 mod population;
 mod route;
 mod routing;
@@ -122,6 +123,7 @@ fn main() -> ExitCode {
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["fake-s3", rest @ ..] => fakes3::run(rest),
         ["ask", rest @ ..] => flood::run(rest),
+        ["relay", listen, target] => flood::relay(listen, target),
         ["archive", bin, module, dir, count] => match count.parse() {
             Ok(n) => archive::archive_run(bin, module, std::path::Path::new(dir), n),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),

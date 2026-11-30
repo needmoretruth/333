@@ -94,7 +94,12 @@ impl Archive {
             && e >= self.start
             && let Some((scheme, signature)) = signer.sign(domain::ARCHIVE_SIGN_HEAD, &self.genesis, &head_body(e, &head))
         {
-            self.sigs.push(HeadSig { epoch: e, scheme, signature });
+            let doc = signer.doc().to_bytes().to_vec();
+            let by = self.signers.iter().position(|d| *d == doc).unwrap_or_else(|| {
+                self.signers.push(doc);
+                self.signers.len() - 1
+            });
+            self.sigs.push(HeadSig { epoch: e, by: u16::try_from(by).unwrap_or(u16::MAX), scheme, signature });
         }
     }
 

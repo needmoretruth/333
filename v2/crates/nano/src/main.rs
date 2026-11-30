@@ -107,7 +107,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
     let _ = fs::set_permissions(&home.dir, fs::Permissions::from_mode(0o700));
     let added = with_modules(args)?;
-    let seed = Seed::from_bytes(OsPlatform.random());
+    let seed = Seed::from_bytes(OsPlatform::default().random());
     let (local, upper) = Local::create(seed, epoch_at(unix_now(), s.net), s.height).ok_or_else(|| say("no_identity", &[]))?;
     home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();

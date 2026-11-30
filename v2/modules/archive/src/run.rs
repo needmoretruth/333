@@ -7,8 +7,9 @@ use crate::format::names;
 use crate::node::{self, Server, Status};
 use crate::s3::{Bucket, Store};
 use crate::seal::Signer;
-use crate::snapshot::{DirSource, Source, import, write_manifest};
+use crate::snapshot::{DirSource, Source, import, open_manifest, write_manifest};
 use crate::store::{Archive, Mode, Stat, WINDOW, prefix};
+use crate::take::{hold, publish};
 use crate::upload::{BucketSource, Outcome, newest, upload};
 use n333_wire::Identity;
 use std::collections::HashMap;
@@ -41,7 +42,8 @@ pub(crate) struct Opts {
     pub every: u64,
     pub node: PathBuf,
     pub dir: PathBuf,
-    /// A snapshot to start from: a directory, or `bucket` for the bucket's newest.
+    /// A snapshot to start from: a directory, `bucket` for the bucket's newest,
+    /// or `network` to take one over 333 from archives that offer one.
     pub from: Option<String>,
     /// The archive whose snapshots are taken (identity text).
     pub trust: Option<Identity>,
@@ -62,13 +64,15 @@ pub(crate) struct Runner {
     uploaded: Option<u64>,
     /// Addresses of nodes left out, until the round of this epoch.
     left_out: HashMap<String, u64>,
+    /// The epoch from which a new snapshot may be offered over 333.
+    publish_at: u64,
 }
 
-fn short(id: &Identity) -> String {
+pub(crate) fn short(id: &Identity) -> String {
     id.text().chars().take(12).collect()
 }
 
-fn mb(bytes: u64) -> String {
+pub(crate) fn mb(bytes: u64) -> String {
     if bytes < 1_000_000 { format!("{} KB", bytes.div_ceil(1000)) } else { format!("{:.1} MB", bytes as f64 / 1e6) }
 }
 
@@ -94,7 +98,7 @@ impl Runner {
             return Err("the archive is of another network".into());
         }
         let uploaded = std::fs::read_to_string(opts.dir.join("uploaded")).ok().and_then(|t| t.trim().parse().ok());
-        Ok(Self { opts, archive, signer, bucket, last_epoch: st.epoch, next_round: 0, uploaded, left_out: HashMap::new() })
+        Ok(Self { opts, archive, signer, bucket, last_epoch: st.epoch, next_round: 0, uploaded, left_out: HashMap::new(), publish_at: 0 })
     }
 
     /// One look at the node: its counts of the epoch that just ended, and a
@@ -107,15 +111,32 @@ impl Runner {
         if st.epoch >= self.next_round {
             self.next_round = st.epoch + self.opts.every.max(1);
             if let Err(e) = self.round(st).await {
-                println!("round: {e}");
+                println!("{}: {e}", self.unfilled(st.epoch));
             }
         }
     }
 
+    /// The first epoch not yet sealed.
+    fn first_open(&self) -> u64 {
+        self.archive.sealed().map_or(self.archive.start, |s| s + 1)
+    }
+
+    /// What a failed round leaves unfilled: the epochs from the first not yet
+    /// sealed to the last closed one.
+    fn unfilled(&self, epoch: u64) -> String {
+        let (from, to) = (self.first_open(), epoch.saturating_sub(2));
+        if from >= to { format!("could not fill epoch {to}") } else { format!("could not fill epochs {from} to {to}") }
+    }
+
     async fn round(&mut self, st: &Status) -> Result<(), String> {
         let me = Me { net: self.archive.net, genesis: self.archive.genesis, identity: self.signer.0.id, epoch: st.epoch };
-        let mut servers: Vec<Server> = node::servers(&self.opts.node).await;
-        servers.retain(|s| self.left_out.get(&s.addr).is_none_or(|until| st.epoch >= *until));
+        let mut servers: Vec<Server> = node::servers(&self.opts.node, "server").await;
+        // Only nodes that hold every epoch still to fill: one that ran for less
+        // would count an identity absent where it simply was not looking. None
+        // holds more than a window.
+        let need = u32::try_from(st.epoch.saturating_sub(self.first_open()).min(WINDOW)).unwrap_or(u32::MAX);
+        let offered = servers.len();
+        servers.retain(|s| s.epochs >= need && self.left_out.get(&s.addr).is_none_or(|until| st.epoch >= *until));
         shuffle(&mut servers);
         let (mut answered, mut closed, mut seen) = (0usize, u64::MAX, HashMap::<[u8; 16], usize>::new());
         for s in &servers {
@@ -124,7 +145,7 @@ impl Runner {
             }
             let archive = &self.archive;
             let known = |id: &Identity| archive.has_document(id);
-            match fetch(&s.addr, st.via, me, &known).await {
+            match fetch(&s.addr, st.via, me, &self.signer, &known).await {
                 Ok((id, f)) => {
                     for x in &f.seen {
                         *seen.entry(prefix(&x.identity)).or_default() += 1;
@@ -141,7 +162,7 @@ impl Runner {
             }
         }
         if answered == 0 {
-            return Err(format!("no server answered of {}", servers.len()));
+            return Err(format!("no server answered of {} that hold the last {need} epochs ({offered} serve)", servers.len()));
         }
         self.seal_and_write(closed, answered, st.epoch)
     }
@@ -155,14 +176,32 @@ impl Runner {
         self.prune(epoch);
         let mode = if self.archive.mode == Mode::Full { "full" } else { "half" };
         let sealed = self.archive.sealed().map_or_else(|| "-".into(), |s| s.to_string());
-        println!("archive {mode}: {} identities, {answered} servers, sealed to epoch {sealed}", self.archive.ids.len());
+        println!("archive {mode}: {} identities, {answered} servers, complete through epoch {sealed}", self.archive.ids.len());
         if self.archive.mode == Mode::Full {
-            write_manifest(&dir, &self.archive, &self.signer)?;
+            let manifest = write_manifest(&dir, &self.archive, &self.signer)?;
+            if epoch >= self.publish_at {
+                self.publish(&manifest, epoch);
+            }
             if self.opts.upload {
                 self.upload(epoch);
             }
         }
         Ok(())
+    }
+
+    /// Offers the snapshot over 333 through the node beside it, and keeps it
+    /// offered as it is long enough for an asker to take it whole.
+    fn publish(&mut self, manifest: &[u8], epoch: u64) {
+        let Ok(m) = open_manifest(manifest) else { return };
+        let bytes: u64 = m.files.iter().map(|f| f.bytes).sum();
+        let covers = self.archive.heads.first().map_or(0, |h| m.epoch.saturating_sub(h.epoch) + 1);
+        match publish(&self.opts.dir, &self.opts.node, &m, u32::try_from(covers).unwrap_or(u32::MAX)) {
+            Ok(()) => {
+                self.publish_at = epoch + hold(bytes);
+                println!("snapshot offered to other archives: {} files, {}, complete through epoch {}", m.files.len(), mb(bytes), m.epoch);
+            }
+            Err(e) => println!("could not offer the snapshot: {e}"),
+        }
     }
 
     /// Uploads a snapshot when one is due. Every try counts, done, refused or
@@ -196,11 +235,12 @@ impl Runner {
     }
 }
 
-fn refusal(code: u8) -> &'static str {
+pub(crate) fn refusal(code: u8) -> &'static str {
     match code {
         n333_msg::REFUSED_PEER | n333_msg::REFUSED_SOURCE | n333_msg::REFUSED_NODE => "its share for this epoch is used",
         n333_msg::REFUSED_OFF => "it does not serve",
         n333_msg::REFUSED_NO_IDENTITY => "no identity shown",
+        n333_msg::REFUSED_NO_FILE => "it has no such file now",
         _ => "unknown reason",
     }
 }
@@ -209,6 +249,9 @@ fn refusal(code: u8) -> &'static str {
 fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>) -> Result<Archive, String> {
     let dir_src;
     let bucket_src;
+    if from == "network" {
+        return Err("the snapshot over 333 is not taken yet".into());
+    }
     let src: &dyn Source = if from == "bucket" {
         let b: &dyn Store = bucket.ok_or("no bucket set")?;
         bucket_src = BucketSource { store: b, epoch: newest(b)? };
@@ -218,7 +261,7 @@ fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>) -> Result<Arc
         &dir_src
     };
     let (a, m) = import(src, &opts.dir, opts.trust.as_ref()).map_err(|e| format!("snapshot refused: {e}"))?;
-    println!("snapshot taken from {from}: {} identities, {} files checked, sealed to epoch {}", a.ids.len(), m.files.len(), m.epoch);
+    println!("snapshot taken from {from}: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
     Ok(a)
 }
 

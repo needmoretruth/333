@@ -62,3 +62,8 @@ pub const ARCHIVE_SIGN_HEAD: &[u8] = b"333.v2.archive.sig.head";
 /// An archive's signature on a snapshot's manifest (bound to the genesis too):
 /// apart from the heads' so that neither can be replayed as the other.
 pub const ARCHIVE_SIGN_SNAPSHOT: &[u8] = b"333.v2.archive.sig.snap";
+/// An asker's proof that it holds the identity its Hello named, so a serving
+/// node can give it the share of identities it has long counted present
+/// (spec/archive.md). Bound to the genesis, over the serving node's identity
+/// and the epoch, so it is worth nothing at another node or a day later.
+pub const SERVE_PROVE: &[u8] = b"333.v2.serve.prove";

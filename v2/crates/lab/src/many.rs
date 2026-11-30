@@ -70,6 +70,7 @@ fn scene(run: &mut Run, count: usize, serve: bool) -> io::Result<()> {
     netns::router(&run.dir)?;
     open_host("a", 11)?;
     open_host("b", 12)?;
+    open_host("x", 17)?;
     let file = run.dir.join("333.txt");
     std::fs::write(&file, b"333")?;
     let epoch = EPOCH.to_string();
@@ -122,17 +123,29 @@ fn scene(run: &mut Run, count: usize, serve: bool) -> io::Result<()> {
 /// Two more samples, five epochs apart: memory that keeps growing shows here
 /// (the newcomer is still filling its watch at the first two). Node `a` is
 /// asked for what it observed in each epoch (four pages from b's host), so a
-/// serving node is measured while it serves; one that does not refuses.
+/// serving node is measured while it serves; one that does not refuses. Then
+/// three epochs of a flood of fresh identities from host x. a's bytes sent per
+/// epoch are printed for both.
 fn asked_samples(run: &Run, a: usize, serve: bool) -> io::Result<()> {
     let (me, at, genesis) = (std::env::current_exe()?.to_string_lossy().into_owned(), format!("{LAN}.11:3333"), run.id(a));
+    let per_epoch = |tx0: u64, t: Instant| (netns::link_bytes("a").0.saturating_sub(tx0)) as f64 * EPOCH as f64 / t.elapsed().as_secs_f64();
     for _ in 0..2 {
+        let (tx0, t) = (netns::link_bytes("a").0, Instant::now());
         for _ in 0..5 {
             let asked = netns::ns("b", &[&me, "ask", &at, &EPOCH.to_string(), &genesis, "4"]).unwrap_or_default();
             print!("{asked}");
             pause(EPOCH);
         }
+        println!("TRAFFIC a asked serve={serve} tx_per_epoch={:.0}", per_epoch(tx0, t));
         run.memory();
     }
+    let (tx0, t) = (netns::link_bytes("a").0, Instant::now());
+    for _ in 0..3 {
+        let flood = netns::ns("x", &[&me, "ask", &at, &EPOCH.to_string(), &genesis, "400"]).unwrap_or_default();
+        print!("FLOOD {flood}");
+        pause(EPOCH / 2);
+    }
+    println!("TRAFFIC a flood serve={serve} tx_per_epoch={:.0}", per_epoch(tx0, t));
     let status = run.nano(None, &run.home(a), &["status"])?;
     println!("SERVE {serve} {}", status.lines().find(|l| l.starts_with("Served to archives")).unwrap_or("nothing served"));
     Ok(())

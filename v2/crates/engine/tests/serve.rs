@@ -5,7 +5,7 @@
 
 mod sim;
 
-use n333_engine::{Command, ConnId, MIN_CHARGE, SERVE_NODE, SERVE_PEER, SERVE_SOURCE};
+use n333_engine::{Command, ConnId, FRESH_NODE, MIN_CHARGE, SERVE_NODE, SERVE_PEER, SERVE_SOURCE};
 use n333_msg::{Hello, Observed, REFUSED_NO_IDENTITY, REFUSED_NODE, REFUSED_OFF, REFUSED_PEER, REFUSED_SOURCE, Recent, SERVED, VERSION, epochs_of};
 use n333_wire::{Caps, Frame, Identity, Kind};
 use sim::{Net, Node};
@@ -71,7 +71,7 @@ fn a_node_serves_what_it_observed_and_says_so_in_its_record() {
     assert!(with.seen.iter().all(|s| s.document.as_ref().is_some_and(|d| d.len() == 146)));
     // Its address record offers the capability with the epochs it holds, and
     // the other nodes list it as a server.
-    let servers = net.node(1).servers();
+    let servers = net.node(1).servers(n333_wire::CAP_RECENT);
     let a = servers.iter().find(|(id, _, _)| *id == net.id(0)).expect("b lists a as a server");
     assert_eq!(a.1, "a:1");
     assert!((1..=333).contains(&a.2), "the epochs it holds: {}", a.2);
@@ -82,7 +82,7 @@ fn a_node_serves_what_it_observed_and_says_so_in_its_record() {
 fn a_node_that_does_not_serve_refuses_and_offers_nothing() {
     let mut net = network(false);
     assert_eq!(ask(&mut net, 7, Some(Identity([5; 32])), false).refused, REFUSED_OFF);
-    assert!(net.node(1).servers().iter().all(|(id, _, _)| *id != net.id(0)));
+    assert!(net.node(1).servers(n333_wire::CAP_RECENT).iter().all(|(id, _, _)| *id != net.id(0)));
     assert_eq!(ask(&mut network(true), 7, None, false).refused, REFUSED_NO_IDENTITY, "an asker must show an identity");
 }
 
@@ -112,16 +112,20 @@ fn a_flood_of_fresh_identities_stays_within_the_shares_and_an_honest_asker_is_se
     }
     assert_eq!(peer, SERVE_PEER / MIN_CHARGE);
     assert_eq!(ask(&mut net, 6, Some(Identity([2; 32])), false).refused, REFUSED_PEER);
-    // Many addresses together stop at the node's share.
+    // Fresh identities from many addresses together stop at the fresh share,
+    // half the node's (the rest is for established ones: tests/share.rs).
     let mut last = SERVED;
     for k in 0..SERVE_NODE / MIN_CHARGE {
-        last = ask(&mut net, 1000 + k, Some(Identity([3; 32])), false).refused;
-        if last == REFUSED_NODE {
+        let mut id = [3u8; 32];
+        id[..8].copy_from_slice(&k.to_be_bytes());
+        last = ask(&mut net, 1000 + k, Some(Identity(id)), false).refused;
+        if last != SERVED {
             break;
         }
     }
-    assert!(matches!(last, REFUSED_NODE | REFUSED_PEER));
-    assert_eq!(net.node(0).served().bytes, net.node(0).served().bytes.min(SERVE_NODE + 64 * 1024));
+    assert_eq!(last, REFUSED_SOURCE);
+    assert!(net.node(0).served().bytes <= FRESH_NODE + 64 * 1024);
+    assert_ne!(last, REFUSED_NODE, "the fresh share ends before the node's");
     // The next epoch the shares start again.
     net.run(1);
     assert_eq!(ask(&mut net, 99, Some(Identity([4; 32])), false).refused, SERVED);
