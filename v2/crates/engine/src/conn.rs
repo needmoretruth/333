@@ -43,7 +43,7 @@ impl Purpose {
 
     /// The identity a dialled node is to show for any reason: the one expected,
     /// the one an entry source offered, the one a lookup listed.
-    const fn wanted(&self) -> Option<Identity> {
+    pub(crate) const fn wanted(&self) -> Option<Identity> {
         match self {
             Self::Push(t) | Self::Reconcile(t) | Self::Ask(t) | Self::Find { id: t, known: true, .. } => Some(*t),
             Self::First { expect, .. } => *expect,

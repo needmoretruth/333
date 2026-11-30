@@ -6,6 +6,7 @@ use crate::entry::Sources;
 use crate::home::Home;
 use crate::modules::{FromModule, Modules};
 use crate::net::{self, Out};
+use crate::seal::{Counts, Encrypt, Link, Sealing, static_key};
 use crate::socks::Via;
 use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local, Platform};
 use n333_modkit::{Message, Registry};
@@ -14,8 +15,9 @@ use n333_wire::{Frame, Identity};
 use std::collections::BTreeMap;
 use std::io;
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 
@@ -45,8 +47,8 @@ pub type Node = Engine<FsJournal, OsPlatform>;
 /// What reaches the loop.
 #[derive(Debug)]
 pub(crate) enum Input {
-    Accepted(TcpStream),
-    Connected(ConnId, TcpStream),
+    Accepted(Link),
+    Connected(ConnId, Link),
     /// A frame, holding its share of the read budget until it is handled.
     Frame(ConnId, Frame, net::Held),
     /// A writer wrote everything it was given.
@@ -86,8 +88,12 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.inherit_age = s.inherit_age;
     cfg.neighbours = s.neighbours;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
+    let identities = home.identities()?;
+    // A node states the key it answers sealed connections with (spec/stable.md 5.1).
+    cfg.key = identities.first().filter(|_| s.encrypt != Encrypt::Off).map(|(seed, _)| static_key(Some(seed)).public());
+    cfg.plain = s.encrypt != Encrypt::Only;
     let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform, unix_now());
-    for (seed, inc) in home.identities()? {
+    for (seed, inc) in identities {
         engine.add_local(Local::open(seed, inc).ok_or(io::ErrorKind::InvalidData)?);
     }
     Ok(engine)
@@ -162,19 +168,24 @@ struct Running {
     via: Via,
     /// What the readers of all connections may hold unhandled (`net::Budget`).
     budget: net::Budget,
+    /// The sealing mode and the static key (`crate::seal`).
+    sealing: Arc<Sealing>,
+    /// The connections opened, sealed and plain.
+    counts: Counts,
 }
 
 /// Binds the listening socket and feeds its connections to the loop. Through a
 /// Tor transport the node listens on a loopback port only, which the onion service
 /// forwards to; others never learn the machine's address.
-async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>) -> io::Result<u16> {
+async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>, sealing: Arc<Sealing>) -> io::Result<u16> {
     let listener = TcpListener::bind(addr).await?;
     let port = listener.local_addr()?.port();
     tokio::spawn(async move {
         while let Ok((s, _)) = listener.accept().await {
-            if tx.send(Input::Accepted(s)).is_err() {
+            if tx.is_closed() {
                 return;
             }
+            net::accepted(s, sealing.clone(), tx.clone());
         }
     });
     Ok(port)
@@ -183,18 +194,23 @@ async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>) -> io::Result<u16>
 /// Opens the listening socket: the user's address, or with a Tor transport a
 /// loopback port its onion service forwards to (design 11.2: then nothing that
 /// shows this machine's address runs). Returns the transport and that port.
-async fn bind(home: &Home, settings: &mut crate::home::Settings, tx: &UnboundedSender<Input>) -> io::Result<(Option<String>, Option<u16>)> {
+async fn bind(
+    home: &Home,
+    settings: &mut crate::home::Settings,
+    tx: &UnboundedSender<Input>,
+    sealing: &Arc<Sealing>,
+) -> io::Result<(Option<String>, Option<u16>)> {
     let transport = Registry::of_home(&home.dir).transport()?;
     if transport.is_none() {
         if let Some(l) = &settings.listen {
-            listen(l.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone()).await?;
+            listen(l.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone()).await?;
         }
         return Ok((None, None));
     }
     // Nothing of this run sees the machine's address: no beacons, no BitTorrent
     // DHT, no --listen.
     (settings.nearby, settings.mainline_dht, settings.listen) = (false, false, None);
-    let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone()).await?;
+    let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone()).await?;
     Ok((transport, Some(forward)))
 }
 
@@ -210,12 +226,15 @@ pub async fn run(home: Home) -> io::Result<()> {
         engine.join(addr.to_string(), pin.to_string());
     }
     let (tx, mut rx) = unbounded_channel::<Input>();
-    let (transport, forward) = bind(&home, &mut settings, &tx).await?;
+    let first = home.identities()?.into_iter().next().map(|(seed, _)| seed);
+    let sealing = Arc::new(Sealing { mode: settings.encrypt, key: static_key(first.as_ref()) });
+    let (transport, forward) = bind(&home, &mut settings, &tx, &sealing).await?;
     control::serve(&home.control(), tx.clone())?;
     let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, tx.clone()).await;
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
-    let mut r = Running { home, engine, writers: BTreeMap::new(), tx, modules, transport, via, budget: net::Budget::new() };
+    let (writers, budget, counts) = (BTreeMap::new(), net::Budget::new(), Counts::default());
+    let mut r = Running { home, engine, writers, tx, modules, transport, via, budget, sealing, counts };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
@@ -227,19 +246,7 @@ pub async fn run(home: Home) -> io::Result<()> {
             }
             Some(input) = rx.recv() => match input {
                 Input::Entry(a) => { sources.arrived(&mut r.engine, a); false }
-                Input::Control(what, reply) if what == "reload" => {
-                    // A transport added or removed changes how the node listens and
-                    // dials: that takes a restart, which the caller does.
-                    let transport = Registry::of_home(&r.home.dir).transport().ok().flatten();
-                    let answer = if transport == r.transport {
-                        r.modules.reload(r.home.settings().map(|s| s.modules).unwrap_or_default()).await;
-                        "reloaded\n"
-                    } else {
-                        "restart\n"
-                    };
-                    let _ = reply.send(answer.into());
-                    false
-                }
+                Input::Control(what, reply) if what == "reload" => { r.reload(reply).await; false }
                 other => r.handle(other),
             },
         };
@@ -264,16 +271,31 @@ fn onion_file(home: &Home, transport: &str) -> std::path::PathBuf {
 }
 
 impl Running {
+    /// Rereads the module settings. A transport added or removed changes how the
+    /// node listens and dials: that takes a restart, which the caller does.
+    async fn reload(&mut self, reply: oneshot::Sender<String>) {
+        let transport = Registry::of_home(&self.home.dir).transport().ok().flatten();
+        let answer = if transport == self.transport {
+            self.modules.reload(self.home.settings().map(|s| s.modules).unwrap_or_default()).await;
+            "reloaded\n"
+        } else {
+            "restart\n"
+        };
+        let _ = reply.send(answer.into());
+    }
+
     /// Handles one input; true when the node is to stop.
     fn handle(&mut self, input: Input) -> bool {
         let (engine, writers, tx, budget) = (&mut self.engine, &mut self.writers, &self.tx, &self.budget);
         match input {
-            Input::Accepted(s) => {
+            Input::Accepted(link) => {
+                self.counts.add(false, link.session.is_some());
                 let conn = engine.accept();
-                writers.insert(conn, net::attach(conn, s, tx, budget));
+                writers.insert(conn, net::attach(conn, link, tx, budget));
             }
-            Input::Connected(conn, s) => {
-                writers.insert(conn, net::attach(conn, s, tx, budget));
+            Input::Connected(conn, link) => {
+                self.counts.add(true, link.session.is_some());
+                writers.insert(conn, net::attach(conn, link, tx, budget));
                 engine.connected(conn);
             }
             // The frame's share of the budget goes back when `_held` drops, after
@@ -315,6 +337,7 @@ impl Running {
         match what {
             "status" => {
                 let mut out = status_lines(&self.engine);
+                out.push_str(&self.counts.lines(self.sealing.mode));
                 if let Some(t) = &self.transport {
                     let socks = if let Via::Socks(p) = self.via { format!(" socks={p}") } else { String::new() };
                     out.push_str(&format!("transport {t} ready={}{socks}\n", u8::from(self.via != Via::Down)));
@@ -357,7 +380,7 @@ impl Running {
 
     fn apply(&mut self, c: Command) {
         match c {
-            Command::Connect { conn, addr } => net::dial(conn, addr, self.via, self.tx.clone()),
+            Command::Connect { conn, addr, seal } => net::dial(conn, addr, self.via, seal, self.sealing.clone(), self.tx.clone()),
             Command::Send { conn, bytes, delay_ms } => {
                 if let Some(w) = self.writers.get(&conn) {
                     let _ = w.send(Out::Bytes(bytes, delay_ms));

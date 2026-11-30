@@ -5,7 +5,7 @@
 //! that no change of the counting mechanism touches: hashing with domains, the
 //! presence chain and its batches, keys from a seed, signatures, the identity
 //! document and its text form, and frames. The network layer's records and
-//! frames are in `network.rs`.
+//! frames are in `network.rs`, the transport handshake in `seal.rs`.
 
 use crate::text::{Block, hex, unhex, unhex32};
 use crate::{entry, modules, network};
@@ -48,6 +48,7 @@ pub(crate) fn compute(b: &Block) -> Out {
         "hello" => network::hello(b),
         "leaf" => network::leaf(b),
         "leaves" => network::leaves(b),
+        "seal" => crate::seal::seal(b),
         "module_frame" => modules::module_frame(b),
         "manifest" => modules::manifest(b),
         "route" => entry::route(b),
@@ -148,6 +149,7 @@ pub(crate) fn samples() -> Vec<Block> {
     }
     out.push(sample_inception(&seed));
     out.extend(network::samples(&seed));
+    out.extend(crate::seal::samples());
     out
 }
 

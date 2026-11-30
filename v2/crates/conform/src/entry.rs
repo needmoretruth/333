@@ -93,7 +93,7 @@ pub(crate) fn beacon(b: &Block) -> Out {
 /// `from` for network `genesis`.
 pub(crate) fn visit(b: &Block) -> Out {
     let signed_for = Identity(b32(b, "signed_for")?);
-    let (_, _, record) = address_record(b32(b, "seed")?, num(b, "epoch")?, need(b, "addr")?, &signed_for, b32(b, "randomness")?)?;
+    let (_, _, record) = address_record(b32(b, "seed")?, num(b, "epoch")?, need(b, "addr")?, &signed_for, b32(b, "randomness")?, None)?;
     let mut board = Board::new();
     let kept = board
         .visit(&Identity(b32(b, "genesis")?), ip(b, "from")?, &record, &mut |k, d, body, scheme, sig| n333_crypto::verify(k, d, body, scheme, sig).is_ok());

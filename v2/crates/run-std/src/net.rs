@@ -1,5 +1,7 @@
 //! TCP connections: one reader and one writer task per connection, frames in and
-//! bytes out over channels to the node's single loop.
+//! bytes out over channels to the node's single loop. On a sealed connection
+//! (`crate::seal`) the reader opens chunks and the writer seals them; the frames
+//! inside are the same either way.
 //!
 //! Memory stays the same however much a peer sends: a reader takes a frame off the
 //! socket only when the frames read but not yet handled by the loop, over all
@@ -8,9 +10,12 @@
 //! hears when they are written (`Input::Flushed`).
 
 use crate::node::Input;
-use crate::socks::{self, Via};
-use n333_engine::ConnId;
+use crate::seal::{self, Link, Sealing};
+use crate::socks::Via;
+use n333_engine::{ConnId, Seal};
+use n333_seal::{Opener, Sealer, chunk_len};
 use n333_wire::{Frame, LENGTH_LEN, frame_length};
+use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -55,30 +60,87 @@ pub(crate) enum Out {
 }
 
 /// Starts the tasks of an open connection; returns its writer's channel.
-pub(crate) fn attach(conn: ConnId, stream: TcpStream, to_node: &UnboundedSender<Input>, budget: &Budget) -> UnboundedSender<Out> {
-    let _ = stream.set_nodelay(true);
-    let (r, w) = stream.into_split();
+pub(crate) fn attach(conn: ConnId, link: Link, to_node: &UnboundedSender<Input>, budget: &Budget) -> UnboundedSender<Out> {
+    let _ = link.stream.set_nodelay(true);
+    let (r, w) = link.stream.into_split();
+    let (sealer, source) = match link.session {
+        Some(s) => (Some(s.sealer), Source::Sealed { r, opener: s.opener, plain: Vec::new(), at: 0 }),
+        None => (None, Source::Plain(r)),
+    };
     let (tx, rx) = unbounded_channel();
-    tokio::spawn(read_frames(conn, r, to_node.clone(), budget.clone()));
-    tokio::spawn(write_bytes(conn, w, rx, to_node.clone()));
+    tokio::spawn(read_frames(conn, source, link.first, to_node.clone(), budget.clone()));
+    tokio::spawn(write_bytes(conn, w, sealer, rx, to_node.clone()));
     tx
 }
 
-/// Dials `addr` the way `via` says (`crate::socks`) and reports the result to
-/// the loop.
-pub(crate) fn dial(conn: ConnId, addr: String, via: Via, to_node: UnboundedSender<Input>) {
+/// Sets up a connection the listener accepted (`crate::seal::answer`) and hands
+/// it to the loop; one that may not stay is closed here.
+pub(crate) fn accepted(stream: TcpStream, sealing: Arc<Sealing>, to_node: UnboundedSender<Input>) {
     tokio::spawn(async move {
-        let _ = to_node.send(match socks::connect(via, &addr).await {
-            Ok(s) => Input::Connected(conn, s),
-            Err(_) => Input::Failed(conn),
+        if let Some(link) = seal::answer(stream, &sealing).await {
+            let _ = to_node.send(Input::Accepted(link));
+        }
+    });
+}
+
+/// Dials `addr` the way `via` says, seals it the way `seal` and the mode say
+/// (`crate::seal::dial`), and reports the result to the loop.
+pub(crate) fn dial(conn: ConnId, addr: String, via: Via, seal: Seal, sealing: Arc<Sealing>, to_node: UnboundedSender<Input>) {
+    tokio::spawn(async move {
+        let _ = to_node.send(match seal::dial(via, &addr, seal, &sealing).await {
+            Some(link) => Input::Connected(conn, link),
+            None => Input::Failed(conn),
         });
     });
 }
 
-async fn read_frames(conn: ConnId, mut r: OwnedReadHalf, to_node: UnboundedSender<Input>, budget: Budget) {
+/// Where a reader's bytes come from: the socket, or the chunks opened from it.
+enum Source {
+    Plain(OwnedReadHalf),
+    Sealed { r: OwnedReadHalf, opener: Opener, plain: Vec<u8>, at: usize },
+}
+
+impl Source {
+    /// Fills `out`, waiting at most [`IDLE`] for each piece from the socket.
+    async fn read_exact(&mut self, out: &mut [u8]) -> io::Result<()> {
+        let idle = |e| io::Error::new(io::ErrorKind::TimedOut, e);
+        let (r, opener, plain, at) = match self {
+            Self::Plain(r) => return tokio::time::timeout(IDLE, r.read_exact(out)).await.map_err(idle)?.map(|_| ()),
+            Self::Sealed { r, opener, plain, at } => (r, opener, plain, at),
+        };
+        let mut filled = 0;
+        while filled < out.len() {
+            if *at == plain.len() {
+                let mut prefix = [0u8; 2];
+                tokio::time::timeout(IDLE, r.read_exact(&mut prefix)).await.map_err(idle)??;
+                let mut chunk = vec![0u8; chunk_len(prefix).ok_or(io::ErrorKind::InvalidData)?];
+                tokio::time::timeout(IDLE, r.read_exact(&mut chunk)).await.map_err(idle)??;
+                // A chunk that does not open ends the connection.
+                *plain = opener.open(&chunk).map_err(|_| io::ErrorKind::InvalidData)?;
+                *at = 0;
+            }
+            let take = (out.len() - filled).min(plain.len() - *at);
+            let from = plain.get(*at..*at + take).ok_or(io::ErrorKind::InvalidData)?;
+            out.get_mut(filled..filled + take).ok_or(io::ErrorKind::InvalidData)?.copy_from_slice(from);
+            filled += take;
+            *at += take;
+        }
+        Ok(())
+    }
+}
+
+async fn read_frames(conn: ConnId, mut r: Source, first: Option<Frame>, to_node: UnboundedSender<Input>, budget: Budget) {
+    if let Some(f) = first {
+        let Ok(held) = budget.0.clone().acquire_many_owned(Budget::share(f.body.len())).await else {
+            return;
+        };
+        if to_node.send(Input::Frame(conn, f, held)).is_err() {
+            return;
+        }
+    }
     loop {
         let mut prefix = [0u8; LENGTH_LEN];
-        let ok = matches!(tokio::time::timeout(IDLE, r.read_exact(&mut prefix)).await, Ok(Ok(_)));
+        let ok = r.read_exact(&mut prefix).await.is_ok();
         let Some(n) = ok.then(|| frame_length(prefix)).flatten() else {
             break;
         };
@@ -87,7 +149,7 @@ async fn read_frames(conn: ConnId, mut r: OwnedReadHalf, to_node: UnboundedSende
             break;
         };
         let mut body = vec![0u8; n];
-        if !matches!(tokio::time::timeout(IDLE, r.read_exact(&mut body)).await, Ok(Ok(_))) {
+        if r.read_exact(&mut body).await.is_err() {
             break;
         }
         let Some(frame) = Frame::from_bytes(body) else {
@@ -100,13 +162,18 @@ async fn read_frames(conn: ConnId, mut r: OwnedReadHalf, to_node: UnboundedSende
     let _ = to_node.send(Input::Closed(conn));
 }
 
-async fn write_bytes(conn: ConnId, mut w: OwnedWriteHalf, mut rx: UnboundedReceiver<Out>, to_node: UnboundedSender<Input>) {
+async fn write_bytes(conn: ConnId, mut w: OwnedWriteHalf, mut sealer: Option<Sealer>, mut rx: UnboundedReceiver<Out>, to_node: UnboundedSender<Input>) {
     while let Some(out) = rx.recv().await {
         match out {
             Out::Bytes(b, delay) => {
                 if delay > 0 {
                     tokio::time::sleep(Duration::from_millis(u64::from(delay))).await;
                 }
+                let b = match sealer.as_mut().map(|s| s.seal(&b)) {
+                    None => b,
+                    Some(Ok(sealed)) => sealed,
+                    Some(Err(_)) => break,
+                };
                 if w.write_all(&b).await.is_err() {
                     break;
                 }

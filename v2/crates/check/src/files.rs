@@ -9,11 +9,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::layers::PURE;
+
 /// The longest a source file may be, in lines before `#[cfg(test)]`.
 const MAX_LINES: usize = 400;
-
-/// Pure crates (they must be `no_std`).
-const PURE: [&str; 7] = ["crypto", "presence", "wire", "msg", "rules", "roll", "engine"];
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {

@@ -76,11 +76,11 @@ impl Run {
         Ok(())
     }
 
-    /// Starts node `i` again in its namespace.
-    pub(crate) fn resume(&mut self, i: usize) -> io::Result<()> {
+    /// Starts node `i` again in its namespace, with `flags` before `start`.
+    pub(crate) fn resume(&mut self, i: usize, flags: &[&str]) -> io::Result<()> {
         let Some(n) = self.nodes.get(i) else { return Ok(()) };
         let (name, home) = (n.name, n.home.clone());
-        let started = self.nano(Some(name), &home, &["start"])?;
+        let started = self.nano(Some(name), &home, &[flags, &["start"]].concat())?;
         if let Some(n) = self.nodes.get_mut(i) {
             n.pid = started_pid(&started);
         }

@@ -13,7 +13,7 @@ use n333_crypto::Seed;
 use n333_engine::{Journal, Local, Platform};
 use n333_rules::epoch_at;
 use n333_run_std::node::PINNED_GENESIS;
-use n333_run_std::{Home, OsPlatform, Settings, open, run, unix_now};
+use n333_run_std::{Encrypt, Home, OsPlatform, Settings, open, run, unix_now};
 use n333_wire::Identity;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -30,6 +30,8 @@ struct Args {
     choices: Choices,
     /// Modules to add as a new identity is made, before its first address record (`--with tor`).
     with: Vec<String>,
+    /// Whether connections are sealed (`--encrypt on|off|only`); saved in the settings.
+    encrypt: Option<Encrypt>,
     command: Vec<String>,
 }
 
@@ -75,6 +77,7 @@ fn parse() -> Result<Args, String> {
             "--no-default-sources" => c.no_default_sources = true,
             "--no-mainline" => c.no_mainline = true,
             "--with" => a.with.push(it.next().ok_or_else(usage)?),
+            "--encrypt" => a.encrypt = Some(it.next().as_deref().and_then(Encrypt::parse).ok_or_else(usage)?),
             _ => a.command.push(w),
         }
     }
@@ -104,6 +107,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     s.contacts = c.contacts.clone().or(s.contacts);
     s.default_sources = s.default_sources && !c.no_default_sources;
     s.mainline_dht = s.mainline_dht && !c.no_mainline;
+    s.encrypt = args.encrypt.unwrap_or(s.encrypt);
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
     let _ = fs::set_permissions(&home.dir, fs::Permissions::from_mode(0o700));
     let added = with_modules(args)?;
@@ -172,8 +176,22 @@ fn dialable(addr: &str) -> bool {
     addr.parse::<std::net::SocketAddr>().is_ok() || addr.rsplit_once(':').is_some_and(|(h, p)| h.ends_with(".onion") && p.parse::<u16>().is_ok())
 }
 
+/// Saves `--encrypt` given to `run` or `start` in the settings of an existing
+/// home, so it holds from this start on.
+fn save_encrypt(args: &Args) -> Result<(), String> {
+    let (home, Some(mode)) = (args.home(), args.encrypt) else {
+        return Ok(());
+    };
+    let mut s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
+    s.encrypt = mode;
+    home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))
+}
+
 fn command(args: &Args) -> Result<String, String> {
     let words: Vec<&str> = args.command.iter().map(String::as_str).collect();
+    if matches!(words.as_slice(), ["run" | "start"]) {
+        save_encrypt(args)?;
+    }
     match words.as_slice() {
         ["enter"] => enter(args),
         ["meet", ..] => Err(say("meet.moved", &[])),

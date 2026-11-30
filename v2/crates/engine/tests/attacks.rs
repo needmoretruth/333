@@ -98,7 +98,7 @@ fn two_addresses_for_one_epoch_are_a_proof_anyone_checks() {
     let inc = net.node(2).locals()[0].inception;
     let epoch = net.epoch() + 1;
     let sign = |addr: &str| {
-        let a = Address { rule: 1, epoch, inception: inc.to_bytes().to_vec(), addr: Some(addr.into()) };
+        let a = Address { rule: 1, epoch, inception: inc.to_bytes().to_vec(), addr: Some(addr.into()), key: None };
         encode(&seal(&a, |b| (1, fake_sign(&inc.key, &bound(domain::REC_ADDR, &genesis), b))))
     };
     assert!(net.node_mut(0).take_record(Kind::Address.number(), sign("c:1")));

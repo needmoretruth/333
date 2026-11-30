@@ -173,7 +173,7 @@ fn a_hostile_meeting_point_cannot_forge_a_contact() {
     forged[from..from + 13].copy_from_slice(at(9, 0, 9).as_bytes());
     let h_local = net.stranger(5);
     let a_inception = net.node(a).locals()[0].inception;
-    let body = Address { rule: 1, epoch: net.epoch(), inception: a_inception.to_bytes().to_vec(), addr: Some(at(9, 0, 9)) };
+    let body = Address { rule: 1, epoch: net.epoch(), inception: a_inception.to_bytes().to_vec(), addr: Some(at(9, 0, 9)), key: None };
     let wrong_key = encode(&seal(&body, |bytes| (1, fake_sign(&h_local.inception.key, &bound(domain::REC_ADDR, &genesis), bytes))));
     let other_network = net.address_record(&h_local, net.id(a), Some(at(9, 0, 9)));
     for (what, record) in [("forged address", &forged), ("wrong key", &wrong_key), ("other network", &other_network)] {

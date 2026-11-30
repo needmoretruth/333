@@ -8,7 +8,7 @@
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs, unreachable_pub)]
 
 use n333_crypto::{Error, PublicKey, SecretKey, Seed, domain, hash, hash_parts};
-use n333_engine::{Command, Config, ConnId, Engine, Event, Journal, Local, MemJournal, Platform};
+use n333_engine::{Command, Config, ConnId, Engine, Event, Journal, Local, MemJournal, Platform, Seal};
 use n333_msg::{Address, Found, Leaf, Peer, bound, seal};
 use n333_rules::epoch_at;
 use n333_wire::{Frame, Identity, Kind, encode};
@@ -57,6 +57,12 @@ pub struct Machine {
     pub sent: BTreeMap<u16, u64>,
     /// Every address it dialled.
     pub dialled: Vec<String>,
+    /// How it asked each dial to be sealed.
+    pub seals: Vec<(String, Seal)>,
+    /// Plain connections it opened or took (the runtime's sealing, modelled:
+    /// `cfg.key` is `None` for a node that does not seal, `cfg.plain` false for
+    /// one that seals only).
+    pub plain: u64,
     /// Its runtime never reports bytes written (a peer that stopped reading).
     pub unwritten: bool,
     /// The most Items frames it handed over on one connection before hearing
@@ -158,6 +164,8 @@ impl Net {
             events: Vec::new(),
             sent: BTreeMap::new(),
             dialled: Vec::new(),
+            seals: Vec::new(),
+            plain: 0,
             unwritten: false,
             most_unflushed: 0,
         });
@@ -240,6 +248,21 @@ impl Net {
         }
     }
 
+    /// Whether a dial from `d` to `r` sealed as `seal` asks opens sealed
+    /// (`Some(true)`), plain, or not at all, as `n333_run_std::seal` decides.
+    fn sealed(&self, d: usize, r: usize, seal: Seal) -> Option<bool> {
+        let (d, r) = (&self.machines[d].cfg, &self.machines[r].cfg);
+        if d.key.is_none() {
+            return r.plain.then_some(false);
+        }
+        match seal {
+            Seal::Key(k) => (r.key == Some(k)).then_some(true),
+            Seal::Plain => (d.plain && r.plain).then_some(false),
+            Seal::Unknown if r.key.is_some() => Some(true),
+            Seal::Unknown => d.plain.then_some(false),
+        }
+    }
+
     fn can_link(&self, a: usize, b: usize) -> bool {
         !self.blocked.contains(&(a, b)) && !self.blocked.contains(&(b, a))
     }
@@ -266,21 +289,29 @@ impl Net {
         Frame::of(Kind::Found.number(), &Found { target: found.target, peers: self.hostile_peers(), items: Vec::new() })
     }
 
+    /// Machine `i` dials `addr`.
+    fn connect(&mut self, i: usize, conn: ConnId, addr: String, seal: Seal) {
+        self.machines[i].dialled.push(addr.clone());
+        let target = self.machines.iter().position(|m| m.up && m.cfg.listen.as_deref() == Some(addr.as_str()));
+        self.machines[i].seals.push((addr, seal));
+        match target.map(|t| (t, self.sealed(i, t, seal))) {
+            Some((t, Some(sealed))) if self.machines[i].up && self.can_link(i, t) => {
+                if !sealed {
+                    self.machines[i].plain += 1;
+                    self.machines[t].plain += 1;
+                }
+                let c2 = self.node_mut(t).accept();
+                self.links.insert((i, conn), (t, c2));
+                self.links.insert((t, c2), (i, conn));
+                self.node_mut(i).connected(conn);
+            }
+            _ => self.node_mut(i).closed(conn),
+        }
+    }
+
     fn apply(&mut self, i: usize, c: Command) {
         match c {
-            Command::Connect { conn, addr } => {
-                self.machines[i].dialled.push(addr.clone());
-                let target = self.machines.iter().position(|m| m.up && m.cfg.listen.as_deref() == Some(addr.as_str()));
-                match target {
-                    Some(t) if self.machines[i].up && self.can_link(i, t) => {
-                        let c2 = self.node_mut(t).accept();
-                        self.links.insert((i, conn), (t, c2));
-                        self.links.insert((t, c2), (i, conn));
-                        self.node_mut(i).connected(conn);
-                    }
-                    _ => self.node_mut(i).closed(conn),
-                }
-            }
+            Command::Connect { conn, addr, seal } => self.connect(i, conn, addr, seal),
             Command::Send { conn, bytes, .. } => {
                 let Some(&(t, c2)) = self.links.get(&(i, conn)) else {
                     return;
@@ -353,7 +384,7 @@ impl Net {
     /// The address record of `local` for this epoch, signed for the network of
     /// `genesis`.
     pub fn address_record(&self, local: &Local, genesis: Identity, addr: Option<String>) -> Vec<u8> {
-        let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr };
+        let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr, key: None };
         let dom = bound(domain::REC_ADDR, &genesis);
         encode(&seal(&a, |b| (1, fake_sign(&local.inception.key, &dom, b))))
     }

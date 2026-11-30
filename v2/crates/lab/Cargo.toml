@@ -20,6 +20,9 @@ n333-wire.workspace = true
 n333-store-fs.workspace = true
 n333-run-std.workspace = true
 getrandom.workspace = true
+n333-seal.workspace = true
+# Only for its generator over getrandom, to time a handshake as a node makes it.
+clatter = { workspace = true, features = ["getrandom"] }
 
 [lints]
 workspace = true

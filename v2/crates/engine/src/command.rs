@@ -18,6 +18,8 @@ pub enum Command {
         conn: ConnId,
         /// `host:port`.
         addr: String,
+        /// How to seal it.
+        seal: Seal,
     },
     /// Write bytes (whole frames) after `delay_ms` milliseconds.
     Send {
@@ -35,6 +37,21 @@ pub enum Command {
     },
     /// Write a line to the log.
     Log(Event),
+}
+
+/// How the runtime seals a connection it opens (n333-seal, spec/stable.md 5.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Seal {
+    /// The dialled identity's record names this static key: seal, and end the
+    /// connection if the node answers with any other key or does not seal.
+    Key([u8; 32]),
+    /// The dialled identity's record names no key: its node does not seal. A node
+    /// in "sealed only" mode never gets this (it keeps no such address).
+    Plain,
+    /// Nothing says (an invitation, an entry source, a DHT answer): seal and take
+    /// the key the node shows; the runtime's mode decides whether a node that does
+    /// not seal is dialled again in plain.
+    Unknown,
 }
 
 /// Something worth a log line. Standard terms: epoch, active peer.

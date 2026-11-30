@@ -136,12 +136,105 @@ wherever they travel. FROZEN numbers:
 | 13 | File: the bytes of `333.txt` |
 | 18 | Range: the part of the record space a node samples, `centre` and `reach` (spec/sample.md) |
 | 19 | Show: the identity a dialler expects at the address it dialled (spec/entry.md) |
+| 20 | Seal: one handshake message of a sealed connection (section 5.1); its body is the raw message, not postcard |
 | 102 | Address record |
 | 105 | Batch record |
 | 107 | Equivocation proof |
 
 Numbers 4, 5, 100, 101, 103, 104 and 106 belonged to designs withdrawn before
 release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `leaves`.
+
+### 5.1 Sealed connections
+
+A connection is sealed (encrypted and authenticated) when both ends can and
+want to; otherwise it is plain and works as before. Sealing changes nothing above
+the frames: a sealed connection carries exactly the frames a plain one carries.
+The first frame tells which it is: a Hello starts a plain connection, a Seal
+frame a sealed one, so no capability is needed. A node of a build before sealing
+answers a first frame that is not a Hello with a Bye (section 5), which lets a
+sealing node fall back.
+
+**The handshake (FROZEN).** The dialler sends first. Four messages, each the
+body of one Seal frame (kind 20):
+
+| # | from | layer | Noise tokens | bytes |
+|---|---|---|---|---|
+| 1 | dialler | outer | `e` | 32 |
+| 2 | answerer | outer | `e, ee, s, es` | 96 |
+| 3 | dialler | inner, sealed with the outer keys | `e` (ML-KEM-768 encapsulation key) | 1,216 |
+| 4 | answerer | inner, sealed with the outer keys | `ekem` (ML-KEM-768 ciphertext) | 1,120 |
+
+The outer handshake is `Noise_NX_25519_ChaChaPoly_SHA256`, the inner one
+`Noise_pqNN_MLKEM768_ChaChaPoly_SHA256` (PQNoise), both with the prologue
+`333.v2.seal` and empty payloads. When the outer handshake ends, the inner one
+calls `MixHash("clatter.hybrid_dual_layer.outer")` and then
+`MixKeyAndHash(h)` with the outer handshake hash `h`; messages 3 and 4 are
+encrypted with the outer transport keys (each direction's own key, nonce 0, empty
+associated data). This is the dual-layer hybrid handshake of clatter 2.3
+(`HybridDualLayerHandshake`), so its two-layer construction is not ours to get
+wrong. The connection's keys are the inner handshake's: they come from both
+X25519 and ML-KEM, so a recorded connection stays closed to anyone who breaks only
+one of them, a future quantum computer included. Sizes: message 2 is 32 + 48
+(the static key, sealed) + 16 (the payload tag); messages 3 and 4 are 1,184 and
+1,088 bytes of ML-KEM plus the inner and the outer tag. With frame heads a
+handshake is 2,488 bytes on the wire, two round trips. Vectors: kind `seal`.
+
+**After the handshake.** Each side sends the bytes of its frames (Hello first)
+as chunks: `length (2 bytes BE, counts what follows) || ChaCha20-Poly1305
+ciphertext and its 16-byte tag`, at most 65,519 plaintext bytes and never none;
+the nonce is the number of chunks this side sent before, from 0, and the
+associated data is empty. Chunk boundaries mean nothing. A chunk that fails to
+open (changed, cut, moved, repeated, or from another connection) ends the
+connection, and nothing in it is taken.
+
+**Keys.** The answering node shows a static X25519 key (`s`). A node that seals
+names that key in its address record (`key`, section 7), next to its address. A
+dialler that dials the address of a record naming a key checks, between messages
+2 and 3, that the answering node showed that key, and ends the connection before
+message 3 otherwise. An address that comes without a record (an invitation, a
+seed, a DHT answer, a contact file, a meeting point, a beacon) takes whatever key
+the answering node shows: sealed against those who watch, not against a man in
+the middle (the PIN of an invitation still checks the identity in the Hello).
+Every other key is new for each connection, on both sides, so two connections
+share no key material and a static key taken from a node later opens none it made
+before. The program derives the static key from its first identity's seed,
+`H("333.v2.seal.key", seed)` as the X25519 secret (a program choice, not FROZEN).
+
+FROZEN because two programs must agree byte for byte: a change takes a new kind
+number for the first frame, never a change of kind 20.
+
+**Modes (a program setting, `encrypt`).**
+
+| mode | dials | answers | states a key |
+|---|---|---|---|
+| `on` (default) | sealed to every address whose record names a key, and nothing else there (never plain); plain to an address whose record names none; sealed to an address without a record, again plain if the answer is not a Seal frame or the connection ends before one | a Seal frame first: sealed; a Hello first: plain | yes |
+| `only` | sealed only; never an address whose record names no key (it keeps no such address) | a Hello first ends the connection | yes |
+| `off` | plain | plain (a Seal frame first gets a Bye, as from an older node) | no |
+
+A node in mode `only` still counts the plain nodes: their leaves reach it through
+the sealing nodes that talk to both.
+
+**What a man on the path can still do.**
+
+- Watching only, in any mode: he sees the two addresses, when they talk and how
+  much (chunk lengths follow frame lengths; nothing is padded), and that it is
+  333 (the four handshake sizes are plain to see). He sees no identity, genesis,
+  leaf, record or document.
+- Changing bytes: any changed, dropped, moved or repeated chunk ends the
+  connection; he can cut connections, as he always could.
+- Mode `on`, an address whose record names a key: he cannot answer for that
+  key, and a dialler with a key never falls back to plain, so he can only cut.
+- Mode `on`, an address without a record (the first contact through an
+  invitation, a seed or a DHT answer): he can answer as the man in the middle,
+  or answer with a Bye so the dialler tries again plain (downgrade), and then read
+  that connection. The records the newcomer then holds name keys, and its later
+  dials are authenticated.
+- Mode `only`: no downgrade (a Bye or a cut ends the attempt, nothing goes plain);
+  for an address without a record he can still answer as the man in the middle.
+- Mode `off`: everything plain, as before sealing.
+
+Through Tor the connection is sealed inside Tor's own encryption; the onion
+address already authenticates the answering node.
 
 ## 6. Capabilities
 
@@ -185,10 +278,15 @@ the file itself.
 **Records.**
 
 - Address (102): rule number, epoch, the identity document, an optional
-  address to dial. Signed by the identity under `bound("333.v2.rec.addr",
+  address to dial, and an optional static key for sealed connections (32
+  bytes, section 5.1), never without an address. Signed by the identity under `bound("333.v2.rec.addr",
   genesis)`. This is how an identity enters a network's records: a node watches
   an identity once it holds a valid address record of it. A node signs at most
-  one an epoch; only the newest is kept.
+  one an epoch; only the newest is kept. A node that takes no connections (no
+  listening address; behind a Tor module, no onion address yet) states neither
+  an address nor a key, and announces itself nowhere (beacons, mainline DHT,
+  meeting points): without Tor, others learn where it runs only from the
+  connections it opens itself. Tested in `crates/engine/tests/seal.rs`.
 - Batch (105): identity, batch number, the anchor of that batch's chain. Signed under
   `bound("333.v2.rec.batch", genesis)`.
 - Equivocation (107): two records of one kind by one identity with one sequence
@@ -201,6 +299,15 @@ the file itself.
 Records of a kind with a sequence number merge by "newest wins, a contradiction
 becomes a proof"; every other set is a union. Both commute, so nodes that hear
 records in different orders end with the same records.
+
+**No machine information (FROZEN rule).** No frame, record or handshake message
+carries the program's name or version text, the operating system, the CPU, the
+language, the machine's or the user's name, the time zone, or a clock beyond the
+epoch. A Hello carries only the network (epoch length and genesis), the protocol
+version, capabilities, the identity and the epoch; records carry only the fields
+listed here. Without Tor a node shows the path that a node runs at its address
+and nothing else of itself. What a module sends to services outside the network
+follows those services' protocols and is listed in `modules.md`.
 
 **Rules.** Every record names its rule number (base rule 1, FROZEN). Each
 operator's software chooses its rules. A node takes only records of rules its
@@ -261,7 +368,7 @@ reads until the node closes the connection. The answer starts with the line
 
 | request | answer lines |
 |---|---|
-| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. Per attached module: `module <name> version=V state=waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
+| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. Per attached module: `module <name> version=V state=waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `stop` | `stopping`; the node then exits |
 | `reload` | `reloaded` after the node read its modules and their settings again (starting, restarting and stopping modules to match), or `restart` when a Tor module came or went, which changes how the node listens and dials: the caller restarts the node |

@@ -125,7 +125,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let stated = self.watch.find(&id).map_or(NONE, |(_, m)| m.stated);
             if stated != NONE {
                 let stated = u64::from(stated);
-                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen);
+                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen) && self.own_key.get(&id).is_some_and(|k| *k == self.stated_key());
                 if stated >= epoch || same && epoch < stated + RESIGN_AGE {
                     continue;
                 }
@@ -133,7 +133,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let Some(inception) = self.locals.get(local).map(|l| l.inception.to_bytes().to_vec()) else {
                 continue;
             };
-            let a = Address { rule: self.cfg.rule, epoch, inception, addr: self.cfg.listen.clone() };
+            let a = Address { rule: self.cfg.rule, epoch, inception, addr: self.cfg.listen.clone(), key: self.stated_key() };
             if let Some(bytes) = self.sign_record(local, domain::REC_ADDR, &a) {
                 self.take(&Item { kind: Kind::Address.number(), bytes });
             }

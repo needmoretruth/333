@@ -10,8 +10,9 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-/// The pure crates, each allowed to depend only on those before it.
-const PURE: [&str; 9] = ["crypto", "presence", "wire", "dht", "msg", "meet", "rules", "roll", "engine"];
+/// The pure crates, each allowed to depend only on those before it (and each
+/// `no_std`, which `files` checks).
+pub(crate) const PURE: [&str; 10] = ["crypto", "presence", "wire", "seal", "dht", "msg", "meet", "rules", "roll", "engine"];
 /// The platform crates.
 const PLATFORM: [&str; 3] = ["store-fs", "modkit", "run-std"];
 /// The assembly crates.
@@ -20,7 +21,7 @@ const ASSEMBLY: [&str; 3] = ["nano", "mod-meet", "mod-tor"];
 const TOOLS: [&str; 4] = ["check", "conform", "lab", "sign"];
 
 /// Outside crates a pure crate may use: they build for `no_std`.
-const PURE_OUTSIDE: [&str; 5] = ["sha2", "slh-dsa", "postcard", "serde", "zeroize"];
+const PURE_OUTSIDE: [&str; 6] = ["sha2", "slh-dsa", "postcard", "serde", "zeroize", "clatter"];
 
 fn rank(dir: &str) -> Option<(u8, usize)> {
     let find = |list: &[&str]| list.iter().position(|c| *c == dir);

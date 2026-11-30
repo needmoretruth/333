@@ -55,6 +55,8 @@ fn head(lines: &str, out: &mut String) {
     });
     let neighbours = if neighbours == "0" { say("status.none_yet", &[]) } else { neighbours.to_string() };
     line(say("status.neighbours", &[&neighbours, dht]));
+    let count = |a: &str, b: &str| (value(a).parse::<u64>().unwrap_or(0) + value(b).parse::<u64>().unwrap_or(0)).to_string();
+    line(say("status.encrypt", &[value("encrypt"), &count("sealed-in", "sealed-out"), &count("plain-in", "plain-out")]));
     if let Some(t) = lines.lines().find_map(|l| l.strip_prefix("transport ")) {
         let name = t.split(' ').next().unwrap_or("-");
         let ready = t.split(' ').any(|w| w == "ready=1");

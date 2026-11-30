@@ -58,6 +58,8 @@ pub struct Settings {
     /// Module settings, `mod.<module>.<key> <value>` lines in file order (a key
     /// may repeat, like Tor bridges); each module gets its own in its Setup.
     pub modules: Vec<(String, String)>,
+    /// Whether connections are sealed (`encrypt on|off|only`, `crate::seal`).
+    pub encrypt: crate::seal::Encrypt,
 }
 
 impl Default for Settings {
@@ -80,6 +82,7 @@ impl Default for Settings {
             mainline_dht: true,
             contacts: None,
             modules: Vec::new(),
+            encrypt: crate::seal::Encrypt::default(),
         }
     }
 }
@@ -177,6 +180,7 @@ impl Home {
                 "default-sources" => s.default_sources = v != "0",
                 "mainline-dht" => s.mainline_dht = v != "0",
                 "contacts" => s.contacts = Some(v.to_string()),
+                "encrypt" => s.encrypt = crate::seal::Encrypt::parse(v).ok_or(io::ErrorKind::InvalidData)?,
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
                 _ => {}
             }
@@ -193,6 +197,7 @@ impl Home {
         let mut out = format!("net {}\nheight {}\nwatch {}\ninherit-age {}\n", s.net, s.height, s.watch, u8::from(s.inherit_age));
         out.push_str(&format!("neighbours {}\nnearby {}\n", s.neighbours, u8::from(s.nearby)));
         out.push_str(&format!("default-sources {}\nmainline-dht {}\n", u8::from(s.default_sources), u8::from(s.mainline_dht)));
+        out.push_str(&format!("encrypt {}\n", s.encrypt.word()));
         let one = [("genesis", &s.genesis), ("listen", &s.listen), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {
             if let Some(v) = v {

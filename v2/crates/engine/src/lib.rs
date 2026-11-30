@@ -35,12 +35,13 @@ mod local;
 mod outbox;
 mod platform;
 pub mod policy;
+mod reach;
 mod recon;
 mod schedule;
 mod status;
 mod took;
 
-pub use command::{Command, ConnId, Event};
+pub use command::{Command, ConnId, Event, Seal};
 pub use contact::JoinFailure;
 pub use engine::{Config, Engine, WATCH_PC, WATCH_SMALL};
 pub use entry::Source;

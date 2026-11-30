@@ -6,11 +6,11 @@ use crate::journal::{Journal, Log};
 use crate::local::Local;
 use crate::platform::Platform;
 use alloc::collections::BTreeMap;
-use alloc::string::{String, ToString};
+use alloc::string::String;
 use alloc::vec::Vec;
 use n333_crypto::Digest;
-use n333_msg::{Address, Item, Opened};
-use n333_roll::{Entry, NONE, Watch};
+use n333_msg::Item;
+use n333_roll::Watch;
 use n333_rules::{BASE_RULE, epoch_at};
 use n333_wire::{Frame, Identity, Inception};
 
@@ -57,6 +57,14 @@ pub struct Config {
     /// transport's onion address): while `listen` is `None` it signs no address
     /// record, so the first one it signs names the address it is reached at.
     pub address_later: bool,
+    /// The static key this node shows when it answers a sealed connection
+    /// (n333-seal), stated in its records next to its address; `None` when it does
+    /// not seal (the user turned sealing off).
+    pub key: Option<[u8; 32]>,
+    /// Whether this node dials nodes that do not seal (program default on). Off is
+    /// the user's "sealed only": such a node's address is never dialled, and its
+    /// leaves still arrive through the nodes that do seal.
+    pub plain: bool,
 }
 
 impl Config {
@@ -64,7 +72,21 @@ impl Config {
     #[must_use]
     pub const fn new(net: u32, listen: Option<String>, height: u8) -> Self {
         let (watch, rule) = (WATCH_PC, BASE_RULE);
-        Self { net, listen, pinned: Vec::new(), height, watch, neighbours: 8, holders: 8, genesis: None, inherit_age: true, rule, address_later: false }
+        Self {
+            net,
+            listen,
+            pinned: Vec::new(),
+            height,
+            watch,
+            neighbours: 8,
+            holders: 8,
+            genesis: None,
+            inherit_age: true,
+            rule,
+            address_later: false,
+            key: None,
+            plain: true,
+        }
     }
 }
 
@@ -118,11 +140,15 @@ pub struct Engine<J: Journal, P: Platform> {
     /// The watched identities that stated an address others can dial, and that
     /// address (kept here so that dialling reads no 30 KB record).
     pub(crate) reachable: BTreeMap<Identity, String>,
+    /// The static keys the records of reachable identities name (n333-seal).
+    pub(crate) keys: BTreeMap<Identity, [u8; 32]>,
     /// Where each local identity is in `locals`.
     pub(crate) local_ids: BTreeMap<Identity, usize>,
     /// The address each local identity's newest record states (so that
     /// re-stating it reads no record).
     pub(crate) own_addr: BTreeMap<Identity, Option<String>>,
+    /// The static key each local identity's newest record states.
+    pub(crate) own_key: BTreeMap<Identity, Option<[u8; 32]>>,
     /// Whether this node holds `333.txt`.
     pub(crate) has_file: bool,
     /// Seen periods taken from the contact an invitation named.
@@ -169,8 +195,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             batches: BTreeMap::new(),
             duplicity: BTreeMap::new(),
             reachable: BTreeMap::new(),
+            keys: BTreeMap::new(),
             local_ids: BTreeMap::new(),
             own_addr: BTreeMap::new(),
+            own_key: BTreeMap::new(),
             has_file: false,
             inherited: BTreeMap::new(),
             conns: BTreeMap::new(),
@@ -191,54 +219,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         e
     }
 
-    /// Notes the newest address record of a watched identity, stored at `at`
-    /// with item id `key`: where it is, its epoch and key, and the address. An
-    /// identity whose new key fell beyond the sample's reach leaves the table.
-    /// Returns whether the record was newer than the one held.
-    pub(crate) fn set_address(&mut self, o: &Opened<Address>, at: u32, key: u64) -> bool {
-        let Some(id) = o.body.identity() else {
-            return false;
-        };
-        let Some((_, m)) = self.watch.find(&id) else {
-            return false;
-        };
-        if m.stated != NONE && u64::from(m.stated) >= o.body.epoch {
-            return false;
-        }
-        if let Some(m) = self.watch.find_mut(&id) {
-            m.address_at = at;
-        }
-        if !self.watch.restate(&id, key, o.body.epoch, self.beyond_limit(&id)) {
-            if let Some(e) = self.watch.remove(&id) {
-                self.forget_entry(&e);
-            }
-            return true;
-        }
-        if self.is_local(&id) {
-            self.own_addr.insert(id, o.body.addr.clone());
-        }
-        match o.body.addr.clone() {
-            Some(addr) => self.reachable.insert(id, addr),
-            None => self.reachable.remove(&id),
-        };
-        match o.body.addr.as_deref().and_then(n333_dht::socket) {
-            Some(addr) if !self.is_local(&id) => {
-                self.dht.table.insert(n333_dht::Contact::new(id, addr));
-            }
-            _ => self.dht.table.remove(&id),
-        }
-        true
-    }
-
-    /// Drops what this node kept about an identity that left the table (its node
-    /// stays in the DHT table: it is still a DHT node).
-    pub(crate) fn forget_entry(&mut self, e: &Entry) {
-        self.reachable.remove(&e.id);
-        self.batches.retain(|(id, _), _| *id != e.id);
-        self.duplicity.remove(&e.id);
-        self.nb.chosen.retain(|n| *n != e.id);
-    }
-
     /// Takes identities that fell out of the sample (after a restart, a new
     /// centre or a smaller K) off the table.
     pub(crate) fn trim_sample(&mut self) {
@@ -247,12 +227,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         for e in &left {
             self.forget_entry(e);
         }
-    }
-
-    /// Where to dial `id`: the address a watched identity stated, or the one the
-    /// DHT table holds it at.
-    pub(crate) fn address_of(&self, id: &Identity) -> Option<String> {
-        self.reachable.get(id).cloned().or_else(|| self.dht.table.get(id).map(|c| c.addr.to_string()))
     }
 
     /// The identity document of a watched identity.
@@ -369,15 +343,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     pub(crate) fn log(&mut self, event: Event) {
         self.out.push(Command::Log(event));
-    }
-
-    pub(crate) fn connect(&mut self, addr: String, mut conn: Conn) -> ConnId {
-        conn.addr = n333_dht::socket(&addr);
-        let id = self.next_conn;
-        self.next_conn += 1;
-        self.conns.insert(id, conn);
-        self.out.push(Command::Connect { conn: id, addr });
-        id
     }
 
     /// Whether `id` is one of this process's identities.

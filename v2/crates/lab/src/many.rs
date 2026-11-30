@@ -2,7 +2,8 @@
 //! (a thousand by default) in a network-namespace lab, with one ordinary peer
 //! joined to it. It measures what the process costs once every identity has
 //! signed its address: resident memory, the pages it touches (working set),
-//! private dirty pages, and how much it reads from its journal each epoch.
+//! private dirty pages, and how much it reads from its journal each epoch. Both
+//! nodes run in the encryption mode given (default `on`), to compare the modes.
 
 use crate::netns::{self, LAN, open_host};
 use crate::run::{Run, pause};
@@ -59,28 +60,28 @@ fn reads(pid: u32) -> (u64, u64, u64) {
 ///
 /// # Errors
 /// When the namespaces or the processes cannot be set up.
-pub(crate) fn many_run(bin: &str, dir: &Path, count: usize) -> io::Result<()> {
+pub(crate) fn many_run(bin: &str, dir: &Path, count: usize, encrypt: &str) -> io::Result<()> {
     let mut run = Run::new(bin, dir)?;
-    let result = scene(&mut run, count);
+    let result = scene(&mut run, count, encrypt);
     run.stop();
     result
 }
 
-fn scene(run: &mut Run, count: usize) -> io::Result<()> {
+fn scene(run: &mut Run, count: usize, encrypt: &str) -> io::Result<()> {
     netns::router(&run.dir)?;
     open_host("a", 11)?;
     open_host("b", 12)?;
     let file = run.dir.join("333.txt");
     std::fs::write(&file, b"333")?;
     let epoch = EPOCH.to_string();
-    let base = [&["--epoch-seconds", epoch.as_str()][..], &QUIET[..]].concat();
+    let base = [&["--epoch-seconds", epoch.as_str(), "--encrypt", encrypt][..], &QUIET[..]].concat();
     let a = run.node("a", &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat())?;
     pause(2);
     run.halt(a)?;
     let t = Instant::now();
     add_identities(&run.home(a), count.saturating_sub(1))?;
     println!("ADDED {} identities in {:.1} s", count.saturating_sub(1), t.elapsed().as_secs_f64());
-    run.resume(a)?;
+    run.resume(a, &[])?;
     // Every identity signs its address once (a third of a second each).
     let t = Instant::now();
     while watched(run, a) < count && t.elapsed() < Duration::from_secs(1200) {

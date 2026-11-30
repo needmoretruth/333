@@ -11,10 +11,11 @@ use n333_wire::{Caps, Frame, Identity, Kind, encode};
 type Made = (Vec<u8>, Vec<u8>, Vec<u8>);
 
 /// The address record `addr` of the sample identity of `seed` for `epoch` in the
-/// network of `genesis`, with its signature made from `randomness`.
-pub(crate) fn address_record(seed: [u8; 32], epoch: u64, addr: &str, genesis: &Identity, randomness: [u8; 32]) -> Result<Made, String> {
+/// network of `genesis`, stating the static key `key`, with its signature made
+/// from `randomness`.
+pub(crate) fn address_record(seed: [u8; 32], epoch: u64, addr: &str, genesis: &Identity, randomness: [u8; 32], key: Option<[u8; 32]>) -> Result<Made, String> {
     let doc = sample_document(&Seed::from_bytes(seed));
-    let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()) };
+    let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()), key };
     let dom = bound(domain::REC_ADDR, genesis);
     let key = SecretKey::derive(&Seed::from_bytes(seed), 0);
     let mut failed = None;
@@ -32,10 +33,11 @@ pub(crate) fn address_record(seed: [u8; 32], epoch: u64, addr: &str, genesis: &I
 }
 
 /// An address record: the domain it is signed under (bound to the genesis), its
-/// body and the whole record.
+/// body and the whole record. `key` is the node's static key, or `-` for none.
 pub(crate) fn address(b: &Block) -> Out {
     let genesis = Identity(b32(b, "genesis")?);
-    let (dom, body, record) = address_record(b32(b, "seed")?, num(b, "epoch")?, need(b, "addr")?, &genesis, b32(b, "randomness")?)?;
+    let key = if need(b, "key")? == "-" { None } else { Some(b32(b, "key")?) };
+    let (dom, body, record) = address_record(b32(b, "seed")?, num(b, "epoch")?, need(b, "addr")?, &genesis, b32(b, "randomness")?, key)?;
     Ok(vec![pair("signed_domain", hex(&dom)), pair("body", hex(&body)), pair("record_sha256", hex(&hash(b"", &record)))])
 }
 
@@ -44,8 +46,8 @@ pub(crate) fn address(b: &Block) -> Out {
 pub(crate) fn equivocation(b: &Block) -> Out {
     let genesis = Identity(b32(b, "genesis")?);
     let (seed, epoch, r) = (b32(b, "seed")?, num(b, "epoch")?, b32(b, "randomness")?);
-    let (_, _, x) = address_record(seed, epoch, need(b, "addr_a")?, &genesis, r)?;
-    let (_, _, y) = address_record(seed, epoch, need(b, "addr_b")?, &genesis, r)?;
+    let (_, _, x) = address_record(seed, epoch, need(b, "addr_a")?, &genesis, r, None)?;
+    let (_, _, y) = address_record(seed, epoch, need(b, "addr_b")?, &genesis, r, None)?;
     let e = Equivocation::of(Kind::Address.number(), &x, &y).ok_or("the two records do not contradict each other")?;
     let d = e.check().ok_or("the proof does not check")?;
     let first = if e.first == x { "a" } else { "b" };
@@ -89,49 +91,50 @@ pub(crate) fn leaves(b: &Block) -> Out {
 pub(crate) fn samples(seed: &[u8; 32]) -> Vec<Block> {
     let genesis = hex(&[0x51; 32]);
     let r = hex(&[7u8; 32]);
-    vec![
-        block(
-            "address",
-            &[("seed", hex(seed)), ("epoch", "28125001".into()), ("addr", "192.0.2.1:3333".into()), ("genesis", genesis.clone()), ("randomness", r.clone())],
-        ),
-        block(
-            "address",
-            &[("seed", hex(seed)), ("epoch", "28125001".into()), ("addr", "192.0.2.1:3333".into()), ("genesis", hex(&[0x52; 32])), ("randomness", r.clone())],
-        ),
-        block(
-            "equivocation",
-            &[
-                ("seed", hex(seed)),
-                ("epoch", "28125002".into()),
-                ("addr_a", "192.0.2.1:3333".into()),
-                ("addr_b", "192.0.2.2:3333".into()),
-                ("genesis", genesis.clone()),
-                ("randomness", r),
-            ],
-        ),
-        block(
-            "hello",
-            &[
-                ("net", "19980".into()),
-                ("genesis", genesis),
-                ("version", "1".into()),
-                ("caps", "1,2,2570".into()),
-                ("identity", hex(&[0x33; 32])),
-                ("epoch", "28125001".into()),
-            ],
-        ),
-        block(
-            "hello",
-            &[
-                ("net", "19980".into()),
-                ("genesis", "-".into()),
-                ("version", "1".into()),
-                ("caps", "1,2,2570".into()),
-                ("identity", hex(&[0x33; 32])),
-                ("epoch", "28125001".into()),
-            ],
-        ),
-        block("leaf", &[("identity", hex(&[0x33; 32])), ("epoch", "28125001".into()), ("value", hex(&[0x0a; 32]))]),
-        block("leaves", &[("epoch", "28125001".into()), ("at", "300".into()), ("value", hex(&[0x0a; 32]))]),
-    ]
+    // The third names a static key, as a node that seals does (spec/stable.md 5.1).
+    let addresses = [(genesis.clone(), "-".to_string()), (hex(&[0x52; 32]), "-".into()), (genesis.clone(), hex(&[0x5e; 32]))].map(|(g, key)| {
+        let inputs =
+            [("seed", hex(seed)), ("epoch", "28125001".into()), ("addr", "192.0.2.1:3333".into()), ("genesis", g), ("randomness", r.clone()), ("key", key)];
+        block("address", &inputs)
+    });
+    addresses
+        .into_iter()
+        .chain([
+            block(
+                "equivocation",
+                &[
+                    ("seed", hex(seed)),
+                    ("epoch", "28125002".into()),
+                    ("addr_a", "192.0.2.1:3333".into()),
+                    ("addr_b", "192.0.2.2:3333".into()),
+                    ("genesis", genesis.clone()),
+                    ("randomness", r),
+                ],
+            ),
+            block(
+                "hello",
+                &[
+                    ("net", "19980".into()),
+                    ("genesis", genesis),
+                    ("version", "1".into()),
+                    ("caps", "1,2,2570".into()),
+                    ("identity", hex(&[0x33; 32])),
+                    ("epoch", "28125001".into()),
+                ],
+            ),
+            block(
+                "hello",
+                &[
+                    ("net", "19980".into()),
+                    ("genesis", "-".into()),
+                    ("version", "1".into()),
+                    ("caps", "1,2,2570".into()),
+                    ("identity", hex(&[0x33; 32])),
+                    ("epoch", "28125001".into()),
+                ],
+            ),
+            block("leaf", &[("identity", hex(&[0x33; 32])), ("epoch", "28125001".into()), ("value", hex(&[0x0a; 32]))]),
+            block("leaves", &[("epoch", "28125001".into()), ("at", "300".into()), ("value", hex(&[0x0a; 32]))]),
+        ])
+        .collect()
 }

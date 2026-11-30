@@ -106,6 +106,12 @@ A downloader:
   Once a Tor module is installed, every download goes through its SOCKS port
   (`socks5h`, so names resolve inside Tor) and waits until it is ready; only
   the first Tor module itself is fetched directly.
+- What a download tells the source, and only the source (none of it reaches
+  the network's nodes, whose messages carry no machine information:
+  `stable.md` section 7): the file's name, whose `<target>` names the
+  architecture and the system, as it must; the User-Agent of `curl` or `wget`;
+  `333-mod-update` as the update module's User-Agent. Through a Tor module the
+  source sees a Tor exit, not the machine's address.
 - One Tor module at a time. Adding or removing one restarts the node, because
   it changes how the node listens and dials.
 - An update keeps the version it replaced; `module rollback NAME` and

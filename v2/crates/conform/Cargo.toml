@@ -18,6 +18,7 @@ n333-meet.workspace = true
 n333-modkit.workspace = true
 n333-roll.workspace = true
 n333-rules.workspace = true
+n333-seal.workspace = true
 
 [lints]
 workspace = true

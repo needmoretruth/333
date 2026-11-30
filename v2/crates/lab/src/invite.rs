@@ -107,7 +107,7 @@ pub(crate) fn invite_run(bin: &str, dir: &Path) -> io::Result<()> {
 
 /// Signs the module file beside `333-nano` with a key made for this run; returns
 /// the file to add and the key.
-fn sign_module(run: &Run) -> io::Result<(String, String)> {
+pub(crate) fn sign_module(run: &Run) -> io::Result<(String, String)> {
     let mods = run.dir.join("mods");
     std::fs::create_dir_all(&mods)?;
     let beside = |n: &str| Path::new(&run.bin).with_file_name(n).to_string_lossy().into_owned();
@@ -120,7 +120,7 @@ fn sign_module(run: &Run) -> io::Result<(String, String)> {
 
 /// Prepares home `name` for Tor before its identity: the source key and the
 /// stand-in `tor` program (a script that starts `n333-lab fake-tor`).
-fn tor_home(run: &Run, name: &str, ip: &str, key: &str) -> io::Result<()> {
+pub(crate) fn tor_home(run: &Run, name: &str, ip: &str, key: &str) -> io::Result<()> {
     let me = std::env::current_exe()?.to_string_lossy().into_owned();
     let script = run.dir.join(format!("{name}-tor"));
     std::fs::write(&script, format!("#!/bin/sh\nexec {me} fake-tor {} {ip} \"$@\"\n", run.dir.display()))?;
@@ -133,7 +133,7 @@ fn tor_home(run: &Run, name: &str, ip: &str, key: &str) -> io::Result<()> {
 
 /// The invitation of node `i` once it names an address of the `onion` kind or
 /// not, within a minute.
-fn invitation(run: &Run, i: usize, onion: bool) -> io::Result<String> {
+pub(crate) fn invitation(run: &Run, i: usize, onion: bool) -> io::Result<String> {
     let t = Instant::now();
     loop {
         let line = run.nano(None, &run.home(i), &["invite"]).unwrap_or_default().trim().to_string();

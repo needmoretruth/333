@@ -24,7 +24,7 @@ fn overlong(record: &[u8]) -> Vec<u8> {
 /// its encoding.
 pub(crate) fn key(b: &Block) -> Out {
     let genesis = Identity(b32(b, "genesis")?);
-    let (_, _, record) = address_record(b32(b, "seed")?, num(b, "epoch")?, need(b, "addr")?, &genesis, b32(b, "randomness")?)?;
+    let (_, _, record) = address_record(b32(b, "seed")?, num(b, "epoch")?, need(b, "addr")?, &genesis, b32(b, "randomness")?, None)?;
     let record = if need(b, "overlong")? == "1" { overlong(&record) } else { record };
     let canonical = open_canonical::<Address>(&record).is_ok();
     Ok(vec![

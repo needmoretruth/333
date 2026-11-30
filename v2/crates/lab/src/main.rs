@@ -10,8 +10,16 @@
 //!   Tor at the real epoch length and times what the newcomer and its inviter
 //!   see: a neighbour, the leaf taken, each other counted, both connected.
 //!   `n333-lab fake-tor LABDIR IP ...` is that stand-in, started by `333-mod-tor`.
-//! - `n333-lab many BIN DIR COUNT` runs one `333-nano` holding COUNT identities
-//!   next to one peer and measures its memory and journal reads (same isolation).
+//! - `n333-lab many BIN DIR COUNT [on|off]` runs one `333-nano` holding COUNT
+//!   identities next to one peer and measures its memory and journal reads (same
+//!   isolation), both nodes in the encryption mode given.
+//! - `n333-lab tap BIN DIR` captures every byte between two sealing nodes through
+//!   tapping relays and searches it for what sealing must hide, changes a byte on
+//!   the way, and runs the same with sealing off as the control
+//!   (`crate::sealing`; `n333-lab tap LISTEN TARGET DIR` is one relay).
+//! - `n333-lab mixed BIN DIR [off|on]` runs one network of nodes in all three
+//!   encryption modes, two behind the stand-in Tor, and times the count (`off`,
+//!   `on`: the same network all in one mode).
 //! - `n333-lab sample N K EPOCHS` compares the sampling rules on a simulated
 //!   population of N identities for a node watching K, over EPOCHS epochs;
 //!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md).
@@ -29,6 +37,7 @@ mod first;
 mod invite;
 mod mainline;
 mod many;
+mod mixed;
 mod netns;
 mod observers;
 mod population;
@@ -36,6 +45,8 @@ mod route;
 mod routing;
 mod run;
 mod scene;
+mod sealing;
+mod tap;
 mod traffic;
 mod trial;
 
@@ -73,6 +84,7 @@ fn costs() {
         let (ok, s) = timed(|| reaches(&tweak, &v, position(epochs - 1), &anchor, 0));
         println!("first_check_{name} {:.2} ms ok={ok}", s * 1e3);
     }
+    handshake_costs();
     let (key, s) = timed(|| SecretKey::derive(&seed, 0));
     println!("key_generation {s:.3} s");
     let (sig, s) = timed(|| sign(&key, b"333.v2.lab", b"body", [1; 32]));
@@ -82,6 +94,59 @@ fn costs() {
         let (ok, s) = timed(|| verify(&pk, b"333.v2.lab", b"body", 1, &sig.0));
         println!("verifying {:.2} ms ok={}", s * 1e3, ok.is_ok());
     }
+}
+
+/// One sealed handshake as two nodes make it (both sides on this core, keys from
+/// the operating system), its bytes on the wire, and sealing a megabyte.
+fn handshake_costs() {
+    use n333_seal::{Handshake, StaticKey};
+    type Os = clatter::crypto::rng::DefaultRng;
+    let key = StaticKey::from_secret([5; 32]);
+    let once = || -> Option<usize> {
+        let (mut d, mut r) = (Handshake::<Os>::dial(Some(key.public())).ok()?, Handshake::<Os>::answer(&key).ok()?);
+        let mut wire = 0;
+        while !(d.is_finished() && r.is_finished()) {
+            let (from, to) = if let Some(m) = d.outgoing().ok()? { (m, &mut r) } else { (r.outgoing().ok()??, &mut d) };
+            wire += 6 + from.len();
+            to.take(&from).ok()?;
+        }
+        Some(wire)
+    };
+    let rounds = 200;
+    let (wire, s) = timed(|| {
+        let mut wire = None;
+        for _ in 0..rounds {
+            wire = once();
+        }
+        wire
+    });
+    println!("seal_handshake_both_sides {:.3} ms", s * 1e3 / f64::from(rounds));
+    println!("seal_handshake_bytes {} bytes", wire.unwrap_or(0));
+    let Some(mut session) = Handshake::<Os>::dial(None).ok().and_then(|mut d| {
+        let mut r = Handshake::<Os>::answer(&key).ok()?;
+        while !(d.is_finished() && r.is_finished()) {
+            match d.outgoing().ok()? {
+                Some(m) => r.take(&m).ok()?,
+                None => d.take(&r.outgoing().ok()??).ok()?,
+            }
+        }
+        Some((d.finish().ok()?, r.finish().ok()?))
+    }) else {
+        return;
+    };
+    let mb = vec![0x33u8; 1 << 20];
+    let (sealed, s) = timed(|| session.0.sealer.seal(&mb).unwrap_or_default());
+    println!("seal_megabyte {:.2} ms overhead={} bytes", s * 1e3, sealed.len() - mb.len());
+    let (opened, s) = timed(|| {
+        let (mut rest, mut out) = (sealed.as_slice(), Vec::new());
+        while let Some(n) = rest.first_chunk::<2>().and_then(|p| n333_seal::chunk_len(*p)) {
+            let Some(chunk) = rest.get(2..2 + n) else { break };
+            out.extend(session.1.opener.open(chunk).unwrap_or_default());
+            rest = rest.get(2 + n..).unwrap_or_default();
+        }
+        out
+    });
+    println!("open_megabyte {:.2} ms ok={}", s * 1e3, opened == mb);
 }
 
 /// The simulations: `sample N K EPOCHS`, `attacks N K`, `route N K EPOCHS [1]`
@@ -112,8 +177,11 @@ fn main() -> ExitCode {
         ["invite", bin, dir] => invite::invite_run(bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
-        ["many", bin, dir, count] => match count.parse() {
-            Ok(n) => many::many_run(bin, std::path::Path::new(dir), n),
+        ["tap", listen, target, dir] => tap::run(listen, target, dir),
+        ["tap", bin, dir] => sealing::tap_run(bin, std::path::Path::new(dir)),
+        ["mixed", bin, dir, rest @ ..] => mixed::mixed_run(bin, std::path::Path::new(dir), rest.first().copied()),
+        ["many", bin, dir, count, rest @ ..] => match count.parse() {
+            Ok(n) => many::many_run(bin, std::path::Path::new(dir), n, rest.first().copied().unwrap_or("on")),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
         },
         ["mainline", listen, peers @ ..] => match listen.parse() {
@@ -121,7 +189,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | many BIN DIR COUNT | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

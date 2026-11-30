@@ -16,6 +16,7 @@ mod entry;
 mod modules;
 mod network;
 mod sample;
+mod seal;
 mod text;
 
 use std::process::ExitCode;
