@@ -47,8 +47,31 @@ pub(crate) fn topology(run: &mut Run) -> io::Result<()> {
     run.helpers.push(netns::spawn("ml2", &[&me, "mainline", &ml3, &ml1], &run.dir.join("ml3.log"))?);
     let mp = MEET.to_string();
     // The meeting point is the module program beside 333-nano, run on its own.
+    // Without it every node still runs and only the meeting point's row fails,
+    // so the run stops here instead (`cargo build -p n333-nano` does not build it).
     let meet = Path::new(&run.bin).with_file_name("333-mod-meet").to_string_lossy().into_owned();
-    run.helpers.push(netns::spawn("mp", &[&meet, "--listen", &mp], &run.dir.join("mp.log"))?);
+    let log = run.dir.join("mp.log");
+    run.helpers.push(netns::spawn("mp", &[&meet, "--listen", &mp], &log)?);
+    for _ in 0..50 {
+        if meeting_point(&std::fs::read_to_string(&log).unwrap_or_default(), false).is_ok() {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    meeting_point(&std::fs::read_to_string(&log).unwrap_or_default(), false).map_err(|e| io::Error::other(format!("{meet}: {e}")))
+}
+
+/// Whether the meeting point's log shows it listening and, once nodes visited
+/// (`visited`), keeping their records: a `333-mod-meet` of another build than
+/// `333-nano` listens but refuses every record.
+pub(crate) fn meeting_point(log: &str, visited: bool) -> Result<(), String> {
+    if !log.contains("meeting point on") {
+        let said = log.lines().last().unwrap_or("nothing");
+        return Err(format!("the meeting point did not start ({said}); build it beside 333-nano: cargo build --release -p n333-mod-meet"));
+    }
+    if visited && !log.contains("visit kept") {
+        return Err("the meeting point kept no node's record: build 333-mod-meet from the same tree as 333-nano".into());
+    }
     Ok(())
 }
 
@@ -61,6 +84,13 @@ pub(crate) fn entry_run(bin: &str, dir: &Path) -> io::Result<()> {
     let result = scene(&mut run);
     run.stop();
     result
+}
+
+/// An epoch for the base network to settle; by then the nodes that can be
+/// dialled left their records at the meeting point.
+fn settled(run: &Run) -> io::Result<()> {
+    pause(EPOCH);
+    meeting_point(&std::fs::read_to_string(run.dir.join("mp.log")).unwrap_or_default(), true).map_err(io::Error::other)
 }
 
 fn scene(run: &mut Run) -> io::Result<()> {
@@ -83,7 +113,7 @@ fn scene(run: &mut Run) -> io::Result<()> {
         let t = run.seen_by_all(&[a], &id, 4 * EPOCH);
         println!("base {}: counted present by a after {t:?} s", run.name(w));
     }
-    pause(EPOCH);
+    settled(run)?;
     let contacts = run.dir.join("contacts");
     std::fs::write(&contacts, format!("{LAN}.13:3333\n"))?;
     let contacts = contacts.to_string_lossy().into_owned();
@@ -141,4 +171,19 @@ fn measure(run: &Run) -> io::Result<()> {
     }
     println!("BINARY {} bytes", std::fs::metadata(&run.bin)?.len());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::meeting_point;
+
+    #[test]
+    fn a_missing_or_foreign_meeting_point_stops_the_run() {
+        let missing = "exec of \"/lab/333-mod-meet\" failed: No such file or directory\n";
+        assert!(meeting_point(missing, false).is_err_and(|e| e.contains("No such file")));
+        let up = "1796006290 meeting point on 10.33.0.30:3330; it learns the address of every visitor\n";
+        assert!(meeting_point(up, false).is_ok());
+        assert!(meeting_point(&format!("{up}1796006291 visit refused\n"), true).is_err(), "another build refuses every record");
+        assert!(meeting_point(&format!("{up}1796006291 visit kept\n"), true).is_ok());
+    }
 }
