@@ -1,0 +1,102 @@
+//! The modules card: each module the node carries, with a switch that starts or
+//! stops its process, and what the node says of it. A module the node does not
+//! carry is not listed: the window promises nothing that is not there.
+
+use super::{Cx, setting};
+use crate::catalog::{say, tr};
+use crate::link::{Node, Order};
+use crate::modules::{self, KNOWN};
+use crate::ui::tokens::{self, Tokens};
+use crate::ui::widgets::{self, card, divider, section, switch};
+use egui::{Color32, Id, RichText, Ui};
+
+/// Whether the switch of `name` is on (a switch just pressed wins over what
+/// the node last said), the state word, and its colour.
+fn state(cx: &Cx<'_>, name: &str) -> (bool, String, Color32) {
+    let (lang, t, snap) = (cx.lang, cx.t, cx.snap);
+    let pending = snap.pending.iter().find(|(n, _)| n == name).map(|(_, on)| *on);
+    let on = pending.unwrap_or_else(|| !snap.off.iter().any(|n| n == name));
+    let reported = snap.status.as_ref().and_then(|s| s.module(name));
+    let running = snap.node == Node::Running;
+    let (word, colour) = match (on, running, reported) {
+        (false, _, _) => (tr(lang, "mod.off"), t.faint),
+        (true, false, _) => (tr(lang, "mod.with_node"), t.faint),
+        (true, true, Some(m)) if m.state == "running" && m.ready => (tr(lang, "mod.running"), t.ok),
+        (true, true, Some(m)) if m.state == "waiting" && m.restarts > 0 => (tr(lang, "mod.waiting"), t.quiet),
+        (true, true, _) => (tr(lang, "mod.starting"), t.quiet),
+    };
+    (on, word.to_string(), colour)
+}
+
+/// Lines under a running module's row: what it reports as wrong, and restarts.
+fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
+    let (lang, t) = (cx.lang, cx.t);
+    let Some(m) = cx.snap.status.as_ref().and_then(|s| s.module(name)).filter(|m| m.state != "off") else {
+        return;
+    };
+    let mut lines: Vec<String> = m.problems.clone();
+    if m.restarts > 0 {
+        lines.push(say(lang, "mod.restarts", &[&m.restarts.to_string()]));
+    }
+    let any = !lines.is_empty();
+    for l in lines {
+        widgets::line(ui, RichText::new(l).size(tokens::META).color(t.quiet));
+    }
+    if any {
+        ui.add_space(8.0);
+    }
+}
+
+fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, t: &Tokens, name: &str) {
+    let lang = cx.lang;
+    let name_key = format!("mod.{name}");
+    let about_key = format!("mod.{name}.about");
+    let known = modules::of(name).is_some();
+    let (shown, about) = if known { (tr(lang, &name_key), tr(lang, &about_key)) } else { (name, "") };
+    let (on, word, colour) = state(cx, name);
+    let clicked = setting(ui, cx, &name_key, shown, about, |ui| {
+        let r = switch(ui, t, Id::unique(("module", name)), on, true, shown);
+        ui.add(egui::Label::new(RichText::new(&word).size(tokens::META).color(colour)).selectable(false));
+        r.clicked()
+    });
+    problems(ui, cx, name);
+    if clicked {
+        cx.orders.push(Order::Switch(name.to_string(), !on));
+    }
+}
+
+/// The names to list: the carried modules the window has words for in its
+/// order, then any others, these and the expert ones only in expert mode.
+fn listed(cx: &Cx<'_>) -> Vec<String> {
+    let carried = |n: &str| cx.snap.installed.iter().any(|(i, _)| i == n);
+    let mut names: Vec<String> = KNOWN.iter().filter(|k| carried(k.name) && (*cx.expert || !k.expert)).map(|k| k.name.to_string()).collect();
+    if *cx.expert {
+        names.extend(cx.snap.installed.iter().filter(|(n, _)| modules::of(n).is_none()).map(|(n, _)| n.clone()));
+    }
+    names
+}
+
+/// The modules card.
+pub(super) fn list(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let t = cx.t;
+    section(ui, &t, tr(cx.lang, "section.modules"));
+    let names = listed(cx);
+    card(ui, &t, |ui| {
+        if names.is_empty() {
+            widgets::row(
+                ui,
+                tokens::ROW,
+                |ui| {
+                    widgets::line(ui, RichText::new(tr(cx.lang, "mod.none")).size(tokens::TEXT).color(t.dim));
+                },
+                |_| (),
+            );
+        }
+        for (i, name) in names.iter().enumerate() {
+            if i > 0 {
+                divider(ui, &t);
+            }
+            module_row(ui, cx, &t, name);
+        }
+    });
+}
