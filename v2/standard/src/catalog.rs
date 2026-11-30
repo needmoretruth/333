@@ -72,17 +72,30 @@ pub fn tr(lang: Lang, key: &str) -> &'static str {
     })
 }
 
-/// The text of `key` with each `{}` replaced by the next of `values`.
+/// The space a line does not break at.
+const NO_BREAK: char = '\u{a0}';
+
+/// The text of `key` with each `{}` replaced by the next of `values`. A value
+/// stays on one line with the word it belongs to: the word after it when one
+/// follows ("12 encrypted"), else the word before ("in 12 s").
 #[must_use]
 pub fn say(lang: Lang, key: &str, values: &[&str]) -> String {
-    let mut out = String::new();
     let mut parts = tr(lang, key).split("{}");
-    if let Some(first) = parts.next() {
-        out.push_str(first);
-    }
+    let mut out = parts.next().unwrap_or("").to_string();
     for (i, part) in parts.enumerate() {
-        out.push_str(values.get(i).copied().unwrap_or(""));
-        out.push_str(part);
+        let joins_after = part.strip_prefix(' ').is_some_and(|rest| rest.starts_with(char::is_alphabetic));
+        if !joins_after && out.ends_with(' ') {
+            out.pop();
+            out.push(NO_BREAK);
+        }
+        out.push_str(&values.get(i).copied().unwrap_or("").replace(' ', "\u{a0}"));
+        match part.strip_prefix(' ').filter(|_| joins_after) {
+            Some(rest) => {
+                out.push(NO_BREAK);
+                out.push_str(rest);
+            }
+            None => out.push_str(part),
+        }
     }
     out
 }
@@ -178,5 +191,13 @@ mod tests {
         assert_eq!((count(7), count(1_204), count(1_000_000)), ("7".into(), "1,204".into(), "1,000,000".into()));
         assert_eq!(ago(Lang::Ko, 130), "2분");
         assert_eq!(bytes(8 << 20), "8 MB");
+    }
+
+    #[test]
+    fn a_value_keeps_to_its_word() {
+        let n = NO_BREAK;
+        assert_eq!(say(Lang::En, "stat.encrypt.count", &["1,420", "0"]), format!("1,420{n}encrypted, 0{n}plain"));
+        assert_eq!(say(Lang::Ko, "stat.encrypt.count", &["1,420", "0"]), format!("암호화{n}1,420, 평문{n}0"));
+        assert_eq!(say(Lang::En, "stat.next", &[&ago(Lang::En, 12)]), format!("next count in{n}12{n}s"));
     }
 }

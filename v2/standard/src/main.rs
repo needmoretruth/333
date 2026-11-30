@@ -22,9 +22,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// The window's size when it opens, until it fits its height to the basic
-/// screen, and the least it can be made.
+/// screen, and the least it can be made: 410 wide holds the status card's
+/// three columns with "next count in 59 s" and "present last epoch" on one
+/// line each (106 px at 13 px in Atkinson, per column of 110).
 const WINDOW: [f32; 2] = [440.0, 620.0];
-const WINDOW_MIN: [f32; 2] = [360.0, 480.0];
+const WINDOW_MIN: [f32; 2] = [410.0, 480.0];
 /// The window icon: the site's favicon at 128 pixels, raw RGBA
 /// (`magick -background none -density 384 site/favicon.svg -resize 128x128 -depth 8 rgba:icon-128.rgba`).
 const ICON: &[u8] = include_bytes!("../assets/icon-128.rgba");

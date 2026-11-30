@@ -36,7 +36,7 @@ fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
     };
     let mut lines: Vec<String> = m.problems.clone();
     if m.restarts > 0 {
-        lines.push(say(lang, "mod.restarts", &[&m.restarts.to_string()]));
+        lines.push(say(lang, "mod.restarts", &[&crate::catalog::count(u64::from(m.restarts))]));
     }
     let any = !lines.is_empty();
     for l in lines {

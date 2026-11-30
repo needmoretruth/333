@@ -67,14 +67,14 @@ fn figures(ui: &mut Ui, lang: Lang, t: &Tokens, s: Option<&Status>, most: usize)
         || if s.is_some() { tr(lang, "stat.believers.exact").to_string() } else { String::new() },
         |(p, s)| say(lang, "stat.next", &[&ago(lang, ((1.0 - p) * s.net as f32).round() as u64)]),
     );
-    let neighbours = s.map_or(dash.to_string(), |s| s.neighbours.to_string());
-    let of = say(lang, "stat.neighbours.of", &[&most.to_string()]);
+    let neighbours = s.map_or(dash.to_string(), |s| count(s.neighbours));
+    let of = say(lang, "stat.neighbours.of", &[&count(u64::try_from(most).unwrap_or(u64::MAX))]);
     let enc = s.map_or(dash, |s| match s.encrypt.as_str() {
         "only" => tr(lang, "enc.only"),
         "off" => tr(lang, "enc.off"),
         _ => tr(lang, "enc.on"),
     });
-    let enc_under = s.map_or(String::new(), |s| say(lang, "stat.encrypt.count", &[&s.sealed.to_string(), &s.plain.to_string()]));
+    let enc_under = s.map_or(String::new(), |s| say(lang, "stat.encrypt.count", &[&count(s.sealed), &count(s.plain)]));
     ui.columns(3, |cols| {
         let mut it = cols.iter_mut();
         if let Some(c) = it.next() {
