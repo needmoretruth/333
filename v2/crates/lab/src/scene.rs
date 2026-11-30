@@ -133,6 +133,7 @@ fn measure(run: &Run) -> io::Result<()> {
         let dirty: u64 = n.pid.and_then(|p| netns::smaps(p, &run.bin, "Private_Dirty")).unwrap_or_default().iter().sum();
         println!("SMAPS {} program={code} heap_anon={heap} stack={stack} other={other} private_dirty={dirty}", n.name);
     }
+    crate::wire::report(run, 0, 2);
     run.working_set(1, 3 * EPOCH)?;
     run.working_set(2, 3 * EPOCH)?;
     for n in &run.nodes {

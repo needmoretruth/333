@@ -165,6 +165,7 @@ fn scene(run: &mut Run) -> io::Result<()> {
     run.watch_pair(a, b, t).report("direct");
     run.nano(None, &run.home(a), &["status"])?;
     run.nano(None, &run.home(b), &["status"])?;
+    crate::wire::report(run, a, 3);
     run.halt(b)?;
     run.halt(a)?;
 
@@ -180,6 +181,7 @@ fn scene(run: &mut Run) -> io::Result<()> {
     run.nano(None, &run.home(ta), &["status"])?;
     run.nano(None, &run.home(tb), &["status"])?;
     let plain = plain_in_journals(&[run.home(ta), run.home(tb)], &[&format!("{LAN}.21:3333"), &format!("{LAN}.22:3333")]);
+    crate::wire::report(run, ta, 3);
     println!("INVITE tor: records naming a Tor node's lab address in their journals: {plain}");
     Ok(())
 }

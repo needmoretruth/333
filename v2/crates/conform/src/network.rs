@@ -4,7 +4,7 @@
 use crate::compute::{Out, b32, block, need, num, pair, sample_document};
 use crate::text::{Block, hex};
 use n333_crypto::{SecretKey, Seed, domain, hash, sign};
-use n333_msg::{Address, Answer, Equivocation, Hello, Leaf, Leaves, bound, seal};
+use n333_msg::{Address, Answer, Equivocation, Hello, Leaf, Leaves, Pull, bound, seal};
 use n333_wire::{Caps, Frame, Identity, Kind, encode};
 
 /// The signing domain, the body and the whole record of an address record.
@@ -79,6 +79,13 @@ pub(crate) fn leaf(b: &Block) -> Out {
     Ok(vec![pair("wire", hex(&Frame::of(Kind::Leaf.number(), &l).to_bytes()))])
 }
 
+/// A Pull frame naming one identity by its reference.
+pub(crate) fn pull(b: &Block) -> Out {
+    let id = Identity(b32(b, "identity")?);
+    let p = Pull { epoch: num(b, "epoch")?, want: vec![id.reference()] };
+    Ok(vec![pair("reference", hex(&id.reference())), pair("wire", hex(&Frame::of(Kind::Pull.number(), &p).to_bytes()))])
+}
+
 /// A Leaves frame with one answer: the value at place `at` of the pull.
 pub(crate) fn leaves(b: &Block) -> Out {
     let l = Leaves { epoch: num(b, "epoch")?, answers: vec![Answer { at: num(b, "at")?, value: b32(b, "value")? }] };
@@ -132,6 +139,7 @@ pub(crate) fn samples(seed: &[u8; 32]) -> Vec<Block> {
             ],
         ),
         block("leaf", &[("identity", hex(&[0x33; 32])), ("epoch", "28125001".into()), ("value", hex(&[0x0a; 32]))]),
+        block("pull", &[("epoch", "28125001".into()), ("identity", hex(&(0u8..32).map(|i| 0x33 ^ i).collect::<Vec<u8>>()))]),
         block("leaves", &[("epoch", "28125001".into()), ("at", "300".into()), ("value", hex(&[0x0a; 32]))]),
     ]
 }

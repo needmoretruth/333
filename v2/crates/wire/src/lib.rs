@@ -27,6 +27,6 @@ mod kind;
 pub use caps::{CAP_BUNDLE, CAP_RANGE, CAP_RECONCILE, CAP_SHOW, Caps, grease, is_grease};
 pub use codec::{DecodeError, decode, encode};
 pub use frame::{Frame, LENGTH_LEN, MAX_FRAME, Signed, frame_length};
-pub use identity::{HRP, Identity, Prefix, TEXT_LEN};
+pub use identity::{FAITHFUL_BYTE, HRP, Identity, Prefix, REFERENCE_LEN, TEXT_LEN};
 pub use inception::{INCEPTION_LEN, Inception, LeafAt};
 pub use kind::Kind;
