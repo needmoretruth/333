@@ -33,7 +33,7 @@ fn run(w: &mut World, paths: &Paths, first: &[Signed], epochs: u64, only: Option
 }
 
 fn warm(n: usize, k: usize, seed: u64) -> World {
-    let mut w = World::new(n, k, seed);
+    let mut w = World::new(n, k, seed, n333_rules::RESIGN_AGE);
     for _ in 0..WARMUP {
         w.step(&HONEST, &[]);
     }

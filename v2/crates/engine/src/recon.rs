@@ -149,12 +149,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         let want = decoder.remote_only().to_vec();
         let only: BTreeSet<u64> = decoder.local_only().iter().copied().collect();
-        let mine: Vec<Entry> = entries.iter().filter(|e| only.contains(&e.id)).copied().collect();
+        let mut mine: Vec<Entry> = entries.iter().filter(|e| only.contains(&e.id)).copied().collect();
         c.recon = Recon::Idle;
         // So that the opener sends only what this node samples.
         if let Some(r) = self.own_range() {
             self.send(conn, &Frame::of(Kind::Range.number(), &r));
         }
+        self.within_shares(conn, &mut mine);
         let frames = self.plan_frames(mine.iter().map(Entry::stored));
         let n = u32::try_from(frames.len()).unwrap_or(u32::MAX);
         self.send(conn, &Frame::of(Kind::Difference.number(), &Difference { more: false, want, frames: n }));
@@ -200,6 +201,31 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             }
         }
         true
+    }
+
+    /// Keeps of the records a node that dialled in lacks those its shares hold
+    /// (`crate::answer`), and counts them: a reconciliation that claims to hold
+    /// nothing would take every record. The rest it hears in a later exchange.
+    fn within_shares(&mut self, conn: ConnId, mine: &mut Vec<Entry>) {
+        let room = self.answer_room(conn);
+        if room == u64::MAX {
+            return;
+        }
+        // A record's bytes and its share of an Items frame.
+        let cost = |e: &Entry| u64::from(self.journal.size(e.log, e.at).unwrap_or(0)).saturating_add(8);
+        let (mut used, mut keep) = (0u64, 0usize);
+        for e in mine.iter() {
+            if used.saturating_add(cost(e)) > room {
+                break;
+            }
+            used = used.saturating_add(cost(e));
+            keep += 1;
+        }
+        if keep < mine.len() {
+            mine.truncate(keep);
+            self.refuse_answer();
+        }
+        self.charge_answer(conn, used);
     }
 
     fn finish(&mut self, conn: ConnId) {

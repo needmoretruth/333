@@ -1,7 +1,8 @@
 //! What the runtime may change while the node runs, and what it counts for
 //! `333-nano status` beyond the protocol's own numbers.
 
-use crate::command::ConnId;
+use crate::command::{ConnId, Event};
+use crate::conn::Purpose;
 use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
@@ -22,6 +23,40 @@ pub(crate) struct Took {
     peers: BTreeSet<Identity>,
     /// How many took one in the epoch before `epoch`.
     before: usize,
+}
+
+/// The connections of the current epoch by errand (logged as the epoch ends,
+/// [`crate::Event::Connections`]): what a node's traffic is made of beside its
+/// frames. No rule reads it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Opened {
+    pub push: u32,
+    pub reconcile: u32,
+    pub ask: u32,
+    pub find: u32,
+    pub other: u32,
+    pub inbound: u32,
+}
+
+impl Opened {
+    /// Counts a connection opened for `p`.
+    pub(crate) fn note(&mut self, p: &Purpose) {
+        let n = match p {
+            Purpose::Push(_) => &mut self.push,
+            Purpose::Reconcile(_) => &mut self.reconcile,
+            Purpose::Ask(_) => &mut self.ask,
+            Purpose::Find { .. } => &mut self.find,
+            Purpose::Inbound => &mut self.inbound,
+            Purpose::Join | Purpose::First { .. } => &mut self.other,
+        };
+        *n = n.saturating_add(1);
+    }
+
+    /// The log line of epoch `epoch`.
+    pub(crate) const fn event(&self, epoch: u64) -> Event {
+        let Self { push, reconcile, ask, find, other, inbound } = *self;
+        Event::Connections { epoch, push, reconcile, ask, find, other, inbound }
+    }
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {

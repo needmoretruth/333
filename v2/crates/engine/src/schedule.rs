@@ -66,6 +66,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             // This run did not see the start of this epoch: it covers the next one whole.
             self.ran_from = epoch + 1;
         }
+        if self.began.is_some() {
+            let ended = core::mem::take(&mut self.opened);
+            self.log(ended.event(self.epoch));
+        }
         self.epoch = epoch;
         self.watch.advance(epoch);
         if let Some(c) = closes(epoch).filter(|c| continuous && *c >= self.ran_from) {
@@ -254,6 +258,33 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.to_plain = true;
     }
 
+    /// Marks a reconciliation taken now and draws when the next one is due (a
+    /// quarter epoch and up to an eighth more); gives back the randomness drawn,
+    /// for the choice of peer.
+    fn schedule_reconcile(&mut self) -> [u8; 32] {
+        let r = self.platform.random();
+        let len = u64::from(self.cfg.net);
+        let [.., hi, lo] = r;
+        let jitter = u64::from(u16::from_be_bytes([hi, lo])) % (len / 8).max(1);
+        self.next_reconcile = self.now + (len / 4).max(1) + jitter;
+        self.reconciled = self.now;
+        r
+    }
+
+    /// Whether a push connection opening now carries this node's next
+    /// reconciliation: when one is due, and not when it is to go to a neighbour
+    /// that does not seal (`heard_sealed_only`). A push to a neighbour or a holder
+    /// is as good a partner as the one `maybe_reconcile` draws, and a push needs
+    /// no reconciliation of its own: before, every push reconciled, 8 to 16 an
+    /// epoch where a quarter epoch's rhythm asks four.
+    pub(crate) fn take_due_reconcile(&mut self) -> bool {
+        if self.now < self.next_reconcile || self.to_plain {
+            return false;
+        }
+        self.schedule_reconcile();
+        true
+    }
+
     /// Now and then, pulls from and reconciles with one peer drawn by this node's
     /// own randomness: in turn a neighbour and a holder of its centre (whose
     /// sample is nearly its own, so their difference is small).
@@ -261,12 +292,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if self.now < self.next_reconcile || self.genesis.is_none() || self.watch.is_empty() || self.locals.is_empty() {
             return;
         }
-        let r = self.platform.random();
-        let len = u64::from(self.cfg.net);
-        let [a, b, c, d, .., hi, lo] = r;
-        let jitter = u64::from(u16::from_be_bytes([hi, lo])) % (len / 8).max(1);
-        self.next_reconcile = self.now + (len / 4).max(1) + jitter;
-        self.reconciled = self.now;
+        let [a, b, c, d, .., hi, _] = self.schedule_reconcile();
         let plain: Vec<Identity> = if core::mem::take(&mut self.to_plain) {
             self.nb.chosen.iter().filter(|n| self.reachable.contains_key(n) && !self.keys.contains_key(n)).copied().collect()
         } else {

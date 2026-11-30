@@ -131,6 +131,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         let id = self.next_conn;
         self.next_conn += 1;
+        self.opened.note(&conn.purpose);
         self.conns.insert(id, conn);
         self.out.push(Command::Connect { conn: id, addr, seal });
         id

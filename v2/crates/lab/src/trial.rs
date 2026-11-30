@@ -4,7 +4,7 @@
 //! what each attack buys.
 
 use crate::observers::{HONEST, Heads, Intervals, Nearest, Paths};
-use crate::population::{HABITS, Noise, Population, Signed};
+use crate::population::{HABITS, Habits, Noise, Population, Signed};
 use crate::traffic::Costs;
 use std::time::Instant;
 
@@ -55,8 +55,8 @@ fn all_records(pop: &Population) -> Vec<Signed> {
 }
 
 impl World {
-    pub(crate) fn new(n: usize, k: usize, seed: u64) -> Self {
-        let pop = Population::new(n, HABITS, seed, START);
+    pub(crate) fn new(n: usize, k: usize, seed: u64, resign: u64) -> Self {
+        let pop = Population::new(n, Habits { resign, ..HABITS }, seed, START);
         let mut noise = Noise::new(seed ^ 0x5eed);
         let m = if k >= 1000 { 32 } else { 16 };
         let records = all_records(&pop);
@@ -90,9 +90,9 @@ impl World {
 }
 
 /// The honest comparison and the chosen rule's costs.
-pub(crate) fn compare(n: usize, k: usize, measure: u64) {
+pub(crate) fn compare(n: usize, k: usize, measure: u64, resign: u64) {
     let t = Instant::now();
-    let mut w = World::new(n, k, 333 + k as u64);
+    let mut w = World::new(n, k, 333 + k as u64, resign);
     println!("SETUP n={n} k={k} in {:.1} s", t.elapsed().as_secs_f64());
     for _ in 0..WARMUP {
         w.step(&HONEST, &[]);

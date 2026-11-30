@@ -37,6 +37,14 @@ const MAX_LOOKUPS: usize = 4;
 /// Local keys whose holders a node looks up each epoch (program default).
 const HOLDER_LOOKUPS: usize = 4;
 
+/// Epochs between a node's lookups of its own place and its keys' holders
+/// (program default). Each lookup is several connections, one per node asked:
+/// in the 8-node lab they were 10 of a node's 18 connections an epoch, more than
+/// its pushes. The nodes near a place and a key change over days, and between
+/// lookups the pushes go to the holders the table holds, which the last lookup
+/// filled (`plan_pushes`); a node that came nearer meanwhile gathers the leaf.
+const LOOKUP_EVERY: u64 = 4;
+
 /// What a lookup is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Why {
@@ -72,6 +80,10 @@ pub(crate) struct Dht {
     /// Lookups waiting for one of the [`MAX_LOOKUPS`] to end.
     pub queued: Vec<(Why, Digest)>,
     pub next_id: u32,
+    /// The epoch this run last looked up its place and keys' holders.
+    pub looked: Option<u64>,
+    /// How many times it did.
+    pub rounds: usize,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -119,14 +131,21 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// The lookups of an epoch's start: this node's place, and each local
-    /// identity's sample key.
+    /// identity's sample key; at the first epoch start this run can look up from
+    /// (a table and a signed record), then every [`LOOKUP_EVERY`] epochs.
     pub(crate) fn plan_lookups(&mut self) {
+        let keys: Vec<u64> = self.locals.iter().filter_map(|l| self.watch.find(&l.id)).map(|(_, m)| m.key).collect();
+        let due = self.dht.looked.is_none_or(|at| self.epoch >= at + LOOKUP_EVERY);
+        if !due || self.dht.table.is_empty() || keys.is_empty() {
+            return;
+        }
+        self.dht.looked = Some(self.epoch);
+        self.dht.rounds = self.dht.rounds.wrapping_add(1);
         let place = *self.dht.table.center();
         self.queue_lookup(Why::Place, place);
-        let keys: Vec<u64> = self.locals.iter().filter_map(|l| self.watch.find(&l.id)).map(|(_, m)| m.key).collect();
-        // A node of many identities looks a few keys up each epoch, in turn; the
+        // A node of many identities looks a few keys up each time, in turn; the
         // others push to the holders its table knows (`plan_pushes`).
-        let first = usize::try_from(self.epoch).unwrap_or(0).wrapping_mul(HOLDER_LOOKUPS);
+        let first = self.dht.rounds.wrapping_mul(HOLDER_LOOKUPS);
         let turn: Vec<u64> = (0..HOLDER_LOOKUPS.min(keys.len())).filter_map(|i| keys.get((first + i) % keys.len())).copied().collect();
         for key in turn {
             self.queue_lookup(Why::Holders, key_target(key));
@@ -239,10 +258,22 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let peers = self.dht.table.closest(&f.target, FOUND_PEERS).into_iter().map(|c| Peer { identity: c.id, addr: c.addr.to_string() }).collect();
         let target = Identity(f.target);
         let record = self.watch.find(&target).and_then(|(_, e)| self.journal.read(Log::Address, e.address_at));
+        // A node that cannot be dialled looks its own identity up as its place:
+        // it holds its own records, which would go back 35 KB or more a Found.
+        let own = self.conns.get(&conn).and_then(Conn::peer_identity) == Some(target);
         let mut items: Vec<Item> = record.map(|bytes| Item { kind: Kind::Address.number(), bytes }).into_iter().collect();
         let batches: Vec<u32> = self.batches.range((target, 0)..=(target, u32::MAX)).rev().take(2).map(|(_, (_, at, _))| *at).collect();
         items.extend(batches.into_iter().filter_map(|at| self.journal.read(Log::Batch, at)).map(|bytes| Item { kind: Kind::Batch.number(), bytes }));
-        self.send(conn, &Frame::of(Kind::Found.number(), &Found { target: f.target, peers, items }));
+        if own {
+            items.clear();
+        }
+        let mut found = Found { target: f.target, peers, items };
+        // Beyond the shares the records stay out: the nodes nearest the target
+        // still show the asker where to look.
+        if !self.answer(conn, &Frame::of(Kind::Found.number(), &found)) && !found.items.is_empty() {
+            found.items.clear();
+            self.answer(conn, &Frame::of(Kind::Found.number(), &found));
+        }
         true
     }
 

@@ -24,10 +24,16 @@ pub const RECORD_LIFE: u64 = 111;
 /// Epochs after which a running node signs a new address record although its
 /// address did not change, so it never goes stale.
 ///
-/// Program default, not a rule: anything below [`RECORD_LIFE`] works. A third of
-/// it leaves two chances for the new record to spread before the old one ends, and
-/// costs one signature (a second or less) in 8.6 days.
-pub const RESIGN_AGE: u64 = 37;
+/// Program default, not a rule: anything below [`RECORD_LIFE`] works. A record is
+/// 30 KB, mostly its signature, and every node that samples the identity receives
+/// it, so re-signing was a node's largest line of traffic. At 99 the new record
+/// has 12 epochs (2.7 days) to spread before the old one ends, where it spreads in
+/// one, and the identity's place in the samples moves less often. Simulated
+/// (`n333-lab sample 30000 3000 300 R`): records received per epoch 86.1 at 37,
+/// 45.4 at 99 and 42.2 never re-signing (joins and moves alone), the estimate's
+/// error unchanged (RMS 1.94% and 2.12%). Fewer ghosts too: one that left keeps
+/// its place for 111 less half this on average.
+pub const RESIGN_AGE: u64 = 99;
 
 /// How far a key lies from a centre: the keys' XOR as a number.
 ///

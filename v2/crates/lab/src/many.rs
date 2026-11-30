@@ -101,6 +101,17 @@ fn scene(run: &mut Run, count: usize, encrypt: &str, serve: bool) -> io::Result<
     println!("JOINED b counted present by a after {seen:?} s; b watches {}", watched(run, b));
     pause(2 * EPOCH);
     run.memory();
+    print_reads(run);
+    run.working_set(1, 3 * EPOCH)?;
+    run.memory();
+    crate::wire::report(run, 0, 6);
+    asked_samples(run, a, serve)?;
+    greedy_flood(run, &base, b)?;
+    run.nano(None, &run.home(b), &["status"]).map(drop)
+}
+
+/// What each node reads per epoch, over two epochs each.
+fn print_reads(run: &Run) {
     for n in &run.nodes {
         let Some(pid) = n.pid else { continue };
         let before = reads(pid);
@@ -116,11 +127,6 @@ fn scene(run: &mut Run, count: usize, encrypt: &str, serve: bool) -> io::Result<
             per(after.2, before.2)
         );
     }
-    run.working_set(1, 3 * EPOCH)?;
-    run.memory();
-    crate::wire::report(run, 0, 6);
-    asked_samples(run, a, serve)?;
-    run.nano(None, &run.home(b), &["status"]).map(drop)
 }
 
 /// Two more samples, five epochs apart: memory that keeps growing shows here
@@ -151,5 +157,28 @@ fn asked_samples(run: &Run, a: usize, serve: bool) -> io::Result<()> {
     println!("TRAFFIC a flood serve={serve} tx_per_epoch={:.0}", per_epoch(tx0, t));
     let status = run.nano(None, &run.home(a), &["status"])?;
     println!("SERVE {serve} {}", status.lines().find(|l| l.starts_with("Served to archives")).unwrap_or("nothing served"));
+    Ok(())
+}
+
+/// At an epoch's start, when node b (which watches every identity of a) still
+/// lacks most leaves of the epoch, 400 greedy strangers from host x ask b for
+/// everything a stranger can ask for, while a newcomer on host n joins by b's
+/// invitation. Prints b's bytes sent per epoch meanwhile, what the strangers got,
+/// and when b counted the newcomer.
+fn greedy_flood(run: &mut Run, base: &[&str], b: usize) -> io::Result<()> {
+    open_host("n", 13)?;
+    let (me, at, genesis) = (std::env::current_exe()?.to_string_lossy().into_owned(), format!("{LAN}.12:3333"), run.id(0));
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    pause(EPOCH - now % EPOCH);
+    let (tx0, t) = (netns::link_bytes("b").0, Instant::now());
+    let flood = std::thread::spawn(move || netns::ns("x", &[&me, "greedy", &at, &EPOCH.to_string(), &genesis, "400"]).unwrap_or_default());
+    let invite = run.nano(None, &run.home(b), &["invite"])?.trim().to_string();
+    let n = run.node("n", &[base, &["--listen", &format!("{LAN}.13:3333"), "join", &invite]].concat())?;
+    let seen = run.seen_by_all(&[b], &run.id(n), 4 * EPOCH);
+    let got = flood.join().unwrap_or_default();
+    let secs = t.elapsed().as_secs_f64();
+    let tx = netns::link_bytes("b").0.saturating_sub(tx0);
+    print!("GREEDY at b: {got}");
+    println!("GREEDY b tx_per_epoch={:.0} over {secs:.0} s; newcomer counted present by b after {seen:?} s", tx as f64 * EPOCH as f64 / secs);
     Ok(())
 }

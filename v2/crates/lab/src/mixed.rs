@@ -9,7 +9,7 @@
 //! connections it made per epoch once the network settled.
 
 use crate::invite::{invitation, sign_module, tor_home};
-use crate::netns::{self, LAN, link_bytes, open_host};
+use crate::netns::{self, LAN, link_bytes, link_packets, open_host};
 use crate::run::{Run, pause};
 use crate::scene::NO_DEFAULTS;
 use std::io;
@@ -144,19 +144,21 @@ fn connections(run: &Run, i: usize) -> (u64, String) {
 fn report(run: &Run, case: &str, all: Option<&str>) {
     const SPAN: u64 = 5;
     pause(3 * EPOCH);
-    let before: Vec<((u64, u64), u64)> = (0..NODES.len()).map(|i| (link_bytes(NODES.get(i).map_or("-", |r| r.0)), connections(run, i).0)).collect();
+    let name_of = |i: usize| NODES.get(i).map_or("-", |r| r.0);
+    let before: Vec<((u64, u64), u64, u64)> = (0..NODES.len()).map(|i| (link_bytes(name_of(i)), link_packets(name_of(i)), connections(run, i).0)).collect();
     pause(SPAN * EPOCH);
     let mut total = 0;
     for (i, (name, _, mode, ..)) in NODES.iter().enumerate() {
         let (tx, rx) = link_bytes(name);
-        let ((tx0, rx0), c0) = before.get(i).copied().unwrap_or_default();
+        let ((tx0, rx0), p0, c0) = before.get(i).copied().unwrap_or_default();
         let (c, line) = connections(run, i);
         let per_epoch = (tx + rx).saturating_sub(tx0 + rx0) / SPAN;
+        let packets = link_packets(name).saturating_sub(p0) / SPAN;
         total += per_epoch;
         let conns = c.saturating_sub(c0) as f64 / SPAN as f64;
         let (full, resumed) = crate::wire::handshakes(run, i, SPAN as usize);
         println!(
-            "MIX {case} {name} ({}): {line} link bytes per epoch {per_epoch}, connections per epoch {conns:.1}, handshakes full {full} resumed {resumed}",
+            "MIX {case} {name} ({}): {line} link bytes per epoch {per_epoch}, packets per epoch {packets}, connections per epoch {conns:.1}, handshakes full {full} resumed {resumed}",
             all.unwrap_or(mode)
         );
     }

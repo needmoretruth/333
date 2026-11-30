@@ -186,9 +186,18 @@ pub(crate) fn nat_host(name: &str, segment: u8) -> io::Result<String> {
 /// Bytes (sent, received) on the host's link.
 #[must_use]
 pub(crate) fn link_bytes(name: &str) -> (u64, u64) {
-    let read =
-        |what: &str| ns(name, &["cat", &format!("/sys/class/net/v{name}/statistics/{what}_bytes")]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
-    (read("tx"), read("rx"))
+    (link_count(name, "tx_bytes"), link_count(name, "rx_bytes"))
+}
+
+/// Packets sent and received on the host's link: each carries about 66 bytes of
+/// Ethernet, IP and TCP headers, the part of a connection's cost no frame shows.
+#[must_use]
+pub(crate) fn link_packets(name: &str) -> u64 {
+    link_count(name, "tx_packets") + link_count(name, "rx_packets")
+}
+
+fn link_count(name: &str, what: &str) -> u64 {
+    ns(name, &["cat", &format!("/sys/class/net/v{name}/statistics/{what}")]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0)
 }
 
 /// (resident KiB now, peak resident KiB, threads) of a process.

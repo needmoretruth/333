@@ -70,12 +70,14 @@ pub(crate) struct Habits {
     pub stop: f64,
     pub start: f64,
     pub moves: f64,
+    /// Epochs after which a running identity signs a new record anyway.
+    pub resign: u64,
 }
 
 /// The program default for the comparison: a life of about 1,000 epochs (seven
 /// months), spells of 20 epochs running and 4 stopped (83% present), an address
 /// change every 100 epochs of running.
-pub(crate) const HABITS: Habits = Habits { depart: 0.001, stop: 0.05, start: 0.25, moves: 0.01 };
+pub(crate) const HABITS: Habits = Habits { depart: 0.001, stop: 0.05, start: 0.25, moves: 0.01, resign: RESIGN_AGE };
 
 /// One place in the population, held by one identity at a time.
 #[derive(Clone, Copy, Debug, Default)]
@@ -141,7 +143,7 @@ impl Population {
         for _ in 0..n {
             let mut s = Slot::default();
             p.arrive(&mut s, epoch);
-            s.stated = u32::try_from(epoch.saturating_sub(p.noise.u64() % RESIGN_AGE)).unwrap_or(0);
+            s.stated = u32::try_from(epoch.saturating_sub(p.noise.u64() % habits.resign.max(1))).unwrap_or(0);
             s.online = p.noise.unit() <= on_share;
             p.slots.push(s);
         }
@@ -196,7 +198,7 @@ impl Population {
                 let p = if s.online { self.habits.stop } else { self.habits.start };
                 s.toggle = e.saturating_add(self.noise.wait(p));
             }
-            if s.online && (s.moves <= e || u64::from(s.stated) + RESIGN_AGE <= self.epoch) && !signs {
+            if s.online && (s.moves <= e || u64::from(s.stated) + self.habits.resign <= self.epoch) && !signs {
                 s.moves = e.saturating_add(self.noise.wait(self.habits.moves));
                 s.key = self.noise.u64();
                 s.stated = e;

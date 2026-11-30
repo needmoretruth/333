@@ -20,12 +20,14 @@
 extern crate alloc;
 
 mod accept;
+mod answer;
 mod check;
 mod command;
 mod conn;
 mod contact;
 mod engine;
 mod entry;
+mod errand;
 mod find;
 mod gather;
 mod journal;
@@ -44,6 +46,7 @@ mod status;
 mod take;
 mod took;
 
+pub use answer::{ANSWER_NODE, ANSWER_SOURCE};
 pub use command::{Command, ConnId, Event, Seal};
 pub use contact::JoinFailure;
 pub use engine::{Config, Engine, WATCH_PC, WATCH_SMALL};

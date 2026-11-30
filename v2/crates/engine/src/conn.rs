@@ -197,8 +197,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.entry.last_reached = Some(self.now);
             self.ask_file(conn);
             // The side that was dialled pulls too: a node behind a router can only be
-            // asked on the connections it opens.
-            self.send_pulls(conn);
+            // asked on the connections it opens. Only from an identity it watches: a
+            // pull names every leaf missing (up to 32 KB), and a stranger that dials
+            // in by the thousand would be sent one each.
+            let watched = self.conns.get(&conn).and_then(Conn::peer_identity).is_some_and(|id| self.watch.find(&id).is_some());
+            if watched {
+                self.send_pulls(conn);
+            }
         }
     }
 
@@ -221,22 +226,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(t) = purpose.expected() {
             self.ask_pinned_record(conn, t);
         }
-        match purpose {
-            Purpose::Push(target) => {
-                self.push_own(conn);
-                if let Some(p) = self.pushes.iter_mut().find(|p| p.target == target) {
-                    p.done = true;
-                }
-                self.send_pulls(conn);
-                self.start_recon(conn);
-            }
-            Purpose::Reconcile(_) => {
-                self.send_pulls(conn);
-                self.start_recon(conn);
-            }
-            Purpose::Ask(_) => self.send_pulls(conn),
-            Purpose::Join | Purpose::Inbound | Purpose::First { .. } | Purpose::Find { .. } => {}
-        }
+        self.run_errand(conn, &purpose);
     }
 
     pub(crate) fn on_frame(&mut self, conn: ConnId, frame: &Frame) {
@@ -296,6 +286,25 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
+    /// A node of this network answered a connection opened for `purpose`. Only a
+    /// node this node chose to dial counts as a contact: a lookup's answer does
+    /// not, a first contact counts once it shows the identity it was offered as
+    /// (`first_hello`), and a node that dials in could be anyone, so none of them
+    /// can hold the entry sources back.
+    fn contact_made(&mut self, purpose: Option<&Purpose>, same_network: bool) {
+        if same_network && matches!(purpose, Some(Purpose::Push(_) | Purpose::Reconcile(_) | Purpose::Ask(_) | Purpose::Join)) {
+            self.entry.last_contact = Some(self.now);
+        }
+    }
+
+    /// The invited node does not match the invitation's PIN: the join fails.
+    fn pin_failed(&mut self, conn: ConnId) -> bool {
+        self.drop_conn(conn, "the node does not match the invitation");
+        self.joining = None;
+        self.refused = Some(crate::contact::JoinFailure::Pin);
+        true
+    }
+
     fn on_hello(&mut self, conn: ConnId, h: Hello) -> bool {
         let purpose = self.conns.get(&conn).map(|c| c.purpose.clone());
         let other_genesis = h.genesis.is_some() && self.genesis.is_some() && h.genesis != self.genesis;
@@ -324,10 +333,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         c.peer = Some(h);
         let reply = !c.hello_sent;
         if !pin_ok {
-            self.drop_conn(conn, "the node does not match the invitation");
-            self.joining = None;
-            self.refused = Some(crate::contact::JoinFailure::Pin);
-            return true;
+            return self.pin_failed(conn);
         }
         if reply {
             self.send_hello(conn);
@@ -341,13 +347,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if peer_genesis.is_some() {
             self.dialled_answered(conn, purpose.as_ref(), shown);
         }
-        // Only a node this node chose to dial counts as a contact: a lookup's answer
-        // does not, a first contact counts once it shows the identity it was offered
-        // as (`first_hello`), and a node that dials in could be anyone, so none of
-        // them can hold the entry sources back.
-        if same_network && matches!(purpose, Some(Purpose::Push(_) | Purpose::Reconcile(_) | Purpose::Ask(_) | Purpose::Join)) {
-            self.entry.last_contact = Some(self.now);
-        }
+        self.contact_made(purpose.as_ref(), same_network);
         match purpose {
             Some(Purpose::Join) => self.joined_via(conn, peer_genesis, shown),
             Some(Purpose::First { .. }) => self.first_hello(conn, shown),

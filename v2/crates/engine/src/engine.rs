@@ -165,6 +165,10 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) entry: crate::entry::Entry,
     /// The peers that took a local leaf this epoch (status only).
     pub(crate) took: crate::took::Took,
+    /// The connections of this epoch by errand (measurement).
+    pub(crate) opened: crate::took::Opened,
+    /// What the nodes that dialled in took of this node's shares this epoch.
+    pub(crate) answers: crate::answer::Answers,
     /// The budget of long presence checks, and the network's earliest epoch.
     pub(crate) checks: crate::check::Checks,
     /// What this node served to archives this epoch, and the rare rule numbers.
@@ -213,6 +217,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             dht: crate::find::Dht::default(),
             entry,
             took: crate::took::Took::default(),
+            opened: crate::took::Opened::default(),
+            answers: crate::answer::Answers::default(),
             checks: crate::check::Checks::default(),
             serving: crate::share::Serving::default(),
         };
@@ -309,10 +315,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// A number for an incoming connection the runtime accepted.
     pub fn accept(&mut self) -> ConnId {
-        let id = self.next_conn;
-        self.next_conn += 1;
-        self.conns.insert(id, Conn::inbound());
-        id
+        self.accept_from(0)
     }
 
     /// An outgoing connection was established.

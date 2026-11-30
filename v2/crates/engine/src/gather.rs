@@ -156,6 +156,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if self.own_range().is_some() {
             return self.gather_sampled(&missing);
         }
+        // Everybody pushes at the first sixteenth: asking then asks for leaves on
+        // their way, on a connection of its own (one an epoch per node in the
+        // 10-node simulation). So the first path is asked a round later, by a node
+        // that ran at the epoch's start (one that just started gets no pushes).
+        if self.ran_from <= self.epoch && self.now < epoch_start(self.epoch, self.cfg.net) + len / 8 {
+            return;
+        }
         // Identities that arrived since the peers were asked (a node that started
         // during the epoch) were never asked for: every peer may hold their
         // leaves by now, so each may be asked again.

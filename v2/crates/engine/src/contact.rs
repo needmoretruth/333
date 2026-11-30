@@ -164,13 +164,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     pub(crate) fn on_ask(&mut self, conn: ConnId, a: Ask) -> bool {
         if a.ages {
             let ages: Vec<Age> = self.watch.iter().map(|e| Age { identity: e.id, first_seen: u64::from(e.first_seen) }).collect();
-            self.send(conn, &Frame::of(Kind::Ages.number(), &Ages { ages }));
+            self.answer(conn, &Frame::of(Kind::Ages.number(), &Ages { ages }));
         }
         if a.file
             && self.has_file
             && let Some(bytes) = self.journal.get(FILE_KEY)
         {
-            self.send(conn, &Frame::of(Kind::File.number(), &File { bytes }));
+            self.answer(conn, &Frame::of(Kind::File.number(), &File { bytes }));
         }
         true
     }

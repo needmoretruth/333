@@ -13,7 +13,9 @@
 //! - `n333-lab many BIN DIR COUNT [on|off] [noserve]` runs one `333-nano` holding
 //!   COUNT identities next to one peer and measures its memory and journal reads
 //!   (same isolation), both nodes in the encryption mode given. With `noserve`,
-//!   the node does not serve recent records (asked or not).
+//!   the node does not serve recent records (asked or not). Last, 400 greedy
+//!   strangers (`n333-lab greedy ADDR NET GENESIS COUNT`) flood the peer while a
+//!   newcomer joins it.
 //! - `n333-lab tap BIN DIR` captures every byte between two sealing nodes through
 //!   tapping relays and searches it for what sealing must hide, changes a byte on
 //!   the way, and runs the same with sealing off as the control
@@ -24,8 +26,9 @@
 //! - `n333-lab archive BIN MODULE DIR COUNT` runs the archive module beside real
 //!   nodes with a stand-in S3 bucket (`n333-lab fake-s3 ...`) and askers of
 //!   recent records (`n333-lab ask ...`): fill, flood, upload, snapshot taken.
-//! - `n333-lab sample N K EPOCHS` compares the sampling rules on a simulated
-//!   population of N identities for a node watching K, over EPOCHS epochs;
+//! - `n333-lab sample N K EPOCHS [R]` compares the sampling rules on a simulated
+//!   population of N identities for a node watching K, over EPOCHS epochs, the
+//!   identities re-signing every R epochs (default `RESIGN_AGE`);
 //!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md).
 //! - `n333-lab mainline LISTEN [PEER...]` is a stand-in mainline DHT node for that
 //!   run.
@@ -163,7 +166,8 @@ fn handshake_costs() {
 fn simulate(cmd: &str, nums: &[&str]) -> std::io::Result<()> {
     let n: Vec<usize> = nums.iter().filter_map(|x| x.parse().ok()).collect();
     match (cmd, n.as_slice()) {
-        ("sample", [n, k, e]) => trial::compare(*n, *k, *e as u64),
+        ("sample", [n, k, e]) => trial::compare(*n, *k, *e as u64, n333_rules::RESIGN_AGE),
+        ("sample", [n, k, e, r]) => trial::compare(*n, *k, *e as u64, *r as u64),
         ("attacks", [n, k]) => attacks::attacks(*n, *k),
         ("route", [n, k, e]) => route::route_run(*n, *k, *e as u64, false),
         ("route", [n, k, e, 1]) => route::route_run(*n, *k, *e as u64, true),
@@ -192,6 +196,7 @@ fn main() -> ExitCode {
         ["fake-s3", rest @ ..] => fakes3::run(rest),
         ["ask", rest @ ..] => flood::run(rest),
         ["relay", listen, target] => flood::relay(listen, target),
+        ["greedy", rest @ ..] => flood::greedy(rest),
         ["archive", bin, module, dir, count] => match count.parse() {
             Ok(n) => archive::archive_run(bin, module, std::path::Path::new(dir), n),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),

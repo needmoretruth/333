@@ -71,10 +71,17 @@ Costs (the attacker can, and pays for each unit):
 
 - **Freshness.** A record signed in epoch `s` counts in epochs `s - 1` to
   `s + 110`: `fresh(s, e) = s <= e + 1 and e < s + RECORD_LIFE`, `RECORD_LIFE =
-  111` (FROZEN). A node renews its record every `RESIGN_AGE = 37` epochs
+  111` (FROZEN). A node renews its record every `RESIGN_AGE = 99` epochs
   (default), and whenever its address changes. Stale records leave the sample;
   the share of records whose owner has left (ghosts) is what the present share
-  below measures.
+  below measures. Records are 30 KB and every sampler receives each, so the
+  re-sign age sets the largest line of a node's traffic. Simulated (`n333-lab
+  sample 30000 3000 300 R`, records received per epoch, estimate RMS error):
+  37: 86.1, 1.94%; 74: 52.5, 1.91%; 99: 45.4, 2.12%; never: 42.2 (joins and
+  address changes alone). At K = 300 (`sample 3000 300 200 R`) 7.9 and 4.5 for
+  37 and 99, RMS 6.62% and 5.89%. Records living past 111 epochs, with liveness
+  seen through leaves, could save at most the last 7% and would change this
+  FROZEN rule, so they are not taken.
 - **The table.** While a node heard of at most K identities it watches all of
   them and its reach is `2^64 - 1` (no limit): it counts exactly. Beyond K it
   keeps the K fresh identities whose keys lie nearest its centre, and its reach:
@@ -130,7 +137,8 @@ watches.
 - **Pushes.** Each epoch a node pushes its own leaves to the DHT holders of each
   of its keys (the nodes whose routing ids lie nearest `key || 0^24`, so whose
   centres lie nearest the key: those that sample it), besides its neighbours and
-  pinned identities. Each epoch it looks up its own place and the holders of up
+  pinned identities. When it starts and then every 4 epochs (`LOOKUP_EVERY`;
+  each lookup is several connections) it looks up its own place and the holders of up
   to 4 of its keys (in turn), and pushes to the holders the lookups found, at the
   addresses they were found at. In the epoch it signs a new record, the record
   goes along (default).
@@ -148,7 +156,7 @@ watches.
 - **Pinned identities outside the sample.** The user chose to watch them, so
   their records must keep coming although no reconciliation carries them. On a
   connection to a pinned identity whose key lies outside this node's range, when
-  its record is 37 epochs old (`RESIGN_AGE`) or the batch record its leaves will need next
+  its record is 99 epochs old (`RESIGN_AGE`) or the batch record its leaves will need next
   is missing, the node sends Find for the identity; the answer carries its
   address record and its two newest batch records (entry.md 3). A pinned
   identity that moved to an address nobody near this node knows is found by the

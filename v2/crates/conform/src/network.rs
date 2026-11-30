@@ -103,6 +103,19 @@ pub(crate) fn leaves(b: &Block) -> Out {
     Ok(vec![pair("wire", hex(&Frame::of(Kind::Leaves.number(), &l).to_bytes()))])
 }
 
+/// The inputs of a Hello vector naming `genesis` (`-` for none).
+fn hello_block(genesis: String) -> Block {
+    let inputs = [
+        ("net", "19980".into()),
+        ("genesis", genesis),
+        ("version", "1".into()),
+        ("caps", "1,2,2570".into()),
+        ("identity", hex(&[0x33; 32])),
+        ("epoch", "28125001".into()),
+    ];
+    block("hello", &inputs)
+}
+
 /// The inputs of the network-layer reference vectors.
 pub(crate) fn samples(seed: &[u8; 32]) -> Vec<Block> {
     let genesis = hex(&[0x51; 32]);
@@ -139,28 +152,8 @@ pub(crate) fn samples(seed: &[u8; 32]) -> Vec<Block> {
                     ("randomness", r),
                 ],
             ),
-            block(
-                "hello",
-                &[
-                    ("net", "19980".into()),
-                    ("genesis", genesis),
-                    ("version", "1".into()),
-                    ("caps", "1,2,2570".into()),
-                    ("identity", hex(&[0x33; 32])),
-                    ("epoch", "28125001".into()),
-                ],
-            ),
-            block(
-                "hello",
-                &[
-                    ("net", "19980".into()),
-                    ("genesis", "-".into()),
-                    ("version", "1".into()),
-                    ("caps", "1,2,2570".into()),
-                    ("identity", hex(&[0x33; 32])),
-                    ("epoch", "28125001".into()),
-                ],
-            ),
+            hello_block(genesis),
+            hello_block("-".into()),
             block("leaf", &[("identity", hex(&[0x33; 32])), ("epoch", "28125001".into()), ("value", hex(&[0x0a; 32]))]),
             block("pull", &[("epoch", "28125001".into()), ("identity", hex(&(0u8..32).map(|i| 0x33 ^ i).collect::<Vec<u8>>()))]),
             block("leaves", &[("epoch", "28125001".into()), ("at", "300".into()), ("value", hex(&[0x0a; 32]))]),

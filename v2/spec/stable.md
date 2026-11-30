@@ -402,6 +402,20 @@ false, so it counts against nobody. Nothing switches on by counting who is ready
 only its operating system's generator for what it chooses (which peers to dial,
 signature randomizers).
 
+**Answers (default).** A connection that came in proves nothing about who
+opened it (the dialler's identity is a claim), so what a node answers on such
+connections is shared by where they come from: each epoch, 10 MiB (`ANSWER_SOURCE`)
+to the connections from one address (an IPv4 address, an IPv6 /64) and 40 MiB
+(`ANSWER_NODE`) to all of them, counting the records, leaves, ages, files and
+Found answers sent and the pulls this node sends there. Past a share the answer
+is left out or cut short (a reconciliation sends the records that still fit, a
+Find answers with nodes only), as a busy node would. Connections this node
+opened are answered in full. A node pulls on a connection that came in only
+when the dialler names an identity it watches, so a stranger's Hello gets a
+Hello back and nothing more; records go only in answer to a reconciliation,
+and only those the dialler lacks. Archive serving has its own shares
+(spec/archive.md). Tested in `crates/engine/tests/flood.rs`.
+
 ## 8. Counting
 
 Each node counts by what it received itself, by its own clock. Nobody reports
@@ -436,6 +450,21 @@ answer is back or 5 seconds pass. Of each
 watched identity it keeps only the newest value it checked: it checks the next
 one with a hash, and answers a pull of an epoch it counted by hashing that value
 down. Records spread by set reconciliation, restricted to the sampled ranges.
+
+**Connections (default).** A node opens one connection per errand and ends it
+when the errand is done: a push also pulls, and carries the node's next
+reconciliation when one is due (every quarter epoch and up to an eighth more)
+instead of a reconciliation on every push; a push or ask that pulled nothing
+ends its pulls with an empty Pull, whose empty Leaves answer comes after
+everything the peer sent before it, and closes then. A node that watches
+everybody and ran at the epoch's start asks its first path an eighth into the
+epoch, after the pushes; one that started during the epoch asks from the first
+sixteenth as before, since nobody pushed to it. It looks up its place and its
+keys' holders when it starts and every 4 epochs.
+Nothing is kept open for later errands: a home router forgets an idle
+connection within minutes, and keeping one alive across the hour or more to the
+next errand would cost more than opening it again (about 1 KB). Each node logs
+its connections of an epoch by errand (`connections of epoch`).
 
 ## 9. Storage (n333-store-fs)
 

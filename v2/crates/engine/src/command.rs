@@ -112,6 +112,24 @@ pub enum Event {
         /// How many nodes answered.
         answered: usize,
     },
+    /// The connections of the epoch that ended, for measurement: each one costs
+    /// its TCP and seal handshakes and its Hellos whatever it carried.
+    Connections {
+        /// The epoch.
+        epoch: u64,
+        /// Opened by this node to push its leaves.
+        push: u32,
+        /// Opened to reconcile records (and pull).
+        reconcile: u32,
+        /// Opened to ask for missing leaves.
+        ask: u32,
+        /// Opened for DHT lookups.
+        find: u32,
+        /// Opened for the rest: joins, first contacts.
+        other: u32,
+        /// Opened to this node.
+        inbound: u32,
+    },
 }
 
 impl fmt::Display for Event {
@@ -126,6 +144,9 @@ impl fmt::Display for Event {
             Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
             Self::FirstContact { source } => write!(f, "first contact through {source:?}"),
             Self::Looked { walk, answered } => write!(f, "DHT {} ended, {answered} nodes answered", if *walk { "walk" } else { "lookup" }),
+            Self::Connections { epoch, push, reconcile, ask, find, other, inbound } => {
+                write!(f, "connections of epoch {epoch}: push {push} reconcile {reconcile} ask {ask} find {find} other {other} inbound {inbound}")
+            }
         }
     }
 }

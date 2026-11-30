@@ -13,7 +13,7 @@
 
 use n333_crypto::{domain, sign};
 use n333_engine::Local;
-use n333_msg::{Bye, Hello, Observed, Prove, RECENT_PAGE, Recent, SERVED, VERSION, bound, prove_body};
+use n333_msg::{Ask, Bye, Find, Hello, Observed, Prove, RECENT_PAGE, Recent, SERVED, Symbols, VERSION, bound, prove_body};
 use n333_run_std::Home;
 use n333_wire::{Caps, Frame, Identity, Kind, LENGTH_LEN, frame_length};
 use std::collections::BTreeMap;
@@ -61,6 +61,64 @@ fn ask_once(addr: &str, net: u32, genesis: Identity, epoch: u64, who: Option<&Lo
     let o: Observed = f.read().map_err(|_| io::Error::other("bad answer"))?;
     let _ = s.write_all(&Frame::of(Kind::Bye.number(), &Bye).to_bytes());
     Ok((o.refused, f.to_bytes().len()))
+}
+
+/// One greedy stranger: a new identity that says Hello and asks for everything a
+/// stranger can ask for (ages and the file, a reconciliation from nothing, the
+/// genesis's records by Find), reading until the node falls quiet. The bytes
+/// it was sent.
+fn greedy_once(addr: &str, net: u32, genesis: Identity, epoch: u64) -> io::Result<usize> {
+    let mut s = TcpStream::connect(addr)?;
+    s.set_read_timeout(Some(Duration::from_millis(400)))?;
+    let mut me = [0u8; 32];
+    getrandom::fill(&mut me).map_err(|e| io::Error::other(e.to_string()))?;
+    let hello = Hello { net, genesis: Some(genesis), version: VERSION, caps: Caps::ours(1), identity: Some(Identity(me)), epoch };
+    let asks = [
+        Frame::of(Kind::Hello.number(), &hello),
+        Frame::of(Kind::Ask.number(), &Ask { ages: true, file: true }),
+        Frame::of(Kind::Symbols.number(), &Symbols { start: 0, symbols: n333_roll::symbols(&[], 0, 32) }),
+        Frame::of(Kind::Find.number(), &Find { target: genesis.0 }),
+    ];
+    for f in &asks {
+        s.write_all(&f.to_bytes())?;
+    }
+    let mut got = 0;
+    while let Ok(f) = read_frame(&mut s) {
+        got += f.to_bytes().len();
+    }
+    Ok(got)
+}
+
+/// `n333-lab greedy ADDR NET GENESIS COUNT`: COUNT greedy strangers from this
+/// host, eight at a time; prints `GREEDY conns=<n> bytes=<n> failed=<n>`.
+///
+/// # Errors
+/// When the arguments are wrong.
+pub(crate) fn greedy(args: &[&str]) -> io::Result<()> {
+    let [addr, net, genesis, count] = args else {
+        return Err(io::Error::other("usage: n333-lab greedy ADDR NET GENESIS COUNT"));
+    };
+    let net: u32 = net.parse().map_err(|_| io::Error::other("NET is seconds"))?;
+    let genesis = Identity::parse(genesis).ok_or_else(|| io::Error::other("GENESIS is an identity"))?;
+    let count: usize = count.parse().map_err(|_| io::Error::other("COUNT is a number"))?;
+    let workers: Vec<_> = (0..8)
+        .map(|w| {
+            let addr = (*addr).to_string();
+            std::thread::spawn(move || {
+                let (mut bytes, mut failed) = (0usize, 0usize);
+                for _ in (w..count).step_by(8) {
+                    match greedy_once(&addr, net, genesis, epoch_now(net)) {
+                        Ok(n) => bytes += n,
+                        Err(_) => failed += 1,
+                    }
+                }
+                (bytes, failed)
+            })
+        })
+        .collect();
+    let (bytes, failed) = workers.into_iter().filter_map(|w| w.join().ok()).fold((0, 0), |(b, f), (x, y)| (b + x, f + y));
+    println!("GREEDY conns={count} bytes={bytes} failed={failed}");
+    Ok(())
 }
 
 fn epoch_now(net: u32) -> u64 {

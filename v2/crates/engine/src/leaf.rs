@@ -48,6 +48,12 @@ const PULL_WAIT: u64 = 5;
 /// or came back, during it) pulls at once.
 const PULL_GRACE: u64 = 4;
 
+/// The most bytes one answer of a Leaves frame takes (a varint place and a
+/// 32-byte value), and its head (the length prefix, kind, epoch, count, with
+/// room to spare): what a pull's answer is sized by.
+const ANSWER_BYTES: u64 = 40;
+const LEAVES_HEAD: u64 = 32;
+
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// Stores a checked value (once an epoch), holds it if it is the newest, and
     /// counts it if it came in time. Returns whether it made its identity present.
@@ -191,7 +197,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 continue;
             }
             let refs = want.iter().map(Identity::reference).collect();
-            self.send(conn, &Frame::of(Kind::Pull.number(), &Pull { epoch, want: refs }));
+            // On a connection that came in, a pull counts against the shares too.
+            if !self.answer(conn, &Frame::of(Kind::Pull.number(), &Pull { epoch, want: refs })) {
+                continue;
+            }
             if let Some(c) = self.conns.get_mut(&conn) {
                 // Answers to pulls of closed epochs count for nothing: a long
                 // connection keeps only the pulls of the open ones.
@@ -232,8 +241,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if p.want.len() > MAX_WANT {
             return false;
         }
-        let (mut answers, mut found) = (Vec::new(), Vec::new());
+        // Within the shares of a connection that came in: an answer is at most
+        // ANSWER_BYTES, so the shares hold that many (the rest the asker asks
+        // elsewhere, after the empty frame at the end).
+        let room = self.answer_room(conn);
+        let most = usize::try_from(room.saturating_sub(LEAVES_HEAD) / ANSWER_BYTES).unwrap_or(usize::MAX);
+        let (mut answers, mut found, mut sent) = (Vec::new(), Vec::new(), 0usize);
         for (at, reference) in (0u32..).zip(&p.want) {
+            if sent + answers.len() >= most {
+                self.refuse_answer();
+                break;
+            }
             found.clear();
             found.extend(self.watch.named_by(reference).take(MAX_NAMED).filter_map(|e| Some((e.id, self.value_of(e, p.epoch)?))));
             for &(id, value) in &found {
@@ -243,13 +261,22 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 answers.push(Answer { at, value });
             }
             if answers.len() * 40 > MAX_FRAME / 2 {
-                self.send(conn, &Frame::of(Kind::Leaves.number(), &Leaves { epoch: p.epoch, answers: core::mem::take(&mut answers) }));
+                sent += answers.len();
+                self.send_leaves(conn, &Leaves { epoch: p.epoch, answers: core::mem::take(&mut answers) });
             }
         }
         // Always one frame at the end, empty when this node holds none: the asker
         // then knows the pull is done and may ask again elsewhere at once.
-        self.send(conn, &Frame::of(Kind::Leaves.number(), &Leaves { epoch: p.epoch, answers }));
+        self.send_leaves(conn, &Leaves { epoch: p.epoch, answers });
         true
+    }
+
+    /// Sends a Leaves frame and counts it against the shares (`crate::answer`);
+    /// `on_pull` sized it to fit.
+    fn send_leaves(&mut self, conn: ConnId, l: &Leaves) {
+        let f = Frame::of(Kind::Leaves.number(), l);
+        self.charge_answer(conn, u64::try_from(f.to_bytes().len()).unwrap_or(u64::MAX));
+        self.send(conn, &f);
     }
 
     /// Leaves answering this node's pull: each checked against the identity this
@@ -269,6 +296,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return false;
         }
         if !received_in_time(l.epoch, self.epoch) {
+            self.errand_done(conn);
             return true;
         }
         let payer = self.payer(conn);
@@ -285,6 +313,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 }
             }
         }
+        self.errand_done(conn);
         true
     }
 }

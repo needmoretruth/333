@@ -46,6 +46,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.next_conn += 1;
         let mut c = crate::conn::Conn::inbound();
         c.source = source;
+        self.opened.note(&c.purpose);
         self.conns.insert(id, c);
         id
     }
