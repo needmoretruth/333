@@ -1,6 +1,6 @@
 //! Keys, all derived from one 32-byte seed.
 //!
-//! An identity's whole secret is its seed: the presence tree and every key
+//! An identity's whole secret is its seed: the presence chains and every key
 //! generation come out of it by domain-separated hashing. That is why a backup is
 //! 32 bytes, and why several nodes holding the same seed are the same identity
 //! (design section 7.1).
@@ -29,7 +29,7 @@ impl Seed {
         Self(bytes)
     }
 
-    /// The raw bytes, for the presence tree and for writing the backup file.
+    /// The raw bytes, for the presence chains and for writing the backup file.
     #[must_use]
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0

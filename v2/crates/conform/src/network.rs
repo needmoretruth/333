@@ -1,11 +1,10 @@
 //! Vectors of the network layer: the address record and the genesis it is bound
-//! to, the equivocation proof, the Hello and Leaf frames, and resuming a proof.
+//! to, the equivocation proof, and the Hello, Leaf and Leaves frames.
 
-use crate::compute::{Out, b32, block, bytes, need, num, pair, sample_document};
+use crate::compute::{Out, b32, block, need, num, pair, sample_document};
 use crate::text::{Block, hex};
 use n333_crypto::{SecretKey, Seed, domain, hash, sign};
-use n333_msg::{Address, Equivocation, Hello, Leaf, bound, seal};
-use n333_presence::{UpperTree, batch_seed, lower_needed, prove, resume};
+use n333_msg::{Address, Answer, Equivocation, Hello, Leaf, Leaves, bound, seal};
 use n333_wire::{Caps, Frame, Identity, Kind, encode};
 
 /// The signing domain, the body and the whole record of an address record.
@@ -74,40 +73,23 @@ pub(crate) fn hello(b: &Block) -> Out {
     Ok(vec![pair("wire", hex(&Frame::of(Kind::Hello.number(), &h).to_bytes()))])
 }
 
-/// A Leaf frame: an identity's leaf of an epoch and its path.
+/// A Leaf frame: an identity's chain value of an epoch.
 pub(crate) fn leaf(b: &Block) -> Out {
-    let path = bytes(b, "path")?;
-    if path.len() % 32 != 0 {
-        return Err("path is not whole 32-byte siblings".into());
-    }
-    let path = path.chunks_exact(32).map(|c| c.try_into().map_err(|_| "sibling")).collect::<Result<Vec<[u8; 32]>, _>>()?;
-    let l = Leaf { identity: Identity(b32(b, "identity")?), epoch: num(b, "epoch")?, leaf: b32(b, "leaf")?, path };
+    let l = Leaf { identity: Identity(b32(b, "identity")?), epoch: num(b, "epoch")?, value: b32(b, "value")? };
     Ok(vec![pair("wire", hex(&Frame::of(Kind::Leaf.number(), &l).to_bytes()))])
 }
 
-/// Resuming leaf `to` from the proof of leaf `from`: how many lowest siblings are
-/// sent, which ones, and the rebuilt proof (equal to the full proof of `to`).
-pub(crate) fn resumed(b: &Block) -> Out {
-    let seed = batch_seed(&Seed::from_bytes(b32(b, "seed")?), 0);
-    let height: u32 = num(b, "height")?;
-    let (from, to): (u32, u32) = (num(b, "from")?, num(b, "to")?);
-    let tree = UpperTree::build(&seed, height).ok_or("height out of range")?;
-    let old = prove(&seed, from, &tree).ok_or("from out of range")?;
-    let new = prove(&seed, to, &tree).ok_or("to out of range")?;
-    let n = lower_needed(from, to, height);
-    let lower = new.path.get(..n as usize).ok_or("lower")?;
-    let rebuilt = resume(&old, to, new.leaf, lower).ok_or("does not resume")?;
-    if rebuilt != new {
-        return Err("the rebuilt proof differs from the full proof".into());
-    }
-    Ok(vec![pair("lower_needed", n.to_string()), pair("lower", hex(&lower.concat())), pair("proof", hex(&rebuilt.to_bytes()))])
+/// A Leaves frame with one answer: the value at place `at` of the pull.
+pub(crate) fn leaves(b: &Block) -> Out {
+    let l = Leaves { epoch: num(b, "epoch")?, answers: vec![Answer { at: num(b, "at")?, value: b32(b, "value")? }] };
+    Ok(vec![pair("wire", hex(&Frame::of(Kind::Leaves.number(), &l).to_bytes()))])
 }
 
 /// The inputs of the network-layer reference vectors.
 pub(crate) fn samples(seed: &[u8; 32]) -> Vec<Block> {
     let genesis = hex(&[0x51; 32]);
     let r = hex(&[7u8; 32]);
-    let mut out = vec![
+    vec![
         block(
             "address",
             &[("seed", hex(seed)), ("epoch", "28125001".into()), ("addr", "192.0.2.1:3333".into()), ("genesis", genesis.clone()), ("randomness", r.clone())],
@@ -149,10 +131,7 @@ pub(crate) fn samples(seed: &[u8; 32]) -> Vec<Block> {
                 ("epoch", "28125001".into()),
             ],
         ),
-        block("leaf", &[("identity", hex(&[0x33; 32])), ("epoch", "28125001".into()), ("leaf", hex(&[0x0a; 32])), ("path", hex(&[0x0b; 64]))]),
-    ];
-    for (from, to) in [(0u32, 1u32), (1, 2), (3, 4), (5, 6), (7, 8), (0, 63)] {
-        out.push(block("resume", &[("seed", hex(seed)), ("height", "6".into()), ("from", from.to_string()), ("to", to.to_string())]));
-    }
-    out
+        block("leaf", &[("identity", hex(&[0x33; 32])), ("epoch", "28125001".into()), ("value", hex(&[0x0a; 32]))]),
+        block("leaves", &[("epoch", "28125001".into()), ("at", "300".into()), ("value", hex(&[0x0a; 32]))]),
+    ]
 }

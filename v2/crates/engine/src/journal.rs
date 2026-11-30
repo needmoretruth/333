@@ -18,7 +18,7 @@ pub enum Log {
     Inception,
     /// Address statements (signed).
     Address,
-    /// Batch records (signed): the roots of later presence trees. Kept for good.
+    /// Batch records (signed): the anchors of later presence chains. Kept for good.
     Batch,
     /// Equivocation proofs (unsigned pairs of signed records). Kept for good.
     Equivocation,
@@ -44,8 +44,8 @@ pub trait Journal {
     fn epochs(&self) -> Vec<u64>;
     /// Forgets the leaves of a closed epoch.
     fn forget(&mut self, epoch: u64);
-    /// Stores a small named value (the observation record, the genesis, the upper
-    /// part of a presence tree).
+    /// Stores a small named value (the observation record, the genesis, the
+    /// checkpoints of a presence chain).
     fn put(&mut self, key: &str, bytes: &[u8]);
     /// Reads a small named value.
     fn get(&self, key: &str) -> Option<Vec<u8>>;

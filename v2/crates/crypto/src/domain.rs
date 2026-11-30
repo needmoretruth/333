@@ -1,18 +1,17 @@
 //! Every domain-separation string of the protocol, in one place.
 //!
 //! FROZEN. These strings are inside every hash and every signature of 333 v2.
-//! Changing one changes every identity, every presence proof and every record ever
+//! Changing one changes every identity, every presence chain and every record ever
 //! made, so they can never change after release. A hash input starts with the
 //! domain's length (one byte) and then the domain, so no domain can be mistaken for
 //! the start of another.
 //!
 //! Why each exists is said beside it; the shape is always `333.v2.<what>`.
 
-/// A presence-tree leaf: the secret of one identity for one epoch.
-pub const LEAF: &[u8] = b"333.v2.leaf";
-/// An inner node of a presence tree. Its level and position are hashed with it, so
-/// a node cannot be moved to another place in the tree.
-pub const NODE: &[u8] = b"333.v2.node";
+/// One step down a presence chain. The identity's key, the batch and the position
+/// are hashed with it, so a value is useless on any other chain or at any other
+/// place of its own.
+pub const CHAIN: &[u8] = b"333.v2.chain";
 /// An identity: the hash of its identity document.
 pub const IDENTITY: &[u8] = b"333.v2.ident";
 /// The commitment to the next key bundle (pre-rotation): the hash of the public
@@ -26,10 +25,10 @@ pub const ITEM: &[u8] = b"333.v2.item";
 pub const RIBLT: &[u8] = b"333.v2.riblt";
 /// The message representative every signature is made over.
 pub const SIGNATURE: &[u8] = b"333.v2.sig";
-/// A signed batch record: the root of an identity's next presence tree, so an
+/// A signed batch record: the anchor of an identity's next presence chain, so an
 /// identity proves presence forever, one batch after another.
 pub const REC_BATCH: &[u8] = b"333.v2.rec.batch";
-/// The seed of one presence-tree batch, derived from the identity seed.
+/// The seed of one presence-chain batch, derived from the identity seed.
 pub const BATCH_SEED: &[u8] = b"333.v2.batch";
 /// A signed address record: an identity on a network, and where it can be reached.
 /// Signed records are made over their domain followed by the genesis identity

@@ -23,9 +23,9 @@ fn a_quiet_epoch_reads_little() {
     }
     for k in 0..EXTRA {
         let seed = hash(b"reads.extra", &k.to_be_bytes());
-        let (local, upper) = Local::create(Seed::from_bytes(seed), net.epoch(), 5).unwrap();
+        let (local, marks) = Local::create(Seed::from_bytes(seed), net.epoch(), 5).unwrap();
         let node = net.node_mut(1);
-        node.journal_mut().put(&Local::upper_key(&local.id, 0), &upper);
+        node.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
         node.add_local(local);
     }
     let net = &mut super_joined(net);

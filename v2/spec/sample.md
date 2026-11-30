@@ -28,7 +28,7 @@ Cannot (whatever it spends):
   one encoding of a record (section 3); re-encoding a signed record to roll a new
   item id is refused.
 - **Invent a record or a leaf, or count an identity present for a node.** Records
-  verify under the identity's key, leaves under its presence tree (stable.md 3,
+  verify under the identity's key, leaves hash down to its presence chain's anchor (stable.md 3,
   7); a relay can only pass on or hide.
 - **Hide an identity from a node that has one honest path to it.** A node asks
   every path (its neighbours, the identity's own node, the identity's DHT
@@ -47,7 +47,7 @@ Costs (the attacker can, and pays for each unit):
 
 - **Inflate an estimate.** Each counted Sybil is a real identity in every
   respect: an address record (one SLH-DSA signature, 0.3 to 1 s of CPU) renewed
-  every 111 epochs, and a valid leaf pushed every epoch from a presence tree it
+  every 111 epochs, and a valid leaf pushed every epoch from a presence chain it
   committed to. Measured: 0.94 to 1.07 counted per signature, against one node or
   against all, concentrated or not (section 7). An attacker that pays for M such
   identities raises everybody's estimate by about M, exactly as M honest users

@@ -22,9 +22,9 @@ fn a_join_takes_records_a_window_at_a_time() {
     net.add(Some("a:1"));
     for k in 0..EXTRA {
         let seed = hash(b"sync.extra", &k.to_be_bytes());
-        let (local, upper) = Local::create(Seed::from_bytes(seed), net.epoch(), 5).unwrap();
+        let (local, marks) = Local::create(Seed::from_bytes(seed), net.epoch(), 5).unwrap();
         let node = net.node_mut(0);
-        node.journal_mut().put(&Local::upper_key(&local.id, 0), &upper);
+        node.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
         node.add_local(local);
     }
     net.genesis(0);

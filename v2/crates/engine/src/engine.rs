@@ -109,7 +109,7 @@ pub struct Engine<J: Journal, P: Platform> {
     /// The first epoch this run covers whole; an epoch whose receive window this
     /// run did not cover is excluded, never absent.
     pub(crate) ran_from: u64,
-    /// Roots of later presence batches, from batch records, with where each is
+    /// Anchors of later presence chains, from batch records, with where each is
     /// stored and its item id (so reconciliation reads no record to list it).
     pub(crate) batches: BTreeMap<(Identity, u32), (Digest, u32, u64)>,
     /// Identities proven to have signed two contradicting records, with where the
@@ -143,6 +143,8 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) entry: crate::entry::Entry,
     /// The peers that took a local leaf this epoch (status only).
     pub(crate) took: crate::took::Took,
+    /// The budget of long presence checks, and the network's earliest epoch.
+    pub(crate) checks: crate::check::Checks,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -183,6 +185,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             dht: crate::find::Dht::default(),
             entry,
             took: crate::took::Took::default(),
+            checks: crate::check::Checks::default(),
         };
         e.load();
         e
@@ -291,7 +294,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         &self.journal
     }
 
-    /// The journal, to store what the runtime makes (the upper tree of a new identity).
+    /// The journal, to store what the runtime makes (the chain checkpoints of a new identity).
     pub const fn journal_mut(&mut self) -> &mut J {
         &mut self.journal
     }

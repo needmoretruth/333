@@ -18,8 +18,9 @@ pub fn hash(domain: &[u8], data: &[u8]) -> Digest {
 /// Hashes one domain and several byte strings, concatenated.
 ///
 /// The parts are not length-prefixed: callers pass fixed-size parts, or prefix a
-/// variable-size part with its length themselves. This keeps a presence-tree node
-/// at two SHA-256 blocks, which matters three million times per identity.
+/// variable-size part with its length themselves. This keeps a presence-chain step
+/// at one SHA-256 block after its fixed start, which matters a million times per
+/// identity.
 #[must_use]
 pub fn hash_parts(domain: &[u8], parts: &[&[u8]]) -> Digest {
     let mut hasher = Sha256::new();
@@ -36,8 +37,9 @@ pub fn hash_parts(domain: &[u8], parts: &[&[u8]]) -> Digest {
 /// A hash with its domain and first bytes already absorbed.
 ///
 /// The vanity search hashes the same identity document a billion times with only
-/// the nonce at the end changing; starting each try from this state skips the
-/// blocks that never change.
+/// the nonce at the end changing, and a presence chain hashes the same domain and
+/// key before every step; starting each from this state skips the blocks that
+/// never change.
 #[derive(Clone)]
 pub struct Prefixed(Sha256);
 

@@ -30,12 +30,12 @@ repository = "https://github.com/needmoretruth/333"
 
 [workspace.dependencies]
 # --- pure side: everything here must build for no_std + alloc -------------------
-# SHA-2 is the one assumption the whole protocol rests on: the presence tree and the
+# SHA-2 is the one assumption the whole protocol rests on: the presence chain and the
 # signature scheme. RustCrypto's crate picks the SHA extensions at run time on x86
 # and ARM; no C, no assembly feature. 0.11 is the version slh-dsa uses, so the tree
 # holds one copy.
 sha2 = { version = "0.11", default-features = false }
-# The signature scheme (FIPS 205, SLH-DSA), hash-based like the presence tree.
+# The signature scheme (FIPS 205, SLH-DSA), hash-based like the presence chain.
 # RustCrypto's implementation: no_std, pure Rust, Apache-2.0 OR MIT. Pinned exactly:
 # it is a release candidate, and a signature format must not move under a caret.
 # `default-features` off drops pkcs8 and alloc, which the protocol does not use.
@@ -90,7 +90,7 @@ too_many_lines = "warn"
 debug = "line-tables-only"
 
 # Dependencies are optimised even in test builds: unoptimised SHA-256 and lattice
-# arithmetic turn a presence proof or a signature from microseconds into
+# arithmetic turn a presence check or a signature from microseconds into
 # milliseconds, and the multi-epoch simulations would look like hangs.
 [profile.dev.package."*"]
 opt-level = 3
@@ -103,7 +103,7 @@ debug = false
 # What is shipped. The binary size budget (2.5 MB) is measured on this profile.
 # The Linux nano release is `cargo nano` (.cargo/config.toml): this profile on
 # static musl. Size first ("z": fewer code pages resident, RSS under 1 MB idle),
-# except the hashing that signatures and presence trees spend their time in, which
+# except the hashing that signatures and presence chains spend their time in, which
 # stays at 3 so begin and signing do not slow down.
 [profile.release]
 strip = "symbols"

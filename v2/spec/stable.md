@@ -1,7 +1,7 @@
 # 333 v2: the specification
 
 This file specifies 333 v2 as slice 1 builds it: hashing, signatures,
-identities, presence trees, framing, capabilities, the network and its records,
+identities, presence chains, framing, capabilities, the network and its records,
 counting, storage and the local API.
 
 Every value marked FROZEN can only change by a new version number in the place
@@ -38,31 +38,56 @@ verification is common. On hardware without fast SHA-2, an implementation should
 route SHA-2 compression to an accelerator; see `forks/sha2`. Desktop builds use
 the CPU's SHA extensions where present.
 
-## 3. Presence trees
+## 3. Presence chains
 
-An identity proves that it was alive in an epoch by revealing that epoch's leaf
-and its path to a root it committed to earlier. Leaves are secret until revealed.
+An identity proves that it was alive in an epoch by revealing that epoch's value
+of a hash chain whose bottom (the anchor) it published earlier. Each value is
+the hash of the next one up, so a value is secret until revealed, and once it is
+out anybody can compute the values below it, never the ones above.
 
 - Batch seed: `H("333.v2.batch", seed, batch as 4 bytes BE)`. FROZEN.
-- Leaf `i` of a batch: `H("333.v2.leaf", batch seed, i as 4 bytes BE)`. FROZEN.
-- Inner node: `H("333.v2.node", level as 1 byte, index as 4 bytes BE, left, right)`,
-  levels counted from 1 above the leaves. FROZEN.
 - Height: 4 to 24 (FROZEN bounds), written in the identity document; 20 by
-  default (2^20 epochs a batch).
-- Proof: index (4 bytes BE) || leaf (32) || `height` siblings bottom-up. 676
-  bytes at height 20. FROZEN.
+  default (2^20 epochs a batch, 664 years on the main network).
+- Chain of batch `b`, height `h`: the value at position `2^h + 1` is the batch
+  seed (never revealed); the value at position `k - 1` is
+  `H("333.v2.chain", key, b as 4 bytes BE, k as 4 bytes BE, value at k)` for
+  `k = 2^h + 1` down to 1, where `key` is the identity's public key of
+  generation 0 (64 bytes, in its document). Position 0 is the anchor. FROZEN.
+- Epoch index `i` of a batch (counted from the batch's first epoch) reveals the
+  value at position `i + 1`. FROZEN.
 
-The leaf of epoch `e` is leaf `e - created` of the identity's batches in order.
-The root of batch 0 is in the identity document. The root of batch `b + 1` is
-published in a Batch record signed by the identity while batch `b` still has
-leaves, so an identity has no lifetime.
+The epoch `e` is index `(e - created) mod 2^h` of batch `(e - created) / 2^h`.
+The anchor of batch 0 is in the identity document. The anchor of batch `b + 1`
+is published in a Batch record signed by the identity while batch `b` still has
+values, so an identity has no lifetime.
 
-**Resuming.** A node that holds the proof of leaf `from` needs only the lowest
-`lower_needed(from, to, height)` siblings of a later leaf `to` of the same tree:
-the bits below the level where the two leaves meet. At that level the sibling of
-`to` is `from`'s own ancestor, which the holder computes; above it the siblings
-are the same. One leaf on, that is one sibling on average. `to <= from` needs the
-whole path. Vectors: kind `resume`.
+Every step hashes the key, the batch and the position with the value (the tweak
+of SPHINCS+ and FIPS 205): a value of one chain, or of one place in it, is
+useless on any other, so nobody can attack all chains at once, and a document
+that copies another identity's anchor under its own key gains nothing from that
+identity's values. The domain and the key fill one SHA-256 block and 13 bytes
+that never change, so an implementation absorbs them once per chain and each step
+is one compression.
+
+**Checking.** A node that holds a checked value of an identity at position `j`
+of a batch checks a value claimed for position `p > j` by hashing it `p - j`
+times and comparing: one hash an epoch for a node that watches the identity
+steadily. A node without one hashes down to the anchor: the identity's age within
+the batch. No identity is older than its network: a node refuses an identity
+made before its genesis was (before `FIRST_DAY`, 2026-11-29 00:00 UTC, until it
+has seen the genesis's document), and spends on these long checks no more than a
+budget per epoch (program default: 2^17 steps for each identity it may watch,
+beyond the first 64 of each check, and an eighth of that per sender). For a
+small node (K = 300) that is 39 million steps, about 5.4 minutes of an ESP32-S3
+at the 8.3 microseconds a step measured through its SHA driver. On that board a
+first check of a 1-year-old identity (1,580 steps) takes 13 ms and of a
+100-year-old one 1.3 s.
+
+**Making and revealing.** Making a chain is `2^h + 1` steps. The maker keeps a
+value every 4,096 positions (its checkpoints, as secret as the seed until their
+epochs pass; not part of the protocol) and reveals an epoch's value from the
+checkpoint above it in at most 4,095 steps. Vectors: kind `chain` (the anchor,
+the value an index reveals and the value one step below it).
 
 ## 4. Identities
 
@@ -74,7 +99,7 @@ The identity document (146 bytes, FROZEN layout):
 | created epoch, BE | 8 |
 | batch height | 1 |
 | public key of generation 0 | 64 |
-| root of presence batch 0 | 32 |
+| anchor of presence chain 0 | 32 |
 | commitment to the next key | 32 |
 | nonce | 8 |
 
@@ -101,11 +126,11 @@ wherever they travel. FROZEN numbers:
 | number | kind |
 |---|---|
 | 1 | Hello: epoch length, genesis, version, capabilities, identity, epoch |
-| 2 | Pull: the leaves of an epoch a node lacks, with the epoch of the last leaf it holds of each |
-| 3 | Leaf: one identity's leaf of an epoch with its whole path |
+| 2 | Pull: an epoch, and the identities whose leaf of it a node lacks |
+| 3 | Leaf: one identity's leaf of an epoch: identity, epoch, chain value (74 bytes as a frame) |
 | 6, 7, 8 | Symbols, Difference, Items (set reconciliation) |
 | 9 | Bye |
-| 10 | Leaves: the answer to a Pull, each with only the siblings asked for |
+| 10 | Leaves: the answer to a Pull, each the place in the Pull's list and the chain value (34 bytes) |
 | 11 | Ask: for seen periods, for `333.txt`, or both |
 | 12 | Ages: seen periods (identity, first epoch seen) |
 | 13 | File: the bytes of `333.txt` |
@@ -116,7 +141,7 @@ wherever they travel. FROZEN numbers:
 | 107 | Equivocation proof |
 
 Numbers 4, 5, 100, 101, 103, 104 and 106 belonged to designs withdrawn before
-release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`.
+release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `leaves`.
 
 ## 6. Capabilities
 
@@ -164,7 +189,7 @@ the file itself.
   genesis)`. This is how an identity enters a network's records: a node watches
   an identity once it holds a valid address record of it. A node signs at most
   one an epoch; only the newest is kept.
-- Batch (105): identity, batch number, root. Signed under
+- Batch (105): identity, batch number, the anchor of that batch's chain. Signed under
   `bound("333.v2.rec.batch", genesis)`.
 - Equivocation (107): two records of one kind by one identity with one sequence
   number (the address epoch, the batch number) and different bodies, in byte
@@ -192,10 +217,13 @@ Each node counts by what it received itself, by its own clock. Nobody reports
 anybody's absence, and no node's count is read by another.
 
 - **C1 present.** Identity Y is present in epoch `e` for this node if this node
-  received a valid leaf proof of Y for `e` during epoch `e` or `e + 1`. Which peer
-  sent it does not matter.
+  received Y's chain value of `e`, and it checked (section 3), during epoch `e`
+  or `e + 1`. Which peer sent it does not matter. A node counts only the epoch
+  whose value it received: that a later value lets anyone compute an earlier one
+  counts for nothing, and a value received after its window cannot fill a past
+  epoch.
 - **C2 absent.** Y is absent in `e` if this node watched Y through `e` and had no
-  such proof when `e` closed. Epoch `e` closes when epoch `e + 2` begins. Epochs a
+  such value when `e` closed. Epoch `e` closes when epoch `e + 2` begins. Epochs a
   node did not run through are not marked either way.
 - **C3 standing.** Present in at least two thirds of the marked epochs of the last
   333. A display; no rule reads it.
@@ -208,9 +236,10 @@ nearest its centre and estimates the rest from them: `spec/sample.md` (the rule,
 what an attacker cannot do and what it can do at a cost, and the measurements).
 It pushes its own leaves each epoch to the pinned identities, to the nodes whose
 centres lie nearest each of its own record keys (they sample it), and to a few
-its peer policy picks; it pulls the leaves it lacks with the epoch of the last
-leaf it holds of each, so the answer carries only the lowest siblings (section
-3). Records spread by set reconciliation, restricted to the sampled ranges.
+its peer policy picks; it pulls the leaves it lacks of the open epochs. Of each
+watched identity it keeps only the newest value it checked: it checks the next
+one with a hash, and answers a pull of an epoch it counted by hashing that value
+down. Records spread by set reconciliation, restricted to the sampled ranges.
 
 ## 9. Storage (n333-store-fs)
 
@@ -218,9 +247,10 @@ Records live in append-only logs: `inception.log`, `address.log`, `batch.log`,
 `equivocation.log` and one `leaves-<epoch>.log` per epoch, dropped once the epoch
 has closed. Each entry is a 4-byte BE length and the record bytes. The node keeps
 only offsets in memory (8 bytes a record). A torn last entry from a crash is cut
-off when the log is opened. Single values (the genesis, `333.txt`, the watch
-table, seen periods, the upper levels of a presence tree) are files written by
-rename.
+off when the log is opened. Single values (the genesis and its creation epoch,
+`333.txt`, the watch table, the newest checked chain value of each watched
+identity, seen periods, the checkpoints of a local identity's chain) are files
+written by rename.
 
 ## 10. The local API, version 1
 

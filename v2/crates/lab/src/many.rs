@@ -25,7 +25,7 @@ const HEIGHT: u8 = 10;
 const QUIET: [&str; 3] = ["--no-default-sources", "--no-mainline", "--no-nearby"];
 
 /// Adds `count` identities to the stopped node at `home`: their seeds and documents
-/// in the home, their upper presence trees in its journal.
+/// in the home, their presence-chain checkpoints in its journal.
 fn add_identities(home: &Path, count: usize) -> io::Result<()> {
     let home = Home::new(home.to_path_buf());
     let mut journal = FsJournal::open(&home.journal())?;
@@ -34,9 +34,9 @@ fn add_identities(home: &Path, count: usize) -> io::Result<()> {
     for _ in 0..count {
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).map_err(|e| io::Error::other(e.to_string()))?;
-        let (local, upper) = Local::create(Seed::from_bytes(seed), epoch, HEIGHT).ok_or_else(|| io::Error::other("identity"))?;
+        let (local, marks) = Local::create(Seed::from_bytes(seed), epoch, HEIGHT).ok_or_else(|| io::Error::other("identity"))?;
         home.save_identity(local.seed(), &local.inception)?;
-        journal.put(&Local::upper_key(&local.id, 0), &upper);
+        journal.put(&Local::chain_key(&local.id, 0), &marks);
     }
     Ok(())
 }
@@ -110,5 +110,11 @@ fn scene(run: &mut Run, count: usize) -> io::Result<()> {
     }
     run.working_set(1, 3 * EPOCH)?;
     run.memory();
+    // Two more samples, five epochs apart: memory that keeps growing shows here
+    // (the newcomer is still filling its watch at the first two).
+    for _ in 0..2 {
+        pause(5 * EPOCH);
+        run.memory();
+    }
     run.nano(None, &run.home(b), &["status"]).map(drop)
 }

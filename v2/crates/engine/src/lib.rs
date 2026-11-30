@@ -8,8 +8,8 @@
 //!
 //! Each epoch, each local identity reveals its leaf: pushed whole to a few nodes,
 //! and sent to whoever pulls it here. The node pulls the leaves it lacks of the
-//! identities it watches (at most K), with only the siblings its last path does not
-//! give. A leaf received while this node's clock is in its epoch or the next counts
+//! identities it watches (at most K) and checks each against the last value it
+//! holds, one hash an epoch. A leaf received while this node's clock is in its epoch or the next counts
 //! that identity present (rule C1); nobody's word decides anything. Records travel
 //! by set reconciliation.
 
@@ -20,6 +20,7 @@
 extern crate alloc;
 
 mod accept;
+mod check;
 mod command;
 mod conn;
 mod contact;

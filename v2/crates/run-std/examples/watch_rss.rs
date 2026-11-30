@@ -1,6 +1,6 @@
 //! Measures what watching identities costs a node: resident memory with 1,000 and
 //! 2,000 watched identities over the file journal, and the time to build a
-//! height-20 presence tree.
+//! height-20 presence chain.
 //!
 //! Run: `cargo run --release -p n333-run-std --example watch_rss -- <empty dir>`.
 //! Signatures are a keyed hash here (making 2,000 real ones takes 11 minutes);
@@ -55,10 +55,10 @@ fn main() {
     cfg.watch = 3000;
     let epoch = n333_rules::epoch_at(now, 60);
     let t = Instant::now();
-    let (local, upper) = Local::create(Seed::from_bytes([3; 32]), epoch, 20).unwrap();
-    println!("height-20 presence tree and identity: {:.2} s", t.elapsed().as_secs_f64());
+    let (local, marks) = Local::create(Seed::from_bytes([3; 32]), epoch, 20).unwrap();
+    println!("height-20 presence chain and identity: {:.2} s", t.elapsed().as_secs_f64());
     let mut engine = Engine::new(cfg, FsJournal::open(std::path::Path::new(&dir)).unwrap(), Keyed(0), now);
-    engine.journal_mut().put(&Local::upper_key(&local.id, 0), &upper);
+    engine.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
     engine.add_local(local);
     assert!(engine.make_genesis(b"333"));
     let genesis = engine.genesis().unwrap();

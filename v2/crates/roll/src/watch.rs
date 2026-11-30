@@ -8,21 +8,7 @@ use n333_wire::Identity;
 /// A disk position meaning "no record".
 pub const NONE: u32 = u32::MAX;
 
-/// A leaf this node stored: its epoch and its position in that epoch's leaf log.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Slot {
-    /// The epoch of the leaf.
-    pub epoch: u32,
-    /// Its position in the leaf log of that epoch.
-    pub at: u32,
-}
-
-impl Slot {
-    /// No leaf.
-    pub const EMPTY: Self = Self { epoch: NONE, at: NONE };
-}
-
-/// What a node keeps in memory about one identity it watches: 128 bytes.
+/// What a node keeps in memory about one identity it watches: 144 bytes.
 ///
 /// Epochs are `u32` here (they are `u64` on the wire): the main network reaches
 /// epoch 2^32 in 2.7 million years, and a test network of one-second epochs in 2106.
@@ -43,11 +29,12 @@ pub struct Entry {
     /// The epoch of that statement, or [`NONE`]: it stays in the sample while
     /// fresh (spec/sample.md).
     pub stated: u32,
-    /// Its newest stored leaf (the path that later leaves resume from).
-    pub last: Slot,
-    /// The stored leaf before that, so a late puller of the previous epoch is
-    /// still answered.
-    pub prev: Slot,
+    /// The epoch of [`Self::value`], or [`NONE`] while no value of it was checked.
+    pub value_epoch: u32,
+    /// The newest chain value of it this node checked: the next one is checked by
+    /// hashing it down to this (one hash an epoch), and pulls of this epoch and
+    /// earlier ones are answered by hashing this down.
+    pub value: [u8; 32],
     /// The epochs this node counted it present in (C1).
     pub present: Window,
     /// The sample key of that statement: its item id (spec/sample.md), kept so
@@ -69,39 +56,27 @@ impl Entry {
             inception_at,
             address_at: NONE,
             stated: NONE,
-            last: Slot::EMPTY,
-            prev: Slot::EMPTY,
+            value_epoch: NONE,
+            value: [0; 32],
             present: Window::default(),
             key: 0,
         }
     }
 
-    /// The stored leaf of `epoch`, if any.
+    /// The newest checked value and its epoch, if any.
     #[must_use]
-    pub fn slot(&self, epoch: u64) -> Option<Slot> {
-        [self.last, self.prev].into_iter().find(|s| s.at != NONE && u64::from(s.epoch) == epoch)
+    pub fn held(&self) -> Option<(u64, [u8; 32])> {
+        (self.value_epoch != NONE).then_some((u64::from(self.value_epoch), self.value))
     }
 
-    /// Notes a newly stored leaf of `epoch` at `at`.
-    pub fn store(&mut self, epoch: u64, at: u32) {
+    /// Notes a checked value of `epoch`; kept if it is newer than the one held.
+    pub fn hold(&mut self, epoch: u64, value: [u8; 32]) {
         let Ok(e) = u32::try_from(epoch) else {
             return;
         };
-        let slot = Slot { epoch: e, at };
-        if self.last.at == NONE || e > self.last.epoch {
-            self.prev = self.last;
-            self.last = slot;
-        } else if e != self.last.epoch && (self.prev.at == NONE || e > self.prev.epoch) {
-            self.prev = slot;
-        }
-    }
-
-    /// Drops the stored leaves of epochs before `epoch` (their logs are gone).
-    pub fn forget_before(&mut self, epoch: u64) {
-        for s in [&mut self.last, &mut self.prev] {
-            if s.at != NONE && u64::from(s.epoch) < epoch {
-                *s = Slot::EMPTY;
-            }
+        if e != NONE && (self.value_epoch == NONE || e > self.value_epoch) {
+            self.value_epoch = e;
+            self.value = value;
         }
     }
 }
@@ -305,6 +280,35 @@ impl Watch {
         }
         true
     }
+
+    /// The newest checked value of every entry that has one: identity, epoch and
+    /// value, 68 bytes each. Kept apart from [`Self::snapshot`] so that each
+    /// record reads alone.
+    #[must_use]
+    pub fn values(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        for e in self.entries.iter().filter(|e| e.value_epoch != NONE) {
+            out.extend_from_slice(&e.id.0);
+            out.extend_from_slice(&e.value_epoch.to_be_bytes());
+            out.extend_from_slice(&e.value);
+        }
+        out
+    }
+
+    /// Restores [`Self::values`] over the entries already loaded (a newer value
+    /// held already stays).
+    pub fn restore_values(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks_exact(68) {
+            let (id, rest) = chunk.split_at(32);
+            let (epoch, value) = rest.split_at(4);
+            let (Ok(id), Ok(epoch), Ok(value)) = (<[u8; 32]>::try_from(id), <[u8; 4]>::try_from(epoch), <[u8; 32]>::try_from(value)) else {
+                continue;
+            };
+            if let Some(e) = self.find_mut(&Identity(id)) {
+                e.hold(u64::from(u32::from_be_bytes(epoch)), value);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -317,7 +321,7 @@ mod tests {
 
     #[test]
     fn small_sorted_and_bounded() {
-        assert_eq!(Watch::bytes_per_entry(), 128);
+        assert_eq!(Watch::bytes_per_entry(), 144);
         let mut w = Watch::new(2, 100);
         assert!(w.insert(Entry::new(id(9), 100, 0), false));
         assert!(w.insert(Entry::new(id(3), 100, 1), false));
@@ -367,17 +371,14 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_round_trip_and_slots() {
+    fn snapshot_round_trip_and_held_values() {
         let mut w = Watch::new(10, 100);
         let mut e = Entry::new(id(1), 50, 0);
-        e.store(99, 4);
-        e.store(100, 7);
-        e.store(98, 1);
-        assert_eq!(e.slot(100).map(|s| s.at), Some(7));
-        assert_eq!(e.slot(99).map(|s| s.at), Some(4));
-        assert_eq!(e.slot(98), None, "only the newest two are kept");
-        e.forget_before(100);
-        assert_eq!(e.slot(99), None);
+        assert_eq!(e.held(), None);
+        e.hold(99, [4; 32]);
+        e.hold(100, [7; 32]);
+        e.hold(98, [1; 32]);
+        assert_eq!(e.held(), Some((100, [7; 32])), "only the newest is kept");
         w.insert(e, false);
         w.count(&id(1), 100, 100);
         w.ran(99);
@@ -394,5 +395,9 @@ mod tests {
         assert_eq!((r.first_seen, r.since), (50, 51));
         assert!(r.present.get(105, 100));
         assert_eq!(v.mark(r, 99), Mark::Absent);
+        assert_eq!(r.held(), None, "values are a record of their own");
+        v.restore_values(&w.values());
+        assert_eq!(v.find(&id(1)).unwrap().1.held(), Some((100, [7; 32])));
+        assert_eq!(w.values().len(), 68);
     }
 }

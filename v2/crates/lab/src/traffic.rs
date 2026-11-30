@@ -10,8 +10,6 @@ use n333_wire::{Frame, Identity, Kind, encode};
 
 /// SLH-DSA-SHA2-256s signature bytes (spec 2).
 const SIGNATURE: usize = 29_792;
-/// Leaf path length on the main network (height 20).
-const HEIGHT: usize = 20;
 /// Nodes a node pushes its own leaf to each epoch (8 neighbours, 8 holders).
 const PUSHES: u64 = 16;
 
@@ -36,7 +34,7 @@ impl Costs {
         let bytes = encode(&seal(&a, |_| (1, vec![0x5a; SIGNATURE])));
         let items = Items { items: vec![Item { kind: Kind::Address.number(), bytes }] };
         let record = Frame::of(Kind::Items.number(), &items).to_bytes().len() as u64;
-        let l = Leaf { identity: Identity([3; 32]), epoch: 20_000, leaf: [9; 32], path: vec![[1; 32]; HEIGHT] };
+        let l = Leaf { identity: Identity([3; 32]), epoch: 20_000, value: [9; 32] };
         let leaf = Frame::of(Kind::Leaf.number(), &l).to_bytes().len() as u64;
         let ids: Vec<u64> = (0..1000u64).map(|i| i.wrapping_mul(0x9e37_79b9_7f4a_7c15)).collect();
         let s = Symbols { start: 1_000, symbols: symbols(&ids, 1_000, 1_100) };

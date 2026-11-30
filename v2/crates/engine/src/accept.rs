@@ -15,7 +15,6 @@ use crate::platform::Platform;
 use alloc::vec::Vec;
 use n333_crypto::{PublicKey, domain};
 use n333_msg::{Address, Batch, Equivocation, Item, bound, item_id, open_canonical, open_signed, seal};
-use n333_presence::Proof;
 use n333_roll::{Admit, Entry, NONE};
 use n333_rules::known;
 use n333_wire::{Inception, Kind, Prefix, Signed, encode};
@@ -162,6 +161,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if !self.rule_known(o.body.rule) || o.body.epoch > self.epoch + 1 || id.prefix() != Prefix::Faithful || inc.created > self.epoch + 1 {
             return Outcome::Refused("address fails its checks");
         }
+        if inc.created < self.floor() {
+            return Outcome::Refused("identity older than the network");
+        }
         let key = item_id(Kind::Address.number(), bytes);
         let (current_at, current, held_key) = self.watch.find(&id).map_or((NONE, NONE, None), |(_, m)| (m.address_at, m.stated, Some(m.key)));
         if current != NONE && (held_key == Some(key) || u64::from(current) > o.body.epoch) {
@@ -171,6 +173,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             None => return Outcome::Pending,
             Some(false) => return Outcome::Refused("address signature"),
             Some(true) => {}
+        }
+        if Some(id) == self.genesis {
+            // The genesis's document bounds every identity's age (`check`); it is
+            // learned here even when the genesis falls outside this node's sample.
+            self.note_genesis(inc.created);
         }
         if current != NONE && u64::from(current) == o.body.epoch {
             return self.contradicts(Kind::Address, Log::Address, current_at, bytes);
@@ -193,7 +200,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         let b = &o.body;
         let held = self.batches.get(&(b.identity, b.batch)).copied();
-        if held.is_some_and(|(root, ..)| root == b.root) {
+        if held.is_some_and(|(anchor, ..)| anchor == b.anchor) {
             return Outcome::Known;
         }
         let Some(inc) = self.inception_of(&b.identity) else {
@@ -213,7 +220,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let Some(at) = self.journal.append(Log::Batch, bytes) else {
             return Outcome::Refused("storage");
         };
-        self.batches.insert((b.identity, b.batch), (b.root, at, item_id(Kind::Batch.number(), bytes)));
+        self.batches.insert((b.identity, b.batch), (b.anchor, at, item_id(Kind::Batch.number(), bytes)));
         Outcome::Stored
     }
 
@@ -263,13 +270,5 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let Self { locals, platform, .. } = self;
         let key = locals.get(local)?.key();
         Some(encode(&seal(body, |b| platform.sign(key, &dom, b))))
-    }
-
-    /// The presence proof of local identity `local` for `epoch`.
-    pub(crate) fn prove_local(&self, local: usize, epoch: u64) -> Option<Proof> {
-        let l = self.locals.get(local)?;
-        let at = l.inception.leaf_at(epoch)?;
-        let upper = self.journal.get(&crate::local::Local::upper_key(&l.id, at.batch))?;
-        l.prove(epoch, &upper)
     }
 }

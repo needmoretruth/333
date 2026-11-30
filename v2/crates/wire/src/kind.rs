@@ -15,7 +15,7 @@ pub enum Kind {
     Hello,
     /// A node asks for the leaves of an epoch it lacks.
     Pull,
-    /// One identity's leaf of an epoch with its whole path, pushed.
+    /// One identity's leaf of an epoch (its chain value), pushed.
     Leaf,
     /// Coded symbols of set reconciliation.
     Symbols,
@@ -25,7 +25,7 @@ pub enum Kind {
     Items,
     /// Polite end of a connection.
     Bye,
-    /// The leaves answering a Pull, each with only the siblings asked for.
+    /// The leaves answering a Pull, each its place in the Pull and its chain value.
     Leaves,
     /// A node asks a peer for its seen periods or for `333.txt`.
     Ask,
@@ -49,7 +49,7 @@ pub enum Kind {
     Show,
     /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
-    /// Record: the root of an identity's next presence batch, signed by it.
+    /// Record: the anchor of an identity's next presence chain, signed by it.
     Batch,
     /// Record: two signed records of one identity with one sequence number and
     /// different content (unsigned: the two signatures are the proof).

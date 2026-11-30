@@ -64,9 +64,9 @@ pub(crate) struct Conn {
     pub recon: Recon,
     /// The part of the record space the peer samples, when it said (spec/sample.md).
     pub range: Option<n333_msg::Range>,
-    /// The pulls sent on this connection: the epoch, and for each identity asked
-    /// the epoch of the path this node held then.
-    pub asked: Vec<(u64, Vec<(Identity, u32)>)>,
+    /// The pulls sent on this connection: the epoch and the identities asked, in
+    /// the order the answers refer to.
+    pub asked: Vec<(u64, Vec<Identity>)>,
     /// What is still to be sent, records read as the wire takes them.
     pub outbox: Outbox,
     /// The dialler said a Show follows its Hello: this node answers after it.
@@ -215,7 +215,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         let ok = match kind {
             Some(Kind::Hello) => frame.read().is_ok_and(|h| self.on_hello(conn, h)),
-            Some(Kind::Leaf) => frame.read().is_ok_and(|l| self.on_leaf(l)),
+            Some(Kind::Leaf) => frame.read().is_ok_and(|l| self.on_leaf(conn, l)),
             Some(Kind::Pull) => frame.read().is_ok_and(|p| self.on_pull(conn, &p)),
             Some(Kind::Leaves) => frame.read().is_ok_and(|l| self.on_leaves(conn, l)),
             Some(Kind::Ask) => frame.read().is_ok_and(|a| self.on_ask(conn, a)),

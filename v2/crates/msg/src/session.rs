@@ -27,32 +27,21 @@ pub struct Hello {
     pub epoch: u64,
 }
 
-/// One identity's leaf of one epoch with its whole path: 712 bytes at height 20.
+/// One identity's leaf of one epoch: the value of its presence chain the epoch
+/// reveals (68 bytes as a body, 74 as a frame).
 ///
 /// Pushed by the identity to its contacts and to the identities nearest it, and kept
 /// by whoever receives it, so anybody can pull it from them. Unsigned: only the seed
-/// holder can make the leaf, and the path checks it against the identity's root.
+/// holder can go up the chain, and the value hashes down to the one the receiver
+/// already holds of the identity (or to its anchor).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Leaf {
     /// The identity.
     pub identity: Identity,
     /// The epoch.
     pub epoch: u64,
-    /// The leaf of that epoch.
-    pub leaf: Digest,
-    /// Its siblings bottom-up (the tree height of them).
-    pub path: Vec<Digest>,
-}
-
-/// One identity a node asks for, and how much of the path it needs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Want {
-    /// The identity.
-    pub identity: Identity,
-    /// How many of the lowest siblings to send: the tree height for the whole path,
-    /// fewer when the asker holds an earlier path of the same tree
-    /// (`n333_presence::lower_needed`).
-    pub lower: u8,
+    /// The chain value of that epoch.
+    pub value: Digest,
 }
 
 /// A node asks for the leaves of `epoch` it lacks.
@@ -61,18 +50,16 @@ pub struct Pull {
     /// The epoch.
     pub epoch: u64,
     /// The identities, in the order the answer refers to.
-    pub want: Vec<Want>,
+    pub want: Vec<Identity>,
 }
 
 /// One leaf in answer to a [`Pull`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Answer {
-    /// Its position in the pull's list (4 bytes instead of a 32-byte identity).
+    /// Its position in the pull's list (a few bytes instead of a 32-byte identity).
     pub at: u32,
-    /// The leaf.
-    pub leaf: Digest,
-    /// The lowest siblings asked for.
-    pub lower: Vec<Digest>,
+    /// The chain value of the pulled epoch.
+    pub value: Digest,
 }
 
 /// The leaves a node holds of what was pulled; what it lacks is left out.
@@ -197,21 +184,34 @@ mod tests {
         assert_eq!(decode::<Ask>(&encode(&k)), Ok(k));
         let s = Symbols { start: 0, symbols: alloc::vec![Symbol { sum: 1, check: 2, count: -1 }] };
         assert_eq!(decode::<Symbols>(&encode(&s)), Ok(s));
-        let p = Pull { epoch: 5, want: alloc::vec![Want { identity: Identity([4; 32]), lower: 1 }] };
+        let p = Pull { epoch: 5, want: alloc::vec![Identity([4; 32])] };
         assert_eq!(decode::<Pull>(&encode(&p)), Ok(p));
     }
 
     #[test]
     fn leaf_sizes_match_the_design() {
-        // Design 2.2: a whole leaf proof is 712 bytes at height 20 with an 8-byte
-        // epoch (postcard's varint epoch makes it 709); one leaf on, an answer to a
-        // watcher is about 72.
+        // Design 2.2 (chain): a pushed leaf is the identity, the epoch and one value;
+        // an answer to a pull is the value and its place in the pull's list, about 35
+        // bytes on top of the 32 the pull spent naming the identity.
         let epoch = 90_000_000;
-        let full = Leaf { identity: Identity([1; 32]), epoch, leaf: [2; 32], path: alloc::vec![[3; 32]; 20] };
-        let n = encode(&full).len();
-        assert!((709..=718).contains(&n), "{n}");
-        let one = Leaves { epoch, answers: alloc::vec![Answer { at: 1000, leaf: [2; 32], lower: alloc::vec![[3; 32]] }] };
+        let full = Leaf { identity: Identity([1; 32]), epoch, value: [2; 32] };
+        assert_eq!(encode(&full).len(), 32 + 4 + 32, "identity, varint epoch, value");
+        let one = Leaves { epoch, answers: alloc::vec![Answer { at: 1000, value: [2; 32] }] };
         let per = encode(&one).len() - encode(&Leaves { epoch, answers: alloc::vec![] }).len();
-        assert!((66..=72).contains(&per), "{per}");
+        assert_eq!(per, 34, "varint place, value");
+    }
+
+    #[test]
+    fn a_watched_leaf_costs_under_66_bytes_an_epoch_on_the_wire() {
+        // A small node's whole epoch of watching (K = 300) in real frames: one pull
+        // naming every identity and one Leaves frame answering it. Per leaf: 32
+        // bytes in the pull, 33 or 34 in the answer, the frames' heads shared.
+        use n333_wire::{Frame, Kind};
+        let (epoch, k) = (89_890u64, 300u32);
+        let pull = Pull { epoch, want: (0..k).map(|i| Identity([u8::try_from(i % 251).unwrap_or(0); 32])).collect() };
+        let leaves = Leaves { epoch, answers: (0..k).map(|at| Answer { at, value: [7; 32] }).collect() };
+        let bytes = Frame::of(Kind::Pull.number(), &pull).to_bytes().len() + Frame::of(Kind::Leaves.number(), &leaves).to_bytes().len();
+        let k = usize::try_from(k).unwrap_or(1);
+        assert!((65 * k..66 * k).contains(&bytes), "{bytes} bytes for {k} leaves");
     }
 }

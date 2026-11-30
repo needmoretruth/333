@@ -3,14 +3,14 @@
 //!
 //! These kinds cover the parts every implementation must agree on bit for bit and
 //! that no change of the counting mechanism touches: hashing with domains, the
-//! presence tree and its batches, keys from a seed, signatures, the identity
+//! presence chain and its batches, keys from a seed, signatures, the identity
 //! document and its text form, and frames. The network layer's records and
 //! frames are in `network.rs`.
 
 use crate::text::{Block, hex, unhex, unhex32};
 use crate::{entry, modules, network};
 use n333_crypto::{SecretKey, Seed, hash, sign, verify};
-use n333_presence::{UpperTree, batch_seed, prove};
+use n333_presence::{Checkpoints, Tweak, batch_seed, position};
 use n333_wire::{Frame, Identity, Inception, Prefix};
 
 pub(crate) type Out = Result<Vec<(String, String)>, String>;
@@ -39,7 +39,7 @@ pub(crate) fn pair(k: &str, v: String) -> (String, String) {
 pub(crate) fn compute(b: &Block) -> Out {
     match b.kind.as_str() {
         "hash" => Ok(vec![pair("digest", hex(&hash(need(b, "domain")?.as_bytes(), &bytes(b, "data")?)))]),
-        "presence" => presence(b),
+        "chain" => chain(b),
         "keys" => keys(b),
         "signature" => signature(b),
         "inception" => inception(b),
@@ -47,7 +47,7 @@ pub(crate) fn compute(b: &Block) -> Out {
         "equivocation" => network::equivocation(b),
         "hello" => network::hello(b),
         "leaf" => network::leaf(b),
-        "resume" => network::resumed(b),
+        "leaves" => network::leaves(b),
         "module_frame" => modules::module_frame(b),
         "manifest" => modules::manifest(b),
         "route" => entry::route(b),
@@ -70,11 +70,22 @@ pub(crate) fn compute(b: &Block) -> Out {
     }
 }
 
-fn presence(b: &Block) -> Out {
-    let seed = batch_seed(&Seed::from_bytes(b32(b, "seed")?), num(b, "batch")?);
-    let tree = UpperTree::build(&seed, num(b, "height")?).ok_or("height out of range")?;
-    let proof = prove(&seed, num(b, "index")?, &tree).ok_or("index out of range")?;
-    Ok(vec![pair("batch_seed", hex(seed.as_bytes())), pair("root", hex(&tree.root())), pair("leaf", hex(&proof.leaf)), pair("proof", hex(&proof.to_bytes()))])
+/// One batch's presence chain: its seed, its anchor, the value epoch index
+/// `index` reveals, and the value one step below it (what a node that saw the
+/// epoch before holds).
+fn chain(b: &Block) -> Out {
+    let batch = num(b, "batch")?;
+    let seed = batch_seed(&Seed::from_bytes(b32(b, "seed")?), batch);
+    let key = n333_crypto::PublicKey(bytes(b, "key")?.try_into().map_err(|_| "key is not 64 bytes")?);
+    let tweak = Tweak::new(&key, batch);
+    let index: u32 = num(b, "index")?;
+    let (anchor, marks) = Checkpoints::build(&seed, &tweak, num(b, "height")?).ok_or("height out of range")?;
+    let value = marks.value(&tweak, index).ok_or("index out of range")?;
+    let below = tweak.step(position(index), &value);
+    if tweak.walk(value, position(index), 0) != anchor {
+        return Err("the value does not hash down to the anchor".into());
+    }
+    Ok(vec![pair("batch_seed", hex(seed.as_bytes())), pair("anchor", hex(&anchor)), pair("value", hex(&value)), pair("below", hex(&below))])
 }
 
 fn keys(b: &Block) -> Out {
@@ -96,7 +107,7 @@ fn inception(b: &Block) -> Out {
         created: num(b, "created")?,
         height: num(b, "height")?,
         key: n333_crypto::PublicKey(bytes(b, "key")?.try_into().map_err(|_| "key is not 64 bytes")?),
-        root: b32(b, "root")?,
+        anchor: b32(b, "anchor")?,
         next: b32(b, "next")?,
         nonce: num(b, "nonce")?,
     };
@@ -130,8 +141,10 @@ pub(crate) fn samples() -> Vec<Block> {
         block("keys", &[("seed", hex(&seed)), ("generation", "1".into())]),
         block("signature", &[("seed", hex(&seed)), ("domain", hex(b"333.v2.test")), ("message", "616263".into()), ("randomness", hex(&[7u8; 32]))]),
     ];
-    for (height, batch, index) in [(4u32, 0u32, 0u32), (5, 0, 31), (5, 1, 17), (12, 2, 4095)] {
-        out.push(block("presence", &[("seed", hex(&seed)), ("height", height.to_string()), ("batch", batch.to_string()), ("index", index.to_string())]));
+    let key = hex(&SecretKey::derive(&Seed::from_bytes(seed), 0).public().0);
+    for (height, batch, index) in [(4u32, 0u32, 0u32), (5, 0, 31), (5, 1, 17), (12, 2, 4095), (13, 0, 4096)] {
+        let i = [("height", height.to_string()), ("batch", batch.to_string()), ("index", index.to_string())];
+        out.push(block("chain", &[[("seed", hex(&seed)), ("key", key.clone())].as_slice(), &i].concat()));
     }
     out.push(sample_inception(&seed));
     out.extend(network::samples(&seed));
@@ -140,10 +153,10 @@ pub(crate) fn samples() -> Vec<Block> {
 
 /// A faithful identity document of `s` made the way a node makes one.
 pub(crate) fn sample_document(s: &Seed) -> Inception {
-    let root = UpperTree::build(&batch_seed(s, 0), 5).map(|t| t.root()).unwrap_or_default();
     let key = SecretKey::derive(s, 0).public();
+    let anchor = Checkpoints::build(&batch_seed(s, 0), &Tweak::new(&key, 0), 5).map(|c| c.0).unwrap_or_default();
     let next = SecretKey::derive(s, 1).public().commitment();
-    let mut inc = Inception { created: 28_125_000, height: 5, key, root, next, nonce: 0 };
+    let mut inc = Inception { created: 28_125_000, height: 5, key, anchor, next, nonce: 0 };
     inc.nonce = inc.search(0, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).unwrap_or(0);
     inc
 }
@@ -157,7 +170,7 @@ fn sample_inception(seed: &[u8; 32]) -> Block {
             ("created", inc.created.to_string()),
             ("height", inc.height.to_string()),
             ("key", hex(&inc.key.0)),
-            ("root", hex(&inc.root)),
+            ("anchor", hex(&inc.anchor)),
             ("next", hex(&inc.next)),
             ("nonce", inc.nonce.to_string()),
         ],

@@ -30,6 +30,9 @@ pub(crate) fn backoff(tries: u32, cap: u64) -> u64 {
 /// The storage key of the observation record (the watch table's snapshot).
 pub(crate) const WATCH_KEY: &str = "watch";
 
+/// The storage key of the newest checked chain value of each watched identity.
+pub(crate) const VALUES_KEY: &str = "values";
+
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// The time is now `now` (unix seconds). Call it often (twice a second is plenty).
     pub fn tick(&mut self, now: u64) {
@@ -68,9 +71,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         for old in self.journal.epochs().into_iter().filter(|e| *e < keep_from) {
             self.journal.forget(old);
         }
-        for e in self.watch.iter_mut() {
-            e.forget_before(keep_from);
-        }
         self.trim_sample();
         self.publish_own();
         self.renew_neighbours(epoch);
@@ -79,6 +79,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.nb.round = 0;
         let snapshot = self.watch.snapshot();
         self.journal.put(WATCH_KEY, &snapshot);
+        let values = self.watch.values();
+        self.journal.put(VALUES_KEY, &values);
         let active = self.watch.counted(epoch.saturating_sub(1));
         self.log(Event::Epoch { epoch, active });
     }
@@ -142,7 +144,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Commits each local identity's next presence batch half a batch before it
-    /// begins: builds its tree, stores the upper part, signs a batch record.
+    /// begins: makes its chain, stores the checkpoints, signs a batch record with
+    /// the anchor.
     fn chain_batches(&mut self, epoch: u64) {
         for local in 0..self.locals.len() {
             let Some(l) = self.locals.get(local) else {
@@ -157,11 +160,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             if epoch + half < inc.batch_start(next) || self.batches.contains_key(&(id, next)) || self.watch.find(&id).is_none() {
                 continue;
             }
-            let Some(tree) = l.build_batch(next) else {
+            let Some((anchor, marks)) = l.build_batch(next) else {
                 continue;
             };
-            self.journal.put(&Local::upper_key(&id, next), &tree.to_bytes());
-            let b = Batch { rule: self.cfg.rule, identity: id, batch: next, root: tree.root() };
+            self.journal.put(&Local::chain_key(&id, next), &marks.to_bytes());
+            let b = Batch { rule: self.cfg.rule, identity: id, batch: next, anchor };
             if let Some(bytes) = self.sign_record(local, domain::REC_BATCH, &b) {
                 self.take(&Item { kind: Kind::Batch.number(), bytes });
                 self.log(Event::Batch { batch: next });

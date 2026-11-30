@@ -6,10 +6,10 @@ use n333_crypto::Digest;
 use n333_wire::{DecodeError, Identity, Inception, Signed, decode, encode};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
-/// The root of an identity's next presence batch (signed by the identity).
+/// The anchor of an identity's next presence chain (signed by the identity).
 ///
 /// An identity has no lifetime: before one batch runs out, the node makes the next
-/// tree (which may take long; nothing waits for it) and publishes its root here.
+/// chain (which may take long; nothing waits for it) and publishes its anchor here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Batch {
     /// The rule number this record was made under.
@@ -18,15 +18,15 @@ pub struct Batch {
     pub identity: Identity,
     /// The batch number (1 or more; batch 0 is in the identity document).
     pub batch: u32,
-    /// The root of that batch's presence tree.
-    pub root: Digest,
+    /// The anchor (position 0) of that batch's presence chain.
+    pub anchor: Digest,
 }
 
 /// An identity on this network, and where it can be reached (signed by the
 /// identity over a domain bound to the genesis, see [`bound`]).
 ///
 /// The identity document is inside, so the record alone is enough to check the
-/// signature and the identity's presence proofs; an identity is watched once a node
+/// signature and the identity's presence values; an identity is watched once a node
 /// holds such a record. `None` says the identity is behind a router and cannot be
 /// dialled: it pushes its leaves and pulls what it lacks itself. The newest
 /// statement wins; two different statements for one epoch are an equivocation.

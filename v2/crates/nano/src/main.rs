@@ -85,7 +85,7 @@ pub(crate) fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
     say("error", &[&what.display().to_string(), &e.to_string()])
 }
 
-/// Makes a new identity in the home and stores its presence tree; returns its text
+/// Makes a new identity in the home and stores its presence chain; returns its text
 /// and what adding the `--with` modules said. `file` is `333.txt` for a new
 /// network, none when joining one.
 fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<(String, String), String> {
@@ -112,7 +112,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
-    engine.journal_mut().put(&Local::upper_key(&local.id, 0), &upper);
+    engine.journal_mut().put(&Local::chain_key(&local.id, 0), &upper);
     if let Some(f) = file
         && !engine.make_genesis(f)
     {

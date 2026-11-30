@@ -2,7 +2,7 @@
 //!
 //! Signatures are replaced by a keyed hash (a real SLH-DSA-SHA2-256s signature
 //! takes a third of a second; a run of hundreds of epochs signs thousands). Every
-//! other part, presence proofs included, is the real one. Links can be blocked and
+//! other part, presence chains included, is the real one. Links can be blocked and
 //! machines can hide what they hold, for the attack tests.
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs, unreachable_pub)]
@@ -146,8 +146,8 @@ impl Net {
         let mut cfg = Config::new(self.net, listen.map(str::to_string), self.height);
         tweak(&mut cfg);
         let mut engine = Engine::new(cfg.clone(), MemJournal::default(), Fake { n: i as u64 * 1_000_000 }, self.now);
-        let (local, upper) = Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap();
-        engine.journal_mut().put(&Local::upper_key(&local.id, 0), &upper);
+        let (local, marks) = Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap();
+        engine.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
         engine.add_local(local);
         self.machines.push(Machine {
             engine: Some(engine),

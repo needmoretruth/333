@@ -1,18 +1,24 @@
-//! The presence tree: proving "this identity was alive in that epoch" with hashes only.
+//! The presence chain: proving "this identity was alive in that epoch" with hashes only.
 //!
-//! An identity derives one secret leaf per epoch from its seed and commits to all
-//! leaves of one batch with a Merkle root inside its identity document, and to each
-//! later batch with a signed batch record. Showing the leaf of an epoch, with its path to the root, is
-//! the evidence of being alive then. Nobody without the seed can make a leaf, so a
-//! dead identity can never be made to look alive.
+//! An identity makes one chain of values per batch from its seed, each value the
+//! hash of the next, and publishes the bottom of it (the anchor) in its identity
+//! document; later batches' anchors come in signed batch records. Each epoch it
+//! reveals the next value up the chain. Anybody checks it by hashing it back down
+//! to the value they already hold: one hash for a node that saw the epoch before,
+//! the identity's age in hashes for a node that sees it for the first time. Nobody
+//! without the seed can go up the chain, so a dead identity can never be made to
+//! look alive.
 //!
-//! The tree is a data structure over SHA-256, not new cryptography: Lamport and
-//! Merkle (1979) and S/KEY (1981) rest on the same assumption, and so does the
-//! signature scheme (SLH-DSA, FIPS 205). The whole protocol rests on SHA-2 alone.
+//! This is S/KEY (Lamport 1981), a structure over SHA-256 and not new cryptography;
+//! every step is tweaked with the identity's key, batch and position (as SPHINCS+
+//! and SLH-DSA tweak theirs), so no work on one chain or one place helps against
+//! another. The signature scheme rests on the same assumption, so the whole
+//! protocol rests on SHA-2 alone.
 //!
-//! A leaf alone does not say *when* it was shown: each receiver decides that by its
-//! own clock (`n333-rules`). A node that keeps watching an identity holds its last
-//! path and needs only the lowest siblings of the next leaf (`resume`).
+//! A value alone does not say *when* it was shown: each receiver decides that by
+//! its own clock (`n333-rules`). Once an epoch's value is out, anybody can compute
+//! the values of the epochs before it, which is why a value only counts while the
+//! receiver's clock is in its epoch or the next.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -20,12 +26,8 @@
 
 extern crate alloc;
 
-mod proof;
-mod resume;
-mod tree;
-mod upper;
+mod chain;
+mod checkpoints;
 
-pub use proof::{Proof, proof_len};
-pub use resume::{lower_needed, resume};
-pub use tree::{DEFAULT_HEIGHT, MAX_HEIGHT, MIN_HEIGHT, Node, batch_seed, leaf, parent, split_nodes, subtree_with_path};
-pub use upper::{DEFAULT_SPLIT, Upper, UpperTree, prove, split_for};
+pub use chain::{DEFAULT_HEIGHT, MAX_HEIGHT, MIN_HEIGHT, Tweak, Value, batch_seed, position, reaches};
+pub use checkpoints::{Checkpoints, SPACING_LOG};

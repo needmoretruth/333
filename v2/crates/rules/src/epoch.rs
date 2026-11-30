@@ -6,6 +6,15 @@
 /// Hello as the network's name, so nodes of different lengths never mix.
 pub const MAIN_EPOCH_SECONDS: u32 = 19_980;
 
+/// The first day of 333 v2 (2026-11-29 00:00 UTC, unix seconds): no identity of
+/// any network was made before it.
+///
+/// FROZEN (SPEC 3). It bounds the work of checking an identity seen for the first
+/// time, which is one hash an epoch of its age, until a node knows its network's
+/// genesis, whose creation epoch then bounds it (no identity is older than the
+/// network it is on).
+pub const FIRST_DAY: u64 = 1_795_910_400;
+
 /// Epochs after its own during which a leaf still counts.
 ///
 /// FROZEN (rule 1, design 2.3): one. A leaf of epoch `e` counts while the

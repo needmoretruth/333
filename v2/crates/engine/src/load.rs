@@ -3,7 +3,7 @@
 use crate::engine::Engine;
 use crate::journal::{Journal, Log};
 use crate::platform::Platform;
-use crate::schedule::WATCH_KEY;
+use crate::schedule::{VALUES_KEY, WATCH_KEY};
 use alloc::vec::Vec;
 use n333_msg::{Address, Batch, Equivocation, Leaf, item_id, open_signed};
 use n333_roll::Entry;
@@ -24,6 +24,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(bytes) = self.journal.get(WATCH_KEY) {
             self.watch.restore(&bytes);
         }
+        if let Some(bytes) = self.journal.get(VALUES_KEY) {
+            self.watch.restore_values(&bytes);
+        }
+        self.checks.genesis_created = self.journal.get(crate::check::FLOOR_KEY).and_then(|b| b.try_into().ok()).map(u64::from_be_bytes);
         self.watch.advance(self.epoch);
         self.load_leaves();
     }
@@ -72,7 +76,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 continue;
             };
             if let Ok(o) = open_signed::<Batch>(&b) {
-                self.batches.insert((o.body.identity, o.body.batch), (o.body.root, at, item_id(Kind::Batch.number(), &b)));
+                self.batches.insert((o.body.identity, o.body.batch), (o.body.anchor, at, item_id(Kind::Batch.number(), &b)));
             }
         }
         for at in self.journal.positions(Log::Address) {
@@ -93,8 +97,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    /// The leaves still on disk: each was received in time when it was stored, so
-    /// it counts again (the observation record may be an epoch older).
+    /// The leaves still on disk: each was checked and received in time when it was
+    /// stored, so it counts again (the observation record may be an epoch older)
+    /// and its value is held (the stored values may be an epoch older too).
     fn load_leaves(&mut self) {
         for epoch in self.journal.epochs() {
             for at in self.journal.positions(Log::Leaves(epoch)) {
@@ -102,7 +107,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                     continue;
                 };
                 if let Some(e) = self.watch.find_mut(&l.identity) {
-                    e.store(epoch, at);
+                    e.hold(epoch, l.value);
                 }
                 self.watch.count(&l.identity, epoch, epoch);
             }

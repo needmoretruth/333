@@ -1,0 +1,148 @@
+//! The chain: one value per epoch, each the hash of the next.
+
+use n333_crypto::{Prefixed, PublicKey, Seed, domain, hash_parts};
+
+/// One value of a presence chain.
+pub type Value = [u8; 32];
+
+/// The smallest batch height an identity may choose: 16 epochs a batch.
+pub const MIN_HEIGHT: u32 = 4;
+
+/// The largest batch height: 2^24 epochs, about ten thousand years a batch.
+pub const MAX_HEIGHT: u32 = 24;
+
+/// The batch height a new identity gets unless it asks for another.
+///
+/// Not frozen: the height is written in each identity document and is only a
+/// performance knob (owner, D-94: "333 is infinite"). A batch of height `h` is a
+/// chain of `2^h` values, one an epoch; before it runs out the identity commits to
+/// the next batch's anchor in a signed batch record, so an identity has no
+/// lifetime. 2^20 epochs x 19,980 s is 664 years a batch, so most identities never
+/// need a second one; making one costs 2^20 + 1 SHA-256 compressions (a few
+/// hundredths of a second on a PC, about ten seconds on an ESP32-S3).
+pub const DEFAULT_HEIGHT: u32 = 20;
+
+/// The seed of batch number `batch` of an identity.
+///
+/// FROZEN: `H("333.v2.batch", seed, batch as 4 bytes big-endian)`. Each batch is a
+/// fresh chain, so revealing every value of one says nothing about the next.
+#[must_use]
+pub fn batch_seed(seed: &Seed, batch: u32) -> Seed {
+    Seed::from_bytes(hash_parts(domain::BATCH_SEED, &[seed.as_bytes(), &batch.to_be_bytes()]))
+}
+
+/// The position on its chain of the value an epoch reveals: index `i` of a batch
+/// (counted from its first epoch) reveals the value at `i + 1`. Position 0 is the
+/// anchor, which the identity document (or a batch record) publishes.
+#[must_use]
+pub const fn position(index: u32) -> u32 {
+    index.saturating_add(1)
+}
+
+/// The step function of one identity's chain of one batch.
+///
+/// FROZEN: the value at position `k - 1` is
+/// `H("333.v2.chain", key, batch as 4 bytes BE, k as 4 bytes BE, value at k)`,
+/// where `key` is the identity's generation-0 public key (64 bytes, in its
+/// document). The value above the last position (`2^height + 1`) is the batch
+/// seed, which is never revealed.
+///
+/// Every step is tweaked with the identity's key, the batch and the position, for
+/// the reason SPHINCS+ tweaks its hashes: nobody can attack all chains and all
+/// positions at once, since an inverse found for one place is useless at any
+/// other. The key is the identity's public salt: it is unique to the seed, so a
+/// value of one chain never checks on another, and a document that copies
+/// somebody's anchor but carries its own key cannot borrow that somebody's values.
+///
+/// The domain and the key fill the first SHA-256 block plus 13 bytes, which is
+/// absorbed once ([`Tweak::new`]); each step is then the 13 bytes, batch, position
+/// and value: one compression.
+#[derive(Clone)]
+pub struct Tweak {
+    start: Prefixed,
+    batch: [u8; 4],
+}
+
+impl Tweak {
+    /// The step function of `key`'s chain of batch `batch`.
+    #[must_use]
+    pub fn new(key: &PublicKey, batch: u32) -> Self {
+        Self { start: Prefixed::new(domain::CHAIN, &key.0), batch: batch.to_be_bytes() }
+    }
+
+    /// The value at `position - 1` from the value at `position`.
+    #[must_use]
+    pub fn step(&self, position: u32, value: &Value) -> Value {
+        let mut tail = [0u8; 40];
+        let (head, rest) = tail.split_at_mut(8);
+        let (b, k) = head.split_at_mut(4);
+        b.copy_from_slice(&self.batch);
+        k.copy_from_slice(&position.to_be_bytes());
+        rest.copy_from_slice(value);
+        self.start.finish(&tail)
+    }
+
+    /// The value at `to` from the value at `from` (`from - to` steps; the value
+    /// itself when `to >= from`).
+    #[must_use]
+    pub fn walk(&self, mut value: Value, from: u32, to: u32) -> Value {
+        let mut k = from;
+        while k > to {
+            value = self.step(k, &value);
+            k -= 1;
+        }
+        value
+    }
+}
+
+/// Whether `value`, claimed for position `at`, hashes down to `held`, the value
+/// known at the earlier position `held_at`: `at - held_at` steps. This is the whole
+/// check of a presence value; `held` is the anchor (position 0) for an identity
+/// seen for the first time, and the newest value already checked afterwards.
+#[must_use]
+pub fn reaches(tweak: &Tweak, value: &Value, at: u32, held: &Value, held_at: u32) -> bool {
+    at >= held_at && tweak.walk(*value, at, held_at) == *held
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(b: u8) -> PublicKey {
+        PublicKey([b; 64])
+    }
+
+    #[test]
+    fn a_value_reaches_every_earlier_one_and_nothing_else() {
+        let t = Tweak::new(&key(1), 0);
+        let top = [9u8; 32];
+        let values: alloc::vec::Vec<Value> = (0..=20).map(|p| t.walk(top, 20, p)).collect();
+        for at in 0..=20u32 {
+            for held_at in 0..=at {
+                assert!(reaches(&t, &values[at as usize], at, &values[held_at as usize], held_at));
+            }
+            if at > 0 {
+                assert!(!reaches(&t, &values[at as usize - 1], at, &values[0], 0), "a value one step short");
+            }
+        }
+        assert!(!reaches(&t, &values[3], 3, &values[5], 5), "a later held value is not reached by hashing");
+    }
+
+    #[test]
+    fn the_tweak_ties_a_value_to_its_key_batch_and_place() {
+        let v = [7u8; 32];
+        let a = Tweak::new(&key(1), 0);
+        assert_ne!(a.step(5, &v), Tweak::new(&key(2), 0).step(5, &v), "another identity");
+        assert_ne!(a.step(5, &v), Tweak::new(&key(1), 1).step(5, &v), "another batch");
+        assert_ne!(a.step(5, &v), a.step(6, &v), "another position");
+    }
+
+    /// The step is the frozen formula, written out with the plain hash.
+    #[test]
+    fn step_is_the_frozen_formula() {
+        let (k, v) = (key(3), [4u8; 32]);
+        let plain = hash_parts(domain::CHAIN, &[&k.0, &2u32.to_be_bytes(), &77u32.to_be_bytes(), &v]);
+        assert_eq!(Tweak::new(&k, 2).step(77, &v), plain);
+        assert_eq!(position(0), 1);
+    }
+}

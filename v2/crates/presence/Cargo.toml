@@ -1,6 +1,6 @@
 [package]
 name = "n333-presence"
-description = "The presence tree of 333 v2: one secret leaf per epoch, proved with SHA-256 alone."
+description = "The presence chain of 333 v2: one value per epoch, each the hash of the next, with SHA-256 alone."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -2,11 +2,11 @@
 //!
 //! Two kinds of claim are made in the protocol, and both rest on SHA-2 alone:
 //!
-//! - "This identity was alive in that epoch": the presence tree (`n333-presence`),
+//! - "This identity was alive in that epoch": the presence chain (`n333-presence`),
 //!   built from the hashing here.
 //! - "This identity said that": SLH-DSA (FIPS 205), a stateless hash-based
 //!   signature. It was chosen over lattice schemes and over a hybrid with Ed25519
-//!   because it adds no assumption the presence tree does not already make; a flaw
+//!   because it adds no assumption the presence chain does not already make; a flaw
 //!   in a young lattice scheme or a quantum computer breaking elliptic curves cannot
 //!   touch it (decision D-93). Stateless matters: several machines of one identity
 //!   sign with the same seed, which would break a stateful scheme (XMSS, LMS).

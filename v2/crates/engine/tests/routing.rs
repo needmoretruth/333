@@ -46,7 +46,11 @@ fn the_table_outgrows_the_watch_and_pins_outside_the_sample_keep_counting() {
         assert!(!s.estimate.exact, "{at} samples");
         let watched_others = s.watched - 1;
         assert!(s.dht_nodes > watched_others, "{at}: table {} against {} watched", s.dht_nodes, watched_others);
-        for m in s.identities.iter().filter(|m| !m.local) {
+        // An identity admitted in this very epoch is watched from the next one
+        // (and may be trimmed out of the sample when it begins): not asked yet.
+        let w = net.node(at).watch();
+        let watched_now = |id| w.find(id).is_some_and(|(_, e)| u64::from(e.since) <= net.epoch());
+        for m in s.identities.iter().filter(|m| !m.local && watched_now(&m.id)) {
             let of = (0..N).find(|i| net.id(*i) == m.id).unwrap();
             let fresh = net.attendance(at, of).unwrap();
             assert!(m.now, "{at} does not count {of} present now: {fresh:?}");

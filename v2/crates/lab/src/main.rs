@@ -40,7 +40,7 @@ mod traffic;
 mod trial;
 
 use n333_crypto::{SecretKey, Seed, sign, verify};
-use n333_presence::{DEFAULT_HEIGHT, UpperTree, prove};
+use n333_presence::{Checkpoints, DEFAULT_HEIGHT, Tweak, position, reaches};
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -52,17 +52,26 @@ fn timed<T>(f: impl FnOnce() -> T) -> (T, f64) {
 
 fn costs() {
     let seed = Seed::from_bytes([3; 32]);
-    let (upper, s) = timed(|| UpperTree::build(&seed, DEFAULT_HEIGHT));
-    println!("tree_build_height_{DEFAULT_HEIGHT} {s:.3} s");
-    let Some(upper) = upper else {
-        eprintln!("tree build failed");
+    let tweak = Tweak::new(&SecretKey::derive(&seed, 0).public(), 0);
+    let (chain, s) = timed(|| Checkpoints::build(&seed, &tweak, DEFAULT_HEIGHT));
+    println!("chain_build_height_{DEFAULT_HEIGHT} {s:.3} s");
+    let Some((anchor, marks)) = chain else {
+        eprintln!("chain build failed");
         return;
     };
-    let (proof, s) = timed(|| prove(&seed, 123_456, &upper));
-    println!("presence_proof {:.2} ms", s * 1e3);
-    if let Some(p) = proof {
-        let (ok, s) = timed(|| p.proves(&upper.root(), DEFAULT_HEIGHT, 123_456));
-        println!("presence_check {:.1} us ok={ok}", s * 1e6);
+    // The slowest reveal: the index just above a checkpoint, 4,095 steps below it.
+    let (value, s) = timed(|| marks.value(&tweak, 4_096));
+    println!("presence_value {:.2} ms", s * 1e3);
+    let held = marks.value(&tweak, 4_095).unwrap_or_default();
+    if let Some(v) = value {
+        let (ok, s) = timed(|| reaches(&tweak, &v, position(4_096), &held, position(4_095)));
+        println!("presence_check {:.2} us ok={ok}", s * 1e6);
+    }
+    // First checks: one step an epoch of age, to the anchor.
+    for (name, epochs) in [("1y", 1_580u32), ("100y", 158_000)] {
+        let v = marks.value(&tweak, epochs - 1).unwrap_or_default();
+        let (ok, s) = timed(|| reaches(&tweak, &v, position(epochs - 1), &anchor, 0));
+        println!("first_check_{name} {:.2} ms ok={ok}", s * 1e3);
     }
     let (key, s) = timed(|| SecretKey::derive(&seed, 0));
     println!("key_generation {s:.3} s");

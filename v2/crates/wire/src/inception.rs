@@ -2,12 +2,12 @@
 
 use crate::identity::Identity;
 use n333_crypto::{Digest, PUBLIC_KEY_LEN, Prefixed, PublicKey, domain, hash};
-use n333_presence::{MAX_HEIGHT, MIN_HEIGHT};
+use n333_presence::{MAX_HEIGHT, MIN_HEIGHT, Tweak};
 
 /// Length of an encoded identity document.
 ///
 /// FROZEN: version (1) + created epoch (8) + batch height (1) + public key (64) +
-/// root of batch 0 (32) + next-key commitment (32) + nonce (8).
+/// anchor of batch 0's presence chain (32) + next-key commitment (32) + nonce (8).
 pub const INCEPTION_LEN: usize = 1 + 8 + 1 + PUBLIC_KEY_LEN + 32 + 32 + 8;
 
 /// The only document version.
@@ -17,23 +17,24 @@ const VERSION: u8 = 1;
 /// the final block.
 const NONCE_AT: usize = INCEPTION_LEN - 8;
 
-/// What an identity is: its first key, its first presence batch, its next-key
-/// commitment.
+/// What an identity is: its first key, the anchor of its first presence chain, its
+/// next-key commitment.
 ///
 /// Unsigned: its hash *is* the identity, so nobody can change a byte of it without
 /// becoming somebody else. The fixed layout (not postcard) is so that the identity
 /// can be recomputed by hand from the bytes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Inception {
-    /// The epoch the identity was made: batch `b`, leaf `i` is epoch
+    /// The epoch the identity was made: batch `b`, index `i` is epoch
     /// `created + b * 2^height + i`.
     pub created: u64,
     /// The height of every presence batch: a performance knob, not a lifetime.
     pub height: u8,
     /// The signing key of generation 0.
     pub key: PublicKey,
-    /// The root of presence batch 0. Later batches come in signed batch records.
-    pub root: Digest,
+    /// The anchor (position 0) of presence batch 0's chain. Later batches' anchors
+    /// come in signed batch records.
+    pub anchor: Digest,
     /// The commitment to the key of generation 1 (pre-rotation).
     pub next: Digest,
     /// Varied until the identity starts with `333` (vanity, SPEC 4.1).
@@ -45,7 +46,8 @@ pub struct Inception {
 pub struct LeafAt {
     /// The batch number; 0 is the batch the identity document commits to.
     pub batch: u32,
-    /// The leaf index inside the batch.
+    /// The epoch's index inside the batch: it reveals the chain value at position
+    /// `index + 1`.
     pub index: u32,
 }
 
@@ -54,7 +56,7 @@ impl Inception {
     #[must_use]
     pub fn to_bytes(&self) -> [u8; INCEPTION_LEN] {
         let mut out = [0u8; INCEPTION_LEN];
-        let parts: [&[u8]; 7] = [&[VERSION], &self.created.to_be_bytes(), &[self.height], &self.key.0, &self.root, &self.next, &self.nonce.to_be_bytes()];
+        let parts: [&[u8]; 7] = [&[VERSION], &self.created.to_be_bytes(), &[self.height], &self.key.0, &self.anchor, &self.next, &self.nonce.to_be_bytes()];
         let mut at = 0;
         for part in parts {
             if let Some(slot) = out.get_mut(at..at + part.len()) {
@@ -75,7 +77,7 @@ impl Inception {
         let (created, rest) = rest.split_at_checked(8)?;
         let (height, rest) = rest.split_first()?;
         let (key, rest) = rest.split_at_checked(PUBLIC_KEY_LEN)?;
-        let (root, rest) = rest.split_at_checked(32)?;
+        let (anchor, rest) = rest.split_at_checked(32)?;
         let (next, nonce) = rest.split_at_checked(32)?;
         if *version != VERSION || !(MIN_HEIGHT..=MAX_HEIGHT).contains(&u32::from(*height)) {
             return None;
@@ -84,7 +86,7 @@ impl Inception {
             created: u64::from_be_bytes(created.try_into().ok()?),
             height: *height,
             key: PublicKey(key.try_into().ok()?),
-            root: root.try_into().ok()?,
+            anchor: anchor.try_into().ok()?,
             next: next.try_into().ok()?,
             nonce: u64::from_be_bytes(nonce.try_into().ok()?),
         })
@@ -104,6 +106,13 @@ impl Inception {
         let batch = u32::try_from(i >> h).ok()?;
         let index = u32::try_from(i & ((1u64 << h) - 1)).ok()?;
         Some(LeafAt { batch, index })
+    }
+
+    /// The step function of the chain of batch `batch` (tweaked with this
+    /// document's key).
+    #[must_use]
+    pub fn tweak(&self, batch: u32) -> Tweak {
+        Tweak::new(&self.key, batch)
     }
 
     /// The first epoch of batch `batch`.
@@ -139,7 +148,7 @@ mod tests {
     use crate::identity::Prefix;
 
     fn doc() -> Inception {
-        Inception { created: 90_000, height: 6, key: PublicKey([4; PUBLIC_KEY_LEN]), root: [5; 32], next: [6; 32], nonce: 7 }
+        Inception { created: 90_000, height: 6, key: PublicKey([4; PUBLIC_KEY_LEN]), anchor: [5; 32], next: [6; 32], nonce: 7 }
     }
 
     #[test]
