@@ -52,6 +52,19 @@ impl Purpose {
     }
 }
 
+/// A pull sent on a connection.
+#[derive(Debug)]
+pub(crate) struct Asked {
+    pub epoch: u64,
+    /// The identities named, in the order the answers refer to.
+    pub ids: Vec<Identity>,
+    /// When it was sent (unix seconds).
+    pub at: u64,
+    /// A Leaves frame of its epoch came back since (every pull is answered by one,
+    /// empty when the peer holds none of the leaves).
+    pub answered: bool,
+}
+
 /// One connection's state.
 #[derive(Debug)]
 pub(crate) struct Conn {
@@ -64,16 +77,27 @@ pub(crate) struct Conn {
     pub recon: Recon,
     /// The part of the record space the peer samples, when it said (spec/sample.md).
     pub range: Option<n333_msg::Range>,
-    /// The pulls sent on this connection: the epoch and the identities asked, in
-    /// the order the answers refer to.
-    pub asked: Vec<(u64, Vec<Identity>)>,
+    /// The pulls sent on this connection, of the open epochs.
+    pub asked: Vec<Asked>,
     /// What is still to be sent, records read as the wire takes them.
     pub outbox: Outbox,
     /// The dialler said a Show follows its Hello: this node answers after it.
     pub awaiting_show: bool,
+    /// What the node this one dialled showed, as the runtime said: the static key
+    /// of a sealed connection, `None` for a plain one; unset when the runtime said
+    /// nothing (a connection that came in).
+    pub shown: Option<Option<[u8; 32]>>,
+    /// An invitation's node whose key this node checks before it says anything
+    /// more on the connection (`Engine::joined_via`).
+    pub checking: bool,
 }
 
 impl Conn {
+    /// The identity of the peer: the one its Hello names, or the one dialled.
+    pub(crate) fn peer_identity(&self) -> Option<Identity> {
+        self.peer.as_ref().and_then(|h| h.identity).or_else(|| self.purpose.expected())
+    }
+
     pub(crate) fn inbound() -> Self {
         Self::outbound(0, Purpose::Inbound)
     }
@@ -90,6 +114,8 @@ impl Conn {
             asked: Vec::new(),
             outbox: Outbox::default(),
             awaiting_show: false,
+            shown: None,
+            checking: false,
         }
     }
 }
@@ -307,6 +333,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if reply {
             self.send_hello(conn);
         }
+        // The record of the identity shown is known: the runtime asked for its key
+        // already, unless the node was dialled at another address than the record's.
+        let named = shown.and_then(|id| self.keys.get(&id).copied());
+        if named.is_some() && !self.shows(conn, named) {
+            return true;
+        }
         if peer_genesis.is_some() {
             self.dialled_answered(conn, purpose.as_ref(), shown);
         }
@@ -318,7 +350,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.entry.last_contact = Some(self.now);
         }
         match purpose {
-            Some(Purpose::Join) => self.joined_via(conn, peer_genesis),
+            Some(Purpose::Join) => self.joined_via(conn, peer_genesis, shown),
             Some(Purpose::First { .. }) => self.first_hello(conn, shown),
             Some(Purpose::Find { .. }) => self.find_hello(conn, shown),
             Some(Purpose::Inbound) => self.inbound_hello(conn, same_network),

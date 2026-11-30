@@ -113,6 +113,7 @@ fn scene(run: &mut Run, count: usize, encrypt: &str) -> io::Result<()> {
     }
     run.working_set(1, 3 * EPOCH)?;
     run.memory();
+    crate::wire::report(run, 0, 6);
     // Two more samples, five epochs apart: memory that keeps growing shows here
     // (the newcomer is still filling its watch at the first two).
     for _ in 0..2 {

@@ -16,6 +16,13 @@ use n333_wire::{Identity, Kind};
 /// Connections a node keeps open at once for its own errands.
 const MAX_OUTGOING: usize = 16;
 
+/// The most records a node signs in one tick. A signature takes a third of a
+/// second on a PC and the loop does nothing else meanwhile: a node running a
+/// thousand identities that signed them all at once stood still for minutes,
+/// missed its own epochs and was counted absent by its peers. Spread out, a
+/// thousand addresses take about four minutes of ticks.
+const SIGNS_PER_TICK: usize = 2;
+
 /// The longest wait between two tries of a first contact, in seconds.
 const MOST_BACKOFF: u64 = 300;
 
@@ -110,22 +117,28 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// States each local identity's address when there is none, it changed, or
     /// the record is [`RESIGN_AGE`] epochs old (so it stays fresh, spec/sample.md);
     /// at most once an epoch, so this node never signs two addresses for one
-    /// epoch. Reads no record: the epoch and address stated are kept in memory.
-    /// An identity's first record makes it watched, so its leaf of the epoch is
-    /// stored then too (a Tor node signs its first record only with its onion).
+    /// epoch, and at most [`SIGNS_PER_TICK`] a tick. Reads no record: the epoch
+    /// and address stated are kept in memory. An identity's first record makes it
+    /// watched, so its leaf of the epoch is stored then too (a Tor node signs its
+    /// first record only with its onion).
     pub(crate) fn refresh_address(&mut self, epoch: u64) {
         if self.genesis.is_none() || !self.has_file || (self.cfg.address_later && self.cfg.listen.is_none()) {
             return;
         }
         let unwatched = self.locals.iter().any(|l| self.watch.find(&l.id).is_none());
+        let mut signed = 0;
         for local in 0..self.locals.len() {
+            if signed == SIGNS_PER_TICK {
+                break;
+            }
             let Some(id) = self.locals.get(local).map(|l| l.id) else {
                 continue;
             };
             let stated = self.watch.find(&id).map_or(NONE, |(_, m)| m.stated);
             if stated != NONE {
                 let stated = u64::from(stated);
-                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen) && self.own_key.get(&id).is_some_and(|k| *k == self.stated_key());
+                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen)
+                    && self.own_key.get(&id).is_some_and(|k| *k == (self.stated_key(), self.states_only()));
                 if stated >= epoch || same && epoch < stated + RESIGN_AGE {
                     continue;
                 }
@@ -133,19 +146,20 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let Some(inception) = self.locals.get(local).map(|l| l.inception.to_bytes().to_vec()) else {
                 continue;
             };
-            let a = Address { rule: self.cfg.rule, epoch, inception, addr: self.cfg.listen.clone(), key: self.stated_key() };
+            let a = Address { rule: self.cfg.rule, epoch, inception, addr: self.cfg.listen.clone(), key: self.stated_key(), only: self.states_only() };
             if let Some(bytes) = self.sign_record(local, domain::REC_ADDR, &a) {
                 self.take(&Item { kind: Kind::Address.number(), bytes });
+                signed += 1;
             }
         }
-        if unwatched {
+        if unwatched && signed > 0 {
             self.own_leaves();
         }
     }
 
     /// Commits each local identity's next presence batch half a batch before it
     /// begins: makes its chain, stores the checkpoints, signs a batch record with
-    /// the anchor.
+    /// the anchor. One a tick (a chain of 2^20 steps is a second's work).
     fn chain_batches(&mut self, epoch: u64) {
         for local in 0..self.locals.len() {
             let Some(l) = self.locals.get(local) else {
@@ -169,6 +183,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 self.take(&Item { kind: Kind::Batch.number(), bytes });
                 self.log(Event::Batch { batch: next });
             }
+            return;
         }
     }
 

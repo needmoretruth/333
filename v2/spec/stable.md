@@ -126,23 +126,32 @@ wherever they travel. FROZEN numbers:
 | number | kind |
 |---|---|
 | 1 | Hello: epoch length, genesis, version, capabilities, identity, epoch |
-| 2 | Pull: an epoch, and the identities whose leaf of it a node lacks |
+| 2 | Pull: an epoch, and the identities whose leaf of it a node lacks, each by its reference (bytes 1 to 8 of the identity) |
 | 3 | Leaf: one identity's leaf of an epoch: identity, epoch, chain value (74 bytes as a frame) |
 | 6, 7, 8 | Symbols, Difference, Items (set reconciliation) |
 | 9 | Bye |
-| 10 | Leaves: the answer to a Pull, each the place in the Pull's list and the chain value (34 bytes) |
+| 10 | Leaves: the answer to a Pull, each the place in the Pull's list and the chain value (34 bytes); a responder holding more than one identity under a reference answers each (at most 4) under that place, and answers every Pull with at least one Leaves frame, empty when it holds none of the leaves |
 | 11 | Ask: for seen periods, for `333.txt`, or both |
 | 12 | Ages: seen periods (identity, first epoch seen) |
 | 13 | File: the bytes of `333.txt` |
 | 18 | Range: the part of the record space a node samples, `centre` and `reach` (spec/sample.md) |
 | 19 | Show: the identity a dialler expects at the address it dialled (spec/entry.md) |
 | 20 | Seal: one handshake message of a sealed connection (section 5.1); its body is the raw message, not postcard |
+| 21 | Resume: one message of a resumed sealed connection (section 5.2); its body is the raw message, not postcard |
 | 102 | Address record |
 | 105 | Batch record |
 | 107 | Equivocation proof |
 
 Numbers 4, 5, 100, 101, 103, 104 and 106 belonged to designs withdrawn before
-release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `leaves`.
+release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `pull`, `leaves`.
+
+A pull names each identity by its reference, bytes 1 to 8 of the identity (FROZEN):
+byte 0 is `0x33` in every identity a node takes, so the reference carries 60 of
+its random bits. Two identities share one by chance about once in 10^18 pairs;
+making one that shares a given identity's reference takes about 2^60 hashes, and
+gains nothing: the responder answers every identity it holds under the reference,
+and the asker checks each answer against the full identity it named, so a shared
+reference costs one more answer and one failed check, never an honest leaf.
 
 ### 5.1 Sealed connections
 
@@ -193,8 +202,11 @@ dialler that dials the address of a record naming a key checks, between messages
 2 and 3, that the answering node showed that key, and ends the connection before
 message 3 otherwise. An address that comes without a record (an invitation, a
 seed, a DHT answer, a contact file, a meeting point, a beacon) takes whatever key
-the answering node shows: sealed against those who watch, not against a man in
-the middle (the PIN of an invitation still checks the identity in the Hello).
+the answering node shows, and the dialler checks it afterwards: once it holds the
+address record of the identity the answering node's Hello names, a record that
+names another key than the one shown, or a key when the connection is plain, ends
+the connection. A node that follows an invitation asks for that record at once
+(section 7, getting on).
 Every other key is new for each connection, on both sides, so two connections
 share no key material and a static key taken from a node later opens none it made
 before. The program derives the static key from its first identity's seed,
@@ -208,8 +220,13 @@ number for the first frame, never a change of kind 20.
 | mode | dials | answers | states a key |
 |---|---|---|---|
 | `on` (default) | sealed to every address whose record names a key, and nothing else there (never plain); plain to an address whose record names none; sealed to an address without a record, again plain if the answer is not a Seal frame or the connection ends before one | a Seal frame first: sealed; a Hello first: plain | yes |
-| `only` | sealed only; never an address whose record names no key (it keeps no such address) | a Hello first ends the connection | yes |
-| `off` | plain | plain (a Seal frame first gets a Bye, as from an older node) | no |
+| `only` | sealed only; never an address whose record names no key (it keeps no such address) | a Hello first ends the connection | yes, and that it seals only |
+| `off` | plain; never an address whose record says it seals only (it keeps no such address) | plain (a Seal frame first gets a Bye, as from an older node) | no |
+
+A node keeps only addresses it can get through to: besides the two rules in the
+table, an onion address only when it dials through a Tor transport. Each address
+it kept and could not reach would cost a dial in vain every time it picked it as
+a neighbour or a path. Tested in `crates/engine/tests/seal.rs` and `tor.rs`.
 
 A node in mode `only` still counts the plain nodes: their leaves reach it through
 the sealing nodes that talk to both.
@@ -224,17 +241,68 @@ the sealing nodes that talk to both.
   connection; he can cut connections, as he always could.
 - Mode `on`, an address whose record names a key: he cannot answer for that
   key, and a dialler with a key never falls back to plain, so he can only cut.
-- Mode `on`, an address without a record (the first contact through an
-  invitation, a seed or a DHT answer): he can answer as the man in the middle,
-  or answer with a Bye so the dialler tries again plain (downgrade), and then read
-  that connection. The records the newcomer then holds name keys, and its later
-  dials are authenticated.
-- Mode `only`: no downgrade (a Bye or a cut ends the attempt, nothing goes plain);
-  for an address without a record he can still answer as the man in the middle.
+- Mode `on` or `only`, an address without a record (the first contact through
+  an invitation, a seed or a DHT answer): he can answer as the man in the middle,
+  and in mode `on` also answer with a Bye so the dialler tries again plain
+  (downgrade). He is found out once the dialler holds the record of the
+  identity he answered as, and the connection ends then.
+  - An invitation: the PIN checks the identity and the inviter's own record,
+    asked for right after the Hellos, checks the key; the newcomer says nothing
+    else first. He reads a Find and the Hellos, never what the newcomer watches.
+    To pass he would need an identity that starts with the PIN and is a member
+    of the network.
+  - A seed or a DHT answer: nothing to check before the records arrive (usually
+    in the first reconciliation), so he can read that connection until then.
+  The records the newcomer then holds name keys, and its later dials are
+  authenticated.
+- Mode `only`: no downgrade (a Bye or a cut ends the attempt, nothing goes plain).
 - Mode `off`: everything plain, as before sealing.
 
 Through Tor the connection is sealed inside Tor's own encryption; the onion
 address already authenticates the answering node.
+
+### 5.2 Resumption
+
+A node that sealed a connection with another opens the next one with two short
+messages instead of the full handshake, and keeps the ML-KEM protection: the key
+it resumes with comes from the last full handshake.
+
+**Tickets (FROZEN).** Every finished handshake, full or resumed, leaves both
+sides one ticket: `HKDF(ck, "333.v2.seal.resume")`, the Noise HKDF with the
+handshake's last chaining key `ck` (the inner one, for a full handshake), gives
+two 32-byte outputs; the ticket's id is the first 16 bytes of the first, its key
+the second.
+
+**Messages (FROZEN).** Each is the body of one Resume frame (kind 21):
+
+| # | from | Noise tokens | bytes |
+|---|---|---|---|
+| 1 | dialler | the ticket's id, then `psk, e` | 16 + 48 |
+| 2 | answerer | `e, ee` | 48 |
+| 2 | answerer | nothing: it holds no such ticket | 0 |
+
+The pattern is `Noise_NNpsk0_25519_ChaChaPoly_SHA256` with the prologue
+`333.v2.seal`, the ticket's key as the psk and empty payloads. After message 2
+the connection carries chunks as in section 5.1, with the keys of this handshake.
+After an empty message 2 the dialler sends message 1 of a full handshake on the
+same connection and expects the static key the ticket was made with. With frame
+heads a resumption is 124 bytes, one round trip. Vectors: kind `seal`
+(`resume_*`, `next_ticket`).
+
+**What it keeps.** Reading a recorded resumption takes the ticket's key, which
+comes from the X25519 and ML-KEM secrets of the last full handshake. Both
+sides' fresh `e` keys give each resumption its own keys, a replayed message 1
+included. A ticket opens one connection, the next ticket cannot be turned back
+into the one before, and a ticket taken from a node opens no connection made
+before it. The answering node shows no static key: only the node that made the
+ticket with the dialler holds its key.
+
+**Keeping tickets (a program choice, not FROZEN).** A ticket is used once. The
+dialler keeps tickets by the address it dialled (at most 3 an address, 512 in
+all), the answering node by id (1,024); past that the one lapsing first goes.
+Every ticket lapses 24 hours after the full handshake it comes from (a
+resumption hands that time on), so two nodes make a full handshake at least once
+a day.
 
 ## 6. Capabilities
 
@@ -266,7 +334,11 @@ built for one genesis (a pinned genesis) refuses every other. Vectors: kind
 
 **Getting on.** Any connection to a node of the network will do. An invitation
 `PIN@IP:PORT` is the easiest: the dialled node's identity text must start with
-the PIN, and its Hello names the genesis, which the new node then keeps. Nothing
+the PIN, and its Hello names the genesis, which the new node then keeps. A new
+node that seals then sends a Find for the inviter's identity and checks the key
+its address record names against the key the connection showed (section 5.1);
+it sends nothing else until that passes, and drops the connection otherwise. The
+invitation stays as it is: the PIN is enough to find the record. Nothing
 is recorded about which node a node first reached.
 
 **333.txt.** The program holds only `H("333.v2.file", file)`
@@ -279,7 +351,8 @@ the file itself.
 
 - Address (102): rule number, epoch, the identity document, an optional
   address to dial, and an optional static key for sealed connections (32
-  bytes, section 5.1), never without an address. Signed by the identity under `bound("333.v2.rec.addr",
+  bytes, section 5.1), never without an address, and whether the node takes
+  sealed connections only (one byte, 1 for mode `only`, never 1 without a key). Signed by the identity under `bound("333.v2.rec.addr",
   genesis)`. This is how an identity enters a network's records: a node watches
   an identity once it holds a valid address record of it. A node signs at most
   one an epoch; only the newest is kept. A node that takes no connections (no

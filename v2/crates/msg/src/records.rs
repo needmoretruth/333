@@ -46,6 +46,10 @@ pub struct Address {
     /// answer in the node's place; a node in "sealed only" mode does not dial an
     /// address without one. Never stated without `addr`.
     pub key: Option<[u8; 32]>,
+    /// The node at `addr` takes sealed connections only (its user's "sealed
+    /// only"): a node that does not seal does not dial it, as it would be turned
+    /// away. Never true without `key`.
+    pub only: bool,
 }
 
 impl Address {
@@ -118,7 +122,7 @@ mod tests {
 
     #[test]
     fn seal_and_open() {
-        let a = Address { rule: 1, epoch: 5, inception: alloc::vec![3; 146], addr: Some("10.0.0.1:3333".into()), key: None };
+        let a = Address { rule: 1, epoch: 5, inception: alloc::vec![3; 146], addr: Some("10.0.0.1:3333".into()), key: None, only: false };
         let s = seal(&a, |b| (1, b.to_vec()));
         let bytes = encode(&s);
         let o: Opened<Address> = open_signed(&bytes).unwrap();

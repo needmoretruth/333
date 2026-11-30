@@ -112,7 +112,12 @@ fn scene(run: &mut Run, all: Option<&str>) -> io::Result<()> {
     let mut left = missing(run);
     while !left.is_empty() && t.elapsed() < Duration::from_secs(LIMIT) {
         pause(2);
-        left = missing(run);
+        let now = missing(run);
+        if now != left {
+            let names: Vec<String> = now.iter().map(|(a, o)| format!("{}:{}", run.name(*a), run.name(*o))).collect();
+            println!("MIX {case}: at {:.0} s still missing {}", t.elapsed().as_secs_f64(), names.join(" "));
+        }
+        left = now;
     }
     match left.as_slice() {
         [] => println!("MIX {case}: every node counts every node present {:.0} s after the last start", t.elapsed().as_secs_f64()),
@@ -149,7 +154,11 @@ fn report(run: &Run, case: &str, all: Option<&str>) {
         let per_epoch = (tx + rx).saturating_sub(tx0 + rx0) / SPAN;
         total += per_epoch;
         let conns = c.saturating_sub(c0) as f64 / SPAN as f64;
-        println!("MIX {case} {name} ({}): {line} link bytes per epoch {per_epoch}, connections per epoch {conns:.1}", all.unwrap_or(mode));
+        let (full, resumed) = crate::wire::handshakes(run, i, SPAN as usize);
+        println!(
+            "MIX {case} {name} ({}): {line} link bytes per epoch {per_epoch}, connections per epoch {conns:.1}, handshakes full {full} resumed {resumed}",
+            all.unwrap_or(mode)
+        );
     }
     println!("MIX {case}: link bytes per epoch, all hosts {total}");
     run.memory();

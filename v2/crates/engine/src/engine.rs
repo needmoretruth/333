@@ -63,8 +63,13 @@ pub struct Config {
     pub key: Option<[u8; 32]>,
     /// Whether this node dials nodes that do not seal (program default on). Off is
     /// the user's "sealed only": such a node's address is never dialled, and its
-    /// leaves still arrive through the nodes that do seal.
+    /// leaves still arrive through the nodes that do seal. Its records say so,
+    /// and nodes that do not seal do not dial it either.
     pub plain: bool,
+    /// Whether this node reaches onion addresses: it dials through a Tor
+    /// transport (program default off). Without one an onion address cannot be
+    /// opened, and the node keeps it as no address at all.
+    pub onion: bool,
 }
 
 impl Config {
@@ -86,6 +91,7 @@ impl Config {
             address_later: false,
             key: None,
             plain: true,
+            onion: false,
         }
     }
 }
@@ -148,7 +154,7 @@ pub struct Engine<J: Journal, P: Platform> {
     /// re-stating it reads no record).
     pub(crate) own_addr: BTreeMap<Identity, Option<String>>,
     /// The static key each local identity's newest record states.
-    pub(crate) own_key: BTreeMap<Identity, Option<[u8; 32]>>,
+    pub(crate) own_key: BTreeMap<Identity, (Option<[u8; 32]>, bool)>,
     /// Whether this node holds `333.txt`.
     pub(crate) has_file: bool,
     /// Seen periods taken from the contact an invitation named.
@@ -317,6 +323,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// An outgoing connection was established.
     pub fn connected(&mut self, conn: ConnId) {
         self.on_connected(conn);
+    }
+
+    /// The dialled connection `conn` opened sealed with a node that showed static
+    /// key `key`, or plain (`None`); said before [`Self::connected`]. Once the
+    /// node's Hello names an identity whose record names another key (or a key,
+    /// when it answered plain), this node drops it: that is somebody between the
+    /// two reading the connection (spec/stable.md 5.3).
+    pub fn shown(&mut self, conn: ConnId, key: Option<[u8; 32]>) {
+        if let Some(c) = self.conns.get_mut(&conn) {
+            c.shown = Some(key);
+        }
     }
 
     /// A frame arrived on `conn`.

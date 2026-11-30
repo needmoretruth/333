@@ -7,6 +7,7 @@ use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
 use alloc::string::{String, ToString};
+use alloc::vec::Vec;
 use n333_msg::{Address, Opened};
 use n333_roll::{Entry, NONE};
 use n333_wire::Identity;
@@ -37,10 +38,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         if self.is_local(&id) {
             self.own_addr.insert(id, o.body.addr.clone());
-            self.own_key.insert(id, o.body.key);
+            self.own_key.insert(id, (o.body.key, o.body.only));
         }
-        // A node in "sealed only" mode keeps no address it would never dial.
-        let addr = o.body.addr.clone().filter(|_| self.cfg.plain || o.body.key.is_some());
+        let addr = o.body.addr.clone().filter(|a| self.gets_through(a, o.body.key.is_some(), o.body.only));
         match (addr.clone(), o.body.key) {
             (Some(a), key) => {
                 self.reachable.insert(id, a);
@@ -60,7 +60,42 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             }
             _ => self.dht.table.remove(&id),
         }
+        let open: Vec<ConnId> =
+            self.conns.iter().filter(|(_, c)| c.shown.is_some() && c.peer.as_ref().and_then(|h| h.identity) == Some(id)).map(|(k, _)| *k).collect();
+        for conn in open {
+            let _ = self.shows(conn, o.body.key);
+        }
         true
+    }
+
+    /// The static key the newest address record of `id` names (`Some(None)`: it
+    /// names none); `None` when this node holds no record of it.
+    pub(crate) fn record_key(&self, id: &Identity) -> Option<Option<[u8; 32]>> {
+        let (_, m) = self.watch.find(id)?;
+        let bytes = self.journal.read(crate::journal::Log::Address, m.address_at)?;
+        n333_msg::open_signed::<Address>(&bytes).ok().map(|o| o.body.key)
+    }
+
+    /// Whether the node on dialled connection `conn` showed `named`, the static
+    /// key the record of the identity its Hello names names (`None`: no key, so a
+    /// plain connection); drops the connection if not. A node that seals checks it
+    /// on every connection it dialled without knowing the key (an invitation, a
+    /// seed, a DHT answer): a node whose record names a key and that showed
+    /// another, or answered plain, is not reached directly, and whoever answered in
+    /// its place reads all that crosses. Whether it passed (a dropped connection
+    /// stays until the runtime closes it, unchecked).
+    pub(crate) fn shows(&mut self, conn: ConnId, named: Option<[u8; 32]>) -> bool {
+        let Some(c) = self.conns.get(&conn) else {
+            return false;
+        };
+        if self.cfg.key.is_none() || c.shown.is_none_or(|shown| shown == named) {
+            return true;
+        }
+        if let Some(c) = self.conns.get_mut(&conn) {
+            (c.shown, c.checking) = (None, false);
+        }
+        self.drop_conn(conn, "the node did not show the key its record names");
+        false
     }
 
     /// Drops what this node kept about an identity that left the table (its node
@@ -97,6 +132,28 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.conns.insert(id, conn);
         self.out.push(Command::Connect { conn: id, addr, seal });
         id
+    }
+
+    /// Whether this node can get through to an address whose record names a key
+    /// or none and says or not that it seals only. It keeps no other: a node that
+    /// seals only dials no plain node, one that does not seal is turned away by a
+    /// node that seals only, and an onion address takes a Tor transport. Each
+    /// address it kept and could not reach would cost it a dial in vain every round
+    /// it picked it as a neighbour or a path, and leave it with fewer that answer.
+    pub(crate) fn gets_through(&self, addr: &str, key: bool, only: bool) -> bool {
+        let onion = addr.rsplit_once(':').is_some_and(|(host, _)| host.ends_with(".onion"));
+        (self.cfg.plain || key) && (self.cfg.key.is_some() || !only) && (self.cfg.onion || !onion)
+    }
+
+    /// Whether `id`'s record told this node it cannot get through to it: the
+    /// record is known and left no address (`Self::gets_through`).
+    pub(crate) fn known_unreachable(&self, id: &Identity) -> bool {
+        !self.reachable.contains_key(id) && self.watch.find(id).is_some_and(|(_, m)| m.stated != NONE)
+    }
+
+    /// Whether this node's address records say it seals only.
+    pub(crate) fn states_only(&self) -> bool {
+        !self.cfg.plain && self.stated_key().is_some()
     }
 
     /// The static key this node states with its address: none without an address

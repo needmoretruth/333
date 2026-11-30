@@ -7,8 +7,9 @@
 
 mod sim;
 
-use n333_engine::{Journal, Log, Seal};
+use n333_engine::{Event, Journal, Log, Seal};
 use n333_msg::{Address, open_signed};
+use n333_wire::Kind;
 use sim::Net;
 
 const NET: u32 = 64;
@@ -90,4 +91,64 @@ fn a_sealed_only_node_never_talks_plain_and_still_counts_the_plain_ones() {
     }
     let late: Vec<_> = net.absent_anywhere(&all).into_iter().filter(|(_, _, n)| *n > 1).collect();
     assert!(late.is_empty(), "{late:?}");
+}
+
+/// A node never dials its own address: each such dial would cost it a sealed
+/// handshake with itself and tell it nothing.
+#[test]
+fn a_node_never_dials_itself() {
+    for others in [1, 4] {
+        never_dials_itself(others);
+    }
+}
+
+fn never_dials_itself(others: u8) {
+    let mut net = Net::new(NET, 5);
+    let a = net.add_with(Some("10.0.0.1:3333"), |c| c.key = key(1));
+    net.genesis(a);
+    let others: Vec<usize> = (0..others).map(|k| net.add_with(Some(&format!("10.0.1.{k}:3333")), |c| c.key = key(20 + k))).collect();
+    for &m in &others {
+        net.join(m, a);
+    }
+    net.run(6);
+    for m in [a].into_iter().chain(others) {
+        let own = net.machines[m].cfg.listen.clone().unwrap();
+        let selfish = net.machines[m].dialled.iter().filter(|d| **d == own).count();
+        assert_eq!(selfish, 0, "machine {m} dialled itself {selfish} times of {}", net.machines[m].dialled.len());
+    }
+}
+
+const WRONG_KEY: &str = "the node did not show the key its record names";
+
+/// A man on the path at an invitation's address answers in the inviter's place
+/// and relays the inviter's frames, so the PIN passes: sealed with his own key
+/// to a node that seals only, sealed or plain to one in mode on. The inviter's
+/// own record, asked for at once, names another key: the newcomer drops the
+/// connection before it tells him which identities it watches, and never reaches
+/// the inviter through him afterwards. With nobody between them the same join
+/// goes through.
+#[test]
+fn a_node_that_follows_an_invitation_drops_a_man_in_the_middle() {
+    for (only, man) in [(true, Some(key(99))), (false, Some(key(99))), (false, Some(None)), (true, None), (false, None)] {
+        let mut net = Net::new(NET, 5);
+        let a = net.add_with(Some("a:1"), |c| c.key = key(1));
+        net.genesis(a);
+        if let Some(k) = man {
+            net.path.insert(a, k);
+        }
+        let b = net.add_with(Some("b:1"), |c| (c.key, c.plain) = (key(2), !only));
+        net.join(b, a);
+        net.run(3);
+        let dropped = net.machines[b].events.iter().filter(|e| matches!(e, Event::Dropped { reason } if *reason == WRONG_KEY)).count();
+        let pulls = net.machines[b].sent.get(&Kind::Pull.number()).copied().unwrap_or(0);
+        let case = format!("only {only}, man {man:?}");
+        if man.is_some() {
+            assert_eq!(dropped, 1, "{case}");
+            assert_eq!(pulls, 0, "{case}: the man heard what b watches");
+            assert!(net.attendance(a, b).is_none_or(|(present, _)| present == 0), "{case}");
+        } else {
+            assert_eq!(dropped, 0, "{case}");
+            assert!(net.absent_anywhere(&[a, b]).is_empty(), "{case}: {:?}", net.absent_anywhere(&[a, b]));
+        }
+    }
 }

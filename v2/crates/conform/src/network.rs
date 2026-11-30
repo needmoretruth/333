@@ -4,18 +4,26 @@
 use crate::compute::{Out, b32, block, need, num, pair, sample_document};
 use crate::text::{Block, hex};
 use n333_crypto::{SecretKey, Seed, domain, hash, sign};
-use n333_msg::{Address, Answer, Equivocation, Hello, Leaf, Leaves, bound, seal};
+use n333_msg::{Address, Answer, Equivocation, Hello, Leaf, Leaves, Pull, bound, seal};
 use n333_wire::{Caps, Frame, Identity, Kind, encode};
 
 /// The signing domain, the body and the whole record of an address record.
 type Made = (Vec<u8>, Vec<u8>, Vec<u8>);
 
 /// The address record `addr` of the sample identity of `seed` for `epoch` in the
-/// network of `genesis`, stating the static key `key`, with its signature made
-/// from `randomness`.
-pub(crate) fn address_record(seed: [u8; 32], epoch: u64, addr: &str, genesis: &Identity, randomness: [u8; 32], key: Option<[u8; 32]>) -> Result<Made, String> {
+/// network of `genesis`, stating the static key `key` (and whether the node seals
+/// only), with its signature made from `randomness`.
+pub(crate) fn address_record(
+    seed: [u8; 32],
+    epoch: u64,
+    addr: &str,
+    genesis: &Identity,
+    randomness: [u8; 32],
+    key: Option<([u8; 32], bool)>,
+) -> Result<Made, String> {
     let doc = sample_document(&Seed::from_bytes(seed));
-    let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()), key };
+    let (key, only) = (key.map(|k| k.0), key.is_some_and(|k| k.1));
+    let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()), key, only };
     let dom = bound(domain::REC_ADDR, genesis);
     let key = SecretKey::derive(&Seed::from_bytes(seed), 0);
     let mut failed = None;
@@ -33,10 +41,11 @@ pub(crate) fn address_record(seed: [u8; 32], epoch: u64, addr: &str, genesis: &I
 }
 
 /// An address record: the domain it is signed under (bound to the genesis), its
-/// body and the whole record. `key` is the node's static key, or `-` for none.
+/// body and the whole record. `key` is the node's static key, or `-` for none;
+/// `only` is 1 when the node seals only.
 pub(crate) fn address(b: &Block) -> Out {
     let genesis = Identity(b32(b, "genesis")?);
-    let key = if need(b, "key")? == "-" { None } else { Some(b32(b, "key")?) };
+    let key = if need(b, "key")? == "-" { None } else { Some((b32(b, "key")?, num::<u8>(b, "only")? == 1)) };
     let (dom, body, record) = address_record(b32(b, "seed")?, num(b, "epoch")?, need(b, "addr")?, &genesis, b32(b, "randomness")?, key)?;
     Ok(vec![pair("signed_domain", hex(&dom)), pair("body", hex(&body)), pair("record_sha256", hex(&hash(b"", &record)))])
 }
@@ -81,6 +90,13 @@ pub(crate) fn leaf(b: &Block) -> Out {
     Ok(vec![pair("wire", hex(&Frame::of(Kind::Leaf.number(), &l).to_bytes()))])
 }
 
+/// A Pull frame naming one identity by its reference.
+pub(crate) fn pull(b: &Block) -> Out {
+    let id = Identity(b32(b, "identity")?);
+    let p = Pull { epoch: num(b, "epoch")?, want: vec![id.reference()] };
+    Ok(vec![pair("reference", hex(&id.reference())), pair("wire", hex(&Frame::of(Kind::Pull.number(), &p).to_bytes()))])
+}
+
 /// A Leaves frame with one answer: the value at place `at` of the pull.
 pub(crate) fn leaves(b: &Block) -> Out {
     let l = Leaves { epoch: num(b, "epoch")?, answers: vec![Answer { at: num(b, "at")?, value: b32(b, "value")? }] };
@@ -91,12 +107,24 @@ pub(crate) fn leaves(b: &Block) -> Out {
 pub(crate) fn samples(seed: &[u8; 32]) -> Vec<Block> {
     let genesis = hex(&[0x51; 32]);
     let r = hex(&[7u8; 32]);
-    // The third names a static key, as a node that seals does (spec/stable.md 5.1).
-    let addresses = [(genesis.clone(), "-".to_string()), (hex(&[0x52; 32]), "-".into()), (genesis.clone(), hex(&[0x5e; 32]))].map(|(g, key)| {
-        let inputs =
-            [("seed", hex(seed)), ("epoch", "28125001".into()), ("addr", "192.0.2.1:3333".into()), ("genesis", g), ("randomness", r.clone()), ("key", key)];
-        block("address", &inputs)
-    });
+    // The third names a static key, as a node that seals does (spec/stable.md 5.1);
+    // the fourth also says the node seals only.
+    let (sealed, none) = (hex(&[0x5e; 32]), "-".to_string());
+    let addresses =
+        [(genesis.clone(), none.clone(), "0"), (hex(&[0x52; 32]), none, "0"), (genesis.clone(), sealed.clone(), "0"), (genesis.clone(), sealed, "1")].map(
+            |(g, key, only)| {
+                let inputs = [
+                    ("seed", hex(seed)),
+                    ("epoch", "28125001".into()),
+                    ("addr", "192.0.2.1:3333".into()),
+                    ("genesis", g),
+                    ("randomness", r.clone()),
+                    ("key", key),
+                    ("only", only.into()),
+                ];
+                block("address", &inputs)
+            },
+        );
     addresses
         .into_iter()
         .chain([
@@ -134,6 +162,7 @@ pub(crate) fn samples(seed: &[u8; 32]) -> Vec<Block> {
                 ],
             ),
             block("leaf", &[("identity", hex(&[0x33; 32])), ("epoch", "28125001".into()), ("value", hex(&[0x0a; 32]))]),
+            block("pull", &[("epoch", "28125001".into()), ("identity", hex(&(0u8..32).map(|i| 0x33 ^ i).collect::<Vec<u8>>()))]),
             block("leaves", &[("epoch", "28125001".into()), ("at", "300".into()), ("value", hex(&[0x0a; 32]))]),
         ])
         .collect()

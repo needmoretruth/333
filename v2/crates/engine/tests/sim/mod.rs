@@ -14,6 +14,8 @@ use n333_rules::epoch_at;
 use n333_wire::{Frame, Identity, Kind, encode};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod sealing;
+
 /// The bytes of `333.txt` (tests may hold them; the program holds only the hash).
 pub const FILE: [u8; 3] = [0x33, 0x33, 0x33];
 
@@ -78,6 +80,8 @@ pub struct Net {
     pub machines: Vec<Machine>,
     /// Machine pairs that cannot connect (either way).
     pub blocked: BTreeSet<(usize, usize)>,
+    /// Machines a man on the path answers for: with his static key, or plain (`None`).
+    pub path: BTreeMap<usize, Option<[u8; 32]>>,
     links: BTreeMap<(usize, ConnId), (usize, ConnId)>,
     /// Items frames handed over on a connection and not yet reported written.
     unflushed: BTreeMap<(usize, ConnId), u32>,
@@ -86,7 +90,16 @@ pub struct Net {
 impl Net {
     /// A network with epochs of `net` seconds and presence batches of `height`.
     pub fn new(net: u32, height: u8) -> Self {
-        Self { net, height, now: 1_800_000_000, machines: Vec::new(), blocked: BTreeSet::new(), links: BTreeMap::new(), unflushed: BTreeMap::new() }
+        Self {
+            net,
+            height,
+            now: 1_800_000_000,
+            machines: Vec::new(),
+            blocked: BTreeSet::new(),
+            path: BTreeMap::new(),
+            links: BTreeMap::new(),
+            unflushed: BTreeMap::new(),
+        }
     }
 
     /// Machine `i`'s runtime wrote everything it was given on `conn`.
@@ -248,21 +261,6 @@ impl Net {
         }
     }
 
-    /// Whether a dial from `d` to `r` sealed as `seal` asks opens sealed
-    /// (`Some(true)`), plain, or not at all, as `n333_run_std::seal` decides.
-    fn sealed(&self, d: usize, r: usize, seal: Seal) -> Option<bool> {
-        let (d, r) = (&self.machines[d].cfg, &self.machines[r].cfg);
-        if d.key.is_none() {
-            return r.plain.then_some(false);
-        }
-        match seal {
-            Seal::Key(k) => (r.key == Some(k)).then_some(true),
-            Seal::Plain => (d.plain && r.plain).then_some(false),
-            Seal::Unknown if r.key.is_some() => Some(true),
-            Seal::Unknown => d.plain.then_some(false),
-        }
-    }
-
     fn can_link(&self, a: usize, b: usize) -> bool {
         !self.blocked.contains(&(a, b)) && !self.blocked.contains(&(b, a))
     }
@@ -295,14 +293,15 @@ impl Net {
         let target = self.machines.iter().position(|m| m.up && m.cfg.listen.as_deref() == Some(addr.as_str()));
         self.machines[i].seals.push((addr, seal));
         match target.map(|t| (t, self.sealed(i, t, seal))) {
-            Some((t, Some(sealed))) if self.machines[i].up && self.can_link(i, t) => {
-                if !sealed {
+            Some((t, Some(shown))) if self.machines[i].up && self.can_link(i, t) => {
+                if shown.is_none() {
                     self.machines[i].plain += 1;
                     self.machines[t].plain += 1;
                 }
                 let c2 = self.node_mut(t).accept();
                 self.links.insert((i, conn), (t, c2));
                 self.links.insert((t, c2), (i, conn));
+                self.node_mut(i).shown(conn, shown);
                 self.node_mut(i).connected(conn);
             }
             _ => self.node_mut(i).closed(conn),
@@ -384,7 +383,7 @@ impl Net {
     /// The address record of `local` for this epoch, signed for the network of
     /// `genesis`.
     pub fn address_record(&self, local: &Local, genesis: Identity, addr: Option<String>) -> Vec<u8> {
-        let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr, key: None };
+        let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr, key: None, only: false };
         let dom = bound(domain::REC_ADDR, &genesis);
         encode(&seal(&a, |b| (1, fake_sign(&local.inception.key, &dom, b))))
     }

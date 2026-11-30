@@ -13,8 +13,12 @@ pub(crate) const ROUTER: &str = "r";
 /// The open segment (a bridge in the router namespace).
 pub(crate) const LAN: &str = "10.33.0";
 
+/// Every command of a lab runs with this set, so the nodes it starts log what they
+/// send (`wire`).
+const LOG_WIRE: (&str, &str) = ("N333_LOG_WIRE", "1");
+
 fn run(cmd: &mut Command) -> io::Result<Output> {
-    let out = cmd.output()?;
+    let out = cmd.env(LOG_WIRE.0, LOG_WIRE.1).output()?;
     if out.status.success() { Ok(out) } else { Err(io::Error::other(format!("{cmd:?}: {}", String::from_utf8_lossy(&out.stderr).trim()))) }
 }
 
@@ -44,7 +48,7 @@ pub(crate) fn ns(name: &str, args: &[&str]) -> io::Result<String> {
 pub(crate) fn spawn(name: &str, args: &[&str], log: &Path) -> io::Result<Child> {
     let out = std::fs::File::create(log)?;
     let err = out.try_clone()?;
-    Command::new("ip").args(["netns", "exec", name]).args(args).stdin(Stdio::null()).stdout(out).stderr(err).spawn()
+    Command::new("ip").args(["netns", "exec", name]).args(args).env(LOG_WIRE.0, LOG_WIRE.1).stdin(Stdio::null()).stdout(out).stderr(err).spawn()
 }
 
 fn host(name: &str) -> io::Result<()> {

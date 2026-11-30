@@ -47,6 +47,10 @@ pub const MAINLINE: &[u8] = b"333.v2.mainline";
 /// into the handshake first, so a transcript of any other protocol or version never
 /// completes as a 333 v2 handshake.
 pub const SEAL: &[u8] = b"333.v2.seal";
+/// What a finished transport handshake leaves both sides for the next connection
+/// between them (`n333-seal` resumption): the HKDF input that turns the
+/// handshake's last chaining key into a ticket, apart from its transport keys.
+pub const SEAL_RESUME: &[u8] = b"333.v2.seal.resume";
 /// A signed list of the program files a module source offers (`spec/modules.md`):
 /// a source key signs it, so no mirror the files pass through can change a byte.
 /// No network record is ever signed under it, so a manifest signature can never be

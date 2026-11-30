@@ -3,10 +3,12 @@
 //! Another implementation recomputes the same four messages from the same keys:
 //! the ephemeral X25519 keys of both sides, the dialler's ML-KEM-768 key pair from
 //! its 64-byte seed (FIPS 203 `ML-KEM.KeyGen_internal(d, z)`), and the answering
-//! side's encapsulation randomness, which is fixed to the bytes 00 01 .. 1f. Never
-//! used on a connection: nothing outside this module can choose this generator.
+//! side's encapsulation randomness, which is fixed to the bytes 00 01 .. 1f; then a
+//! resumption with the ticket that handshake left, from two more ephemeral keys.
+//! Never used on a connection: nothing outside this module can choose this generator.
 
-use crate::handshake::{Error, Handshake, StaticKey};
+use crate::handshake::{Error, Handshake, Session, StaticKey};
+use crate::resume::{Resume, TICKET_ID, Ticket};
 use alloc::vec::Vec;
 use clatter::KeyPair;
 use clatter::bytearray::{ByteArray, SensitiveByteArray};
@@ -60,6 +62,10 @@ pub struct Inputs {
     pub responder_ephemeral: [u8; 32],
     /// The dialler's ML-KEM-768 seed: d, then z.
     pub kem_seed: [u8; 64],
+    /// The dialler's ephemeral X25519 secret in the resumption.
+    pub resume_dialler_ephemeral: [u8; 32],
+    /// The answering side's ephemeral X25519 secret in the resumption.
+    pub resume_responder_ephemeral: [u8; 32],
 }
 
 /// What both sides compute.
@@ -70,6 +76,29 @@ pub struct Transcript {
     pub hash: [u8; 32],
     /// The first chunk each way when the plaintext is `333` (dialler's first).
     pub chunks: [Vec<u8>; 2],
+    /// The id of the ticket the handshake left.
+    pub ticket: [u8; TICKET_ID],
+    /// The two messages of the resumption with that ticket.
+    pub resume: [Vec<u8>; 2],
+    /// The resumption's handshake hash.
+    pub resume_hash: [u8; 32],
+    /// The resumption's first chunk each way (`333`, dialler's first).
+    pub resume_chunks: [Vec<u8>; 2],
+    /// The id of the ticket the resumption leaves.
+    pub next_ticket: [u8; TICKET_ID],
+}
+
+/// A ticket made from fixed bytes, for tests of what keeps tickets.
+#[must_use]
+pub fn ticket(n: u8) -> Ticket {
+    Ticket::of_chaining_key(&[n; 32])
+}
+
+fn first_chunks(d: &mut Session, r: &mut Session) -> Result<[Vec<u8>; 2], Error> {
+    if d.hash != r.hash {
+        return Err(Error::Handshake);
+    }
+    Ok([d.sealer.seal(b"333")?, r.sealer.seal(b"333")?])
 }
 
 fn pair(secret: [u8; 32]) -> KeyPair<[u8; 32], SensitiveByteArray<[u8; 32]>> {
@@ -94,11 +123,13 @@ pub fn run(i: &Inputs) -> Result<Transcript, Error> {
         to.take(m)?;
     }
     let (mut d, mut r) = (d.finish()?, r.finish()?);
-    if d.hash != r.hash {
-        return Err(Error::Handshake);
-    }
-    let chunks = [d.sealer.seal(b"333")?, r.sealer.seal(b"333")?];
-    Ok(Transcript { messages, hash: d.hash, chunks })
+    let chunks = first_chunks(&mut d, &mut r)?;
+    let peer = d.peer.ok_or(Error::Handshake)?;
+    let (rd, m1) = Resume::<Replay>::dial_with(&d.ticket, peer, Some(pair(i.resume_dialler_ephemeral)))?;
+    let (m2, mut r2) = Resume::<Replay>::answer_with(&r.ticket, &m1, Some(pair(i.resume_responder_ephemeral)))?;
+    let mut d2 = rd.finish(&m2)?;
+    let resume_chunks = first_chunks(&mut d2, &mut r2)?;
+    Ok(Transcript { messages, hash: d.hash, chunks, ticket: d.ticket.id, resume: [m1, m2], resume_hash: d2.hash, resume_chunks, next_ticket: d2.ticket.id })
 }
 
 #[cfg(test)]
@@ -107,11 +138,20 @@ mod tests {
 
     #[test]
     fn the_vector_is_the_same_every_time() {
-        let i = Inputs { responder_static: [1; 32], dialler_ephemeral: [2; 32], responder_ephemeral: [3; 32], kem_seed: [4; 64] };
+        let i = Inputs {
+            responder_static: [1; 32],
+            dialler_ephemeral: [2; 32],
+            responder_ephemeral: [3; 32],
+            kem_seed: [4; 64],
+            resume_dialler_ephemeral: [5; 32],
+            resume_responder_ephemeral: [6; 32],
+        };
         let (a, b) = (run(&i).unwrap(), run(&i).unwrap());
         assert_eq!(a.messages, b.messages);
         assert_eq!(a.hash, b.hash);
         assert_eq!(a.chunks, b.chunks);
         assert_eq!(a.chunks[0].len(), 2 + 3 + 16);
+        assert_eq!((a.resume, a.resume_hash, a.next_ticket), (b.resume, b.resume_hash, b.next_ticket));
+        assert_ne!(a.ticket, a.next_ticket);
     }
 }

@@ -41,7 +41,9 @@ fn beyond_k_the_nearest_records_stay_and_honest_counts_hold() {
     }
     let s = net.node(0).status();
     assert!(!s.estimate.exact);
-    assert!(s.estimate.held as usize <= K);
+    // Its own identity counts too when its record key falls inside the reach
+    // (which record keys do is a matter of their bytes, so either can happen).
+    assert!(s.estimate.held as usize <= K + 1, "held {} of {} watched", s.estimate.held, w.len());
     for (at, of) in [(1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2)] {
         if let Some((present, absent)) = net.attendance(at, of) {
             assert_eq!(absent, 0, "{at} counts {of} absent");

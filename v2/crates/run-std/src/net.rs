@@ -16,11 +16,12 @@ use n333_engine::{ConnId, Seal};
 use n333_seal::{CHUNK_PLAIN, Opener, Sealer, chunk_len};
 use n333_wire::{Frame, LENGTH_LEN, frame_length};
 use std::io;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -193,4 +194,44 @@ async fn write_bytes(conn: ConnId, mut w: OwnedWriteHalf, mut sealer: Option<Sea
         }
     }
     let _ = w.shutdown().await;
+}
+
+/// Binds the listening socket and feeds its connections to the loop. Through a
+/// Tor transport the node listens on a loopback port only, which the onion service
+/// forwards to; others never learn the machine's address.
+async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>, sealing: Arc<Sealing>) -> io::Result<u16> {
+    let listener = TcpListener::bind(addr).await?;
+    let port = listener.local_addr()?.port();
+    tokio::spawn(async move {
+        while let Ok((s, _)) = listener.accept().await {
+            if tx.is_closed() {
+                return;
+            }
+            accepted(s, sealing.clone(), tx.clone());
+        }
+    });
+    Ok(port)
+}
+
+/// Opens the listening socket: the user's address, or with a Tor transport a
+/// loopback port its onion service forwards to (design 11.2: then nothing that
+/// shows this machine's address runs). Returns the transport and that port.
+pub(crate) async fn bind(
+    home: &crate::home::Home,
+    settings: &mut crate::home::Settings,
+    tx: &UnboundedSender<Input>,
+    sealing: &Arc<Sealing>,
+) -> io::Result<(Option<String>, Option<u16>)> {
+    let transport = n333_modkit::Registry::of_home(&home.dir).transport()?;
+    if transport.is_none() {
+        if let Some(l) = &settings.listen {
+            listen(l.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone()).await?;
+        }
+        return Ok((None, None));
+    }
+    // Nothing of this run sees the machine's address: no beacons, no BitTorrent
+    // DHT, no --listen.
+    (settings.nearby, settings.mainline_dht, settings.listen) = (false, false, None);
+    let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone()).await?;
+    Ok((transport, Some(forward)))
 }

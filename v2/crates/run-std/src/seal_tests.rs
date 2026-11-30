@@ -7,7 +7,7 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc::unbounded_channel;
 
 fn sealing(mode: Encrypt, k: u8) -> Sealing {
-    Sealing { mode, key: StaticKey::from_secret([k; 32]) }
+    Sealing::new(mode, StaticKey::from_secret([k; 32]))
 }
 
 /// A listener that answers each connection the way `sealing` says.
@@ -57,6 +57,36 @@ async fn a_known_key_seals_and_a_wrong_one_ends_it() {
     let answered = task.await.unwrap();
     assert!(answered[0].as_ref().unwrap().session.is_some());
     assert!(answered[1].is_none());
+}
+
+/// The second connection to a node resumes in two short messages; a ticket the
+/// node does not hold (it restarted) costs a full handshake on the same connection,
+/// which must still show the key the ticket was made with.
+#[tokio::test(flavor = "current_thread")]
+async fn a_second_connection_resumes_and_an_unknown_ticket_falls_back() {
+    let (addr, task) = answering(sealing(Encrypt::On, 1)).await;
+    let right = StaticKey::from_secret([1; 32]).public();
+    let d = sealing(Encrypt::On, 2);
+    let first = dial(Via::Direct, &addr, Seal::Unknown, &d).await.unwrap();
+    assert!(!first.resumed && first.session.is_some());
+    let second = dial(Via::Direct, &addr, Seal::Key(right), &d).await.unwrap();
+    assert!(second.resumed, "a held ticket resumes");
+    assert_eq!(second.session.as_ref().unwrap().peer, Some(right));
+    let third = dial(Via::Direct, &addr, Seal::Key(right), &d).await.unwrap();
+    assert!(third.resumed, "the resumption left the next ticket");
+    assert_eq!(d.ticket_sizes().0, 1);
+    let answered = task.await.unwrap();
+    let resumed: Vec<bool> = answered.iter().map(|l| l.as_ref().unwrap().resumed).collect();
+    assert_eq!(resumed, [false, true, true]);
+
+    let (addr, task) = answering(sealing(Encrypt::On, 1)).await;
+    let made_up = Held { ticket: n333_seal::vector::ticket(9), peer: right, until: u64::MAX };
+    d.tickets().unwrap().keep(&addr, made_up.clone());
+    let link = dial(Via::Direct, &addr, Seal::Unknown, &d).await.unwrap();
+    assert!(!link.resumed && link.session.as_ref().unwrap().peer == Some(right), "a full handshake after the refusal");
+    d.tickets().unwrap().keep(&addr, Held { peer: [9; 32], ..made_up });
+    assert!(dial(Via::Direct, &addr, Seal::Unknown, &d).await.is_none(), "the node must show the key the ticket was made with");
+    drop(task);
 }
 
 #[tokio::test(flavor = "current_thread")]

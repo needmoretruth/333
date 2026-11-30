@@ -150,8 +150,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// met on the way is a first-contact candidate of the DHT source.
     pub fn seed(&mut self, addrs: &[SocketAddr]) {
         let mut unknown = BTreeSet::new();
+        let own = self.cfg.listen.as_deref().and_then(socket);
         let seeds: Vec<Contact> = addrs
             .iter()
+            .filter(|a| Some(**a) != own)
             .map(|a| {
                 let placeholder = Identity(hash(b"333.nano.seed", a.to_string().as_bytes()));
                 unknown.insert(placeholder);
@@ -255,9 +257,21 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             if !f.items.is_empty() && self.genesis.is_some() {
                 self.take_items(f.items);
             }
+            self.key_answered(conn);
             return true;
         };
-        let contacts: Vec<Contact> = f.peers.iter().take(FOUND_PEERS).filter_map(|p| Some(Contact::new(p.identity, socket(&p.addr)?))).collect();
+        // The answering node lists the nodes nearest the target, this one among
+        // them: asking itself would cost a connection (and a handshake) for
+        // nothing, and so would a node whose record says this one cannot get
+        // through to it (a plain node, to a node that seals only).
+        let own = self.cfg.listen.as_deref().and_then(socket);
+        let contacts: Vec<Contact> = f
+            .peers
+            .iter()
+            .take(FOUND_PEERS)
+            .filter_map(|p| Some(Contact::new(p.identity, socket(&p.addr)?)))
+            .filter(|c| !self.is_local(&c.id) && Some(c.addr) != own && !self.known_unreachable(&c.id))
+            .collect();
         let walk = self.lookup_mut(lookup).is_some_and(|r| {
             r.lookup.answer(path, &id, &contacts);
             r.why == Why::Walk

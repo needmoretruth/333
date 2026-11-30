@@ -36,12 +36,37 @@ pub const HRP: &str = "333";
 /// six-character checksum.
 pub const TEXT_LEN: usize = 3 + 1 + 52 + 6;
 
+/// FROZEN: length of an identity's reference in a pull ([`Identity::reference`]).
+pub const REFERENCE_LEN: usize = 8;
+
+/// The first byte of every faithful identity (its hex digits `33`).
+pub const FAITHFUL_BYTE: u8 = 0x33;
+
 impl Identity {
     /// The first three hex digits as a number (`0x333` for a faithful identity).
     #[must_use]
     pub fn head(&self) -> u16 {
         let [a, b, ..] = self.0;
         (u16::from(a) << 4) | u16::from(b >> 4)
+    }
+
+    /// FROZEN: how a pull names this identity, bytes 1 to 8 of it. Byte 0 is
+    /// `0x33` in every identity a node takes, so these eight carry 60 of its
+    /// random bits: two identities share a reference by chance about once in 10^18
+    /// pairs, and making one that shares a given identity's reference takes about
+    /// 2^60 hashes. A shared one only adds an answer (a responder answers every
+    /// identity it holds under a reference, and the asker checks each against the
+    /// identity it meant).
+    #[must_use]
+    pub fn reference(&self) -> [u8; REFERENCE_LEN] {
+        let [_, a, b, c, d, e, f, g, h, ..] = self.0;
+        [a, b, c, d, e, f, g, h]
+    }
+
+    /// Whether this identity is `0x33` followed by `reference`.
+    #[must_use]
+    pub fn is_named_by(&self, reference: &[u8; REFERENCE_LEN]) -> bool {
+        self.0.first() == Some(&FAITHFUL_BYTE) && self.reference() == *reference
     }
 
     /// Which kind of prefix this identity has.

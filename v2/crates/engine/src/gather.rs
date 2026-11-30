@@ -145,6 +145,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if self.own_range().is_some() {
             return self.gather_sampled(&missing);
         }
+        // Identities that arrived since the peers were asked (a node that started
+        // during the epoch) were never asked for: every peer may hold their
+        // leaves by now, so each may be asked again.
+        if self.watch.len() > self.nb.watched {
+            self.nb.asked.clear();
+        }
+        self.nb.watched = self.watch.len();
         let Some(target) = self.next_path(&missing) else {
             return;
         };

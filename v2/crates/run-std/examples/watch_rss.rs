@@ -44,7 +44,14 @@ fn rss_kb() -> u64 {
 /// The address record of identity `k` for the network of `genesis`.
 fn record(k: u64, epoch: u64, genesis: &Identity) -> Vec<u8> {
     let (local, _) = Local::create(Seed::from_bytes(hash(b"rss.id", &k.to_be_bytes())), epoch, 5).unwrap();
-    let a = Address { rule: 1, epoch, inception: local.inception.to_bytes().to_vec(), addr: Some(format!("10.0.{}.{}:3333", k / 250, k % 250)), key: None };
+    let a = Address {
+        rule: 1,
+        epoch,
+        inception: local.inception.to_bytes().to_vec(),
+        addr: Some(format!("10.0.{}.{}:3333", k / 250, k % 250)),
+        key: None,
+        only: false,
+    };
     encode(&seal(&a, |b| (1, keyed(&local.inception.key, &bound(domain::REC_ADDR, genesis), b))))
 }
 

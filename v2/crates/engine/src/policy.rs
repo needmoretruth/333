@@ -62,6 +62,9 @@ pub(crate) struct Neighbours {
     pub failed: BTreeSet<Identity>,
     /// Identities asked for missing leaves this epoch.
     pub asked: BTreeSet<Identity>,
+    /// How many identities this node watched when it last asked: more now means
+    /// some arrived since, and nobody was asked for their leaves yet.
+    pub watched: usize,
     /// Sample keys looked up this epoch because their bucket was empty.
     pub looked: BTreeSet<u64>,
     /// When the next missing-leaf question may go out.

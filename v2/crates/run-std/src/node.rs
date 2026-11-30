@@ -8,16 +8,15 @@ use crate::modules::{FromModule, Modules};
 use crate::net::{self, Out};
 use crate::seal::{Counts, Encrypt, Link, Sealing, static_key};
 use crate::socks::Via;
+use crate::wire_log::WireLog;
 use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local, Platform};
 use n333_modkit::{Message, Registry};
 use n333_store_fs::FsJournal;
 use n333_wire::{Frame, Identity};
 use std::collections::BTreeMap;
 use std::io;
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::net::TcpListener;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 
@@ -82,7 +81,8 @@ pub fn open(home: &Home) -> io::Result<Node> {
         None => s.listen.clone(),
     };
     let mut cfg = Config::new(s.net, listen, s.height);
-    cfg.address_later = transport.is_some();
+    // A Tor transport reaches onion addresses; nothing else does.
+    (cfg.address_later, cfg.onion) = (transport.is_some(), transport.is_some());
     cfg.pinned = pinned;
     cfg.watch = s.watch;
     cfg.inherit_age = s.inherit_age;
@@ -172,46 +172,8 @@ struct Running {
     sealing: Arc<Sealing>,
     /// The connections opened, sealed and plain.
     counts: Counts,
-}
-
-/// Binds the listening socket and feeds its connections to the loop. Through a
-/// Tor transport the node listens on a loopback port only, which the onion service
-/// forwards to; others never learn the machine's address.
-async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>, sealing: Arc<Sealing>) -> io::Result<u16> {
-    let listener = TcpListener::bind(addr).await?;
-    let port = listener.local_addr()?.port();
-    tokio::spawn(async move {
-        while let Ok((s, _)) = listener.accept().await {
-            if tx.is_closed() {
-                return;
-            }
-            net::accepted(s, sealing.clone(), tx.clone());
-        }
-    });
-    Ok(port)
-}
-
-/// Opens the listening socket: the user's address, or with a Tor transport a
-/// loopback port its onion service forwards to (design 11.2: then nothing that
-/// shows this machine's address runs). Returns the transport and that port.
-async fn bind(
-    home: &Home,
-    settings: &mut crate::home::Settings,
-    tx: &UnboundedSender<Input>,
-    sealing: &Arc<Sealing>,
-) -> io::Result<(Option<String>, Option<u16>)> {
-    let transport = Registry::of_home(&home.dir).transport()?;
-    if transport.is_none() {
-        if let Some(l) = &settings.listen {
-            listen(l.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone()).await?;
-        }
-        return Ok((None, None));
-    }
-    // Nothing of this run sees the machine's address: no beacons, no BitTorrent
-    // DHT, no --listen.
-    (settings.nearby, settings.mainline_dht, settings.listen) = (false, false, None);
-    let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone()).await?;
-    Ok((transport, Some(forward)))
+    /// Bytes sent by kind, logged per epoch when asked (`wire_log`).
+    wire: WireLog,
 }
 
 /// Runs a node until it is told to stop.
@@ -227,14 +189,14 @@ pub async fn run(home: Home) -> io::Result<()> {
     }
     let (tx, mut rx) = unbounded_channel::<Input>();
     let first = home.identities()?.into_iter().next().map(|(seed, _)| seed);
-    let sealing = Arc::new(Sealing { mode: settings.encrypt, key: static_key(first.as_ref()) });
-    let (transport, forward) = bind(&home, &mut settings, &tx, &sealing).await?;
+    let sealing = Arc::new(Sealing::new(settings.encrypt, static_key(first.as_ref())));
+    let (transport, forward) = net::bind(&home, &mut settings, &tx, &sealing).await?;
     control::serve(&home.control(), tx.clone())?;
     let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, tx.clone()).await;
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let (writers, budget, counts) = (BTreeMap::new(), net::Budget::new(), Counts::default());
-    let mut r = Running { home, engine, writers, tx, modules, transport, via, budget, sealing, counts };
+    let mut r = Running { home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire: WireLog::from_env() };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
@@ -290,11 +252,18 @@ impl Running {
         match input {
             Input::Accepted(link) => {
                 self.counts.add(false, link.session.is_some());
+                if link.session.is_some() {
+                    self.wire.sealed(link.resumed);
+                }
                 let conn = engine.accept();
                 writers.insert(conn, net::attach(conn, link, tx, budget));
             }
             Input::Connected(conn, link) => {
                 self.counts.add(true, link.session.is_some());
+                if link.session.is_some() {
+                    self.wire.sealed(link.resumed);
+                }
+                engine.shown(conn, link.session.as_ref().and_then(|s| s.peer));
                 writers.insert(conn, net::attach(conn, link, tx, budget));
                 engine.connected(conn);
             }
@@ -382,6 +351,7 @@ impl Running {
         match c {
             Command::Connect { conn, addr, seal } => net::dial(conn, addr, self.via, seal, self.sealing.clone(), self.tx.clone()),
             Command::Send { conn, bytes, delay_ms } => {
+                self.wire.note(&bytes);
                 if let Some(w) = self.writers.get(&conn) {
                     let _ = w.send(Out::Bytes(bytes, delay_ms));
                 }
@@ -392,7 +362,14 @@ impl Running {
                     self.engine.closed(conn);
                 }
             }
-            Command::Log(e) => println!("{} {e}", unix_now()),
+            Command::Log(e) => {
+                if matches!(e, n333_engine::Event::Epoch { .. })
+                    && let Some(line) = self.wire.take_line()
+                {
+                    println!("{} {line}", unix_now());
+                }
+                println!("{} {e}", unix_now());
+            }
         }
     }
 }

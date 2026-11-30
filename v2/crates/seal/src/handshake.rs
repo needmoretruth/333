@@ -19,6 +19,7 @@
 //! anything more to a node that showed the wrong one.
 
 use crate::hash::Sha256;
+use crate::resume::Ticket;
 use crate::transport::{Opener, Sealer};
 use alloc::vec;
 use alloc::vec::Vec;
@@ -123,6 +124,8 @@ pub struct Session {
     pub peer: Option<PublicKey>,
     /// The handshake hash: the same on both sides, different for every connection.
     pub hash: [u8; 32],
+    /// What the next connection between the two nodes resumes with.
+    pub ticket: Ticket,
 }
 
 impl<R: Rng> Handshake<R> {
@@ -253,19 +256,26 @@ impl<R: Rng> Handshake<R> {
         let Step::Inner(_, inner) = self.step else {
             return Err(Error::Handshake);
         };
-        if !inner.is_finished() {
-            return Err(Error::Handshake);
-        }
-        let dialler = inner.is_initiator();
-        let t = inner.finalize()?;
-        let mut hash = [0u8; 32];
-        hash.copy_from_slice(t.get_handshake_hash().as_slice());
-        let c = t.take();
-        let (send, receive) = if dialler { (c.initiator_to_responder, c.responder_to_initiator) } else { (c.responder_to_initiator, c.initiator_to_responder) };
-        Ok(Session { sealer: Sealer::new(send), opener: Opener::new(receive), peer: self.shown, hash })
+        session(inner, self.shown)
     }
+}
+
+/// The keys of finished handshake `hs`, and the ticket for the next connection
+/// (`crate::resume`) from its last chaining key.
+pub(crate) fn session<H: Handshaker<ChaChaPoly, Sha256>>(hs: H, peer: Option<PublicKey>) -> Result<Session, Error> {
+    if !hs.is_finished() {
+        return Err(Error::Handshake);
+    }
+    let dialler = hs.is_initiator();
+    let ticket = Ticket::of_chaining_key(hs.get_state().get_chaining_key().as_slice());
+    let t = hs.finalize()?;
+    let mut hash = [0u8; 32];
+    hash.copy_from_slice(t.get_handshake_hash().as_slice());
+    let c = t.take();
+    let (send, receive) = if dialler { (c.initiator_to_responder, c.responder_to_initiator) } else { (c.responder_to_initiator, c.initiator_to_responder) };
+    Ok(Session { sealer: Sealer::new(send), opener: Opener::new(receive), peer, hash, ticket })
 }
 
 #[cfg(test)]
 #[path = "handshake_tests.rs"]
-mod tests;
+pub(crate) mod tests;

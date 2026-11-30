@@ -16,7 +16,7 @@ use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
 use alloc::vec::Vec;
-use n333_msg::{Age, Ages, Ask, File, is_the_file};
+use n333_msg::{Age, Ages, Ask, File, Find, is_the_file};
 use n333_wire::{Frame, Identity, Kind};
 
 /// The storage key of `333.txt` once this node holds it.
@@ -82,7 +82,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// The Hello of the node an invitation named arrived: take its network.
-    pub(crate) fn joined_via(&mut self, conn: ConnId, genesis: Option<Identity>) {
+    pub(crate) fn joined_via(&mut self, conn: ConnId, genesis: Option<Identity>, shown: Option<Identity>) {
         let failure = match genesis {
             None => Some(JoinFailure::NoNetwork),
             Some(g) if self.cfg.genesis.is_some_and(|p| p != g) || self.genesis.is_some_and(|p| p != g) => Some(JoinFailure::Genesis),
@@ -103,6 +103,39 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.entry.last_contact = Some(self.now);
         self.newcomer();
         self.log(Event::Joined { accepted: true });
+        // A node that seals first asks the inviter for its own address record and
+        // checks the key the inviter showed against it (`key_answered`): the PIN
+        // checks the identity, the record the key, so whoever answered at the
+        // invitation's address in the inviter's place hears nothing more than the
+        // Find, not the identities this node watches. One round trip.
+        if let Some(id) = shown.filter(|_| self.cfg.key.is_some())
+            && let Some(c) = self.conns.get_mut(&conn)
+        {
+            c.checking = true;
+            return self.send(conn, &Frame::of(Kind::Find.number(), &Find { target: id.0 }));
+        }
+        self.greet_inviter(conn);
+    }
+
+    /// A Found came on connection `conn`: if it is the answer to the Find
+    /// `joined_via` sent, the key the inviter showed is checked now against the
+    /// inviter's own record, and only a connection that passes hears the rest.
+    pub(crate) fn key_answered(&mut self, conn: ConnId) {
+        let Some(c) = self.conns.get_mut(&conn).filter(|c| c.checking) else {
+            return;
+        };
+        c.checking = false;
+        let inviter = c.peer.as_ref().and_then(|h| h.identity);
+        match inviter.and_then(|id| self.record_key(&id)) {
+            Some(named) if self.shows(conn, named) => self.greet_inviter(conn),
+            Some(_) => {}
+            // Somebody between the two can leave the record out; the inviter has one.
+            None => self.drop_conn(conn, "the node an invitation led to sent no record of itself"),
+        }
+    }
+
+    /// What a new node asks and tells the node its invitation led to.
+    fn greet_inviter(&mut self, conn: ConnId) {
         let ask = Ask { ages: self.cfg.inherit_age, file: !self.has_file };
         self.send(conn, &Frame::of(Kind::Ask.number(), &ask));
         self.publish_own();

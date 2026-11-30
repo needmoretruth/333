@@ -30,9 +30,10 @@ fn dialable(net: &Net, at: usize, of: usize) -> bool {
 #[test]
 fn a_tor_node_signs_no_address_before_its_onion() {
     let mut net = Net::new(NET, 5);
-    let a = net.add(Some("a:1"));
+    // a dials through Tor too: nothing else reaches an onion address.
+    let a = net.add_with(Some("a:1"), |c| c.onion = true);
     net.genesis(a);
-    let b = net.add_with(None, |c| c.address_later = true);
+    let b = net.add_with(None, |c| (c.address_later, c.onion) = (true, true));
     net.join(b, a);
     net.run(1);
     assert!(net.node(b).own_address_record().is_none(), "no record before the onion");
@@ -55,7 +56,7 @@ fn a_tor_node_signs_no_address_before_its_onion() {
 #[test]
 fn a_tor_founder_begins_before_its_onion_and_holds_its_leaf_once_it_has_one() {
     let mut net = Net::new(NET, 5);
-    let a = net.add_with(None, |c| c.address_later = true);
+    let a = net.add_with(None, |c| (c.address_later, c.onion) = (true, true));
     net.genesis(a);
     assert!(net.node(a).own_address_record().is_none(), "no record before the onion");
     net.step(1);
@@ -63,10 +64,27 @@ fn a_tor_founder_begins_before_its_onion_and_holds_its_leaf_once_it_has_one() {
     net.step(1);
     let me = net.node(a).status().identities.into_iter().find(|m| m.local).expect("watched from its first record");
     assert!(me.now && me.reachable, "its leaf of this epoch is stored and it states the onion");
-    let b = net.add(Some("b:1"));
+    let b = net.add_with(Some("b:1"), |c| c.onion = true);
     net.join(b, a);
     net.run(2);
     assert!(dialable(&net, b, a) && net.node(b).status().took_leaf_before >= 1, "the newcomer reaches the founder at its onion");
+}
+
+/// A node without a Tor transport cannot open an onion address: it keeps none, so
+/// it never picks an onion-only node as a neighbour or a path and dials it in vain.
+#[test]
+fn a_node_without_tor_keeps_no_onion_address() {
+    let mut net = Net::new(NET, 5);
+    let a = net.add(Some("a:1"));
+    net.genesis(a);
+    let b = net.add_with(None, |c| (c.address_later, c.onion) = (true, true));
+    net.join(b, a);
+    net.run(1);
+    onion_ready(&mut net, b);
+    net.run(3);
+    assert!(net.node(a).status().identities.iter().any(|m| m.id == net.id(b) && m.now), "a counts b: b comes to a");
+    assert!(!dialable(&net, a, b), "a holds no address of b");
+    assert_eq!(net.machines[a].dialled.iter().filter(|d| *d == ONION).count(), 0, "a never dials the onion");
 }
 
 #[test]
@@ -93,7 +111,8 @@ fn at_the_real_epoch_length_the_inviter_takes_the_newcomers_leaf_in_minutes() {
 #[test]
 fn an_identity_that_stated_an_address_takes_the_onion_at_the_next_epoch() {
     let mut net = Net::new(NET, 5);
-    let a = net.add(Some("a:1"));
+    // a dials through Tor too: a node without it keeps no onion address.
+    let a = net.add_with(Some("a:1"), |c| c.onion = true);
     net.genesis(a);
     let b = net.add(Some("b:1"));
     net.join(b, a);

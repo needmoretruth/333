@@ -50,6 +50,9 @@ pub enum Kind {
     /// A transport handshake message (n333-seal). A dialler that seals sends one
     /// first, before any Hello; everything after the handshake travels sealed.
     Seal,
+    /// A resumption message (n333-seal): a dialler that holds a ticket from an
+    /// earlier sealed connection with the node sends one first instead of a Seal.
+    Resume,
     /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
     /// Record: the anchor of an identity's next presence chain, signed by it.
@@ -61,7 +64,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -80,6 +83,7 @@ impl Kind {
         Self::Range,
         Self::Show,
         Self::Seal,
+        Self::Resume,
         Self::Address,
         Self::Batch,
         Self::Equivocation,
@@ -107,6 +111,7 @@ impl Kind {
             Self::Range => 18,
             Self::Show => 19,
             Self::Seal => 20,
+            Self::Resume => 21,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,

@@ -29,11 +29,13 @@ extern crate alloc;
 
 mod handshake;
 mod hash;
+mod resume;
 mod transport;
 pub mod vector;
 
 pub use clatter::rand_core;
 pub use handshake::{Error, Handshake, MAX_MESSAGE, PublicKey, Session, StaticKey};
+pub use resume::{Resume, TICKET_ID, Ticket, named};
 pub use transport::{CHUNK_PLAIN, Opener, Sealer, TAG_LEN, chunk_len};
 
 /// The randomness a handshake needs: the runtime's cryptographic generator.
