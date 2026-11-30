@@ -235,6 +235,18 @@ fn set(home: &Home, name: &str, key: &str, values: &[&str]) -> Result<String, St
     Ok(format!("{}{told}", say("module.set", &[name, key, &values.len().to_string()])))
 }
 
+/// `module on|off NAME`: the module stays installed with its data and settings;
+/// the node starts it or stops it (an app's switch for each module it carries).
+fn switch(home: &Home, name: &str, on: bool) -> Result<String, String> {
+    let reg = Registry::of_home(&home.dir);
+    if !reg.modules().map_err(|e| e.to_string())?.iter().any(|m| m.name == name) {
+        return Err(say("module.not_installed", &[name]));
+    }
+    reg.set_off(name, !on).map_err(|e| e.to_string())?;
+    let told = tell(home).map(|t| format!("\n{t}")).unwrap_or_default();
+    Ok(format!("{}{told}", say(if on { "module.on" } else { "module.off" }, &[name])))
+}
+
 fn add_source(home: &Home, url: &str, key: &str) -> Result<String, String> {
     let key = SourceKey::parse(key).ok_or_else(|| say("module.bad_key", &[]))?;
     if !(url.starts_with("https://") || url.starts_with("http://")) {
@@ -260,6 +272,8 @@ pub(crate) fn command(home: &Home, words: &[&str]) -> Result<String, String> {
         ["rollback", n] => rollback(home, n),
         ["list"] | [] => list(home),
         ["set", n, k, values @ ..] => set(home, n, k, values),
+        ["on", n] => switch(home, n, true),
+        ["off", n] => switch(home, n, false),
         ["source", "add", url, key] => add_source(home, url, key),
         ["source", "list"] | ["source"] => {
             let all = source::all(&Registry::of_home(&home.dir));

@@ -35,6 +35,7 @@ Default layout in the node's home:
 | `modules/installed` | `module <name> <version> <sha256> <source key>` per module |
 | `modules/sources` | `source <url> <source key>` per source the user added |
 | `modules/seen` | the highest `issued` seen per source key (section 3) |
+| `modules/off` | `off <name>` per module the user switched off (`333-nano module off NAME`): it stays installed with its data and settings, the node does not start it, and a Tor module switched off does not carry the node |
 | `modules/previous/` | the version the last update of each module (and of `333-nano`) replaced, laid out as `modules/` |
 | `modules/staged/` | checked files `333-mod-update` brought; installed only by a user's command |
 

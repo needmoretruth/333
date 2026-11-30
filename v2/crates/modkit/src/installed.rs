@@ -4,6 +4,7 @@
 //! modules/installed        module <name> <version> <sha-256 hex> <source key>
 //! modules/sources          source <url> <source key>
 //! modules/seen             issued <source key short> <unix seconds>
+//! modules/off              off <name>, a module installed but switched off
 //! modules/333-mod-<name>   the program
 //! modules/<name>/          the module's own files (its Tor keys, its state)
 //! modules/<name>.log       what it printed
@@ -101,12 +102,51 @@ impl Registry {
             .collect())
     }
 
-    /// Whether a transport module (Tor mode) is installed.
+    /// Whether a transport module (Tor mode) is installed and switched on. A Tor
+    /// module that is switched off does not carry the node's connections: the
+    /// node would otherwise wait for a SOCKS port nobody opens.
+    ///
+    /// # Errors
+    /// When a file cannot be read.
+    pub fn transport(&self) -> io::Result<Option<String>> {
+        let off = self.off()?;
+        Ok(self.modules()?.into_iter().map(|m| m.name).find(|n| crate::TRANSPORTS.contains(&n.as_str()) && !off.contains(n)))
+    }
+
+    /// The modules the user switched off. They stay installed (program, data and
+    /// settings on disk) and the node does not run them, so an app can carry
+    /// many modules and switch each on and off without fetching it again.
     ///
     /// # Errors
     /// When the file cannot be read.
-    pub fn transport(&self) -> io::Result<Option<String>> {
-        Ok(self.modules()?.into_iter().map(|m| m.name).find(|n| crate::TRANSPORTS.contains(&n.as_str())))
+    pub fn off(&self) -> io::Result<Vec<String>> {
+        Ok(read_lines(&self.dir.join("off"))?
+            .into_iter()
+            .filter_map(|w| match w.as_slice() {
+                [o, name] if o == "off" && crate::valid_name(name) => Some(name.clone()),
+                _ => None,
+            })
+            .collect())
+    }
+
+    /// Switches module `name` off (`true`) or on; whether that changed anything.
+    /// A name not installed yet may be switched off, so it starts off once added.
+    ///
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn set_off(&self, name: &str, off: bool) -> io::Result<bool> {
+        let mut all = self.off()?;
+        if all.iter().any(|n| n == name) == off {
+            return Ok(false);
+        }
+        all.retain(|n| n != name);
+        if off {
+            all.push(name.to_string());
+        }
+        fs::create_dir_all(&self.dir)?;
+        let text: String = all.iter().map(|n| format!("off {n}\n")).collect();
+        replace(&self.dir.join("off"), text.as_bytes())?;
+        Ok(true)
     }
 
     fn save_modules(&self, all: &[Installed]) -> io::Result<()> {
@@ -236,6 +276,11 @@ mod tests {
         r.record(Installed { name: "meet".into(), version: "0.2.0".into(), sha256: [4; 32], key }).unwrap();
         let all = r.modules().unwrap();
         assert_eq!(all.iter().map(|m| (m.name.as_str(), m.version.as_str())).collect::<Vec<_>>(), [("meet", "0.2.0"), ("tor", "0.1.0")]);
+        assert_eq!(r.transport().unwrap().as_deref(), Some("tor"));
+        assert!(r.set_off("tor", true).unwrap() && !r.set_off("tor", true).unwrap());
+        assert_eq!(r.off().unwrap(), ["tor"]);
+        assert!(r.transport().unwrap().is_none(), "a Tor module switched off carries nothing");
+        assert!(r.set_off("tor", false).unwrap() && r.off().unwrap().is_empty());
         assert_eq!(r.transport().unwrap().as_deref(), Some("tor"));
         assert!(r.forget("tor").unwrap() && !r.forget("tor").unwrap());
         r.add_source("https://a.example/m", key).unwrap();
