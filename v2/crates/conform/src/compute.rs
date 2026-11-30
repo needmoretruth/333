@@ -62,6 +62,7 @@ pub(crate) fn compute(b: &Block) -> Out {
         "visit" => entry::visit(b),
         "sample_key" => crate::sample::key(b),
         "sample_fresh" => crate::sample::fresh(b),
+        "sample_alive" => crate::sample::alive(b),
         "sample_estimate" => crate::sample::estimate(b),
         "sample_admit" => crate::sample::admit(b),
         "archive_recent" => crate::archive::recent(b),

@@ -26,9 +26,12 @@
 //! - `n333-lab archive BIN MODULE DIR COUNT` runs the archive module beside real
 //!   nodes with a stand-in S3 bucket (`n333-lab fake-s3 ...`) and askers of
 //!   recent records (`n333-lab ask ...`): fill, flood, upload, snapshot taken.
-//! - `n333-lab sample N K EPOCHS [R]` compares the sampling rules on a simulated
-//!   population of N identities for a node watching K, over EPOCHS epochs, the
-//!   identities re-signing every R epochs (default `RESIGN_AGE`);
+//! - `n333-lab sample N K EPOCHS [R [MOVES [MODE]]]` compares the sampling rules
+//!   on a simulated population of N identities for a node watching K, over EPOCHS
+//!   epochs, the identities re-signing every R epochs (0 or left out: never)
+//!   and moving MOVES times in 10,000 epochs; MODE 0 keeps a record in the
+//!   samples only while it is fresh, 1 (default, the rule) also while its
+//!   identity is seen, 2 as 1 with moves needing no record (`trial::variant`);
 //!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md).
 //! - `n333-lab mainline LISTEN [PEER...]` is a stand-in mainline DHT node for that
 //!   run.
@@ -166,8 +169,10 @@ fn handshake_costs() {
 fn simulate(cmd: &str, nums: &[&str]) -> std::io::Result<()> {
     let n: Vec<usize> = nums.iter().filter_map(|x| x.parse().ok()).collect();
     match (cmd, n.as_slice()) {
-        ("sample", [n, k, e]) => trial::compare(*n, *k, *e as u64, n333_rules::RESIGN_AGE),
-        ("sample", [n, k, e, r]) => trial::compare(*n, *k, *e as u64, *r as u64),
+        ("sample", [n, k, e, rest @ ..]) if rest.len() <= 3 => {
+            let (habits, live) = trial::variant(rest);
+            trial::compare(*n, *k, *e as u64, habits, live);
+        }
         ("attacks", [n, k]) => attacks::attacks(*n, *k),
         ("route", [n, k, e]) => route::route_run(*n, *k, *e as u64, false),
         ("route", [n, k, e, 1]) => route::route_run(*n, *k, *e as u64, true),

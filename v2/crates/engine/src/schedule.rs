@@ -120,8 +120,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// States each local identity's address when there is none, it changed, or
-    /// the record is [`RESIGN_AGE`] epochs old (so it stays fresh, spec/sample.md);
-    /// at most once an epoch, so this node never signs two addresses for one
+    /// this node ran through none of the last [`RESIGN_AGE`] epochs and its record
+    /// is as old (the nodes that sample it let it go after the record life; a new
+    /// record goes out with its pushes and is fresh on its own). A running
+    /// identity's leaves keep its record in the samples (spec/sample.md 2). At most
+    /// once an epoch, so this node never signs two addresses for one
     /// epoch, and at most [`SIGNS_PER_TICK`] a tick. Reads no record: the epoch
     /// and address stated are kept in memory. An identity's first record makes it
     /// watched, so its leaf of the epoch is stored then too (a Tor node signs its
@@ -146,7 +149,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen)
                     && self.own_key.get(&id).is_some_and(|k| *k == (self.stated_key(), self.states_only()))
                     && self.serving.offered_right(&id, &caps);
-                if stated >= epoch || same && epoch < stated + RESIGN_AGE {
+                if stated >= epoch || same && !self.back_from_away(stated, epoch) {
                     continue;
                 }
             }
@@ -163,6 +166,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if unwatched && signed > 0 {
             self.own_leaves();
         }
+    }
+
+    /// Whether this node ran through none of the [`RESIGN_AGE`] epochs before
+    /// `epoch` and its record of epoch `stated` is that old too.
+    fn back_from_away(&self, stated: u64, epoch: u64) -> bool {
+        let (ran, base) = (self.watch.ran_window(), self.watch.base());
+        epoch >= stated.saturating_add(RESIGN_AGE) && !(epoch.saturating_sub(RESIGN_AGE)..epoch).any(|e| ran.get(base, e))
     }
 
     /// Commits each local identity's next presence batch half a batch before it

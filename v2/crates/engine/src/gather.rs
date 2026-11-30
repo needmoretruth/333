@@ -45,12 +45,16 @@ const PATH_LOOKUPS: usize = 2;
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// The candidates for the neighbour set: the dialable identities this node
-    /// watches that did not fail this epoch.
+    /// watches that did not fail this epoch, each with its age (`policy`): the
+    /// epochs counted present here, plus the epochs between the first epoch its
+    /// invitation's contact saw it in (`first_seen` when inherited) and the
+    /// first this node saw it in.
     fn neighbour_candidates(&self) -> Vec<Candidate> {
+        let age = |e: &n333_roll::Entry| self.watch.present(e).saturating_add(e.since.saturating_sub(1).saturating_sub(e.first_seen));
         self.watch
             .iter()
             .filter(|e| !self.is_local(&e.id) && !self.nb.failed.contains(&e.id))
-            .filter_map(|e| Some(Candidate { id: e.id, ip: socket(self.reachable.get(&e.id)?).map(|a| a.ip()), present: self.watch.present(e) }))
+            .filter_map(|e| Some(Candidate { id: e.id, ip: socket(self.reachable.get(&e.id)?).map(|a| a.ip()), age: age(e) }))
             .collect()
     }
 

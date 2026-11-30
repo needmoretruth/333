@@ -59,6 +59,41 @@ epoch: 211
 out:
 fresh: no
 
+kind: sample_alive
+stated: 100
+seen: 0
+epoch: 210
+out:
+alive: yes
+
+kind: sample_alive
+stated: 100
+seen: 0
+epoch: 211
+out:
+alive: no
+
+kind: sample_alive
+stated: 100
+seen: 300
+epoch: 410
+out:
+alive: yes
+
+kind: sample_alive
+stated: 100
+seen: 300
+epoch: 411
+out:
+alive: no
+
+kind: sample_alive
+stated: 102
+seen: 300
+epoch: 100
+out:
+alive: no
+
 kind: sample_estimate
 held: 101
 reach: 0fffffffffffffff
