@@ -239,6 +239,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
+    /// The record of an identity new to this node says it seals only. The nodes
+    /// that do not seal cannot take its pushes, so they hear of it only when they
+    /// reconcile with a node that has its record: a quarter epoch or more later
+    /// (the mixed lab counted it 4 to 8 s after the others). This node brings its
+    /// next reconciliation forward, to a neighbour that does not seal: one moved,
+    /// none added, and never sooner than a sixteenth of an epoch after the last.
+    pub(crate) fn heard_sealed_only(&mut self) {
+        let soonest = self.reconciled.saturating_add((u64::from(self.cfg.net) / 16).max(1));
+        self.next_reconcile = self.next_reconcile.min(soonest);
+        self.to_plain = true;
+    }
+
     /// Now and then, pulls from and reconciles with one peer drawn by this node's
     /// own randomness: in turn a neighbour and a holder of its centre (whose
     /// sample is nearly its own, so their difference is small).
@@ -251,12 +263,24 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let [a, b, c, d, .., hi, lo] = r;
         let jitter = u64::from(u16::from_be_bytes([hi, lo])) % (len / 8).max(1);
         self.next_reconcile = self.now + (len / 4).max(1) + jitter;
+        self.reconciled = self.now;
+        let plain: Vec<Identity> = if core::mem::take(&mut self.to_plain) {
+            self.nb.chosen.iter().filter(|n| self.reachable.contains_key(n) && !self.keys.contains_key(n)).copied().collect()
+        } else {
+            Vec::new()
+        };
         let near = if self.watch.reach() == u64::MAX || hi & 1 == 0 {
             Vec::new()
         } else {
             self.holders(&crate::find::key_target(self.watch.centre()), self.cfg.holders).into_iter().filter(|h| !self.is_local(h)).collect()
         };
-        let from = if near.is_empty() { &self.nb.chosen } else { &near };
+        let from = if !plain.is_empty() {
+            &plain
+        } else if near.is_empty() {
+            &self.nb.chosen
+        } else {
+            &near
+        };
         let n = u32::try_from(from.len()).unwrap_or(u32::MAX).max(1);
         let pick = usize::try_from(u32::from_be_bytes([a, b, c, d]) % n).unwrap_or(0);
         let Some(peer) = from.get(pick).copied() else {

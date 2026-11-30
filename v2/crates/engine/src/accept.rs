@@ -191,6 +191,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return Outcome::Refused("storage");
         };
         self.set_address(&o, at, key);
+        if held_key.is_none() && o.body.only {
+            self.heard_sealed_only();
+        }
         Outcome::Stored
     }
 

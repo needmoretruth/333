@@ -165,6 +165,10 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) joining: Option<Joining>,
     pub(crate) pending: Vec<Item>,
     pub(crate) next_reconcile: u64,
+    /// When this node last reconciled, and whether its next reconciliation goes
+    /// to a neighbour that does not seal (`heard_sealed_only`).
+    pub(crate) reconciled: u64,
+    pub(crate) to_plain: bool,
     pub(crate) out: Vec<Command>,
     pub(crate) refused: Option<crate::contact::JoinFailure>,
     /// The neighbour set (program default policy).
@@ -213,6 +217,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             joining: None,
             pending: Vec::new(),
             next_reconcile: now,
+            reconciled: 0,
+            to_plain: false,
             out: Vec::new(),
             refused: None,
             nb: crate::policy::Neighbours { secrets, ..Default::default() },

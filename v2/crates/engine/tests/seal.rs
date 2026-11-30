@@ -93,6 +93,46 @@ fn a_sealed_only_node_never_talks_plain_and_still_counts_the_plain_ones() {
     assert!(late.is_empty(), "{late:?}");
 }
 
+/// Whether machine `at` holds machine `of`'s leaf of the current epoch.
+fn holds_now(net: &Net, at: usize, of: usize) -> bool {
+    let w = net.node(at).watch();
+    w.find(&net.id(of)).is_some_and(|(_, e)| e.present.get(w.base(), net.epoch()))
+}
+
+/// A node that does not seal cannot take a sealed-only newcomer's pushes: it
+/// hears of the newcomer when it reconciles with a node that took them. That
+/// node reconciles with it at once rather than up to a quarter epoch later, so
+/// wherever in the epoch the newcomer starts, the plain node counts it within a
+/// round or two of the others.
+#[test]
+fn a_plain_node_hears_of_a_sealed_only_newcomer_at_once() {
+    let round = u64::from(NET / 16);
+    for offset in 1..8 {
+        let mut net = Net::new(NET, 5);
+        let a = net.add_with(Some("a:1"), |c| c.key = key(1));
+        net.genesis(a);
+        let p = net.add(Some("p:1"));
+        net.join(p, a);
+        net.run(2);
+        let start = n333_rules::epoch_start(net.epoch() + 1, NET);
+        net.step(start - net.now + offset * round);
+        let o = net.add_with(Some("o:1"), |c| (c.key, c.plain) = (key(10), false));
+        net.join(o, a);
+        let mut steps = 0;
+        while !holds_now(&net, a, o) && steps < 4 {
+            net.step(round);
+            steps += 1;
+        }
+        assert!(holds_now(&net, a, o), "offset {offset}: a never counted o");
+        let mut later = 0;
+        while !holds_now(&net, p, o) && later < 8 {
+            net.step(round);
+            later += 1;
+        }
+        assert!(later <= 2, "offset {offset}: p counted o {later} rounds after a");
+    }
+}
+
 /// A node never dials its own address: each such dial would cost it a sealed
 /// handshake with itself and tell it nothing.
 #[test]
