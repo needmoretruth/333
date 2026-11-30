@@ -28,4 +28,12 @@ pub trait Platform {
     fn verify(&mut self, key: &PublicKey, domain: &[u8], body: &[u8], scheme: u8, signature: &[u8]) -> Result<(), Error> {
         verify(key, domain, body, scheme, signature)
     }
+
+    /// Part of a file of the snapshot an archive beside this node published
+    /// (spec/archive.md): the file's whole length and at most `most` bytes
+    /// from `offset`. None when there is no such file; by default there is none.
+    fn snapshot_part(&mut self, name: &str, offset: u64, most: usize) -> Option<(u64, Vec<u8>)> {
+        let _ = (name, offset, most);
+        None
+    }
 }

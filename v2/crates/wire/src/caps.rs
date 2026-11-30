@@ -26,6 +26,18 @@ pub const CAP_RANGE: u16 = 3;
 /// the Show.
 pub const CAP_SHOW: u16 = 4;
 
+/// FROZEN number: the node answers Recent with what it observed of the
+/// identities it watches (spec/archive.md). Stated in the node's address record
+/// (`Offer`), with how many epochs it holds, so an archive finds servers without
+/// dialling every node; never in a Hello, where it would tell nobody anything new.
+pub const CAP_RECENT: u16 = 5;
+
+/// FROZEN number: the node answers Take with the files of the snapshot an
+/// archive beside it wrote (spec/archive.md), so a user without a bucket can
+/// pass a full archive on. Stated in the address record with the epochs the
+/// snapshot covers; never in a Hello.
+pub const CAP_SNAPSHOT: u16 = 6;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);

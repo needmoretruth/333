@@ -2,7 +2,7 @@
 //! to anybody on the path but "these two addresses talk".
 //!
 //! FROZEN after 3.3.3: the handshake (spec/stable.md section 5.1). A connection
-//! that seals starts with a Noise handshake carried in Seal frames (kind 20) and
+//! that seals starts with a Noise handshake carried in Seal frames (kind 25) and
 //! then carries the very frames a plain connection carries, inside sealed chunks.
 //! Three choices carry the rest:
 //!

@@ -13,7 +13,7 @@
 
 [workspace]
 resolver = "3"
-members = ["arti", "update"]
+members = ["archive", "arti", "update"]
 
 [workspace.package]
 version = "0.1.0"
@@ -48,6 +48,19 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# The archive's tests sign and hash: unoptimised SLH-DSA takes seconds a signature.
+[profile.dev.package.slh-dsa]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.n333-crypto]
+opt-level = 3
+
+[profile.dev.package.n333-presence]
+opt-level = 3
 
 [profile.release]
 strip = "symbols"

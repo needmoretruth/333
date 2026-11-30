@@ -40,6 +40,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.own_addr.insert(id, o.body.addr.clone());
             self.own_key.insert(id, (o.body.key, o.body.only));
         }
+        self.serving.note(id, &o.body, self.local_ids.contains_key(&id));
         let addr = o.body.addr.clone().filter(|a| self.gets_through(a, o.body.key.is_some(), o.body.only));
         match (addr.clone(), o.body.key) {
             (Some(a), key) => {
@@ -103,6 +104,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     pub(crate) fn forget_entry(&mut self, e: &Entry) {
         self.reachable.remove(&e.id);
         self.keys.remove(&e.id);
+        self.serving.forget(&e.id);
         self.batches.retain(|(id, _), _| *id != e.id);
         self.duplicity.remove(&e.id);
         self.nb.chosen.retain(|n| *n != e.id);

@@ -38,7 +38,10 @@ pub mod policy;
 mod reach;
 mod recon;
 mod schedule;
+mod serve;
+mod share;
 mod status;
+mod take;
 mod took;
 
 pub use command::{Command, ConnId, Event, Seal};
@@ -49,4 +52,6 @@ pub use find::FOUND_PEERS;
 pub use journal::{Journal, Log, MemJournal};
 pub use local::Local;
 pub use platform::Platform;
+pub use serve::Served;
+pub use share::{ESTABLISHED, FRESH_NODE, MIN_CHARGE, PROOF_CHECKS, SERVE_NODE, SERVE_PEER, SERVE_SOURCE};
 pub use status::{IdentityStatus, Status};

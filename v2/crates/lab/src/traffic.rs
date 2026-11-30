@@ -30,7 +30,7 @@ pub(crate) struct Costs {
 
 impl Costs {
     pub(crate) fn new() -> Self {
-        let a = Address { rule: 1, epoch: 20_000, inception: vec![7; 146], addr: Some("203.0.113.7:3333".into()), key: None, only: false };
+        let a = Address { rule: 1, epoch: 20_000, inception: vec![7; 146], addr: Some("203.0.113.7:3333".into()), key: None, only: false, offers: Vec::new() };
         let bytes = encode(&seal(&a, |_| (1, vec![0x5a; SIGNATURE])));
         let items = Items { items: vec![Item { kind: Kind::Address.number(), bytes }] };
         let record = Frame::of(Kind::Items.number(), &items).to_bytes().len() as u64;

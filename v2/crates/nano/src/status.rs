@@ -74,6 +74,15 @@ fn head(lines: &str, out: &mut String) {
     if value("exact") == "0" {
         line(say("status.estimate", &[value("held"), value("estimate")]));
     }
+    // Serving recent records is on by default: say what it cost once it cost anything.
+    if let Some(sv) = lines.lines().find_map(|l| l.strip_prefix("served ")) {
+        let n = |k: &str| field(sv, k).parse::<u64>().unwrap_or(0);
+        let (now, before, refused) = (n("bytes"), n("bytes-before"), n("refused") + n("refused-before"));
+        if now + before + refused > 0 {
+            let kb = |b: u64| b.div_ceil(1000).to_string();
+            line(say("status.served", &[&kb(now), &kb(before), &refused.to_string()]));
+        }
+    }
     let first: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("first-contacts ")).collect();
     if !first.is_empty() {
         line(say("status.first", &[&first.join(", ")]));
@@ -177,6 +186,9 @@ mod tests {
         assert!(remembered.starts_with("Not connected: no node of the network has answered yet"), "{remembered}");
         let lost = show("net 20\nneighbours 3\ncontact-age 600\nreached-age 900\n");
         assert!(lost.starts_with("Not connected: a node of the network was last heard from 10 minutes ago"), "{lost}");
+        let served = show("served bytes=2097152 refused=314 bytes-before=0 refused-before=0\n");
+        assert!(served.contains("Served to archives: 2098 KB this epoch, 0 KB in the last; asks refused: 314."), "{served}");
+        assert!(!show("served bytes=0 refused=0 bytes-before=0 refused-before=0\n").contains("Served"), "nothing served, nothing said");
     }
 
     #[test]

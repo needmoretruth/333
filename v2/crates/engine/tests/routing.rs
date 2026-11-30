@@ -14,7 +14,9 @@ const K: usize = 5;
 const N: usize = 16;
 /// Batches of 16 epochs (the least height), so a run of 34 epochs crosses two.
 const HEIGHT: u8 = 4;
-const PINNED: usize = 6;
+/// More than K: whatever the record keys hash to, at most K pinned identities
+/// lie inside the sample, so some always lie outside it.
+const PINNED: usize = 8;
 
 /// `N` machines in their own /24 each; machine 0 pins machines 1 to `PINNED`.
 fn network() -> Net {

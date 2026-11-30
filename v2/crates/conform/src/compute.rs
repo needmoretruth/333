@@ -64,6 +64,17 @@ pub(crate) fn compute(b: &Block) -> Out {
         "sample_fresh" => crate::sample::fresh(b),
         "sample_estimate" => crate::sample::estimate(b),
         "sample_admit" => crate::sample::admit(b),
+        "archive_recent" => crate::archive::recent(b),
+        "archive_observed" => crate::archive::observed(b),
+        "archive_runs" => crate::archive::runs_of(b),
+        "archive_offer" => crate::archive::offer(b),
+        "serve_prove" => crate::archive::prove(b),
+        "serve_take" => crate::archive::take(b),
+        "serve_part" => crate::archive::part(b),
+        "archive_column" => crate::archive::column(b),
+        "archive_head" => crate::archive::head(b),
+        "archive_window" => crate::archive::window(b),
+        "archive_manifest" => crate::archive::manifest(b),
         "frame" => {
             let f = Frame { kind: num(b, "kind_number")?, body: bytes(b, "body")? };
             Ok(vec![pair("wire", hex(&f.to_bytes()))])

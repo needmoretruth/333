@@ -93,6 +93,9 @@ pub(crate) struct Conn {
     /// An invitation's node whose key this node checks before it says anything
     /// more on the connection (`Engine::joined_via`).
     pub checking: bool,
+    /// The runtime's number for the network address a node dialled in from (0:
+    /// unknown), for the shares of serving (`crate::serve`).
+    pub source: u64,
 }
 
 impl Conn {
@@ -120,6 +123,7 @@ impl Conn {
             awaiting_show: false,
             shown: None,
             checking: false,
+            source: 0,
         }
     }
 }
@@ -137,7 +141,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    fn send_hello(&mut self, conn: ConnId) {
+    pub(crate) fn send_hello(&mut self, conn: ConnId) {
         let Some(c) = self.conns.get_mut(&conn) else {
             return;
         };
@@ -258,6 +262,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Items) => frame.read().is_ok_and(|i| self.on_items(conn, i)),
             Some(Kind::Find) => frame.read().is_ok_and(|f| self.on_find(conn, &f)),
             Some(Kind::Found) => frame.read().is_ok_and(|f| self.on_found(conn, f)),
+            Some(Kind::Recent) => frame.read().is_ok_and(|r| self.on_recent(conn, &r)),
+            Some(Kind::Prove) => frame.read().is_ok_and(|p| self.on_prove(conn, &p)),
+            Some(Kind::Take) => frame.read().is_ok_and(|t| self.on_take(conn, &t)),
             Some(Kind::Bye) => {
                 self.close(conn);
                 true
@@ -269,18 +276,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if !ok {
             self.drop_conn(conn, "a frame was malformed or out of place");
         }
-    }
-
-    /// The peer's Hello names another network: say who we are and part.
-    fn other_network(&mut self, conn: ConnId, purpose: Option<&Purpose>, other_genesis: bool) {
-        if self.conns.get(&conn).is_some_and(|c| !c.hello_sent) {
-            self.send_hello(conn);
-        }
-        if purpose == Some(&Purpose::Join) {
-            self.joining = None;
-            self.refused = Some(crate::contact::JoinFailure::Genesis);
-        }
-        self.drop_conn(conn, if other_genesis { "other genesis" } else { "other network" });
     }
 
     /// A node this node dialled answered as `shown` at the address it dialled: a

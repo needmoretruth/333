@@ -47,6 +47,18 @@ pub enum Kind {
     Range,
     /// After a dialler's Hello: the identity it expects at the address it dialled.
     Show,
+    /// An archive asks a serving node for what it observed of the identities it
+    /// watches (spec/archive.md).
+    Recent,
+    /// The answer to a Recent: one page of observations, or a refusal.
+    Observed,
+    /// An asker proves the identity its Hello named, to be served as one this
+    /// node has long counted present (spec/archive.md).
+    Prove,
+    /// An archive asks for part of a file of the snapshot a node offers.
+    Take,
+    /// The answer to a Take: part of the file, or a refusal.
+    Part,
     /// A transport handshake message (n333-seal). A dialler that seals sends one
     /// first, before any Hello; everything after the handshake travels sealed.
     Seal,
@@ -64,7 +76,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 27] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -82,6 +94,11 @@ impl Kind {
         Self::Met,
         Self::Range,
         Self::Show,
+        Self::Recent,
+        Self::Observed,
+        Self::Prove,
+        Self::Take,
+        Self::Part,
         Self::Seal,
         Self::Resume,
         Self::Address,
@@ -110,8 +127,13 @@ impl Kind {
             Self::Met => 17,
             Self::Range => 18,
             Self::Show => 19,
-            Self::Seal => 20,
-            Self::Resume => 21,
+            Self::Recent => 20,
+            Self::Observed => 21,
+            Self::Prove => 22,
+            Self::Take => 23,
+            Self::Part => 24,
+            Self::Seal => 25,
+            Self::Resume => 26,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,

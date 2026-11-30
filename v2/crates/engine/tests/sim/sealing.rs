@@ -1,7 +1,7 @@
 //! The runtime's sealing (`n333_run_std::seal`), as the simulated network models it.
 
 use super::Net;
-use n333_engine::Seal;
+use n333_engine::{ConnId, Seal};
 
 impl Net {
     /// What answers machine `d`'s dial of machine `r` sealed as `seal` asks: the
@@ -21,6 +21,27 @@ impl Net {
             Seal::Plain => (d.plain && plain).then_some(None),
             Seal::Unknown if key.is_some() => Some(key),
             Seal::Unknown => d.plain.then_some(None),
+        }
+    }
+
+    /// Machine `i` dials `addr`.
+    pub(super) fn connect(&mut self, i: usize, conn: ConnId, addr: String, seal: Seal) {
+        self.machines[i].dialled.push(addr.clone());
+        let target = self.machines.iter().position(|m| m.up && m.cfg.listen.as_deref() == Some(addr.as_str()));
+        self.machines[i].seals.push((addr, seal));
+        match target.map(|t| (t, self.sealed(i, t, seal))) {
+            Some((t, Some(shown))) if self.machines[i].up && self.can_link(i, t) => {
+                if shown.is_none() {
+                    self.machines[i].plain += 1;
+                    self.machines[t].plain += 1;
+                }
+                let c2 = self.node_mut(t).accept();
+                self.links.insert((i, conn), (t, c2));
+                self.links.insert((t, c2), (i, conn));
+                self.node_mut(i).shown(conn, shown);
+                self.node_mut(i).connected(conn);
+            }
+            _ => self.node_mut(i).closed(conn),
         }
     }
 }

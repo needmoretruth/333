@@ -1,0 +1,103 @@
+//! The archiving node, through its local API: its clock and counts, the nodes
+//! that serve, how to dial out, and the identity the archive signs as.
+
+use n333_engine::Local;
+use n333_run_std::Home;
+use n333_run_std::control::request;
+use n333_run_std::socks::Via;
+use n333_wire::Identity;
+use std::path::Path;
+
+/// What the node's `status` says that the archive uses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Status {
+    pub epoch: u64,
+    pub net: u32,
+    pub genesis: Option<Identity>,
+    pub estimate: u64,
+    pub active: u64,
+    pub via: Via,
+}
+
+/// One node that offers serving.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Server {
+    pub id: Identity,
+    pub addr: String,
+    pub epochs: u32,
+}
+
+fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    text.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(' '))
+}
+
+/// Reads a `status` answer.
+pub(crate) fn parse_status(text: &str) -> Option<Status> {
+    let num = |k| value(text, k).and_then(|v| v.parse().ok());
+    // A Tor transport carries every dial; one not ready lets nothing out.
+    let via = match text.lines().find(|l| l.starts_with("transport ")) {
+        None => Via::Direct,
+        Some(l) => l.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|p| p.parse().ok()).map_or(Via::Down, Via::Socks),
+    };
+    Some(Status {
+        epoch: num("epoch")?,
+        net: u32::try_from(num("net")?).ok()?,
+        genesis: value(text, "genesis").and_then(Identity::parse),
+        estimate: num("estimate").unwrap_or(0),
+        active: num("active").unwrap_or(0),
+        via,
+    })
+}
+
+/// Reads a `servers` answer: the lines that start with `word` (`server` for
+/// nodes that serve recent records, `snapshot` for those with a snapshot).
+pub(crate) fn parse_servers(text: &str, word: &str) -> Vec<Server> {
+    text.lines()
+        .filter_map(|l| {
+            let mut w = l.strip_prefix(word)?.strip_prefix(' ')?.split(' ');
+            Some(Server { id: Identity::parse(w.next()?)?, addr: w.next()?.to_string(), epochs: w.next()?.parse().ok()? })
+        })
+        .collect()
+}
+
+/// The node's status, `None` while it does not run.
+pub(crate) async fn status(node: &Path) -> Option<Status> {
+    parse_status(&request(&Home::new(node.to_path_buf()).control(), "status").await?)
+}
+
+/// The nodes that serve (`word` as in [`parse_servers`]), one per address (one
+/// node may run many identities).
+pub(crate) async fn servers(node: &Path, word: &str) -> Vec<Server> {
+    let mut out: Vec<Server> = Vec::new();
+    for s in parse_servers(&request(&Home::new(node.to_path_buf()).control(), "servers").await.unwrap_or_default(), word) {
+        if !out.iter().any(|o| o.addr == s.addr) {
+            out.push(s);
+        }
+    }
+    out
+}
+
+/// The node's first identity: the archive asks and signs as it.
+pub(crate) fn identity(node: &Path) -> Option<Local> {
+    let (seed, inc) = Home::new(node.to_path_buf()).identities().ok()?.into_iter().next()?;
+    Local::open(seed, inc)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_and_servers_read() {
+        let s = parse_status("now 5\nepoch 12\nnet 20\ngenesis -\nactive 7\nestimate 9\nheld 9\nexact 1\n").unwrap();
+        assert_eq!((s.epoch, s.net, s.genesis, s.estimate, s.active, s.via), (12, 20, None, 9, 7, Via::Direct));
+        let t = parse_status("epoch 1\nnet 20\ntransport tor ready=1 socks=127.0.0.1:9150\n").unwrap();
+        assert_eq!(t.via, Via::Socks("127.0.0.1:9150".parse().unwrap()));
+        assert_eq!(parse_status("epoch 1\nnet 20\ntransport tor ready=0\n").unwrap().via, Via::Down);
+        let id = Identity([3; 32]);
+        let text = format!("net 20\nserver {} 10.0.0.1:3333 40\nserver bad\nsnapshot {} 10.0.0.2:3333 900\n", id.text(), id.text());
+        assert_eq!(parse_servers(&text, "server"), vec![Server { id, addr: "10.0.0.1:3333".into(), epochs: 40 }]);
+        assert_eq!(parse_servers(&text, "snapshot"), vec![Server { id, addr: "10.0.0.2:3333".into(), epochs: 900 }]);
+    }
+}

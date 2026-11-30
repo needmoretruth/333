@@ -23,7 +23,7 @@ pub(crate) fn address_record(
 ) -> Result<Made, String> {
     let doc = sample_document(&Seed::from_bytes(seed));
     let (key, only) = (key.map(|k| k.0), key.is_some_and(|k| k.1));
-    let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()), key, only };
+    let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()), key, only, offers: Vec::new() };
     let dom = bound(domain::REC_ADDR, genesis);
     let key = SecretKey::derive(&Seed::from_bytes(seed), 0);
     let mut failed = None;

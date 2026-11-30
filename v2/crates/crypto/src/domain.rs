@@ -56,3 +56,22 @@ pub const SEAL_RESUME: &[u8] = b"333.v2.seal.resume";
 /// No network record is ever signed under it, so a manifest signature can never be
 /// replayed as a record or the other way round.
 pub const MANIFEST: &[u8] = b"333.v2.manifest";
+/// One step of an archive's record chain (spec/archive.md): the head of the epoch
+/// before, the epoch, the hash of that epoch's column and the estimate, so the
+/// newest head commits to every column the archive sealed before it.
+pub const ARCHIVE_HEAD: &[u8] = b"333.v2.archive.head";
+/// The hash of one epoch's column in an archive: which archived identities were
+/// counted present in it.
+pub const ARCHIVE_COLUMN: &[u8] = b"333.v2.archive.column";
+/// An archive's signature on a head of its record chain. Signed over the domain
+/// followed by the genesis identity, like records, and never over a record, so an
+/// archive signature can never pass for a record or the other way round.
+pub const ARCHIVE_SIGN_HEAD: &[u8] = b"333.v2.archive.sig.head";
+/// An archive's signature on a snapshot's manifest (bound to the genesis too):
+/// apart from the heads' so that neither can be replayed as the other.
+pub const ARCHIVE_SIGN_SNAPSHOT: &[u8] = b"333.v2.archive.sig.snap";
+/// An asker's proof that it holds the identity its Hello named, so a serving
+/// node can give it the share of identities it has long counted present
+/// (spec/archive.md). Bound to the genesis, over the serving node's identity
+/// and the epoch, so it is worth nothing at another node or a day later.
+pub const SERVE_PROVE: &[u8] = b"333.v2.serve.prove";

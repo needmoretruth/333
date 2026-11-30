@@ -6,10 +6,11 @@ use crate::entry::Sources;
 use crate::home::Home;
 use crate::modules::{FromModule, Modules};
 use crate::net::{self, Out};
+use crate::platform::OsPlatform;
 use crate::seal::{Counts, Encrypt, Link, Sealing, static_key};
 use crate::socks::Via;
 use crate::wire_log::WireLog;
-use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local, Platform};
+use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local};
 use n333_modkit::{Message, Registry};
 use n333_store_fs::FsJournal;
 use n333_wire::{Frame, Identity};
@@ -19,21 +20,6 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
-
-/// Randomness from the operating system; the real signature scheme.
-#[derive(Debug, Default)]
-pub struct OsPlatform;
-
-impl Platform for OsPlatform {
-    fn random(&mut self) -> [u8; 32] {
-        let mut b = [0u8; 32];
-        // The operating system's generator does not fail on the systems the nano
-        // edition runs on; if it ever did, signing with these bytes would still be
-        // safe (SLH-DSA's randomizer is optional), and the peer picks merely repeat.
-        let _ = getrandom::fill(&mut b);
-        b
-    }
-}
 
 /// The genesis of the main network, once it opens. Until then a program joins the
 /// network its contact names, or makes its own with `begin`. Owner's choice; FROZEN
@@ -87,12 +73,13 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.watch = s.watch;
     cfg.inherit_age = s.inherit_age;
     cfg.neighbours = s.neighbours;
+    cfg.serve = s.serve;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     let identities = home.identities()?;
     // A node states the key it answers sealed connections with (spec/stable.md 5.1).
     cfg.key = identities.first().filter(|_| s.encrypt != Encrypt::Off).map(|(seed, _)| static_key(Some(seed)).public());
     cfg.plain = s.encrypt != Encrypt::Only;
-    let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform, unix_now());
+    let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform::beside(&home.dir), unix_now());
     for (seed, inc) in identities {
         engine.add_local(Local::open(seed, inc).ok_or(io::ErrorKind::InvalidData)?);
     }
@@ -128,6 +115,7 @@ pub fn status_lines(engine: &Node) -> String {
         out.push_str(&format!("stated-address {}\n", before.as_deref().unwrap_or("-")));
     }
     out.push_str(&format!("estimate {}\nheld {}\nexact {}\n", s.estimate.present, s.estimate.held, u8::from(s.estimate.exact)));
+    out.push_str(&crate::serving::served_line(engine));
     for (source, n) in &s.first_contacts {
         out.push_str(&format!("first-contacts {} {n}\n", format!("{source:?}").to_lowercase()));
     }
@@ -174,6 +162,8 @@ struct Running {
     counts: Counts,
     /// Bytes sent by kind, logged per epoch when asked (`wire_log`).
     wire: WireLog,
+    /// Ticks since start.
+    ticks: u32,
 }
 
 /// Runs a node until it is told to stop.
@@ -196,13 +186,12 @@ pub async fn run(home: Home) -> io::Result<()> {
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let (writers, budget, counts) = (BTreeMap::new(), net::Budget::new(), Counts::default());
-    let mut r = Running { home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire: WireLog::from_env() };
+    let mut r = Running { home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire: WireLog::from_env(), ticks: 0 };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
             _ = tick.tick() => {
-                r.engine.tick(unix_now());
-                r.modules.tick();
+                r.tick();
                 sources.due(&r.engine, &r.tx, r.via);
                 false
             }
@@ -246,6 +235,16 @@ impl Running {
         let _ = reply.send(answer.into());
     }
 
+    fn tick(&mut self) {
+        // Every ten seconds: whether an archive beside it published a snapshot.
+        if self.ticks.is_multiple_of(20) {
+            self.engine.set_snapshot(crate::serving::snapshot_span(&self.home.dir));
+        }
+        self.ticks = self.ticks.wrapping_add(1);
+        self.engine.tick(unix_now());
+        self.modules.tick();
+    }
+
     /// Handles one input; true when the node is to stop.
     fn handle(&mut self, input: Input) -> bool {
         let (engine, writers, tx, budget) = (&mut self.engine, &mut self.writers, &self.tx, &self.budget);
@@ -255,7 +254,7 @@ impl Running {
                 if link.session.is_some() {
                     self.wire.sealed(link.resumed);
                 }
-                let conn = engine.accept();
+                let conn = engine.accept_from(link.stream.peer_addr().map_or(0, |a| crate::serving::source_of(a.ip())));
                 writers.insert(conn, net::attach(conn, link, tx, budget));
             }
             Input::Connected(conn, link) => {
@@ -314,6 +313,7 @@ impl Running {
                 out.push_str(&self.modules.status_lines());
                 (out, false)
             }
+            "servers" => (crate::serving::servers_lines(&self.engine), false),
             "invite" => (invite(&self.engine, self.engine.listen()).map_or("invite -\n".into(), |i| format!("invite {i}\n")), false),
             "stop" => ("stopping\n".into(), true),
             _ => ("error unknown request\n".into(), false),

@@ -19,6 +19,7 @@ n333-modkit.workspace = true
 n333-roll.workspace = true
 n333-rules.workspace = true
 n333-seal.workspace = true
+serde.workspace = true
 
 [lints]
 workspace = true

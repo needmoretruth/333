@@ -10,7 +10,7 @@
 //! reaches it.
 
 use crate::conn::{Conn, Purpose};
-use crate::engine::{Engine, Push};
+use crate::engine::Engine;
 use crate::find::{Why, key_target};
 use crate::journal::Journal;
 use crate::platform::Platform;
@@ -22,6 +22,17 @@ use core::net::SocketAddr;
 use n333_dht::{r_of, route_id, socket};
 use n333_rules::epoch_start;
 use n333_wire::Identity;
+
+/// One push owed this epoch: this node's leaves to an identity whose node can be dialled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Push {
+    pub target: Identity,
+    /// Where to dial it when it is not a watched identity (a holder a lookup found).
+    pub addr: Option<String>,
+    pub done: bool,
+    pub busy: bool,
+    pub last_try: u64,
+}
 
 /// The round of an epoch (counted from 0: the eighth) from which a node that
 /// samples also asks missing identities' own nodes (program default: by then the

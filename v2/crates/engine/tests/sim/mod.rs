@@ -42,6 +42,21 @@ impl Platform for Fake {
     fn verify(&mut self, key: &PublicKey, domain: &[u8], body: &[u8], _scheme: u8, signature: &[u8]) -> Result<(), Error> {
         (signature == fake_sign(key, domain, body)).then_some(()).ok_or(Error::Invalid)
     }
+
+    /// One published snapshot file, `f`, of [`SNAPSHOT_FILE`] bytes.
+    fn snapshot_part(&mut self, name: &str, offset: u64, most: usize) -> Option<(u64, Vec<u8>)> {
+        let all = snapshot_file();
+        let from = usize::try_from(offset).ok()?.min(all.len());
+        (name == "f").then(|| (all.len() as u64, all[from..(from + most).min(all.len())].to_vec()))
+    }
+}
+
+/// The length of the test snapshot file.
+pub const SNAPSHOT_FILE: usize = 200_000;
+
+/// The bytes of the test snapshot file.
+pub fn snapshot_file() -> Vec<u8> {
+    (0..SNAPSHOT_FILE).map(|i| (i % 251) as u8).collect()
 }
 
 pub type Node = Engine<MemJournal, Fake>;
@@ -287,27 +302,6 @@ impl Net {
         Frame::of(Kind::Found.number(), &Found { target: found.target, peers: self.hostile_peers(), items: Vec::new() })
     }
 
-    /// Machine `i` dials `addr`.
-    fn connect(&mut self, i: usize, conn: ConnId, addr: String, seal: Seal) {
-        self.machines[i].dialled.push(addr.clone());
-        let target = self.machines.iter().position(|m| m.up && m.cfg.listen.as_deref() == Some(addr.as_str()));
-        self.machines[i].seals.push((addr, seal));
-        match target.map(|t| (t, self.sealed(i, t, seal))) {
-            Some((t, Some(shown))) if self.machines[i].up && self.can_link(i, t) => {
-                if shown.is_none() {
-                    self.machines[i].plain += 1;
-                    self.machines[t].plain += 1;
-                }
-                let c2 = self.node_mut(t).accept();
-                self.links.insert((i, conn), (t, c2));
-                self.links.insert((t, c2), (i, conn));
-                self.node_mut(i).shown(conn, shown);
-                self.node_mut(i).connected(conn);
-            }
-            _ => self.node_mut(i).closed(conn),
-        }
-    }
-
     fn apply(&mut self, i: usize, c: Command) {
         match c {
             Command::Connect { conn, addr, seal } => self.connect(i, conn, addr, seal),
@@ -383,7 +377,7 @@ impl Net {
     /// The address record of `local` for this epoch, signed for the network of
     /// `genesis`.
     pub fn address_record(&self, local: &Local, genesis: Identity, addr: Option<String>) -> Vec<u8> {
-        let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr, key: None, only: false };
+        let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr, key: None, only: false, offers: Vec::new() };
         let dom = bound(domain::REC_ADDR, &genesis);
         encode(&seal(&a, |b| (1, fake_sign(&local.inception.key, &dom, b))))
     }

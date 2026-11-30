@@ -23,6 +23,8 @@ getrandom.workspace = true
 n333-seal.workspace = true
 # Only for its generator over getrandom, to time a handshake as a node makes it.
 clatter = { workspace = true, features = ["getrandom"] }
+sha2.workspace = true
+hmac = "0.13"
 
 [lints]
 workspace = true

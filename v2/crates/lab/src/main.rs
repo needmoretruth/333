@@ -10,9 +10,10 @@
 //!   Tor at the real epoch length and times what the newcomer and its inviter
 //!   see: a neighbour, the leaf taken, each other counted, both connected.
 //!   `n333-lab fake-tor LABDIR IP ...` is that stand-in, started by `333-mod-tor`.
-//! - `n333-lab many BIN DIR COUNT [on|off]` runs one `333-nano` holding COUNT
-//!   identities next to one peer and measures its memory and journal reads (same
-//!   isolation), both nodes in the encryption mode given.
+//! - `n333-lab many BIN DIR COUNT [on|off] [noserve]` runs one `333-nano` holding
+//!   COUNT identities next to one peer and measures its memory and journal reads
+//!   (same isolation), both nodes in the encryption mode given. With `noserve`,
+//!   the node does not serve recent records (asked or not).
 //! - `n333-lab tap BIN DIR` captures every byte between two sealing nodes through
 //!   tapping relays and searches it for what sealing must hide, changes a byte on
 //!   the way, and runs the same with sealing off as the control
@@ -20,6 +21,9 @@
 //! - `n333-lab mixed BIN DIR [off|on]` runs one network of nodes in all three
 //!   encryption modes, two behind the stand-in Tor, and times the count (`off`,
 //!   `on`: the same network all in one mode).
+//! - `n333-lab archive BIN MODULE DIR COUNT` runs the archive module beside real
+//!   nodes with a stand-in S3 bucket (`n333-lab fake-s3 ...`) and askers of
+//!   recent records (`n333-lab ask ...`): fill, flood, upload, snapshot taken.
 //! - `n333-lab sample N K EPOCHS` compares the sampling rules on a simulated
 //!   population of N identities for a node watching K, over EPOCHS epochs;
 //!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md).
@@ -31,15 +35,19 @@
 
 #![forbid(unsafe_code)]
 
+mod archive;
 mod attacks;
+mod fakes3;
 mod faketor;
 mod first;
+mod flood;
 mod invite;
 mod mainline;
 mod many;
 mod mixed;
 mod netns;
 mod observers;
+mod pass;
 mod population;
 mod route;
 mod routing;
@@ -181,8 +189,18 @@ fn main() -> ExitCode {
         ["tap", listen, target, dir] => tap::run(listen, target, dir),
         ["tap", bin, dir] => sealing::tap_run(bin, std::path::Path::new(dir)),
         ["mixed", bin, dir, rest @ ..] => mixed::mixed_run(bin, std::path::Path::new(dir), rest.first().copied()),
+        ["fake-s3", rest @ ..] => fakes3::run(rest),
+        ["ask", rest @ ..] => flood::run(rest),
+        ["relay", listen, target] => flood::relay(listen, target),
+        ["archive", bin, module, dir, count] => match count.parse() {
+            Ok(n) => archive::archive_run(bin, module, std::path::Path::new(dir), n),
+            Err(_) => Err(std::io::Error::other("COUNT is a number")),
+        },
         ["many", bin, dir, count, rest @ ..] => match count.parse() {
-            Ok(n) => many::many_run(bin, std::path::Path::new(dir), n, rest.first().copied().unwrap_or("on")),
+            Ok(n) => {
+                let encrypt = rest.iter().copied().find(|w| *w == "on" || *w == "off").unwrap_or("on");
+                many::many_run(bin, std::path::Path::new(dir), n, encrypt, !rest.contains(&"noserve"))
+            }
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
         },
         ["mainline", listen, peers @ ..] => match listen.parse() {
@@ -190,7 +208,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

@@ -199,7 +199,7 @@ mod tests {
 
     fn record(genesis: &Identity, k: u8, addr: &str) -> alloc::vec::Vec<u8> {
         let (inc, key) = doc(k);
-        let a = Address { rule: 1, epoch: 3, inception: inc.to_bytes().to_vec(), addr: Some(addr.into()), key: None, only: false };
+        let a = Address { rule: 1, epoch: 3, inception: inc.to_bytes().to_vec(), addr: Some(addr.into()), key: None, only: false, offers: Vec::new() };
         encode(&seal(&a, |b| (1, fake(&key, &bound(domain::REC_ADDR, genesis), b))))
     }
 

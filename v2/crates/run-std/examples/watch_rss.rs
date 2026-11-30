@@ -51,6 +51,7 @@ fn record(k: u64, epoch: u64, genesis: &Identity) -> Vec<u8> {
         addr: Some(format!("10.0.{}.{}:3333", k / 250, k % 250)),
         key: None,
         only: false,
+        offers: Vec::new(),
     };
     encode(&seal(&a, |b| (1, keyed(&local.inception.key, &bound(domain::REC_ADDR, genesis), b))))
 }

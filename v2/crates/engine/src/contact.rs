@@ -19,6 +19,17 @@ use alloc::vec::Vec;
 use n333_msg::{Age, Ages, Ask, File, Find, is_the_file};
 use n333_wire::{Frame, Identity, Kind};
 
+/// A join in progress (through an invitation).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Joining {
+    pub addr: alloc::string::String,
+    pub pin: alloc::string::String,
+    pub busy: bool,
+    pub last_try: u64,
+    /// Tries that did not reach it, for the backoff.
+    pub tries: u32,
+}
+
 /// The storage key of `333.txt` once this node holds it.
 pub(crate) const FILE_KEY: &str = "file";
 
@@ -186,5 +197,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.plan_pushes();
         }
         true
+    }
+
+    /// The peer's Hello names another network: say who we are and part.
+    pub(crate) fn other_network(&mut self, conn: ConnId, purpose: Option<&Purpose>, other_genesis: bool) {
+        if self.conns.get(&conn).is_some_and(|c| !c.hello_sent) {
+            self.send_hello(conn);
+        }
+        if purpose == Some(&Purpose::Join) {
+            self.joining = None;
+            self.refused = Some(JoinFailure::Genesis);
+        }
+        self.drop_conn(conn, if other_genesis { "other genesis" } else { "other network" });
     }
 }
