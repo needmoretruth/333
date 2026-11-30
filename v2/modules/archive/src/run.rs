@@ -1,13 +1,13 @@
 //! The archive at work: each epoch it notes its node's counts; each round it
 //! asks serving nodes, seals what they all reported closed, writes its files,
-//! and as a full archive with a bucket uploads a snapshot.
+//! and as a full archive with a bucket uploads the last snapshot it wrote.
 
 use crate::fetch::{Failure, Me, fetch};
 use crate::format::names;
 use crate::node::{self, Server, Status};
 use crate::s3::{Bucket, Store};
 use crate::seal::Signer;
-use crate::snapshot::{DirSource, Source, import, open_manifest, write_manifest};
+use crate::snapshot::{DirSource, MANIFEST, Source, import, open_manifest, write_manifest};
 use crate::store::{Archive, Mode, Stat, WINDOW, prefix};
 use crate::take::{hold, publish};
 use crate::upload::{BucketSource, Outcome, newest, upload};
@@ -108,6 +108,11 @@ impl Runner {
             self.archive.count(st.epoch.saturating_sub(1), Stat { estimate: st.estimate, leaves: st.active });
             self.last_epoch = st.epoch;
         }
+        // At the start of a look, so the epoch counted is the node's now and not
+        // the one a long round began in: uploads stay 4 epochs apart in time.
+        if self.opts.upload && self.archive.mode == Mode::Full && self.opts.dir.join(MANIFEST).is_file() {
+            self.upload(st.epoch);
+        }
         if st.epoch >= self.next_round {
             self.next_round = st.epoch + self.opts.every.max(1);
             if let Err(e) = self.round(st).await {
@@ -186,9 +191,6 @@ impl Runner {
             let manifest = write_manifest(&dir, &self.archive, &self.signer)?;
             if epoch >= self.publish_at {
                 self.publish(&manifest, epoch);
-            }
-            if self.opts.upload {
-                self.upload(epoch);
             }
         }
         Ok(())
