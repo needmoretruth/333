@@ -8,9 +8,11 @@
 
 use crate::check::FREE_STEPS;
 use crate::command::ConnId;
+use crate::conn::Asked;
 use crate::engine::Engine;
 use crate::journal::{Journal, Log};
 use crate::platform::Platform;
+use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use n333_msg::{Answer, Leaf, Leaves, Pull};
 use n333_presence::{Value, position};
@@ -20,6 +22,20 @@ use n333_wire::{Frame, Identity, Kind, MAX_FRAME, encode};
 
 /// The most identities one pull asks for (K of a PC fits).
 const MAX_WANT: usize = 4096;
+
+/// The most identities one reference of a pull is answered for. Two that share
+/// a reference turn up about once in 10^18 pairs, or for 2^60 hashes of work.
+const MAX_NAMED: usize = 4;
+
+/// Seconds a pull stays in flight at most: until its answer comes back (or this
+/// long, for a peer that never answers), an identity asked of a peer is not
+/// asked of the same peer on another connection, so the connections two
+/// nodes open in quick succession (push, reconcile, ask, the peer's own) do not
+/// each pull the same leaves before the first answer is back. In the
+/// 1,000-identity lab every leaf was pulled three or four times an epoch before
+/// this. Other peers are asked as before: a peer that takes pulls and never
+/// answers holds back nothing it was not asked.
+const PULL_WAIT: u64 = 5;
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// Stores a checked value (once an epoch), holds it if it is the newest, and
@@ -122,11 +138,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// The watched identities whose leaf of `epoch` this node lacks, of those
     /// `asks` takes.
-    fn wants(&self, epoch: u64, asks: impl Fn(&Identity, u64) -> bool) -> Vec<Identity> {
+    fn wants(&self, epoch: u64, peer: Option<Identity>, asks: impl Fn(&Identity, u64) -> bool) -> Vec<Identity> {
+        let in_flight: BTreeSet<Identity> = self
+            .conns
+            .values()
+            .filter(|c| peer.is_some() && c.peer_identity() == peer)
+            .flat_map(|c| c.asked.iter().filter(|a| a.epoch == epoch && !a.answered && self.now < a.at.saturating_add(PULL_WAIT)))
+            .flat_map(|a| a.ids.iter().copied())
+            .collect();
         self.watch
             .iter()
             .filter(|e| u64::from(e.since).saturating_sub(1) <= epoch && !e.present.get(self.watch.base(), epoch) && self.local_index(&e.id).is_none())
-            .filter(|e| asks(&e.id, e.key))
+            .filter(|e| !in_flight.contains(&e.id) && asks(&e.id, e.key))
             .take(MAX_WANT)
             .map(|e| e.id)
             .collect()
@@ -135,63 +158,86 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Asks the peer on `conn` for the leaves of the open epochs this node lacks
     /// that it asks this peer for (`asks_peer`).
     pub(crate) fn send_pulls(&mut self, conn: ConnId) {
-        let peer = self.conns.get(&conn).and_then(|c| Some((c.peer.as_ref().and_then(|h| h.identity).or_else(|| c.purpose.expected())?, c.addr)));
+        let peer = self.conns.get(&conn).and_then(|c| Some((c.peer_identity()?, c.addr)));
         let mut epochs = alloc::vec![self.epoch];
         if let Some(prev) = self.epoch.checked_sub(1) {
             epochs.push(prev);
         }
         for epoch in epochs {
-            let want = self.wants(epoch, self.asks_peer(peer));
+            let want = self.wants(epoch, peer.map(|(id, _)| id), self.asks_peer(peer));
             if want.is_empty() {
                 continue;
             }
-            self.send(conn, &Frame::of(Kind::Pull.number(), &Pull { epoch, want: want.clone() }));
+            let refs = want.iter().map(Identity::reference).collect();
+            self.send(conn, &Frame::of(Kind::Pull.number(), &Pull { epoch, want: refs }));
             if let Some(c) = self.conns.get_mut(&conn) {
-                c.asked.push((epoch, want));
+                // Answers to pulls of closed epochs count for nothing: a long
+                // connection keeps only the pulls of the open ones.
+                c.asked.retain(|a| a.epoch.saturating_add(1) >= epoch);
+                c.asked.push(Asked { epoch, ids: want, at: self.now, answered: false });
             }
         }
     }
 
     /// Answers a pull with the leaves this node holds, in frames of at most half
-    /// the frame limit.
+    /// the frame limit. A reference that names more than one identity here gets
+    /// an answer for each (at most [`MAX_NAMED`]): the asker keeps the one that
+    /// checks against the identity it meant.
     pub(crate) fn on_pull(&mut self, conn: ConnId, p: &Pull) -> bool {
         if p.want.len() > MAX_WANT {
             return false;
         }
-        let mut answers = Vec::new();
-        for (at, id) in (0u32..).zip(&p.want) {
-            let Some(value) = self.watch.find(id).and_then(|(_, e)| self.value_of(e, p.epoch)) else {
-                continue;
-            };
-            if p.epoch == self.epoch && self.local_index(id).is_some() {
-                self.took_leaf(conn);
+        let (mut answers, mut found) = (Vec::new(), Vec::new());
+        for (at, reference) in (0u32..).zip(&p.want) {
+            found.clear();
+            found.extend(self.watch.named_by(reference).take(MAX_NAMED).filter_map(|e| Some((e.id, self.value_of(e, p.epoch)?))));
+            for &(id, value) in &found {
+                if p.epoch == self.epoch && self.local_index(&id).is_some() {
+                    self.took_leaf(conn);
+                }
+                answers.push(Answer { at, value });
             }
-            answers.push(Answer { at, value });
             if answers.len() * 40 > MAX_FRAME / 2 {
                 self.send(conn, &Frame::of(Kind::Leaves.number(), &Leaves { epoch: p.epoch, answers: core::mem::take(&mut answers) }));
             }
         }
-        if !answers.is_empty() {
-            self.send(conn, &Frame::of(Kind::Leaves.number(), &Leaves { epoch: p.epoch, answers }));
-        }
+        // Always one frame at the end, empty when this node holds none: the asker
+        // then knows the pull is done and may ask again elsewhere at once.
+        self.send(conn, &Frame::of(Kind::Leaves.number(), &Leaves { epoch: p.epoch, answers }));
         true
     }
 
-    /// Leaves answering this node's pull: each checked and counted if in time.
+    /// Leaves answering this node's pull: each checked against the identity this
+    /// node named at its place, and counted if in time (of several answers at one
+    /// place, the one that checks). A Leaves frame does not say which pull of its
+    /// epoch on the connection it answers, so each answer is tried at its place
+    /// in each of them (one, nearly always).
     pub(crate) fn on_leaves(&mut self, conn: ConnId, l: Leaves) -> bool {
-        let Some(ids) = self.conns.get(&conn).and_then(|c| c.asked.iter().find(|(e, _)| *e == l.epoch)).map(|(_, ids)| ids.clone()) else {
+        let Some(c) = self.conns.get_mut(&conn) else {
             return false;
         };
+        if let Some(a) = c.asked.iter_mut().find(|a| a.epoch == l.epoch && !a.answered) {
+            a.answered = true;
+        }
+        let lists: Vec<Vec<Identity>> = c.asked.iter().filter(|a| a.epoch == l.epoch).map(|a| a.ids.clone()).collect();
+        if lists.is_empty() {
+            return false;
+        }
         if !received_in_time(l.epoch, self.epoch) {
             return true;
         }
         let payer = self.payer(conn);
         for a in l.answers {
-            let Some(id) = usize::try_from(a.at).ok().and_then(|i| ids.get(i)).copied() else {
+            let at = usize::try_from(a.at).unwrap_or(usize::MAX);
+            let named: Vec<Identity> = lists.iter().filter_map(|ids| ids.get(at).copied()).collect();
+            if named.is_empty() {
                 return false;
-            };
-            if !self.holds_leaf(&id, l.epoch) && self.check_value(payer, &id, l.epoch, &a.value).is_ok() {
-                self.keep(&id, l.epoch, a.value);
+            }
+            for id in named {
+                if !self.holds_leaf(&id, l.epoch) && self.check_value(payer, &id, l.epoch, &a.value).is_ok() {
+                    self.keep(&id, l.epoch, a.value);
+                    break;
+                }
             }
         }
         true

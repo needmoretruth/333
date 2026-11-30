@@ -114,6 +114,7 @@ fn scene(run: &mut Run, count: usize, serve: bool) -> io::Result<()> {
     }
     run.working_set(1, 3 * EPOCH)?;
     run.memory();
+    crate::wire::report(run, 0, 6);
     asked_samples(run, a, serve)?;
     run.nano(None, &run.home(b), &["status"]).map(drop)
 }

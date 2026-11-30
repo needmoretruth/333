@@ -52,6 +52,19 @@ impl Purpose {
     }
 }
 
+/// A pull sent on a connection.
+#[derive(Debug)]
+pub(crate) struct Asked {
+    pub epoch: u64,
+    /// The identities named, in the order the answers refer to.
+    pub ids: Vec<Identity>,
+    /// When it was sent (unix seconds).
+    pub at: u64,
+    /// A Leaves frame of its epoch came back since (every pull is answered by one,
+    /// empty when the peer holds none of the leaves).
+    pub answered: bool,
+}
+
 /// One connection's state.
 #[derive(Debug)]
 pub(crate) struct Conn {
@@ -64,9 +77,8 @@ pub(crate) struct Conn {
     pub recon: Recon,
     /// The part of the record space the peer samples, when it said (spec/sample.md).
     pub range: Option<n333_msg::Range>,
-    /// The pulls sent on this connection: the epoch and the identities asked, in
-    /// the order the answers refer to.
-    pub asked: Vec<(u64, Vec<Identity>)>,
+    /// The pulls sent on this connection, of the open epochs.
+    pub asked: Vec<Asked>,
     /// What is still to be sent, records read as the wire takes them.
     pub outbox: Outbox,
     /// The dialler said a Show follows its Hello: this node answers after it.
@@ -77,6 +89,11 @@ pub(crate) struct Conn {
 }
 
 impl Conn {
+    /// The identity of the peer: the one its Hello names, or the one dialled.
+    pub(crate) fn peer_identity(&self) -> Option<Identity> {
+        self.peer.as_ref().and_then(|h| h.identity).or_else(|| self.purpose.expected())
+    }
+
     pub(crate) fn inbound() -> Self {
         Self::outbound(0, Purpose::Inbound)
     }

@@ -126,11 +126,11 @@ wherever they travel. FROZEN numbers:
 | number | kind |
 |---|---|
 | 1 | Hello: epoch length, genesis, version, capabilities, identity, epoch |
-| 2 | Pull: an epoch, and the identities whose leaf of it a node lacks |
+| 2 | Pull: an epoch, and the identities whose leaf of it a node lacks, each by its reference (bytes 1 to 8 of the identity) |
 | 3 | Leaf: one identity's leaf of an epoch: identity, epoch, chain value (74 bytes as a frame) |
 | 6, 7, 8 | Symbols, Difference, Items (set reconciliation) |
 | 9 | Bye |
-| 10 | Leaves: the answer to a Pull, each the place in the Pull's list and the chain value (34 bytes) |
+| 10 | Leaves: the answer to a Pull, each the place in the Pull's list and the chain value (34 bytes); a responder holding more than one identity under a reference answers each (at most 4) under that place, and answers every Pull with at least one Leaves frame, empty when it holds none of the leaves |
 | 11 | Ask: for seen periods, for `333.txt`, or both |
 | 12 | Ages: seen periods (identity, first epoch seen) |
 | 13 | File: the bytes of `333.txt` |
@@ -143,7 +143,15 @@ wherever they travel. FROZEN numbers:
 | 107 | Equivocation proof |
 
 Numbers 4, 5, 100, 101, 103, 104 and 106 belonged to designs withdrawn before
-release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `leaves`.
+release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `pull`, `leaves`.
+
+A pull names each identity by its reference, bytes 1 to 8 of the identity (FROZEN):
+byte 0 is `0x33` in every identity a node takes, so the reference carries 60 of
+its random bits. Two identities share one by chance about once in 10^18 pairs;
+making one that shares a given identity's reference takes about 2^60 hashes, and
+gains nothing: the responder answers every identity it holds under the reference,
+and the asker checks each answer against the full identity it named, so a shared
+reference costs one more answer and one failed check, never an honest leaf.
 
 ## 6. Capabilities
 

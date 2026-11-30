@@ -7,6 +7,7 @@ use crate::home::Home;
 use crate::modules::{FromModule, Modules};
 use crate::net::{self, Out};
 use crate::socks::Via;
+use crate::wire_log::WireLog;
 use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local, Platform};
 use n333_modkit::{Message, Registry};
 use n333_store_fs::FsJournal;
@@ -164,6 +165,8 @@ struct Running {
     via: Via,
     /// What the readers of all connections may hold unhandled (`net::Budget`).
     budget: net::Budget,
+    /// Bytes sent by kind, logged per epoch when asked (`wire_log`).
+    wire: WireLog,
 }
 
 /// Binds the listening socket and feeds its connections to the loop. Through a
@@ -217,7 +220,7 @@ pub async fn run(home: Home) -> io::Result<()> {
     let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, tx.clone()).await;
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
-    let mut r = Running { home, engine, writers: BTreeMap::new(), tx, modules, transport, via, budget: net::Budget::new() };
+    let mut r = Running { home, engine, writers: BTreeMap::new(), tx, modules, transport, via, budget: net::Budget::new(), wire: WireLog::from_env() };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
@@ -362,6 +365,7 @@ impl Running {
         match c {
             Command::Connect { conn, addr } => net::dial(conn, addr, self.via, self.tx.clone()),
             Command::Send { conn, bytes, delay_ms } => {
+                self.wire.note(&bytes);
                 if let Some(w) = self.writers.get(&conn) {
                     let _ = w.send(Out::Bytes(bytes, delay_ms));
                 }
@@ -372,7 +376,14 @@ impl Running {
                     self.engine.closed(conn);
                 }
             }
-            Command::Log(e) => println!("{} {e}", unix_now()),
+            Command::Log(e) => {
+                if matches!(e, n333_engine::Event::Epoch { .. })
+                    && let Some(line) = self.wire.take_line()
+                {
+                    println!("{} {line}", unix_now());
+                }
+                println!("{} {e}", unix_now());
+            }
         }
     }
 }

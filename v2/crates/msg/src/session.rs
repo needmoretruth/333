@@ -3,7 +3,7 @@
 use crate::item::Item;
 use alloc::vec::Vec;
 use n333_crypto::Digest;
-use n333_wire::{Caps, Identity};
+use n333_wire::{Caps, Identity, REFERENCE_LEN};
 use serde::{Deserialize, Serialize};
 
 /// The protocol version this build speaks.
@@ -49,14 +49,16 @@ pub struct Leaf {
 pub struct Pull {
     /// The epoch.
     pub epoch: u64,
-    /// The identities, in the order the answer refers to.
-    pub want: Vec<Identity>,
+    /// The identities, each by its reference ([`Identity::reference`], 8 bytes),
+    /// in the order the answer refers to.
+    pub want: Vec<[u8; REFERENCE_LEN]>,
 }
 
 /// One leaf in answer to a [`Pull`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Answer {
-    /// Its position in the pull's list (a few bytes instead of a 32-byte identity).
+    /// Its position in the pull's list. A responder that holds more than one
+    /// identity under that reference answers each, under the same position.
     pub at: u32,
     /// The chain value of the pulled epoch.
     pub value: Digest,
@@ -184,7 +186,7 @@ mod tests {
         assert_eq!(decode::<Ask>(&encode(&k)), Ok(k));
         let s = Symbols { start: 0, symbols: alloc::vec![Symbol { sum: 1, check: 2, count: -1 }] };
         assert_eq!(decode::<Symbols>(&encode(&s)), Ok(s));
-        let p = Pull { epoch: 5, want: alloc::vec![Identity([4; 32])] };
+        let p = Pull { epoch: 5, want: alloc::vec![Identity([4; 32]).reference()] };
         assert_eq!(decode::<Pull>(&encode(&p)), Ok(p));
     }
 
@@ -202,16 +204,17 @@ mod tests {
     }
 
     #[test]
-    fn a_watched_leaf_costs_under_66_bytes_an_epoch_on_the_wire() {
+    fn a_watched_leaf_costs_under_42_bytes_an_epoch_on_the_wire() {
         // A small node's whole epoch of watching (K = 300) in real frames: one pull
-        // naming every identity and one Leaves frame answering it. Per leaf: 32
-        // bytes in the pull, 33 or 34 in the answer, the frames' heads shared.
+        // naming every identity and one Leaves frame answering it. Per leaf: an
+        // 8-byte reference in the pull, 33 or 34 in the answer, the frames' heads
+        // shared (design 2.2: about 44).
         use n333_wire::{Frame, Kind};
         let (epoch, k) = (89_890u64, 300u32);
-        let pull = Pull { epoch, want: (0..k).map(|i| Identity([u8::try_from(i % 251).unwrap_or(0); 32])).collect() };
+        let pull = Pull { epoch, want: (0..k).map(|i| Identity([u8::try_from(i % 251).unwrap_or(0); 32]).reference()).collect() };
         let leaves = Leaves { epoch, answers: (0..k).map(|at| Answer { at, value: [7; 32] }).collect() };
         let bytes = Frame::of(Kind::Pull.number(), &pull).to_bytes().len() + Frame::of(Kind::Leaves.number(), &leaves).to_bytes().len();
         let k = usize::try_from(k).unwrap_or(1);
-        assert!((65 * k..66 * k).contains(&bytes), "{bytes} bytes for {k} leaves");
+        assert!((41 * k..42 * k).contains(&bytes), "{bytes} bytes for {k} leaves");
     }
 }

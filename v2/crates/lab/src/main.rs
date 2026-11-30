@@ -45,6 +45,7 @@ mod run;
 mod scene;
 mod traffic;
 mod trial;
+mod wire;
 
 use n333_crypto::{SecretKey, Seed, sign, verify};
 use n333_presence::{Checkpoints, DEFAULT_HEIGHT, Tweak, position, reaches};

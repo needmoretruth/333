@@ -3,7 +3,7 @@
 use crate::window::Window;
 use alloc::vec::Vec;
 use n333_rules::{Mark, mark, received_in_time};
-use n333_wire::Identity;
+use n333_wire::{FAITHFUL_BYTE, Identity, REFERENCE_LEN};
 
 /// A disk position meaning "no record".
 pub const NONE: u32 = u32::MAX;
@@ -118,6 +118,19 @@ impl Watch {
     pub fn find(&self, id: &Identity) -> Option<(usize, &Entry)> {
         let i = self.entries.binary_search_by(|e| e.id.cmp(id)).ok()?;
         Some((i, self.entries.get(i)?))
+    }
+
+    /// The entries a pull's `reference` names (almost always one or none; the
+    /// table is sorted by identity, so they sit together).
+    pub fn named_by(&self, reference: &[u8; REFERENCE_LEN]) -> impl Iterator<Item = &Entry> {
+        // The least identity under the reference: 0x33, the reference, zeros.
+        let mut low = [0u8; 32];
+        for (l, r) in low.iter_mut().zip(core::iter::once(&FAITHFUL_BYTE).chain(reference)) {
+            *l = *r;
+        }
+        let low = Identity(low);
+        let start = self.entries.partition_point(|e| e.id < low);
+        self.entries.iter().skip(start).take_while(move |e| e.id.is_named_by(reference))
     }
 
     /// The entry at `index`.
@@ -337,6 +350,25 @@ mod tests {
         assert!(!w.insert(Entry::new(id(3), 100, 3), true), "already there");
         assert_eq!(w.find(&id(3)).map(|x| x.0), Some(0));
         assert_eq!(w.find(&id(9)).map(|x| x.0), Some(2));
+    }
+
+    #[test]
+    fn a_reference_names_every_identity_under_it() {
+        let make = |head: u8, r: u8, tail: u8| {
+            let mut b = [tail; 32];
+            b[0] = head;
+            b[1..9].copy_from_slice(&[r; 8]);
+            Identity(b)
+        };
+        let mut w = Watch::new(10, 100);
+        let (a, a2, b, plain) = (make(0x33, 5, 1), make(0x33, 5, 9), make(0x33, 6, 0), make(0x34, 5, 1));
+        for x in [b, a2, plain, a] {
+            assert!(w.insert(Entry::new(x, 100, 0), false));
+        }
+        let named: Vec<Identity> = w.named_by(&a.reference()).map(|e| e.id).collect();
+        assert_eq!(named, [a, a2], "both that share it, and no identity of another head");
+        assert_eq!(w.named_by(&b.reference()).count(), 1);
+        assert_eq!(w.named_by(&[7; 8]).count(), 0);
     }
 
     #[test]

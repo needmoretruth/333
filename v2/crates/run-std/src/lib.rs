@@ -16,6 +16,7 @@ mod net;
 pub mod node;
 pub mod serving;
 pub mod socks;
+mod wire_log;
 
 pub use home::{Home, Settings};
 pub use node::{Node, OsPlatform, invite, open, run, status_lines, unix_now};

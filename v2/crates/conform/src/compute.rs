@@ -47,6 +47,7 @@ pub(crate) fn compute(b: &Block) -> Out {
         "equivocation" => network::equivocation(b),
         "hello" => network::hello(b),
         "leaf" => network::leaf(b),
+        "pull" => network::pull(b),
         "leaves" => network::leaves(b),
         "module_frame" => modules::module_frame(b),
         "manifest" => modules::manifest(b),
