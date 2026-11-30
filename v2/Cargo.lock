@@ -258,6 +258,7 @@ dependencies = [
  "n333-roll",
  "n333-rules",
  "n333-wire",
+ "serde",
 ]
 
 [[package]]
@@ -298,6 +299,7 @@ name = "n333-lab"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
+ "hmac",
  "n333-crypto",
  "n333-dht",
  "n333-engine",
@@ -308,6 +310,7 @@ dependencies = [
  "n333-run-std",
  "n333-store-fs",
  "n333-wire",
+ "sha2 0.11.2",
 ]
 
 [[package]]

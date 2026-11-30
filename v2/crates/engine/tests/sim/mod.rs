@@ -353,7 +353,7 @@ impl Net {
     /// The address record of `local` for this epoch, signed for the network of
     /// `genesis`.
     pub fn address_record(&self, local: &Local, genesis: Identity, addr: Option<String>) -> Vec<u8> {
-        let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr };
+        let a = Address { rule: 1, epoch: self.epoch(), inception: local.inception.to_bytes().to_vec(), addr, offers: Vec::new() };
         let dom = bound(domain::REC_ADDR, &genesis);
         encode(&seal(&a, |b| (1, fake_sign(&local.inception.key, &dom, b))))
     }

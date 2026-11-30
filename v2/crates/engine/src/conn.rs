@@ -71,6 +71,9 @@ pub(crate) struct Conn {
     pub outbox: Outbox,
     /// The dialler said a Show follows its Hello: this node answers after it.
     pub awaiting_show: bool,
+    /// The runtime's number for the network address a node dialled in from (0:
+    /// unknown), for the shares of serving (`crate::serve`).
+    pub source: u64,
 }
 
 impl Conn {
@@ -90,6 +93,7 @@ impl Conn {
             asked: Vec::new(),
             outbox: Outbox::default(),
             awaiting_show: false,
+            source: 0,
         }
     }
 }
@@ -228,6 +232,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Items) => frame.read().is_ok_and(|i| self.on_items(conn, i)),
             Some(Kind::Find) => frame.read().is_ok_and(|f| self.on_find(conn, &f)),
             Some(Kind::Found) => frame.read().is_ok_and(|f| self.on_found(conn, f)),
+            Some(Kind::Recent) => frame.read().is_ok_and(|r| self.on_recent(conn, &r)),
             Some(Kind::Bye) => {
                 self.close(conn);
                 true

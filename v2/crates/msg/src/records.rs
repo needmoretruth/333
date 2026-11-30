@@ -40,6 +40,21 @@ pub struct Address {
     pub inception: Vec<u8>,
     /// `host:port`, or `None` for "dial me never, I will come to you".
     pub addr: Option<String>,
+    /// What the node at the address offers others besides the protocol itself
+    /// (spec/archive.md): a capability number and how many epochs of it the node
+    /// holds. Empty for a node that offers nothing; never the program it runs.
+    pub offers: Vec<Offer>,
+}
+
+/// One thing a node offers, stated in its address record.
+///
+/// FROZEN layout: archives choose servers by it before dialling anyone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    /// The capability number (`n333_wire::CAP_RECENT`).
+    pub cap: u16,
+    /// How many epochs of the 333-epoch window the node holds observations of.
+    pub epochs: u32,
 }
 
 impl Address {
@@ -112,7 +127,7 @@ mod tests {
 
     #[test]
     fn seal_and_open() {
-        let a = Address { rule: 1, epoch: 5, inception: alloc::vec![3; 146], addr: Some("10.0.0.1:3333".into()) };
+        let a = Address { rule: 1, epoch: 5, inception: alloc::vec![3; 146], addr: Some("10.0.0.1:3333".into()), offers: Vec::new() };
         let s = seal(&a, |b| (1, b.to_vec()));
         let bytes = encode(&s);
         let o: Opened<Address> = open_signed(&bytes).unwrap();

@@ -136,6 +136,8 @@ wherever they travel. FROZEN numbers:
 | 13 | File: the bytes of `333.txt` |
 | 18 | Range: the part of the record space a node samples, `centre` and `reach` (spec/sample.md) |
 | 19 | Show: the identity a dialler expects at the address it dialled (spec/entry.md) |
+| 20 | Recent: asks a serving node for what it observed (spec/archive.md) |
+| 21 | Observed: the answer to Recent, or its refusal (spec/archive.md) |
 | 102 | Address record |
 | 105 | Batch record |
 | 107 | Equivocation proof |
@@ -157,6 +159,7 @@ appears.
 | 2 | several records in one Items frame |
 | 3 | Range frames (spec/sample.md) |
 | 4 | a Show frame follows this Hello; listed only by a dialler that sends one (spec/entry.md) |
+| 5 | serves recent records; stated in the address record's `offers`, never in Hello (spec/archive.md) |
 
 ## 7. The network
 
@@ -185,8 +188,9 @@ the file itself.
 **Records.**
 
 - Address (102): rule number, epoch, the identity document, an optional
-  address to dial. Signed by the identity under `bound("333.v2.rec.addr",
-  genesis)`. This is how an identity enters a network's records: a node watches
+  address to dial, and `offers`: the capabilities the node serves with a number
+  each (`(cap u16, epochs u32)`, spec/archive.md), empty for most. Signed by
+  the identity under `bound("333.v2.rec.addr", genesis)`. This is how an identity enters a network's records: a node watches
   an identity once it holds a valid address record of it. A node signs at most
   one an epoch; only the newest is kept.
 - Batch (105): identity, batch number, the anchor of that batch's chain. Signed under
@@ -261,8 +265,9 @@ reads until the node closes the connection. The answer starts with the line
 
 | request | answer lines |
 |---|---|
-| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. Per attached module: `module <name> version=V state=waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
+| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
+| `servers` | `net`, `genesis`, `epoch`, then `server <identity> <address> <epochs>` per watched identity whose address record offers serving recent records (spec/archive.md) |
 | `stop` | `stopping`; the node then exits |
 | `reload` | `reloaded` after the node read its modules and their settings again (starting, restarting and stopping modules to match), or `restart` when a Tor module came or went, which changes how the node listens and dials: the caller restarts the node |
 

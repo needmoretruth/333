@@ -37,6 +37,7 @@ mod platform;
 pub mod policy;
 mod recon;
 mod schedule;
+mod serve;
 mod status;
 mod took;
 
@@ -48,4 +49,5 @@ pub use find::FOUND_PEERS;
 pub use journal::{Journal, Log, MemJournal};
 pub use local::Local;
 pub use platform::Platform;
+pub use serve::{MIN_CHARGE, SERVE_NODE, SERVE_PEER, SERVE_SOURCE, Served};
 pub use status::{IdentityStatus, Status};

@@ -47,6 +47,11 @@ pub enum Kind {
     Range,
     /// After a dialler's Hello: the identity it expects at the address it dialled.
     Show,
+    /// An archive asks a serving node for what it observed of the identities it
+    /// watches (spec/archive.md).
+    Recent,
+    /// The answer to a Recent: one page of observations, or a refusal.
+    Observed,
     /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
     /// Record: the anchor of an identity's next presence chain, signed by it.
@@ -58,7 +63,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -76,6 +81,8 @@ impl Kind {
         Self::Met,
         Self::Range,
         Self::Show,
+        Self::Recent,
+        Self::Observed,
         Self::Address,
         Self::Batch,
         Self::Equivocation,
@@ -102,6 +109,8 @@ impl Kind {
             Self::Met => 17,
             Self::Range => 18,
             Self::Show => 19,
+            Self::Recent => 20,
+            Self::Observed => 21,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,

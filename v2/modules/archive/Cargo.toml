@@ -1,0 +1,41 @@
+[package]
+name = "n333-mod-archive"
+description = "333-mod-archive: keep the network's record, half or full, from the nodes that serve what they observed; write snapshots others can check and continue from."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-mod-archive"
+path = "src/main.rs"
+
+[dependencies]
+n333-modkit.workspace = true
+n333-crypto = { path = "../../crates/crypto" }
+n333-wire = { path = "../../crates/wire" }
+n333-msg = { path = "../../crates/msg" }
+n333-presence = { path = "../../crates/presence" }
+n333-rules = { path = "../../crates/rules" }
+n333-engine = { path = "../../crates/engine" }
+n333-run-std = { path = "../../crates/run-std" }
+tokio.workspace = true
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+sha2 = "0.11"
+getrandom = "0.3"
+# zstd's C library (BSD) through its Rust binding (MIT); no default features, so
+# no legacy formats and no multithreading.
+zstd = { version = "0.13", default-features = false }
+# SigV4 presigned URLs for any S3-compatible bucket (BSD-2-Clause, sans-IO).
+rusty-s3 = "0.12"
+url = "2"
+# HTTPS for the bucket, with rustls on ring like the other modules.
+ureq = { version = "3.4", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+# Only to sign the documented SigV4 request at its own time.
+jiff = "0.2"
+
+[lints]
+workspace = true

@@ -14,7 +14,7 @@ type Made = (Vec<u8>, Vec<u8>, Vec<u8>);
 /// network of `genesis`, with its signature made from `randomness`.
 pub(crate) fn address_record(seed: [u8; 32], epoch: u64, addr: &str, genesis: &Identity, randomness: [u8; 32]) -> Result<Made, String> {
     let doc = sample_document(&Seed::from_bytes(seed));
-    let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()) };
+    let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()), offers: Vec::new() };
     let dom = bound(domain::REC_ADDR, genesis);
     let key = SecretKey::derive(&Seed::from_bytes(seed), 0);
     let mut failed = None;

@@ -88,7 +88,7 @@ mod tests {
     }
 
     fn address(epoch: u64, addr: &str) -> Vec<u8> {
-        let a = Address { rule: 1, epoch, inception: doc().to_bytes().to_vec(), addr: Some(addr.into()) };
+        let a = Address { rule: 1, epoch, inception: doc().to_bytes().to_vec(), addr: Some(addr.into()), offers: Vec::new() };
         encode(&seal(&a, |b| (1, b.to_vec())))
     }
 

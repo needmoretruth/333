@@ -12,6 +12,10 @@
 //!   `n333-lab fake-tor LABDIR IP ...` is that stand-in, started by `333-mod-tor`.
 //! - `n333-lab many BIN DIR COUNT` runs one `333-nano` holding COUNT identities
 //!   next to one peer and measures its memory and journal reads (same isolation).
+//!   With `noserve` last, the node does not serve recent records (asked or not).
+//! - `n333-lab archive BIN MODULE DIR COUNT` runs the archive module beside real
+//!   nodes with a stand-in S3 bucket (`n333-lab fake-s3 ...`) and askers of
+//!   recent records (`n333-lab ask ...`): fill, flood, upload, snapshot taken.
 //! - `n333-lab sample N K EPOCHS` compares the sampling rules on a simulated
 //!   population of N identities for a node watching K, over EPOCHS epochs;
 //!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md).
@@ -23,9 +27,12 @@
 
 #![forbid(unsafe_code)]
 
+mod archive;
 mod attacks;
+mod fakes3;
 mod faketor;
 mod first;
+mod flood;
 mod invite;
 mod mainline;
 mod many;
@@ -112,8 +119,14 @@ fn main() -> ExitCode {
         ["invite", bin, dir] => invite::invite_run(bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
-        ["many", bin, dir, count] => match count.parse() {
-            Ok(n) => many::many_run(bin, std::path::Path::new(dir), n),
+        ["fake-s3", rest @ ..] => fakes3::run(rest),
+        ["ask", rest @ ..] => flood::run(rest),
+        ["archive", bin, module, dir, count] => match count.parse() {
+            Ok(n) => archive::archive_run(bin, module, std::path::Path::new(dir), n),
+            Err(_) => Err(std::io::Error::other("COUNT is a number")),
+        },
+        ["many", bin, dir, count, rest @ ..] => match count.parse() {
+            Ok(n) => many::many_run(bin, std::path::Path::new(dir), n, rest.first() != Some(&"noserve")),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
         },
         ["mainline", listen, peers @ ..] => match listen.parse() {
@@ -121,7 +134,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | many BIN DIR COUNT | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | many BIN DIR COUNT [noserve] | archive BIN MODULE DIR COUNT | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

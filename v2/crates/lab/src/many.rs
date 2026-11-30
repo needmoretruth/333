@@ -26,7 +26,7 @@ const QUIET: [&str; 3] = ["--no-default-sources", "--no-mainline", "--no-nearby"
 
 /// Adds `count` identities to the stopped node at `home`: their seeds and documents
 /// in the home, their presence-chain checkpoints in its journal.
-fn add_identities(home: &Path, count: usize) -> io::Result<()> {
+pub(crate) fn add_identities(home: &Path, count: usize) -> io::Result<()> {
     let home = Home::new(home.to_path_buf());
     let mut journal = FsJournal::open(&home.journal())?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -42,7 +42,7 @@ fn add_identities(home: &Path, count: usize) -> io::Result<()> {
 }
 
 /// Identities node `i` watches now, from its status table.
-fn watched(run: &Run, i: usize) -> usize {
+pub(crate) fn watched(run: &Run, i: usize) -> usize {
     let home = run.home(i).to_string_lossy().into_owned();
     netns::sh(&[&run.bin, "--home", &home, "status"]).map_or(0, |t| t.lines().filter(|l| l.starts_with("333")).count())
 }
@@ -59,14 +59,14 @@ fn reads(pid: u32) -> (u64, u64, u64) {
 ///
 /// # Errors
 /// When the namespaces or the processes cannot be set up.
-pub(crate) fn many_run(bin: &str, dir: &Path, count: usize) -> io::Result<()> {
+pub(crate) fn many_run(bin: &str, dir: &Path, count: usize, serve: bool) -> io::Result<()> {
     let mut run = Run::new(bin, dir)?;
-    let result = scene(&mut run, count);
+    let result = scene(&mut run, count, serve);
     run.stop();
     result
 }
 
-fn scene(run: &mut Run, count: usize) -> io::Result<()> {
+fn scene(run: &mut Run, count: usize, serve: bool) -> io::Result<()> {
     netns::router(&run.dir)?;
     open_host("a", 11)?;
     open_host("b", 12)?;
@@ -79,6 +79,10 @@ fn scene(run: &mut Run, count: usize) -> io::Result<()> {
     run.halt(a)?;
     let t = Instant::now();
     add_identities(&run.home(a), count.saturating_sub(1))?;
+    let home = Home::new(run.home(a));
+    let mut settings = home.settings()?;
+    settings.serve = serve;
+    home.save_settings(&settings)?;
     println!("ADDED {} identities in {:.1} s", count.saturating_sub(1), t.elapsed().as_secs_f64());
     run.resume(a)?;
     // Every identity signs its address once (a third of a second each).
@@ -110,11 +114,25 @@ fn scene(run: &mut Run, count: usize) -> io::Result<()> {
     }
     run.working_set(1, 3 * EPOCH)?;
     run.memory();
-    // Two more samples, five epochs apart: memory that keeps growing shows here
-    // (the newcomer is still filling its watch at the first two).
+    asked_samples(run, a, serve)?;
+    run.nano(None, &run.home(b), &["status"]).map(drop)
+}
+
+/// Two more samples, five epochs apart: memory that keeps growing shows here
+/// (the newcomer is still filling its watch at the first two). Node `a` is
+/// asked for what it observed in each epoch (four pages from b's host), so a
+/// serving node is measured while it serves; one that does not refuses.
+fn asked_samples(run: &Run, a: usize, serve: bool) -> io::Result<()> {
+    let (me, at, genesis) = (std::env::current_exe()?.to_string_lossy().into_owned(), format!("{LAN}.11:3333"), run.id(a));
     for _ in 0..2 {
-        pause(5 * EPOCH);
+        for _ in 0..5 {
+            let asked = netns::ns("b", &[&me, "ask", &at, &EPOCH.to_string(), &genesis, "4"]).unwrap_or_default();
+            print!("{asked}");
+            pause(EPOCH);
+        }
         run.memory();
     }
-    run.nano(None, &run.home(b), &["status"]).map(drop)
+    let status = run.nano(None, &run.home(a), &["status"])?;
+    println!("SERVE {serve} {}", status.lines().find(|l| l.starts_with("Served to archives")).unwrap_or("nothing served"));
+    Ok(())
 }

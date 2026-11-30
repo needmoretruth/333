@@ -188,6 +188,13 @@ impl Watch {
         self.ran.set(self.base, epoch);
     }
 
+    /// The epochs this node ran through, within the window (what it serves to
+    /// archives, spec/archive.md).
+    #[must_use]
+    pub const fn ran_window(&self) -> &Window {
+        &self.ran
+    }
+
     /// C1: counts `id` present in `epoch` for a leaf received now, in epoch `now`.
     /// Returns whether this made it present.
     pub fn count(&mut self, id: &Identity, epoch: u64, now: u64) -> bool {

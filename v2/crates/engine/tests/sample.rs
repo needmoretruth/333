@@ -41,7 +41,10 @@ fn beyond_k_the_nearest_records_stay_and_honest_counts_hold() {
     }
     let s = net.node(0).status();
     assert!(!s.estimate.exact);
-    assert!(s.estimate.held as usize <= K);
+    // The reach is set by the K entries that count against K; the node's own
+    // identity, kept beyond K, is in the sample whenever its record's key falls
+    // inside the reach (which key that is depends on the record's bytes).
+    assert!(s.estimate.held as usize <= K + 1, "the sample rests on K and its own: {}", s.estimate.held);
     for (at, of) in [(1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (1, 2)] {
         if let Some((present, absent)) = net.attendance(at, of) {
             assert_eq!(absent, 0, "{at} counts {of} absent");

@@ -50,6 +50,7 @@ status.head = Epoch {} ({} seconds).
 status.took = Nodes that took your leaf: {} this epoch, {} in the last.
 status.believers = Believers seen: {} (present last epoch: {}, up to {}).
 status.estimate = Present last epoch in the whole network, estimated from the {} nearest identities this node watches: about {}.
+status.served = Served to archives: {} KB this epoch, {} KB in the last; asks refused: {}.
 status.module = Module {} {}: {}
 status.module_ready = ready
 status.module_busy = starting

@@ -57,6 +57,9 @@ pub struct Config {
     /// transport's onion address): while `listen` is `None` it signs no address
     /// record, so the first one it signs names the address it is reached at.
     pub address_later: bool,
+    /// Serve what this node observed to archives that ask, under per-epoch caps
+    /// (program default on; spec/archive.md).
+    pub serve: bool,
 }
 
 impl Config {
@@ -64,31 +67,13 @@ impl Config {
     #[must_use]
     pub const fn new(net: u32, listen: Option<String>, height: u8) -> Self {
         let (watch, rule) = (WATCH_PC, BASE_RULE);
-        Self { net, listen, pinned: Vec::new(), height, watch, neighbours: 8, holders: 8, genesis: None, inherit_age: true, rule, address_later: false }
+        let pinned = Vec::new();
+        Self { net, listen, pinned, height, watch, neighbours: 8, holders: 8, genesis: None, inherit_age: true, rule, address_later: false, serve: true }
     }
 }
 
-/// One push owed this epoch: this node's leaves to an identity whose node can be dialled.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Push {
-    pub target: Identity,
-    /// Where to dial it when it is not a watched identity (a holder a lookup found).
-    pub addr: Option<String>,
-    pub done: bool,
-    pub busy: bool,
-    pub last_try: u64,
-}
-
-/// A join in progress (through an invitation).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Joining {
-    pub addr: String,
-    pub pin: String,
-    pub busy: bool,
-    pub last_try: u64,
-    /// Tries that did not reach it, for the backoff.
-    pub tries: u32,
-}
+pub(crate) use crate::contact::Joining;
+pub(crate) use crate::gather::Push;
 
 /// A 333 v2 node without I/O.
 ///
@@ -145,6 +130,8 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) took: crate::took::Took,
     /// The budget of long presence checks, and the network's earliest epoch.
     pub(crate) checks: crate::check::Checks,
+    /// What this node served to archives this epoch, and the rare rule numbers.
+    pub(crate) serving: crate::serve::Serving,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -186,6 +173,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             entry,
             took: crate::took::Took::default(),
             checks: crate::check::Checks::default(),
+            serving: crate::serve::Serving::default(),
         };
         e.load();
         e
@@ -217,6 +205,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if self.is_local(&id) {
             self.own_addr.insert(id, o.body.addr.clone());
         }
+        self.serving.note(id, &o.body, self.local_ids.contains_key(&id));
         match o.body.addr.clone() {
             Some(addr) => self.reachable.insert(id, addr),
             None => self.reachable.remove(&id),
@@ -234,6 +223,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// stays in the DHT table: it is still a DHT node).
     pub(crate) fn forget_entry(&mut self, e: &Entry) {
         self.reachable.remove(&e.id);
+        self.serving.forget(&e.id);
         self.batches.retain(|(id, _), _| *id != e.id);
         self.duplicity.remove(&e.id);
         self.nb.chosen.retain(|n| *n != e.id);

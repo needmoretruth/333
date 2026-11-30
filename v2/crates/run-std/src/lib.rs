@@ -14,6 +14,7 @@ pub mod meet;
 mod modules;
 mod net;
 pub mod node;
+pub mod serving;
 pub mod socks;
 
 pub use home::{Home, Settings};

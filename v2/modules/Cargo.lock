@@ -474,6 +474,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cobs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "compression-codecs"
 version = "0.4.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -482,8 +491,8 @@ dependencies = [
  "compression-core",
  "flate2",
  "liblzma",
- "zstd",
- "zstd-safe",
+ "zstd 0.14.5",
+ "zstd-safe 8.4.0",
 ]
 
 [[package]]
@@ -1045,6 +1054,18 @@ dependencies = [
  "subtle",
  "zeroize",
 ]
+
+[[package]]
+name = "embedded-io"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef1a6892d9eef45c8fa6b9e0086428a2cca8491aca8f787c534a3d6d0bcb3ced"
+
+[[package]]
+name = "embedded-io"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "enum-ordinalize"
@@ -1802,6 +1823,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "instant-xml"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0201956651e8e4b5a78978dd2840bbb3797227a262a74f47b3576ef053b53bb"
+dependencies = [
+ "instant-xml-macros",
+ "xmlparser",
+]
+
+[[package]]
+name = "instant-xml-macros"
+version = "0.7.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0f38f6d268cc5e23813c7b2b5bae70317626bf4a95c6de1136b96a221c45148f"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "inventory"
 version = "0.3.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2096,6 +2138,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2148,6 +2200,61 @@ dependencies = [
 ]
 
 [[package]]
+name = "n333-dht"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-wire",
+]
+
+[[package]]
+name = "n333-engine"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-dht",
+ "n333-meet",
+ "n333-msg",
+ "n333-presence",
+ "n333-roll",
+ "n333-rules",
+ "n333-wire",
+ "serde",
+]
+
+[[package]]
+name = "n333-meet"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-msg",
+ "n333-wire",
+]
+
+[[package]]
+name = "n333-mod-archive"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "jiff 0.2.46",
+ "n333-crypto",
+ "n333-engine",
+ "n333-modkit",
+ "n333-msg",
+ "n333-presence",
+ "n333-rules",
+ "n333-run-std",
+ "n333-wire",
+ "rusty-s3",
+ "serde",
+ "sha2 0.11.2",
+ "tokio",
+ "ureq",
+ "url",
+ "zstd 0.13.6",
+]
+
+[[package]]
 name = "n333-mod-arti"
 version = "0.1.0"
 dependencies = [
@@ -2181,6 +2288,70 @@ dependencies = [
  "n333-crypto",
  "sha2 0.11.2",
  "tokio",
+]
+
+[[package]]
+name = "n333-msg"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-wire",
+ "serde",
+]
+
+[[package]]
+name = "n333-presence"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+]
+
+[[package]]
+name = "n333-roll"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-msg",
+ "n333-rules",
+ "n333-wire",
+]
+
+[[package]]
+name = "n333-rules"
+version = "0.1.0"
+
+[[package]]
+name = "n333-run-std"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "n333-crypto",
+ "n333-dht",
+ "n333-engine",
+ "n333-modkit",
+ "n333-msg",
+ "n333-presence",
+ "n333-rules",
+ "n333-store-fs",
+ "n333-wire",
+ "tokio",
+]
+
+[[package]]
+name = "n333-store-fs"
+version = "0.1.0"
+dependencies = [
+ "n333-engine",
+]
+
+[[package]]
+name = "n333-wire"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-presence",
+ "postcard",
+ "serde",
 ]
 
 [[package]]
@@ -2611,6 +2782,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "postcard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5431b3dcfdf6d1985c87d11f267a171c0dec0a8cd544c6727b747d36365f1fca"
+dependencies = [
+ "cobs",
+ "embedded-io 0.4.0",
+ "embedded-io 0.6.1",
+ "serde",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3012,6 +3195,25 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "rusty-s3"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c091b4ca9c4d51c1a959fa746cc74f5a612a2242070a4ae7b14e22b04c71f8c"
+dependencies = [
+ "base64",
+ "hmac 0.13.0",
+ "instant-xml",
+ "jiff 1.0.3",
+ "md-5",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2 0.11.2",
+ "url",
+ "zeroize",
+]
 
 [[package]]
 name = "safelog"
@@ -5092,6 +5294,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6d49784317cd0d1ee7ec5c716dd598ec5b4483ea832a2dced265471cc0f690ae"
 
 [[package]]
+name = "ureq"
+version = "3.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3ac5cecf619ca81f66a96482db09687c9f7465af65f4300a8c30cca05bd5a59d"
+dependencies = [
+ "base64",
+ "log",
+ "percent-encoding",
+ "rustls",
+ "rustls-pki-types",
+ "ureq-proto",
+ "utf8-zero",
+ "webpki-roots",
+]
+
+[[package]]
+name = "ureq-proto"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "622dce33c252115466d83f63e9744a18f12b4406aae51a01c15ad8fcf1185eb3"
+dependencies = [
+ "base64",
+ "http",
+ "httparse",
+ "log",
+]
+
+[[package]]
 name = "url"
 version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5102,6 +5332,12 @@ dependencies = [
  "percent-encoding",
  "serde",
 ]
+
+[[package]]
+name = "utf8-zero"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "utf8_iter"
@@ -5546,6 +5782,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "xmlparser"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66fee0b777b0f5ac1c69bb06d361268faafa61cd4682ae064a171c16c433e9e4"
+
+[[package]]
 name = "xxhash-rust"
 version = "0.8.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5683,11 +5925,29 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zstd"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
+dependencies = [
+ "zstd-safe 7.4.2",
+]
+
+[[package]]
+name = "zstd"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "465cb081cac3a28a84ef547702dba1fe0f4a9f22e4e57a0b675ceee028c2af80"
 dependencies = [
- "zstd-safe",
+ "zstd-safe 8.4.0",
+]
+
+[[package]]
+name = "zstd-safe"
+version = "7.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
+dependencies = [
+ "zstd-sys",
 ]
 
 [[package]]

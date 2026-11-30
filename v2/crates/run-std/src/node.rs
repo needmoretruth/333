@@ -85,6 +85,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.watch = s.watch;
     cfg.inherit_age = s.inherit_age;
     cfg.neighbours = s.neighbours;
+    cfg.serve = s.serve;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform, unix_now());
     for (seed, inc) in home.identities()? {
@@ -122,6 +123,7 @@ pub fn status_lines(engine: &Node) -> String {
         out.push_str(&format!("stated-address {}\n", before.as_deref().unwrap_or("-")));
     }
     out.push_str(&format!("estimate {}\nheld {}\nexact {}\n", s.estimate.present, s.estimate.held, u8::from(s.estimate.exact)));
+    out.push_str(&crate::serving::served_line(engine));
     for (source, n) in &s.first_contacts {
         out.push_str(&format!("first-contacts {} {n}\n", format!("{source:?}").to_lowercase()));
     }
@@ -269,7 +271,7 @@ impl Running {
         let (engine, writers, tx, budget) = (&mut self.engine, &mut self.writers, &self.tx, &self.budget);
         match input {
             Input::Accepted(s) => {
-                let conn = engine.accept();
+                let conn = engine.accept_from(s.peer_addr().map_or(0, |a| crate::serving::source_of(a.ip())));
                 writers.insert(conn, net::attach(conn, s, tx, budget));
             }
             Input::Connected(conn, s) => {
@@ -322,6 +324,7 @@ impl Running {
                 out.push_str(&self.modules.status_lines());
                 (out, false)
             }
+            "servers" => (crate::serving::servers_lines(&self.engine), false),
             "invite" => (invite(&self.engine, self.engine.listen()).map_or("invite -\n".into(), |i| format!("invite {i}\n")), false),
             "stop" => ("stopping\n".into(), true),
             _ => ("error unknown request\n".into(), false),
