@@ -47,12 +47,15 @@ struct Slot {
     next_start: Instant,
     backoff: Duration,
     restarts: u32,
+    /// Switched off by the user (`modules/off`): installed, never started.
+    off: bool,
 }
 
 impl Slot {
-    fn new(installed: Installed) -> Self {
+    fn new(installed: Installed, off: bool) -> Self {
         let now = Instant::now();
-        Self { installed, child: None, to: None, run: 0, hello: None, state: None, started: now, next_start: now, backoff: Duration::from_secs(1), restarts: 0 }
+        let backoff = Duration::from_secs(1);
+        Self { installed, child: None, to: None, run: 0, hello: None, state: None, started: now, next_start: now, backoff, restarts: 0, off }
     }
 }
 
@@ -84,17 +87,19 @@ impl Modules {
         all.iter().filter(|(k, _)| k.starts_with(&prefix)).collect()
     }
 
-    /// Reads the installed list and the settings again: starts new modules,
-    /// restarts replaced ones and those whose settings changed, stops removed ones.
+    /// Reads the installed list, the switched-off list and the settings again:
+    /// starts new modules and those switched on, restarts replaced ones and those
+    /// whose settings changed, stops removed ones and those switched off.
     pub(crate) async fn reload(&mut self, settings: Vec<(String, String)>) {
         let installed = self.reg.modules().unwrap_or_default();
+        let off = self.reg.off().unwrap_or_default();
         let old = core::mem::replace(&mut self.settings, settings);
         let changed: Vec<String> = self.slots.keys().filter(|n| Self::settings_of(&old, n) != Self::settings_of(&self.settings, n)).cloned().collect();
         let mut gone: Vec<Slot> = Vec::new();
         self.slots.retain(|n, s| {
             let keep = installed.iter().any(|i| &i.name == n);
             if !keep {
-                gone.push(core::mem::replace(s, Slot::new(s.installed.clone())));
+                gone.push(core::mem::replace(s, Slot::new(s.installed.clone(), true)));
             }
             keep
         });
@@ -102,10 +107,13 @@ impl Modules {
         let mut replaced: Vec<&mut Slot> = self
             .slots
             .values_mut()
-            .filter(|s| changed.contains(&s.installed.name) || installed.iter().any(|i| i.name == s.installed.name && i.sha256 != s.installed.sha256))
+            .filter(|s| {
+                let name = &s.installed.name;
+                changed.contains(name) || off.contains(name) != s.off || installed.iter().any(|i| &i.name == name && i.sha256 != s.installed.sha256)
+            })
             .collect();
         for s in &mut replaced {
-            (s.backoff, s.next_start) = (Duration::from_secs(1), now);
+            (s.backoff, s.next_start, s.off) = (Duration::from_secs(1), now, off.contains(&s.installed.name));
         }
         replaced.extend(gone.iter_mut());
         stop_slots(&mut replaced).await;
@@ -116,7 +124,8 @@ impl Modules {
                     (s.installed, s.backoff, s.next_start) = (i, Duration::from_secs(1), now);
                 }
                 None => {
-                    self.slots.insert(i.name.clone(), Slot::new(i));
+                    let switched_off = off.contains(&i.name);
+                    self.slots.insert(i.name.clone(), Slot::new(i, switched_off));
                 }
             }
         }
@@ -128,7 +137,7 @@ impl Modules {
         let now = Instant::now();
         let names: Vec<String> = self.slots.keys().cloned().collect();
         for name in names {
-            let Some(s) = self.slots.get_mut(&name) else { continue };
+            let Some(s) = self.slots.get_mut(&name).filter(|s| !s.off) else { continue };
             let ended = s.child.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None)));
             let silent = s.child.is_some() && s.hello.is_none() && now.duration_since(s.started) > HELLO_WITHIN;
             if ended || silent {
@@ -250,6 +259,7 @@ impl Modules {
         for (name, s) in &self.slots {
             let st = s.state.as_ref();
             let phase = match (&s.child, &s.hello) {
+                _ if s.off => "off",
                 (None, _) => "waiting",
                 (Some(_), None) => "starting",
                 (Some(_), Some(_)) => "running",

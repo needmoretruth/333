@@ -1,0 +1,150 @@
+//! The one window: the node's state on top, the modules under it, and behind
+//! the expert switch the node's settings. Switches and state only; each
+//! explanation opens from its "i".
+
+pub mod draft;
+mod expert;
+mod modules;
+mod status;
+
+use crate::catalog::{Lang, tr};
+use crate::link::{Order, Snapshot};
+use crate::ui::fonts::mark;
+use crate::ui::tokens::{self, Tokens};
+use crate::ui::widgets::{self, card, info, para, row, segments};
+use draft::Draft;
+use egui::{Align, Id, Layout, RichText, Ui};
+
+/// What a frame of the screen draws from and hands back.
+pub struct Cx<'a> {
+    /// The language.
+    pub lang: Lang,
+    /// The colours.
+    pub t: Tokens,
+    /// What the node and its home say.
+    pub snap: &'a Snapshot,
+    /// Whether expert mode is on.
+    pub expert: &'a mut bool,
+    /// The language the user picked this frame.
+    pub new_lang: Option<Lang>,
+    /// The expert settings being edited.
+    pub draft: &'a mut Draft,
+    /// The home folder.
+    pub home: &'a std::path::Path,
+    /// What the user asked for this frame.
+    pub orders: Vec<Order>,
+    /// How far the ring of the state light has grown, while it grows.
+    pub ring: Option<f32>,
+}
+
+/// Whether the explanation `id` is open; toggled by its "i".
+fn open_state(ui: &Ui, id: Id) -> bool {
+    ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false)
+}
+
+/// A card row with a name, its "i", and a control at the right; the explanation
+/// opens under it. Returns what `control` returns.
+pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
+    let id = Id::unique(("about", key));
+    let mut open = open_state(ui, id);
+    let t = cx.t;
+    let out = row(
+        ui,
+        tokens::ROW,
+        |ui| {
+            widgets::line(ui, RichText::new(name).size(tokens::TEXT));
+            if !about.is_empty() && info(ui, &t, id.with("i"), open, tr(cx.lang, "info")).clicked() {
+                open = !open;
+            }
+        },
+        control,
+    );
+    if open && !about.is_empty() {
+        para(ui, &t, about);
+        ui.add_space(10.0);
+    }
+    ui.data_mut(|d| d.insert_temp(id, open));
+    out
+}
+
+/// The header: the 333 mark, the app's name, the language switch.
+fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let t = cx.t;
+    let lang = cx.lang;
+    let choices: Vec<(Lang, &str)> = Lang::ALL.iter().map(|l| (*l, tr(lang, if *l == Lang::En { "lang.en" } else { "lang.ko" }))).collect();
+    row(
+        ui,
+        tokens::HEADER,
+        |ui| {
+            ui.add(egui::Label::new(RichText::new("333").family(mark()).size(tokens::MARK).color(t.ink_strong)).selectable(false));
+            ui.add_space(2.0);
+            ui.add(egui::Label::new(RichText::new(tr(lang, "app.name")).size(tokens::TEXT).color(t.dim)).selectable(false));
+        },
+        |ui| {
+            if let Some(l) = segments(ui, &t, Id::unique("lang"), &choices, lang) {
+                cx.new_lang = Some(l);
+            }
+        },
+    );
+}
+
+/// The expert switch, in a card of its own under the modules.
+fn expert_switch(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let t = cx.t;
+    let on = *cx.expert;
+    let (name, about) = (tr(cx.lang, "expert"), tr(cx.lang, "expert.about"));
+    let clicked = card(ui, &t, |ui| setting(ui, cx, "expert", name, about, |ui| widgets::switch(ui, &t, Id::unique("expert"), on, true, name).clicked()));
+    if clicked {
+        *cx.expert = !on;
+    }
+}
+
+/// A number for what the state line says, so a change of it can be seen.
+#[must_use]
+pub fn state_code(snap: &Snapshot) -> u8 {
+    use crate::link::Node;
+    use crate::status::Touch;
+    match (&snap.node, snap.status.as_ref().map(crate::status::Status::touch)) {
+        (Node::Running, Some(Touch::Dialled(_) | Touch::Reached(_))) => 1,
+        (Node::Running, Some(Touch::Lost(_))) => 2,
+        (Node::Running, Some(Touch::Alone)) => 3,
+        (Node::Stopped, _) => 5,
+        (Node::Failed(_), _) => 6,
+        _ => 4,
+    }
+}
+
+/// Whether the foot bar shows: expert settings edited and not yet applied.
+#[must_use]
+pub fn has_foot(cx: &Cx<'_>) -> bool {
+    *cx.expert && expert::edited(cx)
+}
+
+/// The foot bar: Undo and Apply.
+pub fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
+    expert::apply_bar(ui, cx);
+}
+
+/// Draws the whole window into `ui`.
+pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let width = ui.available_width().min(tokens::PAGE_WIDTH);
+    let side = ((ui.available_width() - width) / 2.0).max(0.0);
+    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+        ui.horizontal(|ui| {
+            ui.add_space(side);
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                header(ui, cx);
+                status::card(ui, cx);
+                modules::list(ui, cx);
+                ui.add_space(tokens::GAP_CARD);
+                expert_switch(ui, cx);
+                if *cx.expert {
+                    expert::settings(ui, cx);
+                }
+                ui.add_space(tokens::GAP_CARD + 8.0);
+            });
+        });
+    });
+}

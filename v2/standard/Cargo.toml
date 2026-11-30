@@ -1,0 +1,62 @@
+# 333 Standard: the desktop app around a 333-nano.
+#
+# Its own workspace, so the window toolkit's dependencies and features never
+# reach 333-nano's build: cargo unifies the features of everything a workspace
+# builds together, and the nano's size budget is its own. The app reads and
+# writes the node's home through the same crates the node uses (shared by path)
+# and talks to the running node only through its local API and its program.
+
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "n333-standard"
+description = "333 Standard: the desktop window that shows and switches a 333-nano and its modules."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+repository = "https://github.com/needmoretruth/333"
+
+[lib]
+name = "n333_standard"
+path = "src/lib.rs"
+
+[[bin]]
+name = "333-standard"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.37", default-features = false, features = ["glow", "wayland", "x11", "accesskit"] }
+egui = { version = "0.37", default-features = false }
+n333-modkit = { path = "../crates/modkit" }
+n333-run-std = { path = "../crates/run-std" }
+n333-engine = { path = "../crates/engine" }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+panic = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+indexing_slicing = "warn"
+too_many_lines = "warn"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+
+[profile.release]
+strip = "symbols"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+opt-level = "s"

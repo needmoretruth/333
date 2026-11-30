@@ -1,0 +1,119 @@
+//! `333-standard`: the desktop window of a 333 node.
+//!
+//! It shows whether the node is in touch and how, the believers it counts, the
+//! epoch and the encryption, and switches each module the node carries on and
+//! off. Behind the expert switch it opens the node's settings. It drives a real
+//! `333-nano` only through what the nano offers every program: its local API
+//! (`<home>/control.sock`), its files, and its own commands (`333-nano module
+//! on|off`); so the nano stays the same program with or without a window.
+//!
+//! ```text
+//! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang en|ko]
+//!              [--theme system|dark|light] [--expert on|off] [--size WxH]
+//! ```
+
+#![forbid(unsafe_code)]
+
+use n333_standard::catalog::{Lang, say, tr};
+use n333_standard::prefs::Prefs;
+use n333_standard::ui::theme::Theme;
+use n333_standard::{app, link};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+/// The window's size when it opens, until it fits its height to the basic
+/// screen, and the least it can be made: 410 wide holds the status card's
+/// three columns with "next count in 59 s" and "present last epoch" on one
+/// line each (106 px at 13 px in Atkinson, per column of 110).
+const WINDOW: [f32; 2] = [440.0, 620.0];
+const WINDOW_MIN: [f32; 2] = [410.0, 480.0];
+/// The window icon: the site's favicon at 128 pixels, raw RGBA
+/// (`magick -background none -density 384 site/favicon.svg -resize 128x128 -depth 8 rgba:icon-128.rgba`).
+const ICON: &[u8] = include_bytes!("../assets/icon-128.rgba");
+
+/// What the command line asked for.
+struct Args {
+    home: PathBuf,
+    nano: PathBuf,
+    start: bool,
+    lang: Option<Lang>,
+    theme: Option<Theme>,
+    expert: Option<bool>,
+    size: Option<[f32; 2]>,
+}
+
+/// The `333-nano` beside this program, else the one on the PATH.
+fn nano_beside() -> PathBuf {
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("333-nano")));
+    beside.filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from("333-nano"))
+}
+
+fn size(word: &str) -> Option<[f32; 2]> {
+    let (w, h) = word.split_once('x')?;
+    Some([w.parse().ok()?, h.parse().ok()?])
+}
+
+fn args() -> Result<Args, String> {
+    let home = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"));
+    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None };
+    let mut it = std::env::args().skip(1);
+    while let Some(w) = it.next() {
+        let mut value = || it.next().ok_or_else(|| w.clone());
+        match w.as_str() {
+            "--home" => a.home = PathBuf::from(value()?),
+            "--nano" => a.nano = PathBuf::from(value()?),
+            "--no-start" => a.start = false,
+            "--lang" => a.lang = Some(Lang::of_code(&value()?).ok_or_else(|| w.clone())?),
+            "--theme" => a.theme = Some(Theme::of_word(&value()?).ok_or_else(|| w.clone())?),
+            "--expert" => a.expert = Some(value()? == "on"),
+            "--size" => a.size = Some(size(&value()?).ok_or_else(|| w.clone())?),
+            _ => return Err(w),
+        }
+    }
+    Ok(a)
+}
+
+fn icon() -> egui::IconData {
+    egui::IconData { rgba: ICON.to_vec(), width: 128, height: 128 }
+}
+
+fn main() -> ExitCode {
+    let lang = Lang::of_desktop();
+    let a = match args() {
+        Ok(a) => a,
+        Err(word) => {
+            eprintln!("{}", say(lang, "cli.bad", &[&word]));
+            eprintln!("{}", tr(lang, "cli.usage"));
+            return ExitCode::from(2);
+        }
+    };
+    let mut prefs = Prefs::load(&Prefs::path(&a.home));
+    prefs.lang = a.lang.unwrap_or(prefs.lang);
+    prefs.theme = a.theme.unwrap_or(prefs.theme);
+    prefs.expert = a.expert.unwrap_or(prefs.expert);
+    let title = tr(prefs.lang, "app.title");
+    let viewport = egui::ViewportBuilder::default()
+        .with_app_id("333-standard")
+        .with_title(title)
+        .with_inner_size(a.size.unwrap_or(WINDOW))
+        .with_min_inner_size(WINDOW_MIN)
+        .with_icon(icon());
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    let (home, nano, start, fit) = (a.home, a.nano, a.start, a.size.is_none());
+    let ran = eframe::run_native(
+        title,
+        options,
+        Box::new(move |cc| {
+            let ctx = cc.egui_ctx.clone();
+            let link = link::Link::start(home.clone(), nano, start, Box::new(move || ctx.request_repaint()));
+            Ok(Box::new(app::App::new(link, home, prefs, fit)))
+        }),
+    );
+    match ran {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{}", say(lang, "error.command", &["333-standard", &e.to_string()]));
+            ExitCode::FAILURE
+        }
+    }
+}

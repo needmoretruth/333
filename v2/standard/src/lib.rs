@@ -1,0 +1,14 @@
+//! 333 Standard, the desktop window of a 333 node, as a library: the binary
+//! `333-standard` (src/main.rs) is its command line, and the screen tests
+//! draw the same screen.
+
+#![forbid(unsafe_code)]
+
+pub mod app;
+pub mod catalog;
+pub mod link;
+pub mod modules;
+pub mod prefs;
+pub mod screen;
+pub mod status;
+pub mod ui;

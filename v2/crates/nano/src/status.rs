@@ -97,6 +97,7 @@ fn modules(lines: &str, out: &mut String) {
             let state = match (field(m, "state"), field(m, "ready")) {
                 ("running", "1") => say("status.module_ready", &[]),
                 ("running", _) => say("status.module_busy", &[]),
+                ("off", _) => say("status.module_off", &[name]),
                 _ => say("status.module_down", &[field(m, "restarts")]),
             };
             out.push_str(&say("status.module", &[name, field(m, "version"), &state]));
