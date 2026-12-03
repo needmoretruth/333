@@ -663,6 +663,7 @@ dependencies = [
  "n333-store-fs",
  "n333-wire",
  "sha2 0.11.2",
+ "socket2",
 ]
 
 [[package]]

@@ -37,6 +37,12 @@
 //!   samples only while it is fresh, 1 (default, the rule) also while its
 //!   identity is seen, 2 as 1 with moves needing no record (`trial::variant`);
 //!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md).
+//! - `n333-lab nat BIN BEFORE DIR` runs nodes behind each kind of home router,
+//!   build BEFORE then build BIN in one run, and measures who can dial whom,
+//!   punched connections and bytes per epoch (`crate::natscene`); `n333-lab
+//!   gateway MODE LAN WAN` is a router's UPnP, NAT-PMP or PCP service there.
+//! - `n333-lab holes DIR` compares TCP simultaneous open with UDP hole punching
+//!   for every pair of router kinds (`crate::holes`).
 //! - `n333-lab mainline LISTEN [PEER...]` is a stand-in mainline DHT node for that
 //!   run.
 //!
@@ -52,10 +58,14 @@ mod fakes3;
 mod faketor;
 mod first;
 mod flood;
+mod gateway;
+mod holes;
 mod invite;
 mod mainline;
 mod many;
 mod mixed;
+mod natlab;
+mod natscene;
 mod netns;
 mod observers;
 mod pass;
@@ -222,6 +232,7 @@ fn main() -> ExitCode {
             }
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
         },
+        [cmd @ ("nat" | "holes" | "holes-rv" | "holes-client" | "gateway"), rest @ ..] => natscene::command(cmd, rest),
         ["mainline", listen, peers @ ..] => match listen.parse() {
             Ok(l) => mainline::serve(l, &peers.iter().filter_map(|p| p.parse().ok()).collect::<Vec<_>>()),
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),

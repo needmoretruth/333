@@ -25,6 +25,8 @@ n333-seal.workspace = true
 clatter = { workspace = true, features = ["getrandom"] }
 sha2.workspace = true
 hmac = "0.13"
+# Only for SO_REUSEPORT in the hole punching measurement (`holes`).
+socket2 = { workspace = true, features = ["all"] }
 
 [lints]
 workspace = true
