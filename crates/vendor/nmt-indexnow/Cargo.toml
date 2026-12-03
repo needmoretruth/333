@@ -1,0 +1,16 @@
+[package]
+name = "nmt-indexnow"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Tells the IndexNow search engines which pages of an NMT product changed: the same rules as the kit's ts/indexnow.ts."
+
+# Products carry a byte-identical copy of this crate, written by `node ~/nmt/kit/bin/kit.mjs sync`.
+# Edit it in ~/nmt/kit only; `kit.mjs check` fails in each product on any difference.
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"
+# The client 333 already builds with (rustls, no default features), so a product adds no second HTTP stack.
+ureq = { version = "3.4", default-features = false, features = ["rustls"] }
