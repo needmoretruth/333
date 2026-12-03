@@ -1,0 +1,4 @@
+# The NMT kit's own format (~/nmt/kit/rustfmt.toml), so `cargo fmt` leaves its byte-identical copies here as they
+# are: formatted to this repository's width, `kit.mjs check` would find them differing from the kit.
+max_width = 120
+use_small_heuristics = "Max"

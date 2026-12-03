@@ -1,91 +1,61 @@
 //! Telling search engines which pages changed, once a release is running (IndexNow).
 //!
-//! The pages whose date ([`crate::deploy::lastmod`]) differs from the release that ran
-//! before, or that it did not have, are sent in one request to the shared IndexNow
-//! endpoint, which passes them to every engine taking part. The key that proves the
-//! site sent them is public by design: it is the file `site/<key>.txt`, served at the
-//! site's root, whose text is its own name.
+//! Each page goes with its date ([`crate::deploy::lastmod`]) to the NMT kit's sender
+//! (`nmt-indexnow`), which sends the addresses whose date differs from the one the
+//! engines last accepted and keeps that record in `<releases>/.indexnow.json`, beside
+//! the releases so that it outlives them. A submission that failed goes again with the
+//! next release. The key that proves the site sent them is public by design: it is the
+//! file `site/<key>.txt`, served at the site's root, whose text is its own name.
 //!
 //! NOTHING HERE CAN FAIL A DEPLOY. The release is already running when this is called;
 //! a refused or unanswered request is one line in the journal, and crawlers still find
 //! the change through the sitemap.
 
 use std::path::Path;
-use std::time::Duration;
+use std::time::SystemTime;
 
-use crate::site::{self, LANGUAGES, Lastmod, ORIGIN, PAGES};
+use nmt_indexnow::{HostResult, Options};
 
-/// The shared endpoint.
-const ENDPOINT: &str = "https://api.indexnow.org/indexnow";
+use crate::site::{self, LANGUAGES, Lastmod, PAGES};
 
-/// How long the request may take, all of it.
-const PATIENCE: Duration = Duration::from_secs(20);
+/// The record of what the engines accepted, in the releases folder.
+const STATE_FILE: &str = ".indexnow.json";
 
-/// Send what changed between the site that ran (`before`, if there was one) and the
-/// site that runs now. Logs one line either way.
-pub(crate) fn notify(before: Option<&Path>, now: &Path) {
-    let old = before.map(site::read_lastmod).unwrap_or_default();
-    let new = site::read_lastmod(now);
-    let urls = changed(&old, &new);
-    if urls.is_empty() {
-        tracing::info!("no page changed; nothing to tell search engines");
-        return;
-    }
-    let Some(key) = key(now) else {
-        tracing::warn!(
-            "{} pages changed, and there is no IndexNow key file to send them with",
-            urls.len()
-        );
+/// Send the pages of `site` that changed since the engines last accepted them, and
+/// log how each host ended.
+pub(crate) fn notify(releases: &Path, site: &Path) {
+    let Some(key) = key(site) else {
+        tracing::warn!("there is no IndexNow key file; search engines are not told");
         return;
     };
-    let host = ORIGIN.trim_start_matches("https://");
-    let body = serde_json::json!({
-        "host": host,
-        "key": key,
-        "keyLocation": format!("{ORIGIN}/{key}.txt"),
-        "urlList": urls,
-    });
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(PATIENCE))
-        .build()
-        .into();
-    let sent = agent
-        .post(ENDPOINT)
-        .header("Content-Type", "application/json; charset=utf-8")
-        .send(body.to_string());
-    match sent {
-        Ok(answer) => tracing::info!(
-            "told IndexNow about {} changed pages ({})",
-            urls.len(),
-            answer.status()
-        ),
-        Err(error) => tracing::warn!(
-            "IndexNow was not told about {} changed pages: {error}",
-            urls.len()
-        ),
-    }
+    send(site, &releases.join(STATE_FILE), &Options::new(key));
 }
 
-/// The addresses of the pages whose date is new or different.
-fn changed(old: &Lastmod, new: &Lastmod) -> Vec<String> {
-    let mut urls = Vec::new();
-    for language in &LANGUAGES {
-        let Some(dates) = new.get(language.tag) else {
-            continue;
-        };
-        for page in &PAGES {
-            let Some(date) = dates.get(page.route) else {
-                continue;
-            };
-            let before = old
-                .get(language.tag)
-                .and_then(|dates| dates.get(page.route));
-            if before != Some(date) {
-                urls.push(language.url(page));
-            }
+fn send(site: &Path, state: &Path, options: &Options) -> Vec<HostResult> {
+    let pages = pages(&site::read_lastmod(site));
+    let results = nmt_indexnow::notify(&pages, options, Some(state), SystemTime::now());
+    for result in &results {
+        if result.ok {
+            tracing::info!("IndexNow, {}: {}", result.host, result.detail);
+        } else {
+            tracing::warn!("IndexNow, {}: {}", result.host, result.detail);
         }
     }
-    urls
+    results
+}
+
+/// Every dated page: its address and its date, which is what tells a change.
+fn pages(dates: &Lastmod) -> Vec<(String, String)> {
+    LANGUAGES
+        .iter()
+        .filter_map(|language| Some((language, dates.get(language.tag)?)))
+        .flat_map(|(language, dates)| {
+            PAGES.iter().filter_map(move |page| {
+                let date = dates.get(page.route)?;
+                Some((language.url(page), date.clone()))
+            })
+        })
+        .collect()
 }
 
 /// The key: the one file at the site's root named 32 hexadecimal digits and `.txt`
@@ -103,33 +73,131 @@ fn key(site: &Path) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
     use super::*;
 
-    #[test]
-    fn only_pages_with_a_new_date_are_sent() {
-        let date = |route: &str, when: &str| (route.to_owned(), when.to_owned());
-        let old: Lastmod = [("en".to_owned(), [date("", "1"), date("law", "1")].into())].into();
-        let new: Lastmod = [
-            (
-                "en".to_owned(),
-                [date("", "1"), date("law", "2"), date("about", "1")].into(),
-            ),
-            ("ko".to_owned(), [date("", "1")].into()),
-        ]
-        .into();
-        assert_eq!(
-            changed(&old, &new),
-            [
-                "https://the333.dev/law",
-                "https://the333.dev/about",
-                "https://the333.dev/ko/"
-            ]
-        );
+    fn repository_site() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site")
     }
 
     #[test]
     fn the_repository_has_its_key() {
-        let site = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site");
-        assert_eq!(key(&site).map(|key| key.len()), Some(32));
+        assert_eq!(key(&repository_site()).map(|key| key.len()), Some(32));
+    }
+
+    /// A stand-in for the site and the endpoint: serves `/<key>.txt` and records the
+    /// address lists posted to `/submit`.
+    fn stub(key: String) -> (String, Arc<Mutex<Vec<Vec<String>>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let posted = Arc::new(Mutex::new(Vec::new()));
+        let seen = posted.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let (mut line, mut length) = (String::new(), 0);
+                reader.read_line(&mut line).unwrap();
+                loop {
+                    let mut header = String::new();
+                    reader.read_line(&mut header).unwrap();
+                    if header.trim().is_empty() {
+                        break;
+                    }
+                    if let Some(v) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = v.trim().parse().unwrap();
+                    }
+                }
+                let mut body = vec![0; length];
+                reader.read_exact(&mut body).unwrap();
+                let (status, text) = if line.starts_with(&format!("GET /{key}.txt ")) {
+                    (200, key.clone())
+                } else if line.starts_with("POST /submit ") {
+                    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                    let urls = body["urlList"].as_array().unwrap();
+                    let urls = urls.iter().map(|u| u.as_str().unwrap().to_owned());
+                    seen.lock().unwrap().push(urls.collect());
+                    (202, String::new())
+                } else {
+                    (404, String::new())
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{text}",
+                    text.len()
+                );
+                stream.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        (origin, posted)
+    }
+
+    fn dated(dir: &Path, dates: &[(&str, &str, &str)]) {
+        let mut lastmod = Lastmod::new();
+        for (tag, route, date) in dates {
+            let language = lastmod.entry((*tag).to_owned()).or_default();
+            language.insert((*route).to_owned(), (*date).to_owned());
+        }
+        std::fs::create_dir_all(dir).unwrap();
+        let text = serde_json::to_string(&lastmod).unwrap();
+        std::fs::write(dir.join(site::LASTMOD_FILE), text).unwrap();
+    }
+
+    /// Two releases in a row, against a stub: the first sends every dated page, the
+    /// second only the ones whose date changed or that are new, and a third with no
+    /// change sends nothing.
+    #[test]
+    fn only_the_changed_pages_are_sent() {
+        let scratch = std::env::temp_dir().join(format!("n333-indexnow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&scratch);
+        let key = key(&repository_site()).unwrap();
+        let (origin, posted) = stub(key.clone());
+        let options = Options {
+            endpoint: format!("{origin}/submit"),
+            key_location: Some(format!("{origin}/{key}.txt")),
+            backoff: Duration::from_millis(1),
+            ..Options::new(key)
+        };
+        let state = scratch.join(STATE_FILE);
+        let (one, two) = (scratch.join("one"), scratch.join("two"));
+        let old = "2020-01-01";
+        dated(&one, &[("en", "", old), ("en", "law", old)]);
+        dated(
+            &two,
+            &[
+                ("en", "", old),
+                ("en", "law", "2020-02-02"),
+                ("en", "about", old),
+                ("ko", "", old),
+            ],
+        );
+
+        let first = send(&one, &state, &options);
+        let second = send(&two, &state, &options);
+        let third = send(&two, &state, &options);
+
+        assert!(
+            first
+                .iter()
+                .chain(&second)
+                .chain(&third)
+                .all(|result| result.ok)
+        );
+        assert_eq!(
+            *posted.lock().unwrap(),
+            [
+                vec!["https://the333.dev/", "https://the333.dev/law"],
+                vec![
+                    "https://the333.dev/law",
+                    "https://the333.dev/about",
+                    "https://the333.dev/ko/"
+                ],
+            ]
+        );
+        assert_eq!(third.iter().map(|result| result.urls).sum::<usize>(), 0);
+        std::fs::remove_dir_all(&scratch).unwrap();
     }
 }
