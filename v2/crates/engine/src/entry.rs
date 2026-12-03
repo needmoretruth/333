@@ -161,13 +161,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    /// The own signed address record of local identity 0 if others can dial it (what
-    /// a node leaves at a meeting point).
+    /// The own signed address record of local identity 0 if others can dial it at
+    /// its own address (what a node leaves at a meeting point; a door's address is
+    /// not the one the visit comes from).
     #[must_use]
     pub fn own_address_record(&self) -> Option<alloc::vec::Vec<u8>> {
         let id = self.locals.first()?.id;
         let (_, e) = self.watch.find(&id)?;
-        self.own_addr.get(&id)?.as_ref()?;
+        self.own_addr.get(&id)?.as_ref().filter(|a| self.cfg.listen.as_ref() == Some(*a))?;
         self.journal.read(crate::journal::Log::Address, e.address_at)
     }
 

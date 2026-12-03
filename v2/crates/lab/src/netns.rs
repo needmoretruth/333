@@ -51,14 +51,14 @@ pub(crate) fn spawn(name: &str, args: &[&str], log: &Path) -> io::Result<Child> 
     Command::new("ip").args(["netns", "exec", name]).args(args).env(LOG_WIRE.0, LOG_WIRE.1).stdin(Stdio::null()).stdout(out).stderr(err).spawn()
 }
 
-fn host(name: &str) -> io::Result<()> {
+pub(crate) fn host(name: &str) -> io::Result<()> {
     sh(&["ip", "netns", "add", name])?;
     ns(name, &["ip", "link", "set", "lo", "up"]).map(drop)
 }
 
 /// A veth pair from `name` (as `v<name>`) into the router namespace (as
 /// `p<name>`).
-fn wire(name: &str) -> io::Result<()> {
+pub(crate) fn wire(name: &str) -> io::Result<()> {
     let (v, p) = (format!("v{name}"), format!("p{name}"));
     sh(&["ip", "link", "add", &v, "type", "veth", "peer", "name", &p])?;
     sh(&["ip", "link", "set", &v, "netns", name])?;

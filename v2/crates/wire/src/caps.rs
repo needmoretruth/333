@@ -38,6 +38,14 @@ pub const CAP_RECENT: u16 = 5;
 /// snapshot covers; never in a Hello.
 pub const CAP_SNAPSHOT: u16 = 6;
 
+/// FROZEN number: the address of this record is not the node's own but its door:
+/// a node others can dial that holds a connection the node opened to it, and
+/// introduces a dialler to it for a simultaneous open (Punch frames, spec/entry.md
+/// section 11). Stated in the address record of a node behind a router; never in a
+/// Hello. A reader that does not know it dials the door, meets another key and
+/// drops it, as it would any address that does not answer.
+pub const CAP_DOOR: u16 = 7;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);

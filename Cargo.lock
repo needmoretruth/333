@@ -2924,6 +2924,7 @@ dependencies = [
  "hyper-util",
  "n333-core",
  "n333-store",
+ "nmt-indexnow",
  "pulldown-cmark",
  "rand_core 0.6.4",
  "serde",
@@ -2971,6 +2972,15 @@ dependencies = [
  "cfg_aliases",
  "libc",
  "memoffset",
+]
+
+[[package]]
+name = "nmt-indexnow"
+version = "1.0.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "ureq",
 ]
 
 [[package]]

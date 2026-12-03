@@ -143,6 +143,7 @@ wherever they travel. FROZEN numbers:
 | 24 | Part: the answer to Take, or its refusal (spec/archive.md) |
 | 25 | Seal: one handshake message of a sealed connection (section 5.1); its body is the raw message, not postcard |
 | 26 | Resume: one message of a resumed sealed connection (section 5.2); its body is the raw message, not postcard |
+| 27 | Punch: a door between a node behind a router and its diallers (spec/entry.md section 11); variants by index: Hold(identity), Open(address seen), Ask(identity), Dial(address), Shut |
 | 102 | Address record |
 | 105 | Batch record |
 | 107 | Equivocation proof |
@@ -327,6 +328,7 @@ appears.
 | 4 | a Show frame follows this Hello; listed only by a dialler that sends one (spec/entry.md) |
 | 5 | serves recent records; stated in the address record's `offers`, never in Hello (spec/archive.md) |
 | 6 | offers a full archive's snapshot over 333; stated in `offers` only, as 5 (spec/archive.md) |
+| 7 | the record's address is a door, not this node: dial it and ask for this identity (Punch, spec/entry.md section 11); stated in `offers` only, epochs 0 |
 
 ## 7. The network
 
@@ -363,7 +365,9 @@ the file itself.
   section 5.1), never without an address, whether the node takes sealed
   connections only (one byte, 1 for mode `only`, never 1 without a key), and
   `offers`: the capabilities the node serves with a number each (`(cap u16,
-  epochs u32)`, spec/archive.md), empty for most. Signed by the identity under
+  epochs u32)`, spec/archive.md), empty for most. With offer 7 the address and
+  key are those of a door node and the node behind it is met through it
+  (spec/entry.md section 11); such a record never enters the DHT table. Signed by the identity under
   `bound("333.v2.rec.addr", genesis)`. This is how an identity enters a network's records: a node watches
   an identity once it holds a valid address record of it. A node signs at most
   one an epoch; only the newest is kept. A node that takes no connections (no
@@ -489,7 +493,7 @@ reads until the node closes the connection. The answer starts with the line
 
 | request | answer lines |
 |---|---|
-| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
+| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). `mapped` (the outside address a home router forwards to this node over UPnP, PCP or NAT-PMP, or `-`), `door` (the door this node holds open and states, or `-`), `doors-held` (doors other nodes hold open at this one). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `servers` | `net`, `genesis`, `epoch`, then `server <identity> <address> <epochs>` per watched identity whose address record offers serving recent records (spec/archive.md) |
 | `stop` | `stopping`; the node then exits |

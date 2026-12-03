@@ -220,8 +220,8 @@ fn address_records_signed_ahead_are_taken_when_their_epoch_comes() {
 #[test]
 fn a_board_does_not_dial_what_it_cannot_reach() {
     let (mut lab, _) = Lab::new(1024);
-    lab.board.command(Command::Connect { conn: 900, addr: "10.33.0.12:3333".to_string(), seal: Seal::Key([5; 32]) });
-    lab.board.command(Command::Connect { conn: 901, addr: "example.org:3333".to_string(), seal: Seal::Plain });
+    lab.board.command(Command::Connect { conn: 900, addr: "10.33.0.12:3333".to_string(), seal: Seal::Key([5; 32]), door: None });
+    lab.board.command(Command::Connect { conn: 901, addr: "example.org:3333".to_string(), seal: Seal::Plain, door: None });
     let outs: Vec<Out> = core::iter::from_fn(|| lab.board.next_out()).collect();
     assert!(outs.iter().all(|o| !matches!(o, Out::Open { .. })), "{outs:?}");
 }
