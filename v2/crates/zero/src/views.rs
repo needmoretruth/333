@@ -162,7 +162,7 @@ fn glance(p: &mut Picture, info: &Info, w: Words) {
     p.text_before(RIGHT, NUMBERS, &format!("{}", info.praying), Font::Big, ROOM);
     let (into, net) = info.into_epoch;
     let time = left(net.saturating_sub(into), w);
-    p.text_before(0, 46, &w.form("next", format!("next epoch in {time}"), &[&time]), Font::Regular, ROOM);
+    p.text_before(0, 46, &w.form("next", format!("Next epoch in {time}"), &[&time]), Font::Regular, ROOM);
     p.bar(58, 4, into, net);
 }
 
@@ -181,16 +181,16 @@ fn detail(p: &mut Picture, info: &Info, w: Words) {
     let epoch = if info.phase == Phase::Running { format!("{}", info.epoch) } else { String::from("-") };
     let (minutes, neighbours) = (info.now_ms / 60_000, format!("{}", info.neighbours));
     let (h, m) = (format!("{}", minutes / 60), format!("{}", minutes % 60));
-    let watching = w.form("watching", format!("watching {watched} of {most}"), &[&watched, &most]);
-    let neighbours = w.form("neighbours", format!("neighbours {neighbours}"), &[&neighbours]);
+    let watching = w.form("watching", format!("Watching {watched} of {most}"), &[&watched, &most]);
+    let neighbours = w.form("neighbours", format!("Neighbours {neighbours}"), &[&neighbours]);
     let lines = [
-        w.form("id", format!("id {id}"), &[id]),
-        w.form("epoch", format!("epoch {epoch}"), &[&epoch]),
+        w.form("id", format!("ID {id}"), &[id]),
+        w.form("epoch", format!("Epoch {epoch}"), &[&epoch]),
         watching,
         neighbours,
-        w.form("memory", format!("ram {ram} psram {psram}"), &[&ram, &psram]),
-        w.form("up", format!("up {h}h{:02}m", minutes % 60), &[&h, &m]),
-        w.form("build", format!("build {}", info.build), &[info.build]),
+        w.form("memory", format!("RAM {ram} PSRAM {psram}"), &[&ram, &psram]),
+        w.form("up", format!("Up {h}h{:02}m", minutes % 60), &[&h, &m]),
+        w.form("build", format!("Build {}", info.build), &[info.build]),
     ];
     // English fits seven lines of the small font. A pack's letters are 13 rows
     // tall, so it gets six of the regular one and leaves out the build, which
