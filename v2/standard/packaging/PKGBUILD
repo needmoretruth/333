@@ -1,4 +1,4 @@
-# The Arch package, from linux-tree.sh's folder:
+# The Arch package, from the folder `n333-pack tree` makes (`n333-pack arch` runs makepkg):
 #   N333_TREE=<tree> N333_VERSION=<version> makepkg
 # The libraries the window opens while running, which no linker records, are
 # in depends with the rest.
@@ -13,7 +13,7 @@ depends=('glibc' 'gcc-libs' 'libglvnd' 'wayland' 'libx11' 'libxcursor' 'libxi' '
 options=('!strip' '!debug')
 
 package() {
-  cp -a "${N333_TREE:?set N333_TREE to linux-tree.sh output}/usr" "$pkgdir/"
+  cp -a "${N333_TREE:?set N333_TREE to the n333-pack tree folder}/usr" "$pkgdir/"
   install -D -m 644 "$pkgdir/usr/share/doc/333-standard/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   for l in "$pkgdir"/usr/share/doc/333-standard/LICENSE.*; do install -m 644 "$l" "$pkgdir/usr/share/licenses/$pkgname/"; done
 }

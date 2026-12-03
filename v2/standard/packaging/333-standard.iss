@@ -4,7 +4,7 @@
 ; (333-nano start, which the window runs). An update stops the node while it
 ; replaces the files and starts it again. The uninstaller stops the node and
 ; removes that entry first, and leaves the home (identities, settings) alone.
-; Compiled by windows.sh, which gives the paths and version in the environment.
+; Compiled by `n333-pack windows`, which gives the paths and version in the environment.
 #define Version GetEnv("N333_VERSION")
 #define Source GetEnv("N333_SOURCE")
 #define Icon GetEnv("N333_ICON")

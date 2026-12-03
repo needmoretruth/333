@@ -1,0 +1,18 @@
+[package]
+name = "n333-pack"
+description = "n333-pack: builds 333 Standard's packages, its signed modules, bridge programs and fonts."
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+repository = "https://github.com/needmoretruth/333"
+publish = false
+
+[dependencies]
+# Fonts: reads WOFF2, makes a static instance of a variable font, subsets (Apache-2.0).
+allsorts = { version = "0.17", default-features = false, features = ["flate2_rust"] }
+# The Korean national character set, to pick the common Hangul syllables (MIT or Apache-2.0).
+encoding_rs = "0.8"
+
+[lints]
+workspace = true

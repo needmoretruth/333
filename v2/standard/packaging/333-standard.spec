@@ -1,4 +1,4 @@
-# The Fedora package, from linux-tree.sh's folder (rpm.sh passes it as _tree).
+# The Fedora package, from the folder `n333-pack tree` makes (`n333-pack rpm` passes it as _tree).
 # rpmbuild reads what the programs link against by itself; the libraries the
 # window opens while running, which no linker records, are named here by their
 # library names, so any rpm system's packages of them answer.
