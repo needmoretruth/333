@@ -22,8 +22,8 @@ Cannot (whatever it spends):
 - **Pick which identities a node samples by choosing identities.** The sample is
   chosen by the item id of an identity's newest address record, a hash of a
   record signed by that identity. Grinding identity documents (cheap: 146 bytes,
-  prefix `333`) moves nothing; crowding Sybils into one corner of identity space
-  changes nothing beyond what the same Sybils spread out would.
+  prefix `333`) moves nothing; crowding identities into one corner of identity space
+  changes nothing beyond what the same identities spread out would.
 - **Move an identity's sample key without a new signature.** A node takes only the
   one encoding of a record (section 3); re-encoding a signed record to roll a new
   item id is refused.
@@ -43,22 +43,24 @@ Cannot (whatever it spends):
   the node's reach is refused before its signature is checked; reconciliation
   covers only the sampled ranges.
 
-Costs (the attacker can, and pays for each unit):
+Costs (anyone can, and pays for each unit):
 
-- **Inflate an estimate.** Each counted Sybil is a real identity in every
-  respect: an address record (one SLH-DSA signature, 0.3 to 1 s of CPU), and a
-  valid leaf pushed every epoch from a presence chain it committed to (the leaf
-  keeps the record in the samples, as for every identity). Measured: 0.94 to 1.07 counted per signature, against one node or
-  against all, concentrated or not (section 7). An attacker that pays for M such
-  identities raises everybody's estimate by about M, exactly as M honest users
-  would: the count cannot tell a cheap user from a Sybil, it only makes each one
-  cost the same.
-- **Push honest identities out of one node's table.** Keys that land within a
-  node's reach replace its farthest honest entries. Each costs N/K signatures on
+- **Add to the count by running more identities.** This is not an attack: 333
+  counts running nodes, not people, so every identity that keeps pushing valid
+  leaves is a node and counts as one, whoever runs it and however many one
+  machine runs. Each costs an address record (one SLH-DSA signature, 0.3 to 1 s
+  of CPU) and a valid leaf pushed every epoch from a presence chain it committed
+  to (the leaf keeps the record in the samples, as for every identity). What the
+  sampling rule guarantees is that nobody gets more than one count per identity
+  run: measured 0.94 to 1.07 counted per signature, against one node or against
+  all, crowded or not (section 7). M more identities raise everybody's estimate
+  by about M, the number of nodes added.
+- **Push other identities out of one node's table.** Keys that land within a
+  node's reach replace its farthest entries. Each costs N/K signatures on
   average (a key landing within reach is a 1 in N/K draw), once: a landed
-  Sybil that keeps pushing leaves stays until the node's own centre moves (its
-  address changes); the node's estimate stays unbiased (it rises by the Sybils, about 1 per signature), but it watches
-  fewer honest identities and its own view of them is noisier.
+  identity that keeps pushing leaves stays until the node's own centre moves (its
+  address changes); the node's estimate stays unbiased (it rises by the new identities, about 1 per signature), but it watches
+  fewer of the others and its own view of them is noisier.
 - **Lower an estimate by hiding.** Holding every relay of a node removes only what
   arrives by relays alone: measured -9% when all four relays hide (the direct
   path still brings 91%). Holding the identity's own connection as well is
@@ -228,12 +230,12 @@ signature) and 2,200 leaves (714 B) at K = 3,000. One reconciliation with a node
 of another centre sends about 1.35 K symbols (4,064 symbols, 64 KB at K = 3,000;
 480, 8 KB at K = 300), with a node of nearly the same centre a few hundred.
 
-Attacks at N = 100,000 (estimate against the honest truth; counted identities per
-signature the attacker paid):
+Distortions at N = 100,000 (estimate against the true number of running identities;
+counted identities per signature paid):
 
 | attack | K | C nearest records | A, 1 path | A, 2 paths |
 |---|---|---|---|---|
-| (a) 2,000 Sybils within 0.1% of identity space | 3,000 | 0.95 per signature | 0.00 | 0.04 |
+| (a) 2,000 identities crowded within 0.1% of identity space | 3,000 | 0.95 per signature | 0.00 | 0.04 |
 | (a) same | 300 | 0.97 per signature | 0.00 | 0.00 |
 | (b) 2 of 4 relays hide | 3,000 | -0.34% | -1.98% | -2.99% |
 | (b) 4 of 4 relays hide | 3,000 | -9.21% | -10.62% | -100% |
@@ -241,11 +243,11 @@ signature the attacker paid):
 | (c) 5,000 signatures aimed at node 0 | 3,000 | 1.07 per signature (156 landed) | 60.03 per signature | 59.98 per signature |
 | (c) same | 300 | 0.94 per signature (12 landed) | 588.72 per signature | 587.71 per signature |
 
-Design A ignores concentrated Sybils by luck of placement only. Ground into its
-intervals (which its pulls reveal), each Sybil still needs one signed record, but
+Design A ignores crowded identities by luck of placement only. Ground into its
+intervals (which its pulls reveal), each such identity still needs one signed record, but
 counts N/K-fold in the scaled interval counts, because grinding identity
 documents into an interval costs nothing; two paths per leaf do not help, since
-the Sybils deliver their own leaves. The chosen rule asks a
+those identities deliver their own leaves. The chosen rule asks a
 signature per counted identity everywhere, which is the reason it was chosen:
 under it an attacker cannot buy a node's view cheaply, only pay per identity.
 Hypothesis B shows only the identities some source happened to hold, a share of
