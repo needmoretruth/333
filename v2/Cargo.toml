@@ -11,7 +11,10 @@
 #             no I/O, no clock, no randomness of their own. The whole protocol
 #             lives here.
 #   platform  n333-store-fs, n333-run-std. Files, sockets, the OS clock.
-#   assembly  n333-nano (the `333-nano` binary).
+#             n333-zero: what the ESP32-S3 firmware (v2/firmware, its own
+#             workspace) and the computer that sets it up share.
+#   assembly  n333-nano (the `333-nano` binary) and its modules (n333-mod-*,
+#             for example n333-mod-esp32: a node on an ESP32-S3 board).
 #   tools     n333-check (the boundary and budget check), n333-lab (the
 #             network-namespace test bed and the measurements).
 #
@@ -76,6 +79,7 @@ n333-engine = { path = "crates/engine" }
 n333-store-fs = { path = "crates/store-fs" }
 n333-modkit = { path = "crates/modkit" }
 n333-run-std = { path = "crates/run-std" }
+n333-zero = { path = "crates/zero" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

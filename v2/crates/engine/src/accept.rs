@@ -22,9 +22,10 @@ use serde::Serialize;
 
 /// How many records may wait for their signer.
 const PENDING_MAX: usize = 512;
-/// How many bytes of records may wait (eight address records): a record left out
-/// comes again at the next reconciliation, so the list need not grow with a sync.
-const PENDING_BYTES: usize = 256 * 1024;
+/// How many bytes of records may wait by default (eight address records;
+/// [`crate::Config::pending_bytes`]): a record left out comes again at the next
+/// reconciliation, so the list need not grow with a sync.
+pub const PENDING_BYTES: usize = 256 * 1024;
 
 /// What became of a record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,17 +74,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.retry_pending();
     }
 
-    fn take_or_hold(&mut self, item: Item) -> Outcome {
+    pub(crate) fn take_or_hold(&mut self, item: Item) -> Outcome {
         let outcome = self.take(&item);
         let held: usize = self.pending.iter().map(|i| i.bytes.len()).sum();
-        let room = self.pending.len() < PENDING_MAX && held + item.bytes.len() <= PENDING_BYTES;
+        let room = self.pending.len() < PENDING_MAX && held + item.bytes.len() <= self.cfg.pending_bytes;
         if outcome == Outcome::Pending && room && !self.pending.contains(&item) {
             self.pending.push(item);
         }
         outcome
     }
 
-    fn retry_pending(&mut self) {
+    pub(crate) fn retry_pending(&mut self) {
         loop {
             let mut waiting = core::mem::take(&mut self.pending);
             by_priority(&mut waiting);

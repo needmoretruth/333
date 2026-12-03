@@ -25,13 +25,16 @@ const HEIGHT: u8 = 10;
 /// What the nodes pass so that no entry source runs: the peer joins by invitation.
 const QUIET: [&str; 3] = ["--no-default-sources", "--no-mainline", "--no-nearby"];
 
-/// Adds `count` identities to the stopped node at `home`: their seeds and documents
+/// Adds `count` identities to the stopped node at `home`, made in its current
+/// epoch: their seeds and documents
 /// in the home, their presence-chain checkpoints in its journal.
 pub(crate) fn add_identities(home: &Path, count: usize) -> io::Result<()> {
     let home = Home::new(home.to_path_buf());
     let mut journal = FsJournal::open(&home.journal())?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let epoch = now / EPOCH;
+    // The node's own epoch length: identities made in a later epoch than the
+    // network's are not yet valid, and the node never signs for them.
+    let epoch = now / u64::from(home.settings()?.net.max(1));
     for _ in 0..count {
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).map_err(|e| io::Error::other(e.to_string()))?;

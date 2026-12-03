@@ -223,6 +223,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
  "block-buffer 0.12.1",
+ "const-oid",
  "crypto-common 0.2.2",
  "ctutils",
 ]
@@ -374,6 +375,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "mio"
 version = "1.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -479,6 +490,27 @@ dependencies = [
  "n333-crypto",
  "n333-msg",
  "n333-wire",
+]
+
+[[package]]
+name = "n333-mod-esp32"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "md-5",
+ "n333-crypto",
+ "n333-engine",
+ "n333-modkit",
+ "n333-msg",
+ "n333-rules",
+ "n333-run-std",
+ "n333-wire",
+ "n333-zero",
+ "postcard",
+ "serde",
+ "serial2",
+ "sha2 0.11.2",
+ "tokio",
 ]
 
 [[package]]
@@ -609,6 +641,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "n333-zero"
+version = "0.1.0"
+dependencies = [
+ "n333-crypto",
+ "n333-engine",
+ "n333-msg",
+ "n333-rules",
+ "n333-run-std",
+ "n333-wire",
+ "postcard",
+ "serde",
+ "sha2 0.11.2",
+]
+
+[[package]]
 name = "opaque-debug"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -735,6 +782,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "serial2"
+version = "0.2.39"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c924c7ef58d1fb741cfecb65b9b38a9e049841edd1e419544089f0cbb5a127e7"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "windows-sys",
 ]
 
 [[package]]

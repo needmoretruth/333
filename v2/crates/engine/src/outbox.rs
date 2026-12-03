@@ -21,8 +21,8 @@ use n333_wire::{Frame, Identity, Kind};
 
 /// Records per Items frame.
 const ITEMS_PER_FRAME: usize = 48;
-/// Record bytes per Items frame (a longer record goes alone).
-const FRAME_BYTES: usize = 128 * 1024;
+/// Record bytes per Items frame by default ([`crate::Config::frame_bytes`]).
+pub const FRAME_BYTES: usize = 128 * 1024;
 /// Items frames handed to the runtime before it says it wrote them.
 pub(crate) const WINDOW: u8 = 2;
 
@@ -72,7 +72,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let Some(n) = self.journal.size(r.log, r.at).and_then(|n| usize::try_from(n).ok()) else {
                 continue;
             };
-            if frame.len() == ITEMS_PER_FRAME || !frame.is_empty() && size + n > FRAME_BYTES {
+            if frame.len() == ITEMS_PER_FRAME || !frame.is_empty() && size + n > self.cfg.frame_bytes {
                 frames.push(core::mem::take(&mut frame));
                 size = 0;
             }

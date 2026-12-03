@@ -1,0 +1,37 @@
+//! 333 nano zero's shared parts: what the board and the computer that sets it up
+//! must agree on, kept apart from the chip so that it is tested on the computer.
+//!
+//! The board (`v2/firmware`) runs the same engine as `333-nano`; only the edges
+//! differ, and the edges that are not the chip's registers live here:
+//!
+//! - [`cable`]: the lines on the USB cable. The computer's `333-nano esp32`
+//!   puts settings and an identity in over them, and in the lab it carries the
+//!   board's connections, since the lab has no route to the board's Wi-Fi.
+//! - [`frames`]: frames read a piece at a time, and a frame of many records
+//!   split into single records, so a 2 MB frame never sits whole in the board's
+//!   300 KB of memory (design 6.2: records are taken one at a time).
+//! - [`journal`]: the engine's [`n333_engine::Journal`] on raw NOR flash, in
+//!   64 KB blocks ([`flash`]) that are copied forward and erased when it fills.
+//! - [`settings`]: what the board keeps besides its journal.
+//! - [`lab`]: which addresses a board may dial.
+//!
+//! No randomness, no clock, no I/O of its own, like the engine: the firmware
+//! hands in flash, time and bytes.
+
+#![no_std]
+
+extern crate alloc;
+#[cfg(test)]
+extern crate std;
+
+pub mod board;
+pub mod cable;
+pub mod flash;
+pub mod frames;
+pub mod journal;
+pub mod lab;
+pub mod settings;
+
+pub use flash::{BLOCK, Flash, MemFlash};
+pub use journal::FlashJournal;
+pub use settings::Settings;

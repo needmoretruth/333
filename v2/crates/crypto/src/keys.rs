@@ -92,6 +92,26 @@ impl SecretKey {
         Self(key)
     }
 
+    /// The key's bytes (`4n` = 128), as secret as the seed.
+    ///
+    /// For a machine that cannot afford [`Self::derive`]: building the top tree
+    /// takes an ESP32-S3 minutes in software, the computer that made the identity
+    /// a fraction of a second, so the computer hands the key over with the seed.
+    #[must_use]
+    pub fn to_bytes(&self) -> zeroize::Zeroizing<[u8; 4 * N]> {
+        let mut array = self.0.to_bytes();
+        let mut bytes = zeroize::Zeroizing::new([0u8; 4 * N]);
+        bytes.copy_from_slice(&array);
+        array.zeroize();
+        bytes
+    }
+
+    /// The key from [`Self::to_bytes`]; `None` for the wrong length.
+    #[must_use]
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        SigningKey::<Params>::try_from(bytes).ok().map(Self)
+    }
+
     /// The public key of this generation.
     #[must_use]
     pub fn public(&self) -> PublicKey {
@@ -116,5 +136,13 @@ mod tests {
         assert_ne!(a, c);
         assert_ne!(a.commitment(), c.commitment());
         assert!(a.verifying().is_some());
+    }
+
+    #[test]
+    fn a_key_handed_over_as_bytes_is_the_same_key() {
+        let k = SecretKey::derive(&Seed::from_bytes([8; 32]), 0);
+        let back = SecretKey::from_bytes(&k.to_bytes()[..]).unwrap();
+        assert_eq!(back.public(), k.public());
+        assert!(SecretKey::from_bytes(&[0; 64]).is_none());
     }
 }

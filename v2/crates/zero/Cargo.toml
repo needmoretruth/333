@@ -1,0 +1,31 @@
+[package]
+name = "n333-zero"
+description = "What 333 nano zero (the ESP32-S3 firmware) and the computer that sets it up share: the cable's lines, the board's journal on raw flash, its settings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# A firmware for the isolated lab: the board dials only addresses of a local
+# network, so nothing set into it can reach a public one (lab::allowed).
+lab = []
+
+[dependencies]
+n333-crypto.workspace = true
+n333-engine.workspace = true
+n333-msg.workspace = true
+n333-rules.workspace = true
+n333-wire.workspace = true
+postcard.workspace = true
+serde.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+# Only to read the public entry points the desktop starts with, which the
+# firmware must not carry (lab.rs).
+n333-run-std.workspace = true
+
+[lints]
+workspace = true

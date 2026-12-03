@@ -73,7 +73,18 @@ pub struct Config {
     /// Serve what this node observed to archives that ask, under per-epoch caps
     /// (program default on; spec/archive.md).
     pub serve: bool,
+    /// Record bytes per Items frame this node sends (program default
+    /// [`FRAME_BYTES`]; a longer record goes alone). Two such frames are in memory
+    /// per connection while they are written, so a board with 200 KB of heap
+    /// sends one 30 KB record per frame.
+    pub frame_bytes: usize,
+    /// Bytes of records that arrived before their signer's and wait for it
+    /// (program default [`PENDING_BYTES`]; a board keeps two).
+    pub pending_bytes: usize,
 }
+
+pub use crate::accept::PENDING_BYTES;
+pub use crate::outbox::FRAME_BYTES;
 
 impl Config {
     /// The program defaults for a network of `net`-second epochs.
@@ -97,6 +108,8 @@ impl Config {
             plain: true,
             onion: false,
             serve: true,
+            frame_bytes: FRAME_BYTES,
+            pending_bytes: PENDING_BYTES,
         }
     }
 }
@@ -307,10 +320,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.joining.is_some()
     }
 
-    /// Takes a record given from outside the network (an import, a test):
-    /// checked like one that arrived from a peer. Returns whether it was stored.
+    /// Takes a record given from outside the network (an import, a test, a
+    /// board that reads an Items frame one record at a time): checked like one
+    /// that arrived from a peer, and held like one while its signer's record is
+    /// missing. Returns whether it was stored now.
     pub fn take_record(&mut self, kind: u16, bytes: Vec<u8>) -> bool {
-        self.take(&Item { kind, bytes }) == crate::accept::Outcome::Stored
+        let stored = self.take_or_hold(Item { kind, bytes }) == crate::accept::Outcome::Stored;
+        self.retry_pending();
+        stored
     }
 
     /// A number for an incoming connection the runtime accepted.
