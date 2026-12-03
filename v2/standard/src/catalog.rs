@@ -206,6 +206,19 @@ mod tests {
         assert!(wrong.is_empty(), "particles that change with the value:\n{}", wrong.join("\n"));
     }
 
+    /// Korean that reads as machine-made to its readers: a comma right after a
+    /// connective ending (-지만, -고, -며, -는데 and the like) or after 과/와,
+    /// and dashes or middle dots. The plain sentence has none of them.
+    #[test]
+    fn korean_lines_read_as_people_write() {
+        const ENDINGS: [&str; 16] = ["지만", "고", "며", "는데", "은데", "ㄴ데", "면서", "어서", "아서", "니까", "으나", "거나", "든지", "도록", "과", "와"];
+        let machine = |text: &str| ENDINGS.iter().any(|e| text.contains(&format!("{e},"))) || text.contains(['\u{2014}', '\u{2013}', '\u{b7}', '\u{30fb}']) || text.contains(" - ");
+        assert!(machine("환영하지만, 지금") && machine("막혀 있고, 쓰는") && machine("노드 \u{2014} 연결") && machine("A \u{b7} B"));
+        assert!(!machine("암호화 {}, 평문 {}") && !machine("333-nano begin, join, enter"));
+        let wrong: Vec<String> = keys(Lang::Ko).into_iter().filter(|k| machine(tr(Lang::Ko, k))).map(|k| format!("{k}: {}", tr(Lang::Ko, k))).collect();
+        assert!(wrong.is_empty(), "Korean lines to rewrite:\n{}", wrong.join("\n"));
+    }
+
     #[test]
     fn numbers_read_as_people_write_them() {
         assert_eq!((count(7), count(1_204), count(1_000_000)), ("7".into(), "1,204".into(), "1,000,000".into()));
@@ -218,6 +231,6 @@ mod tests {
         let n = NO_BREAK;
         assert_eq!(say(Lang::En, "stat.encrypt.count", &["1,420", "0"]), format!("1,420{n}encrypted, 0{n}plain"));
         assert_eq!(say(Lang::Ko, "stat.encrypt.count", &["1,420", "0"]), format!("암호화{n}1,420, 평문{n}0"));
-        assert_eq!(say(Lang::En, "stat.next", &[&ago(Lang::En, 12)]), format!("next count in{n}12{n}s"));
+        assert_eq!(say(Lang::En, "stat.next", &[&ago(Lang::En, 12)]), format!("next epoch in{n}12{n}s"));
     }
 }
