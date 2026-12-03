@@ -13,8 +13,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs)]
 
 use n333_modkit::Message;
-use n333_modkit::frame::{self, HELLO, SETUP, STATE, STOP};
-use std::os::fd::OwnedFd;
+use n333_modkit::frame::{HELLO, SETUP, STATE, STOP};
+
+/// The test's side of the module's pipes: frames to it, frames from it.
+type Node = (tokio::sync::mpsc::UnboundedSender<Message>, tokio::sync::mpsc::UnboundedReceiver<Message>);
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -34,21 +36,20 @@ const BRIDGES: [(&str, &str); 4] = [
     ("snowflake 192.0.2.6:80 FP fingerprint=FP url=https://sf.example/", "snowflake 192.0.2.6:80 fingerprint="),
 ];
 
-fn start(dir: &Path) -> (Child, tokio::net::UnixStream) {
-    let (mine, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_333-mod-arti"))
+fn start(dir: &Path) -> (Child, Node) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_333-mod-arti"))
         .current_dir(dir)
         // Inside `unshare -r` the folders above the test's own (/, /tmp) belong
         // to an owner this namespace cannot name, which arti's permission check
         // refuses; on a real machine they belong to root and the check stays on.
         .env("ARTI_FS_DISABLE_PERMISSION_CHECKS", "1")
-        .stdin(Stdio::from(OwnedFd::from(theirs)))
-        .stdout(std::fs::File::create(dir.join("module.log")).unwrap())
-        .stderr(Stdio::inherit())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(std::fs::File::create(dir.join("module.log")).unwrap())
         .spawn()
         .unwrap();
-    mine.set_nonblocking(true).unwrap();
-    (child, tokio::net::UnixStream::from_std(mine).unwrap())
+    let link = n333_modkit::link::attach(child.stdout.take().unwrap(), child.stdin.take().unwrap());
+    (child, link)
 }
 
 /// Every `fake-pt.log` under `dir`, joined.
@@ -70,7 +71,7 @@ fn pt_log(dir: &Path) -> String {
 
 /// States until the module names an onion address and the transport program
 /// was asked for `asked`.
-async fn until_onion_and(asked: &str, s: &mut tokio::net::UnixStream, dir: &Path) -> Message {
+async fn until_onion_and(asked: &str, s: &mut Node, dir: &Path) -> Message {
     let t = Instant::now();
     let mut last = Message::new(STATE);
     loop {
@@ -79,7 +80,7 @@ async fn until_onion_and(asked: &str, s: &mut tokio::net::UnixStream, dir: &Path
         }
         assert!(last.get("problem").is_none(), "the module gave up: {last:?}");
         assert!(t.elapsed() < Duration::from_secs(150), "no onion address and {asked:?} within 150 s: {last:?}, pt log {:?}", pt_log(dir));
-        if let Ok(Ok(Some(m))) = tokio::time::timeout(Duration::from_secs(2), frame::read(s)).await {
+        if let Ok(Some(m)) = tokio::time::timeout(Duration::from_secs(2), s.1.recv()).await {
             assert_eq!(m.kind, STATE);
             last = m;
         }
@@ -92,7 +93,7 @@ async fn one_bridge(pt: &Path, line: &str, asked: &str) {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let (mut child, mut s) = start(&dir);
-    let hello = frame::read(&mut s).await.unwrap().unwrap();
+    let hello = s.1.recv().await.unwrap();
     assert_eq!((hello.kind, hello.get("module")), (HELLO, Some("arti")));
     let setup = Message::new(SETUP)
         .with("home", dir.to_str().unwrap())
@@ -100,7 +101,7 @@ async fn one_bridge(pt: &Path, line: &str, asked: &str) {
         .with("bridge", &line.replace("FP", FP))
         .with("lyrebird", pt.to_str().unwrap())
         .with("snowflake", pt.to_str().unwrap());
-    frame::write(&mut s, &setup).await.unwrap();
+    s.0.send(setup.clone()).unwrap();
     let last = until_onion_and(asked, &mut s, &dir).await;
     eprintln!("{asked}: the transport program was asked for it");
     assert_eq!(last.get("ready"), Some("0"), "no network: never ready");
@@ -108,7 +109,7 @@ async fn one_bridge(pt: &Path, line: &str, asked: &str) {
     assert!(onion.ends_with(".onion:3333") && onion.len() == 56 + ".onion:3333".len(), "{onion}");
     let socks: std::net::SocketAddr = last.get("socks").unwrap().parse().unwrap();
     assert!(std::net::TcpStream::connect(socks).is_ok(), "the module listens on its SOCKS port");
-    frame::write(&mut s, &Message::new(STOP)).await.unwrap();
+    s.0.send(Message::new(STOP).clone()).unwrap();
     let t = Instant::now();
     while child.try_wait().unwrap().is_none() {
         assert!(t.elapsed() < Duration::from_secs(10), "the module ends on Stop");

@@ -1,7 +1,6 @@
 //! macOS: a launchd agent of the user.
 
 use super::{Job, Plan, Step, run};
-use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 
 /// The agent's label: `dev.the333.nano`, plus the home's digits for another home.
@@ -45,9 +44,17 @@ pub(super) fn plist(job: &Job) -> String {
 
 /// `gui/<uid>`: the user's login session. The uid is the owner of the user's home,
 /// read from the file system rather than a system call.
+#[cfg(unix)]
 fn domain(job: &Job) -> Result<String, String> {
+    use std::os::unix::fs::MetadataExt;
     let uid = std::fs::metadata(&job.user_home).map_err(|e| e.to_string())?.uid();
     Ok(format!("gui/{uid}"))
+}
+
+/// Never reached off Unix: [`super::kind`] says launchd on macOS only.
+#[cfg(not(unix))]
+fn domain(_: &Job) -> Result<String, String> {
+    Err("launchd is macOS only".into())
 }
 
 pub(super) fn register(job: &Job) -> Result<Plan, String> {

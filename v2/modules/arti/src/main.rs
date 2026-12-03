@@ -81,7 +81,7 @@ async fn send(link: &mut Link, s: &State) -> io::Result<()> {
 
 /// Says why the module cannot run, then waits to be stopped (a restart would not help).
 async fn refuse(link: &mut Link, why: &str) -> io::Result<()> {
-    println!("{why}");
+    eprintln!("{why}");
     link.state(&[("ready", "0"), ("problem", why)]).await?;
     while !matches!(link.order().await, Order::Stop) {}
     Ok(())
@@ -103,7 +103,7 @@ async fn start(setup: &Message) -> Result<(Arc<TorClient<tor_rtcompat::Preferred
     let booting = Arc::clone(&client);
     tokio::spawn(async move {
         if let Err(e) = booting.bootstrap().await {
-            println!("arti could not connect yet: {e}");
+            eprintln!("arti could not connect yet: {e}");
         }
     });
     Ok((client, State { socks: socks.to_string(), onion, ..State::default() }, service))
@@ -112,7 +112,7 @@ async fn start(setup: &Message) -> Result<(Arc<TorClient<tor_rtcompat::Preferred
 async fn as_module() -> io::Result<()> {
     // arti's TLS to relays is rustls, with the provider the program picks.
     let _ = rustls::crypto::ring::default_provider().install_default();
-    let mut link = Link::from_stdin()?;
+    let mut link = Link::from_stdio()?;
     let setup = link.hello("arti", env!("CARGO_PKG_VERSION"), &["socks", "onion"]).await?;
     let (client, mut s, _service) = match start(&setup).await {
         Ok(started) => started,

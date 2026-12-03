@@ -1,16 +1,47 @@
-//! The module's side of the socket.
+//! The module's side of the link, and the threads both sides use to carry it.
 //!
-//! `333-nano` starts a module with one end of a Unix socket pair as its standard
-//! input. No socket file, so no other user of the machine can reach it and nothing
-//! is left behind; and when the node ends, the socket closes and the module ends
-//! with it. A module sends Hello, gets its Setup, sends its State whenever it
-//! changes, answers Ask with its State, and ends on Stop or when the socket closes.
+//! `333-nano` starts a module with two pipes: the module reads the node's frames
+//! on its standard input and writes its own on its standard output; its standard
+//! error goes to its log. No socket file, so no other user of the machine can
+//! reach it and nothing is left behind; when the node ends, the pipe closes and
+//! the module ends with it. Pipes rather than a socket pair because every system
+//! has them the same way, Windows included. A module sends Hello, gets its Setup,
+//! sends its State whenever it changes, answers Ask with its State, and ends on
+//! Stop or when the pipe closes. Because its standard output carries frames, a
+//! module writes what it has to say for its log to standard error.
 
 use crate::frame::{self, ASK, HELLO, Message, PROTOCOL, SETUP, STATE, STOP};
-use std::io;
-use std::os::fd::AsFd;
-use tokio::net::unix::OwnedWriteHalf;
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
+use std::io::{self, IsTerminal, Read, Write};
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
+
+/// Carries frames over a pair of byte streams on two threads of their own: what
+/// is sent on the first channel is written to `writer`; each frame read from
+/// `reader` comes out of the second, which closes when the stream ends or breaks.
+/// Plain threads rather than the runtime's, so a module that returns from `main`
+/// is never held by a read that cannot be cancelled.
+pub fn attach<R, W>(mut reader: R, mut writer: W) -> (UnboundedSender<Message>, UnboundedReceiver<Message>)
+where
+    R: Read + Send + 'static,
+    W: Write + Send + 'static,
+{
+    let (to, mut out) = unbounded_channel::<Message>();
+    let (tx, from) = unbounded_channel();
+    std::thread::spawn(move || {
+        while let Some(m) = out.blocking_recv() {
+            if frame::write(&mut writer, &m).is_err() {
+                return;
+            }
+        }
+    });
+    std::thread::spawn(move || {
+        while let Ok(Some(m)) = frame::read(&mut reader) {
+            if tx.send(m).is_err() {
+                return;
+            }
+        }
+    });
+    (to, from)
+}
 
 /// What the node told the module.
 #[derive(Debug)]
@@ -21,46 +52,36 @@ pub enum Order {
     Stop,
 }
 
-/// The module's socket to its node.
+/// The module's link to its node.
 #[derive(Debug)]
 pub struct Link {
-    w: OwnedWriteHalf,
+    to: UnboundedSender<Message>,
     rx: UnboundedReceiver<Message>,
 }
 
 impl Link {
-    /// The socket the node gave as standard input. Call inside a tokio runtime.
+    /// The pipes the node gave as standard input and output.
     ///
     /// # Errors
-    /// When standard input is not a socket (the program was not started by a node).
-    pub fn from_stdin() -> io::Result<Self> {
-        let fd = io::stdin().as_fd().try_clone_to_owned()?;
-        let s = std::os::unix::net::UnixStream::from(fd);
-        // A terminal or a file is not a socket: say so before anything else.
-        s.local_addr()?;
-        s.set_nonblocking(true)?;
-        Ok(Self::over(tokio::net::UnixStream::from_std(s)?))
+    /// When standard input is a terminal (the program was not started by a node).
+    pub fn from_stdio() -> io::Result<Self> {
+        if io::stdin().is_terminal() {
+            return Err(io::Error::other("standard input is a terminal: a module is started by 333-nano"));
+        }
+        Ok(Self::over(io::stdin(), io::stdout()))
     }
 
-    /// A link over `stream` (the node's tests use a socket pair).
+    /// A link over `reader` and `writer` (tests use a pipe pair).
     #[must_use]
-    pub fn over(stream: tokio::net::UnixStream) -> Self {
-        let (mut r, w) = stream.into_split();
-        let (tx, rx) = unbounded_channel();
-        tokio::spawn(async move {
-            while let Ok(Some(m)) = frame::read(&mut r).await {
-                if tx.send(m).is_err() {
-                    return;
-                }
-            }
-        });
-        Self { w, rx }
+    pub fn over<R: Read + Send + 'static, W: Write + Send + 'static>(reader: R, writer: W) -> Self {
+        let (to, rx) = attach(reader, writer);
+        Self { to, rx }
     }
 
     /// Says who the module is and waits for its Setup.
     ///
     /// # Errors
-    /// When the socket fails or closes before the Setup comes.
+    /// When the link closes before the Setup comes.
     pub async fn hello(&mut self, name: &str, version: &str, provides: &[&str]) -> io::Result<Message> {
         let mut m = Message::new(HELLO).with("module", name).with("version", version).with("protocol", PROTOCOL);
         for p in provides {
@@ -76,18 +97,19 @@ impl Link {
         }
     }
 
-    /// Sends a frame.
+    /// Sends a frame (the link's own thread writes it).
     ///
     /// # Errors
-    /// When the socket fails.
+    /// When the link is closed.
+    #[allow(clippy::unused_async)] // async so callers keep awaiting it as they did over a socket
     pub async fn send(&mut self, m: &Message) -> io::Result<()> {
-        frame::write(&mut self.w, m).await
+        self.to.send(m.clone()).map_err(|_| io::ErrorKind::BrokenPipe.into())
     }
 
     /// Sends the state `lines` as a State frame.
     ///
     /// # Errors
-    /// When the socket fails.
+    /// When the link is closed.
     pub async fn state(&mut self, lines: &[(&str, &str)]) -> io::Result<()> {
         let mut m = Message::new(STATE);
         for (k, v) in lines {
@@ -96,7 +118,7 @@ impl Link {
         self.send(&m).await
     }
 
-    /// The next order; [`Order::Stop`] also when the socket closed. Cancel-safe,
+    /// The next order; [`Order::Stop`] also when the link closed. Cancel-safe,
     /// so it can wait in a `select!` beside the module's own work.
     pub async fn order(&mut self) -> Order {
         loop {
@@ -116,23 +138,25 @@ mod tests {
 
     #[tokio::test(flavor = "current_thread")]
     async fn a_module_says_hello_and_takes_orders() {
-        let (mine, mut node) = tokio::net::UnixStream::pair().unwrap();
+        let (from_node, to_module) = std::io::pipe().unwrap();
+        let (from_module, to_node) = std::io::pipe().unwrap();
         let module = tokio::spawn(async move {
-            let mut link = Link::over(mine);
+            let mut link = Link::over(from_node, to_node);
             let setup = link.hello("meet", "0.1.0", &["meet"]).await.unwrap();
             assert_eq!(setup.get("listen"), Some("10.0.0.1:3330"));
             link.state(&[("ready", "1")]).await.unwrap();
             assert!(matches!(link.order().await, Order::Ask));
             assert!(matches!(link.order().await, Order::Stop));
         });
-        let hello = frame::read(&mut node).await.unwrap().unwrap();
+        let (node, mut seen) = attach(from_module, to_module);
+        let hello = seen.recv().await.unwrap();
         assert_eq!((hello.kind, hello.get("module"), hello.get("protocol")), (HELLO, Some("meet"), Some("1")));
-        frame::write(&mut node, &Message::new(SETUP).with("listen", "10.0.0.1:3330")).await.unwrap();
-        let state = frame::read(&mut node).await.unwrap().unwrap();
+        node.send(Message::new(SETUP).with("listen", "10.0.0.1:3330")).unwrap();
+        let state = seen.recv().await.unwrap();
         assert_eq!((state.kind, state.get("ready")), (STATE, Some("1")));
-        frame::write(&mut node, &Message::new(99)).await.unwrap();
-        frame::write(&mut node, &Message::new(ASK)).await.unwrap();
-        frame::write(&mut node, &Message::new(STOP)).await.unwrap();
+        for kind in [99, ASK, STOP] {
+            node.send(Message::new(kind)).unwrap();
+        }
         module.await.unwrap();
     }
 }

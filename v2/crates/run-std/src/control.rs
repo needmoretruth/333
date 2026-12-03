@@ -1,15 +1,17 @@
-//! The local API, version 1: a Unix socket in the node's home.
+//! The local API, version 1: a Unix socket in the node's home, or on Windows a
+//! named pipe named after the home (`n333_modkit::os::control_path`).
 //!
 //! A client connects, writes one request line and reads the answer until the node
 //! closes the connection. Requests: `status`, `invite`, `stop`. Answers are lines of
 //! `key value` (see `spec/stable.md`, section 8), so that any program can drive
 //! a node without linking this code. Only the user who owns the home can reach the
 //! socket: it lives in the home directory, which `begin` and `join` make private.
+//! The pipe takes local clients only and is made as the first of its name, so a
+//! program that made the name first cannot stand in for the node.
 
 use crate::node::Input;
 use std::path::Path;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{UnixListener, UnixStream};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::oneshot;
 
@@ -20,9 +22,10 @@ pub const API_VERSION: &str = "api 1";
 ///
 /// # Errors
 /// When the socket cannot be made.
+#[cfg(unix)]
 pub(crate) fn serve(path: &Path, to_node: UnboundedSender<Input>) -> std::io::Result<()> {
     let _ = std::fs::remove_file(path);
-    let listener = UnixListener::bind(path)?;
+    let listener = tokio::net::UnixListener::bind(path)?;
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             tokio::spawn(answer(stream, to_node.clone()));
@@ -31,8 +34,30 @@ pub(crate) fn serve(path: &Path, to_node: UnboundedSender<Input>) -> std::io::Re
     Ok(())
 }
 
-async fn answer(stream: UnixStream, to_node: UnboundedSender<Input>) {
-    let (r, mut w) = stream.into_split();
+/// Listens on the pipe `path`: each connected instance answers one request while
+/// the next instance waits for the next client.
+///
+/// # Errors
+/// When the pipe cannot be made (another node of this home has it).
+#[cfg(windows)]
+pub(crate) fn serve(path: &Path, to_node: UnboundedSender<Input>) -> std::io::Result<()> {
+    use tokio::net::windows::named_pipe::ServerOptions;
+    let mut server = ServerOptions::new().first_pipe_instance(true).reject_remote_clients(true).create(path)?;
+    let path = path.to_path_buf();
+    tokio::spawn(async move {
+        loop {
+            if server.connect().await.is_err() {
+                return;
+            }
+            let Ok(next) = ServerOptions::new().reject_remote_clients(true).create(&path) else { return };
+            tokio::spawn(answer(std::mem::replace(&mut server, next), to_node.clone()));
+        }
+    });
+    Ok(())
+}
+
+async fn answer<S: AsyncRead + AsyncWrite>(stream: S, to_node: UnboundedSender<Input>) {
+    let (r, mut w) = tokio::io::split(stream);
     let mut line = String::new();
     if BufReader::new(r).read_line(&mut line).await.is_err() {
         return;
@@ -50,9 +75,29 @@ async fn answer(stream: UnixStream, to_node: UnboundedSender<Input>) {
 /// Sends one request to the node whose socket is at `path`; the answer without its
 /// version line, or `None` when no node answers there.
 pub async fn request(path: &Path, what: &str) -> Option<String> {
-    let mut s = UnixStream::connect(path).await.ok()?;
+    let mut s = connect(path).await?;
     s.write_all(format!("{what}\n").as_bytes()).await.ok()?;
     let mut out = String::new();
     tokio::io::AsyncReadExt::read_to_string(&mut s, &mut out).await.ok()?;
     out.strip_prefix(API_VERSION).map(|r| r.trim_start_matches('\n').to_string())
+}
+
+#[cfg(unix)]
+async fn connect(path: &Path) -> Option<tokio::net::UnixStream> {
+    tokio::net::UnixStream::connect(path).await.ok()
+}
+
+/// A pipe client; a pipe whose instances are all busy is tried again shortly.
+#[cfg(windows)]
+async fn connect(path: &Path) -> Option<tokio::net::windows::named_pipe::NamedPipeClient> {
+    /// `ERROR_PIPE_BUSY`.
+    const BUSY: i32 = 231;
+    for _ in 0..20 {
+        match tokio::net::windows::named_pipe::ClientOptions::new().open(path) {
+            Ok(c) => return Some(c),
+            Err(e) if e.raw_os_error() == Some(BUSY) => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
+            Err(_) => return None,
+        }
+    }
+    None
 }

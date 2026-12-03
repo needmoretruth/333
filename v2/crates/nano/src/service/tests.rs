@@ -93,3 +93,14 @@ fn the_windows_task_starts_wsl_at_logon_without_a_window_or_time_limit() {
     let bytes = wsl::utf16(&text);
     assert_eq!(&bytes[..4], &[0xFF, 0xFE, b'<', 0]);
 }
+
+#[test]
+fn the_windows_startup_entry_runs_the_node_without_a_window_into_its_log() {
+    let j = Job { exe: PathBuf::from(r"C:\Users\u\AppData\Local\Programs\333\333-nano.exe"), home: PathBuf::from(r"C:\Users\u\.333-nano"), ..job("333-nano") };
+    let want = r#"conhost.exe --headless cmd.exe /d /s /c ""C:\Users\u\AppData\Local\Programs\333\333-nano.exe" --home "C:\Users\u\.333-nano" run >>""#;
+    assert!(windows::line(&j).starts_with(want), "{}", windows::line(&j));
+    assert!(windows::line(&j).ends_with(r#"log" 2>&1""#));
+    let p = windows::register(&j);
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    assert_eq!(p.steps, vec![run(&["reg.exe", "add", key, "/v", "333-nano", "/t", "REG_SZ", "/d", &windows::line(&j), "/f"])]);
+}

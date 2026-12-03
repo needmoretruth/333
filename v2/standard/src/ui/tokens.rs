@@ -80,6 +80,10 @@ pub struct Tokens {
     pub quiet: Color32,
     /// Lost, failed.
     pub bad: Color32,
+    /// A warning to read before going on (Tor where it is blocked).
+    pub warn: Color32,
+    /// A link that opens the browser.
+    pub link: Color32,
     /// A switch that is on, and the main button.
     pub on: Color32,
     /// The knob of a switch that is on, and the main button's text.
@@ -111,6 +115,8 @@ pub const DARK: Tokens = Tokens {
     ok: Color32::from_rgb(0x3f, 0xcf, 0x8e),
     quiet: Color32::from_rgb(0xe8, 0xa3, 0x3d),
     bad: Color32::from_rgb(0xef, 0x5b, 0x5b),
+    warn: Color32::from_rgb(0xe8, 0xa3, 0x3d),
+    link: Color32::from_rgb(0x8a, 0xb4, 0xf8),
     on: Color32::from_rgb(0xec, 0xed, 0xef),
     on_ink: Color32::from_rgb(0x0b, 0x0c, 0x0f),
     main_top: Color32::from_rgb(0xff, 0xff, 0xff),
@@ -138,6 +144,8 @@ pub const LIGHT: Tokens = Tokens {
     ok: Color32::from_rgb(0x12, 0x98, 0x5a),
     quiet: Color32::from_rgb(0xa8, 0x6a, 0x06),
     bad: Color32::from_rgb(0xc9, 0x34, 0x34),
+    warn: Color32::from_rgb(0xa8, 0x6a, 0x06),
+    link: Color32::from_rgb(0x1a, 0x5f, 0xb4),
     on: Color32::from_rgb(0x12, 0x13, 0x16),
     on_ink: Color32::from_rgb(0xff, 0xff, 0xff),
     main_top: Color32::from_rgb(0x2a, 0x2f, 0x38),

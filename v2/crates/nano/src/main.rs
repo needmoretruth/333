@@ -16,7 +16,6 @@ use n333_run_std::node::PINNED_GENESIS;
 use n333_run_std::{Encrypt, Home, OsPlatform, Settings, open, run, unix_now};
 use n333_wire::Identity;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -53,7 +52,7 @@ impl Args {
     fn home(&self) -> Home {
         self.home
             .clone()
-            .unwrap_or_else(|| Home::new(std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"))))
+            .unwrap_or_else(|| Home::new(n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"))))
     }
 }
 
@@ -109,7 +108,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     s.mainline_dht = s.mainline_dht && !c.no_mainline;
     s.encrypt = args.encrypt.unwrap_or(s.encrypt);
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
-    let _ = fs::set_permissions(&home.dir, fs::Permissions::from_mode(0o700));
+    let _ = n333_modkit::os::make_private_dir(&home.dir);
     let added = with_modules(args)?;
     let seed = Seed::from_bytes(OsPlatform::default().random());
     let (local, upper) = Local::create(seed, epoch_at(unix_now(), s.net), s.height).ok_or_else(|| say("no_identity", &[]))?;

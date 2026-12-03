@@ -1,4 +1,4 @@
-//! Vectors of modules (spec `modules.md`): the module socket's frames, and a
+//! Vectors of modules (spec `modules.md`): the module link's frames, and a
 //! module source's signed manifest.
 
 use crate::compute::{Out, block, need, num, pair};
@@ -14,7 +14,7 @@ fn all<'a>(b: &'a Block, key: &'a str) -> impl Iterator<Item = &'a str> + 'a {
     b.inputs.iter().filter(move |(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
-/// A frame of the module socket: kind and `line: KEY VALUE` inputs.
+/// A frame of the module link: kind and `line: KEY VALUE` inputs.
 pub(crate) fn module_frame(b: &Block) -> Out {
     let mut m = Message::new(num(b, "kind_number")?);
     for line in all(b, "line") {

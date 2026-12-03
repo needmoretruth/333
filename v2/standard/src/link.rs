@@ -1,18 +1,18 @@
 //! The window's link to the node, on a thread of its own so the window never
 //! waits: it asks the running node for its status every second over the local
 //! API, reads the home's files (settings, installed and switched-off modules),
-//! and carries out what the user asked: start the node, switch a module (with
-//! `333-nano module on|off`, the node's own manager), apply settings (the node
-//! reads them at start, so it restarts).
+//! and carries out what the user asked through the nano's own commands: start
+//! the node (`333-nano start`, which registers it with the machine's service
+//! manager so it comes back after a reboot), switch a module (`333-nano module
+//! on|off`), apply settings (the node reads them at start, so it restarts). It
+//! also installs the modules the app arrived with (see [`bundled_dir`]).
 
 use crate::status::Status;
-use n333_modkit::Registry;
+use n333_modkit::manifest::{self, Manifest};
+use n333_modkit::{Registry, os};
 use n333_run_std::{Home, Settings};
-use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -21,6 +21,9 @@ use std::time::{Duration, Instant};
 const EVERY: Duration = Duration::from_secs(1);
 /// How long a stopping node may take before the window says so.
 const STOP_WITHIN: Duration = Duration::from_secs(15);
+/// How long a started node may take to answer before the window says it failed
+/// (a service manager starts it a moment after `333-nano start` returns).
+const ANSWER_WITHIN: Duration = Duration::from_secs(20);
 
 /// The node process as the window sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -36,7 +39,7 @@ pub enum Node {
     Starting,
     /// Stopped to take new settings, starting again.
     Restarting,
-    /// It ended by itself; its last log lines.
+    /// It did not start, or ended by itself; its last words.
     Failed(String),
 }
 
@@ -72,6 +75,8 @@ pub enum Order {
     Switch(String, bool),
     /// Save these settings and contacts file text, and restart the node.
     Apply(Box<Settings>, String),
+    /// Give a Tor module these bridge lines and switch it on.
+    Bridges(String, Vec<String>),
 }
 
 /// The handle the window holds.
@@ -86,7 +91,7 @@ impl Link {
     pub fn start(home: PathBuf, nano: PathBuf, auto_start: bool, repaint: Box<dyn Fn() + Send>) -> Self {
         let shared = Arc::new(Mutex::new(Snapshot::default()));
         let (orders, rx) = channel();
-        let mut worker = Worker { home: Home::new(home), nano, child: None, shared: shared.clone(), repaint };
+        let mut worker = Worker { home: Home::new(home), nano, started: None, bundled_done: false, shared: shared.clone(), repaint };
         std::thread::spawn(move || worker.run(&rx, auto_start));
         Self { shared, orders }
     }
@@ -106,25 +111,32 @@ impl Link {
 /// One request to the local API: the answer without its version line, or `None`
 /// when no node answers.
 fn request(socket: &Path, what: &str) -> Option<String> {
-    let mut s = UnixStream::connect(socket).ok()?;
-    s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
-    s.write_all(format!("{what}\n").as_bytes()).ok()?;
-    let mut out = String::new();
-    s.read_to_string(&mut out).ok()?;
-    out.strip_prefix("api 1").map(|r| r.trim_start_matches('\n').to_string())
+    os::request(socket, what, Duration::from_secs(3))
 }
 
-/// The last lines of a log, for a node that ended.
-fn tail(path: &Path) -> String {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    let last: Vec<&str> = text.lines().rev().filter(|l| !l.trim().is_empty()).take(2).collect();
+/// The last two lines of a text, for a node that did not start or ended.
+fn last_words(text: &str) -> String {
+    let last: Vec<&str> = text.lines().rev().map(str::trim).filter(|l| !l.is_empty()).take(2).collect();
     last.into_iter().rev().collect::<Vec<_>>().join(" ")
+}
+
+/// The folder of modules the app arrived with, beside the nano it drives: a
+/// signed manifest and the module programs, as a module source lays them out.
+/// `modules/` beside it on Windows, `../lib/333/modules/` on Linux,
+/// `../Resources/modules/` in a macOS app.
+#[must_use]
+pub fn bundled_dir(nano: &Path) -> Option<PathBuf> {
+    let dir = nano.parent().filter(|d| d.is_absolute())?;
+    ["modules", "../lib/333/modules", "../Resources/modules"].iter().map(|p| dir.join(p)).find(|d| d.join(manifest::TEXT_NAME).is_file())
 }
 
 struct Worker {
     home: Home,
     nano: PathBuf,
-    child: Option<Child>,
+    /// When the window last started the node, until it answers.
+    started: Option<Instant>,
+    /// Whether the bundled modules were looked at since the home had an identity.
+    bundled_done: bool,
     shared: Arc<Mutex<Snapshot>>,
     repaint: Box<dyn Fn() + Send>,
 }
@@ -132,6 +144,7 @@ struct Worker {
 impl Worker {
     fn run(&mut self, rx: &Receiver<Order>, auto_start: bool) {
         self.refresh();
+        self.install_bundled();
         self.apply_defaults();
         if auto_start && self.with(|s| s.node == Node::Stopped && s.has_identity) {
             self.start();
@@ -141,10 +154,12 @@ impl Worker {
                 Ok(Order::Start) => self.start(),
                 Ok(Order::Switch(name, on)) => self.switch(&name, on),
                 Ok(Order::Apply(settings, contacts)) => self.apply(&settings, &contacts),
+                Ok(Order::Bridges(name, lines)) => self.bridges(&name, &lines),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
             self.refresh();
+            self.install_bundled();
             self.apply_defaults();
         }
     }
@@ -155,15 +170,26 @@ impl Worker {
         r
     }
 
-    /// Whether the node this window started is still alive; reaps it once it ended.
-    fn child_alive(&mut self) -> bool {
-        match self.child.as_mut().map(Child::try_wait) {
-            Some(Ok(None)) => true,
-            Some(_) => {
-                self.child = None;
-                false
-            }
-            None => false,
+    /// Runs `333-nano --home HOME <words>` without a console window.
+    ///
+    /// Its words come back through files in the home, not pipes: on Windows the
+    /// node that `start` leaves running inherits the nano's pipe handles, so a
+    /// pipe would stay open, and the window wait, until that node ends.
+    fn nano(&self, words: &[&str]) -> std::io::Result<Output> {
+        let (out, err) = (self.home.dir.join("standard-out"), self.home.dir.join("standard-err"));
+        let mut cmd = Command::new(&self.nano);
+        cmd.arg("--home").arg(&self.home.dir).args(words).stdin(Stdio::null());
+        cmd.stdout(std::fs::File::create(&out)?).stderr(std::fs::File::create(&err)?);
+        let status = os::no_window(&mut cmd).status()?;
+        Ok(Output { status, stdout: std::fs::read(&out)?, stderr: std::fs::read(&err)? })
+    }
+
+    /// The nano's answer as a problem for the user, or `None` when it did it.
+    fn problem(&self, done: std::io::Result<Output>) -> Option<String> {
+        match done {
+            Ok(o) if o.status.success() => None,
+            Ok(o) => Some(String::from_utf8_lossy(&o.stderr).trim().to_string()),
+            Err(e) => Some(format!("{}: {e}", self.nano.display())),
         }
     }
 
@@ -175,20 +201,85 @@ impl Worker {
         let settings = self.home.settings().unwrap_or_default();
         let contacts = settings.contacts.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
         let has_identity = std::fs::read_dir(self.home.dir.join("identities")).is_ok_and(|mut d| d.next().is_some());
-        let had_child = self.child.is_some();
-        let alive = self.child_alive();
+        let waiting = self.started.map(|t| t.elapsed() < ANSWER_WITHIN);
+        if status.is_some() || waiting == Some(false) {
+            self.started = None;
+        }
         let log = self.home.log();
         self.with(|s| {
-            s.node = match (&status, &s.node) {
-                (Some(_), _) => Node::Running,
-                (None, Node::Restarting) => Node::Restarting,
-                (None, _) if alive => Node::Starting,
-                (None, _) if had_child => Node::Failed(tail(&log)),
-                (None, Node::Failed(why)) => Node::Failed(why.clone()),
-                (None, _) => Node::Stopped,
+            s.node = match (&status, &s.node, waiting) {
+                (Some(_), _, _) => Node::Running,
+                (None, Node::Restarting, _) => Node::Restarting,
+                (None, _, Some(true)) => Node::Starting,
+                (None, _, Some(false)) => Node::Failed(last_words(&std::fs::read_to_string(&log).unwrap_or_default())),
+                (None, Node::Failed(why), None) => Node::Failed(why.clone()),
+                (None, _, None) => Node::Stopped,
             };
             (s.status, s.installed, s.off, s.settings, s.contacts, s.has_identity) = (status, installed, off, settings, contacts, has_identity);
         });
+    }
+
+    /// Installs each module of [`bundled_dir`] this home does not have yet, and
+    /// a newer version of one it has (after the app was updated), with
+    /// `333-nano module add`, which checks it against the signed manifest beside
+    /// it. Once per run of the window. A module the user removed stays removed: the
+    /// names installed this way are kept in `standard-bundled`. A module the
+    /// design keeps off by default is switched off before it is installed, so it
+    /// never runs unasked.
+    fn install_bundled(&mut self) {
+        let (has_identity, installed) = self.with(|s| (s.has_identity, s.installed.clone()));
+        if self.bundled_done || !has_identity {
+            return;
+        }
+        self.bundled_done = true;
+        let Some(dir) = bundled_dir(&self.nano) else { return };
+        let Some(m) = std::fs::read_to_string(dir.join(manifest::TEXT_NAME)).ok().and_then(|t| Manifest::parse(&t)) else { return };
+        let done_file = self.home.dir.join("standard-bundled");
+        let mut done: Vec<String> = std::fs::read_to_string(&done_file).unwrap_or_default().lines().map(str::to_string).collect();
+        let reg = Registry::of_home(&self.home.dir);
+        let here = n333_modkit::target_here();
+        for e in m.files.iter().filter(|e| e.target == here) {
+            let Some(name) = e.name.strip_prefix(n333_modkit::PROGRAM_PREFIX) else { continue };
+            let have = installed.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
+            let wanted = match have {
+                None => !done.iter().any(|d| d == name),
+                Some(v) => manifest::newer(&e.version, v),
+            };
+            if !wanted {
+                continue;
+            }
+            if have.is_none() && !crate::modules::default_on(name) {
+                let _ = reg.set_off(name, true);
+            }
+            let file = dir.join(e.file_name());
+            let problem = self.problem(self.nano(&["module", "add", &file.display().to_string()]));
+            if problem.is_none() && !done.iter().any(|d| d == name) {
+                done.push(name.to_string());
+            }
+            self.with(|s| s.problem = problem.or(s.problem.take()));
+        }
+        let _ = std::fs::write(&done_file, done.iter().map(|n| format!("{n}\n")).collect::<String>());
+        self.wire_transports(&dir);
+        self.refresh();
+    }
+
+    /// Points each Tor module at the bridge programs the app carries beside its
+    /// modules (`lyrebird` for obfs4, webtunnel and meek; `snowflake-client`),
+    /// unless the user set programs of their own.
+    fn wire_transports(&mut self, dir: &Path) {
+        let Some(base) = dir.parent().map(os::resolved) else { return };
+        let settings = self.home.settings().unwrap_or_default();
+        let installed = Registry::of_home(&self.home.dir).modules().unwrap_or_default();
+        for m in installed.iter().filter(|m| n333_modkit::TRANSPORTS.contains(&m.name.as_str())) {
+            for (key, program) in [("lyrebird", "lyrebird"), ("snowflake", "snowflake-client")] {
+                let path = base.join(os::program_name(program));
+                let set = settings.modules.iter().any(|(k, _)| *k == format!("mod.{}.{key}", m.name));
+                if path.is_file() && !set {
+                    let problem = self.problem(self.nano(&["module", "set", &m.name, key, &path.display().to_string()]));
+                    self.with(|s| s.problem = problem.or(s.problem.take()));
+                }
+            }
+        }
     }
 
     /// Switches off, once, each newly installed module the design keeps off by
@@ -211,37 +302,36 @@ impl Worker {
         self.refresh();
     }
 
+    /// `333-nano start`: the node runs and is registered to start with the
+    /// machine (or, with no service manager, runs until the next boot).
     fn start(&mut self) {
-        if self.child_alive() {
-            return;
-        }
-        let spawned = std::fs::File::create(self.home.log()).and_then(|log| {
-            let err = log.try_clone()?;
-            // Its own process group: a Ctrl-C meant for the window leaves the node running.
-            Command::new(&self.nano).arg("--home").arg(&self.home.dir).arg("run").stdin(Stdio::null()).stdout(log).stderr(err).process_group(0).spawn()
-        });
-        match spawned {
-            Ok(child) => {
-                self.child = Some(child);
-                self.with(|s| (s.node, s.problem) = (Node::Starting, None));
-            }
-            Err(e) => self.with(|s| s.problem = Some(format!("{}: {e}", self.nano.display()))),
+        self.with(|s| (s.node, s.problem) = (Node::Starting, None));
+        let done = self.nano(&["start"]);
+        match self.problem(done) {
+            None => self.started = Some(Instant::now()),
+            Some(why) => self.with(|s| s.node = Node::Failed(last_words(&why))),
         }
     }
 
     fn switch(&mut self, name: &str, on: bool) {
         self.with(|s| s.pending.push((name.to_string(), on)));
-        let word = if on { "on" } else { "off" };
-        let done = Command::new(&self.nano).arg("--home").arg(&self.home.dir).args(["module", word, name]).stdin(Stdio::null()).output();
-        let problem = match done {
-            Ok(o) if o.status.success() => None,
-            Ok(o) => Some(String::from_utf8_lossy(&o.stderr).trim().to_string()),
-            Err(e) => Some(format!("{}: {e}", self.nano.display())),
-        };
+        let problem = self.problem(self.nano(&["module", if on { "on" } else { "off" }, name]));
         self.with(|s| {
             s.pending.retain(|(n, _)| n != name);
             s.problem = problem;
         });
+    }
+
+    /// Sets the module's bridges (`333-nano module set NAME bridge LINE...`),
+    /// then switches it on.
+    fn bridges(&mut self, name: &str, lines: &[String]) {
+        let mut words = vec!["module", "set", name, "bridge"];
+        words.extend(lines.iter().map(String::as_str));
+        if let Some(p) = self.problem(self.nano(&words)) {
+            self.with(|s| s.problem = Some(p));
+            return;
+        }
+        self.switch(name, true);
     }
 
     /// Stops the node, saves, and starts it again.
@@ -254,7 +344,7 @@ impl Worker {
         if was_running {
             let _ = request(&self.home.control(), "stop");
             let until = Instant::now() + STOP_WITHIN;
-            while Instant::now() < until && (request(&self.home.control(), "status").is_some() || self.child_alive()) {
+            while Instant::now() < until && request(&self.home.control(), "status").is_some() {
                 std::thread::sleep(Duration::from_millis(200));
             }
         }
@@ -264,5 +354,30 @@ impl Worker {
         }
         self.with(|s| (s.node, s.problem) = (Node::Stopped, problem));
         self.start();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_words_are_the_last_two_lines() {
+        assert_eq!(last_words("a\n\nb\n c \n\n"), "b c");
+        assert_eq!(last_words(""), "");
+    }
+
+    #[test]
+    #[allow(clippy::unwrap_used, reason = "a test")]
+    fn bundled_modules_are_found_beside_the_nano_only() {
+        let dir = std::env::temp_dir().join(format!("n333-standard-bundled-{}", std::process::id()));
+        let lib = dir.join("lib/333/modules");
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::create_dir_all(&lib).unwrap();
+        assert_eq!(bundled_dir(&dir.join("bin/333-nano")), None);
+        std::fs::write(lib.join(manifest::TEXT_NAME), "").unwrap();
+        assert_eq!(bundled_dir(&dir.join("bin/333-nano")), Some(dir.join("bin/../lib/333/modules")));
+        assert_eq!(bundled_dir(Path::new("333-nano")), None, "a nano on the PATH has no folder of its own");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

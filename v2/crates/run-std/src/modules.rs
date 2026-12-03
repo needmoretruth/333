@@ -1,8 +1,8 @@
 //! The node's modules: started with the node, watched, started again.
 //!
-//! Each installed module runs as its own process, `333-mod-<name>`, with one end
-//! of a Unix socket pair as its standard input (`n333_modkit::link`). It prints
-//! into `modules/<name>.log`. A module that ends is started again after 1 second,
+//! Each installed module runs as its own process, `333-mod-<name>`, linked to the
+//! node by its standard input and output (`n333_modkit::link`). Its standard
+//! error goes into `modules/<name>.log`. A module that ends is started again after 1 second,
 //! then 2, 4, up to 60, and the wait drops back to 1 second once it has run for a
 //! minute. A module that does not say Hello within 10 seconds is ended and
 //! started again the same way. When the node stops, each module gets Stop and two
@@ -14,11 +14,10 @@ use n333_modkit::{Installed, Message, Registry};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io;
-use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::sync::mpsc::UnboundedSender;
 
 /// How long a new module may take to say Hello.
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
@@ -171,23 +170,18 @@ impl Modules {
             let _ = fs::rename(&log_path, log_path.with_extension("log.old"));
         }
         let log = OpenOptions::new().create(true).append(true).open(&log_path)?;
-        let (mine, theirs) = std::os::unix::net::UnixStream::pair()?;
-        let child =
-            Command::new(self.reg.program(name)).current_dir(&data).stdin(Stdio::from(OwnedFd::from(theirs))).stdout(log.try_clone()?).stderr(log).spawn()?;
-        mine.set_nonblocking(true)?;
-        let (mut r, mut w) = tokio::net::UnixStream::from_std(mine)?.into_split();
-        let (to, mut rx) = unbounded_channel::<Message>();
-        tokio::spawn(async move {
-            while let Some(m) = rx.recv().await {
-                if frame::write(&mut w, &m).await.is_err() {
-                    return;
-                }
-            }
-        });
+        let mut cmd = Command::new(self.reg.program(name));
+        cmd.current_dir(&data).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log);
+        let mut child = n333_modkit::os::no_window(&mut cmd).spawn()?;
+        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.kill();
+            return Err(io::Error::other("no pipes to the module"));
+        };
+        let (to, mut rx) = n333_modkit::link::attach(output, input);
         let (tx, owned) = (self.tx.clone(), name.to_string());
         tokio::spawn(async move {
             loop {
-                let frame = frame::read(&mut r).await.ok().flatten();
+                let frame = rx.recv().await;
                 let end = frame.is_none();
                 if tx.send(Input::Module(FromModule { name: owned.clone(), run, frame })).is_err() || end {
                     return;

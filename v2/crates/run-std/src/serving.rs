@@ -72,7 +72,7 @@ pub fn snapshot_span(home: &Path) -> Option<u32> {
 /// Part of the published file `name`: its length and at most `most` bytes
 /// from `offset`. Only plain names in the directory, never a path.
 pub(crate) fn part(dir: &Path, name: &str, offset: u64, most: usize) -> Option<(u64, Vec<u8>)> {
-    if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) {
+    if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\', ':']) {
         return None;
     }
     let mut f = std::fs::File::open(dir.join(name)).ok()?;

@@ -480,7 +480,10 @@ written by rename.
 ## 10. The local API, version 1
 
 A running node listens on the Unix socket `control.sock` in its home directory,
-which only its owner can open. A client connects, writes one request line, and
+which only its owner can open; on Windows, which has no socket files, on the
+named pipe `\\.\pipe\333-nano-<h>`, where `<h>` is the first 8 bytes of the
+SHA-256 of the home's path (as the system spells it) in lowercase hex, taking
+local clients only. A client connects, writes one request line, and
 reads until the node closes the connection. The answer starts with the line
 `api 1`; then lines of `key value`.
 

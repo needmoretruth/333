@@ -186,6 +186,26 @@ mod tests {
         assert!(seen > 60, "the scan found the keys ({seen})");
     }
 
+    /// A Korean particle such as 는/은, 를/을, 가/이, 로/으로 takes its form from
+    /// the sound before it, so after a filled-in value it is right for some
+    /// values only ("333@needmoretruth.com로" should be 으로). Korean lines put
+    /// no such particle right after a `{}`. 의, 에, 에서, 까지 and 입니다 read the
+    /// same after anything. Taken from OfflineCoin's word tests.
+    #[test]
+    fn no_korean_particle_changes_with_a_value() {
+        const PARTICLES: [&str; 14] = ["으로", "이랑", "는", "은", "를", "을", "가", "이", "와", "과", "로", "랑", "야", "아"];
+        let hangul = |c: char| ('\u{AC00}'..='\u{D7A3}').contains(&c);
+        let after = |text: &str| -> Vec<&str> {
+            text.match_indices("{}")
+                .filter_map(|(at, _)| PARTICLES.into_iter().find(|p| text[at + 2..].strip_prefix(p).is_some_and(|rest| !rest.chars().next().is_some_and(hangul))))
+                .collect()
+        };
+        assert_eq!(after("{}로 메일"), ["로"]);
+        assert!(after("{}에서 {} 주소로 {}입니다").is_empty());
+        let wrong: Vec<String> = keys(Lang::Ko).into_iter().filter(|k| !after(tr(Lang::Ko, k)).is_empty()).map(|k| format!("{k}: {}", tr(Lang::Ko, k))).collect();
+        assert!(wrong.is_empty(), "particles that change with the value:\n{}", wrong.join("\n"));
+    }
+
     #[test]
     fn numbers_read_as_people_write_them() {
         assert_eq!((count(7), count(1_204), count(1_000_000)), ("7".into(), "1,204".into(), "1,000,000".into()));

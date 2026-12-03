@@ -6,6 +6,7 @@ pub mod draft;
 mod expert;
 mod modules;
 mod status;
+mod tor;
 
 use crate::catalog::{Lang, tr};
 use crate::link::{Order, Snapshot};
@@ -35,6 +36,8 @@ pub struct Cx<'a> {
     pub orders: Vec<Order>,
     /// How far the ring of the state light has grown, while it grows.
     pub ring: Option<f32>,
+    /// Where the machine appears to be, from its time zone (the Tor warning).
+    pub guess: Option<&'a crate::country::Guess>,
 }
 
 /// Whether the explanation `id` is open; toggled by its "i".

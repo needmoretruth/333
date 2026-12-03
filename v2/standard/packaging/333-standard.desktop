@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=333 Standard
+Comment=Run a 333 node and see whether it is in touch
+Comment[ko]=333 노드 실행과 연결 상태
+Exec=333-standard
+Icon=333-standard
+Terminal=false
+Categories=Network;
+StartupWMClass=333-standard
