@@ -1,0 +1,113 @@
+# 333 nano zero: the v2 node on an ESP32-S3 (design 6.2, decision D-107).
+#
+# The same pure crates as `333-nano` (n333-engine and below), built for the chip;
+# only what touches the board lives here: the flash, the USB cable and the clock;
+# the node around the engine is n333-zero, tested on the computer. It is its own workspace because it needs the `esp`
+# toolchain and `build-std`, and because cargo would otherwise unify the board's
+# features with the desktop crates'.
+#
+#   cargo build --release            (the `esp` toolchain, see rust-toolchain.toml)
+#   cargo build --release --features lab,bench
+#                                    a firmware for the isolated lab: it dials only
+#                                    local addresses (n333-zero's `lab`), and
+#                                    answers `#x bench`
+#   espflash save-image --chip esp32s3 --flash-size 16mb \
+#     --partition-table partitions.csv --merge --skip-padding \
+#     target/xtensa-esp32s3-none-elf/release/333-nano-zero zero-full.bin
+#   espflash save-image --chip esp32s3 --flash-size 16mb \
+#     target/xtensa-esp32s3-none-elf/release/333-nano-zero zero-app.bin
+#                                    the images `333-nano esp32 flash` and
+#                                    `333-nano esp32 update` write
+
+[package]
+name = "n333-nano-zero"
+description = "333 nano zero: the 333 v2 node as ESP32-S3 firmware."
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+repository = "https://github.com/needmoretruth/333"
+publish = false
+
+[[bin]]
+name = "333-nano-zero"
+path = "src/main.rs"
+test = false
+bench = false
+
+[workspace]
+
+[features]
+default = []
+# A firmware for the lab: only the genesis and contacts the cable gives, and only
+# addresses of a local network (n333-zero's `lab`).
+lab = ["n333-zero/lab"]
+# `#x bench`: one signature verified and K = 300 leaf checks, timed (bench.rs).
+bench = []
+# The screen module: the OLED (SH1106 on I2C, SDA 8, SCL 9) and the BOOT
+# button, showing the node's state in English, or in the language of a pack the
+# computer put in (`333-nano esp32 add screen`, `add ko`). The default firmware
+# has none of it and runs headless.
+screen = []
+
+[dependencies]
+n333-crypto = { path = "../crates/crypto" }
+n333-engine = { path = "../crates/engine" }
+n333-msg = { path = "../crates/msg" }
+n333-presence = { path = "../crates/presence" }
+n333-rules = { path = "../crates/rules" }
+n333-wire = { path = "../crates/wire" }
+n333-zero = { path = "../crates/zero" }
+sha2 = { version = "0.11", default-features = false }
+
+esp-hal = { version = "~1.2.2", features = ["esp32s3", "log-04", "unstable"] }
+esp-rtos = { version = "0.4.0", features = ["embassy", "esp-alloc", "esp32s3", "log-04"] }
+esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32s3", "log-04"] }
+esp-alloc = { version = "0.11.0", features = ["esp32s3", "internal-heap-stats"] }
+esp-backtrace = { version = "0.20.0", features = ["esp32s3", "panic-handler", "println"] }
+# Not the default `auto`: on this chip it decides by reading the register that also
+# holds the cable's incoming bytes, so each print would take a byte from what the
+# computer sends (OfflineCoin firmware, 2026-11).
+esp-println = { version = "0.18.0", default-features = false, features = ["esp32s3", "log-04", "jtag-serial", "critical-section"] }
+esp-storage = { version = "0.10", features = ["esp32s3"] }
+embedded-storage = "0.3"
+critical-section = "1.2"
+log = "0.4.27"
+embassy-executor = "0.10"
+embassy-time = "0.5"
+embassy-futures = "0.1"
+embedded-io-async = "0.7"
+
+# The fork that lets a firmware hand SHA-2 to the chip's SHA unit (forks/sha2).
+# Not used yet: esp-hal 1.2 has no safe way to load a saved midstate into the
+# unit, and our crates forbid `unsafe`, so the software path runs (the bench's
+# numbers are software).
+[patch.crates-io]
+sha2 = { path = "../forks/sha2" }
+
+# Size first, as the desktop release: the code runs from flash through a cache, and
+# a smaller image leaves more of the partition for later versions. The hashing
+# signatures and presence chains spend their time in stays at 3.
+[profile.release]
+codegen-units = 1
+debug = false
+lto = "fat"
+opt-level = "s"
+panic = "abort"
+
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.slh-dsa]
+opt-level = 3
+
+[profile.release.package.n333-crypto]
+opt-level = 3
+
+[profile.release.package.n333-presence]
+opt-level = 3
+
+[profile.dev]
+opt-level = "s"
+
+[profile.dev.package."*"]
+opt-level = 3

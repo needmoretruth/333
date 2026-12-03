@@ -59,6 +59,14 @@ impl Local {
         (key.public() == inception.key).then(|| Self { id: inception.identity(), inception, seed, key })
     }
 
+    /// Opens an identity from its seed, its document and its signing key already
+    /// derived (`SecretKey::to_bytes` on the computer that made it): a board cannot
+    /// afford [`Self::open`]'s derivation. `None` if the key is not the document's.
+    #[must_use]
+    pub fn with_key(seed: Seed, inception: Inception, key: SecretKey) -> Option<Self> {
+        (key.public() == inception.key).then(|| Self { id: inception.identity(), inception, seed, key })
+    }
+
     /// The chain value `epoch` reveals, given the stored checkpoints of its batch.
     #[must_use]
     pub fn value(&self, epoch: u64, stored: &[u8]) -> Option<Value> {

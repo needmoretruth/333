@@ -1,0 +1,219 @@
+//! `333-mod-esp32`: a 333 node on an ESP32-S3 board, set up from this computer
+//! over the board's USB cable (`333-nano esp32 ...`).
+//!
+//! The board runs `n333-zero`, the same engine as this computer's node built for
+//! the chip. Everything costly is done here instead: the identity is made here
+//! and its address records signed here ahead of time, and the firmware written
+//! from here. Commands:
+//!
+//! - `flash [IMAGE]`: writes the whole firmware (bootloader, partitions, app);
+//! - `update [IMAGE]`: writes a new app, keeping the board's identity and journal;
+//! - `setup`: puts in the network of this computer's node and a new identity;
+//! - `records ID [COUNT]`: signs and puts in more address records;
+//! - `wifi`: puts in the Wi-Fi from `N333_WIFI_SSID` and `N333_WIFI_PASSWORD`;
+//! - `bridge`: carries the board's connections through this computer;
+//! - `status`: what the board says of itself;
+//! - `add screen|ko`, `remove screen|ko`: the board's modules ([`parts`]).
+
+#![forbid(unsafe_code)]
+
+mod bridge;
+mod cable;
+mod parts;
+mod rom;
+mod setup;
+
+use cable::Cable;
+use n333_wire::Identity;
+use n333_zero::settings::{Via, Wifi};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Duration;
+
+/// Where the app starts in the board's flash (the factory partition).
+const APP: u32 = 0x1_0000;
+/// Address records put in by `setup`: 90 epochs apart, 20 cover a year of
+/// day-long epochs.
+const RECORDS: u64 = 20;
+
+const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
+  (the port defaults to the Espressif board in /dev/serial/by-id)
+  flash [IMAGE]        write the whole firmware (zero-full.bin, zero-screen-full.bin with the screen)
+  update [IMAGE]       write a new app, keeping identity and journal (zero-app.bin)
+  add screen|ko        add the screen (OLED and BOOT button), or a language for it
+  remove screen|ko     take one out again
+  setup [--watch K] [--via cable|wifi]
+                       put in this computer's network and a new identity
+  records ID [COUNT]   sign and put in more address records
+  wifi                 put in the Wi-Fi from N333_WIFI_SSID and N333_WIFI_PASSWORD
+  bridge [--every S]   carry the board's connections through this computer
+  status               what the board says of itself
+  bench                the board's timings (a firmware built with bench)";
+
+/// The options every command takes, and the rest.
+struct Args {
+    home: PathBuf,
+    port: PathBuf,
+    rest: Vec<String>,
+}
+
+fn args() -> Args {
+    let mut it = std::env::args().skip(1);
+    let mut a = Args { home: default_home(), port: board_port(), rest: Vec::new() };
+    while let Some(x) = it.next() {
+        match x.as_str() {
+            "--home" => a.home = it.next().map_or(a.home, PathBuf::from),
+            "--port" => a.port = it.next().map_or(a.port, PathBuf::from),
+            _ => a.rest.push(x),
+        }
+    }
+    a
+}
+
+/// The board's serial port when none is named: its name by USB identity, which
+/// stays the same when the board comes back from a restart as another
+/// `ttyACM` number.
+fn board_port() -> PathBuf {
+    let by_id = Path::new("/dev/serial/by-id");
+    let found = std::fs::read_dir(by_id).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().contains("Espressif")));
+    found.unwrap_or_else(|| PathBuf::from("/dev/ttyACM0"))
+}
+
+/// The nano's home when none is named, as `333-nano`'s.
+fn default_home() -> PathBuf {
+    std::env::var_os("HOME").map_or_else(|| PathBuf::from(".333-nano"), |h| PathBuf::from(h).join(".333-nano"))
+}
+
+/// The value after `--name` in `rest`.
+fn opt<'a>(rest: &'a [String], name: &str) -> Option<&'a str> {
+    rest.iter().position(|x| x == name).and_then(|i| rest.get(i + 1)).map(String::as_str)
+}
+
+/// An image beside this program when none is named.
+fn image(named: Option<&String>, default: &str) -> PathBuf {
+    named
+        .map_or_else(|| std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(default))).unwrap_or_else(|| PathBuf::from(default)), PathBuf::from)
+}
+
+/// Writes `image` at `offset` and waits for the new firmware's Hello.
+fn write(port: &Path, file: &Path, offset: u32) -> Result<String, String> {
+    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    println!("Writing {} ({} KB) at {offset:#x}...", file.display(), bytes.len() / 1024);
+    let rom = rom::Rom::enter(port).map_err(|e| e.to_string())?;
+    let start = std::time::Instant::now();
+    let mut shown = 0;
+    rom.write(offset, &bytes, |n| {
+        let tenth = n * 10 / bytes.len().max(1);
+        if tenth > shown {
+            shown = tenth;
+            println!("  {}%", tenth * 10);
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    println!("Written and checked in {} s. Restarting the board...", start.elapsed().as_secs());
+    std::thread::sleep(Duration::from_secs(2));
+    let (build, id) = Cable::open(port).and_then(|mut c| c.hello()).map_err(|e| e.to_string())?;
+    Ok(format!("The board runs build {build}, identity {}.", id.as_deref().unwrap_or("none yet (run setup)")))
+}
+
+fn run(a: &Args) -> Result<String, String> {
+    let e = |e: std::io::Error| e.to_string();
+    let rest = &a.rest;
+    match rest.first().map(String::as_str) {
+        Some("flash") => write(&a.port, &image(rest.get(1), parts::images(&keep(&a.home)).0), 0),
+        Some("update") => write(&a.port, &image(rest.get(1), parts::images(&keep(&a.home)).1), APP),
+        Some(verb @ ("add" | "remove")) => module(a, verb == "add", rest.get(1).map_or("", String::as_str)),
+        Some("setup") => set_up(a),
+        Some("records") => {
+            let id = rest.get(1).and_then(|i| Identity::parse(i)).ok_or("records needs the board's identity")?;
+            let count = rest.get(2).and_then(|c| c.parse().ok()).unwrap_or(RECORDS);
+            let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
+            let local = setup::kept_identity(&keep(&a.home), &id).map_err(e)?;
+            let from = n333_rules::epoch_at(setup::unix_now(), network.net);
+            setup::put_records(&mut Cable::open(&a.port).map_err(e)?, &local, &Identity(network.genesis), from, count).map_err(e)?;
+            Ok(format!("Put in {count} address records."))
+        }
+        Some("wifi") => {
+            let get = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+            let ssid = get("N333_WIFI_SSID").ok_or("set N333_WIFI_SSID (and N333_WIFI_PASSWORD) first")?;
+            let wifi = Wifi { ssid, password: get("N333_WIFI_PASSWORD").unwrap_or_default() };
+            setup::wifi(&mut Cable::open(&a.port).map_err(e)?, &wifi).map_err(e)?;
+            Ok(format!("Put in a Wi-Fi: {wifi:?}."))
+        }
+        Some("bridge") => {
+            let every = opt(rest, "--every").and_then(|s| s.parse().ok()).unwrap_or(0);
+            bridge::run(Cable::open(&a.port).map_err(e)?, Duration::from_secs(every)).map_err(e)?;
+            Ok(String::new())
+        }
+        Some(word @ ("status" | "bench")) => {
+            let mut cable = Cable::open(&a.port).map_err(e)?;
+            let lines = cable.ask(word).map_err(e)?;
+            Ok(lines.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join("\n"))
+        }
+        _ => Err(USAGE.into()),
+    }
+}
+
+/// Puts this computer's network and a new identity into the board, and the
+/// language back if one was added.
+fn set_up(a: &Args) -> Result<String, String> {
+    let (e, rest) = (|e: std::io::Error| e.to_string(), &a.rest);
+    let watch = opt(rest, "--watch").and_then(|w| w.parse().ok()).unwrap_or(0);
+    let via = if opt(rest, "--via") == Some("wifi") { Via::Wifi } else { Via::Cable };
+    let network = setup::network_of(&a.home, watch, via).map_err(e)?;
+    let mut cable = Cable::open(&a.port).map_err(e)?;
+    let id = setup::setup(&mut cable, &keep(&a.home), &network, RECORDS).map_err(e)?;
+    // Emptying the board kept the language pack but not the choice of it.
+    if let Some(code) = parts::language(&keep(&a.home)) {
+        println!("  board: {}", parts::put_language(&mut cable, Some(&code)).map_err(e)?);
+    }
+    cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
+    Ok(format!(
+        "The board is {} on the network of {} with its first contact {}. It restarts now.",
+        id.text(),
+        Identity(network.genesis).text(),
+        network.contacts.first().map_or("-", |c| c.addr.as_str())
+    ))
+}
+
+/// Adds (`on`) or removes module `part`: the screen is a firmware written over
+/// the app, a language a pack put in over the cable (see [`parts`]).
+fn module(a: &Args, on: bool, part: &str) -> Result<String, String> {
+    let (e, dir) = (|e: std::io::Error| e.to_string(), keep(&a.home));
+    if !parts::known(part) {
+        return Err(format!("no module {part:?}: there is screen, and the languages ko"));
+    }
+    if part == parts::SCREEN {
+        parts::note(&dir, part, on).map_err(e)?;
+        if !on {
+            parts::note(&dir, "ko", false).map_err(e)?;
+        }
+        let said = write(&a.port, &image(None, parts::images(&dir).1), APP)?;
+        return Ok(format!("{said}\nThe screen is {}.", if on { "in: it shows the node in English" } else { "out" }));
+    }
+    let mut cable = Cable::open(&a.port).map_err(e)?;
+    let said = parts::put_language(&mut cable, on.then_some(part)).map_err(e)?;
+    parts::note(&dir, part, on).map_err(e)?;
+    Ok(format!("The board says: {said}. A long press of its BOOT button turns between English and the language."))
+}
+
+/// Where this computer keeps the seeds of the boards it set up: the module's
+/// folder in the node's home.
+fn keep(home: &Path) -> PathBuf {
+    n333_modkit::Registry::of_home(home).data("esp32")
+}
+
+fn main() -> ExitCode {
+    match run(&args()) {
+        Ok(s) => {
+            if !s.is_empty() {
+                println!("{s}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(s) => {
+            eprintln!("{s}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -50,7 +50,7 @@ mod took;
 pub use answer::{ANSWER_NODE, ANSWER_SOURCE};
 pub use command::{Command, ConnId, Event, Seal};
 pub use contact::JoinFailure;
-pub use engine::{Config, Engine, WATCH_PC, WATCH_SMALL};
+pub use engine::{Config, Engine, FRAME_BYTES, PENDING_BYTES, WATCH_PC, WATCH_SMALL};
 pub use entry::Source;
 pub use find::FOUND_PEERS;
 pub use journal::{Journal, Log, MemJournal};

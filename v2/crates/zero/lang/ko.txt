@@ -1,0 +1,19 @@
+# The Korean language pack for the board's screen (333-nano esp32 add ko).
+# Each line is KEY = TEXT; {} marks are filled in order. English, the board's
+# own language, is in views.rs; a test checks that both have the same keys.
+state.setup = 설정 필요
+state.waiting = PC 연결 대기
+state.searching = 노드 찾는 중
+state.connected = 연결됨
+hint = PC에서 실행:
+believers = 신자
+praying = 기도 중
+next = 다음 에포크 {}
+time.h = {}시간 {}분
+id = ID {}
+epoch = 에포크 {}
+watching = 지켜봄 {}/{}
+neighbours = 이웃 {}
+memory = 메모리 {} PSRAM {}
+up = 가동 {}시간 {}분
+build = 빌드 {}

@@ -14,9 +14,9 @@ use std::path::Path;
 /// `no_std`, which `files` checks).
 pub(crate) const PURE: [&str; 10] = ["crypto", "presence", "wire", "seal", "dht", "msg", "meet", "rules", "roll", "engine"];
 /// The platform crates.
-const PLATFORM: [&str; 3] = ["store-fs", "modkit", "run-std"];
+const PLATFORM: [&str; 4] = ["store-fs", "modkit", "run-std", "zero"];
 /// The assembly crates.
-const ASSEMBLY: [&str; 3] = ["nano", "mod-meet", "mod-tor"];
+const ASSEMBLY: [&str; 4] = ["nano", "mod-meet", "mod-tor", "mod-esp32"];
 /// The tool crates.
 const TOOLS: [&str; 4] = ["check", "conform", "lab", "sign"];
 

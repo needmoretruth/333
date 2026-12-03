@@ -1,0 +1,34 @@
+[package]
+name = "n333-mod-esp32"
+description = "333-mod-esp32: put a 333 node on an ESP32-S3 board and set it up over its USB cable, as a module of 333-nano."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-mod-esp32"
+path = "src/main.rs"
+
+[dependencies]
+getrandom = { workspace = true, features = ["std"] }
+# MD5 only to compare with the chip ROM's own check of what it wrote.
+md-5 = "0.11"
+n333-crypto.workspace = true
+n333-engine.workspace = true
+n333-modkit.workspace = true
+n333-msg.workspace = true
+n333-rules.workspace = true
+n333-run-std.workspace = true
+n333-wire.workspace = true
+n333-zero.workspace = true
+postcard.workspace = true
+serde.workspace = true
+# The serial port (BSD-2-Clause or Apache-2.0); espflash's serialport is MPL-2.0.
+serial2 = "0.2.39"
+sha2.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
