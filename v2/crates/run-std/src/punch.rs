@@ -10,8 +10,10 @@
 //! from the port of the one still open to the door: a router that keeps one
 //! outside port per inside port (most do; RFC 4787 asks for it) then shows the
 //! same outside port again. A router that picks a new port per destination
-//! (symmetric, and some carrier NATs) defeats it; such a node stays reachable
-//! only by its own connections, as before.
+//! (symmetric, and some carrier NATs) defeats it unless the other side lets in
+//! anything from that address (no NAT, a full-cone or address-restricted one:
+//! the listening port then takes the connection); otherwise such a node stays
+//! reachable only by its own connections, as before.
 
 use crate::seal::{self, Link, Sealing};
 use n333_engine::Seal;
@@ -60,22 +62,49 @@ pub async fn connect_shared(to: SocketAddr) -> io::Result<TcpStream> {
 }
 
 /// Opens a connection from port `local` to `remote` while the other side does
-/// the same, trying again for [`MEET_WITHIN`] after a refusal or silence.
+/// the same, trying again for [`MEET_WITHIN`] after a refusal or silence. The
+/// port also listens meanwhile, for the other side's address only: a segment
+/// that arrives between two tries, or from another port of the other side's
+/// router (a symmetric NAT reaching a node with no NAT or a full-cone one),
+/// becomes the connection instead of being refused.
 ///
 /// # Errors
 /// When no attempt met the other side in time.
 pub async fn meet(local: SocketAddr, remote: SocketAddr) -> io::Result<TcpStream> {
     let until = Instant::now() + MEET_WITHIN;
     let bind: SocketAddr = (if local.is_ipv4() { std::net::IpAddr::from([0, 0, 0, 0]) } else { std::net::Ipv6Addr::UNSPECIFIED.into() }, local.port()).into();
+    let listener = shared(bind).and_then(|s| s.listen(4)).ok();
     loop {
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        match tokio::time::timeout(left.min(ATTEMPT), shared(bind)?.connect(remote)).await {
-            Ok(Ok(s)) => return Ok(s),
-            Ok(Err(_)) => tokio::time::sleep(AGAIN.min(left)).await,
-            Err(_) => {}
+        let attempt = async {
+            match tokio::time::timeout(left.min(ATTEMPT), shared(bind)?.connect(remote)).await {
+                Ok(Ok(s)) => io::Result::Ok(Some(s)),
+                Ok(Err(_)) => {
+                    tokio::time::sleep(AGAIN.min(left)).await;
+                    Ok(None)
+                }
+                Err(_) => Ok(None),
+            }
+        };
+        tokio::select! {
+            s = attempt => if let Some(s) = s? { return Ok(s) },
+            s = from(listener.as_ref(), remote) => return Ok(s),
+        }
+    }
+}
+
+/// The next connection `listener` takes from `remote`'s address (any port);
+/// never, without a listener.
+async fn from(listener: Option<&tokio::net::TcpListener>, remote: SocketAddr) -> TcpStream {
+    let Some(l) = listener else { return std::future::pending().await };
+    loop {
+        if let Ok((s, at)) = l.accept().await
+            && at.ip() == remote.ip()
+        {
+            return s;
         }
     }
 }
