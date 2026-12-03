@@ -186,6 +186,8 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) checks: crate::check::Checks,
     /// What this node served to archives this epoch, and the rare rule numbers.
     pub(crate) serving: crate::share::Serving,
+    /// The newest rotation or retirement of each identity that has one.
+    pub(crate) turns: BTreeMap<Identity, crate::rotate::Turn>,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -234,6 +236,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             answers: crate::answer::Answers::default(),
             checks: crate::check::Checks::default(),
             serving: crate::share::Serving::default(),
+            turns: BTreeMap::new(),
         };
         e.load();
         e

@@ -33,6 +33,7 @@
 
 extern crate alloc;
 
+mod backup;
 pub mod domain;
 mod error;
 mod hash;
@@ -40,6 +41,7 @@ mod keys;
 mod scheme;
 mod sign;
 
+pub use backup::Backup;
 pub use error::Error;
 pub use hash::{Digest, Prefixed, hash, hash_parts};
 pub use keys::{PUBLIC_KEY_LEN, PublicKey, SecretKey, Seed};

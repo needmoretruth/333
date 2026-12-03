@@ -25,6 +25,9 @@ pub enum Log {
     /// The leaves of one epoch this node received, with whole paths. Forgotten two
     /// epochs later: a nano node keeps its counts, an archive keeps everything.
     Leaves(u64),
+    /// Rotations and retirements (signed); the newest of an identity counts.
+    /// Kept for good: a retired identity stays retired.
+    Rotation,
 }
 
 /// Storage as the engine needs it.
@@ -64,7 +67,8 @@ pub struct MemJournal {
     /// Address records read so far (each about 30 KB on the main network).
     address_reads: Cell<u64>,
     /// Reads and bytes by what was read: the five logs in [`Log`] order (all
-    /// leaf logs as one), then the named values (for measurement).
+    /// leaf logs as one, rotations with equivocations), then the named values
+    /// (for measurement).
     by_kind: Cell<[(u64, u64); 6]>,
 }
 
@@ -74,7 +78,7 @@ const fn kind_of(log: Log) -> usize {
         Log::Inception => 0,
         Log::Address => 1,
         Log::Batch => 2,
-        Log::Equivocation => 3,
+        Log::Equivocation | Log::Rotation => 3,
         Log::Leaves(_) => 4,
     }
 }
@@ -100,7 +104,8 @@ impl MemJournal {
     }
 
     /// Reads and bytes so far by what was read: inception, address, batch,
-    /// equivocation and leaf logs, then named values (for measurement).
+    /// equivocation (and rotation) and leaf logs, then named values (for
+    /// measurement).
     #[must_use]
     pub fn reads_by_kind(&self) -> [(u64, u64); 6] {
         self.by_kind.get()

@@ -15,6 +15,7 @@ use n333_wire::{Frame, Identity, Kind, encode};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod sealing;
+mod turn;
 
 /// The bytes of `333.txt` (tests may hold them; the program holds only the hash).
 pub const FILE: [u8; 3] = [0x33, 0x33, 0x33];
@@ -231,8 +232,9 @@ impl Net {
         let old = self.machines[i].engine.take().unwrap();
         let inception = old.locals()[0].inception;
         let cfg = self.machines[i].cfg.clone();
+        let local = Local::open(Seed::from_bytes(self.machines[i].seed), inception).or_else(|| self.turned_local(i, &old, inception));
         let mut engine = Engine::new(cfg, old.into_journal(), Fake { n: i as u64 * 1_000_000 + self.now }, self.now);
-        engine.add_local(Local::open(Seed::from_bytes(self.machines[i].seed), inception).unwrap());
+        engine.add_local(local.unwrap());
         self.machines[i].engine = Some(engine);
         self.machines[i].up = true;
     }

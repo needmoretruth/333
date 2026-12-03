@@ -72,11 +72,14 @@ pub enum Kind {
     /// Record: two signed records of one identity with one sequence number and
     /// different content (unsigned: the two signatures are the proof).
     Equivocation,
+    /// Record: an identity's recovery key moves it to a new key and presence
+    /// chain, or retires it for good (signed by the recovery key).
+    Rotation,
 }
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -104,6 +107,7 @@ impl Kind {
         Self::Address,
         Self::Batch,
         Self::Equivocation,
+        Self::Rotation,
     ];
 
     /// The number on the wire.
@@ -137,6 +141,7 @@ impl Kind {
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,
+            Self::Rotation => 108,
         }
     }
 

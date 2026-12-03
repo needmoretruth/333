@@ -1,11 +1,13 @@
 //! An identity this process holds the seed of.
 
 use alloc::vec::Vec;
-use n333_crypto::{SecretKey, Seed};
+use n333_crypto::{Backup, Digest, PublicKey, SecretKey, Seed};
+use n333_msg::{Head, Rotation};
 use n333_presence::{Checkpoints, Tweak, Value, batch_seed};
 use n333_wire::{Identity, Inception, Prefix};
 
 /// A local identity: its seed and signing key in memory, everything else on disk.
+/// After a rotation the seed and key are the rotation's, not the document's.
 ///
 /// The checkpoints of each presence chain (8 KB at the default height) are not
 /// kept: they are read from storage for the moment a value is revealed.
@@ -16,6 +18,8 @@ pub struct Local {
     pub inception: Inception,
     seed: Seed,
     key: SecretKey,
+    /// The public half of `key`, which tweaks the presence chains.
+    public: PublicKey,
 }
 
 impl core::fmt::Debug for Local {
@@ -25,22 +29,49 @@ impl core::fmt::Debug for Local {
 }
 
 impl Local {
-    /// Makes a new identity from a fresh seed in epoch `epoch`, with presence
-    /// batches of `height`.
+    /// Makes a new identity from the user's backup in epoch `epoch`, with
+    /// presence batches of `height`: the node's seed is the backup's seed 0 and
+    /// the document commits to the backup's recovery key, which no node holds
+    /// (spec/stable.md 4.1).
     ///
-    /// Derives the keys of generations 0 and 1, makes presence chain 0 (tweaked
-    /// with the key, so the key comes first), and varies the nonce until the
-    /// identity's hash starts with `333` (about 4,096 hashes). Returns the identity
-    /// and the encoded checkpoints of chain 0 to store.
+    /// Makes presence chain 0 (tweaked with the key, so the key comes first) and
+    /// varies the nonce until the identity's hash starts with `333` (about 4,096
+    /// hashes). Returns the identity and the encoded checkpoints of chain 0 to
+    /// store.
+    #[must_use]
+    pub fn create_from(backup: &Backup, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
+        Self::make(backup.seed(0), backup.recovery().public().commitment(), epoch, height)
+    }
+
+    /// Makes a new identity from a bare seed, without a backup (tests, labs and
+    /// machines that make identities on their own). Its document commits to
+    /// generation 1 of the seed itself, so whoever holds the seed can retire it
+    /// or rotate it: nothing protects it from a leak of its seed.
     #[must_use]
     pub fn create(seed: Seed, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
+        let next = SecretKey::derive(&seed, 1).public().commitment();
+        Self::make(seed, next, epoch, height)
+    }
+
+    fn make(seed: Seed, next: Digest, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
         let key = SecretKey::derive(&seed, 0);
         let public = key.public();
         let (anchor, marks) = Checkpoints::build(&batch_seed(&seed, 0), &Tweak::new(&public, 0), u32::from(height))?;
-        let next = SecretKey::derive(&seed, 1).public().commitment();
         let mut inception = Inception { created: epoch, height, key: public, anchor, next, nonce: 0 };
         inception.nonce = inception.search(0, 1, u64::MAX, |id| id.prefix() == Prefix::Faithful)?;
-        Some((Self { id: inception.identity(), inception, seed, key }, marks.to_bytes()))
+        Some((Self { id: inception.identity(), inception, seed, key, public }, marks.to_bytes()))
+    }
+
+    /// The identity of `inception` moved to `seed` by a rotation made in
+    /// `epoch`: the local half, the anchor of its chain of that epoch's batch
+    /// (for the rotation record) and that chain's checkpoints to store.
+    #[must_use]
+    pub fn turned(seed: Seed, inception: Inception, epoch: u64) -> Option<(Self, Digest, Vec<u8>)> {
+        let key = SecretKey::derive(&seed, 0);
+        let public = key.public();
+        let batch = inception.leaf_at(epoch)?.batch;
+        let (anchor, marks) = Checkpoints::build(&batch_seed(&seed, batch), &Tweak::new(&public, batch), u32::from(inception.height))?;
+        Some((Self { id: inception.identity(), inception, seed, key, public }, anchor, marks.to_bytes()))
     }
 
     /// Makes the chain of a later batch: its anchor, for the batch record, and its
@@ -48,7 +79,7 @@ impl Local {
     /// before the batch begins).
     #[must_use]
     pub fn build_batch(&self, batch: u32) -> Option<(Value, Checkpoints)> {
-        Checkpoints::build(&batch_seed(&self.seed, batch), &self.inception.tweak(batch), u32::from(self.inception.height))
+        Checkpoints::build(&batch_seed(&self.seed, batch), &Tweak::new(&self.public, batch), u32::from(self.inception.height))
     }
 
     /// Opens an identity from its seed and document; `None` if the seed's key is not
@@ -56,7 +87,27 @@ impl Local {
     #[must_use]
     pub fn open(seed: Seed, inception: Inception) -> Option<Self> {
         let key = SecretKey::derive(&seed, 0);
-        (key.public() == inception.key).then(|| Self { id: inception.identity(), inception, seed, key })
+        Self::with_key(seed, inception, key)
+    }
+
+    /// Opens an identity from the seed its newest rotation moved it to, its
+    /// document and that rotation; `None` if the rotation is of another identity
+    /// or moves it to another key (a retirement moves it to none).
+    #[must_use]
+    pub fn open_turned(seed: Seed, inception: Inception, rotation: &Rotation) -> Option<Self> {
+        let key = SecretKey::derive(&seed, 0);
+        let public = key.public();
+        let ours = rotation.identity() == Some(inception.identity()) && rotation.to.as_ref().and_then(Head::public) == Some(public);
+        ours.then(|| Self { id: inception.identity(), inception, seed, key, public })
+    }
+
+    /// Opens an identity its owner retired: kept so that its node passes the
+    /// retirement on; it signs and reveals nothing any more.
+    #[must_use]
+    pub fn open_retired(seed: Seed, inception: Inception) -> Self {
+        let key = SecretKey::derive(&seed, 0);
+        let public = key.public();
+        Self { id: inception.identity(), inception, seed, key, public }
     }
 
     /// Opens an identity from its seed, its document and its signing key already
@@ -64,7 +115,8 @@ impl Local {
     /// afford [`Self::open`]'s derivation. `None` if the key is not the document's.
     #[must_use]
     pub fn with_key(seed: Seed, inception: Inception, key: SecretKey) -> Option<Self> {
-        (key.public() == inception.key).then(|| Self { id: inception.identity(), inception, seed, key })
+        let public = key.public();
+        (public == inception.key).then(|| Self { id: inception.identity(), inception, seed, key, public })
     }
 
     /// The chain value `epoch` reveals, given the stored checkpoints of its batch.
@@ -72,7 +124,14 @@ impl Local {
     pub fn value(&self, epoch: u64, stored: &[u8]) -> Option<Value> {
         let at = self.inception.leaf_at(epoch)?;
         let marks = Checkpoints::from_bytes(stored).filter(|m| m.height() == u32::from(self.inception.height))?;
-        marks.value(&self.inception.tweak(at.batch), at.index)
+        marks.value(&Tweak::new(&self.public, at.batch), at.index)
+    }
+
+    /// The public key this identity signs with now (the document's, or its
+    /// newest rotation's).
+    #[must_use]
+    pub const fn public(&self) -> &PublicKey {
+        &self.public
     }
 
     /// The signing key of generation 0.

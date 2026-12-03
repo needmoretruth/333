@@ -252,16 +252,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Answers a Find with the nearest nodes this node knows and, if it watches
-    /// the target, the target's address record and its two newest batch records
+    /// the target, the target's rotation, address record and two newest batch records
     /// (what a node that pinned the target needs to keep checking its leaves).
     pub(crate) fn on_find(&mut self, conn: ConnId, f: &Find) -> bool {
         let peers = self.dht.table.closest(&f.target, FOUND_PEERS).into_iter().map(|c| Peer { identity: c.id, addr: c.addr.to_string() }).collect();
         let target = Identity(f.target);
-        let record = self.watch.find(&target).and_then(|(_, e)| self.journal.read(Log::Address, e.address_at));
+        let record = self.watch.find(&target).filter(|(_, e)| e.stated != n333_roll::NONE).and_then(|(_, e)| self.journal.read(Log::Address, e.address_at));
         // A node that cannot be dialled looks its own identity up as its place:
         // it holds its own records, which would go back 35 KB or more a Found.
         let own = self.conns.get(&conn).and_then(Conn::peer_identity) == Some(target);
-        let mut items: Vec<Item> = record.map(|bytes| Item { kind: Kind::Address.number(), bytes }).into_iter().collect();
+        // A rotation first: the address and batches after it are signed by its key.
+        let rotation = self.turns.get(&target).and_then(|t| self.journal.read(Log::Rotation, t.at)).map(|bytes| Item { kind: Kind::Rotation.number(), bytes });
+        let mut items: Vec<Item> = rotation.into_iter().chain(record.map(|bytes| Item { kind: Kind::Address.number(), bytes })).collect();
         let batches: Vec<u32> = self.batches.range((target, 0)..=(target, u32::MAX)).rev().take(2).map(|(_, (_, at, _))| *at).collect();
         items.extend(batches.into_iter().filter_map(|at| self.journal.read(Log::Batch, at)).map(|bytes| Item { kind: Kind::Batch.number(), bytes }));
         if own {

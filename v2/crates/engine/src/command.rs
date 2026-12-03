@@ -95,6 +95,13 @@ pub enum Event {
         /// The identity.
         identity: Identity,
     },
+    /// An identity's recovery key moved it to a new key, or retired it.
+    Rotated {
+        /// The identity.
+        identity: Identity,
+        /// Retired for good, not moved.
+        retired: bool,
+    },
     /// A connection was dropped for a protocol reason.
     Dropped {
         /// Why.
@@ -141,6 +148,7 @@ impl fmt::Display for Event {
             Self::Stored { kind } => write!(f, "record stored, kind {kind}"),
             Self::Joined { accepted } => write!(f, "join {}", if *accepted { "done" } else { "failed" }),
             Self::Equivocation { identity } => write!(f, "{identity:?} signed two contradicting records"),
+            Self::Rotated { identity, retired } => write!(f, "{identity:?} {}", if *retired { "retired" } else { "rotated to a new key" }),
             Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
             Self::FirstContact { source } => write!(f, "first contact through {source:?}"),
             Self::Looked { walk, answered } => write!(f, "DHT {} ended, {answered} nodes answered", if *walk { "walk" } else { "lookup" }),
