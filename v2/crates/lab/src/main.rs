@@ -30,9 +30,12 @@
 //!   board on this machine's USB (`PORT`, default the Espressif board in `/dev/serial/by-id`) with the
 //!   module `333-mod-esp32` and lets it join a lab network over its cable, one
 //!   node holding COUNT identities (default 300) for it to watch (`crate::board`).
-//! - `n333-lab sample N K EPOCHS [R]` compares the sampling rules on a simulated
-//!   population of N identities for a node watching K, over EPOCHS epochs, the
-//!   identities re-signing every R epochs (default `RESIGN_AGE`);
+//! - `n333-lab sample N K EPOCHS [R [MOVES [MODE]]]` compares the sampling rules
+//!   on a simulated population of N identities for a node watching K, over EPOCHS
+//!   epochs, the identities re-signing every R epochs (0 or left out: never)
+//!   and moving MOVES times in 10,000 epochs; MODE 0 keeps a record in the
+//!   samples only while it is fresh, 1 (default, the rule) also while its
+//!   identity is seen, 2 as 1 with moves needing no record (`trial::variant`);
 //!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md).
 //! - `n333-lab mainline LISTEN [PEER...]` is a stand-in mainline DHT node for that
 //!   run.
@@ -171,8 +174,10 @@ fn handshake_costs() {
 fn simulate(cmd: &str, nums: &[&str]) -> std::io::Result<()> {
     let n: Vec<usize> = nums.iter().filter_map(|x| x.parse().ok()).collect();
     match (cmd, n.as_slice()) {
-        ("sample", [n, k, e]) => trial::compare(*n, *k, *e as u64, n333_rules::RESIGN_AGE),
-        ("sample", [n, k, e, r]) => trial::compare(*n, *k, *e as u64, *r as u64),
+        ("sample", [n, k, e, rest @ ..]) if rest.len() <= 3 => {
+            let (habits, live) = trial::variant(rest);
+            trial::compare(*n, *k, *e as u64, habits, live);
+        }
         ("attacks", [n, k]) => attacks::attacks(*n, *k),
         ("route", [n, k, e]) => route::route_run(*n, *k, *e as u64, false),
         ("route", [n, k, e, 1]) => route::route_run(*n, *k, *e as u64, true),

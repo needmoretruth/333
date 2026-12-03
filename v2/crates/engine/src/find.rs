@@ -322,10 +322,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// On a connection to `target`'s own node: when the user pinned `target`, its
     /// key lies outside this node's sample (so no reconciliation brings its
-    /// records), and a newer address record is due or the batch record of this
-    /// epoch's leaf is missing, asks the node with a Find (its answer carries the
-    /// address and newest batch records, `on_find`). The user chose to watch it;
-    /// its updates must still come.
+    /// records), and the record held is a multiple of [`n333_rules::RESIGN_AGE`]
+    /// epochs old (a new address, key or offer may have come since) or the batch
+    /// record of this epoch's leaf is missing, asks the node with a Find (its
+    /// answer carries the address and newest batch records, `on_find`). The user
+    /// chose to watch it; its updates must still come.
     pub(crate) fn ask_pinned_record(&mut self, conn: ConnId, target: Identity) {
         if !self.cfg.pinned.contains(&target) {
             return;
@@ -334,7 +335,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return;
         };
         let outside = self.own_range().is_some_and(|r| n333_rules::distance(m.key, r.centre) >= r.reach);
-        let stale = m.stated == n333_roll::NONE || u64::from(m.stated) + n333_rules::RESIGN_AGE <= self.epoch;
+        let age = self.epoch.saturating_sub(u64::from(m.stated));
+        let stale = m.stated == n333_roll::NONE || age > 0 && age.is_multiple_of(n333_rules::RESIGN_AGE);
         if !outside {
             return;
         }

@@ -1,0 +1,71 @@
+//! The window's own choices, in `<home>/standard`: language, theme, expert mode.
+//! They live beside the node's settings so one folder is one node and its
+//! window; the node reads none of them.
+
+use crate::catalog::Lang;
+use crate::ui::theme::Theme;
+use std::path::{Path, PathBuf};
+
+/// What the user chose in the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Prefs {
+    /// The language.
+    pub lang: Lang,
+    /// The theme.
+    pub theme: Theme,
+    /// Whether expert mode is on.
+    pub expert: bool,
+}
+
+impl Prefs {
+    /// The file of the home at `home`.
+    #[must_use]
+    pub fn path(home: &Path) -> PathBuf {
+        home.join("standard")
+    }
+
+    /// Reads the file; the desktop's language, its theme and expert mode off
+    /// for what it does not say.
+    #[must_use]
+    pub fn load(path: &Path) -> Self {
+        let mut p = Self { lang: Lang::of_desktop(), theme: Theme::System, expert: false };
+        for line in std::fs::read_to_string(path).unwrap_or_default().lines() {
+            match line.split_once(' ') {
+                Some(("lang", v)) => p.lang = Lang::of_code(v.trim()).unwrap_or(p.lang),
+                Some(("theme", v)) => p.theme = Theme::of_word(v.trim()).unwrap_or(p.theme),
+                Some(("expert", v)) => p.expert = v.trim() == "1",
+                _ => {}
+            }
+        }
+        p
+    }
+
+    /// Writes the file.
+    ///
+    /// # Errors
+    /// When it cannot be written.
+    pub fn save(&self, path: &Path) -> std::io::Result<()> {
+        let theme = match self.theme {
+            Theme::System => "system",
+            Theme::Dark => "dark",
+            Theme::Light => "light",
+        };
+        std::fs::write(path, format!("lang {}\ntheme {theme}\nexpert {}\n", self.lang.code(), u8::from(self.expert)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn choices_survive_a_restart() {
+        let dir = std::env::temp_dir().join(format!("n333-standard-prefs-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = Prefs::path(&dir);
+        let p = Prefs { lang: Lang::Ko, theme: Theme::Light, expert: true };
+        assert!(p.save(&path).is_ok());
+        assert_eq!(Prefs::load(&path), p);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

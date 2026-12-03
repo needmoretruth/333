@@ -177,6 +177,12 @@ fn a_file_on_disk_installs_only_with_its_signed_manifest_beside_it() {
     std::fs::write(&file, prog).unwrap();
     assert!(command(&h, &["add", &path]).unwrap().contains("tor 0.1.0"));
     assert_eq!(Registry::of_home(&h.dir).transport().unwrap().as_deref(), Some("tor"));
+    assert!(command(&h, &["off", "tor"]).unwrap().contains("off"));
+    assert_eq!(Registry::of_home(&h.dir).off().unwrap(), ["tor"]);
+    assert!(Registry::of_home(&h.dir).transport().unwrap().is_none(), "Tor switched off is no Tor mode");
+    command(&h, &["on", "tor"]).unwrap();
+    assert!(Registry::of_home(&h.dir).off().unwrap().is_empty());
+    assert!(command(&h, &["off", "meet"]).is_err(), "only an added module switches");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

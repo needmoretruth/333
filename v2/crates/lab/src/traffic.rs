@@ -17,6 +17,8 @@ const PUSHES: u64 = 16;
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Epoch {
     pub records: u64,
+    /// Of them, newcomers' first records.
+    pub joined: u64,
     pub leaves: u64,
     pub symbols: u64,
 }
@@ -47,7 +49,8 @@ impl Costs {
     /// reconciliation with a peer that already had this epoch's records needs.
     pub(crate) fn epoch(&self, o: &Nearest, before: &[u64], signed: &[Signed], pop: &Population) -> Epoch {
         let e = pop.epoch;
-        let records = signed.iter().filter(|s| o.watch.find(&ident(s.slot, s.inc)).is_some_and(|(_, x)| x.key == s.key)).count() as u64;
+        let taken: Vec<&Signed> = signed.iter().filter(|s| o.watch.find(&ident(s.slot, s.inc)).is_some_and(|(_, x)| x.key == s.key)).collect();
+        let (records, joined) = (taken.len() as u64, taken.iter().filter(|s| s.joined).count() as u64);
         let leaves = o.watch.iter().filter(|x| x.present.get(e, e)).count() as u64;
         let after: Vec<u64> = o.watch.iter().map(|x| x.key).collect();
         let mut d = Decoder::new(before.to_vec());
@@ -56,7 +59,7 @@ impl Costs {
             next += batch;
             batch = (batch * 2).min(4096);
         }
-        Epoch { records, leaves, symbols: u64::from(d.received()) }
+        Epoch { records, joined, leaves, symbols: u64::from(d.received()) }
     }
 
     /// Symbols a reconciliation of `o` with a node of another centre needs: the
@@ -80,6 +83,7 @@ impl Costs {
         let count = epochs.len().max(1) as f64;
         let mean = |f: fn(&Epoch) -> u64| epochs.iter().map(f).sum::<u64>() as f64 / count;
         let (records, leaves, syms) = (mean(|e| e.records), mean(|e| e.leaves), mean(|e| e.symbols));
+        println!("RECORDS n={n} k={k} per epoch {records:.2}, of them newcomers' first {:.2}", mean(|e| e.joined));
         let watched = o.map_or(0, |o| o.watch.len()) as f64;
         let memory = watched * Watch::bytes_per_entry() as f64;
         let disk = watched * self.record as f64 + 2.0 * leaves * self.leaf as f64;

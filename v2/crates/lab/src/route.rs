@@ -43,7 +43,7 @@ const LOOKED_FROM: u8 = 3;
 /// A leaf that never arrives.
 const NEVER: u8 = u8::MAX;
 /// Every identity runs and none leaves; addresses change and records are renewed.
-const ALL_RUN: Habits = Habits { depart: 0.0, stop: 0.0, start: 1.0, moves: 0.01, resign: n333_rules::RESIGN_AGE };
+const ALL_RUN: Habits = Habits { depart: 0.0, stop: 0.0, start: 1.0, moves: 0.01, resign: u64::MAX, split: false };
 /// The epoch the simulation starts at.
 const START: u64 = 10_000;
 

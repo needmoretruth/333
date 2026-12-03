@@ -46,17 +46,18 @@ Cannot (whatever it spends):
 Costs (the attacker can, and pays for each unit):
 
 - **Inflate an estimate.** Each counted Sybil is a real identity in every
-  respect: an address record (one SLH-DSA signature, 0.3 to 1 s of CPU) renewed
-  every 111 epochs, and a valid leaf pushed every epoch from a presence chain it
-  committed to. Measured: 0.94 to 1.07 counted per signature, against one node or
+  respect: an address record (one SLH-DSA signature, 0.3 to 1 s of CPU), and a
+  valid leaf pushed every epoch from a presence chain it committed to (the leaf
+  keeps the record in the samples, as for every identity). Measured: 0.94 to 1.07 counted per signature, against one node or
   against all, concentrated or not (section 7). An attacker that pays for M such
   identities raises everybody's estimate by about M, exactly as M honest users
   would: the count cannot tell a cheap user from a Sybil, it only makes each one
   cost the same.
 - **Push honest identities out of one node's table.** Keys that land within a
   node's reach replace its farthest honest entries. Each costs N/K signatures on
-  average (a key landing within reach is a 1 in N/K draw); the node's estimate
-  stays unbiased (it rises by the Sybils, about 1 per signature), but it watches
+  average (a key landing within reach is a 1 in N/K draw), once: a landed
+  Sybil that keeps pushing leaves stays until the node's own centre moves (its
+  address changes); the node's estimate stays unbiased (it rises by the Sybils, about 1 per signature), but it watches
   fewer honest identities and its own view of them is noisier.
 - **Lower an estimate by hiding.** Holding every relay of a node removes only what
   arrives by relays alone: measured -9% when all four relays hide (the direct
@@ -69,26 +70,48 @@ Costs (the attacker can, and pays for each unit):
     centre(node)    = the first 8 bytes of the node's routing id (entry.md 2)
     distance(k, c)  = k XOR c, read as an unsigned 64-bit number
 
-- **Freshness.** A record signed in epoch `s` counts in epochs `s - 1` to
-  `s + 110`: `fresh(s, e) = s <= e + 1 and e < s + RECORD_LIFE`, `RECORD_LIFE =
-  111` (FROZEN). A node renews its record every `RESIGN_AGE = 99` epochs
-  (default), and whenever its address changes. Stale records leave the sample;
-  the share of records whose owner has left (ghosts) is what the present share
-  below measures. Records are 30 KB and every sampler receives each, so the
-  re-sign age sets the largest line of a node's traffic. Simulated (`n333-lab
-  sample 30000 3000 300 R`, records received per epoch, estimate RMS error):
-  37: 86.1, 1.94%; 74: 52.5, 1.91%; 99: 45.4, 2.12%; never: 42.2 (joins and
-  address changes alone). At K = 300 (`sample 3000 300 200 R`) 7.9 and 4.5 for
-  37 and 99, RMS 6.62% and 5.89%. Records living past 111 epochs, with liveness
-  seen through leaves, could save at most the last 7% and would change this
-  FROZEN rule, so they are not taken.
+- **Freshness.** An identity is in a node's sample in epoch `e` while
+  `alive(s, seen, e) = s <= e + 1 and e < max(s, seen) + RECORD_LIFE`, with `s`
+  the epoch of its newest address record, `seen` the newest epoch this node
+  counted it present (0 before its first leaf) and `RECORD_LIFE = 111` (FROZEN).
+  A record alone, before any leaf, is fresh for 111 epochs from its own epoch
+  (`fresh(s, e) = alive(s, 0, e)`). A node signs a new record when its address,
+  key or offers change, and when it comes back after running through none of the
+  last 99 epochs (`RESIGN_AGE`, default; the nodes that sampled it are letting it
+  go, and its pushes carry a new record), no other time: its leaves keep it in
+  the samples. An identity not seen for 111 epochs leaves the sample (ghosts,
+  what the present share below measures); its entry stays outside the sample,
+  its address still a way back to the network after a long outage, until the
+  table holds more than K (below). Records are 30 KB and every sampler receives each, so
+  records signed only to stay fresh were the second largest line of a node's
+  traffic after address changes (until 2026-11-30 a node renewed its record every
+  99 epochs). Simulated (`n333-lab sample N K 300 R MOVES MODE`, address records
+  received per epoch, estimate RMS error), with 1% of the running identities
+  changing address an epoch: at K = 3,000 (N = 30,000) renewing every 99 epochs
+  45.0 records, 2.06%, liveness through leaves 28.9, 2.03%; at K = 300 (N =
+  3,000) 3.98, 6.83% and 2.85, 6.77%. With 0.1% changing address an epoch: 30.6
+  and 5.1 records at K = 3,000, 3.0 and 0.5 at K = 300, the RMS errors within
+  noise of each other. Address changes are then the largest line (26 of the 29
+  records at K = 3,000).
+- **Old records.** A record whose own epoch is more than 110 epochs past comes
+  in outside the sample: it counts against nothing, pushes nobody out and moves
+  no reach, and it is not passed on in reconciliation. Its identity joins the
+  sample with its first leaf counted. When the table holds more than K at an
+  epoch's start, entries outside the sample go first: old records whose leaf did
+  not come within 2 epochs (`GRACE`: the whole first epoch watched and the
+  next), then the longest unseen. At most K old
+  records wait at a time. So a newcomer to a network older than the record life
+  counts everybody in its first epoch, and a record replayed after its identity
+  stopped takes nobody's place. Vectors: kind `sample_alive`.
 - **The table.** While a node heard of at most K identities it watches all of
   them and its reach is `2^64 - 1` (no limit): it counts exactly. Beyond K it
   keeps the K fresh identities whose keys lie nearest its centre, and its reach:
   every fresh identity whose key is nearer than the reach and that the node heard
   of is in the table. Admitting a nearer one when full drops the farthest and
   pulls the reach in to the dropped key; a record at or beyond the reach is
-  refused before its signature is checked. Pinned and local identities are kept
+  refused before its signature is checked. At each epoch's start the node drops
+  the entries outside the sample past their grace, then the farthest sampled ones
+  beyond K. Pinned and local identities are kept
   beyond K and do not count against it. Vectors: kind `sample_admit`.
 - **A new key.** When a watched identity's newest record has a key at or beyond
   the reach, the identity leaves the table (a nearer one may have been refused).
@@ -156,7 +179,7 @@ watches.
 - **Pinned identities outside the sample.** The user chose to watch them, so
   their records must keep coming although no reconciliation carries them. On a
   connection to a pinned identity whose key lies outside this node's range, when
-  its record is 99 epochs old (`RESIGN_AGE`) or the batch record its leaves will need next
+  its record's age is a multiple of 99 epochs (`RESIGN_AGE`) or the batch record its leaves will need next
   is missing, the node sends Find for the identity; the answer carries its
   address record and its two newest batch records (entry.md 3). A pinned
   identity that moved to an address nobody near this node knows is found by the

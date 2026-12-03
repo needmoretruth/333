@@ -55,13 +55,14 @@ fn all_records(pop: &Population) -> Vec<Signed> {
 }
 
 impl World {
-    pub(crate) fn new(n: usize, k: usize, seed: u64, resign: u64) -> Self {
-        let pop = Population::new(n, Habits { resign, ..HABITS }, seed, START);
+    pub(crate) fn new(n: usize, k: usize, seed: u64, habits: Habits, live: bool) -> Self {
+        let pop = Population::new(n, habits, seed, START);
         let mut noise = Noise::new(seed ^ 0x5eed);
         let m = if k >= 1000 { 32 } else { 16 };
         let records = all_records(&pop);
         let mut nearest: Vec<Nearest> = (0..OBSERVERS).map(|_| Nearest::new(k, noise.u64(), START)).collect();
         for o in &mut nearest {
+            o.live = live;
             o.take(&records, START);
         }
         let a1 = (0..OBSERVERS).map(|_| Intervals::new(k, m, n, false, &pop, &mut noise)).collect();
@@ -79,6 +80,7 @@ impl World {
         let e = self.pop.epoch;
         for o in &mut self.nearest {
             o.take(&signed, e);
+            o.fill(&self.pop, e);
             o.count(&self.pop, lossy, &mut self.noise);
         }
         for o in self.a1.iter_mut().chain(self.a2.iter_mut()) {
@@ -89,11 +91,26 @@ impl World {
     }
 }
 
+/// The habits and rule of one comparison: `sample N K EPOCHS [R [MOVES [MODE]]]`
+/// with R the re-sign age (0: never), MOVES the address changes per 10,000
+/// running epochs, MODE 1 for liveness through leaves and 2 for that and records
+/// that name no address.
+pub(crate) fn variant(args: &[usize]) -> (Habits, bool) {
+    let resign = match args.first() {
+        None => HABITS.resign,
+        Some(0) => u64::MAX,
+        Some(r) => *r as u64,
+    };
+    let moves = args.get(1).map_or(HABITS.moves, |m| *m as f64 / 10_000.0);
+    let mode = args.get(2).copied().unwrap_or(1);
+    (Habits { resign, moves, split: mode == 2, ..HABITS }, mode >= 1)
+}
+
 /// The honest comparison and the chosen rule's costs.
-pub(crate) fn compare(n: usize, k: usize, measure: u64, resign: u64) {
+pub(crate) fn compare(n: usize, k: usize, measure: u64, habits: Habits, live: bool) {
     let t = Instant::now();
-    let mut w = World::new(n, k, 333 + k as u64, resign);
-    println!("SETUP n={n} k={k} in {:.1} s", t.elapsed().as_secs_f64());
+    let mut w = World::new(n, k, 333 + k as u64, habits, live);
+    println!("SETUP n={n} k={k} {habits:?} live={live} in {:.1} s", t.elapsed().as_secs_f64());
     for _ in 0..WARMUP {
         w.step(&HONEST, &[]);
     }
@@ -102,6 +119,7 @@ pub(crate) fn compare(n: usize, k: usize, measure: u64, resign: u64) {
     let mut per_epoch = Vec::new();
     for i in 0..measure {
         let before: Vec<u64> = w.nearest.first().map(|o| o.watch.iter().map(|e| e.key).collect()).unwrap_or_default();
+        let swept = w.nearest.first().map_or(0, |o| o.swept);
         let signed = w.step(&HONEST, &[]);
         let (truth, _) = w.pop.present_count();
         let e = w.pop.epoch;
@@ -121,7 +139,9 @@ pub(crate) fn compare(n: usize, k: usize, measure: u64, resign: u64) {
             }
         }
         if let Some(o) = w.nearest.first() {
-            per_epoch.push(costs.epoch(o, &before, &signed, &w.pop));
+            let mut epoch = costs.epoch(o, &before, &signed, &w.pop);
+            epoch.records += o.swept - swept;
+            per_epoch.push(epoch);
         }
     }
     println!("ERRORS n={n} k={k} (truth: identities present in the epoch)");
