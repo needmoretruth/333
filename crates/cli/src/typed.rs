@@ -449,10 +449,7 @@ mod tests {
     #[test]
     fn in_korean_a_reason_keeps_the_column_it_is_said_in() {
         let why = reason("ko", "typed-kept-pack");
-        let said = line(
-            "사용중",
-            &format!("여기서 이미 노드가 돌고 있으며,\n{why}"),
-        );
+        let said = line("사용중", &format!("여기서 이미 노드가 돌고 있으며,\n{why}"));
         let mut lines = said.lines();
         assert_eq!(where_the_words_begin(lines.next().unwrap()), COLUMN);
         for one in lines {
