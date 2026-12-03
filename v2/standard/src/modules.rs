@@ -10,8 +10,9 @@ pub struct Known {
     pub name: &'static str,
     /// On when first seen.
     pub default_on: bool,
-    /// Listed only in expert mode. The Tor modules are, until the window can
-    /// warn where Tor is against the law.
+    /// Listed only in expert mode: the Tor module that needs a `tor` program
+    /// installed. The built-in one (arti) is in the basic list, off, with the
+    /// warning where Tor is blocked.
     pub expert: bool,
 }
 
@@ -22,7 +23,7 @@ const fn known(name: &'static str, default_on: bool, expert: bool) -> Known {
 /// The modules the window has words for, in the order shown. Only those the
 /// node carries are listed: a module that is not there is not promised.
 pub const KNOWN: [Known; 5] =
-    [known("update", true, false), known("archive", false, false), known("meet", false, false), known("tor", false, true), known("arti", false, true)];
+    [known("update", true, false), known("arti", false, false), known("archive", false, false), known("meet", false, false), known("tor", false, true)];
 
 /// What the window knows of module `name`; a module it has no words for is
 /// listed in expert mode under its own name.

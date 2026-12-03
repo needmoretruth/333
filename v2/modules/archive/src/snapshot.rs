@@ -103,7 +103,8 @@ pub(crate) fn import(src: &dyn Source, dir: &Path, trust: Option<&Identity>) -> 
     let staging = dir.join("incoming");
     std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     for f in &m.files {
-        if f.name.contains('/') || f.name.starts_with('.') {
+        // `\` and `:` lead out of the folder on Windows (`..\x`, `C:x`).
+        if f.name.contains(['/', '\\', ':']) || f.name.starts_with('.') {
             return Err(format!("{}: not a file name", f.name));
         }
         let bytes = src.get(&f.name)?;

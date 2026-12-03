@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod catalog;
+pub mod country;
 pub mod link;
 pub mod modules;
 pub mod prefs;

@@ -86,7 +86,8 @@ fn a_module_installs_updates_and_refuses_every_changed_byte() {
     assert!(out.contains("meet 0.1.0"), "{out}");
     let reg = Registry::of_home(&h.dir);
     assert_eq!(std::fs::read(reg.program("meet")).unwrap(), v1);
-    assert_eq!(std::fs::metadata(reg.program("meet")).unwrap().permissions().mode() & 0o777, 0o755);
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(reg.program("meet")).unwrap().permissions()) & 0o777, 0o755);
     assert!(command(&h, &["add", "meet"]).unwrap_err().contains("already"));
 
     // A mirror changes one byte of the next version: refused, the old one stays.

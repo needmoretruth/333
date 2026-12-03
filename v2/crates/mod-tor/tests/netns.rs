@@ -14,8 +14,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs)]
 
 use n333_modkit::Message;
-use n333_modkit::frame::{self, HELLO, SETUP, STATE, STOP};
-use std::os::fd::OwnedFd;
+use n333_modkit::frame::{HELLO, SETUP, STATE, STOP};
+
+/// The test's side of the module's pipes: frames to it, frames from it.
+type Node = (tokio::sync::mpsc::UnboundedSender<Message>, tokio::sync::mpsc::UnboundedReceiver<Message>);
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -44,17 +46,16 @@ const BRIDGES: [(&str, &str); 4] = [
 ];
 
 /// Starts the module the way the node does: one end of a socket as its stdin.
-fn start(dir: &Path) -> (Child, tokio::net::UnixStream) {
-    let (mine, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_333-mod-tor"))
+fn start(dir: &Path) -> (Child, Node) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_333-mod-tor"))
         .current_dir(dir)
-        .stdin(Stdio::from(OwnedFd::from(theirs)))
-        .stdout(std::fs::File::create(dir.join("module.log")).unwrap())
-        .stderr(Stdio::inherit())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(std::fs::File::create(dir.join("module.log")).unwrap())
         .spawn()
         .unwrap();
-    mine.set_nonblocking(true).unwrap();
-    (child, tokio::net::UnixStream::from_std(mine).unwrap())
+    let link = n333_modkit::link::attach(child.stdout.take().unwrap(), child.stdin.take().unwrap());
+    (child, link)
 }
 
 fn setup(dir: &Path, pt: &Path) -> Message {
@@ -68,13 +69,13 @@ fn setup(dir: &Path, pt: &Path) -> Message {
 
 /// The module's states until it names an onion address and the transport
 /// program was asked for all four bridges; the last state.
-async fn until_onion_and_bridges(s: &mut tokio::net::UnixStream, log: &Path) -> Message {
+async fn until_onion_and_bridges(s: &mut Node, log: &Path) -> Message {
     let t = Instant::now();
     let mut last = Message::new(STATE);
     loop {
         let pt_log = std::fs::read_to_string(log).unwrap_or_default();
         assert!(t.elapsed() < Duration::from_secs(60), "no onion address and four transports within a minute: {last:?}, pt log {pt_log:?}");
-        if let Ok(Ok(Some(m))) = tokio::time::timeout(Duration::from_secs(2), frame::read(s)).await {
+        if let Ok(Some(m)) = tokio::time::timeout(Duration::from_secs(2), s.1.recv()).await {
             assert_eq!(m.kind, STATE);
             last = m;
         }
@@ -97,9 +98,9 @@ async fn tor_runs_offline_with_all_four_bridge_types_and_stops() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let (mut child, mut s) = start(&dir);
-    let hello = frame::read(&mut s).await.unwrap().unwrap();
+    let hello = s.1.recv().await.unwrap();
     assert_eq!((hello.kind, hello.get("module")), (HELLO, Some("tor")));
-    frame::write(&mut s, &setup(&dir, &pt)).await.unwrap();
+    s.0.send(setup(&dir, &pt).clone()).unwrap();
     let last = until_onion_and_bridges(&mut s, &dir.join("tor/fake-pt.log")).await;
     assert_eq!(last.get("ready"), Some("0"), "no network: never ready");
     let onion = last.get("onion").unwrap();
@@ -108,7 +109,7 @@ async fn tor_runs_offline_with_all_four_bridge_types_and_stops() {
     assert!(std::net::TcpStream::connect(socks).is_ok(), "tor listens on its SOCKS port");
     let rc = std::fs::read_to_string(dir.join("torrc")).unwrap();
     assert!(rc.contains("HiddenServicePort 3333 127.0.0.1:45678"));
-    frame::write(&mut s, &Message::new(STOP)).await.unwrap();
+    s.0.send(Message::new(STOP).clone()).unwrap();
     let t = Instant::now();
     while child.try_wait().unwrap().is_none() {
         assert!(t.elapsed() < Duration::from_secs(10), "the module ends on Stop");

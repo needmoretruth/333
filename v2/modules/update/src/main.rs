@@ -25,8 +25,7 @@ mod tests;
 use http::Via;
 use n333_modkit::link::Order;
 use n333_modkit::{Link, Message, Registry};
-use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -57,11 +56,7 @@ fn config(setup: &Message) -> Config {
 fn route(node_home: &Path) -> Option<Via> {
     let transport = Registry::of_home(node_home).transport().ok().flatten();
     let Some(t) = transport else { return Some(Via::Direct) };
-    let mut s = UnixStream::connect(node_home.join("control.sock")).ok()?;
-    s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    s.write_all(b"status\n").ok()?;
-    let mut text = String::new();
-    s.read_to_string(&mut text).ok()?;
+    let text = n333_modkit::os::request(&n333_modkit::os::control_path(node_home), "status", Duration::from_secs(5))?;
     let line = text.lines().find_map(|l| l.strip_prefix(&format!("transport {t} ")))?;
     let socks = line.split(' ').find_map(|w| w.strip_prefix("socks="))?.parse().ok()?;
     line.contains("ready=1").then_some(Via::Socks(socks))
@@ -77,7 +72,7 @@ async fn look(c: &Config) -> Vec<(String, String)> {
         .await
         .unwrap_or_else(|e| (Vec::new(), vec![e.to_string()]));
     for e in &errors {
-        println!("{e}");
+        eprintln!("{e}");
     }
     let mut lines = vec![("ready".to_string(), "1".to_string())];
     lines.extend(found.iter().map(|f| ("notice".to_string(), f.notice())));
@@ -93,7 +88,7 @@ async fn send(link: &mut Link, lines: &[(String, String)]) -> io::Result<()> {
 }
 
 async fn as_module() -> io::Result<()> {
-    let mut link = Link::from_stdin()?;
+    let mut link = Link::from_stdio()?;
     let setup = link.hello("update", env!("CARGO_PKG_VERSION"), &["update"]).await?;
     let c = config(&setup);
     let mut lines = vec![("ready".to_string(), "1".to_string())];

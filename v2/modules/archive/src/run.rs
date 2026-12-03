@@ -116,7 +116,7 @@ impl Runner {
         if st.epoch >= self.next_round {
             self.next_round = st.epoch + self.opts.every.max(1);
             if let Err(e) = self.round(st).await {
-                println!("{}: {e}", self.unfilled(st.epoch));
+                eprintln!("{}: {e}", self.unfilled(st.epoch));
             }
         }
     }
@@ -164,9 +164,9 @@ impl Runner {
                     answered += 1;
                     self.archive.merge(&id, &f);
                 }
-                Err(Failure::Refused(code)) => println!("server {} refused ({})", short(&s.id), refusal(code)),
+                Err(Failure::Refused(code)) => eprintln!("server {} refused ({})", short(&s.id), refusal(code)),
                 Err(e) => {
-                    println!("server {} {}; asking others", short(&s.id), if e == Failure::Silent { "did not answer" } else { "broke the protocol" });
+                    eprintln!("server {} {}; asking others", short(&s.id), if e == Failure::Silent { "did not answer" } else { "broke the protocol" });
                     self.left_out.insert(s.addr.clone(), st.epoch + SILENT_ROUNDS * self.opts.every.max(1));
                 }
             }
@@ -186,7 +186,7 @@ impl Runner {
         self.prune(epoch);
         let mode = if self.archive.mode == Mode::Full { "full" } else { "half" };
         let sealed = self.archive.sealed().map_or_else(|| "-".into(), |s| s.to_string());
-        println!("archive {mode}: {} identities, {answered} servers, complete through epoch {sealed}", self.archive.ids.len());
+        eprintln!("archive {mode}: {} identities, {answered} servers, complete through epoch {sealed}", self.archive.ids.len());
         if self.archive.mode == Mode::Full {
             let manifest = write_manifest(&dir, &self.archive, &self.signer)?;
             if epoch >= self.publish_at {
@@ -205,9 +205,9 @@ impl Runner {
         match publish(&self.opts.dir, &self.opts.node, &m, u32::try_from(covers).unwrap_or(u32::MAX)) {
             Ok(()) => {
                 self.publish_at = epoch + hold(bytes);
-                println!("snapshot offered to other archives: {} files, {}, complete through epoch {}", m.files.len(), mb(bytes), m.epoch);
+                eprintln!("snapshot offered to other archives: {} files, {}, complete through epoch {}", m.files.len(), mb(bytes), m.epoch);
             }
-            Err(e) => println!("could not offer the snapshot: {e}"),
+            Err(e) => eprintln!("could not offer the snapshot: {e}"),
         }
     }
 
@@ -219,9 +219,9 @@ impl Runner {
         let outcome = upload(b, &self.opts.dir, epoch, self.uploaded, Duration::from_secs(5));
         match &outcome {
             Outcome::Waiting { .. } => return,
-            Outcome::Uploaded { files, bytes, total } => println!("upload: {files} files, {}; the bucket holds {}", mb(*bytes), mb(*total)),
-            Outcome::Refused { total } => println!("upload refused: the bucket would hold {:.2} GB, more than 20 GB", *total as f64 / 1e9),
-            Outcome::Failed(e) => println!("upload failed: {e}"),
+            Outcome::Uploaded { files, bytes, total } => eprintln!("upload: {files} files, {}; the bucket holds {}", mb(*bytes), mb(*total)),
+            Outcome::Refused { total } => eprintln!("upload refused: the bucket would hold {:.2} GB, more than 20 GB", *total as f64 / 1e9),
+            Outcome::Failed(e) => eprintln!("upload failed: {e}"),
         }
         self.uploaded = Some(epoch);
         let _ = std::fs::write(self.opts.dir.join("uploaded"), format!("{epoch}\n"));
@@ -268,7 +268,7 @@ fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>) -> Result<Arc
         &dir_src
     };
     let (a, m) = import(src, &opts.dir, opts.trust.as_ref()).map_err(|e| format!("snapshot refused: {e}"))?;
-    println!("snapshot taken from {from}: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
+    eprintln!("snapshot taken from {from}: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
     Ok(a)
 }
 

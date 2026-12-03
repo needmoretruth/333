@@ -123,7 +123,7 @@ async fn serve_one(client: Arc<TorClient<PreferredRuntime>>, names: Arc<Names>, 
             tokio::io::copy_bidirectional(&mut s, &mut tor).await.map(drop)
         }
         Err(e) => {
-            println!("SOCKS {}:{}: {e}", ask.host, ask.port);
+            eprintln!("SOCKS {}:{}: {e}", ask.host, ask.port);
             reply(&mut s, 4).await
         }
     }

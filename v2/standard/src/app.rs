@@ -30,6 +30,8 @@ pub struct App {
     /// and the content height last seen with the time it was first seen.
     fit: bool,
     fit_seen: (f32, f64),
+    /// Where the machine appears to be, read once.
+    guess: Option<crate::country::Guess>,
 }
 
 impl App {
@@ -50,6 +52,7 @@ impl App {
             ring: (None, f64::MIN),
             fit,
             fit_seen: (0.0, 0.0),
+            guess: crate::country::guess(),
         }
     }
 
@@ -144,6 +147,7 @@ impl eframe::App for App {
             home: &self.home,
             orders: Vec::new(),
             ring,
+            guess: self.guess.as_ref(),
         };
         let page = Margin { left: tokens::PAGE, right: tokens::PAGE, top: 0, bottom: 0 };
         if screen::has_foot(&cx) {

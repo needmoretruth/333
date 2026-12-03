@@ -122,7 +122,7 @@ pub(crate) async fn take_from(server: &Server, via: Via, me: Me, signer: &Signer
     let mut files: Vec<_> = m.files.iter().collect();
     files.sort_by_key(|f| f.name != CHAIN);
     for f in files {
-        if f.name.contains(['/', '\\']) || f.name.starts_with('.') {
+        if f.name.contains(['/', '\\', ':']) || f.name.starts_with('.') {
             return Err(Stop::Failed(Failure::Broken));
         }
         let path = staging.join(&f.name);
@@ -186,7 +186,7 @@ pub(crate) async fn over_333(o: &Opts) -> Result<(Archive, Manifest), String> {
         // The archive trusted first, then the one that reaches back furthest.
         servers.sort_by_key(|s| (Some(s.id) != o.trust, std::cmp::Reverse(s.epochs)));
         if servers.is_empty() {
-            println!("no archive offers a snapshot yet; asking again next epoch");
+            eprintln!("no archive offers a snapshot yet; asking again next epoch");
         }
         for s in &servers {
             match take_from(s, st.via, me, &signer, &staging, o.trust.as_ref()).await {
@@ -196,16 +196,16 @@ pub(crate) async fn over_333(o: &Opts) -> Result<(Archive, Manifest), String> {
                         return Ok(taken);
                     }
                     Err(e) => {
-                        println!("snapshot of {} refused: {e}", short(&s.id));
+                        eprintln!("snapshot of {} refused: {e}", short(&s.id));
                         refused.insert(s.id);
                         let _ = std::fs::remove_dir_all(&staging);
                     }
                 },
-                Err(Stop::Failed(Failure::Refused(code))) => println!("server {} refused ({})", short(&s.id), refusal(code)),
-                Err(Stop::Failed(_)) => println!("server {} did not answer; asking others", short(&s.id)),
-                Err(Stop::Changed) => println!("server {} offers a newer snapshot; taking that", short(&s.id)),
+                Err(Stop::Failed(Failure::Refused(code))) => eprintln!("server {} refused ({})", short(&s.id), refusal(code)),
+                Err(Stop::Failed(_)) => eprintln!("server {} did not answer; asking others", short(&s.id)),
+                Err(Stop::Changed) => eprintln!("server {} offers a newer snapshot; taking that", short(&s.id)),
                 Err(Stop::Untrusted(e)) => {
-                    println!("snapshot of {} refused: {e}", short(&s.id));
+                    eprintln!("snapshot of {} refused: {e}", short(&s.id));
                     refused.insert(s.id);
                     let _ = std::fs::remove_dir_all(&staging);
                 }
@@ -213,7 +213,7 @@ pub(crate) async fn over_333(o: &Opts) -> Result<(Archive, Manifest), String> {
         }
         let (have, total) = progress(&staging);
         if total > 0 {
-            println!("taking the snapshot: {} of {}", mb(have), mb(total));
+            eprintln!("taking the snapshot: {} of {}", mb(have), mb(total));
         }
     }
 }

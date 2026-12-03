@@ -13,14 +13,16 @@
 //! This crate holds the two formats of `spec/modules.md` and the code both sides
 //! share:
 //!
-//! - [`frame`]: the socket between the node and one module (one Unix socket, the
-//!   module's standard input), frames of `key value` lines.
+//! - [`frame`]: the link between the node and one module (the module's standard
+//!   input and output), frames of `key value` lines.
 //! - [`manifest`] and [`key`]: the list of files a module source offers, signed by
 //!   the source's key, which every downloaded file is checked against.
 //! - [`installed`]: what this home has installed, from which source.
-//! - [`link`]: the module's side of the socket.
+//! - [`link`]: the module's side of the link.
 //! - [`bridge`]: Tor bridge lines and their transport programs, for both Tor
 //!   modules.
+//! - [`os`]: what differs between Unix and Windows (the local API's address,
+//!   private files, program names).
 
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
@@ -31,6 +33,7 @@ pub mod installed;
 pub mod key;
 pub mod link;
 pub mod manifest;
+pub mod os;
 
 pub use frame::Message;
 pub use installed::{Installed, Registry};

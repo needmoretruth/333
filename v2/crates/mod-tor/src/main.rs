@@ -68,7 +68,7 @@ fn start(c: &Config, tor: &Path, lines: tokio::sync::mpsc::UnboundedSender<Strin
     let out = child.stdout.take().ok_or("tor has no output")?;
     std::thread::spawn(move || {
         for line in BufReader::new(out).lines().map_while(Result::ok) {
-            println!("{line}");
+            eprintln!("{line}");
             if lines.send(line).is_err() {
                 return;
             }
@@ -111,7 +111,7 @@ async fn send(link: &mut Link, s: &State) -> io::Result<()> {
 
 /// Says why the module cannot run, then waits to be stopped (a restart would not help).
 async fn refuse(link: &mut Link, why: &str) -> io::Result<()> {
-    println!("{why}");
+    eprintln!("{why}");
     link.state(&[("ready", "0"), ("problem", why)]).await?;
     while !matches!(link.order().await, Order::Stop) {}
     Ok(())
@@ -123,7 +123,7 @@ fn stop(child: &mut Child) {
 }
 
 async fn as_module() -> io::Result<()> {
-    let mut link = Link::from_stdin()?;
+    let mut link = Link::from_stdio()?;
     let setup = link.hello("tor", env!("CARGO_PKG_VERSION"), &["socks", "onion"]).await?;
     let Some(tor) = program(setup.get("tor"), &["tor"]) else {
         return refuse(&mut link, "tor is not installed (apt install tor, dnf install tor, brew install tor), or: 333-nano module set tor tor PATH").await;

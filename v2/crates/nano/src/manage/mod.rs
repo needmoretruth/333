@@ -18,7 +18,6 @@ use n333_modkit::manifest::{Entry, newer, sha256};
 use n333_modkit::{Installed, Registry, SourceKey, TRANSPORTS, target_here, valid_name};
 use n333_run_std::Home;
 use source::Source;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// Tells a running node the modules or their settings changed; it restarts when
@@ -54,7 +53,7 @@ fn route(home: &Home, reg: &Registry) -> Result<Route, String> {
 fn put(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension("new");
     std::fs::write(&tmp, bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+    n333_modkit::os::make_executable(&tmp).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
@@ -259,7 +258,8 @@ fn add_source(home: &Home, url: &str, key: &str) -> Result<String, String> {
 /// `333-nano module ...`.
 pub(crate) fn command(home: &Home, words: &[&str]) -> Result<String, String> {
     match words {
-        ["add", p] if p.contains('/') => add_file(home, Path::new(p)),
+        // A path names a file (Windows writes them with `\`); a bare word names a module.
+        ["add", p] if p.contains(['/', std::path::MAIN_SEPARATOR]) => add_file(home, Path::new(p)),
         ["add", n] => fetch_module(home, n, How::Add),
         ["reinstall", n] => fetch_module(home, n, How::Reinstall),
         ["update", n] => fetch_module(home, n, How::Update),
