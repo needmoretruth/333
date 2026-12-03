@@ -34,9 +34,10 @@ pub const FRAME_BYTES: usize = 16 * 1024;
 /// Records a board holds while their signer's record is missing: two.
 pub const PENDING_BYTES: usize = 64 * 1024;
 
-/// Neighbours a board keeps: each may be in the middle of sending it a record
-/// (up to 30 KB in memory), so a board with 200 KB keeps few.
-pub const NEIGHBOURS: usize = 3;
+/// Neighbours a board keeps, as many as `333-nano` (its default): each may be
+/// in the middle of sending it a record (up to 30 KB in memory), which the
+/// board's 8 MB of PSRAM holds many times over (design 6.2, D-123).
+pub const NEIGHBOURS: usize = 8;
 
 /// The journal value listing the epochs of address records still to take.
 const SIGNED: &str = "signed";
@@ -63,6 +64,23 @@ pub enum Out {
     Close(ConnId),
     /// A line for the log.
     Log(String),
+}
+
+/// The node's numbers on the board's screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Glance {
+    /// Neighbours in touch.
+    pub neighbours: usize,
+    /// Identities in standing (two thirds of the last 333 epochs).
+    pub believers: usize,
+    /// Identities counted present this epoch so far.
+    pub praying: usize,
+    /// Identities watched, and the most.
+    pub watched: (usize, usize),
+    /// The current epoch.
+    pub epoch: u64,
+    /// Seconds into it, and its length.
+    pub into_epoch: (u64, u64),
 }
 
 /// The node.
@@ -158,6 +176,23 @@ impl<F: Flash, P: Platform> Board<F, P> {
     #[must_use]
     pub const fn engine(&self) -> &Engine<FlashJournal<F>, P> {
         &self.engine
+    }
+
+    /// What the board's screen shows of the node ([`crate::views::Info`]).
+    #[must_use]
+    pub fn glance(&self) -> Glance {
+        let s = self.engine.status();
+        let net = u64::from(s.net.max(1));
+        Glance {
+            neighbours: s.neighbours.len(),
+            believers: s.identities.iter().filter(|m| m.standing).count(),
+            praying: s.praying,
+            // The board's own identity is watched beyond K: the screen counts
+            // the others against K, so a full watch reads 300 of 300, not 301.
+            watched: (s.identities.iter().filter(|m| !m.local).count(), s.limit),
+            epoch: s.epoch,
+            into_epoch: (s.now % net, net),
+        }
     }
 
     /// The engine's status as `key value` lines, the identity lines in the form

@@ -9,13 +9,20 @@
 //! turn with a counter and a digest, so a power cut while writing leaves the
 //! other slot.
 
+use crate::views::{Language, View};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-/// The default number of identities a board watches (design 6.2: a board's CPU
-/// and traffic, not its memory, set K).
+/// The default number of identities a board watches (K).
+///
+/// Measured on an ESP32-S3 N16R8 in the lab (60 s epochs, K = 300 full): the
+/// node took 6.0 to 7.8 s of CPU and 14 to 26 KB in and 21 to 26 KB out per
+/// epoch, so CPU and traffic would allow far more, all the more at the main
+/// network's 19,980 s epoch; memory neither (8 MB of PSRAM, 7.9 MB still
+/// free). The flash journal sets it: 172 of its 206 blocks (64 KB) at 300, about
+/// 36 KB an identity, room for some 360. 300 leaves a margin.
 pub const WATCH: u16 = 300;
 
 /// Bytes of one settings slot.
@@ -101,6 +108,26 @@ pub struct Settings {
     pub wifi: Option<Wifi>,
     /// The identity, once set.
     pub identity: Option<Secret>,
+    /// What the OLED shows; the board's button changes it.
+    pub screen: Screen,
+}
+
+/// What the OLED shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Screen {
+    /// The view.
+    pub view: View,
+    /// The language.
+    pub language: Language,
+}
+
+/// The settings as firmware before the screen kept them, so that a board
+/// updated from one keeps its identity.
+#[derive(Deserialize)]
+struct Before {
+    network: Option<Network>,
+    wifi: Option<Wifi>,
+    identity: Option<Secret>,
 }
 
 /// The cable names of the three parts.
@@ -151,7 +178,8 @@ impl Settings {
         if Sha256::digest(body).get(..8)? != slot.get(12..20)? {
             return None;
         }
-        Some((counter, postcard::from_bytes(body).ok()?))
+        let old = || postcard::from_bytes(body).map(|b: Before| Self { network: b.network, wifi: b.wifi, identity: b.identity, screen: Screen::default() });
+        Some((counter, postcard::from_bytes(body).or_else(|_| old()).ok()?))
     }
 
     /// The newer of two slots that read.
@@ -178,7 +206,23 @@ mod tests {
             network: Some(network),
             wifi: Some(Wifi { ssid: "home".into(), password: "secret-pass".into() }),
             identity: Some(Secret { seed: [3; 32], key: vec![4; 128], inception: vec![5; 146] }),
+            screen: Screen { view: View::Detail, language: Language::Pack },
         }
+    }
+
+    #[test]
+    fn a_slot_of_firmware_before_the_screen_still_reads() {
+        #[derive(Serialize)]
+        struct Old<'a>(&'a Option<Network>, &'a Option<Wifi>, &'a Option<Secret>);
+        let s = sample();
+        let mut slot = s.to_slot(7).unwrap();
+        let body = postcard::to_allocvec(&Old(&s.network, &s.wifi, &s.identity)).unwrap();
+        slot.truncate(SLOT_HEAD);
+        slot[8..12].copy_from_slice(&u32::try_from(body.len()).unwrap().to_le_bytes());
+        slot[12..20].copy_from_slice(&Sha256::digest(&body)[..8]);
+        slot.extend_from_slice(&body);
+        let read = Settings::from_slot(&slot).unwrap().1;
+        assert_eq!(read, Settings { screen: Screen::default(), ..s });
     }
 
     #[test]
@@ -188,7 +232,7 @@ mod tests {
         assert!(b.take(WIFI, &postcard::to_allocvec(&s.wifi.clone().unwrap()).unwrap()));
         assert!(b.take(NETWORK, &postcard::to_allocvec(&s.network.clone().unwrap()).unwrap()));
         assert!(b.take(IDENTITY, &postcard::to_allocvec(&s.identity.clone().unwrap()).unwrap()));
-        assert_eq!(b, s);
+        assert_eq!(b, Settings { screen: Screen::default(), ..s });
         assert!(!b.take("other", &[]));
         assert!(!b.take(WIFI, &[0xff; 3]));
     }

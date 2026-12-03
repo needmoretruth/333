@@ -13,6 +13,7 @@ repository.workspace = true
 lab = []
 
 [dependencies]
+embedded-graphics.workspace = true
 n333-crypto.workspace = true
 n333-engine.workspace = true
 n333-msg.workspace = true
@@ -26,6 +27,8 @@ sha2.workspace = true
 # Only to read the public entry points the desktop starts with, which the
 # firmware must not carry (lab.rs).
 n333-run-std.workspace = true
+# The screen tests write each view as a PNG (N333_SCREENS=DIR).
+png.workspace = true
 
 [lints]
 workspace = true

@@ -4,15 +4,22 @@ use n333_zero::cable::{CHUNK, Line};
 use serial2::SerialPort;
 use sha2::{Digest as _, Sha256};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// How long the board has to answer one request.
 const ANSWER: Duration = Duration::from_secs(15);
+/// How long a board has to say Hello: a node busy checking a full watch of
+/// records can hold its loop for seconds at a time (a lab run's setup missed the
+/// 15 s once, on a board watching 280 identities).
+const HELLO: Duration = Duration::from_secs(60);
 
 /// The open cable.
 pub(crate) struct Cable {
+    /// The port's path, to open it again after the board restarts (its USB
+    /// device comes back, under another name when the path is not by-id).
+    path: PathBuf,
     port: Arc<SerialPort>,
     /// Lines are written whole, from any thread.
     write: Arc<Mutex<()>>,
@@ -29,7 +36,7 @@ impl Cable {
         // RTS first: DTR low with RTS high is the bridge's reset.
         port.set_rts(false)?;
         port.set_dtr(false)?;
-        Ok(Self { port: Arc::new(port), write: Arc::new(Mutex::new(())), read: Vec::new() })
+        Ok(Self { path: path.to_path_buf(), port: Arc::new(port), write: Arc::new(Mutex::new(())), read: Vec::new() })
     }
 
     /// A handle that writes lines, for other threads.
@@ -90,7 +97,7 @@ impl Cable {
     /// When the board does not answer.
     pub(crate) fn hello(&mut self) -> io::Result<(String, Option<String>)> {
         // A board that is still starting misses what is sent: ask again.
-        let until = Instant::now() + ANSWER;
+        let until = Instant::now() + HELLO;
         while Instant::now() < until {
             self.send(&Line::Do("hello".into()))?;
             let asked = Instant::now() + Duration::from_secs(2);
@@ -116,6 +123,10 @@ impl Cable {
         if said != "all" {
             return Err(io::Error::other("the board could not empty its flash"));
         }
+        // The board restarts and its USB device leaves the bus and comes back:
+        // the old handle reads nothing more.
+        std::thread::sleep(Duration::from_millis(1500));
+        *self = Self::open(&self.path)?;
         self.hello().map(drop)
     }
 
@@ -148,6 +159,10 @@ impl Cable {
         for (k, part) in bytes.chunks(CHUNK).enumerate() {
             let at = u32::try_from(k * CHUNK).map_err(|_| io::Error::other("item too big"))?;
             self.send(&Line::Part { name: name.into(), at, bytes: part.to_vec() })?;
+        }
+        // An empty item (one taken out) still names itself to the board.
+        if bytes.is_empty() {
+            self.send(&Line::Part { name: name.into(), at: 0, bytes: Vec::new() })?;
         }
         let len = u32::try_from(bytes.len()).map_err(|_| io::Error::other("item too big"))?;
         self.send(&Line::Whole { name: name.into(), len, digest: Sha256::digest(bytes).into() })?;

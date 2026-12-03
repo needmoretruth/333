@@ -13,6 +13,10 @@ use n333_zero::{BLOCK, Flash, Settings};
 
 /// Where the `zero` partition starts (partitions.csv).
 const ZERO: u32 = 0x31_0000;
+/// Where in it the screen's language pack sits (`n333_zero::lang`, 32 KB at
+/// most): the second half, which the settings' two slots leave free.
+#[cfg(feature = "screen")]
+const PACK: u32 = ZERO + 0x8000;
 /// Where the `journal` partition starts, and its size (partitions.csv).
 const JOURNAL: (u32, u32) = (0x32_0000, 0xCE_0000);
 /// Erased flash reads as this.
@@ -88,6 +92,23 @@ impl Store {
             self.counter = counter;
         }
         ok
+    }
+
+    /// The language pack the board holds, if it holds one.
+    #[cfg(feature = "screen")]
+    pub fn pack(&self) -> Option<n333_zero::lang::Pack> {
+        let mut buf = vec![ERASED; n333_zero::lang::MOST];
+        self.chip.borrow_mut().read(PACK, &mut buf).ok()?;
+        n333_zero::lang::Pack::from_slot(&buf)
+    }
+
+    /// Keeps a pack's slot image (empty: none); false if it does not fit or the
+    /// flash failed.
+    #[cfg(feature = "screen")]
+    pub fn save_pack(&mut self, slot: &[u8]) -> bool {
+        let mut chip = self.chip.borrow_mut();
+        let most = n333_zero::lang::MOST as u32;
+        slot.len() <= most as usize && chip.erase(PACK, PACK + most).is_ok() && (slot.is_empty() || chip.write_nor(PACK, slot).is_ok())
     }
 
     /// Forgets everything the board was given or gathered: both settings slots,

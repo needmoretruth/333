@@ -14,6 +14,9 @@
 //!   64 KB blocks ([`flash`]) that are copied forward and erased when it fills.
 //! - [`settings`]: what the board keeps besides its journal.
 //! - [`lab`]: which addresses a board may dial.
+//! - [`panel`] and [`views`]: the picture on the board's OLED (the screen
+//!   module, a firmware feature), drawn here so that the computer renders the
+//!   same one (the screen tests write PNGs); [`lang`]: language packs for it.
 //!
 //! No randomness, no clock, no I/O of its own, like the engine: the firmware
 //! hands in flash, time and bytes.
@@ -28,9 +31,15 @@ pub mod board;
 pub mod cable;
 pub mod flash;
 pub mod frames;
+pub mod hangul;
 pub mod journal;
 pub mod lab;
+pub mod lang;
+pub mod panel;
 pub mod settings;
+pub mod views;
+#[cfg(test)]
+mod views_tests;
 
 pub use flash::{BLOCK, Flash, MemFlash};
 pub use journal::FlashJournal;

@@ -11,7 +11,8 @@
 //! and a new identity into the board (`setup`); the run then waits until both
 //! nodes count the board present, and prints what each side says of the other
 //! for a few epochs: the nodes' status rows naming the board, and the board's
-//! own status lines and log (with its heap and time per epoch).
+//! own status lines and log (with its heap and time per epoch), then, once the
+//! board watches all it may, its time and traffic in three whole epochs.
 
 use crate::many::{add_identities, watched};
 use crate::netns::{self, LAN, open_host};
@@ -75,7 +76,21 @@ fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>) -> io::R
         pause(EPOCH);
         rows(run, &[a, b], &id);
     }
-    let text = std::fs::read_to_string(&log)?;
+    report(run, &[a, b], &id, &log, count)
+}
+
+/// After the board joined: wait until it watches all it may, then print three
+/// whole epochs of it, its log, and what it says of each node.
+fn report(run: &Run, nodes: &[usize; 2], id: &str, log: &Path, count: usize) -> io::Result<()> {
+    let [a, b] = *nodes;
+    let full = full_watch(log, count);
+    println!("BOARD watches all it can after {full:?} s more; three epochs of it:");
+    pause(3 * EPOCH + EPOCH / 2);
+    rows(run, nodes, id);
+    let text = std::fs::read_to_string(log)?;
+    for line in text.lines().filter(|l| l.contains("zero: epoch")).rev().take(4).collect::<Vec<_>>().into_iter().rev() {
+        println!("  {line}");
+    }
     println!("BOARD LOG (last 60 lines of {}):", log.display());
     for line in text.lines().rev().take(60).collect::<Vec<_>>().into_iter().rev() {
         println!("  {line}");
@@ -84,6 +99,25 @@ fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>) -> io::R
     let knows = |who: &str| text.lines().rev().find(|l| l.contains(&format!("identity {who}"))).unwrap_or("(none)").to_string();
     println!("BOARD SEES a: {}\nBOARD SEES b: {}", knows(&ida), knows(&idb));
     Ok(())
+}
+
+/// Seconds until the board's status says it watches `count` identities or as
+/// many as it may, so that its time per epoch is measured on a whole watch.
+fn full_watch(log: &Path, count: usize) -> Option<u64> {
+    let t = Instant::now();
+    while t.elapsed() < Duration::from_secs(30 * EPOCH) {
+        let text = std::fs::read_to_string(log).unwrap_or_default();
+        let last = text.lines().rev().find_map(|l| l.split_once("status watched ").map(|(_, w)| w.to_string())).unwrap_or_default();
+        let mut n = last.split(" of ").map(|w| w.trim().parse::<usize>().unwrap_or(0));
+        if let (Some(have), Some(most)) = (n.next(), n.next())
+            && have > 0
+            && have >= count.min(most)
+        {
+            return Some(t.elapsed().as_secs());
+        }
+        pause(10);
+    }
+    None
 }
 
 /// The status row each node shows for the board.

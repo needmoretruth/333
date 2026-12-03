@@ -43,6 +43,11 @@ default = []
 lab = ["n333-zero/lab"]
 # `#x bench`: one signature verified and K = 300 leaf checks, timed (bench.rs).
 bench = []
+# The screen module: the OLED (SH1106 on I2C, SDA 8, SCL 9) and the BOOT
+# button, showing the node's state in English, or in the language of a pack the
+# computer put in (`333-nano esp32 add screen`, `add ko`). The default firmware
+# has none of it and runs headless.
+screen = []
 
 [dependencies]
 n333-crypto = { path = "../crates/crypto" }

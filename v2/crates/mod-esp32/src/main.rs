@@ -12,12 +12,14 @@
 //! - `records ID [COUNT]`: signs and puts in more address records;
 //! - `wifi`: puts in the Wi-Fi from `N333_WIFI_SSID` and `N333_WIFI_PASSWORD`;
 //! - `bridge`: carries the board's connections through this computer;
-//! - `status`: what the board says of itself.
+//! - `status`: what the board says of itself;
+//! - `add screen|ko`, `remove screen|ko`: the board's modules ([`parts`]).
 
 #![forbid(unsafe_code)]
 
 mod bridge;
 mod cable;
+mod parts;
 mod rom;
 mod setup;
 
@@ -36,8 +38,10 @@ const RECORDS: u64 = 20;
 
 const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
   (the port defaults to the Espressif board in /dev/serial/by-id)
-  flash [IMAGE]        write the whole firmware (zero-full.bin)
+  flash [IMAGE]        write the whole firmware (zero-full.bin, zero-screen-full.bin with the screen)
   update [IMAGE]       write a new app, keeping identity and journal (zero-app.bin)
+  add screen|ko        add the screen (OLED and BOOT button), or a language for it
+  remove screen|ko     take one out again
   setup [--watch K] [--via cable|wifi]
                        put in this computer's network and a new identity
   records ID [COUNT]   sign and put in more address records
@@ -116,22 +120,10 @@ fn run(a: &Args) -> Result<String, String> {
     let e = |e: std::io::Error| e.to_string();
     let rest = &a.rest;
     match rest.first().map(String::as_str) {
-        Some("flash") => write(&a.port, &image(rest.get(1), "zero-full.bin"), 0),
-        Some("update") => write(&a.port, &image(rest.get(1), "zero-app.bin"), APP),
-        Some("setup") => {
-            let watch = opt(rest, "--watch").and_then(|w| w.parse().ok()).unwrap_or(0);
-            let via = if opt(rest, "--via") == Some("wifi") { Via::Wifi } else { Via::Cable };
-            let network = setup::network_of(&a.home, watch, via).map_err(e)?;
-            let mut cable = Cable::open(&a.port).map_err(e)?;
-            let id = setup::setup(&mut cable, &keep(&a.home), &network, RECORDS).map_err(e)?;
-            cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
-            Ok(format!(
-                "The board is {} on the network of {} with its first contact {}. It restarts now.",
-                id.text(),
-                Identity(network.genesis).text(),
-                network.contacts.first().map_or("-", |c| c.addr.as_str())
-            ))
-        }
+        Some("flash") => write(&a.port, &image(rest.get(1), parts::images(&keep(&a.home)).0), 0),
+        Some("update") => write(&a.port, &image(rest.get(1), parts::images(&keep(&a.home)).1), APP),
+        Some(verb @ ("add" | "remove")) => module(a, verb == "add", rest.get(1).map_or("", String::as_str)),
+        Some("setup") => set_up(a),
         Some("records") => {
             let id = rest.get(1).and_then(|i| Identity::parse(i)).ok_or("records needs the board's identity")?;
             let count = rest.get(2).and_then(|c| c.parse().ok()).unwrap_or(RECORDS);
@@ -160,6 +152,49 @@ fn run(a: &Args) -> Result<String, String> {
         }
         _ => Err(USAGE.into()),
     }
+}
+
+/// Puts this computer's network and a new identity into the board, and the
+/// language back if one was added.
+fn set_up(a: &Args) -> Result<String, String> {
+    let (e, rest) = (|e: std::io::Error| e.to_string(), &a.rest);
+    let watch = opt(rest, "--watch").and_then(|w| w.parse().ok()).unwrap_or(0);
+    let via = if opt(rest, "--via") == Some("wifi") { Via::Wifi } else { Via::Cable };
+    let network = setup::network_of(&a.home, watch, via).map_err(e)?;
+    let mut cable = Cable::open(&a.port).map_err(e)?;
+    let id = setup::setup(&mut cable, &keep(&a.home), &network, RECORDS).map_err(e)?;
+    // Emptying the board kept the language pack but not the choice of it.
+    if let Some(code) = parts::language(&keep(&a.home)) {
+        println!("  board: {}", parts::put_language(&mut cable, Some(&code)).map_err(e)?);
+    }
+    cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
+    Ok(format!(
+        "The board is {} on the network of {} with its first contact {}. It restarts now.",
+        id.text(),
+        Identity(network.genesis).text(),
+        network.contacts.first().map_or("-", |c| c.addr.as_str())
+    ))
+}
+
+/// Adds (`on`) or removes module `part`: the screen is a firmware written over
+/// the app, a language a pack put in over the cable (see [`parts`]).
+fn module(a: &Args, on: bool, part: &str) -> Result<String, String> {
+    let (e, dir) = (|e: std::io::Error| e.to_string(), keep(&a.home));
+    if !parts::known(part) {
+        return Err(format!("no module {part:?}: there is screen, and the languages ko"));
+    }
+    if part == parts::SCREEN {
+        parts::note(&dir, part, on).map_err(e)?;
+        if !on {
+            parts::note(&dir, "ko", false).map_err(e)?;
+        }
+        let said = write(&a.port, &image(None, parts::images(&dir).1), APP)?;
+        return Ok(format!("{said}\nThe screen is {}.", if on { "in: it shows the node in English" } else { "out" }));
+    }
+    let mut cable = Cable::open(&a.port).map_err(e)?;
+    let said = parts::put_language(&mut cable, on.then_some(part)).map_err(e)?;
+    parts::note(&dir, part, on).map_err(e)?;
+    Ok(format!("The board says: {said}. A long press of its BOOT button turns between English and the language."))
 }
 
 /// Where this computer keeps the seeds of the boards it set up: the module's

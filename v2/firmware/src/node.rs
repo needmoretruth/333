@@ -16,7 +16,11 @@ use esp_println::println;
 use n333_engine::ConnId;
 use n333_zero::board::{Board, Out, identity, keep};
 use n333_zero::cable::{CHUNK, Inbox, Line};
+use n333_zero::settings::IDENTITY;
 use n333_zero::{FlashJournal, Settings};
+
+/// The cable name of a language pack for the screen (`n333_zero::lang`).
+const LANG: &str = "lang";
 
 /// The firmware's build, in every Hello.
 /// The firmware's version and, when the build named one (`N333_BUILD`, for
@@ -38,7 +42,13 @@ struct Counts {
     /// Microseconds handling the cable and the clock this epoch, the node's
     /// part included.
     busy_us: u64,
+    /// Connection bytes from and to the network this epoch (the payload the
+    /// cable carried, before its hex).
+    cable_in: u64,
+    cable_out: u64,
     boot_free: usize,
+    /// Free PSRAM at the start (its size, less what the start took).
+    boot_psram: usize,
 }
 
 /// The firmware's state.
@@ -53,6 +63,11 @@ pub struct Zero {
     /// Connections asked of the computer and not answered yet.
     asked: BTreeMap<ConnId, Instant>,
     counts: Counts,
+    /// The screen module, when built in.
+    #[cfg(feature = "screen")]
+    screen: crate::screen::Screen,
+    /// The identity as text, once set.
+    id: Option<String>,
 }
 
 /// One answer line on the cable.
@@ -60,25 +75,95 @@ fn reply(key: &str, value: &str) {
     println!("{}", Line::Reply { key: key.into(), value: value.into() }.text());
 }
 
-/// Free heap now, and the least it has been since the start.
-fn heap() -> (usize, usize) {
+/// Free internal memory and free PSRAM now, and the least free memory (both
+/// together) since the start.
+fn heap() -> (usize, usize, usize) {
     let s = esp_alloc::HEAP.stats();
-    (esp_alloc::HEAP.free(), s.size.saturating_sub(s.max_usage))
+    let free = |c: esp_alloc::MemoryCapability| esp_alloc::HEAP.free_caps(c.into());
+    (free(esp_alloc::MemoryCapability::Internal), free(esp_alloc::MemoryCapability::External), s.size.saturating_sub(s.max_usage))
+}
+
+fn id_of(settings: &Settings) -> Option<String> {
+    settings.identity.as_ref().and_then(|s| identity(s).ok()).map(|l| l.id.text())
 }
 
 impl Zero {
     /// The state at the start: the settings and journal the flash holds.
-    pub fn new(mut store: Store, region: Region, rng: Rng) -> Self {
+    pub fn new(mut store: Store, region: Region, rng: Rng, #[cfg(feature = "screen")] screen: crate::screen::Screen) -> Self {
         let settings = store.settings();
         let journal = Some(FlashJournal::open(region));
-        let counts = Counts { boot_free: esp_alloc::HEAP.free(), ..Counts::default() };
-        Self { store, settings, journal, board: None, clock: None, inbox: Inbox::default(), rng, asked: BTreeMap::new(), counts }
+        let (boot_free, boot_psram, _) = heap();
+        println!("zero: PSRAM {boot_psram} bytes free, internal memory {boot_free} bytes free");
+        let counts = Counts { boot_free, boot_psram, ..Counts::default() };
+        let id = id_of(&settings);
+        let (inbox, asked) = (Inbox::default(), BTreeMap::new());
+        #[rustfmt::skip]
+        let zero = Self { store, settings, journal, board: None, clock: None, inbox, rng, asked, counts, #[cfg(feature = "screen")] screen, id };
+        zero
+    }
+
+    /// The next press or release of the BOOT button (`true`: down); never
+    /// without the screen module, which is what the button is for.
+    pub async fn button(&mut self) -> bool {
+        #[cfg(feature = "screen")]
+        {
+            self.screen.button.wait_for_any_edge().await;
+            self.screen.button.is_low()
+        }
+        #[cfg(not(feature = "screen"))]
+        core::future::pending().await
+    }
+
+    /// The screen's view of the node now, sent to the panel (nothing without
+    /// the screen module).
+    pub fn draw(&mut self) {
+        #[cfg(feature = "screen")]
+        self.draw_screen();
+    }
+
+    /// The button went down or up (nothing without the screen module).
+    pub fn press(&mut self, down: bool) {
+        #[cfg(feature = "screen")]
+        if self.screen.press(down, &mut self.settings.screen) {
+            self.store.save(&self.settings);
+            self.draw_screen();
+        }
+        #[cfg(not(feature = "screen"))]
+        let _ = down;
+    }
+
+    #[cfg(feature = "screen")]
+    fn draw_screen(&mut self) {
+        use n333_zero::views::{Info, Phase};
+        let t = Instant::now();
+        let g = self.board.as_ref().map(Board::glance).unwrap_or_default();
+        let phase = match (&self.board, &self.settings.network, &self.settings.identity) {
+            (Some(_), _, _) => Phase::Running,
+            (None, Some(_), Some(_)) => Phase::Waiting,
+            _ => Phase::Setup,
+        };
+        let (internal, psram, _) = heap();
+        let limit = self.settings.network.as_ref().map_or(0, |n| usize::from(n.watch));
+        let info = Info {
+            now_ms: Instant::now().duration_since_epoch().as_millis(),
+            phase,
+            neighbours: g.neighbours,
+            believers: g.believers,
+            praying: g.praying,
+            watched: if self.board.is_some() { g.watched } else { (0, limit) },
+            epoch: g.epoch,
+            into_epoch: g.into_epoch,
+            identity: self.id.as_deref().unwrap_or(""),
+            build: BUILD,
+            free: (internal, psram),
+        };
+        self.screen.draw(&info, self.settings.screen);
+        self.counts.busy_us += us(t);
     }
 
     /// Says which firmware and identity this is (at the start, and when asked).
     pub fn hello(&self) {
-        let id = self.settings.identity.as_ref().and_then(|s| identity(s).ok()).map(|l| l.id.text());
-        println!("{}", Line::Hello { build: BUILD.into(), identity: id }.text());
+        println!("{}", Line::Hello { build: BUILD.into(), identity: self.id.clone() }.text());
     }
 
     /// A whole line from the cable.
@@ -137,7 +222,10 @@ impl Zero {
                 self.asked.remove(&conn);
                 self.node(|b| b.failed(conn));
             }
-            Line::Data { conn, bytes } => self.node(|b| b.data(conn, &bytes)),
+            Line::Data { conn, bytes } => {
+                self.counts.cable_in += bytes.len() as u64;
+                self.node(|b| b.data(conn, &bytes));
+            }
             Line::Hello { .. } | Line::Open { .. } | Line::Reply { .. } => {}
         }
     }
@@ -148,7 +236,13 @@ impl Zero {
         let Some(bytes) = self.inbox.whole(name, len, digest) else {
             return reply("refused", name);
         };
+        if name == LANG {
+            return self.lang(&bytes);
+        }
         let said = if self.settings.take(name, &bytes) {
+            if name == IDENTITY {
+                self.id = id_of(&self.settings);
+            }
             if self.store.save(&self.settings) { format!("{name} kept") } else { String::from("settings do not fit") }
         } else {
             let journal = match (self.board.as_mut(), self.journal.as_mut()) {
@@ -162,6 +256,30 @@ impl Zero {
             }
         };
         reply("kept", &said);
+    }
+
+    /// A language pack for the screen (`n333_zero::lang`), or none to take it
+    /// out; the screen speaks it from now on.
+    fn lang(&mut self, bytes: &[u8]) {
+        #[cfg(feature = "screen")]
+        {
+            use n333_zero::views::Language;
+            let pack = n333_zero::lang::Pack::from_slot(bytes);
+            if pack.is_none() && !bytes.is_empty() || !self.store.save_pack(bytes) {
+                return reply("refused", LANG);
+            }
+            let said = pack.as_ref().map_or_else(|| String::from("lang none"), |p| format!("lang {}", p.code));
+            self.settings.screen.language = if pack.is_some() { Language::Pack } else { Language::English };
+            self.screen.set_pack(pack);
+            self.store.save(&self.settings);
+            self.draw_screen();
+            reply("kept", &said);
+        }
+        #[cfg(not(feature = "screen"))]
+        {
+            let _ = bytes;
+            reply("refused", "lang (this firmware has no screen)");
+        }
     }
 
     /// Starts the node once the settings and the clock are there.
@@ -201,8 +319,11 @@ impl Zero {
     }
 
     fn status(&self) {
-        let (free, low) = heap();
-        reply("heap", &format!("free={free} low={low} boot={}", self.counts.boot_free));
+        let (free, psram, low) = heap();
+        let c = &self.counts;
+        reply("heap", &format!("free={free} psram={psram} low={low} boot={} boot-psram={}", c.boot_free, c.boot_psram));
+        #[cfg(feature = "screen")]
+        reply("screen", &format!("panel={} language={:?} pack={}", u8::from(self.screen.is_there()), self.settings.screen.language, self.screen.pack_code()));
         reply("uptime", &format!("{}", Instant::now().duration_since_epoch().as_secs()));
         reply(
             "settings",
@@ -229,11 +350,19 @@ impl Zero {
             return;
         }
         if self.counts.epoch != 0 && self.board.is_some() {
-            let (free, low) = heap();
+            let (free, psram, low) = heap();
             let c = &self.counts;
-            println!("zero: epoch {} node {} ms, busy {} ms, heap free {free} low {low} boot {}", c.epoch, c.node_us / 1000, c.busy_us / 1000, c.boot_free);
+            println!(
+                "zero: epoch {} node {} ms, busy {} ms, cable in {} out {} bytes, heap free {free} psram {psram} low {low}",
+                c.epoch,
+                c.node_us / 1000,
+                c.busy_us / 1000,
+                c.cable_in,
+                c.cable_out
+            );
         }
-        (self.counts.epoch, self.counts.node_us, self.counts.busy_us) = (epoch, 0, 0);
+        let c = &mut self.counts;
+        (c.epoch, c.node_us, c.busy_us, c.cable_in, c.cable_out) = (epoch, 0, 0, 0, 0);
     }
 
     /// Carries out what the node asked for.
@@ -247,6 +376,7 @@ impl Zero {
                     println!("{}", Line::Open { conn, addr }.text());
                 }
                 Out::Send { conn, bytes } => {
+                    self.counts.cable_out += bytes.len() as u64;
                     for chunk in bytes.chunks(CHUNK) {
                         println!("{}", Line::Data { conn, bytes: chunk.into() }.text());
                     }
