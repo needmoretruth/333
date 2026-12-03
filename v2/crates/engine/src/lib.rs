@@ -25,6 +25,7 @@ mod check;
 mod command;
 mod conn;
 mod contact;
+mod door;
 mod engine;
 mod entry;
 mod errand;

@@ -304,7 +304,7 @@ impl Net {
 
     fn apply(&mut self, i: usize, c: Command) {
         match c {
-            Command::Connect { conn, addr, seal } => self.connect(i, conn, addr, seal),
+            Command::Connect { conn, addr, seal, .. } => self.connect(i, conn, addr, seal),
             Command::Send { conn, bytes, .. } => {
                 let Some(&(t, c2)) = self.links.get(&(i, conn)) else {
                     return;

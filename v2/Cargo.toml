@@ -57,6 +57,10 @@ clatter = { version = "=2.3.0", default-features = false, features = ["alloc", "
 tokio = { version = "1.54", default-features = false, features = ["rt", "net", "time", "io-util", "macros", "sync"] }
 # The operating system's randomness, on every system the nano edition will reach.
 getrandom = { version = "0.3", default-features = false }
+# PCP and NAT-PMP, for asking a home router for a port (MIT).
+crab_nat = { version = "0.8.1", default-features = false }
+# TCP keepalive times on a held door connection (MIT or Apache-2.0).
+socket2 = { version = "0.6", default-features = false }
 
 # --- tests only ------------------------------------------------------------------
 # A second, independent SLH-DSA implementation, used only to cross-test the first:

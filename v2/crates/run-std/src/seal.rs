@@ -291,21 +291,38 @@ pub(crate) async fn dial(via: Via, addr: &str, seal: Seal, sealing: &Sealing) ->
         (_, Seal::Key(k)) => Some(k),
         (_, Seal::Unknown) => None,
     };
-    let mut stream = socks::connect(via, addr).await.ok()?;
-    let held = sealing.tickets().and_then(|mut t| t.take(addr, expect, unix_now()));
-    match tokio::time::timeout(HANDSHAKE_TIME, seal_out(&mut stream, held.as_ref(), expect)).await {
-        Ok(Ok((session, resumed))) => {
-            // A resumption hands on the lapse of the full handshake it descends from.
-            let until = held.filter(|_| resumed).map_or_else(|| unix_now() + LIFETIME, |h| h.until);
-            if let (Some(peer), Some(mut t)) = (session.peer, sealing.tickets()) {
-                t.keep(addr, Held { ticket: session.ticket.clone(), peer, until });
-            }
-            Some(Link::sealed(stream, session, resumed))
-        }
+    let stream = socks::connect(via, addr).await.ok()?;
+    match over(stream, addr, expect, sealing).await {
+        Ok(link) => Some(link),
         // A node no record named a key for, that does not seal: plain in mode "on".
-        Ok(Err(Fail::NotSealed)) if expect.is_none() && sealing.mode == Encrypt::On => Some(Link::plain(socks::connect(via, addr).await.ok()?, None)),
-        _ => None,
+        Err(Fail::NotSealed) if expect.is_none() && sealing.mode == Encrypt::On => Some(Link::plain(socks::connect(via, addr).await.ok()?, None)),
+        Err(_) => None,
     }
+}
+
+/// Seals `stream`, already open to `addr`, as the dialling side: a connection met
+/// through a door (`crate::punch`), which cannot be opened again plain.
+pub(crate) async fn dial_on(stream: TcpStream, addr: &str, seal: Seal, sealing: &Sealing) -> Option<Link> {
+    let expect = match (sealing.mode, seal) {
+        (Encrypt::Off, _) | (Encrypt::On, Seal::Plain) => return Some(Link::plain(stream, None)),
+        (Encrypt::Only, Seal::Plain) => return None,
+        (_, Seal::Key(k)) => Some(k),
+        (_, Seal::Unknown) => None,
+    };
+    over(stream, addr, expect, sealing).await.ok()
+}
+
+/// The dialler's handshake on `stream` (a resumption when a ticket for `addr` is
+/// held), keeping the ticket it gives.
+async fn over(mut stream: TcpStream, addr: &str, expect: Option<[u8; 32]>, sealing: &Sealing) -> Result<Link, Fail> {
+    let held = sealing.tickets().and_then(|mut t| t.take(addr, expect, unix_now()));
+    let (session, resumed) = tokio::time::timeout(HANDSHAKE_TIME, seal_out(&mut stream, held.as_ref(), expect)).await.map_err(|_| Fail::Broken)??;
+    // A resumption hands on the lapse of the full handshake it descends from.
+    let until = held.filter(|_| resumed).map_or_else(|| unix_now() + LIFETIME, |h| h.until);
+    if let (Some(peer), Some(mut t)) = (session.peer, sealing.tickets()) {
+        t.keep(addr, Held { ticket: session.ticket.clone(), peer, until });
+    }
+    Ok(Link::sealed(stream, session, resumed))
 }
 
 #[cfg(test)]

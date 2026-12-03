@@ -109,6 +109,30 @@ impl Beacon {
     }
 }
 
+/// The body of a Punch frame (spec/entry.md section 11): how a node behind a
+/// router is reached through its door, a node others can dial.
+///
+/// Addresses here are the ones the door saw each connection come from, never one
+/// a node states about itself: a dialler cannot make a node dial a third party,
+/// and no machine information crosses.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Punch {
+    /// First frame of a connection a node behind a router opened: hold it open as
+    /// the door of `identity`, the sender's first identity.
+    Hold(Identity),
+    /// The answer to a Hold: the door is open, and the sender's connection came
+    /// from this address.
+    Open(String),
+    /// First frame of a dialler's connection: introduce me to `identity`, whose
+    /// record names this node as its door.
+    Ask(Identity),
+    /// Dial this address now, from the port of the connection this frame came on:
+    /// sent at once to both sides, each given the other's.
+    Dial(String),
+    /// No door is held for the identity asked, or there is no room for another.
+    Shut,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,5 +146,16 @@ mod tests {
         let b = Beacon { net: 19_980, genesis: Identity([4; 32]), identity: Identity([5; 32]), port: 3333 };
         assert_eq!(Beacon::from_bytes(&b.to_bytes()), Ok(b));
         assert!(Beacon::from_bytes(b"333x").is_err());
+        for p in [
+            Punch::Hold(Identity([6; 32])),
+            Punch::Open("203.0.113.9:40000".into()),
+            Punch::Ask(Identity([7; 32])),
+            Punch::Dial("1.2.3.4:5".into()),
+            Punch::Shut,
+        ] {
+            assert_eq!(decode::<Punch>(&encode(&p)), Ok(p));
+        }
+        // The variant is its index (postcard): FROZEN with the kind number.
+        assert_eq!(encode(&Punch::Shut), alloc::vec![4]);
     }
 }

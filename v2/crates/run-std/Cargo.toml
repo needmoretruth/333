@@ -20,6 +20,8 @@ n333-msg.workspace = true
 n333-dht.workspace = true
 n333-modkit.workspace = true
 n333-seal.workspace = true
+crab_nat.workspace = true
+socket2.workspace = true
 # Only for its generator over getrandom (the ephemeral keys of a handshake).
 clatter = { workspace = true, features = ["getrandom"] }
 

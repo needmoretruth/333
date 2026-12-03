@@ -102,7 +102,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let id = self.locals.first()?.id;
         let (_, m) = self.watch.find(&id)?;
         let stated = self.own_addr.get(&id)?;
-        (m.stated != n333_roll::NONE && u64::from(m.stated) >= self.epoch && *stated != self.cfg.listen).then(|| stated.clone())
+        (m.stated != n333_roll::NONE && u64::from(m.stated) >= self.epoch && *stated != self.stated_addr(0)).then(|| stated.clone())
     }
 
     /// The address others dial, as this node states it.
