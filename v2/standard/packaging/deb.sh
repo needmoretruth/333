@@ -30,7 +30,7 @@ Section: net
 Priority: optional
 Homepage: https://github.com/needmoretruth/333
 Description: 333 Standard, a 333 node with its window
- Runs a 333 node and its official modules (update, archive, meet), shows
+ Runs a 333 node and its official modules (update, archive, meet, Tor, ESP32 boards), shows
  whether it is in touch, and starts it again after every restart.
 EOF
 find "$package" -type d -exec chmod 755 {} +

@@ -4,6 +4,9 @@
 #
 #   usr/bin/333-standard, usr/bin/333-nano   the window and the node, side by side
 #                                            (the window drives the nano beside it)
+#   usr/bin/333-mod-esp32                    the ESP32 board module, a command of the
+#                                            nano (333-nano esp32 ...), found beside it
+#   usr/lib/udev/rules.d/70-333-boards.rules lets the user at the computer reach a board
 #   usr/lib/333/modules/                     the signed official modules (modules.sh)
 #   usr/lib/333/lyrebird, snowflake-client   the bridge programs (transports.sh)
 #   usr/share/applications/, icons/          the desktop menu entry and its icon
@@ -21,7 +24,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 rm -rf "$out"
 mkdir -p "$out/usr/bin" "$out/usr/lib/333" "$out/usr/share/applications" "$out/usr/share/doc/333-standard"
-install -m 755 "$bin/333-standard" "$bin/333-nano" "$out/usr/bin/"
+install -m 755 "$bin/333-standard" "$bin/333-nano" "$bin/333-mod-esp32" "$out/usr/bin/"
+install -D -m 644 "$here/70-333-boards.rules" "$out/usr/lib/udev/rules.d/70-333-boards.rules"
 cp -R "$modules" "$out/usr/lib/333/modules"
 chmod 644 "$out/usr/lib/333/modules/"*
 if [ -n "${TRANSPORTS:-}" ]; then

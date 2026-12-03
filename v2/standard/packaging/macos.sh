@@ -2,6 +2,7 @@
 # The macOS app, on a Mac (it needs Apple's iconutil and sips):
 #
 #   333 Standard.app/Contents/MacOS/333-standard, 333-nano    the window drives the nano beside it
+#   333 Standard.app/Contents/MacOS/333-mod-esp32             the ESP32 board module (333-nano esp32 ...)
 #   333 Standard.app/Contents/Resources/modules/              the signed official modules (modules.sh)
 #
 # The node starts at login from a launchd agent of the user (333-nano start,
@@ -20,7 +21,7 @@ app="$out/333 Standard.app"
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-install -m 755 "$bin/333-standard" "$bin/333-nano" "$app/Contents/MacOS/"
+install -m 755 "$bin/333-standard" "$bin/333-nano" "$bin/333-mod-esp32" "$app/Contents/MacOS/"
 cp -R "$modules" "$app/Contents/Resources/modules"
 # TRANSPORTS=<folder> (transports.sh darwin ...) adds the bridge programs.
 if [ -n "${TRANSPORTS:-}" ]; then

@@ -16,7 +16,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$work/source/modules" "$out"
-cp "$bin/333-standard.exe" "$bin/333-nano.exe" "$work/source/"
+cp "$bin/333-standard.exe" "$bin/333-nano.exe" "$bin/333-mod-esp32.exe" "$work/source/"
 cp "$modules/"* "$work/source/modules/"
 if [ -n "${TRANSPORTS:-}" ]; then
   cp "$TRANSPORTS/lyrebird.exe" "$TRANSPORTS/snowflake-client.exe" "$work/source/"

@@ -100,6 +100,9 @@ pub(crate) fn start(home: &Home) -> Result<String, String> {
 /// with the machine.
 pub(crate) fn stop(home: &Home) -> Result<String, String> {
     let was_running = ask(home, "stop").is_some();
+    // Return once it is gone: an installer replaces or removes the program next,
+    // which Windows refuses while it runs.
+    wait_gone(home);
     let kind = service::kind();
     let job = Job::here(&home.dir, is_default(home))?;
     let removed = match service::unregister(kind, &job)? {
@@ -125,14 +128,18 @@ pub(crate) fn restart(home: &Home) -> Result<(), String> {
         return service::execute(&p).map(|_| ());
     }
     let _ = ask(home, "stop");
-    // Wait until the old node no longer answers, then start.
+    wait_gone(home);
+    background(home).map(|_| ())
+}
+
+/// Waits, up to five seconds, until a node asked to stop no longer answers.
+fn wait_gone(home: &Home) {
     for _ in 0..50 {
         if !answers(home) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    background(home).map(|_| ())
 }
 
 /// `update`: replaces this program with a newer signed release and restarts a

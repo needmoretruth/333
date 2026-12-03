@@ -39,6 +39,7 @@ Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
 [Files]
 Source: "{#Source}\333-standard.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\333-nano.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\333-mod-esp32.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\modules\*"; DestDir: "{app}\modules"; Flags: ignoreversion
 Source: "{#Source}\lyrebird.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#Source}\snowflake-client.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
