@@ -44,6 +44,12 @@ pub(crate) fn fresh(b: &Block) -> Out {
     Ok(vec![pair("fresh", if n333_rules::fresh(num(b, "stated")?, num(b, "epoch")?) { "yes" } else { "no" }.into())])
 }
 
+/// Whether an identity is in the sample: its record's epoch, the newest epoch it
+/// was counted present in (0: never) and the epoch asked about.
+pub(crate) fn alive(b: &Block) -> Out {
+    Ok(vec![pair("alive", if n333_rules::alive(num(b, "stated")?, num(b, "seen")?, num(b, "epoch")?) { "yes" } else { "no" }.into())])
+}
+
 /// The estimate from a sample.
 pub(crate) fn estimate(b: &Block) -> Out {
     Ok(vec![pair("estimate", n333_rules::estimate(num(b, "held")?, hex64(b, "reach")?, num(b, "present")?).to_string())])
@@ -93,6 +99,9 @@ pub(crate) fn samples() -> Vec<Block> {
     }
     for (stated, epoch) in [(100, 100), (101, 100), (102, 100), (100, 210), (100, 211)] {
         out.push(block("sample_fresh", &[("stated", stated.to_string()), ("epoch", epoch.to_string())]));
+    }
+    for (stated, seen, epoch) in [(100, 0, 210), (100, 0, 211), (100, 300, 410), (100, 300, 411), (102, 300, 100)] {
+        out.push(block("sample_alive", &[("stated", stated.to_string()), ("seen", seen.to_string()), ("epoch", epoch.to_string())]));
     }
     for (held, reach, present) in [
         (101, "0fffffffffffffff", 101),

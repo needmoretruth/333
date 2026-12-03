@@ -186,6 +186,25 @@ fn save_encrypt(args: &Args) -> Result<(), String> {
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))
 }
 
+/// Runs a module's own command (`333-nano esp32 flash` runs `333-mod-esp32
+/// --home HOME flash`), the module added to the home or the one installed beside
+/// this program; `None` if there is no module of that name. Its output goes
+/// straight to the terminal: flashing a board prints as it goes.
+fn module_command(home: &Home, name: &str, rest: &[&str]) -> Option<Result<String, String>> {
+    if !n333_modkit::valid_name(name) {
+        return None;
+    }
+    let added = n333_modkit::Registry::of_home(&home.dir).program(name);
+    let beside = std::env::current_exe().ok()?.with_file_name(format!("{}{name}", n333_modkit::PROGRAM_PREFIX));
+    let program = [added, beside].into_iter().find(|p| p.is_file())?;
+    let status = std::process::Command::new(&program).arg("--home").arg(&home.dir).args(rest).status();
+    Some(match status {
+        Ok(s) if s.success() => Ok(String::new()),
+        Ok(_) => Err(String::new()),
+        Err(e) => Err(io_error(&program, &e)),
+    })
+}
+
 fn command(args: &Args) -> Result<String, String> {
     let words: Vec<&str> = args.command.iter().map(String::as_str).collect();
     if matches!(words.as_slice(), ["run" | "start"]) {
@@ -222,18 +241,21 @@ fn command(args: &Args) -> Result<String, String> {
         }),
         [] | ["help" | "--help" | "-h", ..] => Ok(say("usage", &[])),
         ["version" | "--version" | "-V"] => Ok(format!("333-nano {}", env!("CARGO_PKG_VERSION"))),
-        [other, ..] => Err(say("unknown", &[other])),
+        [name, rest @ ..] => module_command(&args.home(), name, rest).unwrap_or_else(|| Err(say("unknown", &[name]))),
     }
 }
 
 fn main() -> ExitCode {
     match parse().and_then(|a| command(&a)) {
+        Ok(text) if text.is_empty() => ExitCode::SUCCESS,
         Ok(text) => {
             println!("{text}");
             ExitCode::SUCCESS
         }
         Err(text) => {
-            eprintln!("{text}");
+            if !text.is_empty() {
+                eprintln!("{text}");
+            }
             ExitCode::FAILURE
         }
     }

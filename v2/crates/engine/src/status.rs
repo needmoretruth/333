@@ -50,6 +50,9 @@ pub struct Status {
     pub genesis: Option<Identity>,
     /// Active peers: identities counted present in the epoch before.
     pub active: usize,
+    /// Identities counted present in the current epoch so far: whose leaf for
+    /// it arrived (a board's screen shows it as praying now).
+    pub praying: usize,
     /// Identities watched.
     pub watched: usize,
     /// K, the most identities this node watches.
@@ -116,6 +119,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             net: self.cfg.net,
             genesis: self.genesis,
             active: self.watch.counted(epoch.saturating_sub(1)),
+            praying: self.watch.counted(epoch),
             watched: self.watch.len(),
             limit: self.watch.limit(),
             identities,

@@ -8,31 +8,23 @@
 //! identities were present from how far out it had to reach for K of them: K keys
 //! spread evenly over the key space sit `2^64 / N` apart, so the reach tells N.
 
-/// Epochs an address record stays fresh: an identity whose newest record is older
-/// does not enter anybody's sample.
+/// Epochs an identity stays in the samples after its address record was signed
+/// or after a node last counted it present, whichever is later.
 ///
 /// FROZEN (rule 1, spec/sample.md): 111 epochs (26 days on the main network).
 /// Without an end, every identity that ever existed would keep a place in the
 /// samples, and with years of churn most watched places would hold the dead. The
 /// estimate's error grows as `1 / sqrt(present share * K)`: an identity that left
-/// keeps its place for what is left of its record's life, so a shorter life keeps
+/// keeps its place for this long after it was last seen, so a shorter life keeps
 /// the share present high (simulated, spec/sample.md: 111 against 333 epochs).
-/// It also makes a kept Sybil sign again every 111 epochs. A running node signs a
-/// new record well before that (see [`RESIGN_AGE`]).
+/// Its leaves keep a running identity in, so it signs no record to stay.
 pub const RECORD_LIFE: u64 = 111;
 
-/// Epochs after which a running node signs a new address record although its
-/// address did not change, so it never goes stale.
-///
-/// Program default, not a rule: anything below [`RECORD_LIFE`] works. A record is
-/// 30 KB, mostly its signature, and every node that samples the identity receives
-/// it, so re-signing was a node's largest line of traffic. At 99 the new record
-/// has 12 epochs (2.7 days) to spread before the old one ends, where it spreads in
-/// one, and the identity's place in the samples moves less often. Simulated
-/// (`n333-lab sample 30000 3000 300 R`): records received per epoch 86.1 at 37,
-/// 45.4 at 99 and 42.2 never re-signing (joins and moves alone), the estimate's
-/// error unchanged (RMS 1.94% and 2.12%). Fewer ghosts too: one that left keeps
-/// its place for 111 less half this on average.
+/// Epochs a node may have run through none of before it signs its record anew
+/// when it comes back (by then the nodes that sampled it are about to let it go,
+/// and a new record is fresh on its own), and how often a pinned identity outside
+/// this node's sample is asked for its newest records (program default,
+/// spec/sample.md 2 and 5).
 pub const RESIGN_AGE: u64 = 99;
 
 /// How far a key lies from a centre: the keys' XOR as a number.
@@ -45,13 +37,28 @@ pub const fn distance(key: u64, centre: u64) -> u64 {
     key ^ centre
 }
 
-/// Whether an address record of epoch `stated` may be in a sample in epoch `epoch`.
+/// Whether an address record of epoch `stated` is new enough to enter a sample
+/// on its own in epoch `epoch`, before any leaf of its identity was counted.
 ///
 /// FROZEN (rule 1): from its own epoch (one ahead is accepted, as for every
 /// record) until [`RECORD_LIFE`] epochs later.
 #[must_use]
 pub const fn fresh(stated: u64, epoch: u64) -> bool {
-    stated <= epoch.saturating_add(1) && epoch < stated.saturating_add(RECORD_LIFE)
+    alive(stated, 0, epoch)
+}
+
+/// Whether an identity whose address record is of epoch `stated` and that this
+/// node last counted present in epoch `seen` (0: never) is in the sample in
+/// epoch `epoch`.
+///
+/// FROZEN (rule 1): while the later of the two is less than [`RECORD_LIFE`]
+/// epochs old. Liveness is what the sample needs of the record after its first
+/// days, and the leaves show it; re-signing to show it was half of a node's
+/// traffic (`n333-lab sample`, spec/sample.md 7).
+#[must_use]
+pub const fn alive(stated: u64, seen: u64, epoch: u64) -> bool {
+    let last = if seen > stated { seen } else { stated };
+    stated <= epoch.saturating_add(1) && epoch < last.saturating_add(RECORD_LIFE)
 }
 
 /// The estimated number of present identities from a sample that holds every
@@ -97,6 +104,10 @@ mod tests {
         assert!(!fresh(102, 100));
         assert!(fresh(100, 210));
         assert!(!fresh(100, 211));
+        assert!(alive(100, 300, 410), "seen within the life");
+        assert!(!alive(100, 300, 411));
+        assert!(!alive(102, 300, 100), "a record from the future stays out");
+        assert_eq!(alive(100, 0, 210), fresh(100, 210));
     }
 
     #[test]

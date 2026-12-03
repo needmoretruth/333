@@ -243,6 +243,15 @@ pub(crate) fn half_file(w: u64, rows: &BTreeMap<u32, Vec<View>>) -> HalfFile {
     HalfFile { window: w, rows }
 }
 
+/// zstd level for files rewritten as the window fills. The bytes are mostly
+/// structured bits and counts laid out to compress well, so the level barely
+/// changes the size (measured 2026-11-30 on a closed window: level 3 897 KB,
+/// level 19 895 KB) while 19 takes about 90 MB to compress, too much for a
+/// Raspberry Pi Zero; decompression speed is the same at every level.
+const OPEN: i32 = 3;
+/// zstd level for a closed window, written once per window.
+const CLOSED: i32 = 9;
+
 /// Compresses and writes `body` to `dir/name` whole or not at all.
 pub(crate) fn put<T: Serialize>(dir: &Path, name: &str, body: &T, level: i32) -> io::Result<u64> {
     let bytes = zstd::encode_all(&encode(body)[..], level)?;
@@ -273,7 +282,7 @@ impl Archive {
     /// as they close ([`Self::write_closed`]).
     pub(crate) fn save(&self, dir: &Path) -> io::Result<()> {
         let ids = IdentityFile::of(&self.ids, &self.first_seen);
-        put(dir, "identities.zst", &ids, 9)?;
+        put(dir, "identities.zst", &ids, OPEN)?;
         let mode = u8::from(self.mode == Mode::Full);
         let stats = self.stats.iter().map(|(e, s)| (*e, *s)).collect();
         let (servers, rules, heads, sigs, proofs) = (self.servers.clone(), self.rules.clone(), self.heads.clone(), self.sigs.clone(), self.proofs.clone());
@@ -285,12 +294,12 @@ impl Archive {
             9,
         )?;
         for (w, rows) in &self.windows {
-            put(dir, &format!("open-{w}.zst"), &on_file(*w, rows), 9)?;
+            put(dir, &format!("open-{w}.zst"), &on_file(*w, rows), OPEN)?;
         }
         if self.mode == Mode::Full {
             let docs = self.docs.iter().map(|d| d.map(|d| d.to_bytes().to_vec()).unwrap_or_default()).collect();
-            put(dir, "documents.zst", &DocumentFile { docs }, 9)?;
-            put(dir, "values.zst", &ValueFile::of(&self.values), 9)?;
+            put(dir, "documents.zst", &DocumentFile { docs }, OPEN)?;
+            put(dir, "values.zst", &ValueFile::of(&self.values), OPEN)?;
         }
         Ok(())
     }
@@ -298,8 +307,8 @@ impl Archive {
     /// Writes a window that closed, once, and drops its open file.
     pub(crate) fn write_closed(&self, dir: &Path, w: u64, rows: &BTreeMap<u32, Vec<View>>) -> io::Result<()> {
         match self.mode {
-            Mode::Full => put(dir, &format!("on-{w}.zst"), &on_file(w, rows), 19)?,
-            Mode::Half => put(dir, &format!("half-{w}.zst"), &half_file(w, rows), 19)?,
+            Mode::Full => put(dir, &format!("on-{w}.zst"), &on_file(w, rows), CLOSED)?,
+            Mode::Half => put(dir, &format!("half-{w}.zst"), &half_file(w, rows), CLOSED)?,
         };
         match std::fs::remove_file(dir.join(format!("open-{w}.zst"))) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),

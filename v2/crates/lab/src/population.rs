@@ -6,12 +6,12 @@
 //! spells (it stops with probability `stop` an epoch and starts again with
 //! probability `start`), and signs a new address record when it joins, when its
 //! address changes (probability `moves` an epoch while it runs) and when its
-//! record reaches [`RESIGN_AGE`]. A record's sample key is a uniform 64-bit
+//! record reaches the age `resign` (if ever). A record's sample key is a uniform 64-bit
 //! value, as an item id is. The noise is the project's SHA-256 run as a counter:
 //! deterministic, so two runs print the same tables.
 
 use n333_crypto::hash;
-use n333_rules::RESIGN_AGE;
+use n333_rules::RECORD_LIFE;
 use n333_wire::Identity;
 
 /// Deterministic noise for the simulation (not for anything secret).
@@ -70,14 +70,18 @@ pub(crate) struct Habits {
     pub stop: f64,
     pub start: f64,
     pub moves: f64,
-    /// Epochs after which a running identity signs a new record anyway.
+    /// Epochs after which a running identity signs a new record anyway
+    /// (`u64::MAX`: never).
     pub resign: u64,
+    /// A new address needs no new record (the record names no address).
+    pub split: bool,
 }
 
 /// The program default for the comparison: a life of about 1,000 epochs (seven
 /// months), spells of 20 epochs running and 4 stopped (83% present), an address
-/// change every 100 epochs of running.
-pub(crate) const HABITS: Habits = Habits { depart: 0.001, stop: 0.05, start: 0.25, moves: 0.01, resign: RESIGN_AGE };
+/// change every 100 epochs of running, no record signed only to stay fresh (the
+/// leaves show liveness, spec/sample.md 2).
+pub(crate) const HABITS: Habits = Habits { depart: 0.001, stop: 0.05, start: 0.25, moves: 0.01, resign: u64::MAX, split: false };
 
 /// One place in the population, held by one identity at a time.
 #[derive(Clone, Copy, Debug, Default)]
@@ -136,14 +140,14 @@ pub(crate) fn slot_of(id: &Identity) -> (u32, u32) {
 
 impl Population {
     /// `n` identities in their steady state at epoch `epoch` (records of every
-    /// age up to [`RESIGN_AGE`], a sixth stopped).
+    /// age up to the record life, a sixth stopped).
     pub(crate) fn new(n: usize, habits: Habits, seed: u64, epoch: u64) -> Self {
         let mut p = Self { slots: Vec::with_capacity(n), habits, noise: Noise::new(seed), epoch };
         let on_share = habits.start / (habits.start + habits.stop);
         for _ in 0..n {
             let mut s = Slot::default();
             p.arrive(&mut s, epoch);
-            s.stated = u32::try_from(epoch.saturating_sub(p.noise.u64() % habits.resign.max(1))).unwrap_or(0);
+            s.stated = u32::try_from(epoch.saturating_sub(p.noise.u64() % habits.resign.clamp(1, RECORD_LIFE))).unwrap_or(0);
             s.online = p.noise.unit() <= on_share;
             p.slots.push(s);
         }
@@ -198,8 +202,11 @@ impl Population {
                 let p = if s.online { self.habits.stop } else { self.habits.start };
                 s.toggle = e.saturating_add(self.noise.wait(p));
             }
-            if s.online && (s.moves <= e || u64::from(s.stated) + self.habits.resign <= self.epoch) && !signs {
+            let moved = s.online && s.moves <= e;
+            if moved {
                 s.moves = e.saturating_add(self.noise.wait(self.habits.moves));
+            }
+            if s.online && ((moved && !self.habits.split) || u64::from(s.stated).saturating_add(self.habits.resign) <= self.epoch) && !signs {
                 s.key = self.noise.u64();
                 s.stated = e;
                 signs = true;

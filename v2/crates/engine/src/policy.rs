@@ -5,10 +5,14 @@
 //! many is the user's choice first: pinned identities always come first, and
 //! `neighbours` sets the count. The program fills the rest in two halves:
 //!
-//! - Age slots: the identities this node itself counted present longest
-//!   (verifiable age: epochs of its own observation, in classes of powers of two),
-//!   ties broken by this node's secret. Making a million fresh identities buys no
-//!   age: only running, seen by this node, does.
+//! - Age slots: the identities seen longest (design 2.5, in classes of powers of
+//!   two): the epochs this node counted each present, plus the epochs the contact
+//!   its invitation named had seen it before this node did (that contact's
+//!   seen periods, inherited when this node joined). Ties are broken by this
+//!   node's secret. Making a million fresh identities buys no age: only running,
+//!   seen by this node or by the contact it chose, does. Without the inherited
+//!   part a node just invited, which has seen nobody yet, filled its age slots by
+//!   the tie secret alone, as many fresh nodes as there were.
 //! - Secret slots (Basalt): each slot has a secret drawn from the operating system
 //!   and kept in memory, and takes the candidate that ranks first under it, by wide
 //!   IP group, then site, then address. One slot's secret is drawn again every
@@ -33,11 +37,11 @@ pub const SECRET_SLOTS: usize = 4;
 /// Epochs between two draws of one secret slot's secret (program default).
 pub const RESEED_EPOCHS: u64 = 8;
 
-/// The age class of an identity counted present `present` epochs: the number of
-/// binary digits of `present`, so 1, 2 to 3, 4 to 7 epochs and so on are classes.
+/// The age class of an identity seen `age` epochs: the number of binary digits
+/// of `age`, so 1, 2 to 3, 4 to 7 epochs and so on are classes.
 #[must_use]
-pub const fn age_class(present: u32) -> u32 {
-    u32::BITS - present.leading_zeros()
+pub const fn age_class(age: u32) -> u32 {
+    u32::BITS - age.leading_zeros()
 }
 
 /// One candidate neighbour: a dialable identity this node watches.
@@ -47,8 +51,9 @@ pub struct Candidate {
     pub id: Identity,
     /// Its IP address, if its stated address is an IP address.
     pub ip: Option<IpAddr>,
-    /// Epochs this node counted it present (of the last 333).
-    pub present: u32,
+    /// Its age: the epochs this node counted it present (of the last 333) and
+    /// those its invitation's contact had seen it before this node did.
+    pub age: u32,
 }
 
 /// The neighbour set and what it was chosen with.
@@ -88,7 +93,7 @@ pub fn choose(cands: &[Candidate], pinned: &[Identity], want: usize, secrets: &[
     let rank_of = |s: &[u8; 32], c: &Candidate| -> Rank { rank(s, c.ip, &c.id.0) };
     let age_target = want.min(out.len() + want.saturating_sub(out.len()).saturating_sub(SECRET_SLOTS.min(want / 2)));
     let mut by_age: Vec<(u32, Rank, Identity, Option<[u8; 17]>)> =
-        cands.iter().map(|c| (u32::MAX - age_class(c.present), rank_of(&tie, c), c.id, c.ip.map(|ip| group(ip, Level::Wide)))).collect();
+        cands.iter().map(|c| (u32::MAX - age_class(c.age), rank_of(&tie, c), c.id, c.ip.map(|ip| group(ip, Level::Wide)))).collect();
     by_age.sort_unstable();
     // One age slot per wide group first, so old nodes of one provider take one slot.
     let mut groups = Vec::new();
@@ -124,8 +129,8 @@ mod tests {
     use super::*;
     use core::net::Ipv4Addr;
 
-    fn cand(k: u8, a: u8, present: u32) -> Candidate {
-        Candidate { id: Identity([k; 32]), ip: Some(IpAddr::V4(Ipv4Addr::new(10, a, k, 1))), present }
+    fn cand(k: u8, a: u8, age: u32) -> Candidate {
+        Candidate { id: Identity([k; 32]), ip: Some(IpAddr::V4(Ipv4Addr::new(10, a, k, 1))), age }
     }
 
     #[test]

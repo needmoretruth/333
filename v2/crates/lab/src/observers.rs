@@ -35,13 +35,19 @@ impl Paths {
 /// The rule chosen: the K identities whose record keys lie nearest a centre.
 pub(crate) struct Nearest {
     pub watch: Watch,
+    /// A leaf counted keeps the record fresh, as a new signature would (liveness
+    /// seen through leaves).
+    pub live: bool,
+    /// Records of identities signed before this epoch that reconciliation
+    /// brought in (the reach grew back, or one left the table and came near again).
+    pub swept: u64,
 }
 
 impl Nearest {
     pub(crate) fn new(k: usize, centre: u64, epoch: u64) -> Self {
         let mut watch = Watch::new(k, epoch);
         watch.set_centre(centre);
-        Self { watch }
+        Self { watch, live: true, swept: 0 }
     }
 
     /// Takes the records signed this epoch, as reconciliation brings them.
@@ -67,6 +73,26 @@ impl Nearest {
         self.watch.trim(epoch, |_| false);
     }
 
+    /// Takes the records reconciliation brings besides this epoch's: those of
+    /// every identity within the reach that it does not hold. A peer sends a
+    /// record whose identity is in its sample; with liveness seen through leaves
+    /// that is every identity that runs, however old its record (it waits for its
+    /// leaf outside the sample, and one that is off then may come again).
+    pub(crate) fn fill(&mut self, pop: &Population, epoch: u64) {
+        let (centre, reach) = (self.watch.centre(), self.watch.reach());
+        let at = |i: usize| u32::try_from(i).unwrap_or(u32::MAX);
+        let missing: Vec<Signed> = pop
+            .slots
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| (s.key ^ centre) < reach && (self.live || n333_rules::fresh(u64::from(s.stated), epoch)))
+            .map(|(i, s)| Signed { joined: false, slot: at(i), inc: s.inc, key: s.key, stated: u64::from(s.stated) })
+            .filter(|s| self.watch.find(&ident(s.slot, s.inc)).is_none())
+            .collect();
+        self.take(&missing, epoch);
+        self.swept += missing.iter().filter(|s| self.watch.find(&ident(s.slot, s.inc)).is_some()).count() as u64;
+    }
+
     /// Counts the leaves that reached it this epoch.
     pub(crate) fn count(&mut self, pop: &Population, paths: Option<&Paths>, noise: &mut Noise) {
         let e = pop.epoch;
@@ -84,15 +110,19 @@ impl Nearest {
             })
             .collect();
         for id in shown {
-            if paths.is_none_or(|p| p.delivered(noise) >= 1) {
-                self.watch.count(&id, e, e);
+            if paths.is_none_or(|p| p.delivered(noise) >= 1)
+                && self.watch.count(&id, e, e)
+                && self.live
+                && let Some(x) = self.watch.find_mut(&id)
+            {
+                x.hold(e, [0; 32]);
             }
         }
     }
 
     /// A copy to count one way of delivering leaves on (`n333-lab route`).
     pub(crate) fn fork(&self) -> Self {
-        Self { watch: self.watch.clone() }
+        Self { watch: self.watch.clone(), live: self.live, swept: self.swept }
     }
 
     /// Counts present the identities `ids` whose leaves of `epoch` reached it.

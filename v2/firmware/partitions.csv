@@ -1,0 +1,11 @@
+# 333 nano zero on a 16 MB flash.
+# One app slot: updates come through the cable (`333-nano esp32 update`), which
+# rewrites `factory` and leaves `zero` and `journal` as they are.
+# `zero` holds what the cable puts in (network, contacts, Wi-Fi, identity);
+# `journal` holds the node's records and observations (n333-zero's flash journal).
+# Name,   Type, SubType,   Offset,   Size
+nvs,      data, nvs,       0x9000,   0x6000
+phy_init, data, phy,       0xf000,   0x1000
+factory,  app,  factory,   0x10000,  0x300000
+zero,     data, undefined, 0x310000, 0x10000
+journal,  data, undefined, 0x320000, 0xCE0000

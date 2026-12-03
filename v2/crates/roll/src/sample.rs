@@ -7,16 +7,31 @@
 //! pushes the farthest out and pulls the reach in to it; a record farther than the
 //! reach is not taken. A table that never had to leave anybody out has the reach
 //! `u64::MAX` and counts the network exactly.
+//!
+//! An identity stays in the sample while this node counted it present within the
+//! record life, however old its record. An old record of an identity this node
+//! has not counted yet comes in outside the sample (it counts against nothing and
+//! pushes nobody out) and joins the sample with the identity's first leaf. So a
+//! record replayed long after its identity stopped never takes anybody's place.
+//! Entries outside the sample stay while the table holds at most K (an identity's
+//! address is still a way back to the network after a long outage, and one that
+//! is off for a few epochs is not fetched again); past K, old records whose leaf
+//! did not come within [`GRACE`] epochs go first, then the longest unseen.
 
 use crate::watch::{Entry, NONE, Watch};
 use alloc::vec::Vec;
-use n333_rules::{distance, estimate, fresh};
+use n333_rules::{alive, distance, estimate, fresh};
 use n333_wire::Identity;
+
+/// Epochs an entry outside the sample is kept for its identity's leaf: its whole
+/// first epoch watched and the next.
+pub(crate) const GRACE: u64 = 2;
 
 /// What taking a new identity's record does to the table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Admit {
-    /// There is room: add it.
+    /// There is room, or the record is old and waits outside the sample for its
+    /// identity's leaf: add it.
     Room,
     /// The table was full: this farthest entry left, add the new one.
     Evicted(Entry),
@@ -58,10 +73,12 @@ impl Watch {
         }
     }
 
-    /// Whether `e` is in the sample of `epoch`: it has a fresh address record.
+    /// Whether `e` is in the sample of `epoch`: its address record is fresh, or
+    /// this node counted it present within the record life (`n333_rules::alive`).
     #[must_use]
     pub fn in_sample(e: &Entry, epoch: u64) -> bool {
-        e.stated != NONE && fresh(u64::from(e.stated), epoch)
+        let seen = if e.value_epoch == NONE { 0 } else { u64::from(e.value_epoch) };
+        e.stated != NONE && alive(u64::from(e.stated), seen, epoch)
     }
 
     /// How far `e` is from the centre; an entry outside the sample is farthest.
@@ -69,14 +86,25 @@ impl Watch {
         if Self::in_sample(e, epoch) { distance(e.key, self.centre) } else { u64::MAX }
     }
 
-    /// The entries that count against K (those `extra` does not keep past it).
-    pub fn sampled(&self, extra: impl Fn(&Identity) -> bool) -> usize {
-        self.entries.iter().filter(|e| !extra(&e.id)).count()
+    /// The entries that count against K: in the sample, and not kept past K by
+    /// `extra`.
+    pub fn sampled(&self, epoch: u64, extra: impl Fn(&Identity) -> bool) -> usize {
+        self.entries.iter().filter(|e| !extra(&e.id) && Self::in_sample(e, epoch)).count()
+    }
+
+    /// The entries waiting outside the sample for a leaf.
+    fn waiting(&self, epoch: u64, extra: &impl Fn(&Identity) -> bool) -> usize {
+        self.entries.iter().filter(|e| !extra(&e.id) && !Self::in_sample(e, epoch)).count()
     }
 
     /// The farthest entry that counts against K.
     fn farthest(&self, epoch: u64, extra: &impl Fn(&Identity) -> bool) -> Option<(usize, u64)> {
-        self.entries.iter().enumerate().filter(|(_, e)| !extra(&e.id)).map(|(i, e)| (i, self.rank(e, epoch))).max_by_key(|(_, r)| *r)
+        self.entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| !extra(&e.id) && Self::in_sample(e, epoch))
+            .map(|(i, e)| (i, self.rank(e, epoch)))
+            .max_by_key(|(_, r)| *r)
     }
 
     /// Removes entry `i`, pulling the reach in to it when it was in the sample.
@@ -92,13 +120,17 @@ impl Watch {
 
     /// What a record of a new identity with sample key `key`, signed in epoch
     /// `stated`, does to the table in epoch `epoch`. Identities `extra` keeps past
-    /// K (pinned and local ones) are not asked about.
+    /// K (pinned and local ones) are not asked about. An old record waits outside
+    /// the sample, at most K of them at a time.
     pub fn admit(&mut self, key: u64, stated: u64, epoch: u64, extra: impl Fn(&Identity) -> bool) -> Admit {
         let d = distance(key, self.centre);
-        if !fresh(stated, epoch) || d >= self.reach {
+        if stated > epoch.saturating_add(1) || d >= self.reach {
             return Admit::Refused;
         }
-        if self.sampled(&extra) < self.limit {
+        if !fresh(stated, epoch) {
+            return if self.waiting(epoch, &extra) < self.limit { Admit::Room } else { Admit::Refused };
+        }
+        if self.sampled(epoch, &extra) < self.limit {
             return Admit::Room;
         }
         match self.farthest(epoch, &extra) {
@@ -130,12 +162,29 @@ impl Watch {
         Some(self.entries.remove(i))
     }
 
-    /// Brings the counted entries back to K, farthest out first (after a restart
-    /// or a new centre), and returns those that left. A sample that shrank below
-    /// half of K (the network got smaller) doubles its reach to take more.
+    /// At an epoch's start: while the table holds more than K, takes off the
+    /// entries outside the sample, old records whose leaf did not come within
+    /// [`GRACE`] epochs first, then the longest unseen; then brings the counted
+    /// entries back to K, farthest out first (after old records' leaves came, a
+    /// restart or a new centre). Returns those that left. A sample that shrank
+    /// below half of K (the network got smaller) doubles its reach to take more.
     pub fn trim(&mut self, epoch: u64, extra: impl Fn(&Identity) -> bool) -> Vec<Entry> {
         let mut out = Vec::new();
-        while self.sampled(&extra) > self.limit {
+        let waited = |e: &Entry| e.value_epoch != NONE || u64::from(e.since).saturating_add(GRACE) <= epoch;
+        while self.entries.iter().filter(|e| !extra(&e.id)).count() > self.limit {
+            let first = self
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| !extra(&e.id) && !Self::in_sample(e, epoch) && waited(e))
+                .min_by_key(|(_, e)| if e.value_epoch == NONE { 0 } else { u64::from(e.value_epoch) + 1 })
+                .map(|(i, _)| i);
+            let Some(e) = first.map(|i| self.entries.remove(i)) else {
+                break;
+            };
+            out.push(e);
+        }
+        while self.sampled(epoch, &extra) > self.limit {
             let Some(e) = self.farthest(epoch, &extra).and_then(|(i, r)| self.evict(i, r)) else {
                 break;
             };
@@ -171,6 +220,7 @@ impl Watch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use n333_rules::RECORD_LIFE;
 
     fn entry(b: u8, key: u64, stated: u64) -> Entry {
         let mut e = Entry::new(Identity([b; 32]), 99, 0);
@@ -197,9 +247,37 @@ mod tests {
         assert_eq!(w.reach(), 40);
         w.insert(entry(3, 10, 100), true);
         assert_eq!(w.admit(45, 100, 100, none), Admit::Refused, "beyond the reach");
-        assert_eq!(w.admit(5, 0, 400, none), Admit::Refused, "stale record");
+        assert_eq!(w.admit(5, 500, 400, none), Admit::Refused, "a record from the future");
         assert!(!w.restate(&Identity([2; 32]), 41, 101, false), "moved beyond the reach");
         assert!(w.restate(&Identity([2; 32]), 41, 101, true), "a pinned one stays");
+    }
+
+    #[test]
+    fn an_old_record_waits_for_its_leaf_and_takes_nobody_s_place() {
+        let mut w = Watch::new(2, 400);
+        w.insert(entry(1, 40, 400), true);
+        w.insert(entry(2, 30, 400), true);
+        assert_eq!(w.admit(10, 0, 400, none), Admit::Room, "old: waits outside the sample");
+        let mut old = entry(3, 10, 0);
+        old.since = 401;
+        w.insert(old, true);
+        assert_eq!((w.sampled(400, none), w.reach()), (2, u64::MAX), "it counts against nothing");
+        assert_eq!(w.estimate(400).held, 2);
+        assert!(w.trim(402, none).is_empty(), "kept through its grace");
+        let mut ghost = w.clone();
+        let gone = ghost.trim(403, none);
+        assert_eq!(gone.iter().map(|e| e.key).collect::<Vec<_>>(), [10], "its leaf never came");
+        w.find_mut(&Identity([3; 32])).unwrap().hold(402, [7; 32]);
+        let out = w.trim(403, none);
+        assert_eq!(out.iter().map(|e| e.key).collect::<Vec<_>>(), [40], "counted: in the sample, the farthest leaves");
+        assert_eq!(w.reach(), 40);
+        let mut quiet = w.clone();
+        assert!(quiet.trim(402 + RECORD_LIFE, none).is_empty(), "out of the sample, both stay while the table holds at most K");
+        assert_eq!(quiet.estimate(402 + RECORD_LIFE).held, 0);
+        quiet.insert(entry(4, 50, 402 + RECORD_LIFE), true);
+        quiet.insert(entry(5, 60, 402 + RECORD_LIFE), true);
+        let gone = quiet.trim(403 + RECORD_LIFE, none);
+        assert_eq!(gone.iter().map(|e| e.key).collect::<Vec<_>>(), [30, 10], "past K: the never counted one, then the longest unseen");
     }
 
     #[test]
