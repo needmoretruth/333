@@ -10,6 +10,9 @@
 //!   Tor at the real epoch length and times what the newcomer and its inviter
 //!   see: a neighbour, the leaf taken, each other counted, both connected.
 //!   `n333-lab fake-tor LABDIR IP ...` is that stand-in, started by `333-mod-tor`.
+//! - `n333-lab rotate BIN DIR` runs a thief with a copy of a node's files, the
+//!   owner's `333-nano rotate` and `retire`, and times how the others stop
+//!   counting the thief and then the identity (`crate::rotate`).
 //! - `n333-lab many BIN DIR COUNT [on|off] [noserve]` runs one `333-nano` holding
 //!   COUNT identities next to one peer and measures its memory and journal reads
 //!   (same isolation), both nodes in the encryption mode given. With `noserve`,
@@ -60,6 +63,7 @@ mod netns;
 mod observers;
 mod pass;
 mod population;
+mod rotate;
 mod route;
 mod routing;
 mod run;
@@ -198,6 +202,7 @@ fn main() -> ExitCode {
         ["entry", bin, dir] => scene::entry_run(bin, std::path::Path::new(dir)),
         ["first", bin, dir] => first::first_run(bin, std::path::Path::new(dir)),
         ["invite", bin, dir] => invite::invite_run(bin, std::path::Path::new(dir)),
+        ["rotate", bin, dir] => rotate::rotate_run(bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["tap", listen, target, dir] => tap::run(listen, target, dir),
@@ -227,7 +232,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | board BIN MODULE DIR [COUNT] [PORT] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | board BIN MODULE DIR [COUNT] [PORT] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

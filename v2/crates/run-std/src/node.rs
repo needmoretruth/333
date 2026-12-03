@@ -75,15 +75,28 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.neighbours = s.neighbours;
     cfg.serve = s.serve;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
-    let identities = home.identities()?;
+    let identities = home.stored()?;
     // A node states the key it answers sealed connections with (spec/stable.md 5.1).
-    cfg.key = identities.first().filter(|_| s.encrypt != Encrypt::Off).map(|(seed, _)| static_key(Some(seed)).public());
+    cfg.key = identities.first().filter(|_| s.encrypt != Encrypt::Off).map(|i| static_key(Some(&i.seed)).public());
     cfg.plain = s.encrypt != Encrypt::Only;
     let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform::beside(&home.dir), unix_now());
-    for (seed, inc) in identities {
-        engine.add_local(Local::open(seed, inc).ok_or(io::ErrorKind::InvalidData)?);
+    for i in identities {
+        let local = match i.rotation {
+            Some(record) => turned(&mut engine, i.seed, i.inception, record),
+            None => Local::open(i.seed, i.inception),
+        };
+        engine.add_local(local.ok_or(io::ErrorKind::InvalidData)?);
     }
     Ok(engine)
+}
+
+/// The local half of an identity its owner rotated or retired, after the engine
+/// took the record (`333-nano rotate` and `retire` write it beside the seed and
+/// restart the node, which then passes it on).
+fn turned(engine: &mut Node, seed: n333_crypto::Seed, inception: n333_wire::Inception, record: Vec<u8>) -> Option<Local> {
+    let r = n333_msg::open_signed::<n333_msg::Rotation>(&record).ok()?.body;
+    engine.take_record(n333_wire::Kind::Rotation.number(), record);
+    if r.to.is_some() { Local::open_turned(seed, inception, &r) } else { Some(Local::open_retired(seed, inception)) }
 }
 
 /// The answer to `status` in the local API (the engine's part).
@@ -121,7 +134,7 @@ pub fn status_lines(engine: &Node) -> String {
     }
     for m in &s.identities {
         out.push_str(&format!(
-            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={}\n",
+            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={}\n",
             m.id.text(),
             u8::from(m.local),
             m.seen_for,
@@ -130,9 +143,11 @@ pub fn status_lines(engine: &Node) -> String {
             u8::from(m.standing),
             u8::from(m.now),
             u8::from(m.reachable),
-            u8::from(m.duplicity)
+            u8::from(m.duplicity),
+            m.rotated.map_or_else(|| "-".to_string(), |e| e.to_string())
         ));
     }
+    out.push_str(&format!("retired {}\n", s.retired));
     out
 }
 

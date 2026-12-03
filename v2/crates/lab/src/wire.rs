@@ -46,6 +46,8 @@ fn parse(line: &str) -> Option<Sent> {
             "full" | "resumed" => {
                 words.next()?;
             }
+            // Records inside Items and Found frames (`crate::rotate` reads them).
+            w if w.starts_with('r') => {}
             _ => {
                 let (kind, rest) = w.strip_prefix('k')?.split_once('=')?;
                 let bytes: f64 = rest.split_once('/')?.1.parse().ok()?;

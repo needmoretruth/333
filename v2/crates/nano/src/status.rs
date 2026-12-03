@@ -129,6 +129,10 @@ pub(crate) fn show(lines: &str) -> String {
     if value("file") == "0" && value("genesis") != "-" {
         note("status.no_file");
     }
+    if let Some(n) = Some(value("retired")).filter(|n| *n != "-" && *n != "0") {
+        out.push_str(&say("status.retired", &[n]));
+        out.push('\n');
+    }
     let rows: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("identity ")).collect();
     let id_width = rows.iter().map(|l| l.split(' ').next().unwrap_or("-").len()).max().unwrap_or(8).max(8);
     let columns = say("status.columns", &[]);
@@ -145,6 +149,9 @@ pub(crate) fn show(lines: &str) -> String {
         }
         if field(l, "duplicity") == "1" {
             tail.push(say("status.twice", &[]));
+        }
+        if let Some(e) = Some(field(l, "rotated")).filter(|e| !e.is_empty() && *e != "-") {
+            tail.push(say("status.rotated", &[e]));
         }
         out.push('\n');
         out.push_str(&row(id, id_width, &[field(l, "seen"), field(l, "present"), field(l, "absent"), dialable], &tail.join(", ")));
