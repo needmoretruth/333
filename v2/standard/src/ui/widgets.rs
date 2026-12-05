@@ -106,6 +106,47 @@ pub fn button(ui: &mut Ui, t: &Tokens, text: &str, main: bool, enabled: bool) ->
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }
 
+/// A box that opens a list to pick from: the current choice and a chevron,
+/// drawn like a field, `open` while its list shows.
+pub fn picker(ui: &mut Ui, t: &Tokens, text: &str, width: f32, open: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, tokens::CONTROL), Sense::click());
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(tokens::RADIUS_CONTROL), t.raised);
+    let edge = if open || response.hovered() { t.faint } else { t.edge_strong };
+    p.rect_stroke(rect, CornerRadius::same(tokens::RADIUS_CONTROL), Stroke::new(1.0, edge), StrokeKind::Inside);
+    let room = width - 40.0;
+    let mut job = egui::text::LayoutJob::simple_singleline(text.into(), FontId::new(tokens::TEXT, FontFamily::Proportional), t.ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(room);
+    let g = p.layout_job(job);
+    p.galley(pos2(rect.left() + 10.0, rect.center().y - g.size().y / 2.0), g, t.ink);
+    let c = pos2(rect.right() - 16.0, rect.center().y);
+    let (dy, w) = (if open { -2.0 } else { 2.0 }, 4.0);
+    let points = vec![pos2(c.x - w, c.y - dy), pos2(c.x, c.y + dy), pos2(c.x + w, c.y - dy)];
+    p.add(egui::Shape::line(points, Stroke::new(1.5, t.dim)));
+    focus_ring(ui, rect, &response, t, tokens::RADIUS_CONTROL);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::ComboBox, true, open, text));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// One choice of a list: its name, and a second word at the right (a code),
+/// across the width. Returns its response; clicked picks it.
+pub fn choice(ui: &mut Ui, t: &Tokens, name: &str, second: &str, picked: bool) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+    let p = ui.painter();
+    if picked || response.hovered() {
+        p.rect_filled(rect, CornerRadius::same(6), t.raised);
+    }
+    // Regular weight: the semibold face keeps only the window's own words,
+    // not every name of the lists.
+    let g = p.layout_no_wrap(name.into(), FontId::new(tokens::TEXT, FontFamily::Proportional), t.ink);
+    p.galley(pos2(rect.left() + 8.0, rect.center().y - g.size().y / 2.0), g, t.ink);
+    let g = p.layout_no_wrap(second.into(), FontId::new(tokens::META, FontFamily::Proportional), t.faint);
+    p.galley(pos2(rect.right() - 8.0 - g.size().x, rect.center().y - g.size().y / 2.0), g, t.faint);
+    focus_ring(ui, rect, &response, t, 6);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, name));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Choices side by side in one tray. Returns the one clicked.
 /// Laid out by hand, left to right, so the order holds inside a row that fills
 /// from the right.

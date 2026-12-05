@@ -75,6 +75,11 @@ pub struct Settings {
     pub encrypt: crate::seal::Encrypt,
     /// Whether the node serves what it observed to archives (spec/archive.md).
     pub serve: bool,
+    /// The affiliation this node's identities say, as the place list's code and
+    /// a number (`CN-3`, `EARTH`, `7`), empty for none (spec/stable.md 11).
+    pub affiliation: String,
+    /// The message they say, a code of the word list (`TRUTH`), empty for none.
+    pub message: String,
 }
 
 impl Default for Settings {
@@ -99,6 +104,8 @@ impl Default for Settings {
             modules: Vec::new(),
             encrypt: crate::seal::Encrypt::default(),
             serve: true,
+            affiliation: String::new(),
+            message: String::new(),
         }
     }
 }
@@ -109,6 +116,13 @@ impl Settings {
     pub fn module(&self, name: &str) -> Vec<(String, String)> {
         let prefix = format!("mod.{name}.");
         self.modules.iter().filter_map(|(k, v)| Some((k.strip_prefix(&prefix)?.to_string(), v.clone()))).collect()
+    }
+
+    /// The tag the settings say; none when they name what the lists this build
+    /// has do not hold (the node then says nothing rather than something else).
+    #[must_use]
+    pub fn tag(&self) -> n333_msg::Tag {
+        n333_tags::tag_of(&self.affiliation, &self.message, &n333_tags::places(), &n333_tags::words()).unwrap_or_default()
     }
 
     /// The meeting points to visit: the user's, then the built-in ones unless the
@@ -198,6 +212,8 @@ impl Home {
                 "contacts" => s.contacts = Some(v.to_string()),
                 "encrypt" => s.encrypt = crate::seal::Encrypt::parse(v).ok_or(io::ErrorKind::InvalidData)?,
                 "serve" => s.serve = v != "0",
+                "affiliation" => s.affiliation = v.to_string(),
+                "message" => s.message = v.to_string(),
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
                 _ => {}
             }
@@ -215,6 +231,11 @@ impl Home {
         out.push_str(&format!("neighbours {}\nnearby {}\n", s.neighbours, u8::from(s.nearby)));
         out.push_str(&format!("default-sources {}\nmainline-dht {}\nserve {}\n", u8::from(s.default_sources), u8::from(s.mainline_dht), u8::from(s.serve)));
         out.push_str(&format!("encrypt {}\n", s.encrypt.word()));
+        for (k, v) in [("affiliation", &s.affiliation), ("message", &s.message)] {
+            if !v.is_empty() {
+                out.push_str(&format!("{k} {v}\n"));
+            }
+        }
         let one = [("genesis", &s.genesis), ("listen", &s.listen), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {
             if let Some(v) = v {

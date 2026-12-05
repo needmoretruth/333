@@ -1,0 +1,275 @@
+//! The tags card: the affiliation and message this node's identities say
+//! (spec/stable.md 11), picked from the built-in lists and set without a
+//! restart, and what the node's sample says, each ranked under its own
+//! heading. Empty by default; each row's "i" says who sees it.
+
+use super::{Cx, setting};
+use crate::catalog::{Lang, count, say, tr};
+use crate::link::Order;
+use crate::status::Rank;
+use crate::ui::tokens::{self, Tokens};
+use crate::ui::widgets::{self, button, card, choice, divider, field, picker, section};
+use egui::{Id, RichText, ScrollArea, Ui};
+use n333_tags::{List, affiliation_code, affiliation_name, parse_affiliation, parse_word, places, word_code, word_name, words};
+use std::sync::OnceLock;
+
+/// How many entries of each ranking the card shows; `333-nano status` and the
+/// API `tags` request list them all.
+const SHOWN: usize = 3;
+
+/// The two lists, read once.
+fn lists() -> &'static (List, List) {
+    static LISTS: OnceLock<(List, List)> = OnceLock::new();
+    LISTS.get_or_init(|| (places(), words()))
+}
+
+/// Which list is open under its row.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Open {
+    Place,
+    Word,
+}
+
+/// What the card holds while edited: the place and word picked (ids, 0 for
+/// none), the number as typed, the list open and its search, and the saved
+/// codes they were filled from.
+#[derive(Clone, Default)]
+struct Typed {
+    place: u32,
+    number: String,
+    word: u32,
+    open: Option<Open>,
+    search: String,
+    from: (String, String),
+}
+
+impl Typed {
+    /// Filled from the saved codes.
+    fn of(saved: (String, String)) -> Self {
+        let (p, w) = lists();
+        let (place, number) = parse_affiliation(&saved.0, p).unwrap_or((0, None));
+        let word = parse_word(&saved.1, w).unwrap_or(0);
+        Self { place, number: number.map(|n| count(u64::from(n))).unwrap_or_default(), word, open: None, search: String::new(), from: saved }
+    }
+
+    /// The number typed, `Some(None)` when empty, `None` when it does not read.
+    fn number(&self) -> Option<Option<u32>> {
+        if self.number.trim().is_empty() {
+            return Some(None);
+        }
+        match parse_affiliation(&self.number, &List::default()) {
+            Ok((0, n @ Some(_))) => Some(n),
+            _ => None,
+        }
+    }
+}
+
+fn lang_of(lang: Lang) -> n333_tags::Lang {
+    if lang == Lang::Ko { n333_tags::Lang::Ko } else { n333_tags::Lang::En }
+}
+
+/// A list entry's name in `lang`, or "none" for 0.
+fn name_of(id: u32, list: &List, lang: Lang) -> String {
+    match list.get(id) {
+        Some(e) => (if lang == Lang::Ko { e.ko } else { e.en }).to_string(),
+        None if id == 0 => tr(lang, "tag.none").to_string(),
+        None => format!("#{id}"),
+    }
+}
+
+/// The entries whose code or a name holds `search` (any case): those it
+/// names exactly first, then those that start with it, then the rest, each in
+/// list order. All of them for an empty search.
+fn matches<'a>(list: &'a List, search: &str) -> Vec<&'a n333_tags::Entry> {
+    let s = search.trim().to_lowercase();
+    let rank = |e: &n333_tags::Entry| {
+        let names = [e.code, e.en, e.ko].map(str::to_lowercase);
+        if names.iter().any(|n| *n == s) {
+            Some(0)
+        } else if names.iter().any(|n| n.starts_with(&s)) {
+            Some(1)
+        } else {
+            names.iter().any(|n| n.contains(&s)).then_some(2)
+        }
+    };
+    let mut hits: Vec<(u8, &n333_tags::Entry)> = list.entries.iter().filter_map(|e| rank(e).map(|r| (r, e))).collect();
+    hits.sort_by_key(|(r, e)| (*r, e.id));
+    hits.into_iter().map(|(_, e)| e).collect()
+}
+
+/// The open list: a search field, "none", and the entries [`matches`] finds.
+/// Returns the id picked.
+fn list_panel(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, list: &List, picked: u32) -> Option<u32> {
+    let (lang, t) = (cx.lang, cx.t);
+    ui.add_space(4.0);
+    let r = field(ui, &t, &mut typed.search, tr(lang, "tag.search"), ui.available_width(), 1);
+    if !r.has_focus() && typed.search.is_empty() {
+        r.request_focus();
+    }
+    let empty = typed.search.trim().is_empty();
+    let hits = matches(list, &typed.search);
+    let mut out = None;
+    ui.add_space(4.0);
+    ScrollArea::vertical().min_scrolled_height(220.0).max_height(220.0).id_salt(("tags-list", list.entries.len())).show(ui, |ui| {
+        if empty && choice(ui, &t, tr(lang, "tag.none"), "", picked == 0).clicked() {
+            out = Some(0);
+        }
+        for e in hits {
+            let name = if lang == Lang::Ko { e.ko } else { e.en };
+            if choice(ui, &t, name, e.code, picked == e.id).clicked() {
+                out = Some(e.id);
+            }
+        }
+    });
+    ui.add_space(8.0);
+    out
+}
+
+/// The picker row of `which`, with the number field beside the place.
+fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
+    let (lang, t) = (cx.lang, cx.t);
+    let (p, w) = lists();
+    let (key, list, id) = match which {
+        Open::Place => ("tag.affiliation", p, typed.place),
+        Open::Word => ("tag.message", w, typed.word),
+    };
+    let open = typed.open == Some(which);
+    let shown = name_of(id, list, lang);
+    let about = tr(lang, if which == Open::Place { "tag.affiliation.about" } else { "tag.message.about" });
+    let clicked = setting(ui, cx, key, tr(lang, key), about, |ui| {
+        if which == Open::Place {
+            field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), 84.0, 1);
+            ui.add_space(6.0);
+        }
+        picker(ui, &t, &shown, 150.0, open).clicked()
+    });
+    if clicked {
+        typed.open = if open { None } else { Some(which) };
+        typed.search.clear();
+    }
+    if typed.open == Some(which)
+        && let Some(picked) = list_panel(ui, cx, typed, list, id)
+    {
+        match which {
+            Open::Place => typed.place = picked,
+            Open::Word => typed.word = picked,
+        }
+        typed.open = None;
+    }
+}
+
+/// One row of a ranking: the name at the left, what its numbers are at the
+/// right.
+fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank) {
+    let (p, w) = lists();
+    let name = match r.kind.as_str() {
+        "message" => parse_word(&r.code, w).map(|id| word_name(id, w, lang_of(lang))),
+        _ => parse_affiliation(&r.code, p).map(|(place, n)| affiliation_name(place, n, p, lang_of(lang))),
+    }
+    .unwrap_or_else(|_| r.code.clone());
+    let figures = say(lang, "tag.figures", &[&count(r.count), &r.share, &count(r.weight)]);
+    widgets::row(
+        ui,
+        30.0,
+        |ui| {
+            widgets::line(ui, RichText::new(name).size(tokens::TEXT));
+        },
+        |ui| {
+            ui.add(egui::Label::new(RichText::new(figures).size(tokens::META).color(t.dim)).selectable(false));
+        },
+    );
+}
+
+/// What the sample says: how many believers it holds and how many of them
+/// show a tag, then the first entries of the affiliation and the message
+/// rankings, each under its heading.
+fn sample(ui: &mut Ui, cx: &Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let Some(s) = cx.snap.status.as_ref() else { return };
+    divider(ui, &t);
+    let (counted, tagged) = s.tags;
+    let head = if tagged == 0 { tr(lang, "tag.none_yet").to_string() } else { say(lang, "tag.sample", &[&count(counted), &count(tagged)]) };
+    widgets::row(
+        ui,
+        tokens::ROW,
+        |ui| {
+            widgets::line(ui, RichText::new(head).size(tokens::META).color(t.dim));
+        },
+        |_| (),
+    );
+    for (kind, key) in [("affiliation", "tag.ranking.affiliation"), ("message", "tag.ranking.message")] {
+        let rows: Vec<&Rank> = s.ranks.iter().filter(|r| r.kind == kind && r.code != "none").take(SHOWN).collect();
+        if rows.is_empty() {
+            continue;
+        }
+        ui.add_space(6.0);
+        widgets::line(ui, RichText::new(tr(lang, key)).size(tokens::META).color(t.faint));
+        for r in rows {
+            rank_row(ui, lang, &t, r);
+        }
+    }
+    ui.add_space(8.0);
+}
+
+/// The tags card, under the modules.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let id = Id::unique("tags.typed");
+    let saved = (cx.snap.settings.affiliation.clone(), cx.snap.settings.message.clone());
+    let mut typed: Typed = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    if typed.from != saved {
+        typed = Typed::of(saved.clone());
+    }
+    section(ui, &t, tr(lang, "section.tags"));
+    card(ui, &t, |ui| {
+        pick_row(ui, cx, &mut typed, Open::Place);
+        let number = typed.number();
+        if number.is_none() {
+            widgets::line(ui, RichText::new(tr(lang, "tag.bad_number")).size(tokens::META).color(t.bad));
+            ui.add_space(8.0);
+        }
+        divider(ui, &t);
+        pick_row(ui, cx, &mut typed, Open::Word);
+        let (p, w) = lists();
+        if let Some(number) = number {
+            let codes = (affiliation_code(typed.place, number, p), word_code(typed.word, w));
+            if codes != saved {
+                let mut save = false;
+                widgets::row(
+                    ui,
+                    52.0,
+                    |ui| {
+                        widgets::line(ui, RichText::new(tr(lang, "tag.save.note")).size(tokens::META).color(t.dim));
+                    },
+                    |ui| save = button(ui, &t, tr(lang, "tag.save"), true, true).clicked(),
+                );
+                if save {
+                    cx.orders.push(Order::Tag(codes.0, codes.1));
+                }
+            }
+        }
+        sample(ui, cx);
+    });
+    ui.data_mut(|d| d.insert_temp(id, typed));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_search_finds_what_it_names_first() {
+        let (p, w) = lists();
+        let codes = |list: &List, s: &str| matches(list, s).iter().map(|e| e.code).collect::<Vec<_>>();
+        assert_eq!(codes(p, "").len(), p.entries.len());
+        assert_eq!(codes(p, "moon").first(), Some(&"MOON"));
+        assert_eq!(codes(p, "달").first(), Some(&"MOON"));
+        assert_eq!(codes(p, " 중국 ").first(), Some(&"CN"));
+        assert_eq!(codes(p, "kr").first(), Some(&"KR"));
+        let mo = codes(p, "mo");
+        let at = |c: &str| mo.iter().position(|x| *x == c);
+        assert!(at("MOON").is_some() && at("KM") > at("MC"), "{mo:?}");
+        assert_eq!(codes(w, "진실"), ["TRUTH"]);
+        assert!(codes(p, "atlantis").is_empty());
+    }
+}

@@ -58,6 +58,8 @@ pub(crate) fn compute(b: &Block) -> Out {
         "route" => entry::route(b),
         "info_hash" => entry::info_hash(b),
         "krpc" => entry::krpc(b),
+        "tag" => crate::tags::tag(b),
+        "tag_list" => crate::tags::list(b),
         "find" => entry::find(b),
         "show" => entry::show(b),
         "meet" => entry::meet(b),

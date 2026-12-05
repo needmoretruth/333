@@ -7,7 +7,7 @@
 # The crates fall into four layers, and a dependency only ever points down:
 #
 #   pure      n333-crypto, n333-presence, n333-wire, n333-seal, n333-dht,
-#             n333-msg, n333-meet, n333-rules, n333-roll, n333-engine. `no_std` + `alloc`,
+#             n333-msg, n333-tags, n333-meet, n333-rules, n333-roll, n333-engine. `no_std` + `alloc`,
 #             no I/O, no clock, no randomness of their own. The whole protocol
 #             lives here.
 #   platform  n333-store-fs, n333-run-std. Files, sockets, the OS clock.
@@ -80,6 +80,7 @@ n333-wire = { path = "crates/wire" }
 n333-seal = { path = "crates/seal" }
 n333-dht = { path = "crates/dht" }
 n333-msg = { path = "crates/msg" }
+n333-tags = { path = "crates/tags" }
 n333-meet = { path = "crates/meet" }
 n333-rules = { path = "crates/rules" }
 n333-roll = { path = "crates/roll" }

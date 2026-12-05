@@ -46,6 +46,7 @@ mod schedule;
 mod serve;
 mod share;
 mod status;
+mod tag;
 mod take;
 mod took;
 
@@ -62,3 +63,4 @@ pub use rotate::{Made, rotation_record};
 pub use serve::Served;
 pub use share::{ESTABLISHED, FRESH_NODE, MIN_CHARGE, PROOF_CHECKS, SERVE_NODE, SERVE_PEER, SERVE_SOURCE};
 pub use status::{IdentityStatus, Status};
+pub use tag::Spread;

@@ -8,7 +8,8 @@
 //! the network (`spec/entry.md`), `write-modules` those of modules
 //! (`spec/modules.md`), `write-sample` those of judging the network from a
 //! sample (`spec/sample.md`), `write-archive` those of archives and serving
-//! recent records (`spec/archive.md`).
+//! recent records (`spec/archive.md`), `write-tags` those of tags and their
+//! lists (`spec/stable.md` 11).
 
 #![forbid(unsafe_code)]
 
@@ -20,6 +21,7 @@ mod network;
 mod rotation;
 mod sample;
 mod seal;
+mod tags;
 mod text;
 
 use std::process::ExitCode;
@@ -70,6 +72,11 @@ Format: blocks separated by blank lines; `key: value`; hex for bytes.\n\
 Inputs come before the line `out:`, expected outputs after it.\n\
 Check an implementation with: n333-conform check <this file>";
 
+const TAGS_HEADER: &str = "333 v2 test vectors of tags and their lists (spec/stable.md 11).
+Format: blocks separated by blank lines; `key: value`; hex for bytes.
+Inputs come before the line `out:`, expected outputs after it.
+Check an implementation with: n333-conform check <this file>";
+
 fn write(path: &str, header: &str, mut blocks: Vec<Block>) -> Result<usize, String> {
     for b in &mut blocks {
         b.outputs = compute::compute(b)?;
@@ -87,7 +94,8 @@ fn main() -> ExitCode {
         (Some("write-modules"), Some(p)) => write(p, MODULES_HEADER, modules::samples()).map(|n| format!("{n} vectors written")),
         (Some("write-sample"), Some(p)) => write(p, SAMPLE_HEADER, sample::samples()).map(|n| format!("{n} vectors written")),
         (Some("write-archive"), Some(p)) => write(p, ARCHIVE_HEADER, archive::samples()).map(|n| format!("{n} vectors written")),
-        _ => Err("usage: n333-conform check|write|write-entry|write-modules|write-sample|write-archive <vector file>".into()),
+        (Some("write-tags"), Some(p)) => write(p, TAGS_HEADER, tags::samples()).map(|n| format!("{n} vectors written")),
+        _ => Err("usage: n333-conform check|write|write-entry|write-modules|write-sample|write-archive|write-tags <vector file>".into()),
     };
     match result {
         Ok(msg) => {

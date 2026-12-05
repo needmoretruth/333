@@ -46,6 +46,12 @@ pub const CAP_SNAPSHOT: u16 = 6;
 /// drops it, as it would any address that does not answer.
 pub const CAP_DOOR: u16 = 7;
 
+/// FROZEN number: the node takes tags (Tag and Tags frames, spec/stable.md 11):
+/// it keeps what its peers push and pull of them and passes them on in answers to
+/// pulls. Listed in a Hello by a node whose program keeps tags; a node that does
+/// not list it is sent none, so it spends no byte on them.
+pub const CAP_TAGS: u16 = 8;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);

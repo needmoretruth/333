@@ -81,6 +81,13 @@ pub struct Config {
     /// Bytes of records that arrived before their signer's and wait for it
     /// (program default [`PENDING_BYTES`]; a board keeps two).
     pub pending_bytes: usize,
+    /// The tag this node's identities say (spec/stable.md 11): the user's
+    /// affiliation and message (program default: none, and then nothing is sent).
+    pub tag: n333_msg::Tag,
+    /// Whether this node keeps, checks and passes on the tags of the identities
+    /// it watches, and lists capability 8 (program default on; a board without
+    /// the memory for them turns it off and is sent none).
+    pub tags: bool,
 }
 
 pub use crate::accept::PENDING_BYTES;
@@ -110,6 +117,8 @@ impl Config {
             serve: true,
             frame_bytes: FRAME_BYTES,
             pending_bytes: PENDING_BYTES,
+            tag: n333_msg::Tag::NONE,
+            tags: true,
         }
     }
 }
@@ -187,6 +196,8 @@ pub struct Engine<J: Journal, P: Platform> {
     /// This node's door and the identities reached through doors.
     pub(crate) doors: crate::door::Doors,
     pub(crate) moved: crate::moved::Moved,
+    /// The tags taken, checked and shown, and this node's own.
+    pub(crate) tags: crate::tag::TagBook,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -237,6 +248,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             turns: BTreeMap::new(),
             doors: crate::door::Doors::default(),
             moved: crate::moved::Moved::default(),
+            tags: crate::tag::TagBook::default(),
         };
         e.load();
         e
