@@ -4,6 +4,12 @@
 //! 29,792 bytes) is written through this trait and read back by position when
 //! needed. `n333-store-fs` implements it on files; [`MemJournal`] implements it in
 //! memory for tests and measurements.
+//!
+//! The logs are append-only to the engine, but not forever on disk: the engine
+//! tells the journal which records it still refers to ([`Journal::keep`]), and
+//! the journal lets the rest go. Without that a node keeps every address record
+//! it ever took (30 KB each, a new one with every re-signing), and a node's files
+//! grow for as long as it runs.
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
@@ -47,6 +53,11 @@ pub trait Journal {
     fn epochs(&self) -> Vec<u64>;
     /// Forgets the leaves of a closed epoch.
     fn forget(&mut self, epoch: u64);
+    /// Keeps of `log` only the records at `live` (ascending positions); the
+    /// others are let go. A kept record's position does not change while the
+    /// journal is open (the engine holds it); after reopening the positions are
+    /// those [`Self::positions`] gives.
+    fn keep(&mut self, log: Log, live: &[u32]);
     /// Stores a small named value (the observation record, the genesis, the
     /// checkpoints of a presence chain).
     fn put(&mut self, key: &str, bytes: &[u8]);
@@ -59,7 +70,8 @@ pub trait Journal {
 /// A journal in memory.
 #[derive(Debug, Default)]
 pub struct MemJournal {
-    logs: BTreeMap<Log, Vec<Vec<u8>>>,
+    /// Each log's records by position, and the position its next record gets.
+    logs: BTreeMap<Log, (BTreeMap<u32, Vec<u8>>, u32)>,
     values: BTreeMap<String, Vec<u8>>,
     /// Records read from the logs so far, and their bytes (for measurement: a
     /// file journal pays a system call and a copy for each).
@@ -87,8 +99,14 @@ impl MemJournal {
     /// Bytes held in all logs and values (for measurement).
     #[must_use]
     pub fn bytes(&self) -> usize {
-        let logs: usize = self.logs.values().flatten().map(Vec::len).sum();
+        let logs: usize = self.logs.values().flat_map(|(r, _)| r.values()).map(Vec::len).sum();
         logs + self.values.values().map(Vec::len).sum::<usize>()
+    }
+
+    /// Bytes held in one log (for measurement).
+    #[must_use]
+    pub fn log_bytes(&self, log: Log) -> usize {
+        self.logs.get(&log).map_or(0, |(r, _)| r.values().map(Vec::len).sum())
     }
 
     /// Records read from the logs so far and their bytes (for measurement).
@@ -122,13 +140,15 @@ impl MemJournal {
 
 impl Journal for MemJournal {
     fn append(&mut self, log: Log, bytes: &[u8]) -> Option<u32> {
-        let v = self.logs.entry(log).or_default();
-        v.push(bytes.to_vec());
-        u32::try_from(v.len() - 1).ok()
+        let (records, next) = self.logs.entry(log).or_default();
+        let at = *next;
+        records.insert(at, bytes.to_vec());
+        *next = at.checked_add(1)?;
+        Some(at)
     }
 
     fn read(&self, log: Log, at: u32) -> Option<Vec<u8>> {
-        let out = self.logs.get(&log)?.get(usize::try_from(at).ok()?).cloned()?;
+        let out = self.logs.get(&log)?.0.get(&at).cloned()?;
         let (n, b) = self.reads.get();
         self.reads.set((n + 1, b + out.len() as u64));
         if log == Log::Address {
@@ -139,12 +159,17 @@ impl Journal for MemJournal {
     }
 
     fn size(&self, log: Log, at: u32) -> Option<u32> {
-        u32::try_from(self.logs.get(&log)?.get(usize::try_from(at).ok()?)?.len()).ok()
+        u32::try_from(self.logs.get(&log)?.0.get(&at)?.len()).ok()
     }
 
     fn positions(&self, log: Log) -> Vec<u32> {
-        let n = self.logs.get(&log).map_or(0, Vec::len);
-        (0..u32::try_from(n).unwrap_or(u32::MAX)).collect()
+        self.logs.get(&log).map(|(r, _)| r.keys().copied().collect()).unwrap_or_default()
+    }
+
+    fn keep(&mut self, log: Log, live: &[u32]) {
+        if let Some((records, _)) = self.logs.get_mut(&log) {
+            records.retain(|at, _| live.binary_search(at).is_ok());
+        }
     }
 
     fn epochs(&self) -> Vec<u64> {

@@ -83,6 +83,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         for old in self.journal.epochs().into_iter().filter(|e| *e < keep_from) {
             self.journal.forget(old);
         }
+        self.prune();
         self.trim_sample();
         self.prune_tags();
         self.publish_own();

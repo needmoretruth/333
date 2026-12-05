@@ -269,7 +269,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let key = self.watch.find(&id).map(|(_, m)| m.key);
             match (retired, key) {
                 (true, Some(key)) => {
-                    if let Some(t) = self.turns.get_mut(&id) {
+                    // A retired identity's entry comes back from its stored
+                    // document alone, with no address and so no key: the key
+                    // its newest address gave stays.
+                    if let Some(t) = self.turns.get_mut(&id).filter(|_| key != 0) {
                         t.key = key;
                     }
                     if let Some(e) = self.watch.remove(&id) {
