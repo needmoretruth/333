@@ -10,7 +10,6 @@ mod map;
 mod names;
 mod tags;
 
-
 use serde_json::Value;
 
 use super::chart::{self, Point, Series};

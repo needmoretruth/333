@@ -238,11 +238,7 @@ mod tests {
             let mut observed = written.clone();
             mark_if_stale(&mut observed, now_ms);
             let values = for_page("v", Some(&observed), now_ms, &english);
-            render(
-                "{{site_dot}} {{site_state}}",
-                &values,
-                &english,
-            )
+            render("{{site_dot}} {{site_state}}", &values, &english)
         };
         assert_eq!(
             read(1_000_000 + STALE_AFTER_MS),

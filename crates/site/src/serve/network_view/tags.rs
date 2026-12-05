@@ -174,7 +174,9 @@ fn entry_name(ranking: &str, code: &str, korean: bool) -> String {
         r#"<span data-c="{}">{}</span>{}"#,
         html_escaped(place),
         html_escaped(&super::names::named(ranking, place, false)),
-        number.map(|n| format!(" {}", html_escaped(n))).unwrap_or_default()
+        number
+            .map(|n| format!(" {}", html_escaped(n)))
+            .unwrap_or_default()
     )
 }
 
