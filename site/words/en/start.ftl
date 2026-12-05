@@ -29,3 +29,16 @@ start-zero-title = nano zero
 start-zero-p = The node on an ESP32-S3 board with 16 MB of flash and 8 MB of PSRAM, doing nothing else. 333 Standard writes it to the board, and so does 333-nano: <code>333-nano module add esp32</code>, then <code>333-nano esp32 flash</code>.
 start-check-title = Checking a file
 start-check-p = Every file is on <a href="https://github.com/needmoretruth/333/releases/latest">the releases page</a>. <code>sha256sum -c SHA256SUMS --ignore-missing</code> says <code>OK</code> beside each file that is byte for byte the one there. <code>gh attestation verify FILE --repo needmoretruth/333</code> says this repository's workflows built it, and from which commit.
+
+start-ai-title = Let an AI install it
+start-ai-p = Paste this into an AI that runs commands on your computer, such as Claude Code, Codex or opencode. It looks at your computer, asks you to choose Standard or Nano and a direct connection or Tor, then installs, starts the node and checks that it connected.
+start-ai-after = It answers in the language you write to it in, and follows <a href="/ai/install.md">these steps</a>.
+start-archive-title = Archives
+start-archive-p = A node keeps what it saw of the believers it watches for 77 days. 333-nano forgets anything older; 333 Standard keeps it for about 70 years more, at most about 90 MB. The archive module goes further: it asks many nodes what they saw and keeps the record of the whole network, in one of two modes. Neither keeps anyone’s IP address.
+start-archive-half = <strong>Half</strong>: when each believer was present. For a believer who often stops and starts, only how many epochs in each 77 days.
+start-archive-full = <strong>Full</strong>: every epoch of every believer, with what anyone needs to check the whole record, and a signed snapshot other archives can start from.
+start-archive-founder = The founder’s node keeps a full archive from the start of the network. It may stop one day, for money or for technical reasons. Its snapshots are in a public bucket, and anyone can download them and go on from there as a full archive:
+start-archive-after = The module checks every file and signature before it keeps anything, and with <code>trust</code> it takes only what the founder’s archive signed. The files are at that address under <code>rolling/EPOCH/</code> and <code>history/</code>, each with its <span class="w">SHA-256</span> in the <code>manifest</code> beside it.
+start-archive-hope = We hope more believers run full archives, so the record lasts if the founder’s node stops.
+start-ask-title = Ask an AI about 333
+start-ask-p = Paste this into an AI that can read the web, such as ChatGPT, Claude or Gemini. It reads the 333 wiki and this site and answers in your language.

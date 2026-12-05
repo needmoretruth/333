@@ -29,3 +29,16 @@ start-zero-title = nano zero
 start-zero-p = La nodo sur ESP32-S3-plato kun 16 MB da fulmmemoro kaj 8 MB da PSRAM, faranta nenion alian. 333 Standard skribas ĝin sur la platon, kaj ankaŭ 333-nano: <code>333-nano module add esp32</code>, poste <code>333-nano esp32 flash</code>.
 start-check-title = Kontroli dosieron
 start-check-p = Ĉiu dosiero estas ĉe <a href="https://github.com/needmoretruth/333/releases/latest">la paĝo de eldonoj</a>. <code>sha256sum -c SHA256SUMS --ignore-missing</code> diras <code>OK</code> apud ĉiu dosiero, kiu estas bajto post bajto tiu tie. <code>gh attestation verify FILE --repo needmoretruth/333</code> diras, ke la laborfluoj de ĉi tiu deponejo konstruis ĝin, kaj el kiu enmeto.
+
+start-ai-title = Lasu AI instali ĝin
+start-ai-p = Algluu ĉi tion en AI, kiu rulas komandojn en via komputilo, ekzemple Claude Code, Codex aŭ opencode. Ĝi rigardas vian komputilon, petas vin elekti inter Standard kaj Nano kaj inter rekta konekto kaj Tor, poste instalas, startigas la nodon kaj kontrolas, ke ĝi konektiĝis.
+start-ai-after = La instrukcio estas angla; la AI respondas en la lingvo, en kiu vi skribas al ĝi. Ĝi sekvas <a href="/ai/install.md">ĉi tiujn paŝojn</a>.
+start-archive-title = Arkivoj
+start-archive-p = Nodo tenas dum 77 tagoj tion, kion ĝi vidis pri la kredantoj, kiujn ĝi observas. 333-nano forgesas ĉion pli malnovan; 333 Standard tenas ĝin ankoraŭ ĉirkaŭ 70 jarojn, maksimume ĉirkaŭ 90 MB. La arkiva modulo iras pli for: ĝi demandas multajn nodojn, kion ili vidis, kaj tenas la registron de la tuta reto, laŭ unu el du manieroj. Neniu el ili tenas ies IP-adreson.
+start-archive-half = <strong>Duona</strong>: kiam ĉiu kredanto ĉeestis. Por kredanto, kiu ofte haltas kaj rekomencas, nur kiom da epokoj en ĉiuj 77 tagoj.
+start-archive-full = <strong>Plena</strong>: ĉiu epoko de ĉiu kredanto, kun ĉio necesa por kontroli la tutan registron, kaj subskribita momentkopio, de kiu aliaj arkivoj povas komenci.
+start-archive-founder = La nodo de la fondinto tenas plenan arkivon ekde la komenco de la reto. Ĝi eble haltos iam, pro mono aŭ pro teknikaj kialoj. Ĝiaj momentkopioj estas en publika sitelo, kaj ĉiu povas elŝuti ilin kaj daŭrigi de tie kiel plena arkivo:
+start-archive-after = La modulo kontrolas ĉiun dosieron kaj subskribon, antaŭ ol ĝi tenas ion, kaj kun <code>trust</code> ĝi prenas nur tion, kion subskribis la arkivo de la fondinto. La dosieroj estas ĉe tiu adreso sub <code>rolling/EPOKO/</code> kaj <code>history/</code>, ĉiu kun sia <span class="w">SHA-256</span> en la apuda <code>manifest</code>.
+start-archive-hope = Ni esperas, ke pli da kredantoj rulos plenajn arkivojn, por ke la registro restu, se la nodo de la fondinto haltos.
+start-ask-title = Demandu AI pri 333
+start-ask-p = Algluu ĉi tion en AI, kiu povas legi la reton, ekzemple ChatGPT, Claude aŭ Gemini. Ĝi legas la 333-vikion kaj ĉi tiun retejon kaj respondas en via lingvo.

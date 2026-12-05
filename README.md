@@ -46,6 +46,24 @@ curl -fsSL https://the333.dev/install.sh | sh
 
 When your node is made, you are shown a backup string once. Write it down: if your node's files ever get out, it lets you move your identity to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use.
 
+If installing is hard, paste this into an AI that runs commands on your computer, such as Claude Code, Codex or opencode. It asks you to choose Standard or Nano and a direct connection or Tor, installs what you chose and checks that the node connected. It follows [these steps](https://the333.dev/ai/install.md).
+
+```text
+Install 333 on this computer and connect it to the 333 network. Read https://the333.dev/ai/install.md and follow it.
+1. Read this computer's environment (operating system, CPU, whether it is WSL).
+2. Explain how 333 Standard and 333-nano differ on this computer, then ask me which one to install.
+3. Explain connecting directly or through Tor, then ask me which.
+4. Install what I chose, make the node, and have it start again by itself after a restart.
+5. Check that it is connected to 333 and show me.
+Talk to me in the language I normally write to you in, or in the language I ask for.
+```
+
+To ask an AI what 333 is, paste this into one that can read the web, such as ChatGPT, Claude or Gemini:
+
+```text
+I want to know what 333 is. What you already know may be out of date, so read https://nmt.wiki/333 and https://the333.dev yourself and answer my questions from those pages. Reply in the language I normally write to you in, or in the language I ask for.
+```
+
 The official programs are not the only way. Anybody can write their own program that follows the [protocol](v2/spec/stable.md).
 
 ## The founder and the Law

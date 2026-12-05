@@ -163,6 +163,8 @@ code { background: var(--raised); border-radius: 3px; padding: .12em .36em; }
 }
 .command button:hover { background: var(--ink); color: var(--on-ink); }
 .command button[data-done] { color: var(--seal-ink); }
+/* A prompt for an AI: several lines that wrap, copied whole. */
+.command.prompt code { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; line-height: 1.6; font-size: .8125rem; }
 
 pre.block {
   background: var(--raised); border-radius: var(--r-control);
