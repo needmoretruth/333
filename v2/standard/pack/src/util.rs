@@ -17,6 +17,8 @@ pub(crate) mod files {
     pub(crate) const BOARD_RULES: &str = include_str!("../../packaging/70-333-boards.rules");
     pub(crate) const DEB_LOADED: &str = include_str!("../../packaging/deb-loaded.txt");
     pub(crate) const LICENSE: &str = include_str!("../../../../LICENSE");
+    /// The notices of what the programs carry (`n333-notices`), in every package.
+    pub(crate) const THIRD_PARTY: &str = include_str!("../../../THIRD-PARTY.md");
     pub(crate) const ICO: &[u8] = include_bytes!("../../packaging/icons/333-standard.ico");
     pub(crate) const ICONS: [(u32, &[u8]); 4] = [
         (48, include_bytes!("../../packaging/icons/333-standard-48.png")),

@@ -1,12 +1,13 @@
 //! Asking one serving node for what it observed (spec/archive.md): a Hello that
 //! shows the archive's identity and a Prove that it holds it, then Recent after
-//! Recent until the node has no more. A node that does not answer in time, or
+//! Recent (or History after History, for one of its kept windows) until the
+//! node has no more. A node that does not answer in time, or
 //! refuses, is left for others.
 
 use crate::seal::Signer;
 use crate::store::Fetched;
 use n333_crypto::domain;
-use n333_msg::{Hello, Observed, Prove, RECENT_PAGE, Recent, SERVED, VERSION, prove_body};
+use n333_msg::{Hello, History, Observed, Prove, RECENT_PAGE, Recent, SERVED, VERSION, prove_body, window_end};
 use n333_run_std::socks::{Via, connect};
 use n333_wire::{Caps, Frame, Identity, Kind, LENGTH_LEN, frame_length};
 use std::time::Duration;
@@ -85,15 +86,23 @@ pub(crate) async fn session(addr: &str, via: Via, me: Me, signer: &Signer) -> Re
     Ok((s, server))
 }
 
-/// Asks the node at `addr` for everything it serves. Identities whose document
-/// `known` says the archive lacks are asked again with their documents.
-pub(crate) async fn fetch(addr: &str, via: Via, me: Me, signer: &Signer, known: &dyn Fn(&Identity) -> bool) -> Result<(Identity, Fetched), Failure> {
+/// Asks the node at `addr` for everything it serves of its attendance window,
+/// or with `window` of that kept window. Identities whose document `known`
+/// says the archive lacks are asked again with their documents.
+pub(crate) async fn fetch(
+    addr: &str,
+    via: Via,
+    me: Me,
+    signer: &Signer,
+    known: &dyn Fn(&Identity) -> bool,
+    window: Option<u64>,
+) -> Result<(Identity, Fetched), Failure> {
     let (mut s, server) = session(addr, via, me, signer).await?;
     let mut out = Fetched::default();
     let mut after = None;
     for _ in 0..MOST_PAGES {
-        let page = match ask(&mut s, after, false).await {
-            Ok(p) if p.seen.iter().any(|x| !known(&x.identity)) => ask(&mut s, after, true).await,
+        let page = match ask(&mut s, window, after, false).await {
+            Ok(p) if p.seen.iter().any(|x| !known(&x.identity)) => ask(&mut s, window, after, true).await,
             other => other,
         };
         // A node that stops partway (its share ran out) still gave what it gave.
@@ -113,13 +122,19 @@ pub(crate) async fn fetch(addr: &str, via: Via, me: Me, signer: &Signer, known: 
     Ok((server, out))
 }
 
-async fn ask(s: &mut TcpStream, after: Option<Identity>, documents: bool) -> Result<Observed, Failure> {
-    send(s, Kind::Recent, &Recent { after, most: RECENT_PAGE, documents }).await?;
+async fn ask(s: &mut TcpStream, window: Option<u64>, after: Option<Identity>, documents: bool) -> Result<Observed, Failure> {
+    let most = RECENT_PAGE;
+    match window {
+        None => send(s, Kind::Recent, &Recent { after, most, documents }).await?,
+        Some(window) => send(s, Kind::History, &History { window, after, most, documents }).await?,
+    }
     let o: Observed = next_of(s, Kind::Observed).await?.read().map_err(|_| Failure::Broken)?;
     if o.refused != SERVED {
         return Err(Failure::Refused(o.refused));
     }
-    if o.seen.windows(2).any(|w| w.first().map(|a| a.identity) >= w.get(1).map(|b| b.identity))
+    // A kept window's answer covers exactly that window.
+    if window.is_some_and(|w| o.closed != window_end(w))
+        || o.seen.windows(2).any(|w| w.first().map(|a| a.identity) >= w.get(1).map(|b| b.identity))
         || o.seen.first().is_some_and(|x| after.is_some_and(|a| x.identity <= a))
     {
         return Err(Failure::Broken);

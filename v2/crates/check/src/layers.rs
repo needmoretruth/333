@@ -18,7 +18,7 @@ const PLATFORM: [&str; 4] = ["store-fs", "modkit", "run-std", "zero"];
 /// The assembly crates.
 const ASSEMBLY: [&str; 4] = ["nano", "mod-meet", "mod-tor", "mod-esp32"];
 /// The tool crates.
-const TOOLS: [&str; 4] = ["check", "conform", "lab", "sign"];
+const TOOLS: [&str; 5] = ["check", "conform", "lab", "notices", "sign"];
 
 /// Outside crates a pure crate may use: they build for `no_std`.
 const PURE_OUTSIDE: [&str; 6] = ["sha2", "slh-dsa", "postcard", "serde", "zeroize", "clatter"];

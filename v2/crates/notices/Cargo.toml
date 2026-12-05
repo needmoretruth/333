@@ -1,0 +1,30 @@
+[package]
+name = "n333-notices"
+description = "n333-notices: writes and checks v2/THIRD-PARTY.md, the notices that travel with every program of a release."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+# A tool for whoever is working on this, never a part of what is released.
+publish = false
+
+[[bin]]
+name = "n333-notices"
+path = "src/main.rs"
+
+[dependencies]
+# Declared here and not in [workspace.dependencies] on purpose: a crate that ships
+# must not be able to reach them with `.workspace = true`.
+# Typed access to the output of `cargo metadata`, so that the dependency graph is read
+# rather than parsed. MIT.
+cargo_metadata = "0.23.1"
+# Reads the SPDX expressions the manifests declare as expressions rather than strings,
+# so the licence check asks what a package may be taken under. Apache-2.0.
+spdx = "0.13.5"
+# Carries the reason a run failed. MIT OR Apache-2.0.
+anyhow = "1"
+sha2.workspace = true
+
+[lints]
+workspace = true

@@ -1,66 +1,264 @@
-# The .deb and the .rpm, for a system that installs things that way.
+# 333 Standard's packages, made around the signed files of a release.
 #
-# Made from the binaries the release workflow attaches rather than built again, so the
-# program inside a package is byte for byte the one a person could download beside it.
-# That workflow is started by the same tag at the same moment, so this waits for the
-# binary it needs to appear on the release: for as long as a release build takes, and
-# then it gives up and says so.
-#
-# A package puts the program and a user unit on the machine and starts nothing. What it
-# carries is written in crates/cli/Cargo.toml, under [package.metadata.deb] and
-# [package.metadata.generate-rpm].
+# Started by `n333-sign release` once the manifest is signed and attached (or by
+# hand: gh workflow run packages.yml --ref v<version> -f tag=v<version>). It takes
+# the draft release's 333-nano, modules, manifest and board images, checks the
+# manifest against the official key built into the code, and packs them with the
+# window into the Windows installer, the macOS disk image and the deb, rpm and
+# Arch packages. Each is installed once on a clean system before it is attached.
+# The last job lists the SHA-256 of every file. The release stays a draft: it is
+# published by hand after a look at it.
 name: packages
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release tag, v<version>
+        required: true
+        type: string
 
 env:
   CARGO_TERM_COLOR: never
+  TAG: ${{ inputs.tag }}
+  GO_VERSION: "1.26"
 
 jobs:
-  package:
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: x86-64
-            asset: 333-x86_64-linux
-            target: x86_64-unknown-linux-gnu
-            deb-variant: ""
-            rpm-variant: ""
-          - name: 64-bit ARM
-            asset: 333-aarch64-linux
-            target: aarch64-unknown-linux-gnu
-            deb-variant: --variant arm64
-            rpm-variant: --variant aarch64
-    name: Packages, Linux on ${{ matrix.name }}
-    runs-on: ubuntu-latest
+  # The signed files every package carries, checked once with the key the code
+  # holds, the way a node checks them.
+  signed:
+    name: Take and check the signed release
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: cargo install --locked cargo-deb@3.8.0 cargo-generate-rpm@0.21.0
-      - name: Wait for the release to carry the binary
-        run: |
-          for attempt in $(seq 1 90); do
-            if gh release download "$GITHUB_REF_NAME" --pattern "$ASSET" --dir fetched --clobber; then
-              exit 0
-            fi
-            echo "$ASSET is not on the release yet ($attempt of 90)"
-            sleep 60
-          done
-          echo "$ASSET did not appear on the release within 90 minutes"
-          exit 1
+        with:
+          ref: ${{ inputs.tag }}
+      - name: Download the program files, the manifest and the board images
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release --pattern '333-*' --pattern 'zero-*.bin'
         env:
-          ASSET: ${{ matrix.asset }}
           GH_TOKEN: ${{ github.token }}
-      # Where both tools look for a binary they did not build themselves.
+      - name: The manifest verifies with the official key and lists these files
+        working-directory: v2
+        run: |
+          cargo build --release --locked -p n333-sign
+          target/release/n333-sign verify ../release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release
+          retention-days: 3
+
+  # lyrebird and snowflake-client, the Tor bridge programs, from source at the
+  # tags n333-pack pins.
+  transports:
+    name: Tor bridge programs for ${{ matrix.goos }} ${{ matrix.goarch }}
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: windows, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 }
+          - { goos: darwin, goarch: amd64 }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - working-directory: v2/standard
+        run: |
+          cargo build --release --locked -p n333-pack
+          target/release/n333-pack transports ${{ matrix.goos }} ${{ matrix.goarch }} ../../transports
+      - uses: actions/upload-artifact@v4
+        with:
+          name: transports-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: transports
+          retention-days: 3
+
+  # Built on the oldest Ubuntu the runners have, so the window asks for an old
+  # enough C library to install on Debian 12 and Ubuntu 22.04.
+  linux:
+    name: Linux packages (deb, rpm, Arch)
+    needs: [signed, transports]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: release }
+      - uses: actions/download-artifact@v4
+        with: { name: transports-linux-amd64, path: transports }
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev rpm
+      - name: Build the window and lay out the files
+        working-directory: v2/standard
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          cargo build --release --locked -p n333-standard -p n333-pack
+          mkdir -p ../../bin
+          cp target/release/333-standard ../../bin/
+          install -m 755 "../../release/333-nano-$v-x86_64-linux" ../../bin/333-nano
+          target/release/n333-pack modules ../../release x86_64-linux "$v" ../../modules
+          target/release/n333-pack tree ../../bin ../../modules ../../transports ../../release ../../tree
+          mkdir -p ../../packages
+          target/release/n333-pack deb ../../tree "$v" "../../packages/333-standard_${v}_amd64.deb"
+          target/release/n333-pack rpm ../../tree "$v" ../../packages
+          cp target/release/n333-pack ../../packages-tool
+      # makepkg runs on Arch, as a user rather than root.
+      - name: The Arch package, on Arch
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD:/w" -e TAG archlinux:latest bash -euc '
+            pacman -Syu --noconfirm --needed base-devel >/dev/null
+            useradd -m builder
+            chown -R builder /w/packages
+            su builder -c "cd /w && ./packages-tool arch tree ${TAG#v} packages"'
+          sudo chown -R "$USER" packages
+      # Installed on a clean system of each kind, where its 333-nano adds a module the package carries:
+      # that checks the bundled manifest's signature with the key built into the nano.
+      - name: Each package installs and its node adds a bundled module
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd packages
+          ls -l
+          try='333-nano version && mkdir -m 700 /tmp/h && 333-nano --home /tmp/h module add /usr/lib/333/modules/333-mod-meet-*-x86_64-linux && ls /usr/lib/333/esp32'
+          docker run --rm -v "$PWD:/p:ro" ubuntu:22.04 bash -euc "apt-get update -qq && apt-get install -y -qq /p/*.deb >/dev/null && $try"
+          docker run --rm -v "$PWD:/p:ro" fedora:latest bash -euc "dnf install -y -q /p/*.rpm >/dev/null && $try"
+          docker run --rm -v "$PWD:/p:ro" archlinux:latest bash -euc "pacman -Sy --noconfirm >/dev/null && pacman -U --noconfirm /p/*.pkg.tar.zst >/dev/null && $try"
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: packages/*
+      - run: gh release upload "$TAG" packages/* --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  windows:
+    name: Windows installer
+    needs: [signed, transports]
+    runs-on: windows-2025
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: release }
+      - uses: actions/download-artifact@v4
+        with: { name: transports-windows-amd64, path: transports }
+      - name: Inno Setup
+        shell: bash
+        run: |
+          iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$iscc" ] || choco install innosetup -y --no-progress
+          [ -f "$iscc" ]
+      - name: Build the window and the installer
+        working-directory: v2/standard
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          cargo build --release --locked -p n333-standard -p n333-pack
+          mkdir -p ../../bin
+          cp target/release/333-standard.exe ../../bin/
+          cp "../../release/333-nano-$v-x86_64-windows" ../../bin/333-nano.exe
+          target/release/n333-pack modules ../../release x86_64-windows "$v" ../../modules
+          target/release/n333-pack windows ../../bin ../../modules ../../transports ../../release "$v" ../../packages "C:/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          ls -l ../../packages
+      # The installer, run silently on this machine, puts a node that starts.
+      - name: It installs and its node starts
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem packages\*.exe | Select-Object -First 1
+          Start-Process -Wait -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+          $nano = Get-ChildItem -Recurse -Filter 333-nano.exe "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $nano) { throw "333-nano.exe was not installed" }
+          & $nano.FullName version
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: packages/*.exe
+      - shell: bash
+        run: gh release upload "$TAG" packages/*.exe --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  macos:
+    name: macOS disk image, ${{ matrix.arch }}
+    needs: [signed, transports]
+    runs-on: macos-15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        include:
+          - { arch: aarch64, target: aarch64-apple-darwin, goarch: arm64 }
+          - { arch: x86_64, target: x86_64-apple-darwin, goarch: amd64 }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: release }
+      - uses: actions/download-artifact@v4
+        with: { name: "transports-darwin-${{ matrix.goarch }}", path: transports }
+      - name: Build the window, the app and its disk image
+        working-directory: v2/standard
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          rustup target add ${{ matrix.target }}
+          cargo build --release --locked -p n333-pack
+          cargo build --release --locked -p n333-standard --target ${{ matrix.target }}
+          mkdir -p ../../bin
+          cp target/${{ matrix.target }}/release/333-standard ../../bin/
+          install -m 755 "../../release/333-nano-$v-${{ matrix.arch }}-macos" ../../bin/333-nano
+          target/release/n333-pack modules ../../release ${{ matrix.arch }}-macos "$v" ../../modules
+          target/release/n333-pack macos ../../bin ../../modules ../../transports ../../release "$v" ../../app
+          mkdir -p ../../packages
+          hdiutil create -volname "333 Standard" -srcfolder ../../app -ov -format UDZO "../../packages/333-Standard-macos-${{ matrix.arch }}.dmg"
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: packages/*.dmg
+      - run: gh release upload "$TAG" packages/*.dmg --repo "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  # One list of every file the release carries, made from what is attached.
+  sums:
+    name: The SHA-256 of every file attached
+    needs: [linux, windows, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir attached
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: |
-          install -D -m 755 "fetched/${{ matrix.asset }}" "target/${{ matrix.target }}/release/333"
-          mkdir -p dist
-      - run: cargo deb -p n333-cli --no-build --no-strip --target ${{ matrix.target }} ${{ matrix.deb-variant }} -o dist/
-      - run: cargo generate-rpm -p crates/cli --target ${{ matrix.target }} ${{ matrix.rpm-variant }} -o dist/
-      - run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          set -euo pipefail
+          rm -f attached/SHA256SUMS
+          (cd attached && sha256sum -- *) > SHA256SUMS
+          { echo '### SHA256SUMS'; echo '```'; cat SHA256SUMS; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: SHA256SUMS
+      - run: gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}

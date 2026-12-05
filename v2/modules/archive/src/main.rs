@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 mod fetch;
+mod fill;
 mod format;
 mod node;
 mod run;

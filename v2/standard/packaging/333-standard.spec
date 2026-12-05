@@ -27,6 +27,8 @@ cp -a %{_tree}/usr %{buildroot}/
 %files
 %license /usr/share/doc/333-standard/copyright
 %license /usr/share/doc/333-standard/LICENSE.*
+%license /usr/share/doc/333-standard/NOTICES.*
+%license /usr/share/doc/333-standard/THIRD-PARTY.md
 /usr/bin/333-standard
 /usr/bin/333-nano
 /usr/lib/udev/rules.d/70-333-boards.rules

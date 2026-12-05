@@ -1,0 +1,55 @@
+# The main network seen as a newcomer sees it, from a machine outside the server: the published 333-nano of the
+# latest release (with the SHA-256 the release manifest lists) enters the network through
+# the built-in meeting point alone and must be connected within five minutes. Before that, the official ports must
+# take a connection: node-1 (3333), node-2 (3334) and the meeting point (3330). Run by hand after a release or a
+# change of the official nodes: gh workflow run reach.yml
+name: reach
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  reach:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: The official ports take a connection
+        run: |
+          set -u
+          down=0
+          for port in 3333 3334 3330; do
+            ok=0
+            for _ in 1 2 3; do
+              if timeout 10 bash -c "exec 3<>/dev/tcp/158.69.112.119/$port"; then ok=1; break; fi
+              sleep 20
+            done
+            if [ "$ok" = 1 ]; then echo "$port open"; else echo "::error::port $port did not take a connection"; down=1; fi
+          done
+          exit "$down"
+      - name: The released nano, with the SHA-256 the manifest lists
+        run: |
+          set -euo pipefail
+          base=https://github.com/needmoretruth/333/releases/latest/download
+          curl -fsSLO "$base/333-manifest.txt"
+          line="$(grep -E '^file 333-nano [^ ]+ x86_64-linux ' 333-manifest.txt)"
+          version="$(echo "$line" | cut -d' ' -f3)"
+          curl -fsSL -o 333-nano "$base/333-nano-$version-x86_64-linux"
+          echo "$(echo "$line" | cut -d' ' -f6)  333-nano" | sha256sum -c -
+          chmod +x 333-nano
+          ./333-nano version
+      - name: A new node enters and is connected within five minutes
+        run: |
+          set -u
+          mkdir -m 700 home
+          ./333-nano --home home enter
+          ./333-nano --home home run > run.log 2>&1 &
+          for _ in $(seq 1 30); do
+            sleep 10
+            if ./333-nano --home home status | tee status.txt | grep -q '^Connected'; then cat status.txt; exit 0; fi
+          done
+          cat status.txt
+          tail -40 run.log
+          echo "::error::the new node was not connected after five minutes"
+          exit 1

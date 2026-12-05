@@ -34,6 +34,10 @@ pub const REFUSED_NO_IDENTITY: u8 = 5;
 /// FROZEN: refused, the node holds no snapshot file of that name (any more).
 pub const REFUSED_NO_FILE: u8 = 6;
 
+/// FROZEN: refused, the node keeps no record of that window (it ran in none of
+/// it, or it was dropped, or it has not left the attendance window yet).
+pub const REFUSED_NO_WINDOW: u8 = 7;
+
 /// The most bytes of a snapshot file one Part carries.
 pub const PART_BYTES: u32 = 60 << 10;
 
@@ -98,6 +102,32 @@ pub struct Recent {
     /// Whether each observation carries the identity document (an archive
     /// that already holds them asks without).
     pub documents: bool,
+}
+
+/// An archive asks for one page of what the node observed in window `window`
+/// (the epochs `333 window ..= 333 window + 332`), once those epochs have left
+/// the node's attendance window. The answer is an [`Observed`] whose `closed` is
+/// the window's last epoch, [`window_end`].
+///
+/// FROZEN layout (spec/archive.md).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct History {
+    /// The window.
+    pub window: u64,
+    /// Only identities after this one; none for the first page.
+    pub after: Option<Identity>,
+    /// The most observations wanted (the node gives at most [`RECENT_PAGE`]).
+    pub most: u16,
+    /// Whether each observation carries the identity document, when the node
+    /// still holds it.
+    pub documents: bool,
+}
+
+/// The last epoch of window `window`: the `closed` of its [`Observed`], so its
+/// runs cover exactly the window.
+#[must_use]
+pub const fn window_end(window: u64) -> u64 {
+    window.saturating_mul(WINDOW).saturating_add(WINDOW - 1)
 }
 
 /// One page of observations, or a refusal.

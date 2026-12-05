@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 const LIMIT: u64 = 900;
 
 /// The module's file name as a signed source lists it.
-const TOR_FILE: &str = "333-mod-tor-0.1.0-x86_64-linux";
+const TOR_FILE: &str = concat!("333-mod-tor-", env!("CARGO_PKG_VERSION"), "-x86_64-linux");
 
 /// The first number after `key` in `text`.
 fn after(text: &str, key: &str) -> Option<u64> {

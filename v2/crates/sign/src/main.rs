@@ -4,14 +4,20 @@
 //! n333-sign keygen SEEDFILE        make a new source key; prints its text
 //! n333-sign key SEEDFILE           print the key of a seed
 //! n333-sign manifest SEEDFILE DIR  list and sign every program file in DIR
-//! n333-sign verify DIR KEY         check DIR's manifest and files as a node would
+//! n333-sign verify DIR [KEY]       check DIR's manifest and files as a node would
+//!                                  (KEY: the official key when left out)
+//! n333-sign release TAG SEED DIR   sign a release the release workflow built
+//! n333-sign pin IDENTITY           print the PINNED_GENESIS line of the main
+//!                                  network whose genesis is IDENTITY
 //! ```
 //!
 //! A program file is named `<program>-<version>-<arch>-<os>`, for example
 //! `333-mod-tor-0.1.0-x86_64-linux`. The seed file is 32 bytes; whoever holds it
-//! can ship code to every node that trusts its key, so it stays offline.
+//! can ship code to every node that trusts its key, so it stays off GitHub.
 
 #![forbid(unsafe_code)]
+
+mod release;
 
 use n333_crypto::Seed;
 use n333_modkit::key::{SourceKey, sign};
@@ -86,6 +92,14 @@ fn verify(dir: &str, key: &str) -> Result<String, String> {
     Ok(format!("{} files verify (issued {})", m.files.len(), m.issued))
 }
 
+/// The line of `crates/run-std/src/node.rs` that ties every program of a release to
+/// the network whose genesis is `text`.
+fn pin(text: &str) -> Result<String, String> {
+    let id = n333_wire::Identity::parse(text).ok_or("not an identity: the 62-letter text 333-nano prints (a typo fails its checksum)")?;
+    let bytes: Vec<String> = id.0.iter().map(|b| format!("0x{b:02x}")).collect();
+    Ok(format!("pub const PINNED_GENESIS: Option<Identity> = Some(Identity([{}]));", bytes.join(", ")))
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -94,7 +108,10 @@ fn main() -> ExitCode {
         ["key", path] => read_seed(path).map(|s| SourceKey::of_seed(&s).text()),
         ["manifest", seed, dir] => manifest(seed, dir),
         ["verify", dir, key] => verify(dir, key),
-        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | manifest SEEDFILE DIR | verify DIR KEY".into()),
+        ["verify", dir] => n333_modkit::OFFICIAL_KEY.ok_or_else(|| "this build has no official key".to_string()).and_then(|key| verify(dir, key)),
+        ["release", tag, seed, dir] => release::release(tag, seed, dir),
+        ["pin", id] => pin(id),
+        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | manifest SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY".into()),
     };
     match result {
         Ok(text) => {
@@ -119,6 +136,15 @@ mod tests {
         assert_eq!((e.name.as_str(), e.version.as_str(), e.target.as_str(), e.size), ("333-mod-tor", "0.1.0", "x86_64-linux", 3));
         assert_eq!(entry("333-nano-1.2.3-aarch64-macos", b"").unwrap().name, "333-nano");
         assert!(entry("notes.txt", b"").is_none());
+    }
+
+    #[test]
+    fn the_pin_line_names_the_identity_it_was_given() {
+        let id = n333_wire::Identity([7u8; 32]);
+        let line = pin(&id.text()).unwrap();
+        assert!(line.starts_with("pub const PINNED_GENESIS: Option<Identity> = Some(Identity([0x07, 0x07,"), "{line}");
+        assert_eq!(line.matches("0x07").count(), 32);
+        assert!(pin("333qtypo").is_err());
     }
 
     #[test]

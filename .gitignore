@@ -33,6 +33,7 @@ service-account*.json
 !/docs/public/
 *.local.md
 /scratch/
+/.scratch/
 /sandbox/
 *.tmp
 *.bak

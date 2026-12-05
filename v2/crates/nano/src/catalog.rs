@@ -23,7 +23,7 @@ mod tests {
     use super::*;
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 114] = [
+    const KEYS: [&str; 116] = [
         "begin.bad_file",
         "status.tag_own",
         "status.tags",
@@ -59,6 +59,8 @@ mod tests {
         "module.file_unlisted",
         "module.installed",
         "module.no_source",
+        "module.official_on",
+        "module.official_off",
         "module.node_restarted",
         "module.node_told",
         "module.none",

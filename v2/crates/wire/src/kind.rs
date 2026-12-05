@@ -76,6 +76,9 @@ pub enum Kind {
     /// The tags a node holds of the identities a Pull named, sent before the
     /// pull's last Leaves frame to a peer that lists capability 8.
     Tags,
+    /// An archive asks a node that keeps its past windows for what it observed in
+    /// one of them (spec/archive.md); answered by an Observed.
+    History,
     /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
     /// Record: the anchor of an identity's next presence chain, signed by it.
@@ -93,7 +96,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -121,6 +124,7 @@ impl Kind {
         Self::Punch,
         Self::Tag,
         Self::Tags,
+        Self::History,
         Self::Address,
         Self::Batch,
         Self::Equivocation,
@@ -159,6 +163,7 @@ impl Kind {
             Self::Punch => 27,
             Self::Tag => 28,
             Self::Tags => 29,
+            Self::History => 30,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,
