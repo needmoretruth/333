@@ -5,7 +5,7 @@
 
 mod sim;
 
-use n333_engine::{ANSWER_SOURCE, Command, Event};
+use n333_engine::{Command, Event, answer_source};
 use n333_msg::{Ask, Find, Hello, Pull, Symbols, VERSION};
 use n333_wire::{Caps, Frame, Identity, Kind};
 use sim::Net;
@@ -138,7 +138,9 @@ fn answered(sent: &BTreeMap<u16, usize>) -> u64 {
 #[test]
 fn strangers_from_one_address_take_one_share_and_leave_the_rest() {
     let mut net = Net::new(NET, 5);
-    let a = net.add(Some("a:1"));
+    // A board's watch, so the share is a few dozen answers.
+    let a = net.add_with(Some("a:1"), |c| c.watch = 300);
+    let share = answer_source(300);
     net.genesis(a);
     for k in 0..6 {
         let m = net.add(Some(&format!("m{k}:1")));
@@ -152,7 +154,7 @@ fn strangers_from_one_address_take_one_share_and_leave_the_rest() {
     assert!(!first.contains_key(&Kind::Pull.number()), "nothing is pulled from a stranger: {first:?}");
     // Fresh identities from one address until well past its share, in one epoch.
     let epoch = net.epoch();
-    let rounds = ANSWER_SOURCE / one + 50;
+    let rounds = share / one + 50;
     let mut total = one;
     let mut cut = 0;
     for k in 1..rounds {
@@ -161,10 +163,10 @@ fn strangers_from_one_address_take_one_share_and_leave_the_rest() {
         total += n;
     }
     assert_eq!(net.epoch(), epoch, "one epoch");
-    assert!(total <= ANSWER_SOURCE, "{total} bytes answered to one address");
+    assert!(total <= share, "{total} bytes answered to one address");
     // Records are charged by their stored size and a little for framing, so a
     // little less goes on the wire than the share.
-    assert!(total > ANSWER_SOURCE / 100 * 95, "the share was used: {total}, {cut} answers cut short");
+    assert!(total > share / 100 * 95, "the share was used: {total}, {cut} answers cut short");
     let late = answer_to_stranger(&mut net, a, rounds, 7, &frames);
     // Only the empty Leaves frame that ends every pull's answer.
     assert!(answered(&late) <= 16, "{late:?}");

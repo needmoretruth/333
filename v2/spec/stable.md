@@ -558,10 +558,17 @@ well; the owner then retires, and a retirement wins.
 
 **Answers (default).** A connection that came in proves nothing about who
 opened it (the dialler's identity is a claim), so what a node answers on such
-connections is shared by where they come from: each epoch, 10 MiB (`ANSWER_SOURCE`)
-to the connections from one address (an IPv4 address, an IPv6 /64) and 40 MiB
-(`ANSWER_NODE`) to all of them, counting the records, leaves, ages, files and
-Found answers sent and the pulls this node sends there. Past a share the answer
+connections is shared by where they come from: each epoch, one whole copy of
+what the node holds to the connections from one address (an IPv4 address, an
+IPv6 /64), 31 KiB for each identity it watches (`answer_source`), and four such
+copies to all of them (`answer_node`), counting the records, leaves, ages, files
+and Found answers sent and the pulls this node sends there. 31 KiB is what a
+newcomer was measured to receive for each identity it filled its watch with
+(30,855 bytes: the address record and its leaf; n333-lab `answers`, 2026-12-05),
+so a newcomer that only dials fills its watch from one node in one epoch: about
+95 MB at K = 3,000 and 9.5 MB at K = 300. On the main network's epoch the node
+share is at most about 19 KB a second at K = 3,000, spent only while newcomers
+join. Past a share the answer
 is left out or cut short (a reconciliation sends the records that still fit, a
 Find answers with nodes only), as a busy node would. Connections this node
 opened are answered in full. A node pulls on a connection that came in only

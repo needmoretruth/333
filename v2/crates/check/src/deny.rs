@@ -4,8 +4,10 @@
 //! The list holds only what a measurement put there (2026-12-05, release
 //! builds, resident memory over a tokio runtime with a listener, 2.5 MB):
 //! a crate is denied when it alone would take more than half of what is left
-//! under 10 MB once a node watching 3,000 runs (about 5.5 MB measured, so
-//! more than about 2 MB). Measured and left off the list: rustls with ring and
+//! under 10 MB once a node watching 3,000 runs: a running `333-nano` measured
+//! 3.7 to 4.4 MB resident and the table of 3,000 is 375 KB (spec/sample.md 7),
+//! which leaves about 5.4 MB, so more than about 2.7 MB. Measured and left off
+//! the list: rustls with ring and
 //! the web roots, a client config and one connection 0.9 MB; ratatui drawing
 //! 120 by 40 0.8 MB; fluent with nano's 137 messages 0.45 MB. They cost little;
 //! nano does not need them, which is a reason not to add them, not a rule.
