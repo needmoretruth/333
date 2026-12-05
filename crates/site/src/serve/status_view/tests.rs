@@ -136,7 +136,11 @@ async fn many_samples_are_drawn_and_written_out() {
         "the last 333 epochs: {html}"
     );
     assert!(html.contains(&said(now - 400)), "everything");
-    assert!(html.contains(&format!(">{}</text>", now - 400)));
+    // The axis names days, not epoch numbers.
+    assert!(html.contains(&format!(
+        "<span>{}</span>",
+        super::chart::day(now - 400, 19_980)
+    )));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
