@@ -36,6 +36,12 @@ pub struct Draft {
     pub only: bool,
     /// Serving recent records.
     pub serve: bool,
+    /// Pushing this node's own leaves.
+    pub push: bool,
+    /// Passing on others' leaves.
+    pub relay: bool,
+    /// Answering DHT lookups for others.
+    pub lookups: bool,
 }
 
 /// A field that does not read; its catalogue key says how it should look.
@@ -97,6 +103,9 @@ impl Draft {
             encrypt: s.encrypt != Encrypt::Off,
             only: s.encrypt == Encrypt::Only,
             serve: s.serve,
+            push: s.push,
+            relay: s.relay,
+            lookups: s.lookups,
         }
     }
 
@@ -136,6 +145,7 @@ impl Draft {
         s.neighbours = number(&self.neighbours, NEIGHBOURS_RANGE)?;
         s.listen = Some(self.listen.trim().to_string()).filter(|l| !l.is_empty());
         (s.nearby, s.mainline_dht, s.default_sources, s.serve) = (self.nearby, self.mainline_dht, self.default_sources, self.serve);
+        (s.push, s.relay, s.lookups) = (self.push, self.relay, self.lookups);
         (s.seeds, s.mainline, s.meets) = (split(&self.seeds), split(&self.mainline), split(&self.meets));
         let direct = split(&self.direct);
         s.contacts = Some(self.contacts.trim().to_string()).filter(|c| !c.is_empty());

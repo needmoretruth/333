@@ -78,6 +78,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.inherit_age = s.inherit_age;
     cfg.neighbours = s.neighbours;
     cfg.serve = s.serve;
+    (cfg.push, cfg.relay, cfg.lookups) = (s.push, s.relay, s.lookups);
     cfg.tag = s.tag();
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     let identities = home.stored()?;

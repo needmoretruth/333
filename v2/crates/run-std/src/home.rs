@@ -75,6 +75,15 @@ pub struct Settings {
     pub encrypt: crate::seal::Encrypt,
     /// Whether the node serves what it observed to archives (spec/archive.md).
     pub serve: bool,
+    /// Expert switches, all on by default (spec/stable.md 8 "Switches"): push
+    /// this node's own leaves (`push`), pass on others' leaves (`relay`), answer
+    /// DHT lookups for others (`lookups`). Off, the node is still recognised
+    /// while its leaves arrive.
+    pub push: bool,
+    /// See [`Settings::push`].
+    pub relay: bool,
+    /// See [`Settings::push`].
+    pub lookups: bool,
     /// The affiliation this node's identities say, as the place list's code and
     /// a number (`CN-3`, `EARTH`, `7`), empty for none (spec/stable.md 11).
     pub affiliation: String,
@@ -104,6 +113,9 @@ impl Default for Settings {
             modules: Vec::new(),
             encrypt: crate::seal::Encrypt::default(),
             serve: true,
+            push: true,
+            relay: true,
+            lookups: true,
             affiliation: String::new(),
             message: String::new(),
         }
@@ -212,6 +224,9 @@ impl Home {
                 "contacts" => s.contacts = Some(v.to_string()),
                 "encrypt" => s.encrypt = crate::seal::Encrypt::parse(v).ok_or(io::ErrorKind::InvalidData)?,
                 "serve" => s.serve = v != "0",
+                "push" => s.push = v != "0",
+                "relay" => s.relay = v != "0",
+                "lookups" => s.lookups = v != "0",
                 "affiliation" => s.affiliation = v.to_string(),
                 "message" => s.message = v.to_string(),
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
@@ -230,6 +245,7 @@ impl Home {
         let mut out = format!("net {}\nheight {}\nwatch {}\ninherit-age {}\n", s.net, s.height, s.watch, u8::from(s.inherit_age));
         out.push_str(&format!("neighbours {}\nnearby {}\n", s.neighbours, u8::from(s.nearby)));
         out.push_str(&format!("default-sources {}\nmainline-dht {}\nserve {}\n", u8::from(s.default_sources), u8::from(s.mainline_dht), u8::from(s.serve)));
+        out.push_str(&format!("push {}\nrelay {}\nlookups {}\n", u8::from(s.push), u8::from(s.relay), u8::from(s.lookups)));
         out.push_str(&format!("encrypt {}\n", s.encrypt.word()));
         for (k, v) in [("affiliation", &s.affiliation), ("message", &s.message)] {
             if !v.is_empty() {

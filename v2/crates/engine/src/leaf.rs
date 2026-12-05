@@ -268,7 +268,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 break;
             }
             found.clear();
-            found.extend(self.watch.named_by(reference).take(MAX_NAMED).filter_map(|e| Some((e.id, self.value_of(e, p.epoch)?))));
+            // A node that does not relay answers for its own identities alone.
+            let named = self.watch.named_by(reference).filter(|e| self.cfg.relay || self.local_index(&e.id).is_some());
+            found.extend(named.take(MAX_NAMED).filter_map(|e| Some((e.id, self.value_of(e, p.epoch)?))));
             for &(id, value) in &found {
                 if p.epoch == self.epoch && self.local_index(&id).is_some() {
                     self.took_leaf(conn);

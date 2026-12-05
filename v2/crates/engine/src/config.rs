@@ -81,6 +81,19 @@ pub struct Config {
     /// it watches, and lists capability 8 (program default on; a board without
     /// the memory for them turns it off and is sent none).
     pub tags: bool,
+    /// Whether this node pushes its own leaves (and fresh records) each epoch
+    /// to its neighbours and its identities' holders (program default on,
+    /// spec/stable.md 8 "Duties"). Off, its leaves reach others only when they
+    /// pull them from it, on connections either side opened.
+    pub push: bool,
+    /// Whether this node answers pulls with the leaves and tags it received of
+    /// identities other than its own (program default on). Off, a pull gets
+    /// only its own identities' leaves.
+    pub relay: bool,
+    /// Whether this node answers DHT lookups (Find) for identities other than
+    /// its own (program default on). Off, such a Find gets an empty Found, so
+    /// the asker moves on at once; a Find for its own identity is still answered.
+    pub lookups: bool,
 }
 
 impl Config {
@@ -109,6 +122,9 @@ impl Config {
             pending_bytes: PENDING_BYTES,
             tag: n333_msg::Tag::NONE,
             tags: true,
+            push: true,
+            relay: true,
+            lookups: true,
         }
     }
 }

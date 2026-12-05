@@ -108,7 +108,7 @@ The identity document (146 bytes, FROZEN layout):
 
 The identity is `H("333.v2.ident", document)`. It is unsigned: changing a byte
 makes another identity. The network takes an identity only when its hash starts
-with the hex digits `333`; `666` and `111` are refused. The nonce is last, so a
+with the hex digits `333`. The nonce is last, so a
 search for a fitting nonce re-hashes one block per try.
 
 Text form: bech32m with the human-readable part `333`, 62 characters. The HRP is
@@ -644,6 +644,21 @@ Nothing is kept open for later errands: a home router forgets an idle
 connection within minutes, and keeping one alive across the hour or more to the
 next errand would cost more than opening it again (about 1 KB). Each node logs
 its connections of an epoch by errand (`connections of epoch`).
+
+**Switches (program choices, default on).** Three duties above are on by
+default and each can be turned off by the node's user (`push`, `relay` and
+`lookups` in the settings; Standard's expert settings): pushing its own leaves
+and fresh records, passing on the leaves and tags of identities other than its
+own in answer to pulls, and answering Find for identities other than its own
+(off: an empty Found, so the asker moves on at once). No rule reads whether a
+node does them, and no other node can tell. A node with all three off is
+counted like any other: it is present in an epoch for every node that received
+its value of that epoch (C1), whoever brought it. Its leaves then arrive when
+others pull them from it, on connections either side opened, so it stays a
+believer while they do; it still pulls, reconciles and answers pulls for its
+own identities. The defaults are what keeps the network healthy: a leaf
+reaches the nodes that sample its identity within the epoch because nodes push
+and pass it on. Tested in `crates/engine/tests/switches.rs`.
 
 ## 9. Storage (n333-store-fs)
 

@@ -255,8 +255,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// the target, the target's rotation, address and where records and two newest batch records
     /// (what a node that pinned the target needs to keep checking its leaves).
     pub(crate) fn on_find(&mut self, conn: ConnId, f: &Find) -> bool {
-        let peers = self.dht.table.closest(&f.target, FOUND_PEERS).into_iter().map(|c| Peer { identity: c.id, addr: c.addr.to_string() }).collect();
         let target = Identity(f.target);
+        // A node that does not answer lookups still answers for its own
+        // identities; anything else gets an empty Found, so the asker moves on.
+        if !self.cfg.lookups && !self.is_local(&target) {
+            self.answer(conn, &Frame::of(Kind::Found.number(), &Found { target: f.target, peers: Vec::new(), items: Vec::new() }));
+            return true;
+        }
+        let peers = self.dht.table.closest(&f.target, FOUND_PEERS).into_iter().map(|c| Peer { identity: c.id, addr: c.addr.to_string() }).collect();
         let record = self.watch.find(&target).filter(|(_, e)| e.stated != n333_roll::NONE).and_then(|(_, e)| self.journal.read(Log::Address, e.address_at));
         // A node that cannot be dialled looks its own identity up as its place:
         // it holds its own records, which would go back 35 KB or more a Found.

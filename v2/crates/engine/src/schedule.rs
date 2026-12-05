@@ -111,7 +111,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             .iter()
             .filter_map(|l| self.watch.find(&l.id).map(|(_, m)| m.key).or_else(|| self.fresh_rotation(&l.id).and(self.turns.get(&l.id)).map(|t| t.key)))
             .collect();
-        if self.genesis.is_none() || !self.has_file || keys.is_empty() {
+        if !self.cfg.push || self.genesis.is_none() || !self.has_file || keys.is_empty() {
             return;
         }
         let mut targets: Vec<Identity> = self.nb.chosen.clone();
