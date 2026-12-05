@@ -1,7 +1,7 @@
 [package]
 name = "n333-pack"
 description = "n333-pack: builds 333 Standard's packages, its signed modules, bridge programs and fonts."
-version = "0.11.0"
+version = "0.11.1"
 edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"
