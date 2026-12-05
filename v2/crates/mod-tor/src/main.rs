@@ -39,11 +39,17 @@ fn config(setup: &Message) -> Result<Config, String> {
     Ok(Config { data, socks, forward, bridges, programs, owner: std::process::id() })
 }
 
-/// Creates a folder only its owner can open (tor refuses an onion folder others can read).
+/// Creates a folder only its owner can open: on Unix tor refuses an onion folder
+/// others can read. On Windows the folder takes the access of the user's own
+/// profile folder it is made in, and tor does not check modes there.
 fn private_dir(p: &Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(p)?;
-    std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o700))
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
 }
 
 /// Writes the configuration and starts tor; its log lines come on the channel.
