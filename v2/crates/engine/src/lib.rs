@@ -56,7 +56,7 @@ mod take;
 mod took;
 
 pub use accept::PENDING_BYTES;
-pub use answer::{ANSWER_NODE, ANSWER_SOURCE};
+pub use answer::{JOIN_BYTES, answer_node, answer_source};
 pub use command::{Command, ConnId, Event, Seal};
 pub use contact::JoinFailure;
 pub use drawing::Drawn;

@@ -25,6 +25,25 @@ const HEIGHT: u8 = 10;
 /// What the nodes pass so that no entry source runs: the peer joins by invitation.
 const QUIET: [&str; 3] = ["--no-default-sources", "--no-mainline", "--no-nearby"];
 
+/// Starts node `name` with `args` (a `begin`), gives it `count` identities in
+/// all and waits until it watches them or `limit` passes; says how long that took.
+///
+/// # Errors
+/// When the node cannot be started, stopped or given the identities.
+pub(crate) fn holder(run: &mut Run, name: &'static str, args: &[&str], count: usize, limit: Duration) -> io::Result<usize> {
+    let a = run.node(name, args)?;
+    pause(2);
+    run.halt(a)?;
+    add_identities(&run.home(a), count.saturating_sub(1))?;
+    run.resume(a, &[])?;
+    let t = Instant::now();
+    while watched(run, a) < count && t.elapsed() < limit {
+        pause(5);
+    }
+    println!("SIGNED {} of {count} identities of {name} after {:.0} s", watched(run, a), t.elapsed().as_secs_f64());
+    Ok(a)
+}
+
 /// Adds `count` identities to the stopped node at `home`, made in its current
 /// epoch: their seeds and documents
 /// in the home, their presence-chain checkpoints in its journal.

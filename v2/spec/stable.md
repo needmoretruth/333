@@ -108,7 +108,7 @@ The identity document (146 bytes, FROZEN layout):
 
 The identity is `H("333.v2.ident", document)`. It is unsigned: changing a byte
 makes another identity. The network takes an identity only when its hash starts
-with the hex digits `333`; `666` and `111` are refused. The nonce is last, so a
+with the hex digits `333`. The nonce is last, so a
 search for a fitting nonce re-hashes one block per try.
 
 Text form: bech32m with the human-readable part `333`, 62 characters. The HRP is
@@ -560,10 +560,17 @@ well; the owner then retires, and a retirement wins.
 
 **Answers (default).** A connection that came in proves nothing about who
 opened it (the dialler's identity is a claim), so what a node answers on such
-connections is shared by where they come from: each epoch, 10 MiB (`ANSWER_SOURCE`)
-to the connections from one address (an IPv4 address, an IPv6 /64) and 40 MiB
-(`ANSWER_NODE`) to all of them, counting the records, leaves, ages, files and
-Found answers sent and the pulls this node sends there. Past a share the answer
+connections is shared by where they come from: each epoch, one whole copy of
+what the node holds to the connections from one address (an IPv4 address, an
+IPv6 /64), 31 KiB for each identity it watches (`answer_source`), and four such
+copies to all of them (`answer_node`), counting the records, leaves, ages, files
+and Found answers sent and the pulls this node sends there. 31 KiB is what a
+newcomer was measured to receive for each identity it filled its watch with
+(30,855 bytes: the address record and its leaf; n333-lab `answers`, 2026-12-05),
+so a newcomer that only dials fills its watch from one node in one epoch: about
+95 MB at K = 3,000 and 9.5 MB at K = 300. On the main network's epoch the node
+share is at most about 19 KB a second at K = 3,000, spent only while newcomers
+join. Past a share the answer
 is left out or cut short (a reconciliation sends the records that still fit, a
 Find answers with nodes only), as a busy node would. Connections this node
 opened are answered in full. A node pulls on a connection that came in only
@@ -646,6 +653,21 @@ Nothing is kept open for later errands: a home router forgets an idle
 connection within minutes, and keeping one alive across the hour or more to the
 next errand would cost more than opening it again (about 1 KB). Each node logs
 its connections of an epoch by errand (`connections of epoch`).
+
+**Switches (program choices, default on).** Three duties above are on by
+default and each can be turned off by the node's user (`push`, `relay` and
+`lookups` in the settings; Standard's expert settings): pushing its own leaves
+and fresh records, passing on the leaves and tags of identities other than its
+own in answer to pulls, and answering Find for identities other than its own
+(off: an empty Found, so the asker moves on at once). No rule reads whether a
+node does them, and no other node can tell. A node with all three off is
+counted like any other: it is present in an epoch for every node that received
+its value of that epoch (C1), whoever brought it. Its leaves then arrive when
+others pull them from it, on connections either side opened, so it stays a
+believer while they do; it still pulls, reconciles and answers pulls for its
+own identities. The defaults are what keeps the network healthy: a leaf
+reaches the nodes that sample its identity within the epoch because nodes push
+and pass it on. Tested in `crates/engine/tests/switches.rs`.
 
 ## 9. Storage (n333-store-fs)
 

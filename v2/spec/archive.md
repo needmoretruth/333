@@ -235,10 +235,17 @@ are final from then on. Vectors: `archive_column`, `archive_head`.
 
 ## 4. Files (FROZEN)
 
-Every file is one postcard value compressed with zstd (level 19 for closed
-windows, 9 for the rest), written whole or not at all. FROZEN because an archive
-outlives the program that wrote it: any later implementation must read every
-archive ever written. A new layout gets a new file name.
+Every file is one postcard value compressed as one zstd frame (RFC 8878),
+written whole or not at all. FROZEN because an archive outlives the program
+that wrote it: any later implementation must read every archive ever written. A
+new layout gets a new file name.
+
+The compression level is the writer's choice, not part of the format: every
+level writes frames any zstd decoder reads, at the same speed. The program
+writes level 3 for files rewritten as a window fills and level 9 for a closed
+window, written once. Measured on a closed window (2026-11-30): level 3 897 KB,
+level 19 895 KB, and 19 took about 90 MB to compress, too much for the smallest
+machines that keep an archive.
 
 | file | value |
 |---|---|

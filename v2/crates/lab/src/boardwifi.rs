@@ -51,7 +51,7 @@ fn lan_address() -> io::Result<(String, String)> {
 
 /// The firewalld rules that let the LAN `net` reach the doors and the time.
 fn rules(net: &str) -> [String; 2] {
-    let [first, last] = PORTS;
+    let [first, .., last] = PORTS;
     [
         format!("rule family=ipv4 source address={net} port port={first}-{last} protocol=tcp accept"),
         format!("rule family=ipv4 source address={net} port port={TIME_PORT} protocol=udp accept"),

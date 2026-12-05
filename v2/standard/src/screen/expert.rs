@@ -1,5 +1,6 @@
 //! The node's settings, behind the expert switch: K and neighbours, the listen
-//! address, the five ways in and direct addresses, encryption, serving. They
+//! address, the five ways in and direct addresses, encryption, the network
+//! duties, serving. They
 //! apply when the node starts, so Apply saves them and restarts it.
 
 use super::draft::{Draft, NEIGHBOURS_RANGE, WATCH_RANGE, Wrong};
@@ -119,6 +120,23 @@ fn privacy_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft) {
     });
 }
 
+/// Pushing, passing on and answering lookups: on by default, the user's to turn
+/// off (spec/stable.md 8 "Switches").
+fn duties_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft) {
+    let (lang, t) = (cx.lang, cx.t);
+    section(ui, &t, tr(lang, "set.duties"));
+    card(ui, &t, |ui| {
+        toggle(ui, cx, "set.push", &mut d.push, true);
+        divider(ui, &t);
+        toggle(ui, cx, "set.relay", &mut d.relay, true);
+        divider(ui, &t);
+        toggle(ui, cx, "set.lookups", &mut d.lookups, true);
+        ui.add_space(4.0);
+        widgets::line(ui, RichText::new(tr(lang, "set.duties.note")).size(tokens::META).color(t.dim));
+        ui.add_space(12.0);
+    });
+}
+
 fn serving_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft) {
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "set.serving"));
@@ -176,6 +194,7 @@ pub(super) fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
     node_card(ui, cx, &mut d, &wrong);
     ways_card(ui, cx, &mut d, &wrong);
     privacy_card(ui, cx, &mut d);
+    duties_card(ui, cx, &mut d);
     serving_card(ui, cx, &mut d);
     if d != *cx.draft {
         *cx.draft = d;

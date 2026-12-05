@@ -19,18 +19,37 @@ use crate::platform::Platform;
 use alloc::collections::BTreeMap;
 use n333_wire::Frame;
 
+/// Bytes a newcomer takes for each identity it fills its watch with, measured on
+/// the wire (n333-lab answers, 2026-12-05): a node joining one that held 3,000
+/// identities received 92,565,781 bytes until it watched all 3,000, 30,855 an
+/// identity (the address record, 30,110 bytes and mostly its signature, with the
+/// leaf and framing; batch records come once in 2^20 epochs). Rounded up to
+/// 31 KiB.
+pub const JOIN_BYTES: u64 = 31 << 10;
+
 /// Bytes the nodes that dial in from one network address may make this node
-/// send in an epoch (program default): every record of a small device's watch
-/// (300 identities of about 30 KB) with room for their leaves, what one newcomer
-/// from one address takes. A newcomer that watches more takes the rest from
-/// the other nodes it reconciles with, each under its own share.
-pub const ANSWER_SOURCE: u64 = 10 << 20;
+/// send in an epoch (program default): one whole copy of what this node holds,
+/// [`JOIN_BYTES`] for each identity it watches, which is everything a newcomer
+/// can take from it. Watching 3,000 (a PC): 95,232,000 bytes, so a newcomer
+/// behind a router, which only dials, fills its watch from one node in one
+/// epoch, as the lab's did in 21 s (the old 10 MiB took it 9 epochs, 50 hours
+/// on the main network). Watching 300 (a board): 9,523,200 bytes, its whole
+/// watch.
+#[must_use]
+pub const fn answer_source(watch: usize) -> u64 {
+    JOIN_BYTES.saturating_mul(watch as u64)
+}
 
 /// Bytes all nodes that dial in may make this node send in an epoch (program
 /// default): four addresses' shares, so a flood from one address leaves three
-/// quarters for everybody else; on the main network's epoch at most about 2 KB a
-/// second.
-pub const ANSWER_NODE: u64 = 4 * ANSWER_SOURCE;
+/// quarters for everybody else and four newcomers join in the same epoch. On the
+/// main network's epoch of 333 minutes, at most about 19 KB a second at 3,000
+/// and 1.9 KB at 300, and only while newcomers join: a node already full took
+/// 1.4 MB an epoch in the lab.
+#[must_use]
+pub const fn answer_node(watch: usize) -> u64 {
+    answer_source(watch).saturating_mul(4)
+}
 
 /// Network addresses counted one by one in an epoch; any further ones share one
 /// count (a flood from many addresses is held by the node's share alone).
@@ -61,9 +80,9 @@ impl Answers {
         if self.sources.len() < MAX_SOURCES || self.sources.contains_key(&source) { source } else { OTHERS }
     }
 
-    fn room(&self, source: u64) -> u64 {
+    fn room(&self, source: u64, watch: usize) -> u64 {
         let used = self.sources.get(&self.key(source)).copied().unwrap_or(0);
-        ANSWER_SOURCE.saturating_sub(used).min(ANSWER_NODE.saturating_sub(self.node))
+        answer_source(watch).saturating_sub(used).min(answer_node(watch).saturating_sub(self.node))
     }
 
     fn charge(&mut self, source: u64, bytes: u64) {
@@ -86,7 +105,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         let source = c.source;
         self.answers.roll(self.epoch);
-        self.answers.room(source)
+        self.answers.room(source, self.cfg.watch)
     }
 
     /// Counts `bytes` of answers sent on `conn` against the shares, if it came in.
@@ -119,25 +138,35 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ANSWER_SOURCE, Answers, MAX_SOURCES};
+    use super::{Answers, MAX_SOURCES, answer_source};
 
     #[test]
     fn four_addresses_fill_the_node_and_many_share_one_count() {
-        let mut a = Answers::default();
-        a.roll(7);
-        for s in [3, 5, 7, 9] {
-            assert_eq!(a.room(s), ANSWER_SOURCE);
-            a.charge(s, ANSWER_SOURCE);
-            assert_eq!(a.room(s), 0);
+        for watch in [300, 3_000] {
+            let share = answer_source(watch);
+            let mut a = Answers::default();
+            a.roll(7);
+            for s in [3, 5, 7, 9] {
+                assert_eq!(a.room(s, watch), share);
+                a.charge(s, share);
+                assert_eq!(a.room(s, watch), 0);
+            }
+            assert_eq!(a.room(11, watch), 0, "the node's share is used");
+            a.roll(8);
+            assert_eq!(a.room(3, watch), share, "a new epoch");
+            for s in 0..MAX_SOURCES as u64 {
+                a.charge(2 * s + 101, 1);
+            }
+            a.charge(1_000_001, share);
+            assert_eq!(a.room(1_000_003, watch), 0, "addresses beyond the table share one count");
+            assert_eq!(a.room(101, watch), share - 1, "the ones counted keep theirs");
         }
-        assert_eq!(a.room(11), 0, "the node's share is used");
-        a.roll(8);
-        assert_eq!(a.room(3), ANSWER_SOURCE, "a new epoch");
-        for s in 0..MAX_SOURCES as u64 {
-            a.charge(2 * s + 101, 1);
-        }
-        a.charge(1_000_001, ANSWER_SOURCE);
-        assert_eq!(a.room(1_000_003), 0, "addresses beyond the table share one count");
-        assert_eq!(a.room(101), ANSWER_SOURCE - 1, "the ones counted keep theirs");
+    }
+
+    #[test]
+    fn one_address_can_take_a_whole_watch_of_the_measured_size() {
+        // n333-lab answers, 2026-12-05: what newcomers received until full.
+        assert!(answer_source(3_000) >= 92_565_781);
+        assert!(answer_source(300) >= 300 * 30_855);
     }
 }
