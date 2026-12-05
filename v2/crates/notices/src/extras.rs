@@ -21,7 +21,7 @@ pub(crate) struct Extra {
 }
 
 /// Every work of [`Extra`], in the order the file lists them.
-pub(crate) const EXTRAS: [Extra; 6] = [
+pub(crate) const EXTRAS: [Extra; 5] = [
     Extra {
         name: "Galmuri",
         version: "glyphs at 13 rows",
@@ -30,25 +30,18 @@ pub(crate) const EXTRAS: [Extra; 6] = [
         text: "crates/zero/fonts/Galmuri-OFL.txt",
     },
     Extra {
-        name: "Atkinson Hyperlegible Next",
-        version: "regular, semibold",
+        name: "Wanted Sans",
+        version: "regular, semibold, digits at weight 800",
         licence: "OFL-1.1",
-        carried: "333 Standard: the window's text face, cut to the letters it uses",
-        text: "standard/fonts/LICENSE-Atkinson.txt",
+        carried: "333 Standard: the window's text face, Latin and Hangul, as on the 333 site",
+        text: "standard/fonts/LICENSE-WantedSans.txt",
     },
     Extra {
-        name: "Fraunces",
-        version: "digits at weight 560",
+        name: "Martian Mono",
+        version: "regular",
         licence: "OFL-1.1",
-        carried: "333 Standard: the 333 mark",
-        text: "standard/fonts/LICENSE-Fraunces.txt",
-    },
-    Extra {
-        name: "Noto Sans KR",
-        version: "regular, semibold",
-        licence: "OFL-1.1",
-        carried: "333 Standard: the window's Korean face",
-        text: "standard/fonts/LICENSE-NotoSansKR.txt",
+        carried: "333 Standard: node names and addresses",
+        text: "standard/fonts/LICENSE-MartianMono.txt",
     },
     Extra {
         name: "lyrebird",
