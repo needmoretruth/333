@@ -338,6 +338,12 @@ burst (its identities reach `AGE_CAP` at 1,024):
 |---|---|---|---|---|---|
 | 3,000 | 300 | 1 | 53.0%, 0.7% eclipsed | 20.8%, 0% | 18.5%, 0% |
 | 3,000 | 300 | 10 | 80.5%, 24.5% | 42.4%, 0.1% | 39.7%, 0% |
+| 30,000 | 3,000 | 1 | 25.0%, 0% at +256 | 0.0%, 0% at +256 | 1.6%, 0% at +256 |
+
+At K = 3,000 the run was cut at +256 epochs (a run to +1,100 takes hours on the
+lab desktop); there the table holds about 1,600 /16s of honest identities against
+the attacker's 64, so one per /16 already keeps it out of all but the old rule,
+which ranked the attacker's steady presence first.
 
 With no age at all (secret rank and /16 only) the shares were 33.3% (M = 1) and
 75.5% (M = 10). The age before 2026-12-05 did worse than none at M = 1: honest

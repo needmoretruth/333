@@ -20,8 +20,9 @@
 //!   land near its centre pushes the farthest entries out of its table, old ones
 //!   as readily as new, and the age slots could only choose among what is left.
 //!   So the neighbours and the next oldest candidates, [`KEEP`] in all, stay in
-//!   the table past K like pinned identities (they count against nothing and
-//!   change no estimate), and this node keeps fetching their leaves.
+//!   the table past K like pinned identities (they count against nothing; one
+//!   whose key lies inside the reach is a sample member like any other, so the
+//!   estimate stays unbiased), and this node keeps fetching their leaves.
 //! - Secret slots (Basalt): each slot has a secret drawn from the operating system
 //!   and kept in memory, and takes the candidate that ranks first under it, by wide
 //!   IP group, then site, then address. One slot's secret is drawn again every
