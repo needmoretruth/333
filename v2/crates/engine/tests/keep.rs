@@ -117,4 +117,11 @@ fn a_node_keeps_its_past_windows_serves_them_and_drops_the_oldest() {
     let back = net.epoch() - (w - 1) * WINDOW;
     assert!(u64::from(a.2).abs_diff(back) <= 2, "a reaches back {} of {back}", a.2);
     assert!(servers.iter().all(|(id, _, _)| *id != net.id(1)), "b keeps none and offers none");
+
+    // Its user gives it room for one window only: the older ones go at its
+    // next start, not at the next window.
+    net.machines[0].cfg.history = 1;
+    net.restart(0);
+    assert_eq!(history(&mut net, 0, w).refused, REFUSED_NO_WINDOW);
+    assert_eq!(history(&mut net, 0, w + 1).refused, SERVED);
 }

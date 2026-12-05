@@ -129,9 +129,29 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.journal.get(KEPT_KEY).unwrap_or_default().chunks_exact(8).filter_map(|c| c.try_into().ok().map(u64::from_be_bytes)).collect()
     }
 
-    /// Reads which windows are kept, when the node starts.
+    /// Reads which windows are kept, when the node starts, and drops at once
+    /// what its user no longer gives room for (a lower `history`, or 0).
     pub(crate) fn load_kept(&mut self) {
-        self.serving.kept_from = self.kept_windows().first().copied();
+        let mut held = self.kept_windows();
+        let most = usize::try_from(self.cfg.history).unwrap_or(usize::MAX);
+        if held.len() > most {
+            let gone: Vec<u64> = held.drain(..held.len() - most).collect();
+            for w in gone {
+                self.journal.remove(&key(w));
+            }
+            self.write_kept(&held);
+        }
+        self.serving.kept_from = held.first().copied();
+    }
+
+    /// Writes the list of windows kept.
+    fn write_kept(&mut self, held: &[u64]) {
+        if held.is_empty() {
+            self.journal.remove(KEPT_KEY);
+            return;
+        }
+        let out: Vec<u8> = held.iter().flat_map(|w| w.to_be_bytes()).collect();
+        self.journal.put(KEPT_KEY, &out);
     }
 
     /// How far back what this node observed reaches, in epochs before the
@@ -217,11 +237,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let old = held.remove(0);
             self.journal.remove(&key(old));
         }
-        let mut out = Vec::with_capacity(held.len() * 8);
-        for x in &held {
-            out.extend_from_slice(&x.to_be_bytes());
-        }
-        self.journal.put(KEPT_KEY, &out);
+        self.write_kept(&held);
         self.serving.kept_from = held.first().copied();
     }
 
