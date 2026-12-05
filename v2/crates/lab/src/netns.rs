@@ -209,7 +209,10 @@ pub(crate) fn lan_faces(lan: &str, faces: &[(&str, u8, u16)], all: &[&str]) -> i
             ns(host, &["ip", "route", "add", lan, "via", &via, "dev", &format!("v{host}"), "table", &port])?;
         }
     }
-    for (name, _, _) in faces {
+    // A node may face the LAN on several ports (one it moved to): its address once.
+    let mut names: Vec<&str> = faces.iter().map(|(n, _, _)| *n).collect();
+    names.dedup();
+    for name in names {
         // Its own address, but only after the rules that send the other
         // faces' ports over the bridge.
         ns(name, &["ip", "addr", "add", &format!("{lan}/32"), "dev", "lo"])?;

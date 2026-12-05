@@ -41,8 +41,9 @@ pub(crate) struct Wifi<'a> {
     pub lab: &'a str,
 }
 
-/// The ports the lab nodes face the LAN on, and the time's.
-pub(crate) const PORTS: [u16; 2] = [3401, 3402];
+/// The ports the lab nodes face the LAN on (a, b, and b once it moved), and the
+/// time's.
+pub(crate) const PORTS: [u16; 3] = [3401, 3402, 3403];
 pub(crate) const TIME_PORT: u16 = 3123;
 
 /// The run; `Err` only for a broken lab, not for a failed expectation (printed).
@@ -61,9 +62,9 @@ fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>, wifi: Op
     open_host("a", 11)?;
     open_host("b", 12)?;
     open_host("z", 20)?;
-    let [pa, pb] = PORTS;
+    let [pa, pb, moved] = PORTS;
     if let Some(w) = wifi {
-        netns::lan_faces(w.lan, &[("a", 11, pa), ("b", 12, pb)], &["a", "b", "z"])?;
+        netns::lan_faces(w.lan, &[("a", 11, pa), ("b", 12, pb), ("b", 12, moved)], &["a", "b", "z"])?;
     }
     let listen = |last: u8, port: u16| wifi.map_or_else(|| format!("{LAN}.{last}:3333"), |w| format!("{}:{port}", w.lan));
     let file = run.dir.join("333.txt");
@@ -103,9 +104,48 @@ fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>, wifi: Op
         rows(run, &[a, b], &id);
     }
     report(run, &[a, b], &id, &log, count)?;
-    if wifi.is_some() {
+    if let Some(w) = wifi {
+        follow(run, w, [a, b], &id, &log)?;
         reconnect(run, &module, &[a, b], &id)?;
     }
+    Ok(())
+}
+
+/// Over Wi-Fi: node b moves to another port without a new address record (it
+/// signs a where record, `n333_engine` moved.rs). The board, which takes no
+/// connections and so is pushed nothing, finds the move only by asking a
+/// holder of b's key once b's old address fails, and then dials the new one.
+/// Prints what the board's log says from the move on, and when it first
+/// connected to b's new address.
+fn follow(run: &mut Run, w: &Wifi<'_>, nodes: [usize; 2], id: &str, log: &Path) -> io::Result<()> {
+    let [_, old, new] = PORTS;
+    let b = nodes[1];
+    let (from, to) = (format!("{}:{old}", w.lan), format!("{}:{new}", w.lan));
+    run.halt(b)?;
+    let home = n333_run_std::Home::new(run.home(b));
+    let mut settings = home.settings()?;
+    settings.listen = Some(to.clone());
+    home.save_settings(&settings)?;
+    let start = std::fs::read_to_string(log)?.len();
+    run.resume(b, &[])?;
+    println!("MOVE b from {from} to {to}");
+    let t = Instant::now();
+    let mut followed = None;
+    while followed.is_none() && t.elapsed() < Duration::from_secs(8 * EPOCH) {
+        pause(5);
+        let text = std::fs::read_to_string(log).unwrap_or_default();
+        followed = text.get(start..).is_some_and(|l| l.contains(&format!("to {to}: sealed"))).then(|| t.elapsed().as_secs());
+    }
+    let text = std::fs::read_to_string(log)?;
+    let after = text.get(start..).unwrap_or_default();
+    let wheres = after.lines().filter(|l| l.contains("kind 109") || l.contains("Stored { kind: 109")).count();
+    let (to_old, to_new) = (after.matches(&format!("to {from}:")).count(), after.matches(&format!("to {to}:")).count());
+    println!("MOVE board connected to b's new address after {followed:?} s; since the move: {to_old} connections to the old address, {to_new} to the new, {wheres} where lines");
+    for line in after.lines().filter(|l| l.contains(&from) || l.contains(&to) || l.contains("109") || l.contains("Where")).take(30) {
+        println!("  {line}");
+    }
+    pause(2 * EPOCH);
+    rows(run, &nodes, id);
     Ok(())
 }
 
