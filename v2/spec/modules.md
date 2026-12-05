@@ -3,7 +3,7 @@
 This file specifies how `333-nano` attaches modules: separate programs that add
 a way to reach the network (Tor), a service for others (a meeting point) or a
 heavier tool (an updater), without making the node itself bigger. It specifies
-the socket between node and module and the signed list a module source
+the link between node and module and the signed list a module source
 publishes. `spec/vectors/modules.txt` holds its test vectors;
 `n333-conform check spec/vectors/modules.txt` checks an implementation.
 
@@ -16,10 +16,14 @@ user sets), as in `entry.md`.
 - A module is one executable named `333-mod-<name>`; `<name>` is 1 to 32 of
   `a-z`, `0-9` and `-`. It is not a library: it may be written in any language
   and may link what the node must not (an embedded Tor, TLS).
-- The node starts each installed module with one end of a Unix stream socket as
-  its standard input, its working directory set to its data folder, and its
-  standard output and error appended to its log. The module speaks the frames of
-  section 2 on that socket and ends when the socket closes.
+- The node starts each installed module with a pipe as its standard input and
+  another as its standard output, its working directory set to its data folder,
+  and its standard error appended to its log. The module reads the node's
+  frames of section 2 on its standard input, writes its own on its standard
+  output, and ends when its standard input closes. Its standard output carries
+  nothing but frames: what it writes for its log goes to standard error. Pipes
+  work the same on every system the node runs on, Windows included. On Windows
+  the program's file name ends in `.exe`.
 - The node owns the module's life: it starts it with the node, restarts it when
   it ends (after 1 second, doubling to at most 60, back to 1 after a minute of
   running), ends it when it sends no Hello within 10 seconds, and stops it with
@@ -39,7 +43,7 @@ Default layout in the node's home:
 | `modules/previous/` | the version the last update of each module (and of `333-nano`) replaced, laid out as `modules/` |
 | `modules/staged/` | checked files `333-mod-update` brought; installed only by a user's command |
 
-## 2. The module socket, version 1 (protocol)
+## 2. The module link, version 1 (protocol)
 
 A frame is `length (4 bytes, big-endian, counts what follows) || kind (2 bytes,
 big-endian) || body`, the header of the network's frames. The length is at most

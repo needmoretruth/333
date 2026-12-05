@@ -40,6 +40,12 @@
 //!   samples only while it is fresh, 1 (default, the rule) also while its
 //!   identity is seen, 2 as 1 with moves needing no record (`trial::variant`);
 //!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md).
+//! - `n333-lab nat BIN BEFORE DIR` runs nodes behind each kind of home router,
+//!   build BEFORE then build BIN in one run, and measures who can dial whom,
+//!   punched connections and bytes per epoch (`crate::natscene`); `n333-lab
+//!   gateway MODE LAN WAN` is a router's UPnP, NAT-PMP or PCP service there.
+//! - `n333-lab holes DIR` compares TCP simultaneous open with UDP hole punching
+//!   for every pair of router kinds (`crate::holes`).
 //! - `n333-lab mainline LISTEN [PEER...]` is a stand-in mainline DHT node for that
 //!   run.
 //!
@@ -55,10 +61,14 @@ mod fakes3;
 mod faketor;
 mod first;
 mod flood;
+mod gateway;
+mod holes;
 mod invite;
 mod mainline;
 mod many;
 mod mixed;
+mod natlab;
+mod natscene;
 mod netns;
 mod observers;
 mod pass;
@@ -191,6 +201,16 @@ fn simulate(cmd: &str, nums: &[&str]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The scenes that take only the `333-nano` binary and a run directory.
+fn node_scene(cmd: &str, bin: &str, dir: &std::path::Path) -> std::io::Result<()> {
+    match cmd {
+        "entry" => scene::entry_run(bin, dir),
+        "first" => first::first_run(bin, dir),
+        "invite" => invite::invite_run(bin, dir),
+        _ => rotate::rotate_run(bin, dir),
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -199,10 +219,7 @@ fn main() -> ExitCode {
             costs();
             Ok(())
         }
-        ["entry", bin, dir] => scene::entry_run(bin, std::path::Path::new(dir)),
-        ["first", bin, dir] => first::first_run(bin, std::path::Path::new(dir)),
-        ["invite", bin, dir] => invite::invite_run(bin, std::path::Path::new(dir)),
-        ["rotate", bin, dir] => rotate::rotate_run(bin, std::path::Path::new(dir)),
+        [cmd @ ("entry" | "first" | "invite" | "rotate"), bin, dir] => node_scene(cmd, bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["tap", listen, target, dir] => tap::run(listen, target, dir),
@@ -227,6 +244,7 @@ fn main() -> ExitCode {
             }
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
         },
+        [cmd @ ("nat" | "holes" | "holes-rv" | "holes-client" | "gateway"), rest @ ..] => natscene::command(cmd, rest),
         ["mainline", listen, peers @ ..] => match listen.parse() {
             Ok(l) => mainline::serve(l, &peers.iter().filter_map(|p| p.parse().ok()).collect::<Vec<_>>()),
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),

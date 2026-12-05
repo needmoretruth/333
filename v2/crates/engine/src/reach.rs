@@ -41,8 +41,27 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.own_key.insert(id, (o.body.key, o.body.only));
         }
         self.serving.note(id, &o.body, self.local_ids.contains_key(&id));
-        let addr = o.body.addr.clone().filter(|a| self.gets_through(a, o.body.key.is_some(), o.body.only));
-        match (addr.clone(), o.body.key) {
+        let door = crate::door::is_door(&o.body);
+        self.note_door(id, door);
+        // A node holding the door of `id` does not dial it there: it would be
+        // asking itself.
+        let own_door = door && o.body.addr.is_some() && o.body.addr == self.cfg.listen;
+        let addr = o.body.addr.clone().filter(|a| self.gets_through(a, o.body.key.is_some(), o.body.only) && !own_door);
+        self.note_reach(id, addr, o.body.key, door);
+        let open: Vec<ConnId> =
+            self.conns.iter().filter(|(_, c)| c.shown.is_some() && c.peer.as_ref().and_then(|h| h.identity) == Some(id)).map(|(k, _)| *k).collect();
+        for conn in open {
+            let _ = self.shows(conn, o.body.key);
+        }
+        true
+    }
+
+    /// Keeps where `id` is dialled (`addr`, `None`: nowhere this node gets
+    /// through) and its key; a node at its own address joins the DHT table, one
+    /// behind a door does not (the door's address would give it the door's routing id).
+    fn note_reach(&mut self, id: Identity, addr: Option<String>, key: Option<[u8; 32]>, door: bool) {
+        let socket = addr.as_deref().and_then(n333_dht::socket);
+        match (addr, key) {
             (Some(a), key) => {
                 self.reachable.insert(id, a);
                 match key {
@@ -55,18 +74,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 self.keys.remove(&id);
             }
         }
-        match addr.as_deref().and_then(n333_dht::socket) {
-            Some(addr) if !self.is_local(&id) => {
+        match socket {
+            Some(addr) if !self.is_local(&id) && !door => {
                 self.dht.table.insert(n333_dht::Contact::new(id, addr));
             }
             _ => self.dht.table.remove(&id),
         }
-        let open: Vec<ConnId> =
-            self.conns.iter().filter(|(_, c)| c.shown.is_some() && c.peer.as_ref().and_then(|h| h.identity) == Some(id)).map(|(k, _)| *k).collect();
-        for conn in open {
-            let _ = self.shows(conn, o.body.key);
-        }
-        true
     }
 
     /// The static key the newest address record of `id` names (`Some(None)`: it
@@ -104,6 +117,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     pub(crate) fn forget_entry(&mut self, e: &Entry) {
         self.reachable.remove(&e.id);
         self.keys.remove(&e.id);
+        self.doors.through.remove(&e.id);
         self.serving.forget(&e.id);
         self.batches.retain(|(id, _), _| *id != e.id);
         self.duplicity.remove(&e.id);
@@ -124,8 +138,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// the node dialled must show: the key its record names, or that its record
     /// names none, or nothing known (an invitation, an entry source, a seed).
     pub(crate) fn connect(&mut self, addr: String, mut conn: Conn) -> ConnId {
-        conn.addr = n333_dht::socket(&addr);
         let wanted = conn.purpose.wanted();
+        let door = self.door_of(wanted, &addr);
+        // Through a door the node answers from elsewhere: no DHT contact at `addr`.
+        conn.addr = n333_dht::socket(&addr).filter(|_| door.is_none());
         let key = wanted.and_then(|w| self.keys.get(&w).copied());
         let stated = wanted.is_some_and(|w| self.reachable.get(&w) == Some(&addr));
         let seal = match key {
@@ -137,7 +153,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.next_conn += 1;
         self.opened.note(&conn.purpose);
         self.conns.insert(id, conn);
-        self.out.push(Command::Connect { conn: id, addr, seal });
+        self.out.push(Command::Connect { conn: id, addr, seal, door });
         id
     }
 
@@ -158,14 +174,15 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         !self.reachable.contains_key(id) && self.watch.find(id).is_some_and(|(_, m)| m.stated != NONE)
     }
 
-    /// Whether this node's address records say it seals only.
-    pub(crate) fn states_only(&self) -> bool {
-        !self.cfg.plain && self.stated_key().is_some()
+    /// Whether local identity `local`'s address record says this node seals only.
+    pub(crate) fn states_only(&self, local: usize) -> bool {
+        !self.cfg.plain && self.stated_key(local).is_some()
     }
 
-    /// The static key this node states with its address: none without an address
-    /// (a node nobody can dial shows nobody a key).
-    pub(crate) fn stated_key(&self) -> Option<[u8; 32]> {
-        self.cfg.listen.as_ref().and(self.cfg.key)
+    /// The static key local identity `local`'s record states with its address (or
+    /// its door: the node answers the dial that follows the introduction): none
+    /// without one (a node nobody can dial shows nobody a key).
+    pub(crate) fn stated_key(&self, local: usize) -> Option<[u8; 32]> {
+        self.stated_addr(local).and(self.cfg.key)
     }
 }

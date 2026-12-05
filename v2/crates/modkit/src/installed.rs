@@ -71,7 +71,7 @@ impl Registry {
     /// The program of module `name`.
     #[must_use]
     pub fn program(&self, name: &str) -> PathBuf {
-        self.dir.join(format!("{}{name}", crate::PROGRAM_PREFIX))
+        self.dir.join(crate::os::program_name(&format!("{}{name}", crate::PROGRAM_PREFIX)))
     }
 
     /// The module's own folder.

@@ -1,0 +1,65 @@
+//! `n333-pack`: builds what 333 Standard ships. The signed official modules, the
+//! Tor bridge programs from source, the packages of every system, and the fonts
+//! the window carries. Each step is a command of its own, so a build that stops
+//! goes on from the step that failed. The packaging formats are the files in
+//! `packaging/` (the .spec, PKGBUILD, .iss, .desktop, Info.plist, udev rule),
+//! read by each format's own builder: dpkg-deb, rpmbuild, makepkg, Inno Setup's
+//! compiler, and Apple's tools on a Mac.
+
+#![forbid(unsafe_code)]
+
+mod fonts;
+mod linux;
+mod other;
+mod util;
+
+use std::path::Path;
+use std::process::ExitCode;
+
+const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
+  modules BIN TARGET VERSION SEED SIGN OUT
+      the official modules from the folder BIN, for TARGET (x86_64-linux,
+      x86_64-windows, aarch64-macos), with a manifest signed by the program SIGN
+      (n333-sign) with the source key's seed SEED
+  transports GOOS GOARCH OUT
+      lyrebird and snowflake-client from source at pinned release tags (git, go)
+  tree BIN MODULES TRANSPORTS OUT
+      the files every Linux package installs (TRANSPORTS: a folder, or - for none)
+  deb TREE VERSION FILE        the Ubuntu and Debian package (dpkg-deb)
+  rpm TREE VERSION OUT         the Fedora package (rpmbuild)
+  arch TREE VERSION OUT        the Arch package (makepkg, on Arch)
+  windows BIN MODULES TRANSPORTS VERSION OUT ISCC...
+      the Windows installer; ISCC is the compiler's command (iscc, or wine ISCC.exe)
+  macos BIN MODULES TRANSPORTS VERSION OUT
+      the macOS app (sips, iconutil and codesign, on a Mac)
+  fonts SITE NOTO OUT
+      the window's fonts: Atkinson and Fraunces from the site's font folder SITE,
+      the Korean face from the variable Noto Sans CJK collection NOTO";
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let p = Path::new;
+    let some = |t: &str| (t != "-").then(|| Path::new(t).to_path_buf());
+    let done = match a.as_slice() {
+        ["modules", bin, target, version, seed, sign, out] => other::modules(p(bin), target, version, p(seed), p(sign), p(out)),
+        ["transports", goos, goarch, out] => other::transports(goos, goarch, p(out)),
+        ["tree", bin, modules, transports, out] => linux::tree(p(bin), p(modules), some(transports).as_deref(), p(out)),
+        ["deb", tree, version, file] => linux::deb(p(tree), version, p(file)),
+        ["rpm", tree, version, out] => linux::rpm(p(tree), version, p(out)),
+        ["arch", tree, version, out] => linux::arch(p(tree), version, p(out)),
+        ["windows", bin, modules, transports, version, out, iscc @ ..] if !iscc.is_empty() => {
+            other::windows(p(bin), p(modules), some(transports).as_deref(), version, p(out), iscc)
+        }
+        ["macos", bin, modules, transports, version, out] => other::macos(p(bin), p(modules), some(transports).as_deref(), version, p(out)),
+        ["fonts", site, noto, out] => fonts::make(p(site), p(noto), p(out)),
+        _ => Err(USAGE.to_string()),
+    };
+    match done {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("n333-pack: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -135,7 +135,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// watched, so its leaf of the epoch is stored then too (a Tor node signs its
     /// first record only with its onion).
     pub(crate) fn refresh_address(&mut self, epoch: u64) {
-        if self.genesis.is_none() || !self.has_file || (self.cfg.address_later && self.cfg.listen.is_none()) {
+        if self.genesis.is_none() || !self.has_file || self.doors.hold || (self.cfg.address_later && self.cfg.listen.is_none()) {
             return;
         }
         let unwatched = self.locals.iter().any(|l| self.watch.find(&l.id).is_none());
@@ -150,9 +150,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let stated = self.watch.find(&id).map_or(NONE, |(_, m)| m.stated);
             if stated != NONE {
                 let stated = u64::from(stated);
-                let caps: Vec<u16> = if local == 0 { self.offers().iter().map(|o| o.cap).collect() } else { Vec::new() };
-                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.cfg.listen)
-                    && self.own_key.get(&id).is_some_and(|k| *k == (self.stated_key(), self.states_only()))
+                let caps: Vec<u16> = self.offers_of(local).iter().map(|o| o.cap).collect();
+                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.stated_addr(local))
+                    && self.own_key.get(&id).is_some_and(|k| *k == (self.stated_key(local), self.states_only(local)))
                     && self.serving.offered_right(&id, &caps);
                 if stated >= epoch || same && !self.back_from_away(stated, epoch) {
                     continue;
@@ -161,8 +161,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let Some(inception) = self.locals.get(local).map(|l| l.inception.to_bytes().to_vec()) else {
                 continue;
             };
-            let offers = if local == 0 { self.offers() } else { Vec::new() };
-            let a = Address { rule: self.cfg.rule, epoch, inception, addr: self.cfg.listen.clone(), key: self.stated_key(), only: self.states_only(), offers };
+            let offers = self.offers_of(local);
+            let (addr, key, only) = (self.stated_addr(local), self.stated_key(local), self.states_only(local));
+            let a = Address { rule: self.cfg.rule, epoch, inception, addr, key, only, offers };
             if let Some(bytes) = self.sign_record(local, domain::REC_ADDR, &a) {
                 self.take(&Item { kind: Kind::Address.number(), bytes });
                 signed += 1;

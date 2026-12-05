@@ -68,8 +68,8 @@ pub(crate) fn make_identity(dir: &Path, epoch: u64) -> io::Result<(Local, Vec<u8
     let secret = Secret { seed, key: key.to_bytes().to_vec(), inception: local.inception.to_bytes().to_vec() };
     std::fs::create_dir_all(dir)?;
     let file = seed_file(dir, &local.id);
-    std::fs::write(&file, [&seed[..], &secret.inception].concat())?;
-    std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    // Made private from the start, on every system, so the seed is never readable by others.
+    std::io::Write::write_all(&mut n333_modkit::os::create_private(&file)?, &[&seed[..], &secret.inception].concat())?;
     Ok((local, marks, secret))
 }
 

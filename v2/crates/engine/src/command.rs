@@ -20,6 +20,10 @@ pub enum Command {
         addr: String,
         /// How to seal it.
         seal: Seal,
+        /// `addr` is the door of this identity, not its own address: ask the node
+        /// there to introduce this one, and dial the identity where it says
+        /// (spec/entry.md section 11). Never through Tor: the runtime fails it.
+        door: Option<Identity>,
     },
     /// Write bytes (whole frames) after `delay_ms` milliseconds.
     Send {

@@ -4,8 +4,10 @@
 //! epoch and the encryption, and switches each module the node carries on and
 //! off. Behind the expert switch it opens the node's settings. It drives a real
 //! `333-nano` only through what the nano offers every program: its local API
-//! (`<home>/control.sock`), its files, and its own commands (`333-nano module
-//! on|off`); so the nano stays the same program with or without a window.
+//! (`<home>/control.sock`), its files, and its own commands (`333-nano start`,
+//! `333-nano module on|off`); so the nano stays the same program with or without
+//! a window, and a node the window starts comes back after a reboot the way
+//! `333-nano start` brings it back.
 //!
 //! ```text
 //! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang en|ko]
@@ -13,6 +15,8 @@
 //! ```
 
 #![forbid(unsafe_code)]
+// A window, not a console program: Windows opens no console beside it.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 use n333_standard::catalog::{Lang, say, tr};
 use n333_standard::prefs::Prefs;
@@ -44,7 +48,7 @@ struct Args {
 
 /// The `333-nano` beside this program, else the one on the PATH.
 fn nano_beside() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("333-nano")));
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(n333_modkit::os::program_name("333-nano"))));
     beside.filter(|p| p.is_file()).unwrap_or_else(|| PathBuf::from("333-nano"))
 }
 
@@ -54,7 +58,7 @@ fn size(word: &str) -> Option<[f32; 2]> {
 }
 
 fn args() -> Result<Args, String> {
-    let home = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"));
+    let home = n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"));
     let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None };
     let mut it = std::env::args().skip(1);
     while let Some(w) = it.next() {
@@ -112,8 +116,23 @@ fn main() -> ExitCode {
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{}", say(lang, "error.command", &["333-standard", &e.to_string()]));
+            let text = say(lang, "error.command", &["333-standard", &e.to_string()]);
+            eprintln!("{text}");
+            show_error(title, &text);
             ExitCode::FAILURE
         }
+    }
+}
+
+/// On Windows the app has no console, so a window that cannot open says why in
+/// a message box of the system (PowerShell, which every supported Windows has;
+/// the text goes through the environment, so none of it is read as a command).
+/// As OfflineCoin's app does.
+fn show_error(title: &str, text: &str) {
+    if cfg!(windows) {
+        let script = "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show($env:N333_TEXT, $env:N333_TITLE, 'OK', 'Error') | Out-Null";
+        let mut cmd = std::process::Command::new("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]).env("N333_TITLE", title).env("N333_TEXT", text);
+        let _ = n333_modkit::os::no_window(&mut cmd).status();
     }
 }

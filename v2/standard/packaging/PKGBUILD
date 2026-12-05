@@ -1,0 +1,19 @@
+# The Arch package, from the folder `n333-pack tree` makes (`n333-pack arch` runs makepkg):
+#   N333_TREE=<tree> N333_VERSION=<version> makepkg
+# The libraries the window opens while running, which no linker records, are
+# in depends with the rest.
+pkgname=333-standard
+pkgver=${N333_VERSION:-0.1.0}
+pkgrel=1
+pkgdesc='333 Standard, a 333 node with its window'
+arch=('x86_64')
+url='https://github.com/needmoretruth/333'
+license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause')
+depends=('glibc' 'gcc-libs' 'libglvnd' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrender' 'libxkbcommon' 'libxkbcommon-x11')
+options=('!strip' '!debug')
+
+package() {
+  cp -a "${N333_TREE:?set N333_TREE to the n333-pack tree folder}/usr" "$pkgdir/"
+  install -D -m 644 "$pkgdir/usr/share/doc/333-standard/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  for l in "$pkgdir"/usr/share/doc/333-standard/LICENSE.*; do install -m 644 "$l" "$pkgdir/usr/share/licenses/$pkgname/"; done
+}

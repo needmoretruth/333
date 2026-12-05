@@ -149,8 +149,7 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) keys: BTreeMap<Identity, [u8; 32]>,
     /// Where each local identity is in `locals`.
     pub(crate) local_ids: BTreeMap<Identity, usize>,
-    /// The address each local identity's newest record states (so that
-    /// re-stating it reads no record).
+    /// The address each local identity's newest record states (re-stating it reads no record).
     pub(crate) own_addr: BTreeMap<Identity, Option<String>>,
     /// The static key each local identity's newest record states.
     pub(crate) own_key: BTreeMap<Identity, (Option<[u8; 32]>, bool)>,
@@ -188,11 +187,12 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) serving: crate::share::Serving,
     /// The newest rotation or retirement of each identity that has one.
     pub(crate) turns: BTreeMap<Identity, crate::rotate::Turn>,
+    /// This node's door and the identities reached through doors.
+    pub(crate) doors: crate::door::Doors,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
-    /// An engine over `journal` at unix time `now`, with the watch table rebuilt
-    /// from it.
+    /// An engine over `journal` at unix time `now`, with the watch table rebuilt from it.
     pub fn new(cfg: Config, journal: J, mut platform: P, now: u64) -> Self {
         let epoch = epoch_at(now, cfg.net);
         let (watch, genesis) = (Watch::new(cfg.watch, epoch), cfg.genesis);
@@ -237,6 +237,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             checks: crate::check::Checks::default(),
             serving: crate::share::Serving::default(),
             turns: BTreeMap::new(),
+            doors: crate::door::Doors::default(),
         };
         e.load();
         e

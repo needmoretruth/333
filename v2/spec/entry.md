@@ -208,3 +208,51 @@ A node talks to a bounded set of nodes, never to all of them.
 sixteenth of an epoch the node asks the next path it has not asked this epoch:
 its neighbours, then the missing identity's own node, then the DHT nodes holding
 that identity. An eclipse needs every one of those paths hostile.
+
+## 11. Behind a home router (default)
+
+A node that listens on no address of its own and has no Tor module still lets
+others dial it, in two ways, so no port forwarding is needed. Nothing of this
+runs with a Tor module: Tor never falls back to a direct connection.
+
+**Router ports (default).** At start the node listens on port 3333 of every
+local address (any free port when 3333 is taken) and asks its router for the
+same port outside: UPnP IGD (SSDP with TTL 1 on the local segment), then PCP
+(RFC 6887 MAP), then NAT-PMP (RFC 6886), at the default gateway only. It asks
+for a lease of 2 hours (a UPnP router that grants only permanent maps gets one)
+and renews every quarter epoch, from 5 seconds to 10 minutes. It states the
+outside address only while the router keeps the map and only when that address
+is public (not private, shared 100.64.0.0/10, loopback or link-local: a carrier
+NAT's map leads nowhere); when a renewal fails it states no mapped address from
+the next record on, and on stop it gives the port back. It holds its first
+record until the router answered or a quarter epoch (2 to 15 seconds) passed.
+
+**Doors (default).** A node with no router port keeps one connection open to a
+dialable node of the network (its door: a node that states a listening address,
+chosen neighbours first), sends `Punch::Hold(identity)` on it and gets
+`Punch::Open(address seen)`. Its address record then states the door's address
+and key with offer 7 (spec/stable.md). A dialler that holds such a record dials
+the door, sends `Punch::Ask(identity)`, and the door sends `Punch::Dial(dialler
+as seen)` to the node behind it and `Punch::Dial(node as seen)` to the dialler.
+Both then open a TCP connection to the other from the port of their connection
+to the door at once (simultaneous open), trying for 5 seconds (each try 1.5
+seconds, 150 ms apart), and the dialler seals it to the key of the identity it
+asked for, so a door that lies only causes a failed dial. The door learns only
+the two addresses it sees anyway and the identity asked for, which the dialler
+would show the node itself; nothing about either machine travels.
+
+**Limits (default).** A door node holds at most 64 doors, 2 per identity, and
+introduces at most 30 diallers a minute per address; a node behind a door
+answers at most 30 introductions a minute. A Hold to a full door node gets
+`Punch::Shut`. The node behind the door sends TCP keepalives after 4 minutes of
+silence, every 30 seconds (home routers drop idle TCP maps after about an hour
+at the median, half of them before the 2 hours 4 minutes RFC 5382 asks: Hätönen
+et al., IMC 2010); the door node after 10 minutes. A door that closes is
+replaced by the next candidate; one that failed is skipped for 2 minutes. A
+record with offer 7 never enters the DHT table: the node behind it answers no
+DHT questions.
+
+**What it cannot do.** A router that gives each connection a new outside port
+(symmetric NAT, some carrier NATs) defeats the simultaneous open; such a node
+stays outgoing-only, as before. Punch frames come first on a connection, before
+any Hello; a node without this section drops the connection.

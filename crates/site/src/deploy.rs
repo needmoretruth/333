@@ -21,8 +21,9 @@
 //!    ask the server for its home page for about thirty seconds. If the restart fails or
 //!    no page comes, `current` goes back to the release that ran before and that one is
 //!    restarted.
-//! 6. Tell search engines (IndexNow) which pages' dates changed since the release that
-//!    ran before. That can only be logged as failing, never fail the deploy.
+//! 6. Tell search engines (IndexNow) which pages' dates changed since the dates they last
+//!    accepted, recorded in `<releases>/.indexnow.json`. That can only be logged as
+//!    failing, never fail the deploy.
 //! 7. Delete all but the newest three releases. The one `current` names is never deleted.
 //!
 //! IF ANYTHING FAILS, what ran before keeps running and this exits non-zero with the
@@ -123,7 +124,7 @@ pub(crate) fn run(args: &Args) -> anyhow::Result<()> {
         return Err(roll_back(args, running.as_deref(), &target, &short, broken));
     }
     tracing::info!("{short} is running");
-    indexnow::notify(before.as_deref(), &staged);
+    indexnow::notify(&args.releases, &staged);
     for gone in release::prune(&args.releases, KEEP)? {
         tracing::info!("deleted {}", gone.display());
     }
@@ -148,7 +149,7 @@ fn date_if_undated(args: &Args, target: &str) {
     match restart(&args.unit).and_then(|()| guard::serving(args.listen)) {
         Ok(()) => {
             tracing::info!("dated the running release's pages");
-            indexnow::notify(None, &site_copy);
+            indexnow::notify(&args.releases, &site_copy);
         }
         Err(error) => tracing::error!("dated the running release's pages: {error:#}"),
     }

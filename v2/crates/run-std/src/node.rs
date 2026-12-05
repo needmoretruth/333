@@ -32,7 +32,11 @@ pub type Node = Engine<FsJournal, OsPlatform>;
 /// What reaches the loop.
 #[derive(Debug)]
 pub(crate) enum Input {
-    Accepted(Link),
+    Accepted(net::Open),
+    /// The router sends this address here now, or none (`crate::portmap`).
+    Mapped(Option<String>),
+    /// News of this node's own door (`crate::door`).
+    Door(crate::door::Event),
     Connected(ConnId, Link),
     /// A frame, holding its share of the read budget until it is handled.
     Frame(ConnId, Frame, net::Held),
@@ -179,6 +183,9 @@ struct Running {
     wire: WireLog,
     /// Ticks since start.
     ticks: u32,
+    /// The router's port and the doors (`crate::reach`).
+    reach: crate::reach::Reach,
+    ctx: crate::door::Ctx,
 }
 
 /// Runs a node until it is told to stop.
@@ -195,13 +202,17 @@ pub async fn run(home: Home) -> io::Result<()> {
     let (tx, mut rx) = unbounded_channel::<Input>();
     let first = home.identities()?.into_iter().next().map(|(seed, _)| seed);
     let sealing = Arc::new(Sealing::new(settings.encrypt, static_key(first.as_ref())));
-    let (transport, forward) = net::bind(&home, &mut settings, &tx, &sealing).await?;
+    let doors = Arc::new(crate::door::Doors::default());
+    let (transport, forward) = net::bind(&home, &mut settings, &tx, &sealing, &doors).await?;
+    let mut reach = crate::reach::Reach::new(settings.listen.is_some(), transport.is_some(), settings.net, doors.clone());
+    reach.start(&mut engine, &tx, &sealing).await;
+    let ctx = crate::door::Ctx { sealing: sealing.clone(), to_node: tx.clone(), doors };
     control::serve(&home.control(), tx.clone())?;
     let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, tx.clone()).await;
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let (writers, budget, counts) = (BTreeMap::new(), net::Budget::new(), Counts::default());
-    let mut r = Running { home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire: WireLog::from_env(), ticks: 0 };
+    let mut r = Running { home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire: WireLog::from_env(), ticks: 0, reach, ctx };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
@@ -221,6 +232,7 @@ pub async fn run(home: Home) -> io::Result<()> {
         }
         if stop {
             r.modules.stop_all().await;
+            r.reach.stop().await;
             // Let the local API task write "stopping" before the runtime goes away;
             // otherwise the client sees a closed socket and reports the node as not running.
             tokio::time::sleep(Duration::from_millis(200)).await;
@@ -256,6 +268,7 @@ impl Running {
             self.engine.set_snapshot(crate::serving::snapshot_span(&self.home.dir));
         }
         self.ticks = self.ticks.wrapping_add(1);
+        self.reach.tick(&mut self.engine, &self.ctx);
         self.engine.tick(unix_now());
         self.modules.tick();
     }
@@ -264,14 +277,16 @@ impl Running {
     fn handle(&mut self, input: Input) -> bool {
         let (engine, writers, tx, budget) = (&mut self.engine, &mut self.writers, &self.tx, &self.budget);
         match input {
-            Input::Accepted(link) => {
-                self.counts.add(false, link.session.is_some());
-                if link.session.is_some() {
-                    self.wire.sealed(link.resumed);
+            Input::Accepted(open) => {
+                self.counts.add(false, open.sealed);
+                if open.sealed {
+                    self.wire.sealed(open.resumed);
                 }
-                let conn = engine.accept_from(link.stream.peer_addr().map_or(0, |a| crate::serving::source_of(a.ip())));
-                writers.insert(conn, net::attach(conn, link, tx, budget));
+                let conn = engine.accept_from(open.peer.map_or(0, |a| crate::serving::source_of(a.ip())));
+                writers.insert(conn, net::attach(conn, open, tx, budget));
             }
+            Input::Mapped(addr) => self.reach.mapped(engine, addr),
+            Input::Door(e) => self.reach.door_event(engine, e),
             Input::Connected(conn, link) => {
                 self.counts.add(true, link.session.is_some());
                 if link.session.is_some() {
@@ -321,6 +336,7 @@ impl Running {
             "status" => {
                 let mut out = status_lines(&self.engine);
                 out.push_str(&self.counts.lines(self.sealing.mode));
+                out.push_str(&self.reach.lines());
                 if let Some(t) = &self.transport {
                     let socks = if let Via::Socks(p) = self.via { format!(" socks={p}") } else { String::new() };
                     out.push_str(&format!("transport {t} ready={}{socks}\n", u8::from(self.via != Via::Down)));
@@ -364,7 +380,7 @@ impl Running {
 
     fn apply(&mut self, c: Command) {
         match c {
-            Command::Connect { conn, addr, seal } => net::dial(conn, addr, self.via, seal, self.sealing.clone(), self.tx.clone()),
+            Command::Connect { conn, addr, seal, door } => net::dial(conn, addr, self.via, seal, door, self.sealing.clone(), self.tx.clone()),
             Command::Send { conn, bytes, delay_ms } => {
                 self.wire.note(&bytes);
                 if let Some(w) = self.writers.get(&conn) {

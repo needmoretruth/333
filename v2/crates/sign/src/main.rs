@@ -33,9 +33,8 @@ fn random() -> Result<[u8; 32], String> {
 
 fn keygen(path: &str) -> Result<String, String> {
     use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt;
     let b = random()?;
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut f = n333_modkit::os::create_private(std::path::Path::new(path)).map_err(|e| format!("{path}: {e}"))?;
     f.write_all(&b).map_err(|e| format!("{path}: {e}"))?;
     Ok(SourceKey::of_seed(&Seed::from_bytes(b)).text())
 }

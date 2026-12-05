@@ -1,6 +1,6 @@
 //! The fonts, carried inside the program (all SIL Open Font License 1.1, see
 //! `fonts/`): Atkinson Hyperlegible Next for text, Noto Sans KR for Hangul,
-//! Fraunces for the 333 mark. `fonts/make-fonts.py` builds them. No system font
+//! Fraunces for the 333 mark. `n333-pack fonts` builds them. No system font
 //! is read, so the window looks the same on every desktop.
 
 use egui::{FontData, FontDefinitions, FontFamily};

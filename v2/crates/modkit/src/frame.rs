@@ -1,4 +1,4 @@
-//! The module socket, version 1 (`spec/modules.md`, section 2).
+//! The module link, version 1 (`spec/modules.md`, section 2).
 //!
 //! Each frame is `length (4 bytes BE, counts what follows) || kind (2 bytes BE) ||
 //! body`, the same header as the network's frames, so an implementation in any
@@ -8,7 +8,7 @@
 //! captured exchange should understand it. Unknown kinds and unknown keys are
 //! skipped, never refused, so either side can grow within version 1.
 
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use std::io::{Read, Write};
 
 /// FROZEN: the most a frame's length field may say (kind and body).
 pub const MAX_FRAME: usize = 65_536;
@@ -127,10 +127,10 @@ impl Message {
 ///
 /// # Errors
 /// On a read error, a cut frame, a length over [`MAX_FRAME`] or a malformed body.
-pub async fn read<R: AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Option<Message>> {
+pub fn read<R: Read>(r: &mut R) -> std::io::Result<Option<Message>> {
     let mut len = [0u8; 4];
-    match r.read_exact(&mut len).await {
-        Ok(_) => {}
+    match r.read_exact(&mut len) {
+        Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
         Err(e) => return Err(e),
     }
@@ -139,7 +139,7 @@ pub async fn read<R: AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Option<Mes
         return Err(std::io::ErrorKind::InvalidData.into());
     }
     let mut buf = vec![0u8; n];
-    r.read_exact(&mut buf).await?;
+    r.read_exact(&mut buf)?;
     let (kind, body) = buf.split_at(2);
     let kind = u16::from_be_bytes([kind.first().copied().unwrap_or(0), kind.get(1).copied().unwrap_or(0)]);
     Message::from_parts(kind, body).map(Some).ok_or_else(|| std::io::ErrorKind::InvalidData.into())
@@ -149,9 +149,9 @@ pub async fn read<R: AsyncRead + Unpin>(r: &mut R) -> std::io::Result<Option<Mes
 ///
 /// # Errors
 /// On a write error.
-pub async fn write<W: AsyncWrite + Unpin>(w: &mut W, m: &Message) -> std::io::Result<()> {
-    w.write_all(&m.to_bytes()).await?;
-    w.flush().await
+pub fn write<W: Write>(w: &mut W, m: &Message) -> std::io::Result<()> {
+    w.write_all(&m.to_bytes())?;
+    w.flush()
 }
 
 #[cfg(test)]
@@ -183,13 +183,13 @@ mod tests {
         assert!(Message::from_parts(STATE, &bytes[6..]).is_some());
     }
 
-    #[tokio::test(flavor = "current_thread")]
-    async fn frames_cross_a_socket() {
-        let (mut a, mut b) = tokio::net::UnixStream::pair().unwrap();
-        write(&mut a, &Message::new(HELLO).with("module", "meet")).await.unwrap();
-        drop(a);
-        let got = read(&mut b).await.unwrap().unwrap();
+    #[test]
+    fn frames_cross_a_pipe() {
+        let (mut r, mut w) = std::io::pipe().unwrap();
+        write(&mut w, &Message::new(HELLO).with("module", "meet")).unwrap();
+        drop(w);
+        let got = read(&mut r).unwrap().unwrap();
         assert_eq!((got.kind, got.get("module")), (HELLO, Some("meet")));
-        assert!(read(&mut b).await.unwrap().is_none());
+        assert!(read(&mut r).unwrap().is_none());
     }
 }

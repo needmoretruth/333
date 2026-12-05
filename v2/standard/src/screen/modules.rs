@@ -2,7 +2,7 @@
 //! stops its process, and what the node says of it. A module the node does not
 //! carry is not listed: the window promises nothing that is not there.
 
-use super::{Cx, setting};
+use super::{Cx, setting, tor};
 use crate::catalog::{say, tr};
 use crate::link::{Node, Order};
 use crate::modules::{self, KNOWN};
@@ -60,9 +60,11 @@ fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, t: &Tokens, name: &str) {
         r.clicked()
     });
     problems(ui, cx, name);
-    if clicked {
+    // Switching Tor on where it is blocked shows the warning first.
+    if clicked && (on || !tor::holds(ui, cx, name)) {
         cx.orders.push(Order::Switch(name.to_string(), !on));
     }
+    tor::panel(ui, cx, name);
 }
 
 /// The names to list: the carried modules the window has words for in its

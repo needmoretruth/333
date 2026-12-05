@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod control;
+mod door;
 pub mod entry;
 pub mod home;
 mod mainline;
@@ -15,10 +16,14 @@ mod modules;
 mod net;
 pub mod node;
 mod platform;
+mod portmap;
+pub mod punch;
+mod reach;
 pub mod seal;
 pub mod serving;
 pub mod socks;
 mod tickets;
+mod upnp;
 mod wire_log;
 
 pub use home::{Home, Settings, Stored};

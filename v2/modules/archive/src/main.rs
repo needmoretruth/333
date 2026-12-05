@@ -145,7 +145,7 @@ async fn work(o: Opts) -> Result<(), String> {
     if o.from.as_deref() == Some("network") && !o.dir.join("chain.zst").is_file() {
         std::fs::create_dir_all(&o.dir).map_err(|e| format!("{}: {e}", o.dir.display()))?;
         let (a, m) = take::over_333(&o).await?;
-        println!("snapshot taken over 333: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
+        eprintln!("snapshot taken over 333: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
         st = node_status(&o.node).await;
     }
     let node = o.node.clone();
@@ -160,7 +160,7 @@ async fn work(o: Opts) -> Result<(), String> {
 
 /// Started by a node: the choices come in the Setup, and a Stop ends it.
 async fn as_module() -> Result<(), String> {
-    let mut link = Link::from_stdin().map_err(|e| e.to_string())?;
+    let mut link = Link::from_stdio().map_err(|e| e.to_string())?;
     let setup = link.hello("archive", env!("CARGO_PKG_VERSION"), &["archive"]).await.map_err(|e| e.to_string())?;
     let pairs: Vec<(String, String)> = ["mode", "keep", "every", "from", "trust", "bucket", "upload", "node-home"]
         .iter()

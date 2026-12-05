@@ -12,25 +12,24 @@ pub(crate) fn ask(home: &Home, what: &str) -> Option<String> {
     rt.block_on(control::request(&home.control(), what))
 }
 
+/// Whether the node of `home` answers its local API now.
+fn answers(home: &Home) -> bool {
+    n333_modkit::os::request(&home.control(), "status", std::time::Duration::from_secs(2)).is_some()
+}
+
 /// Runs the node in the background until the next boot; the old way, and the one
 /// left when there is no service manager.
 fn background(home: &Home) -> Result<String, String> {
     let log = File::create(home.log()).map_err(|e| crate::io_error(&home.log(), &e))?;
     let err = log.try_clone().map_err(|e| crate::io_error(&home.log(), &e))?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let mut child = std::process::Command::new(exe)
-        .arg("--home")
-        .arg(&home.dir)
-        .arg("run")
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err)
-        .spawn()
-        .map_err(|e| e.to_string())?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.arg("--home").arg(&home.dir).arg("run").stdin(Stdio::null()).stdout(log).stderr(err);
+    let mut child = n333_modkit::os::no_window(&mut cmd).spawn().map_err(|e| e.to_string())?;
     // A node that cannot run (a broken home, a port in use) ends within moments:
     // say so with its last words instead of a start that did not happen.
     for _ in 0..50 {
-        if home.control().exists() {
+        if answers(home) {
             break;
         }
         if child.try_wait().ok().flatten().is_some() {
@@ -51,7 +50,7 @@ fn background(home: &Home) -> Result<String, String> {
 
 /// Whether `home` is the default home (`~/.333-nano`): its service has the plain name.
 fn is_default(home: &Home) -> bool {
-    std::env::var_os("HOME").is_some_and(|h| std::path::PathBuf::from(h).join(".333-nano") == home.dir)
+    n333_modkit::os::user_home().is_some_and(|h| h.join(".333-nano") == home.dir)
 }
 
 /// How the user names each kind of service.
@@ -60,6 +59,7 @@ fn shown(kind: Kind) -> &'static str {
         Kind::Systemd | Kind::SystemdRoot => "systemd",
         Kind::Launchd => "launchd",
         Kind::Wsl => "Windows Task Scheduler",
+        Kind::Windows => "Windows startup",
         Kind::None => "-",
     }
 }
@@ -80,6 +80,8 @@ pub(crate) fn start(home: &Home) -> Result<String, String> {
     let job = Job::here(&home.dir, is_default(home))?;
     let done = service::register(kind, &job).and_then(|p| service::execute(&p));
     match done {
+        // A startup entry runs at the next login only: start the node now as well.
+        Ok(_) if kind == Kind::Windows => background(home).map(|_| say("start.service", &[&job.name, shown(kind), &home.log().display().to_string()])),
         Ok(warnings) => {
             let mut out = say("start.service", &[&job.name, shown(kind), &home.log().display().to_string()]);
             for w in warnings {
@@ -96,6 +98,9 @@ pub(crate) fn start(home: &Home) -> Result<String, String> {
 /// with the machine.
 pub(crate) fn stop(home: &Home) -> Result<String, String> {
     let was_running = ask(home, "stop").is_some();
+    // Return once it is gone: an installer replaces or removes the program next,
+    // which Windows refuses while it runs.
+    wait_gone(home);
     let kind = service::kind();
     let job = Job::here(&home.dir, is_default(home))?;
     let removed = match service::unregister(kind, &job)? {
@@ -121,14 +126,18 @@ pub(crate) fn restart(home: &Home) -> Result<(), String> {
         return service::execute(&p).map(|_| ());
     }
     let _ = ask(home, "stop");
-    // The old node removes its socket as it ends; wait for that, then start.
+    wait_gone(home);
+    background(home).map(|_| ())
+}
+
+/// Waits, up to five seconds, until a node asked to stop no longer answers.
+fn wait_gone(home: &Home) {
     for _ in 0..50 {
-        if !home.control().exists() {
+        if !answers(home) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    background(home).map(|_| ())
 }
 
 /// `update`: replaces this program with a newer signed release and restarts a

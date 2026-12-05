@@ -65,6 +65,11 @@ pub enum Kind {
     /// A resumption message (n333-seal): a dialler that holds a ticket from an
     /// earlier sealed connection with the node sends one first instead of a Seal.
     Resume,
+    /// Through a door (spec/entry.md section 11): a node behind a router asks a
+    /// node it can dial to hold the connection, a dialler asks that node to
+    /// introduce it, and the node tells both where to dial at once. Sent first on
+    /// its connection, without a Hello.
+    Punch,
     /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
     /// Record: the anchor of an identity's next presence chain, signed by it.
@@ -79,7 +84,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -104,6 +109,7 @@ impl Kind {
         Self::Part,
         Self::Seal,
         Self::Resume,
+        Self::Punch,
         Self::Address,
         Self::Batch,
         Self::Equivocation,
@@ -138,6 +144,7 @@ impl Kind {
             Self::Part => 24,
             Self::Seal => 25,
             Self::Resume => 26,
+            Self::Punch => 27,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,

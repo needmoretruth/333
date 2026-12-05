@@ -27,10 +27,14 @@ humantime.workspace = true
 # the same crates at the same versions. Already in the tree through the client.
 fluent-bundle.workspace = true
 fluent-syntax.workspace = true
-# The one request `deploy` sends after a switch: telling search engines which pages
-# changed (IndexNow). Already in the tree through the client's meeting point, with the
-# same features; it is the site binary that newly links it.
+# `deploy` asks the restarted server for its home page with it. Already in the tree
+# through the client's meeting point, with the same features.
 ureq.workspace = true
+# Telling search engines which pages changed after a switch (IndexNow): the NMT kit's
+# sender, one copy for every NMT product, written into crates/vendor by
+# `node ~/nmt/kit/bin/kit.mjs sync --product 333` and never edited here. It uses the
+# same ureq, serde_json and sha2 as above; nothing new to build or check.
+nmt-indexnow = { path = "../vendor/nmt-indexnow" }
 rand_core.workspace = true
 serde.workspace = true
 # `raw_value` keeps the node's own `status --json` byte for byte inside the observation

@@ -252,9 +252,10 @@ impl<F: Flash, P: Platform> Board<F, P> {
 
     fn command(&mut self, c: Command) {
         match c {
-            Command::Connect { conn, addr, seal } => {
+            Command::Connect { conn, addr, seal, door } => {
                 let why = match seal {
                     Seal::Key(_) => Some("it seals and a board does not"),
+                    _ if door.is_some() => Some("it waits behind a door and a board does not punch"),
                     _ if !crate::lab::allowed(&addr) => Some("not an address this build dials"),
                     _ => None,
                 };

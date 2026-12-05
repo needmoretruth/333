@@ -51,7 +51,7 @@ async fn answer(mut s: TcpStream, from: SocketAddr, board: Arc<Mutex<Board>>) ->
         let mut b = board.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(r) = &m.visit {
             let kept = b.visit(&m.genesis, from.ip(), r, &mut |k, d, body, scheme, sig| n333_crypto::verify(k, d, body, scheme, sig).is_ok());
-            println!("{} visit {}", unix_now(), if kept.is_ok() { "kept" } else { "refused" });
+            eprintln!("{} visit {}", unix_now(), if kept.is_ok() { "kept" } else { "refused" });
         }
         Met { records: b.answer(&m.genesis) }
     };
@@ -71,7 +71,7 @@ async fn serve(listener: TcpListener) -> io::Result<()> {
 
 /// Runs as a module of a node: the listening address comes in the Setup.
 async fn as_module() -> io::Result<()> {
-    let mut link = Link::from_stdin()?;
+    let mut link = Link::from_stdio()?;
     let setup = link.hello("meet", env!("CARGO_PKG_VERSION"), &["meet"]).await?;
     let Some(listen) = setup.get("listen").and_then(|l| l.parse::<SocketAddr>().ok()) else {
         link.state(&[("ready", "0"), ("problem", "no listen address: 333-nano module set meet listen IP:PORT")]).await?;
@@ -86,7 +86,7 @@ async fn as_module() -> io::Result<()> {
             return Ok(());
         }
     };
-    println!("{} meeting point on {listen}; it learns the address of every visitor", unix_now());
+    eprintln!("{} meeting point on {listen}; it learns the address of every visitor", unix_now());
     let shown = listen.to_string();
     let state = [("ready", "1"), ("listening", shown.as_str())];
     link.state(&state).await?;

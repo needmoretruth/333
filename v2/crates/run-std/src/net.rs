@@ -60,35 +60,103 @@ pub(crate) enum Out {
     Close,
 }
 
+/// A connection set up and split into its two halves, ready for frames.
+pub(crate) struct Open {
+    pub source: Source,
+    pub w: OwnedWriteHalf,
+    pub sealer: Option<Sealer>,
+    /// A frame already read: a plain connection's first one, or the one an
+    /// accepted connection was told apart by.
+    pub first: Option<Frame>,
+    /// Where the connection came from, as this node sees it.
+    pub peer: Option<SocketAddr>,
+    pub sealed: bool,
+    pub resumed: bool,
+}
+
+impl From<Link> for Open {
+    fn from(link: Link) -> Self {
+        let _ = link.stream.set_nodelay(true);
+        let peer = link.stream.peer_addr().ok();
+        let (r, w) = link.stream.into_split();
+        let (sealed, resumed) = (link.session.is_some(), link.resumed);
+        let (sealer, source) = match link.session {
+            Some(s) => (Some(s.sealer), Source::Sealed { r, opener: s.opener, plain: Vec::new(), at: 0 }),
+            None => (None, Source::Plain(r)),
+        };
+        Self { source, w, sealer, first: link.first, peer, sealed, resumed }
+    }
+}
+
+impl std::fmt::Debug for Open {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.sealed { "Open(sealed)" } else { "Open(plain)" })
+    }
+}
+
+impl Open {
+    /// Writes one frame (sealed on a sealed connection).
+    pub(crate) async fn send(&mut self, frame: &Frame) -> io::Result<()> {
+        write_out(&mut self.w, self.sealer.as_mut(), &frame.to_bytes()).await
+    }
+}
+
 /// Starts the tasks of an open connection; returns its writer's channel.
-pub(crate) fn attach(conn: ConnId, link: Link, to_node: &UnboundedSender<Input>, budget: &Budget) -> UnboundedSender<Out> {
-    let _ = link.stream.set_nodelay(true);
-    let (r, w) = link.stream.into_split();
-    let (sealer, source) = match link.session {
-        Some(s) => (Some(s.sealer), Source::Sealed { r, opener: s.opener, plain: Vec::new(), at: 0 }),
-        None => (None, Source::Plain(r)),
-    };
+pub(crate) fn attach(conn: ConnId, link: impl Into<Open>, to_node: &UnboundedSender<Input>, budget: &Budget) -> UnboundedSender<Out> {
+    let Open { source, w, sealer, first, .. } = link.into();
     let (tx, rx) = unbounded_channel();
-    tokio::spawn(read_frames(conn, source, link.first, to_node.clone(), budget.clone()));
+    tokio::spawn(read_frames(conn, source, first, to_node.clone(), budget.clone()));
     tokio::spawn(write_bytes(conn, w, sealer, rx, to_node.clone()));
     tx
 }
 
-/// Sets up a connection the listener accepted (`crate::seal::answer`) and hands
-/// it to the loop; one that may not stay is closed here.
-pub(crate) fn accepted(stream: TcpStream, sealing: Arc<Sealing>, to_node: UnboundedSender<Input>) {
+/// The largest first frame of an accepted connection: a Hello or a Punch frame is
+/// far smaller.
+const FIRST_MAX: usize = 16 * 1024;
+
+/// Sets up a connection the listener accepted (`crate::seal::answer`) and reads
+/// its first frame: a Punch frame goes to the doors this node holds
+/// (`crate::door`), anything else to the loop. One that may not stay is closed here.
+pub(crate) fn accepted(stream: TcpStream, sealing: Arc<Sealing>, to_node: UnboundedSender<Input>, doors: Arc<crate::door::Doors>) {
     tokio::spawn(async move {
-        if let Some(link) = seal::answer(stream, &sealing).await {
-            let _ = to_node.send(Input::Accepted(link));
+        let Some(link) = seal::answer(stream, &sealing).await else {
+            return;
+        };
+        let mut open = Open::from(link);
+        if open.first.is_none() {
+            match open.source.read_frame(FIRST_MAX, IDLE).await {
+                Ok(f) => open.first = Some(f),
+                Err(_) => return,
+            }
+        }
+        if open.first.as_ref().is_some_and(|f| f.kind == n333_wire::Kind::Punch.number()) {
+            doors.serve(open).await;
+        } else {
+            let _ = to_node.send(Input::Accepted(open));
         }
     });
 }
 
 /// Dials `addr` the way `via` says, seals it the way `seal` and the mode say
-/// (`crate::seal::dial`), and reports the result to the loop.
-pub(crate) fn dial(conn: ConnId, addr: String, via: Via, seal: Seal, sealing: Arc<Sealing>, to_node: UnboundedSender<Input>) {
+/// (`crate::seal::dial`), and reports the result to the loop. When `addr` is the
+/// door of `door`, the identity is met through it (`crate::punch`); never through
+/// Tor, which would need this machine's own connections.
+pub(crate) fn dial(
+    conn: ConnId,
+    addr: String,
+    via: Via,
+    seal: Seal,
+    door: Option<n333_wire::Identity>,
+    sealing: Arc<Sealing>,
+    to_node: UnboundedSender<Input>,
+) {
     tokio::spawn(async move {
-        let _ = to_node.send(match seal::dial(via, &addr, seal, &sealing).await {
+        let link = match door {
+            None => seal::dial(via, &addr, seal, &sealing).await,
+            Some(id) if via == Via::Direct => crate::punch::through(&addr, id, seal, &sealing).await,
+            Some(_) => None,
+        };
+        let _ = to_node.send(match link {
             Some(link) => Input::Connected(conn, link),
             None => Input::Failed(conn),
         });
@@ -96,26 +164,37 @@ pub(crate) fn dial(conn: ConnId, addr: String, via: Via, seal: Seal, sealing: Ar
 }
 
 /// Where a reader's bytes come from: the socket, or the chunks opened from it.
-enum Source {
+pub(crate) enum Source {
     Plain(OwnedReadHalf),
     Sealed { r: OwnedReadHalf, opener: Opener, plain: Vec<u8>, at: usize },
 }
 
 impl Source {
-    /// Fills `out`, waiting at most [`IDLE`] for each piece from the socket.
-    async fn read_exact(&mut self, out: &mut [u8]) -> io::Result<()> {
+    /// Reads one frame of at most `max` bytes, waiting at most `idle` for each
+    /// piece from the socket.
+    pub(crate) async fn read_frame(&mut self, max: usize, idle: Duration) -> io::Result<Frame> {
+        let mut prefix = [0u8; LENGTH_LEN];
+        self.read_exact(&mut prefix, idle).await?;
+        let n = frame_length(prefix).filter(|n| *n <= max).ok_or(io::ErrorKind::InvalidData)?;
+        let mut body = vec![0u8; n];
+        self.read_exact(&mut body, idle).await?;
+        Frame::from_bytes(body).ok_or_else(|| io::ErrorKind::InvalidData.into())
+    }
+
+    /// Fills `out`, waiting at most `wait` for each piece from the socket.
+    async fn read_exact(&mut self, out: &mut [u8], wait: Duration) -> io::Result<()> {
         let idle = |e| io::Error::new(io::ErrorKind::TimedOut, e);
         let (r, opener, plain, at) = match self {
-            Self::Plain(r) => return tokio::time::timeout(IDLE, r.read_exact(out)).await.map_err(idle)?.map(|_| ()),
+            Self::Plain(r) => return tokio::time::timeout(wait, r.read_exact(out)).await.map_err(idle)?.map(|_| ()),
             Self::Sealed { r, opener, plain, at } => (r, opener, plain, at),
         };
         let mut filled = 0;
         while filled < out.len() {
             if *at == plain.len() {
                 let mut prefix = [0u8; 2];
-                tokio::time::timeout(IDLE, r.read_exact(&mut prefix)).await.map_err(idle)??;
+                tokio::time::timeout(wait, r.read_exact(&mut prefix)).await.map_err(idle)??;
                 let mut chunk = vec![0u8; chunk_len(prefix).ok_or(io::ErrorKind::InvalidData)?];
-                tokio::time::timeout(IDLE, r.read_exact(&mut chunk)).await.map_err(idle)??;
+                tokio::time::timeout(wait, r.read_exact(&mut chunk)).await.map_err(idle)??;
                 // A chunk that does not open ends the connection.
                 *plain = opener.open(&chunk).map_err(|_| io::ErrorKind::InvalidData)?;
                 *at = 0;
@@ -141,7 +220,7 @@ async fn read_frames(conn: ConnId, mut r: Source, first: Option<Frame>, to_node:
     }
     loop {
         let mut prefix = [0u8; LENGTH_LEN];
-        let ok = r.read_exact(&mut prefix).await.is_ok();
+        let ok = r.read_exact(&mut prefix, IDLE).await.is_ok();
         let Some(n) = ok.then(|| frame_length(prefix)).flatten() else {
             break;
         };
@@ -150,7 +229,7 @@ async fn read_frames(conn: ConnId, mut r: Source, first: Option<Frame>, to_node:
             break;
         };
         let mut body = vec![0u8; n];
-        if r.read_exact(&mut body).await.is_err() {
+        if r.read_exact(&mut body, IDLE).await.is_err() {
             break;
         }
         let Some(frame) = Frame::from_bytes(body) else {
@@ -165,7 +244,7 @@ async fn read_frames(conn: ConnId, mut r: Source, first: Option<Frame>, to_node:
 
 /// Writes `b`, sealed chunk by chunk on a sealed connection: a whole sealed copy
 /// of what the engine handed over would double the writer's memory.
-async fn write_out(w: &mut OwnedWriteHalf, sealer: Option<&mut Sealer>, b: &[u8]) -> io::Result<()> {
+pub(crate) async fn write_out(w: &mut OwnedWriteHalf, sealer: Option<&mut Sealer>, b: &[u8]) -> io::Result<()> {
     let Some(sealer) = sealer else {
         return w.write_all(b).await;
     };
@@ -216,7 +295,7 @@ fn gather(b: &mut Vec<u8>, rx: &mut UnboundedReceiver<Out>) -> Option<Out> {
 /// Binds the listening socket and feeds its connections to the loop. Through a
 /// Tor transport the node listens on a loopback port only, which the onion service
 /// forwards to; others never learn the machine's address.
-async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>, sealing: Arc<Sealing>) -> io::Result<u16> {
+pub(crate) async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>, sealing: Arc<Sealing>, doors: Arc<crate::door::Doors>) -> io::Result<u16> {
     let listener = TcpListener::bind(addr).await?;
     let port = listener.local_addr()?.port();
     tokio::spawn(async move {
@@ -224,7 +303,7 @@ async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>, sealing: Arc<Seali
             if tx.is_closed() {
                 return;
             }
-            accepted(s, sealing.clone(), tx.clone());
+            accepted(s, sealing.clone(), tx.clone(), doors.clone());
         }
     });
     Ok(port)
@@ -238,17 +317,18 @@ pub(crate) async fn bind(
     settings: &mut crate::home::Settings,
     tx: &UnboundedSender<Input>,
     sealing: &Arc<Sealing>,
+    doors: &Arc<crate::door::Doors>,
 ) -> io::Result<(Option<String>, Option<u16>)> {
     let transport = n333_modkit::Registry::of_home(&home.dir).transport()?;
     if transport.is_none() {
         if let Some(l) = &settings.listen {
-            listen(l.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone()).await?;
+            listen(l.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone(), doors.clone()).await?;
         }
         return Ok((None, None));
     }
     // Nothing of this run sees the machine's address: no beacons, no BitTorrent
-    // DHT, no --listen.
+    // DHT, no --listen, no router asked for a port, no door.
     (settings.nearby, settings.mainline_dht, settings.listen) = (false, false, None);
-    let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone()).await?;
+    let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone(), doors.clone()).await?;
     Ok((transport, Some(forward)))
 }

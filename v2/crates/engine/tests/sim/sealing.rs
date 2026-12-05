@@ -2,6 +2,7 @@
 
 use super::Net;
 use n333_engine::{ConnId, Seal};
+use n333_wire::Identity;
 
 impl Net {
     /// What answers machine `d`'s dial of machine `r` sealed as `seal` asks: the
@@ -24,10 +25,15 @@ impl Net {
         }
     }
 
-    /// Machine `i` dials `addr`.
-    pub(super) fn connect(&mut self, i: usize, conn: ConnId, addr: String, seal: Seal) {
+    /// Machine `i` dials `addr`, or through the door at `addr` the machine of
+    /// identity `door` (the punch always meets: the routers are the lab's to test).
+    pub(super) fn connect(&mut self, i: usize, conn: ConnId, addr: String, seal: Seal, door: Option<Identity>) {
         self.machines[i].dialled.push(addr.clone());
-        let target = self.machines.iter().position(|m| m.up && m.cfg.listen.as_deref() == Some(addr.as_str()));
+        self.machines[i].through.extend(door);
+        let target = match door {
+            Some(id) => (0..self.machines.len()).find(|&t| self.machines[t].up && self.id(t) == id),
+            None => self.machines.iter().position(|m| m.up && m.cfg.listen.as_deref() == Some(addr.as_str())),
+        };
         self.machines[i].seals.push((addr, seal));
         match target.map(|t| (t, self.sealed(i, t, seal))) {
             Some((t, Some(shown))) if self.machines[i].up && self.can_link(i, t) => {

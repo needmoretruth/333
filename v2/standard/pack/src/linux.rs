@@ -1,0 +1,155 @@
+//! The Linux packages. One folder of files (`tree`) is what deb, rpm and Arch
+//! each package, so the three cannot differ:
+//!
+//! - `usr/bin/333-standard`, `333-nano`: the window and the node, side by side
+//!   (the window drives the nano beside it);
+//! - `usr/bin/333-mod-esp32`: the ESP32 board module, a command of the nano
+//!   (`333-nano esp32 ...`), found beside it;
+//! - `usr/lib/333/modules/`: the signed official modules;
+//! - `usr/lib/333/lyrebird`, `snowflake-client`: the Tor bridge programs;
+//! - `usr/lib/udev/rules.d/70-333-boards.rules`: lets the person at the
+//!   computer reach a board;
+//! - `usr/share/applications/`, `icons/`: the desktop menu entry and its icon.
+
+use crate::util::{Result, absolute, at, copy_tree, dirs_mode, files, fresh, install, put, run, starting, work};
+use std::path::Path;
+use std::process::Command;
+
+/// The Debian and Ubuntu package's description.
+const ABOUT: &str = "333 Standard, a 333 node with its window
+ Runs a 333 node and its official modules (update, archive, meet, Tor, ESP32
+ boards), shows whether it is in touch, and starts it again after every restart.";
+
+/// Lays out the files every Linux package installs under `out/usr`.
+///
+/// # Errors
+/// When a program, module or bridge program is missing.
+pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, out: &Path) -> Result {
+    let out = fresh(out)?;
+    let usr = out.join("usr");
+    for p in ["333-standard", "333-nano", "333-mod-esp32"] {
+        install(&bin.join(p), &usr.join("bin").join(p), 0o755)?;
+    }
+    put(&usr.join("lib/udev/rules.d/70-333-boards.rules"), files::BOARD_RULES.as_bytes(), 0o644)?;
+    for m in starting(modules, "333-")? {
+        if let Some(name) = m.file_name() {
+            install(&m, &usr.join("lib/333/modules").join(name), 0o644)?;
+        }
+    }
+    let doc = usr.join("share/doc/333-standard");
+    if let Some(t) = transports {
+        for p in ["lyrebird", "snowflake-client"] {
+            install(&t.join(p), &usr.join("lib/333").join(p), 0o755)?;
+        }
+        for l in starting(t, "LICENSE.")? {
+            if let Some(name) = l.file_name() {
+                install(&l, &doc.join(name), 0o644)?;
+            }
+        }
+    }
+    put(&usr.join("share/applications/333-standard.desktop"), files::DESKTOP.as_bytes(), 0o644)?;
+    for (size, png) in files::ICONS {
+        put(&usr.join(format!("share/icons/hicolor/{size}x{size}/apps/333-standard.png")), png, 0o644)?;
+    }
+    put(&doc.join("copyright"), files::LICENSE.as_bytes(), 0o644)?;
+    dirs_mode(&out, 0o755)
+}
+
+/// The newest C library version the programs ask for, read from their symbol
+/// versions, so the package's dependency cannot drift from them.
+fn glibc(programs: &[&Path]) -> Result<String> {
+    let mut newest = (0, 0);
+    for p in programs {
+        let bytes = std::fs::read(p).map_err(at(p))?;
+        for w in bytes.windows(8).enumerate().filter(|(_, w)| *w == b"GLIBC_2.") {
+            let digits: String = bytes.iter().skip(w.0 + 8).take_while(|b| b.is_ascii_digit()).map(|b| char::from(*b)).collect();
+            newest = newest.max((2, digits.parse().unwrap_or(0)));
+        }
+    }
+    Ok(format!("{}.{}", newest.0, newest.1))
+}
+
+/// Bytes of the files under `dir`.
+fn size(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| if e.path().is_dir() { size(&e.path()) } else { e.metadata().map_or(0, |m| m.len()) }).sum()
+}
+
+/// The Ubuntu and Debian package. Depends on the C library the programs ask
+/// for and on the libraries the window opens while running, which no linker
+/// records (`deb-loaded.txt`).
+///
+/// # Errors
+/// When the tree is incomplete or dpkg-deb fails.
+pub(crate) fn deb(tree: &Path, version: &str, file: &Path) -> Result {
+    let w = work("deb")?;
+    let package = w.join("package");
+    copy_tree(tree, &package)?;
+    let usr_bin = package.join("usr/bin");
+    let glibc = glibc(&[&usr_bin.join("333-standard"), &usr_bin.join("333-nano")])?;
+    let loaded: Vec<&str> = files::DEB_LOADED.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let control = format!(
+        "Package: 333-standard\nVersion: {version}\nArchitecture: amd64\nMaintainer: 333 <333@needmoretruth.com>\nInstalled-Size: {}\nDepends: libc6 (>= {glibc}), libgcc-s1, {}\nSection: net\nPriority: optional\nHomepage: https://github.com/needmoretruth/333\nDescription: {ABOUT}\n",
+        size(&package.join("usr")).div_ceil(1024),
+        loaded.join(", ")
+    );
+    put(&package.join("DEBIAN/control"), control.as_bytes(), 0o644)?;
+    dirs_mode(&package, 0o755)?;
+    let file = absolute(file)?;
+    let built = run(Command::new("dpkg-deb").args(["--root-owner-group", "-Zxz", "--build"]).arg(&package).arg(&file));
+    let _ = std::fs::remove_dir_all(&w);
+    built
+}
+
+/// The Fedora package, by rpmbuild from `333-standard.spec`.
+///
+/// # Errors
+/// When rpmbuild fails.
+pub(crate) fn rpm(tree: &Path, version: &str, out: &Path) -> Result {
+    let w = work("rpm")?;
+    let spec = w.join("333-standard.spec");
+    put(&spec, files::SPEC.as_bytes(), 0o644)?;
+    std::fs::create_dir_all(out).map_err(at(out))?;
+    let define = |k: &str, v: &Path| format!("{k} {}", v.display());
+    let built = run(Command::new("rpmbuild").args(["-bb", "--quiet"]).args([
+        "--define",
+        &define("_topdir", &w),
+        "--define",
+        &define("_tree", &absolute(tree)?),
+        "--define",
+        &format!("_version {version}"),
+        "--define",
+        &define("_rpmdir", &absolute(out)?),
+        "--define",
+        "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm",
+    ])
+    .arg(&spec));
+    let _ = std::fs::remove_dir_all(&w);
+    built
+}
+
+/// The Arch package, by makepkg from `PKGBUILD` (run as a user, on Arch).
+///
+/// # Errors
+/// When makepkg fails.
+pub(crate) fn arch(tree: &Path, version: &str, out: &Path) -> Result {
+    let w = work("arch")?;
+    put(&w.join("PKGBUILD"), files::PKGBUILD.as_bytes(), 0o644)?;
+    std::fs::create_dir_all(out).map_err(at(out))?;
+    let built = run(Command::new("makepkg").arg("-f").current_dir(&w).env("N333_TREE", absolute(tree)?).env("N333_VERSION", version).env("PKGDEST", absolute(out)?));
+    let _ = std::fs::remove_dir_all(&w);
+    built
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_newest_glibc_is_read_from_the_program() {
+        let w = work("glibc-test").unwrap_or_default();
+        let p = w.join("prog");
+        let _ = std::fs::write(&p, b"\0GLIBC_2.34\0GLIBC_2.4\0GLIBC_2.39\0");
+        assert_eq!(glibc(&[&p]), Ok("2.39".to_string()));
+        let _ = std::fs::remove_dir_all(&w);
+    }
+}

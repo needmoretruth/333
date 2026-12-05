@@ -13,7 +13,6 @@ use n333_crypto::Seed;
 use n333_wire::{INCEPTION_LEN, Inception};
 use std::fs;
 use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 /// One identity as its file holds it.
@@ -155,7 +154,7 @@ impl Home {
     /// The local API socket.
     #[must_use]
     pub fn control(&self) -> PathBuf {
-        self.dir.join("control.sock")
+        n333_modkit::os::control_path(&self.dir)
     }
 
     /// The log file of a background node.
@@ -242,7 +241,7 @@ impl Home {
         let dir = self.dir.join("identities");
         fs::create_dir_all(&dir)?;
         let n = fs::read_dir(&dir)?.count();
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(dir.join(n.to_string()))?;
+        let mut f = n333_modkit::os::create_private(&dir.join(n.to_string()))?;
         let mut bytes = seed.as_bytes().to_vec();
         bytes.extend_from_slice(&inception.to_bytes());
         f.write_all(&bytes)
@@ -265,7 +264,7 @@ impl Home {
     pub fn replace_identity(&self, file: &Path, seed: &Seed, inception: &Inception, record: &[u8]) -> io::Result<()> {
         let next = file.with_extension("new");
         let _ = fs::remove_file(&next);
-        let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&next)?;
+        let mut f = n333_modkit::os::create_private(&next)?;
         let mut bytes = seed.as_bytes().to_vec();
         bytes.extend_from_slice(&inception.to_bytes());
         bytes.extend_from_slice(record);

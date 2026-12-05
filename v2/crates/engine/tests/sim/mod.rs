@@ -86,6 +86,8 @@ pub struct Machine {
     /// The most Items frames it handed over on one connection before hearing
     /// they were written.
     pub most_unflushed: u32,
+    /// The identities it dialled through their door (spec/entry.md section 11).
+    pub through: Vec<Identity>,
 }
 
 /// The network.
@@ -197,6 +199,7 @@ impl Net {
             plain: 0,
             unwritten: false,
             most_unflushed: 0,
+            through: Vec::new(),
         });
         i
     }
@@ -306,7 +309,7 @@ impl Net {
 
     fn apply(&mut self, i: usize, c: Command) {
         match c {
-            Command::Connect { conn, addr, seal } => self.connect(i, conn, addr, seal),
+            Command::Connect { conn, addr, seal, door } => self.connect(i, conn, addr, seal, door),
             Command::Send { conn, bytes, .. } => {
                 let Some(&(t, c2)) = self.links.get(&(i, conn)) else {
                     return;

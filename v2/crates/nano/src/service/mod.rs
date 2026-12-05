@@ -9,12 +9,14 @@
 //!   machine runs only while a Windows process holds it open, so a unit inside
 //!   WSL would not survive the terminal closing).
 //! - macOS: a launchd agent of the user.
+//! - Windows: a startup entry of the user.
 //!
 //! Each home has its own registration, named after the home, so two nodes on one
 //! machine do not replace each other's.
 
 mod linux;
 mod macos;
+mod windows;
 mod wsl;
 
 use n333_modkit::manifest::sha256;
@@ -54,27 +56,52 @@ pub(crate) enum Kind {
     SystemdRoot,
     Wsl,
     Launchd,
+    /// A startup entry of a Windows user.
+    Windows,
     /// None found: a background process until the next boot.
     None,
 }
 
 /// Whether this process runs in a user namespace (a container, or the test bed's
-/// `unshare -r`): its user ids are not the machine's. A service registered from
-/// there would run outside it, so none is.
+/// `unshare -r`) whose service manager it does not share: a service registered
+/// from there would run outside it, so none is. A container that runs its own
+/// systemd as its first process (the same namespace as ours) keeps its services
+/// inside, so that one counts as a machine. Its first process is ours when its
+/// owner is a user of our namespace: from inside, a user outside shows as the
+/// overflow user (and its namespace link cannot be read without being root).
+#[cfg(unix)]
 fn in_user_namespace() -> bool {
-    std::fs::read_to_string("/proc/self/uid_map").is_ok_and(|m| m.split_whitespace().collect::<Vec<_>>() != ["0", "0", "4294967295"])
+    use std::os::unix::fs::MetadataExt;
+    let mapped = std::fs::read_to_string("/proc/self/uid_map").is_ok_and(|m| m.split_whitespace().collect::<Vec<_>>() != ["0", "0", "4294967295"]);
+    let overflow = std::fs::read_to_string("/proc/sys/kernel/overflowuid").ok().and_then(|s| s.trim().parse::<u32>().ok());
+    let init_ours = overflow.is_some() && std::fs::metadata("/proc/1").is_ok_and(|m| Some(m.uid()) != overflow);
+    mapped && !(init_ours && std::fs::read_to_string("/proc/1/comm").is_ok_and(|c| c.trim() == "systemd"))
+}
+
+#[cfg(not(unix))]
+const fn in_user_namespace() -> bool {
+    false
 }
 
 /// Whether this process is root (the owner of `/proc/self` is its user).
+#[cfg(unix)]
 fn root() -> bool {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata("/proc/self").is_ok_and(|m| m.uid() == 0)
+}
+
+#[cfg(not(unix))]
+const fn root() -> bool {
+    false
 }
 
 /// What this machine has.
 pub(crate) fn kind() -> Kind {
     if cfg!(target_os = "macos") {
         return Kind::Launchd;
+    }
+    if cfg!(windows) {
+        return Kind::Windows;
     }
     if in_user_namespace() {
         return Kind::None;
@@ -122,8 +149,8 @@ impl Job {
     /// The job of `home` run by this program.
     pub(crate) fn here(home: &Path, default: bool) -> Result<Self, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let home = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_path_buf());
-        let user_home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
+        let home = n333_modkit::os::resolved(home);
+        let user_home = n333_modkit::os::user_home().ok_or("HOME is not set")?;
         let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/local/bin:/usr/bin:/bin".into());
         Ok(Self { name: name(&home, default), exe, home, path, user_home })
     }
@@ -147,7 +174,9 @@ pub(crate) fn execute(plan: &Plan) -> Result<Vec<String>, String> {
             Step::Run(w) => w,
         };
         let Some((program, args)) = words.split_first() else { continue };
-        let out = Command::new(program).args(args).stdin(Stdio::null()).output();
+        let mut cmd = Command::new(program);
+        cmd.args(args).stdin(Stdio::null());
+        let out = n333_modkit::os::no_window(&mut cmd).output();
         let ok = out.as_ref().is_ok_and(|o| o.status.success());
         if !ok {
             let why = match &out {
@@ -172,6 +201,7 @@ pub(crate) fn register(kind: Kind, job: &Job) -> Result<Plan, String> {
         Kind::SystemdRoot => Ok(linux::register(job, true)),
         Kind::Launchd => macos::register(job),
         Kind::Wsl => wsl::register(job),
+        Kind::Windows => Ok(windows::register(job)),
         Kind::None => Err("no service manager".into()),
     }
 }
@@ -184,6 +214,7 @@ pub(crate) fn unregister(kind: Kind, job: &Job) -> Result<Option<Plan>, String> 
         Kind::SystemdRoot => linux::unregister(job, true),
         Kind::Launchd => macos::unregister(job)?,
         Kind::Wsl => wsl::unregister(job),
+        Kind::Windows => windows::unregister(job),
         Kind::None => None,
     })
 }
@@ -195,7 +226,9 @@ pub(crate) fn restart(kind: Kind, job: &Job) -> Result<Option<Plan>, String> {
         Kind::SystemdRoot => linux::restart(job, true),
         Kind::Launchd => macos::restart(job)?,
         Kind::Wsl => wsl::restart(job),
-        Kind::None => None,
+        // A startup entry is not a running service: the node is stopped and
+        // started in the background again, as without one.
+        Kind::Windows | Kind::None => None,
     })
 }
 
