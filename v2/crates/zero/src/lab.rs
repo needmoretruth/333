@@ -93,7 +93,8 @@ mod tests {
             n333_run_std::entry::DEFAULT_MEETS.iter().chain(n333_run_std::entry::DEFAULT_MAINLINE).map(|a| a.split(':').next().unwrap()).collect();
         assert!(!public.is_empty());
         // This test names the desktop runtime to read its defaults.
-        files.retain(|(name, _)| !name.ends_with("zero/src/lab.rs"));
+        // Compared by path components, so the test holds where the separator is `\`.
+        files.retain(|(name, _)| !Path::new(name).ends_with(Path::new("zero").join("src").join("lab.rs")));
         for (name, text) in &files {
             for p in &public {
                 assert!(!text.contains(p), "{name} names the public entry point {p}");

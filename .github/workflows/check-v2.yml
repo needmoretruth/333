@@ -35,12 +35,14 @@ jobs:
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked --no-fail-fast
       - name: v2/modules
+        if: ${{ !cancelled() }}
         working-directory: v2/modules
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked --no-fail-fast
       - name: v2/standard
+        if: ${{ !cancelled() }}
         working-directory: v2/standard
         run: |
           cargo fmt --all --check
@@ -62,12 +64,14 @@ jobs:
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked --no-fail-fast
-      - working-directory: v2/modules
+      - if: ${{ !cancelled() }}
+        working-directory: v2/modules
         shell: bash
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked --no-fail-fast
-      - working-directory: v2/standard
+      - if: ${{ !cancelled() }}
+        working-directory: v2/standard
         shell: bash
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings

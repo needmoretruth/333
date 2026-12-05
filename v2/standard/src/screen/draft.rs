@@ -174,7 +174,8 @@ mod tests {
         (d.watch, d.listen, d.seeds, d.direct, d.only) = ("500".into(), "10.33.0.10:3333".into(), "10.33.0.2:3333\n\n".into(), "10.33.0.3:3333".into(), true);
         let (s, contacts) = d.to_settings(&base, Path::new("/h")).unwrap_or_default();
         assert_eq!((s.watch, s.listen.as_deref(), s.seeds.len(), s.encrypt), (500, Some("10.33.0.10:3333"), 1, Encrypt::Only));
-        assert_eq!((s.contacts.as_deref(), contacts.as_str()), (Some("/h/contacts"), "10.33.0.3:3333\n"));
+        let file = Path::new("/h").join("contacts").display().to_string();
+        assert_eq!((s.contacts.as_deref(), contacts.as_str()), (Some(file.as_str()), "10.33.0.3:3333\n"));
         assert_eq!(Draft::of(&s, &contacts).to_settings(&s, Path::new("/h")).map(|(s2, _)| s2 == s), Some(true), "round trip");
     }
 

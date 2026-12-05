@@ -23,6 +23,8 @@ fn each_home_has_its_own_name() {
     assert_ne!(other, name(Path::new("/home/u/c"), false));
 }
 
+// A systemd unit exists on Linux only, and its paths are joined with `/` there.
+#[cfg(unix)]
 #[test]
 fn the_systemd_unit_runs_the_home_with_the_users_path_and_lingers() {
     let j = job("333-nano-1a2b3c4d");
