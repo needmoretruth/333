@@ -2,7 +2,6 @@
 //! not how each thing is drawn.
 
 use super::fonts::strong;
-use super::surface;
 use super::tokens::{self, Tokens};
 use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Label, Layout, Margin, Rect, Response, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui,
@@ -16,8 +15,8 @@ fn focus_ring(ui: &Ui, rect: Rect, response: &Response, t: &Tokens, radius: u8) 
     }
 }
 
-/// An on/off switch, 40 by 22. On is drawn in ink (white on dark, black on
-/// light): 333's colour for "yes" is the text colour, not a brand colour.
+/// An on/off switch, 40 by 22. On is drawn in the seal's colour, as the site
+/// draws a node that is praying.
 /// `enabled` false draws a hollow track that cannot be pressed.
 pub fn switch(ui: &mut Ui, t: &Tokens, id: Id, on: bool, enabled: bool, label: &str) -> Response {
     let (rect, _) = ui.allocate_exact_size(vec2(40.0, 22.0), Sense::hover());
@@ -33,10 +32,10 @@ pub fn switch(ui: &mut Ui, t: &Tokens, id: Id, on: bool, enabled: bool, label: &
         p.circle_stroke(pos2(knob_x, rect.center().y), radius - 5.0, Stroke::new(1.0, t.edge_strong));
     } else {
         let off_track = if response.hovered() { t.faint } else { t.edge_strong };
-        p.rect_filled(rect, round, lerp_colour(off_track, t.on, how_far));
+        p.rect_filled(rect, round, lerp_colour(off_track, t.seal, how_far));
         // Off, the knob is the lightest thing on the track in both themes.
         let off_knob = if t.dark { t.ink } else { Color32::WHITE };
-        let knob = lerp_colour(off_knob, t.on_ink, how_far);
+        let knob = lerp_colour(off_knob, t.on_seal, how_far);
         p.circle_filled(pos2(knob_x, rect.center().y), radius - 4.0, knob);
     }
     focus_ring(ui, rect, &response, t, 11);
@@ -73,12 +72,12 @@ pub fn tag(ui: &mut Ui, t: &Tokens, text: &str, colour: Color32) {
     ui.painter().galley(rect.center() - g.size() / 2.0, g, colour);
 }
 
-/// A button; `main` is the one thing the screen asks for, drawn in ink.
+/// A button; `main` is the one thing the screen asks for, drawn in the seal's colour.
 pub fn button(ui: &mut Ui, t: &Tokens, text: &str, main: bool, enabled: bool) -> Response {
     let font = FontId::new(tokens::TEXT, strong());
     let colour = match (main, enabled) {
         (_, false) => t.faint,
-        (true, true) => t.on_ink,
+        (true, true) => t.on_seal,
         (false, true) => t.ink,
     };
     let g = ui.painter().layout_no_wrap(text.into(), font, colour);
@@ -89,12 +88,10 @@ pub fn button(ui: &mut Ui, t: &Tokens, text: &str, main: bool, enabled: bool) ->
     let p = ui.painter();
     match (main, enabled) {
         (true, true) => {
-            let (top, low) = if hover { (t.main_low, t.main_low) } else { (t.main_top, t.main_low) };
-            p.add(surface::lifted(rect, tokens::RADIUS_CONTROL, t));
-            p.add(egui::Shape::mesh(surface::shaded(rect, f32::from(tokens::RADIUS_CONTROL), |q| top.lerp_to_gamma(low, (q.y - rect.top()) / rect.height()))));
+            p.rect_filled(rect, round, if hover { t.seal_ink } else { t.seal });
         }
         (false, true) => {
-            p.rect_stroke(rect, round, Stroke::new(1.0, if hover { t.faint } else { t.edge_strong }), StrokeKind::Inside);
+            p.rect_stroke(rect, round, Stroke::new(1.5, if hover { t.ink } else { t.edge_strong }), StrokeKind::Inside);
         }
         (_, false) => {
             p.rect_stroke(rect, round, Stroke::new(1.0, t.edge), StrokeKind::Inside);
@@ -169,8 +166,7 @@ pub fn segments<T: Copy + PartialEq>(ui: &mut Ui, t: &Tokens, id: Id, items: &[(
         let here = *value == current;
         let r = ui.interact(rect, id.with(i), Sense::click());
         if here {
-            ui.painter().add(surface::lifted(rect, tokens::RADIUS_CONTROL - 2, t));
-            ui.painter().rect_filled(rect, inner, t.face_top);
+            ui.painter().rect_filled(rect, inner, t.ground);
             ui.painter().rect_stroke(rect, inner, Stroke::new(1.0, t.edge_strong), StrokeKind::Inside);
         } else if r.hovered() {
             ui.painter().rect_filled(rect, inner, t.edge);
@@ -186,27 +182,17 @@ pub fn segments<T: Copy + PartialEq>(ui: &mut Ui, t: &Tokens, id: Id, items: &[(
     chosen
 }
 
-/// A card: a shaded face lifted off the ground (see [`surface::face`]).
-pub fn card<R>(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui) -> R) -> R {
-    card_lit(ui, t, None, add)
-}
-
-/// A card with a light of a meaning colour on its face; `glow` gives where it
-/// shines from, from the card's top left corner.
-pub fn card_lit<R>(ui: &mut Ui, t: &Tokens, glow: Option<(egui::Vec2, Color32, f32)>, add: impl FnOnce(&mut Ui) -> R) -> R {
-    // The face is known only once the content is laid out, so its place in the
-    // painting order is kept first and filled after.
-    let under = ui.painter().add(egui::Shape::Noop);
-    let frame = Frame::new().inner_margin(Margin { left: tokens::CARD_X, right: tokens::CARD_X, top: 4, bottom: 4 });
-    let shown = frame.show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.spacing_mut().item_spacing.y = 0.0;
-        add(ui)
-    });
-    let rect = shown.response.rect;
-    let glow = glow.map(|(at, colour, strength)| surface::Glow { at: rect.min + at, colour, strength });
-    ui.painter().set(under, egui::Shape::Vec(surface::face(rect, t, glow)));
-    shown.inner
+/// A section's rows: flat on the ground, as the site lays out its lists; the
+/// rule over them is the section's (see [`section`]).
+pub fn card<R>(ui: &mut Ui, _t: &Tokens, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let frame = Frame::new().inner_margin(Margin { left: tokens::CARD_X, right: tokens::CARD_X, top: 0, bottom: 0 });
+    frame
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            add(ui)
+        })
+        .inner
 }
 
 /// A row `height` tall: `right` is laid out first from the right edge, then
@@ -225,20 +211,24 @@ pub fn row<R>(ui: &mut Ui, height: f32, left: impl FnOnce(&mut Ui), right: impl 
     out
 }
 
-/// A hairline across the card, between rows, fading at its ends.
+/// A hairline across the width, between rows.
 pub fn divider(ui: &mut Ui, t: &Tokens) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().add(surface::fade_line(rect.left(), rect.right(), rect.center().y, t.edge, 32.0));
+    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, t.edge));
 }
 
-/// The name of a group of cards, above them.
+/// A section's name over an ink rule, as the site heads its sections.
 pub fn section(ui: &mut Ui, t: &Tokens, text: &str) {
-    ui.add_space(tokens::GAP_CARD + 4.0);
-    ui.horizontal(|ui| {
-        ui.add_space(4.0);
-        ui.add(Label::new(RichText::new(text).family(strong()).size(tokens::SECTION).color(t.dim)).selectable(false));
-    });
-    ui.add_space(6.0);
+    ui.add_space(tokens::GAP_CARD);
+    ui.add(Label::new(RichText::new(text).family(strong()).size(tokens::SECTION).color(t.ink)).selectable(false));
+    ui.add_space(8.0);
+    rule(ui, t);
+}
+
+/// The ink rule that opens a section or a row of figures.
+pub fn rule(ui: &mut Ui, t: &Tokens) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.5), Sense::hover());
+    ui.painter().rect_filled(rect, 0.0, t.ink);
 }
 
 /// Text in one line, cut with an ellipsis when it does not fit.
@@ -260,13 +250,71 @@ pub fn field(ui: &mut Ui, t: &Tokens, text: &mut String, hint: &str, width: f32,
     if text.is_empty() && hint.chars().count() > 24 { r.on_hover_text_at_pointer(hint) } else { r }
 }
 
+/// The 333 mark, the site's: three numerals drawn as one stroke each (a flat top,
+/// a diagonal, a round bowl), `height` tall in `colour`. The geometry is the
+/// path of `site/favicon.svg` in its 42 by 18 box, stroke 3.6.
+pub fn mark(ui: &mut Ui, height: f32, colour: Color32) -> Response {
+    let k = height / 18.0;
+    let (rect, response) = ui.allocate_exact_size(vec2(42.0 * k, height), Sense::hover());
+    let (s, r) = (3.6_f32, 4.032_f32);
+    for i in 0..3 {
+        let o = rect.min + vec2(15.0 * i as f32 * k, 0.0);
+        let at = |x: f32, y: f32| o + vec2(x * k, y * k);
+        let mut points = vec![at(s / 2.0, s / 2.0), at(12.0 - s / 2.0, s / 2.0)];
+        let (cx, cy) = (12.0 - s / 2.0 - r, 18.0 - s / 2.0 - r);
+        // The bowl, clockwise from its top to 160 degrees.
+        let steps = 40;
+        for n in 0..=steps {
+            let a = (-90.0 + 250.0 * n as f32 / steps as f32).to_radians();
+            points.push(at(cx + r * a.cos(), cy + r * a.sin()));
+        }
+        ui.painter().add(egui::Shape::line(points, Stroke::new(s * k, colour)));
+    }
+    response
+}
+
+/// The header's mark: the drawn 333 in ink, 18 high.
+pub fn seal(ui: &mut Ui, t: &Tokens) -> Response {
+    mark(ui, 18.0, t.ink)
+}
+
+/// The light or dark switch: a sun in the light theme, a moon in the dark, in a
+/// hairline square as the site's.
+pub fn theme_switch(ui: &mut Ui, t: &Tokens, name: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(tokens::CONTROL, tokens::CONTROL), Sense::click());
+    let p = ui.painter();
+    let edge = if response.hovered() { t.ink } else { t.edge_strong };
+    p.rect_stroke(rect, CornerRadius::same(tokens::RADIUS_CONTROL), Stroke::new(1.0, edge), StrokeKind::Inside);
+    let c = rect.center();
+    let line = Stroke::new(1.5, t.ink);
+    if t.dark {
+        moon(p, c, t.ink, t.ground);
+    } else {
+        p.circle_stroke(c, 3.6, line);
+        for n in 0..8 {
+            let a = (n as f32 * 45.0).to_radians();
+            let d = vec2(a.cos(), a.sin());
+            p.line_segment([c + d * 6.4, c + d * 8.4], line);
+        }
+    }
+    focus_ring(ui, rect, &response, t, tokens::RADIUS_CONTROL);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    response.on_hover_text(name).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A crescent around `c`: a disc of 7 in ink, less a disc of 6 in the ground
+/// moved up and to the right.
+fn moon(p: &egui::Painter, c: egui::Pos2, ink: Color32, ground: Color32) {
+    p.circle_filled(c, 7.0, ink);
+    p.circle_filled(c + vec2(3.4, -3.4), 6.0, ground);
+}
+
 /// The state light: a dot, and once the state changes a ring that grows from it
 /// and fades (`ring` runs 0 to 1).
 pub fn light(ui: &mut Ui, colour: Color32, ring: Option<f32>) {
     let (rect, _) = ui.allocate_exact_size(vec2(14.0, 14.0), Sense::hover());
     let c = rect.center();
-    ui.painter().circle_filled(c, 7.0, colour.gamma_multiply(0.2));
-    ui.painter().circle_filled(c, 4.5, colour);
+    ui.painter().circle_filled(c, 5.0, colour);
     if let Some(r) = ring {
         let eased = 1.0 - (1.0 - r).powi(3);
         ui.painter().circle_stroke(c, 5.0 + 13.0 * eased, Stroke::new(1.5, colour.gamma_multiply(1.0 - r)));

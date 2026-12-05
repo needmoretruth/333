@@ -1,153 +1,152 @@
-//! Colours and sizes: the 333 site's black and white (site/assets/site.css), with
-//! one colour each for in touch, waiting and wrong, and the depth values the
-//! NMT products share (a ground lit from above, shaded faces, soft shadows).
+//! Colours and sizes. The colours are the 333 site's own, read from the one file
+//! that defines them for both (site/assets/tokens.css): each there is
+//! `light-dark(light, dark)`, so a colour changed for the site changes here at
+//! the next build. Flat colours only: no gradient, no shadow.
 
 use egui::Color32;
+use std::sync::LazyLock;
 
 /// Body text.
 pub const TEXT: f32 = 14.0;
 /// Second lines, labels of figures, state words.
 pub const META: f32 = 13.0;
 /// Section names.
-pub const SECTION: f32 = 13.0;
-/// Figures in the status card.
-pub const FIGURE: f32 = 20.0;
+pub const SECTION: f32 = 17.0;
+/// Figures under the state line.
+pub const FIGURE: f32 = 40.0;
 /// The state line at the top.
-pub const HERO: f32 = 22.0;
+pub const HERO: f32 = 26.0;
 /// The 333 mark.
-pub const MARK: f32 = 24.0;
+pub const MARK: f32 = 15.0;
 /// A row with a switch.
-pub const ROW: f32 = 40.0;
+pub const ROW: f32 = 44.0;
 /// Buttons and fields.
 pub const CONTROL: f32 = 34.0;
 /// The header.
-pub const HEADER: f32 = 52.0;
-/// Space between rows of a card and around small things.
+pub const HEADER: f32 = 60.0;
+/// Space between rows of a section and around small things.
 pub const GAP: f32 = 8.0;
-/// Space between cards.
-pub const GAP_CARD: f32 = 16.0;
+/// Space between sections.
+pub const GAP_CARD: f32 = 28.0;
 /// The margin of the page.
-pub const PAGE: i8 = 16;
-/// The inner margin of a card, left and right.
-pub const CARD_X: i8 = 16;
-/// Corner radius of cards.
-pub const RADIUS_CARD: u8 = 12;
+pub const PAGE: i8 = 24;
+/// The inner margin of a section's rows, left and right.
+pub const CARD_X: i8 = 0;
+/// Corner radius of panels.
+pub const RADIUS_CARD: u8 = 2;
 /// Corner radius of buttons and fields.
-pub const RADIUS_CONTROL: u8 = 8;
+pub const RADIUS_CONTROL: u8 = 6;
 /// How long the ring around the state light grows when the state changes.
 pub const RING_SECONDS: f64 = 0.9;
 /// The widest the page grows; a wider window keeps it centred.
-pub const PAGE_WIDTH: f32 = 560.0;
+pub const PAGE_WIDTH: f32 = 600.0;
 
 /// One theme's colours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tokens {
     /// Whether this is the dark theme.
     pub dark: bool,
-    /// Behind everything: the middle of the light from above.
+    /// Behind everything.
     pub ground: Color32,
-    /// The ground where the light falls, at the top.
-    pub ground_top: Color32,
-    /// The ground furthest from the light.
-    pub ground_low: Color32,
-    /// The top of a card's face.
-    pub face_top: Color32,
-    /// The bottom of a card's face.
-    pub face_low: Color32,
-    /// The edge of a card.
-    pub border: Color32,
-    /// The light line along a card's top edge.
-    pub highlight: Color32,
-    /// The shadow under a card.
-    pub shadow: Color32,
-    /// Fields and the tray of the language switch.
+    /// Fields, trays, a row pointed at.
     pub raised: Color32,
-    /// Hairlines.
+    /// Hairlines between rows.
     pub edge: Color32,
     /// Outlines of controls.
     pub edge_strong: Color32,
-    /// Text.
+    /// Text, and the rule over a section.
     pub ink: Color32,
-    /// The mark and the strongest words.
-    pub ink_strong: Color32,
     /// Second lines.
     pub dim: Color32,
     /// Labels of figures, what is unavailable.
     pub faint: Color32,
-    /// In touch, running.
-    pub ok: Color32,
-    /// Starting, waiting.
+    /// Text on ink.
+    pub on_ink: Color32,
+    /// The seal: the mark, in touch and running, a switch that is on, the main button.
+    pub seal: Color32,
+    /// Words and links in the seal's colour, readable on the ground.
+    pub seal_ink: Color32,
+    /// Text and knobs on the seal.
+    pub on_seal: Color32,
+    /// Starting, waiting; a warning to read before going on.
     pub quiet: Color32,
     /// Lost, failed.
     pub bad: Color32,
-    /// A warning to read before going on (Tor where it is blocked).
-    pub warn: Color32,
-    /// A link that opens the browser.
-    pub link: Color32,
-    /// A switch that is on, and the main button.
-    pub on: Color32,
-    /// The knob of a switch that is on, and the main button's text.
-    pub on_ink: Color32,
-    /// The main button's face, top and bottom.
-    pub main_top: Color32,
-    /// See `main_top`.
-    pub main_low: Color32,
 }
 
-/// The dark theme (the site's default).
-pub const DARK: Tokens = Tokens {
-    dark: true,
-    ground: Color32::from_rgb(0x0e, 0x10, 0x14),
-    ground_top: Color32::from_rgb(0x1a, 0x1e, 0x27),
-    ground_low: Color32::from_rgb(0x0a, 0x0c, 0x10),
-    face_top: Color32::from_rgb(0x18, 0x1c, 0x23),
-    face_low: Color32::from_rgb(0x13, 0x16, 0x1c),
-    border: Color32::from_rgba_unmultiplied_const(255, 255, 255, 18),
-    highlight: Color32::from_rgba_unmultiplied_const(255, 255, 255, 16),
-    shadow: Color32::from_rgba_unmultiplied_const(0, 0, 0, 150),
-    raised: Color32::from_rgb(0x1d, 0x20, 0x27),
-    edge: Color32::from_rgb(0x22, 0x24, 0x28),
-    edge_strong: Color32::from_rgb(0x37, 0x39, 0x3d),
-    ink: Color32::from_rgb(0xec, 0xed, 0xef),
-    ink_strong: Color32::from_rgb(0xff, 0xff, 0xff),
-    dim: Color32::from_rgb(0xa3, 0xa7, 0xaf),
-    faint: Color32::from_rgb(0x8e, 0x92, 0x9a),
-    ok: Color32::from_rgb(0x3f, 0xcf, 0x8e),
-    quiet: Color32::from_rgb(0xe8, 0xa3, 0x3d),
-    bad: Color32::from_rgb(0xef, 0x5b, 0x5b),
-    warn: Color32::from_rgb(0xe8, 0xa3, 0x3d),
-    link: Color32::from_rgb(0x8a, 0xb4, 0xf8),
-    on: Color32::from_rgb(0xec, 0xed, 0xef),
-    on_ink: Color32::from_rgb(0x0b, 0x0c, 0x0f),
-    main_top: Color32::from_rgb(0xff, 0xff, 0xff),
-    main_low: Color32::from_rgb(0xd9, 0xdd, 0xe4),
-};
+/// The site's tokens, built into the program.
+const CSS: &str = include_str!("../../../../site/assets/tokens.css");
+
+/// The `(light, dark)` colours of `--name` in `css`.
+fn pair(css: &str, name: &str) -> Option<(Color32, Color32)> {
+    let start = css.find(&format!("--{name}: light-dark("))? + name.len() + 15;
+    let inner = &css[start..start + css[start..].find(')')?];
+    let (light, dark) = inner.split_once(',')?;
+    Some((hex(light.trim())?, hex(dark.trim())?))
+}
+
+/// `#rrggbb` as a colour.
+fn hex(text: &str) -> Option<Color32> {
+    let digits = text.strip_prefix('#').filter(|d| d.len() == 6)?;
+    let byte = |i: usize| u8::from_str_radix(&digits[i..i + 2], 16).ok();
+    Some(Color32::from_rgb(byte(0)?, byte(2)?, byte(4)?))
+}
+
+/// Both themes read from `css`; a name it lacks is magenta, which a test forbids.
+fn read(css: &str) -> (Tokens, Tokens) {
+    let get = |name: &str| pair(css, name).unwrap_or((Color32::from_rgb(255, 0, 255), Color32::from_rgb(255, 0, 255)));
+    let theme = |dark: bool| {
+        let pick = |name: &str| {
+            let (light, night) = get(name);
+            if dark { night } else { light }
+        };
+        Tokens {
+            dark,
+            ground: pick("ground"),
+            raised: pick("raised"),
+            edge: pick("rule"),
+            edge_strong: pick("rule-strong"),
+            ink: pick("ink"),
+            dim: pick("dim"),
+            faint: pick("faint"),
+            on_ink: pick("on-ink"),
+            seal: pick("seal"),
+            seal_ink: pick("seal-ink"),
+            on_seal: pick("on-seal"),
+            quiet: pick("quiet"),
+            bad: pick("bad"),
+        }
+    };
+    (theme(false), theme(true))
+}
+
+static THEMES: LazyLock<(Tokens, Tokens)> = LazyLock::new(|| read(CSS));
 
 /// The light theme.
-pub const LIGHT: Tokens = Tokens {
-    dark: false,
-    ground: Color32::from_rgb(0xf4, 0xf5, 0xf7),
-    ground_top: Color32::from_rgb(0xff, 0xff, 0xff),
-    ground_low: Color32::from_rgb(0xec, 0xee, 0xf2),
-    face_top: Color32::from_rgb(0xff, 0xff, 0xff),
-    face_low: Color32::from_rgb(0xfa, 0xfb, 0xfc),
-    border: Color32::from_rgba_unmultiplied_const(14, 16, 20, 22),
-    highlight: Color32::from_rgba_unmultiplied_const(255, 255, 255, 255),
-    shadow: Color32::from_rgba_unmultiplied_const(14, 16, 20, 40),
-    raised: Color32::from_rgb(0xf1, 0xf2, 0xf4),
-    edge: Color32::from_rgb(0xe3, 0xe4, 0xe6),
-    edge_strong: Color32::from_rgb(0xc6, 0xc8, 0xcb),
-    ink: Color32::from_rgb(0x12, 0x13, 0x16),
-    ink_strong: Color32::from_rgb(0x00, 0x00, 0x00),
-    dim: Color32::from_rgb(0x4a, 0x4f, 0x57),
-    faint: Color32::from_rgb(0x5c, 0x61, 0x69),
-    ok: Color32::from_rgb(0x12, 0x98, 0x5a),
-    quiet: Color32::from_rgb(0xa8, 0x6a, 0x06),
-    bad: Color32::from_rgb(0xc9, 0x34, 0x34),
-    warn: Color32::from_rgb(0xa8, 0x6a, 0x06),
-    link: Color32::from_rgb(0x1a, 0x5f, 0xb4),
-    on: Color32::from_rgb(0x12, 0x13, 0x16),
-    on_ink: Color32::from_rgb(0xff, 0xff, 0xff),
-    main_top: Color32::from_rgb(0x2a, 0x2f, 0x38),
-    main_low: Color32::from_rgb(0x0e, 0x10, 0x14),
-};
+#[must_use]
+pub fn light() -> Tokens {
+    THEMES.0
+}
+
+/// The dark theme.
+#[must_use]
+pub fn dark() -> Tokens {
+    THEMES.1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every colour the window uses is in the site's file, in both themes.
+    #[test]
+    fn every_colour_comes_from_the_site() {
+        let magenta = Color32::from_rgb(255, 0, 255);
+        for t in [light(), dark()] {
+            let all = [t.ground, t.raised, t.edge, t.edge_strong, t.ink, t.dim, t.faint, t.on_ink, t.seal, t.seal_ink, t.on_seal, t.quiet, t.bad];
+            assert!(!all.contains(&magenta), "a name is missing from tokens.css");
+        }
+        assert_eq!(light().ground, Color32::WHITE);
+        assert_ne!(light().ink, dark().ink);
+    }
+}

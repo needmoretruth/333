@@ -5,6 +5,7 @@
 [en]
 app.title = 333 Standard
 app.name = Standard
+theme = Light or dark
 lang.en = EN
 lang.ko = 한국어
 info = About this
@@ -182,6 +183,7 @@ country.tm = Turkmenistan
 [ko]
 app.title = 333 Standard
 app.name = Standard
+theme = 화면 테마
 lang.en = EN
 lang.ko = 한국어
 info = 설명

@@ -80,9 +80,9 @@ pub(super) fn install(ui: &mut Ui, cx: &mut Cx<'_>) {
         let colour = if j.running {
             t.quiet
         } else if j.ok {
-            t.ok
+            t.seal
         } else {
-            t.warn
+            t.quiet
         };
         ui.add_space(tokens::GAP);
         ui.add(egui::Label::new(RichText::new(text).size(tokens::META).color(colour)).wrap().selectable(true));

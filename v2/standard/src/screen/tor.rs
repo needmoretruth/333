@@ -73,7 +73,7 @@ pub(super) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
         return;
     };
     let t = cx.t;
-    let frame = egui::Frame::new().stroke(egui::Stroke::new(1.0, t.warn)).corner_radius(tokens::RADIUS_CONTROL).inner_margin(12);
+    let frame = egui::Frame::new().stroke(egui::Stroke::new(1.0, t.quiet)).corner_radius(tokens::RADIUS_CONTROL).inner_margin(12);
     let next = frame
         .show(ui, |ui| match shown {
             Panel::Warning | Panel::More => warning(ui, cx, l, shown == Panel::More),
@@ -107,7 +107,7 @@ enum Step {
 fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
     let (lang, t) = (cx.lang, cx.t);
     let country = tr(lang, &format!("country.{}", l.code));
-    widgets::line(ui, RichText::new(tr(lang, "tor.warn.title")).size(tokens::TEXT).color(t.warn).strong());
+    widgets::line(ui, RichText::new(tr(lang, "tor.warn.title")).size(tokens::TEXT).color(t.quiet).strong());
     ui.add_space(4.0);
     para(ui, &t, &say(lang, "tor.warn.body", &[country]));
     if more {
@@ -128,7 +128,7 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = tokens::GAP * 2.0;
             for (key, url) in [("tor.link.tor", TOR_SOURCE), ("tor.link.ooni", OONI_SOURCE)] {
-                ui.hyperlink_to(RichText::new(tr(lang, key)).size(tokens::META).color(t.link).underline(), url).on_hover_text(url);
+                ui.hyperlink_to(RichText::new(tr(lang, key)).size(tokens::META).color(t.seal_ink).underline(), url).on_hover_text(url);
             }
         });
         ui.add_space(tokens::GAP);
@@ -155,7 +155,7 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
 fn bridge(ui: &mut Ui, cx: &Cx<'_>, name: &str, l: &Listed) -> Step {
     let (lang, t) = (cx.lang, cx.t);
     let mut text: String = ui.data(|d| d.get_temp(text_id(name))).unwrap_or_default();
-    widgets::line(ui, RichText::new(tr(lang, "tor.bridge.title")).size(tokens::TEXT).color(t.ink_strong).strong());
+    widgets::line(ui, RichText::new(tr(lang, "tor.bridge.title")).size(tokens::TEXT).color(t.ink).strong());
     ui.add_space(4.0);
     para(ui, &t, &say(lang, "tor.bridge.about", &[&l.bridges.join(", ")]));
     ui.add_space(tokens::GAP);
