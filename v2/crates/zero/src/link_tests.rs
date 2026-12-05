@@ -193,6 +193,7 @@ fn a_node_that_does_not_seal_says_so_and_plain_is_ready_at_once() {
 fn a_handshake_that_hangs_is_given_up() {
     let mut tickets = Tickets::default();
     let mut link = Link::<TestRng>::new(ADDR.into(), Seal::Unknown);
+    assert!(!link.stuck(NOW), "not before the transport opened it");
     link.opened(&mut tickets, NOW).unwrap();
     assert!(link.unanswered() && !link.stuck(NOW + HANDSHAKE_TIME));
     assert!(link.stuck(NOW + HANDSHAKE_TIME + 1));

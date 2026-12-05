@@ -182,7 +182,8 @@ impl<R: Rng> Link<R> {
     /// Whether a handshake has run past [`HANDSHAKE_TIME`] at `now`.
     #[must_use]
     pub const fn stuck(&self, now: u64) -> bool {
-        !self.ready() && now > self.opened_at + self.away + HANDSHAKE_TIME
+        // Not before the transport opened it: it has its own time to dial.
+        !self.ready() && !matches!(self.state, State::Waiting) && now > self.opened_at + self.away + HANDSHAKE_TIME
     }
 
     /// The board was away `secs` (its loop held by a long check of records):
