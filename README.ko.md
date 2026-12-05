@@ -46,7 +46,7 @@ curl -fsSL https://the333.dev/install.sh | sh
 
 노드를 만들 때 백업 문자열을 한 번만 보여 줍니다. 적어 두면 노드 파일이 새어 나갔을 때 신원을 새 키로 옮기거나(`rotate`) 끝낼(`retire`) 수 있습니다. 잃어버려도 평소에 쓰는 데는 지장이 없습니다.
 
-설치가 어렵다면 Claude Code, Codex, opencode처럼 내 컴퓨터에서 명령을 실행하는 AI에 아래 프롬프트를 붙여 넣으세요. AI가 Standard와 Nano 중 무엇을 깔지, 바로 연결할지 Tor로 연결할지 물어본 뒤 설치하고 연결됐는지 확인합니다. 프롬프트는 영어지만 AI는 평소에 쓰는 언어로 답합니다. AI가 따르는 순서는 [여기](https://the333.dev/ai/install.md) 있습니다.
+설치가 어렵다면 Claude Code, Codex, opencode처럼 내 컴퓨터에서 명령을 실행하는 AI에 아래 프롬프트를 붙여 넣으세요. AI가 Standard와 Nano 중 무엇을 깔지, 바로 연결할지 Tor로 연결할지 물어본 뒤 설치하고 연결됐는지 확인합니다. 프롬프트는 영어지만 AI는 내가 쓰는 언어나 내가 정한 언어로 답합니다. AI가 따르는 순서는 [여기](https://the333.dev/ai/install.md) 있습니다.
 
 ```text
 Install 333 on this computer and connect it to the 333 network. Read https://the333.dev/ai/install.md and follow it.

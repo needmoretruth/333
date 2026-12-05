@@ -4,6 +4,7 @@ about-meta-title = Qué es esto · 333
 about-meta-description = Qué es 333, cómo se encuentran los nodos, de quién es el archivo, el código y una carta del fundador.
 
 about-heading = Qué es esto
+about-toc-ask = <a href="#ask">Preguntar a una IA</a>
 about-toc-1 = <a href="#finding">Encontrarse</a>
 about-toc-2 = <a href="#file">El archivo no es de nadie</a>
 about-toc-3 = <a href="#code">El código</a>
@@ -14,6 +15,8 @@ about-p3 = Por eso nos tomamos la molestia. No intentamos mantener el archivo a 
 about-p4 = 333 vive mientras alguien esté despierto para pasarlo. Cuando no hay nadie, no vive, y nosotros tampoco.
 about-p5 = No hay nada por encima de esa línea. Ni consejo, ni votación, ni libro de la verdad, ni nadie cuya copia sea la auténtica.
 about-p6 = Hay una sola red. Su primer nodo está escrito en el programa, así que un nodo nuevo puede entrar por cualquier camino y nadie tiene que dejarlo pasar. Un nodo que empieza una red propia ha empezado otra cosa, y eso no es 333.
+about-ask-title = Pregunta a una IA sobre 333
+about-ask-p = Pega esto en una IA que pueda leer la web, como ChatGPT, Claude o Gemini. Lee la wiki de 333 y este sitio y te responde en el idioma en que le escribes.
 about-finding-title = Encontrarse
 about-finding-p1 = Si alguien te dio una invitación, una dirección escrita una vez es todo. Y si otro nodo está en la misma red local que el tuyo, los dos se encuentran sin que nadie se lo diga, porque cada uno envía allí una señal.
 about-finding-p2 = Sin invitación, un nodo busca en varios sitios a la vez: el punto de encuentro <code>meet.the333.dev</code>, la DHT que mantienen entre sí los nodos de 333 y la DHT de BitTorrent. Cada uno de ellos conoce la dirección de quien busca, y cada uno se puede desactivar.

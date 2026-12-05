@@ -4,7 +4,7 @@ start-meta-title = Take the program · 333
 start-meta-description = Install 333 Standard or 333-nano on Windows, macOS or Linux, or put nano zero on an ESP32-S3 board, and check each file against the release.
 
 start-heading = Take the program
-start-lede = 333 is a small program you leave running on a computer you can spare. It comes in three forms; take the one that fits.
+start-lede = 333 is a small program you leave running on a computer you can spare. It comes in three forms; take the one that fits. If installing is hard, <a href="#ai">let an AI do it</a>.
 start-files-machine = Your machine
 start-row-macos-aarch64 = Mac, Apple silicon
 start-row-macos-x86_64 = Mac, Intel
@@ -32,13 +32,12 @@ start-check-p = Every file is on <a href="https://github.com/needmoretruth/333/r
 
 start-ai-title = Let an AI install it
 start-ai-p = Paste this into an AI that runs commands on your computer, such as Claude Code, Codex or opencode. It looks at your computer, asks you to choose Standard or Nano and a direct connection or Tor, then installs, starts the node and checks that it connected.
-start-ai-after = It answers in the language you write to it in, and follows <a href="/ai/install.md">these steps</a>.
+start-ai-after = The AI answers in the language you write to it in, or in the one you ask for. It follows <a href="/ai/install.md">these steps</a>.
 start-archive-title = Archives
-start-archive-p = A node keeps what it saw of the believers it watches for 77 days. 333-nano forgets anything older; 333 Standard keeps it for about 70 years more, at most about 90 MB. The archive module goes further: it asks many nodes what they saw and keeps the record of the whole network, in one of two modes. Neither keeps anyone’s IP address.
-start-archive-half = <strong>Half</strong>: when each believer was present. For a believer who often stops and starts, only how many epochs in each 77 days.
-start-archive-full = <strong>Full</strong>: every epoch of every believer, with what anyone needs to check the whole record, and a signed snapshot other archives can start from.
-start-archive-founder = The founder’s node keeps a full archive from the start of the network. It may stop one day, for money or for technical reasons. Its snapshots are in a public bucket, and anyone can download them and go on from there as a full archive:
-start-archive-after = The module checks every file and signature before it keeps anything, and with <code>trust</code> it takes only what the founder’s archive signed. The files are at that address under <code>rolling/EPOCH/</code> and <code>history/</code>, each with its <span class="w">SHA-256</span> in the <code>manifest</code> beside it.
+start-archive-p = A node watches some of the believers and keeps what it saw of them over the last 77 days. 333-nano drops anything older. 333 Standard keeps older records too, up to about 70 years in no more than 90 MB. The archive module asks many nodes what they saw and keeps the record of the whole network, in one of two ways. Neither keeps anyone’s IP address.
+start-archive-half = <strong>Half</strong>: when each believer was present. For one that often stops and starts, only how long it was present in each 77 days.
+start-archive-full = <strong>Full</strong>: everything about every believer, with what anyone needs to check the whole record, and a signed copy other archives can start from.
+start-archive-founder = The founder’s node has kept a full archive since the network began. It may stop one day, for lack of money or for technical reasons, so anyone can download the archive and keep it going on their own computer. With 333-nano:
+start-archive-after = The module checks every file and signature before it keeps anything, and with <code>trust</code> it takes only what the founder’s archive signed.
+start-archive-standard = With 333 Standard, run the same commands with the 333-nano that came with it (on Windows, in Command Prompt), then switch Archive on in its window. That 333-nano is here:
 start-archive-hope = We hope more believers run full archives, so the record lasts if the founder’s node stops.
-start-ask-title = Ask an AI about 333
-start-ask-p = Paste this into an AI that can read the web, such as ChatGPT, Claude or Gemini. It reads the 333 wiki and this site and answers in your language.

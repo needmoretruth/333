@@ -4,7 +4,7 @@ start-meta-title = Obtener el programa · 333
 start-meta-description = Instala 333 Standard o 333-nano en Windows, macOS o Linux, o pon nano zero en una placa ESP32-S3, y comprueba cada archivo con la versión publicada.
 
 start-heading = Obtener el programa
-start-lede = 333 es un programa pequeño que dejas en marcha en un ordenador del que puedas prescindir. Viene en tres formas; toma la que te encaje.
+start-lede = 333 es un programa pequeño que dejas en marcha en un ordenador del que puedas prescindir. Viene en tres formas; toma la que te encaje. Si instalarlo se te hace difícil, <a href="#ai">deja que lo haga una IA</a>.
 start-files-machine = Tu máquina
 start-row-macos-aarch64 = Mac, Apple silicon
 start-row-macos-x86_64 = Mac, Intel
@@ -32,13 +32,12 @@ start-check-p = Todos los archivos están en <a href="https://github.com/needmor
 
 start-ai-title = Que lo instale una IA
 start-ai-p = Pega esto en una IA que ejecute órdenes en tu ordenador, como Claude Code, Codex u opencode. Mira tu ordenador, te pide elegir entre Standard y Nano y entre conexión directa y Tor, y luego instala, arranca el nodo y comprueba que se ha conectado.
-start-ai-after = Las instrucciones están en inglés; la IA te responde en el idioma en que le escribes. Sigue <a href="/ai/install.md">estos pasos</a>.
+start-ai-after = Las instrucciones están en inglés; la IA te responde en el idioma en que le escribes o en el que le pidas. Sigue <a href="/ai/install.md">estos pasos</a>.
 start-archive-title = Archivos históricos
-start-archive-p = Un nodo guarda durante 77 días lo que vio de los creyentes que vigila. 333-nano olvida lo anterior; 333 Standard lo guarda unos 70 años más, como mucho unos 90 MB. El módulo de archivo va más allá: pregunta a muchos nodos lo que vieron y guarda el registro de toda la red, de una de dos formas. Ninguna guarda la dirección IP de nadie.
-start-archive-half = <strong>Medio</strong>: cuándo estuvo presente cada creyente. De uno que para y arranca a menudo, solo cuántas épocas en cada 77 días.
-start-archive-full = <strong>Completo</strong>: cada época de cada creyente, con todo lo necesario para comprobar el registro entero, y una instantánea firmada desde la que otros archivos pueden empezar.
-start-archive-founder = El nodo del fundador lleva un archivo completo desde el comienzo de la red. Puede parar algún día, por dinero o por problemas técnicos. Sus instantáneas están en un bucket público, y cualquiera puede descargarlas y seguir desde ahí como archivo completo:
-start-archive-after = El módulo comprueba cada fichero y cada firma antes de guardar nada, y con <code>trust</code> solo acepta lo que firmó el archivo del fundador. Los ficheros están en esa dirección bajo <code>rolling/ÉPOCA/</code> y <code>history/</code>, cada uno con su <span class="w">SHA-256</span> en el <code>manifest</code> de al lado.
+start-archive-p = Un nodo vigila a una parte de los creyentes y guarda lo que vio de ellos en los últimos 77 días. 333-nano borra lo anterior. 333 Standard guarda también lo anterior, hasta unos 70 años en no más de 90 MB. El módulo de archivo pregunta a muchos nodos lo que vieron y guarda el registro de toda la red, de una de dos formas. Ninguna guarda la dirección IP de nadie.
+start-archive-half = <strong>Medio</strong>: cuándo estuvo presente cada creyente. De uno que para y arranca a menudo, solo cuánto tiempo estuvo presente en cada periodo de 77 días.
+start-archive-full = <strong>Completo</strong>: todo sobre cada creyente, con lo necesario para comprobar el registro entero, y una copia firmada desde la que otros archivos pueden empezar.
+start-archive-founder = El nodo del fundador lleva un archivo completo desde que empezó la red. Puede parar algún día, por falta de dinero o por problemas técnicos, así que cualquiera puede descargar el archivo y seguir con él en su propio ordenador. Con 333-nano:
+start-archive-after = El módulo comprueba cada fichero y cada firma antes de guardar nada, y con <code>trust</code> solo acepta lo que firmó el archivo del fundador.
+start-archive-standard = Con 333 Standard, ejecuta las mismas órdenes con el 333-nano que trae (en Windows, en el símbolo del sistema) y luego activa Archive en su ventana. Ese 333-nano está aquí:
 start-archive-hope = Ojalá más creyentes mantengan archivos completos, para que el registro siga si el nodo del fundador se detiene.
-start-ask-title = Pregunta a una IA sobre 333
-start-ask-p = Pega esto en una IA que pueda leer la web, como ChatGPT, Claude o Gemini. Lee la wiki de 333 y este sitio y te responde en tu idioma.

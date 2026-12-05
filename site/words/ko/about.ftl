@@ -4,6 +4,7 @@ about-meta-title = 333이란 | 333
 about-meta-description = 333이 무엇인지, 노드가 서로를 어떻게 찾는지, 파일은 누구의 것인지, 코드, 그리고 창시자의 편지.
 
 about-heading = 333이란
+about-toc-ask = <a href="#ask">AI에게 물어보기</a>
 about-toc-1 = <a href="#finding">서로를 찾기</a>
 about-toc-2 = <a href="#file">파일은 누구의 것도 아닙니다</a>
 about-toc-3 = <a href="#code">코드</a>
@@ -14,6 +15,8 @@ about-p3 = 우리는 파일 자체를 지키지 않습니다. 사본은 값싸�
 about-p4 = 333은 건네줄 누군가가 깨어 있는 동안 살아 있습니다. 아무도 없으면 333은 끝나고 우리도 끝납니다.
 about-p5 = 이 규칙 위에는 아무것도 없습니다. 위원회도 투표도 공용 장부도 없고 진짜로 인정받는 사본도 없습니다.
 about-p6 = 네트워크는 하나입니다. 첫 노드가 프로그램에 들어 있어서 새 노드는 어느 길로든 들어올 수 있고 누구의 허락도 필요 없습니다. 따로 네트워크를 새로 연 노드는 다른 것을 시작한 것이고 그것은 333이 아닙니다.
+about-ask-title = AI에게 333 물어보기
+about-ask-p = ChatGPT, Claude, Gemini처럼 웹을 읽을 수 있는 AI에 붙여 넣으세요. AI가 333 위키와 이 사이트를 읽고 내가 쓰는 언어로 답합니다.
 about-finding-title = 서로를 찾기
 about-finding-p1 = 초대를 받았다면 주소 하나를 한 번 입력하면 끝입니다. 같은 로컬 네트워크에 다른 노드가 있으면 둘은 알려 주지 않아도 서로 찾습니다. 노드마다 그 네트워크에 신호를 보내기 때문입니다.
 about-finding-p2 = 초대가 없으면 노드는 여러 곳을 한꺼번에 찾아봅니다. <code>meet.the333.dev</code>의 만남의 장소, 333 노드들이 함께 유지하는 DHT, 그리고 BitTorrent DHT입니다. 이곳들은 찾아온 노드의 주소를 알게 되고, 하나하나 끌 수 있습니다.
