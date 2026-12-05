@@ -34,6 +34,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.watch.advance(self.epoch);
         self.load_leaves();
         self.settle_rotations();
+        self.prune();
     }
 
     fn load_ages(&mut self) {
@@ -103,6 +104,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 t.key = item_id(Kind::Address.number(), &b);
             }
         }
+        // Once its addresses are let go (`crate::prune`), the key written then.
+        self.load_retired();
         for at in self.journal.positions(Log::Equivocation) {
             let Some(b) = self.journal.read(Log::Equivocation, at) else {
                 continue;

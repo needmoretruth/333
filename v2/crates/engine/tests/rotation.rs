@@ -7,7 +7,8 @@
 mod sim;
 
 use n333_crypto::{SecretKey, Seed, domain};
-use n333_msg::{Rotation, bound, seal};
+use n333_engine::{Journal, Log};
+use n333_msg::{Address, Rotation, bound, open_signed, seal};
 use n333_wire::{Identity, Kind, encode};
 use sim::{Net, fake_sign};
 
@@ -30,6 +31,19 @@ fn network() -> (Net, [u8; 32]) {
 
 fn rotated(net: &Net, at: usize, id: Identity) -> Option<u64> {
     net.node(at).status().identities.iter().find(|s| s.id == id).and_then(|s| s.rotated)
+}
+
+/// Node `w`'s logs after the retirement: the retirement outranks the rotation,
+/// which is let go; the retired identity's address and document go with it, its
+/// sample key stays as a value.
+fn keeps_what_it_uses(net: &mut Net, w: usize) {
+    let watched: Vec<Identity> = net.node(w).watch().iter().map(|e| e.id).collect();
+    let j = net.node_mut(w).journal_mut();
+    assert_eq!(j.positions(Log::Rotation).len(), 1, "{w} keeps the retirement only");
+    let owners: Vec<Identity> =
+        j.positions(Log::Address).into_iter().map(|at| open_signed::<Address>(&j.read(Log::Address, at).unwrap()).unwrap().body.identity().unwrap()).collect();
+    assert!(owners.iter().all(|o| watched.contains(o)) && owners.len() == watched.len(), "{w} holds one address per watched identity");
+    assert_eq!(j.get("retired").map(|v| v.len()), Some(40), "{w} wrote the retired identity's sample key");
 }
 
 #[test]
@@ -79,9 +93,14 @@ fn a_rotation_shuts_the_thief_out_and_a_retirement_ends_the_identity() {
         assert!(net.node(w).watch().find(&id).is_none(), "{w} still watches it");
         assert_eq!(net.node(w).status().retired, 1, "{w}");
     }
+    net.run(1);
+    for w in [0, 1, 2, late, thief] {
+        keeps_what_it_uses(&mut net, w);
+    }
     net.restart(1);
     net.run(1);
     assert!(net.node(1).watch().find(&id).is_none(), "retired after a restart too");
+    assert_eq!(net.node_mut(1).journal_mut().positions(Log::Rotation).len(), 1);
 }
 
 #[test]

@@ -649,14 +649,22 @@ its connections of an epoch by errand (`connections of epoch`).
 
 ## 9. Storage (n333-store-fs)
 
-Records live in append-only logs: `inception.log`, `address.log`, `batch.log`,
+Records live in logs appended to: `inception.log`, `address.log`, `batch.log`,
 `equivocation.log`, `rotation.log` and one `leaves-<epoch>.log` per epoch, dropped once the epoch
 has closed. Each entry is a 4-byte BE length and the record bytes. The node keeps
-only offsets in memory (8 bytes a record). A torn last entry from a crash is cut
-off when the log is opened. Single values (the genesis and its creation epoch,
+only where each record is in memory (16 bytes a record). A torn last entry from
+a crash is cut off when the log is opened. The logs keep what the node still
+serves and checks: each watched identity's document and newest address, its
+batch records and equivocation proof, and each identity's newest rotation or
+retirement (a retired identity's sample key is written as a value). Once a
+quarter of a log's file is records nothing refers to, the kept ones are copied to
+`<log>.new`, flushed to the disk and renamed over the log; a copy left by a
+crash is removed when the log is opened. The node's own log and its modules'
+logs move to `.old` past 4 MiB and 1 MiB (the node's own log not on Windows, whose
+`cmd.exe >>` does not append). Single values (the genesis and its creation epoch,
 `333.txt`, the watch table, the newest checked chain value of each watched
-identity, seen periods, the checkpoints of a local identity's chain) are files
-written by rename.
+identity, seen periods, the checkpoints of a local identity's chain, the
+retired identities' sample keys) are files written by rename.
 
 ## 10. The local API, version 1
 

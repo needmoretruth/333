@@ -1,18 +1,18 @@
 //! The engine's journal on the board's raw flash.
 //!
-//! The file journal of `333-nano` never compacts (a computer has disk to spare); a
-//! board has 12.8 MB, and at K = 300 the address records alone are 9 MB, the leaves
-//! of one epoch 30 KB and the watch table rewritten each epoch. So this journal
-//! reuses its space: entries are appended to [`BLOCK`]s (`flash`), and when only
-//! [`RESERVE`] erased blocks are left, the oldest block's live entries are copied
-//! to the newest and the block is erased.
+//! A board has 12.8 MB, and at K = 300 the address records alone are 9 MB, the
+//! leaves of one epoch 30 KB and the watch table rewritten each epoch. So this
+//! journal reuses its space: entries are appended to [`BLOCK`]s (`flash`), and
+//! when only [`RESERVE`] erased blocks are left, the oldest block's live entries
+//! are copied to the newest and the block is erased.
 //!
 //! An entry is live while the index in memory points at it: a record of a log not
-//! forgotten, the newest value of a name. An address record dies when a newer one
-//! of the same identity arrives (a node re-signs its record every 99 epochs, so
-//! keeping each would fill any flash); the engine reads records only by the
-//! position it holds, which is the newest's. Positions stay what they were when a
-//! record moves: the index maps them to where the bytes are now.
+//! forgotten and not let go by the engine ([`Journal::keep`]), the newest value
+//! of a name. An address record also dies when a newer one of the same identity
+//! arrives (a node re-signs its record every 99 epochs, so keeping each would fill
+//! any flash); the engine reads records only by the position it holds, which is
+//! the newest's. Positions stay what they were when a record moves: the index
+//! maps them to where the bytes are now.
 //!
 //! The index costs 20 bytes a record in memory (about 25 KB at K = 300).
 
@@ -371,6 +371,15 @@ impl<F: Flash> Journal for FlashJournal<F> {
         if self.logs.remove(&Log::Leaves(epoch)).is_some() {
             self.next.remove(&Log::Leaves(epoch));
             let _ = self.write(&Entry { kind: Kind::Forget, log: 4, len: 0, pos: 0, epoch }, &[]);
+        }
+    }
+
+    fn keep(&mut self, log: Log, live: &[u32]) {
+        // Dropped from the index, the entries are dead: the next collection of
+        // their block leaves them behind. One a reboot finds again before its
+        // block was collected is let go at the engine's next call.
+        if let Some(recs) = self.logs.get_mut(&log) {
+            recs.retain(|r| live.binary_search(&r.pos).is_ok());
         }
     }
 
