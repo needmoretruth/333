@@ -5,5 +5,6 @@ resources: [site.yaml, nodes.yaml]
 configMapGenerator:
   - {name: deploy, files: [deploy.sh]}
   - {name: update, files: [update.sh]}
+  - {name: geo, files: [geo.sh]}
   # The address the public nodes announce (the server's own).
   - {name: public, envs: [public.env]}
