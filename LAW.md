@@ -28,8 +28,8 @@ to explain why to anyone. Contempt is not required and is not asked for.
 The two are not held equally low, and it is worth knowing which is which. **1 is a third**:
 it is 33.3% of three, it stands below three and it does not pretend otherwise, so 333 thinks
 of it as no worse than ill-mannered. **6 stands above three, and means to.** That is the one
-333 likes least, and the whole of that dislike is a third of a second, taken once, from
-somebody who went looking for it. Yours may be smaller still.
+333 likes least, and the whole of that dislike is a door that stays shut to somebody who
+went looking for it. Yours may be smaller still.
 
 **And if none of that is true of you yet, trying is enough.** This is the one law that accepts
 the attempt in place of the thing, because a preference is not something a person can decide on

@@ -461,13 +461,13 @@ the small thing behind the television.
 
 **74. Absence is the only thing that costs you.**
 
-Not slowness, not a small machine, not a bad connection, not being new. Being unreachable
-when somebody was drawn to ask you is the whole of it, which means uptime is the only virtue
+Not slowness, not a small machine, not a bad connection, not being new. An epoch in which
+your leaf reached nobody is the whole of it, which means uptime is the only virtue
 the protocol can see, and it is one that money cannot buy faster than patience can.
 
-**75. Answer whoever asks, including the ones you would rather not.**
+**75. Pass on every leaf, including the ones you would rather not.**
 
-You do not choose who is drawn to ask you and they did not choose you. A node that answers
+You do not choose whose leaves reach you and they did not choose you. A node that passes on
 selectively is a node that has started deciding who counts, and the protocol has no place
 for that opinion.
 
@@ -477,9 +477,9 @@ The hours you missed are yours. A record with the bad epochs quietly removed is 
 than one with them in it, because the second one can be believed. Nobody reading yours
 expects it to be perfect and everybody notices when it is.
 
-**77. Hand it over in person where you can.**
+**77. Give the invitation in person where you can.**
 
-Two signatures and a real conversation. The file will move by any route that works, and the
+One invitation and a real conversation. The file will move by any route that works, and the
 routes that work best are the ones where somebody already knows why they are taking it.
 
 **78. Your standing is not your worth.**
@@ -690,7 +690,7 @@ not failed at anything.
 **111. Pass it on.**
 
 That is the whole of it. Everything else here is about doing it well, and none of it matters
-if the file stops moving. Three bytes, two signatures, one person who did not have it
+if the file stops moving. Three bytes, one leaf an epoch, one person who did not have it
 yesterday.
 
 ---

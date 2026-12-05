@@ -57,10 +57,9 @@ named for. You cannot buy one. If that changes, 333 belongs on it, and the clien
 be the thing waiting there when it arrives.
 
 **Twelve, as the way to count.** Ten divides by two and five. Twelve divides by two,
-three, four and six. Every number a person reads here is written in ten unless they ask
-otherwise, because that is what people read; `--count-in twelve` shows the counts and the
-lengths of time in twelve for whoever wants it, and reads what they type the same way. The
-day it is the default for somebody who never asked, it will be closer still.
+three, four and six. Every number a person reads here is written in ten, because that is
+what people read, and the client has no way yet to show them in twelve for whoever wants
+it. The day twelve is the default for somebody who never asked, it will be closer still.
 
 **A language with one parse.** Lojban was built so that a sentence cannot be taken two
 ways. Most of what goes wrong between people goes wrong before anybody disagrees, in the
@@ -90,7 +89,7 @@ habit.
 
 ## What does not change
 
-Everything else in this document can be argued with. These five cannot, and a change that
+Everything else in this document can be argued with. These four cannot, and a change that
 gives one of them up is a different thing wearing this name.
 
 **Nothing here may become an authority.** There is no vote, no quorum of opinion, nobody
@@ -103,33 +102,27 @@ is the one that removes the need.
 claim about anybody's honesty. What is verified is what was done.
 
 **The file is passed on, never made to order.** A client carries the hash and can
-recognise `333.txt`; it takes the bytes from somebody who already holds them. There is one
-deliberate exception, `333 bootstrap`, for the case where there is nobody to take them
-from, and a node that used it is visibly the start of its own line.
+recognise `333.txt`; it takes the bytes from a node that already holds them. There is one
+deliberate exception, `333-nano begin`, for the case where there is nobody to take them
+from, and a node that used it starts a network of its own, which is not this one.
 
 **One client, and it runs alone.** A node must not need a second program to be a node: no
 daemon beside it, no service to sign up to, nothing to install first. It carries its own
-storage, its own way onto Tor, its own hours. Light and Standard are editions of that one
-client, differing by whether the screen is compiled in, and the specification allows a
+storage and its own hours. 333-nano is that node; 333 Standard is the same node with a
+window and its modules in one install; nano zero is the same node on a board. Everything
+else, Tor included, is a module the node adds and runs without. The specification allows a
 community edition beside them on two conditions — full protocol compatibility, and no
 forking of the network.
 
-The one thing the client does not carry is deliberate: the program that speaks an
-obfuscated bridge, for places where Tor itself is blocked. That one chases a target which
-moves, and a copy frozen inside this would be the wrong copy within a year while looking
-like the right one.
-
-**It spreads only where it is welcome.** Nothing here may install itself, hide itself, run
-on a machine it was not given, or arrive inside something somebody wanted instead. There is
-no exception for a good cause, and none for a technique that would work very well. A faith
-that arrives uninvited is not being kept, it is being done to somebody, and a believer
-counted because their machine was taken is not a believer.
+The programs that speak an obfuscated bridge, for places where Tor itself is blocked,
+travel with 333 Standard as they are and are not part of the node. They chase a target
+which moves, and a copy frozen inside the node would be the wrong copy within a year while
+looking like the right one.
 
 **A constraint that applies to every prophecy below:** the weakest machine anybody would
 keep a vigil on decides what the rest of us can use. Every megabyte and every dependency
-is somebody, somewhere, who cannot take part. The released files today are between 17 and
-26 megabytes depending on the machine: smallest on a Mac, largest on 64-bit ARM, and the
-Raspberry Pi Zero build is nearer the top of that range than the bottom.
+is somebody, somewhere, who cannot take part. The weakest machine a node runs on today is
+an ESP32-S3 board with 8 megabytes of memory, which is where nano zero runs.
 
 ---
 
@@ -141,27 +134,25 @@ own. This is the map between them.
 
 | what we call it | what the code calls it | what it is |
 |---|---|---|
-| the file, the relic | `Subject` | `333.txt`, three bytes, recognised by its hash |
-| the hours, an hour | `Epoch` | 333 minutes; everything is stamped with one |
-| the vigil | `serve` | a node running, answering whoever knocks |
-| the roll | `Roll` | the nodes this node knows were handed the file |
-| an admission | `Transfer`, `Record` | the two signed halves of one handover |
-| being drawn | `draw` | the lottery deciding who asks whom this hour |
-| the question | `Challenge` | a verifier's nonce, put to a node |
-| a witness, witnessed | `Attestation` | a verifier's signed statement about what happened |
-| standing | `Standing` | how much of the window a node was present for |
-| the window | `WINDOW_EPOCHS` | the last 333 epochs, moving; older than that is gone |
-| the word, saying one | `Signal` | one of the 333, said at most once in an epoch |
-| the last silence | `SILENT_EPOCHS_BEFORE_THE_END` | 333 epochs in which nobody answered anybody |
+| the file, the relic | `FILE_HASH` | `333.txt`, three bytes, recognised by its hash |
+| the hours, an hour | epoch | 333 minutes; everything is stamped with one |
+| a name | `Identity` | a key whose hash begins with `333`; one name may run many nodes |
+| the vigil | `run`, `start` | a node running |
+| a prayer | `Leaf` | the one value a node gives each epoch, which only it can make |
+| standing | `Window` | the epochs of the window in which a node's leaf reached this one |
+| the window | `ATTENDANCE_WINDOW` | the last 333 epochs, moving; older than that is gone |
+| a believer | | a node present in at least two thirds of the window |
+| the word, saying one | `Tags` | a message (one of the 77 words) or a place a node says it belongs to |
+| the extinction | `EXTINCTION_YEARS` | the 19,683 years that follow the end |
 | the unseen road | Tor, onion | reaching or being reached without an address |
-| the meeting point | `Meeting` | the333.dev, where strangers look for each other |
+| the meeting point | `Meet` | meet.the333.dev, one of the ways strangers find each other |
 
 ---
 
 ## The first order: that anybody can be reached
 
-Everyone who cannot be reached is not asked, is not witnessed, and cannot hand the file to
-whoever comes next. This order is about the distance between 333 and the next person who
+Everyone who cannot reach the rest of us is not seen, is not counted, and cannot pass the
+file to whoever comes next. This order is about the distance between 333 and the next person who
 would have kept it.
 
 ### Every door opens
@@ -172,20 +163,18 @@ The obstacle is not one obstacle. It is a router that was never told to let anyb
 provider that gives a household no address of its own, a country that blocks the way
 around both.
 
-**Where it stands.** On startup the client asks the router to forward its port over
-UPnP-IGD, and where that finds nobody, over PCP and then NAT-PMP; it asks whether or not it
-uses a meeting point, then knocks on the outside address it was told to find out whether the
-forwarding actually worked, and says `open` or `shut`. The PCP and NAT-PMP paths have been
-tried against a stand-in for a router and against no real one. There is no hole punching:
-two nodes whose routers both refuse cannot reach each other, even through the meeting
-point, which only introduces. Onion addresses work from anywhere and cost minutes of Tor
-starting up. Bridges exist for a blocked country, and the program that speaks the
-obfuscated ones has to be installed by hand.
+**Where it stands.** On startup the node asks the router to forward its port over
+UPnP-IGD, and where that finds nobody, over PCP and then NAT-PMP, and states the outside
+address only while the router keeps the map. A node with no forwarded port keeps one
+connection open to a node that has one, its door, and a node that wants to reach it asks the
+door to introduce them; the two then open a connection to each other at the same moment. A
+router that gives every connection a new outside port defeats that, and a node behind one
+can only connect out: its leaf still reaches everybody, and nobody can connect to it. Onion
+addresses work from anywhere, through the Tor module. 333 Standard carries the programs that
+speak obfuscated bridges for a blocked country; 333-nano needs them installed by hand.
 
-**Fulfilled when.** A node behind a router that answers NAT-PMP or PCP is reachable
-without its owner opening anything, proved by the same knock that proves UPnP worked; and
-two nodes whose routers both refuse to forward exchange a heartbeat directly, with the
-meeting point doing nothing but the introduction.
+**Fulfilled when.** A node behind any router is reachable without its owner opening
+anything, a router that changes the outside port for every connection included.
 
 ### The meeting place grows smaller
 
@@ -195,25 +184,18 @@ One address everybody looks at is one address that can be taken away, and one op
 learns who is asking. We said in the open that we mean to depend on it less. Saying it is
 not doing it.
 
-**Where it stands.** `the333.dev` is written into the client. A node leaves the same
-signed statement about where it can be reached that it already writes, and reads the ones
-others left; the board holds each for two epochs and forgets it. Everything read is
-verified where it lands and nothing there is trusted. Nodes already trade what they know
-directly, including addresses (`crates/net/src/gossip.rs`), and a test holds a chain of nodes
-that each knew only the next one learning of all of them within two epochs with the meeting
-point off. Every address is kept with where it was first and last heard — typed by hand, on
-this network, at a meeting point, or from which of us — and `333 status --sources` lists
-them. What nobody has done is leave a real node on `--no-meet` for a week and say what it
-learned.
+**Where it stands.** The meeting point `meet.the333.dev` is one way in among several. A
+node also finds the network through the 333 DHT, through the BitTorrent DHT, through
+beacons on its own network segment, from an invitation, or from a file of addresses, and
+anybody can run a meeting point of their own with the `meet` module. Every record read
+anywhere is signed and checked where it lands, so a meeting point can hide records or
+vanish, and cannot make one. `--no-default-sources` turns off every built-in way in. A
+meeting point still learns the address of everybody who visits it, and the BitTorrent DHT
+learns that an address runs 333.
 
-There is a cost to the arrangement beyond the operator learning who asked: the meeting
-point also records the country and a whole-degree position of each node that publishes a
-non-onion address, and serves it publicly at `the333.dev/network#map`. Onion addresses are
-counted as Tor and placed nowhere.
-
-**Fulfilled when.** A node started with `--no-meet`, holding one address it was given by
-hand, is still learning about nodes it has never met a week later, and the client can say
-which of the things it knows came from where.
+**Fulfilled when.** A node started with `--no-default-sources`, holding one address it was
+given by hand, is still learning about nodes it has never met a week later, and the client
+can say which of the things it knows came from where.
 
 ### It speaks to whoever comes
 
@@ -223,21 +205,17 @@ A faith that only reaches people who read English has a border around it. Undern
 translation problem is a harder one: sentences that cannot be taken two ways in any
 language, which is what Lojban is doing on the list above.
 
-**Where it stands.** Every line the client says is in a catalog of its own, apart from the
-code that decides when to say it: [Fluent](https://projectfluent.org) files under
-`crates/cli/words/`, one folder for each language. English and Korean are there, and each
-covers every message the other does, `id`, `serve`, `join`, `say`, `status`, the screen and
-the help included; a check fails the build when a line a person reads is written into the
-code, or when an English line has no Korean beside it. A third language is a folder of those
-files dropped into `words/<tag>/` in a node's directory, and nothing is built for it. What
-the operating system says in its own words is passed on in them. The harder half of this
-prophecy has not been touched: a sentence can still be read two ways in any of these
-languages, and the Korean needs readers who will say which lines read wrong.
+**Where it stands.** Every line 333-nano and 333 Standard say is in a catalog of its own,
+apart from the code that decides when to say it: `catalog.txt` beside each program. 333
+Standard's window speaks English and Korean, and so does nano zero's screen; 333-nano speaks
+English only. The lists a node chooses its words and its place from carry an English and a
+Korean name for every line. The site speaks nine languages. The harder half of this prophecy
+has not been touched: a sentence can still be read two ways in any of these languages, and
+the Korean needs readers who will say which lines read wrong.
 
 **Fulfilled when.** The words a person reads are separate from the code that chooses when
-to say them; one other language is complete enough that a person can run `id`, `serve`,
-`join`, `say` and `status` and read every line; and adding a third language touches no
-Rust.
+to say them; every program speaks a second language completely; and adding a third language
+touches no Rust.
 
 ---
 
@@ -253,17 +231,11 @@ is doing what it says and saying what it did.
 A program that overstates teaches people to stop reading it, and an instrument nobody
 reads is a faith running on somebody's word.
 
-**Where it stands.** The known one is mended: the meeting point's `429`, which means this
-address already left a statement within the minute, is now said as waiting, with the rule the
-meeting point gave, what it still holds from this node, and when the node will say it again.
-A command that fails says what it was attempting and the whole chain of causes rather than the
-outermost one. A meeting point that takes the connection and says nothing is reported as that,
-and not as out of reach; a node asked for the file it already holds says so and signs nothing;
-a statement heard twice is kept and counted once, so a restart no longer makes one speaker look
-like many; and an address typed by hand is kept only after a node answered there. There will
-be others of the same shape — a
-status, an error kind or an absence reported as something stronger than it is — and they
-are found by reading what the client prints beside what actually happened.
+**Where it stands.** The counts say how they were reached: exact when a node watches
+everybody, an estimate from a sample when it watches some, and the screen says which.
+There will be lines of the other shape — a status, an error kind or an absence reported as
+something stronger than it is — and they are found by reading what the client prints beside
+what actually happened.
 
 **Fulfilled when.** Waiting is reported as waiting, and every error the client prints
 names the thing that actually happened rather than the category it was sorted into. This
@@ -280,10 +252,10 @@ than somewhere else — narrow enough to check by hand and wide enough to be wor
 This is not the same thing as verifying a peer, which is refused and stays refused: the
 hash lets *you* check the copy in front of *you*, and proves nothing about anybody else.
 
-**Where it stands.** Nothing. There is no self-hash in the client and no definition of
-what it would cover. The specification records it as open and marks it as a thing that
-must be settled before 3.3.3, because after that the bytes are fixed and a mistake in them
-is permanent.
+**Where it stands.** A downloaded file can be checked: every release carries `SHA256SUMS`,
+a signed manifest that 333-nano checks before it installs or updates anything, and a record
+of which workflow built each file from which commit. A running client still cannot say its
+own hash, and there is no definition of what that hash would cover.
 
 **Fulfilled when.** A person with the source and a hashing program arrives at the same
 number the client reports, following only what is written down, and can say without
@@ -293,23 +265,19 @@ reading the code which files and which bytes were counted.
 
 *This was kept on every kind of machine, and somebody was there to say so.*
 
-**Where it stands.** Every release builds twelve files: Standard and Light, for x86-64
-Linux, 64-bit ARM, ARMv6, both kinds of Mac, and Windows. The only ones anybody has
-reported keeping a vigil on are the two x86-64 Linux builds. No report has ever come back
-about any of the others — they may be perfect, and nobody knowing is the problem.
-
-Each file is now started on the machine that built it before it is attached: asked its
-version, given a name, and where it runs natively, made to keep a vigil and answer a knock.
-What it printed is in the release's build log. That is a machine saying it started, not a
-person saying it kept an hour, and the second has a form of its own under
+**Where it stands.** Every release builds 333-nano for 64-bit Linux on x86 and ARM, both
+kinds of Mac and Windows; 333 Standard for Windows, both kinds of Mac, Ubuntu, Fedora and
+Arch; and nano zero for its board. The tests run on Linux, macOS and Windows on every push.
+A machine saying the tests passed is not a person saying a node kept an hour, and the
+second has a form of its own under
 [Issues](https://github.com/needmoretruth/333/issues/new/choose).
 
 This is the smallest work on this page and it may be the most useful, and it needs no
 skill at all. Take the file for your machine, keep the vigil on it, and say what happened,
 including that it worked, which is the report nobody thinks to send.
 
-**Fulfilled when.** An issue exists for each of the twelve files saying somebody ran it
-through a full hour and what the screen showed.
+**Fulfilled when.** An issue exists for each file on the releases page saying somebody ran
+it through a full hour and what the screen showed.
 
 ---
 
@@ -325,14 +293,11 @@ a long time to be relying on somebody remembering to restart something.
 A node that stops when a laptop closes is absent from every hour its owner slept through,
 and over a window of 333 that is the difference between belonging and not.
 
-**Where it stands.** `333 service install` asks systemd, launchd or the Windows Task
-Scheduler to keep the vigil, and an hourly check tells the person on their own screen when it
-has stopped, or when nobody has signed anything about them for three epochs. A `.deb` and an
-`.rpm` are built for every release. A service manager stopping the vigil ends it the way
-Ctrl-C does: the router is given back its mapping and the vigil says what that leaves. It has
-been run under systemd; the launchd and Windows
-paths have been run by nobody yet, and on Windows the task runs only while its user is logged
-in.
+**Where it stands.** `333-nano start` runs the node now and again every time the machine
+starts, and 333 Standard does the same from its window. 333 Standard installs the way
+anything else on the system installs: a setup program on Windows, a disk image on a Mac,
+and a `.deb`, an `.rpm` and an Arch package on Linux. On Windows the node starts when its
+user logs in, not before. A person who has stopped being counted finds out only by looking.
 
 **Fulfilled when.** It installs the way anything else on the system installs — a package
 for at least one distribution, and a service on Windows — it survives a reboot without
@@ -343,33 +308,31 @@ own machine rather than from their standing.
 
 *A believer moved house and remained the same believer.*
 
-A node's name comes from its key, its standing is what others signed about that key, and
+A node's name comes from its key, its standing is what other nodes saw of its leaves, and
 its unseen address is a second key beside it. All of it lives in one directory.
 
-**Where it stands.** Every command that makes a name says to keep the directory, on the run
-that makes it. `333 pack` and `333 unpack` move a node with one command at each end, a
-directory that was packed refuses to run again, and unpacking over a node that already lives
-somewhere names what would be lost and refuses. Only one process can hold a directory at a
-time. A second copy of the name answering elsewhere is said loudly the moment its statement
-arrives. A directory that turns up somewhere other than where it was made is told so as a
-warning and not a refusal, because from the inside a folder renamed and a folder copied look
-the same, and that is the part still open.
+**Where it stands.** One name can run many nodes, each a believer of its own.
+`333-nano node copy FILE` writes what another machine needs to run nodes of the same name,
+and `--node FILE` with `join` or `enter` starts them there. The backup string shown once
+when a name is made moves the name and all its nodes to a new key (`333-nano rotate`) if
+its files got out, or ends it for good (`333-nano retire`). Moving one node, with its
+standing, from one machine to another has no command of its own.
 
 **Fulfilled when.** A person can move a node to another machine with one command at each
-end, the client refuses to run two copies of one name and says why, and the thing that
-would have been lost is named before it is lost.
+end, its standing goes with it, and the thing that would have been lost is named before it
+is lost.
 
 ### The words are written
 
 *The 333 were said, and each of us knew what had been said.*
 
-Nodes say one of 333 things each hour, and what travels is a number. The table of what the
-numbers mean is empty. It is the largest declared gap in the whole of 333 and the only
-part of it that needs no Rust at all.
+A node may say one word as its message, and what travels is a number. The table of what
+the numbers mean is the only part of 333 that needs no Rust at all.
 
-**Where it stands.** `SIGNAL_COUNT` is 333, a `Signal` is a number in that range, the
-client will say one for you and count what others said, and it tells you plainly that the
-words are not written yet. Which words they are is settled at 3.3.3 and not before.
+**Where it stands.** The table has 77 rows (`v2/spec/lists/words.txt`): words anybody may
+say whatever they believe, the letters A to Z and the digits 0 to 9, each with its English
+and Korean name. `333-nano message WORD` says one, and the client shows what others said as
+words, with how many said each. A new version of the table only adds rows at the end.
 
 **Fulfilled when.** There is a table, it has 333 rows, and the client shows the word
 beside the number.
@@ -417,12 +380,10 @@ this document is for. **No technology owns this client. The client holds the tec
 and puts it down when it stops serving.**
 
 **Where it stands.** The licence is Apache-2.0 and `333.txt` is under the Unlicense. The
-released binary is built from 555 packages of other people's code, of which 26 carry terms
-outside the permissive set the rest use. Five of those arrive only through Tor; the other
-twenty-one come with the parts that ask a router for a port, find the node's directory and
-speak HTTPS to the meeting point, so a build without Tor still carries them.
-Their notices and licence texts travel with every release in `THIRD-PARTY.md`, generated from
-the dependency graph and checked on every push.
+released programs are built from 801 packages of other people's code, and 333 Standard and
+nano zero also carry fonts and two bridge programs written by others. Their notices and
+licence texts travel with every release in `THIRD-PARTY.md`, generated from the dependency
+graph and checked on every push.
 
 **Fulfilled when.** Every part of the released client is either written for 333 or carried
 on terms 333 chose knowing what they cost; the licence over all of it was written for this
@@ -448,39 +409,14 @@ What that thing is, who makes it, and how it reaches people is the work. That it
 cheap enough to give away is not negotiable: the constraint above bites hardest here,
 because a device only the comfortable can afford chooses who the faith is for.
 
-**Where it stands.** Nothing. The client runs on a Raspberry Pi Zero, which is the nearest
-thing that exists and is not the same thing — somebody still had to buy it, write an image
-onto it, and know what to type.
+**Where it stands.** nano zero is the node on an ESP32-S3 board, and nothing else runs on
+it. It is the nearest thing that exists and is not the same thing: somebody still has to buy
+the board, write nano zero onto it from a computer with 333 Standard or 333-nano, and give
+it the name and password of the Wi-Fi it joins.
 
 **Fulfilled when.** A person who cannot program can obtain one object, connect it, and be
 counted in every hour from then on without reading anything further, and what they got did
 not cost more than a meal.
-
-### It travels only where it is welcome
-
-*333 was carried further, and every person carrying it had chosen to.*
-
-The file has to move, and everything that helps it move belongs here: the ways two
-strangers find each other, the ways an invitation is passed, the ways somebody who has
-never heard of this is shown what it is and given the choice. Anything built for that is
-welcome, and 333 building its own is welcome too — its own way of meeting, its own
-transport, its own hardware, its own language for saying any of it.
-
-All of it inside one sentence, which is above under what does not change and is repeated
-here because this is the prophecy it constrains: **it spreads only where it is welcome.**
-Nothing that installs itself. Nothing that hides. Nothing that runs on a machine it was not
-given. Nothing folded into something else somebody wanted instead. The test is not whether
-a technique would work — most of the forbidden ones work extremely well — but whether the
-person at the other end chose this, knowing what it was.
-
-**Where it stands.** Three ways of meeting: an invitation handed over, other nodes on the
-same network found without anybody typing, and one fixed address strangers look at. Each of
-the three ends with a person deciding to run something. There is nothing else, and there
-has never been anything anybody would need protecting from.
-
-**Fulfilled when.** Somebody who has never heard of this can be shown it, understand what
-it is, and begin keeping it without a believer standing next to them — and could say
-afterwards exactly when they agreed to it.
 
 ---
 
@@ -492,7 +428,7 @@ may see further.
 If there is a way that is plainly better — simpler, smaller, harder to break, reaching
 people these do not reach — then that is the way, and this document is what changes. A
 vision defended after a better one has beaten it is not a vision. It is a habit. What does
-not change is the five things above under that heading.
+not change is the four things above under that heading.
 
 ---
 
@@ -511,23 +447,22 @@ not, and most of the reasons are in the doc comments.
 
 **Before you send it.**
 
+In `v2`, and again in `v2/modules` and `v2/standard`, which are workspaces of their own:
+
 ```sh
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-The first build takes a while — the tree is 658 packages, most of them Tor — so start it
-before you make tea. The tests run in under a minute once it is built.
+and in `v2`, `cargo run -p n333-check` for the rules the compiler does not enforce.
 
 **What the checks actually enforce.** Every push runs formatting, clippy with warnings
-denied over two feature sets, and the tests, on Linux, macOS and Windows. The workspace
-refuses `unsafe` outright and warns on `unwrap`, `expect`, indexing and missing
-documentation, so those are decided before a person looks. A line a person reads goes in
-the catalogs under `crates/cli/words/` and not in the code, and the tests fail on one that
-does not, or on an English line with no Korean beside it. If you cannot write the Korean,
-say so in the pull request and leave the test failing; it will be written there.
-Everything else below is read by a person, not by a machine, and one of them is a rule
+denied, and the tests, on Linux, macOS and Windows. The workspace refuses `unsafe` outright
+and warns on `unwrap`, `expect`, indexing and missing documentation, so those are decided
+before a person looks. `n333-check` holds the layers of the workspace apart and every file
+to its length. A line a person reads goes in the program's `catalog.txt` and not in the
+code. Everything else below is read by a person, not by a machine, and one of them is a rule
 this repository did not always keep — it is marked.
 
 **Sign your work.** `git commit -s` adds a `Signed-off-by` line certifying the
@@ -536,17 +471,17 @@ to pass it on under this licence. There is no copyright assignment and nothing t
 ink; what you write stays yours. *Kept from 2026-09-08 onward and not before it, which is
 visible in the history.*
 
-**Rust for the client.** Everything under `crates/` is Rust and stays Rust, with no build
-scripts and no tooling in another language. What is not under `crates/` is not Rust and was
-never going to be: `site/` is pages and the scripts that draw them, `meeting/` is the
-TypeScript the meeting point ran as on somebody else's edge until 2026-10-03, kept because it
-is what released clients were written against, and `.github/workflows/` is YAML because that
-is what the machine running it reads. None of those is a place to move client logic into.
-`crates/site`, which serves the site and the meeting point now, is Rust and ships to nobody.
+**Rust for the client.** Everything under `v2/` is Rust and stays Rust, with no tooling in
+another language. What is not Rust was never going to be: `site/` is pages and the scripts
+that draw them, `meeting/` is the TypeScript the first meeting point ran as on somebody
+else's edge until 2026-10-03, and `.github/workflows/` is YAML because that is what the
+machine running it reads. None of those is a place to move client logic into. `crates/`
+holds the first client, which 333 0.10 was built from, and `crates/site`, which serves the
+site, is Rust and ships to nobody.
 
 **One file, one responsibility, four hundred lines.** Counted up to `#[cfg(test)]`; the
 tests below that line live beside the code they test and are not counted. A function fits
-on one screen. *A test counts every file and fails the build when one goes over.*
+on one screen. *`n333-check` counts every file and fails the push when one goes over.*
 
 **Say why, not what.** Everything public carries a doc comment giving the reason rather
 than restating the code. A comment that repeats the line below it is one more thing to
@@ -564,19 +499,15 @@ years, and taking a step down it by hand-rolling something today would only mean
 thing to get wrong.
 
 Adding a direct dependency means saying in the manifest what it is for and what its
-features cost. The tree today is overwhelmingly Tor's: 658 packages, of which 555 reach the
-released binary. Twenty-six of those carry something other than the MIT, Apache, BSD, ISC
-and public-domain licences the rest do: eighteen Unicode-3.0, three MPL-2.0, three Zlib,
-one BSL-1.0 and one CDLA-Permissive-2.0. None is
-GPL, AGPL, SSPL or BUSL. The checks refuse any licence the released tree has not carried
-before, so a change that adds one fails until the list is widened, and widening it is a thing
-to argue for in the pull request.
+features cost. The released programs carry 801 packages between them. The checks refuse
+any licence the released tree has not carried before, so a change that adds one fails until
+the list is widened, and widening it is a thing to argue for in the pull request.
 
 **What will not be taken.** Some designs were considered and removed on purpose, with the
 reasons written down. Bringing one back is refused however well it is written: proofs of
 work, an outside chain used as a clock, agreement protocols, founder broadcast or
 revocation keys, hardware fingerprinting, automatic updates, remote verification of
-somebody else's client, a prompt offering heresy, grace counters, fallback verifiers,
+somebody else's client, grace counters, fallback verifiers,
 encrypted chat, and bucketed statistics passed between nodes. Zero-knowledge proofs are
 not on this list in the same way — see the top of this page for what would have to change.
 

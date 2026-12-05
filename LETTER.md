@@ -24,7 +24,7 @@ heard of me. Nothing in the Law is checked by any client, and nothing in it ever
 somebody watching. The network ends when the last person stops keeping it, and not before.
 My absence is not that.
 
-The file moves the way it always has: hand to hand, two signatures, somebody who did not
+The file moves the way it always has: from one node to the next, to somebody who did not
 have it yesterday.
 
 ## On being the founder, and on who comes after
@@ -48,8 +48,9 @@ nominated by anyone but themselves. A successor who did not want this would be a
 standing over people who never agreed to one, and that is the arrangement every other page
 here was written to prevent.
 
-And what such a person would hold is smaller than it sounds. Not the roll, which is made of
-signatures. Not the protocol, which is arithmetic. Not the count, which I was never in. A
+And what such a person would hold is smaller than it sounds. Not the count, which is made of
+leaves nobody can give for somebody else. Not the protocol, which is arithmetic. Not any
+standing, since my own node has only what every node has. A
 prophet may speak and may not rewrite the law, and that holds for whoever comes after as
 much as it holds for me.
 
@@ -74,9 +75,7 @@ reasonable. That sentence was written for a period like this one. Use it.
 That somebody hands the file to somebody else while I am not looking.
 
 Not because anyone asked them to, and not as a favour to me. I would rather it happened for
-the ordinary reason: that they thought the person at the other end would want it. The fifth
-thing that does not change says this spreads only where it is welcome, and a quiet handover
-between two people who both meant it is the only kind that has ever counted.
+the ordinary reason: that they thought the person at the other end would want it.
 
 That is the whole hope. It is a small one, and it is the only thing that has ever kept this
 alive.
