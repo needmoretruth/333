@@ -55,6 +55,11 @@ pub struct Status {
     pub net: u64,
     /// Watched identities present last epoch.
     pub active: u64,
+    /// The official believer count (spec section 8) by this node's sample, when
+    /// the node reports it (`counts` 1); older nodes do not.
+    pub believers: Option<u64>,
+    /// The nodes whose leaf of the current epoch came: the believers praying now.
+    pub praying: Option<u64>,
     /// Identities watched.
     pub watched: u64,
     /// How many it may watch (K).
@@ -114,6 +119,7 @@ impl Status {
     /// Reads an answer (without its `api 1` line). Unknown lines are skipped, so a
     /// newer node still shows what this window knows.
     #[must_use]
+    #[allow(clippy::too_many_lines, reason = "one match arm per status key; splitting it would only scatter the keys")]
     pub fn parse(text: &str) -> Self {
         let mut s = Self { net: 19_980, ..Self::default() };
         let mut sealed_plain = [0u64; 4];
@@ -125,6 +131,8 @@ impl Status {
                 "epoch" => s.epoch = number().unwrap_or(0),
                 "net" => s.net = number().unwrap_or(19_980).max(1),
                 "active" => s.active = number().unwrap_or(0),
+                "believers" => s.believers = number(),
+                "praying" => s.praying = number(),
                 "watched" => s.watched = number().unwrap_or(0),
                 "limit" => s.limit = number().unwrap_or(0),
                 "estimate" => s.estimate = number().unwrap_or(0),
