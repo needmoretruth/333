@@ -1,12 +1,10 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = Estado · 333
-status-meta-description = Cómo está la red de 333 ahora y cómo ha estado, época a época: nodos en el padrón, nodos que responden, declaraciones en el tablón, y si el nodo y la máquina del propio sitio siguieron en marcha.
+status-meta-description = Cómo está ahora la red 333 y cómo ha estado, época a época: creyentes, nodos que oran ahora, y si el nodo y la máquina de este sitio siguieron en marcha.
 status-heading = Estado
 status-lede = El nodo de este sitio mira la red cada 15 segundos y anota las cifras una vez por época.
 status-now-title = Ahora
-status-saying = Dicen dónde están
-status-tor = De ellos, por Tor
 status-site-node = El nodo de este sitio
 status-time-title = A lo largo del tiempo
 status-time-lede = Una muestra por época: las últimas cifras que dio el nodo de este sitio antes de que terminara la época. Un hueco en una línea es una época que nadie anotó.

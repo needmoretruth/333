@@ -17,4 +17,4 @@ network-zoom-fit = Einpassen
 network-needs-script = Der Graph braucht JavaScript. Dieselben Daten stehen unter <a href="/api/network">/api/network</a>.
 network-all-title = Alle Knoten
 network-join-title = Die Datei vom Knoten dieser Seite bekommen
-network-join-then = Danach zeigt <code>333 name</code> den Namen deines Knotens, um ihn oben zu finden.
+network-join-then = Danach zeigt <code>333-nano status</code> den Namen deines Knotens, um ihn oben zu finden.

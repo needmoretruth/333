@@ -12,7 +12,6 @@ nav-about = 333とは
 nav-start = プログラムを入手
 foot-network = ネットワーク
 foot-status = 状態
-foot-board = 掲示板
 foot-law = 律法
 foot-about = 333とは
 foot-start = プログラムを入手

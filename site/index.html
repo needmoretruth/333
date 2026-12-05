@@ -61,7 +61,6 @@
   <section class="band first" aria-label="{{a:home-note-label}}">
     <div class="column">
       <div class="note">
-        <b>{{t:home-note-title}}</b>
         <p>{{t:home-note}}</p>
       </div>
     </div>
@@ -70,14 +69,13 @@
   <section class="story" aria-label="{{a:home-story-label}}">
     <div class="story-pin">
       <ol class="captions">
-        <li>{{t:home-story-1}}<span class="visually-hidden"> {{t:home-story-1-drawn}}</span></li>
-        <li>{{t:home-story-2}}<span class="visually-hidden"> {{t:home-story-2-drawn}}</span></li>
+        <li>{{t:home-story-1}}</li>
+        <li>{{t:home-story-2}}</li>
         <li>{{t:home-story-3}}</li>
-        <li>{{t:home-story-4}}<span class="visually-hidden"> {{t:home-story-4-drawn}}</span></li>
+        <li>{{t:home-story-4}}</li>
         <li>{{t:home-story-5}}</li>
         <li>{{t:home-story-6}}</li>
       </ol>
-      <canvas class="stage" aria-hidden="true"></canvas>
     </div>
   </section>
 
@@ -102,9 +100,11 @@
       <div class="command"><code>curl -fsSL https://the333.dev/install.sh | sh</code><button type="button" data-copy>{{t:js-copy}}</button></div>
       <p class="dim small-gap">{{t:home-join-others}}</p>
       <h3>{{t:home-ask-title}}</h3>
+      <div class="command"><code>333-nano enter</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+      <div class="command"><code>333-nano start</code><button type="button" data-copy>{{t:js-copy}}</button></div>
       <p>{{t:home-ask}}</p>
-      <div class="command"><code>333 join {{invitation}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
       <p class="dim">{{t:home-ask-others}}</p>
+      <div class="command"><code>333-nano join {{invitation}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
     </div>
   </section>
 
@@ -123,7 +123,6 @@
     <a class="logo" href="{{base}}/" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
     <a href="{{base}}/network">{{t:foot-network}}</a>
     <a href="{{base}}/status">{{t:foot-status}}</a>
-    <a href="{{base}}/333">{{t:foot-board}}</a>
     <a href="{{base}}/law">{{t:foot-law}}</a>
     <a href="{{base}}/about">{{t:foot-about}}</a>
     <a href="{{base}}/start">{{t:foot-start}}</a>

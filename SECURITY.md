@@ -12,9 +12,9 @@ to be taken seriously.
 ## What is worth reporting
 
 Anything that lets one node be made to say something untrue about another, or about
-itself: a signature accepted that should not have been, a challenge answered that was
-never entitled to be asked, a record that reads differently on two machines, an
-attestation that survives being altered. Anything that reveals where a node is when its
+itself: a signature accepted that should not have been, a leaf counted that its node never
+gave, a record that reads differently on two machines, a signed record that survives being
+altered. Anything that reveals where a node is when its
 owner arranged not to be seen — particularly anything that ties an onion address to an
 ordinary one. Anything that lets one caller stop a node answering anybody else. Anything
 in the bytes that are meant to be frozen: a frame that parses two ways, a length that is
@@ -24,14 +24,15 @@ not checked, a domain string that can be made to collide with another.
 
 Some of what looks like one is the design, written down and argued for.
 
-- **Somebody running many nodes gets many draws.** There is no defence against that and
-  none is claimed. It is in the README under what is not claimed.
+- **Somebody running many nodes has many believers.** Each node is a believer of its own,
+  whoever runs it. That is the design, and nothing tries to stop it.
 - **Two nodes hold different pictures.** There is no agreement protocol. Disagreement is
   the expected state, not a failure.
 - **The client cannot tell whether a peer is running this code.** It never claims to.
   What is verified is what a peer did, never what it is.
-- **The meeting point learns who asked it.** Written down in the README, with what it
-  costs and how to refuse it.
+- **A meeting point learns the address of whoever visits it**, and the BitTorrent DHT
+  learns that an address runs 333. Both are written down in
+  [the protocol](v2/spec/entry.md), and `333-nano help` names the options that refuse them.
 
 ## What happens next
 

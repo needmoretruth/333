@@ -1,12 +1,10 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = Status · 333
-status-meta-description = Wie es dem 333-Netzwerk jetzt geht und wie es ihm ging, Epoche für Epoche: Knoten auf der Liste, Knoten, die antworten, Aussagen auf dem Brett und ob der Knoten und die Maschine dieser Seite weitergelaufen sind.
+status-meta-description = Wie es dem 333-Netz jetzt geht und wie es ihm Epoche für Epoche ging: Gläubige, Knoten, die gerade beten, und ob der Knoten und die Maschine dieser Seite liefen.
 status-heading = Status
 status-lede = Der Knoten dieser Seite sieht alle 15 Sekunden ins Netzwerk und schreibt die Zahlen einmal pro Epoche auf.
 status-now-title = Jetzt
-status-saying = Sagen, wo sie sind
-status-tor = Davon über Tor
 status-site-node = Der Knoten dieser Seite
 status-time-title = Im Verlauf
 status-time-lede = Ein Messpunkt pro Epoche: die letzten Zahlen, die der Knoten dieser Seite vor dem Ende der Epoche lieferte. Eine Lücke in einer Linie ist eine Epoche, die niemand aufgeschrieben hat.

@@ -1,12 +1,10 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = 状态 · 333
-status-meta-description = 333 网络现在怎么样、一个纪元一个纪元过来又怎么样：名册上的节点、应答的节点、公告板上的声明，以及本站的节点和机器是否一直在运行。
+status-meta-description = 333 网络现在怎样，以及每个纪元过去怎样：信徒、此刻在祈祷的节点，以及本站的节点和机器是否一直在运行。
 status-heading = 状态
 status-lede = 本站节点每 15 秒查看一次网络，每个纪元记下一次数字。
 status-now-title = 现在
-status-saying = 说明自己在哪里
-status-tor = 其中经由 Tor
 status-site-node = 本站节点
 status-time-title = 历来
 status-time-lede = 每个纪元一个样本：纪元结束前本站节点给出的最后数字。线上的缺口是没有人记下的纪元。

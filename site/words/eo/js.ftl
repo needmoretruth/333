@@ -60,31 +60,3 @@ js-map-dot = { $count ->
 js-board-said = Dirita en epoko { $epoch } de { $node }
 js-board-site = la nodo de ĉi tiu retejo
 js-board-tor = per Tor
-
-## Take the program
-
-js-start-machine-linux-x86_64 = Linukso sur x86-64
-js-start-machine-linux-aarch64 = Linukso sur 64-bita ARM
-js-start-machine-linux-armv6 = Linukso sur 32-bita ARM
-js-start-machine-macos-aarch64 = Mac kun Apple Silicon
-js-start-machine-macos-x86_64 = Mac kun Intel-procesoro
-js-start-machine-windows-x86_64 = Vindozo
-js-start-phone = Ĉi tio aspektas kiel telefono aŭ tabulkomputilo, kaj la programo estas por komputilo, kiu restas ŝaltita. Elektu tiun komputilon ĉi tie.
-js-start-unknown = Ĉi tiu retumilo ne diras, sur kio ĝi ruliĝas. Elektu vian maŝinon ĉi tie.
-js-start-sure = Ĉi tiu retumilo diras, ke ĝi ruliĝas sur { $machine }, do tio estas elektita ĉi tie.
-js-start-mac = Ĉi tiu retumilo diras, ke ĝi estas sur Mac, sed ne kiun procesoron, do Apple Silicon estas elektita ĉi tie. La instalilo demandas la maŝinon mem.
-js-start-linux = Ĉi tiu retumilo diras, ke ĝi estas en Linukso, sed ne kiun procesoron, do x86-64 estas elektita ĉi tie. La instalilo demandas la maŝinon mem.
-js-start-chosen = Elektita supre
-
-## The story on the home page, drawn
-
-js-story-file = 333.txt · 3 bajtoj
-js-story-gave = Mi donis ĝin al vi
-js-story-received = Mi ricevis ĝin de vi
-js-story-signed = subskribita
-js-story-minutes = 333 min
-js-story-epochs = 333 epokoj
-js-story-now = nun
-js-story-answering = respondas
-js-story-roll = en la nomlisto
-js-story-years = { $years } jaroj

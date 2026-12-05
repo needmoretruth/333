@@ -57,31 +57,3 @@ js-map-dot = ノード { $count } 個
 js-board-said = エポック { $epoch } に告げた · { $node }
 js-board-site = このサイトのノード
 js-board-tor = Tor 経由
-
-## Take the program
-
-js-start-machine-linux-x86_64 = x86-64 の Linux
-js-start-machine-linux-aarch64 = 64 ビット ARM の Linux
-js-start-machine-linux-armv6 = 32 ビット ARM の Linux
-js-start-machine-macos-aarch64 = Apple シリコンの Mac
-js-start-machine-macos-x86_64 = Intel チップの Mac
-js-start-machine-windows-x86_64 = Windows
-js-start-phone = スマートフォンかタブレットのようです。このプログラムは電源を入れたままにするコンピュータ用です。そのコンピュータをここで選んでください。
-js-start-unknown = このブラウザは何の上で動いているかを伝えていません。ここでマシンを選んでください。
-js-start-sure = このブラウザは { $machine } で動いていると伝えているので、それを選んであります。
-js-start-mac = このブラウザは Mac だとは伝えていますが、チップは伝えていないので、Apple シリコンを選んであります。インストーラーはマシン自体に尋ねます。
-js-start-linux = このブラウザは Linux だとは伝えていますが、プロセッサは伝えていないので、x86-64 を選んであります。インストーラーはマシン自体に尋ねます。
-js-start-chosen = 上で選択
-
-## The story on the home page, drawn
-
-js-story-file = 333.txt · 3 バイト
-js-story-gave = あなたに渡しました
-js-story-received = あなたから受け取りました
-js-story-signed = 署名済み
-js-story-minutes = 333 分
-js-story-epochs = 333 エポック
-js-story-now = 現在
-js-story-answering = 応答中
-js-story-roll = 名簿
-js-story-years = { $years } 年

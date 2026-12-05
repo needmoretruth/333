@@ -17,4 +17,4 @@ network-zoom-fit = Adapti
 network-needs-script = La grafeo bezonas JavaScript. La samaj datumoj estas ĉe <a href="/api/network">/api/network</a>.
 network-all-title = Ĉiuj nodoj
 network-join-title = Ricevi la dosieron de la nodo de ĉi tiu retejo
-network-join-then = Poste <code>333 name</code> montras la nomon de via nodo, por trovi ĝin supre.
+network-join-then = Poste <code>333-nano status</code> montras la nomon de via nodo, por trovi ĝin supre.

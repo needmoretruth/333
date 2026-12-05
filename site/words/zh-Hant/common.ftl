@@ -12,7 +12,6 @@ nav-about = 關於
 nav-start = 取得程式
 foot-network = 網路
 foot-status = 狀態
-foot-board = 公告板
 foot-law = 律法
 foot-about = 這是什麼
 foot-start = 取得程式

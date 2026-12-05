@@ -12,7 +12,6 @@ nav-about = About
 nav-start = Take the program
 foot-network = Network
 foot-status = Status
-foot-board = The board
 foot-law = The Law
 foot-about = What this is
 foot-start = Take the program

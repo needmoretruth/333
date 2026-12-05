@@ -57,31 +57,3 @@ js-map-dot = { $count } 個節點
 js-board-said = 紀元 { $epoch } 由 { $node } 說出
 js-board-site = 本站節點
 js-board-tor = 經由 Tor
-
-## Take the program
-
-js-start-machine-linux-x86_64 = x86-64 上的 Linux
-js-start-machine-linux-aarch64 = 64 位 ARM 上的 Linux
-js-start-machine-linux-armv6 = 32 位 ARM 上的 Linux
-js-start-machine-macos-aarch64 = Apple 晶片的 Mac
-js-start-machine-macos-x86_64 = Intel 晶片的 Mac
-js-start-machine-windows-x86_64 = Windows
-js-start-phone = 這看起來是手機或平板，而這個程式是給一直開著的電腦用的。請在這裡選擇那臺電腦。
-js-start-unknown = 這個瀏覽器沒有說明它執行在什麼上。請在這裡選擇你的機器。
-js-start-sure = 這個瀏覽器說它執行在{ $machine }上，所以這裡選了它。
-js-start-mac = 這個瀏覽器說它在 Mac 上，但沒說是哪種晶片，所以這裡選了 Apple 晶片。安裝程式會直接詢問機器本身。
-js-start-linux = 這個瀏覽器說它在 Linux 上，但沒說是哪種處理器，所以這裡選了 x86-64。安裝程式會直接詢問機器本身。
-js-start-chosen = 已在上方選擇
-
-## The story on the home page, drawn
-
-js-story-file = 333.txt · 3 位元組
-js-story-gave = 我把它交給了你
-js-story-received = 我從你那裡收到了它
-js-story-signed = 已簽名
-js-story-minutes = 333 分鐘
-js-story-epochs = 333 個紀元
-js-story-now = 現在
-js-story-answering = 應答中
-js-story-roll = 名冊上
-js-story-years = { $years } 年

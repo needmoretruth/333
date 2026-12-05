@@ -60,31 +60,3 @@ js-map-dot = { $count ->
 js-board-said = Gesagt in Epoche { $epoch } von { $node }
 js-board-site = der Knoten dieser Seite
 js-board-tor = über Tor
-
-## Take the program
-
-js-start-machine-linux-x86_64 = Linux auf x86-64
-js-start-machine-linux-aarch64 = Linux auf 64-Bit-ARM
-js-start-machine-linux-armv6 = Linux auf 32-Bit-ARM
-js-start-machine-macos-aarch64 = einem Mac mit Apple Silicon
-js-start-machine-macos-x86_64 = einem Mac mit Intel-Chip
-js-start-machine-windows-x86_64 = Windows
-js-start-phone = Das sieht nach einem Telefon oder Tablet aus, und das Programm ist für einen Rechner, der an bleibt. Wähle diesen Rechner hier.
-js-start-unknown = Dieser Browser sagt nicht, worauf er läuft. Wähle deine Maschine hier.
-js-start-sure = Dieser Browser sagt, er läuft auf { $machine }, also ist das hier gewählt.
-js-start-mac = Dieser Browser sagt, er ist auf einem Mac, aber nicht, welcher Chip, also ist hier Apple Silicon gewählt. Der Installer fragt die Maschine selbst.
-js-start-linux = Dieser Browser sagt, er ist unter Linux, aber nicht, welcher Prozessor, also ist hier x86-64 gewählt. Der Installer fragt die Maschine selbst.
-js-start-chosen = Oben gewählt
-
-## The story on the home page, drawn
-
-js-story-file = 333.txt · 3 Bytes
-js-story-gave = Ich habe sie dir gegeben
-js-story-received = Ich habe sie von dir empfangen
-js-story-signed = signiert
-js-story-minutes = 333 min
-js-story-epochs = 333 Epochen
-js-story-now = jetzt
-js-story-answering = antworten
-js-story-roll = auf der Liste
-js-story-years = { $years } Jahre

@@ -1,12 +1,10 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = 상태 | 333
-status-meta-description = 333 네트워크의 지금과 에포크별 지난 기록입니다. 신자, 지금 기도 중인 노드, 게시판의 글, 그리고 이 사이트의 노드와 서버가 계속 돌았는지 보여 줍니다.
+status-meta-description = 333 네트워크가 지금 어떤지, 에포크마다 어땠는지 봅니다. 신자, 지금 기도 중인 노드, 그리고 이 사이트의 노드와 서버가 계속 돌았는지.
 status-heading = 상태
 status-lede = 이 사이트의 노드가 15초마다 네트워크를 보고 에포크마다 한 번 숫자를 적어 둡니다.
 status-now-title = 지금
-status-saying = 위치를 말하는 노드
-status-tor = 그중 Tor로
 status-site-node = 이 사이트의 노드
 status-time-title = 지난 기록
 status-time-lede = 에포크마다 하나씩, 에포크가 끝나기 전 이 사이트의 노드가 마지막으로 낸 숫자입니다. 선이 끊긴 곳은 아무것도 적지 못한 에포크입니다.

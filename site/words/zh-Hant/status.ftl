@@ -1,12 +1,10 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = 狀態 · 333
-status-meta-description = 333 網路現在怎麼樣、一個紀元一個紀元過來又怎麼樣：名冊上的節點、應答的節點、公告板上的宣告，以及本站的節點和機器是否一直在執行。
+status-meta-description = 333 網路現在怎樣，以及每個紀元過去怎樣：信徒、此刻在祈禱的節點，以及本站的節點和機器是否一直在執行。
 status-heading = 狀態
 status-lede = 本站節點每 15 秒檢視一次網路，每個紀元記下一次數字。
 status-now-title = 現在
-status-saying = 說明自己在哪裡
-status-tor = 其中經由 Tor
 status-site-node = 本站節點
 status-time-title = 歷來
 status-time-lede = 每個紀元一個樣本：紀元結束前本站節點給出的最後數字。線上的缺口是沒有人記下的紀元。
