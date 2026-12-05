@@ -8,7 +8,7 @@ use n333_wire::{FAITHFUL_BYTE, Identity, REFERENCE_LEN};
 /// A disk position meaning "no record".
 pub const NONE: u32 = u32::MAX;
 
-/// What a node keeps in memory about one identity it watches: 144 bytes.
+/// What a node keeps in memory about one identity it watches: 152 bytes.
 ///
 /// Epochs are `u32` here (they are `u64` on the wire): the main network reaches
 /// epoch 2^32 in 2.7 million years, and a test network of one-second epochs in 2106.
@@ -40,6 +40,10 @@ pub struct Entry {
     /// The sample key of that statement: its item id (spec/sample.md), kept so
     /// that neither sampling nor reconciliation reads the 30 KB record again.
     pub key: u64,
+    /// The key it signs with now, its first eight bytes: documents that sign with
+    /// one key are the nodes of one identity (spec/stable.md 4.2), and a node
+    /// chooses among identities, not nodes, whom it contacts.
+    pub owner: u64,
 }
 
 impl Entry {
@@ -60,6 +64,7 @@ impl Entry {
             value: [0; 32],
             present: Window::default(),
             key: 0,
+            owner: 0,
         }
     }
 
@@ -341,7 +346,7 @@ mod tests {
 
     #[test]
     fn small_sorted_and_bounded() {
-        assert_eq!(Watch::bytes_per_entry(), 144);
+        assert_eq!(Watch::bytes_per_entry(), 152);
         let mut w = Watch::new(2, 100);
         assert!(w.insert(Entry::new(id(9), 100, 0), false));
         assert!(w.insert(Entry::new(id(3), 100, 1), false));

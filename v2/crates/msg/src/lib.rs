@@ -28,6 +28,7 @@ mod recent;
 mod records;
 mod rotation;
 mod session;
+mod tag;
 
 pub use duplicity::{Duplicity, Equivocation};
 pub use entry::{BEACON_MAGIC, Beacon, Find, Found, MEET_MAX, Meet, Met, Peer, Punch};
@@ -40,3 +41,4 @@ pub use recent::{
 pub use records::{Address, Batch, Offer, Opened, Where, bound, open_canonical, open_signed, seal};
 pub use rotation::{Head, Rotation, rotation_rank};
 pub use session::{Age, Ages, Answer, Ask, Bye, Difference, File, Hello, Items, Leaf, Leaves, Pull, Range, Show, Symbol, Symbols, VERSION};
+pub use tag::{MAC_LEN, MAX_CANDIDATES, MAX_NUMBER, Said, Tag, Tagged, Tags, Told, checks, say, tag_mac};

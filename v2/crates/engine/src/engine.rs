@@ -5,125 +5,16 @@ use crate::conn::Conn;
 use crate::journal::{Journal, Log};
 use crate::local::Local;
 use crate::platform::Platform;
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 use n333_crypto::Digest;
 use n333_msg::Item;
 use n333_roll::Watch;
-use n333_rules::{BASE_RULE, epoch_at};
+use n333_rules::epoch_at;
 use n333_wire::{Frame, Identity, Inception};
 
-/// How many identities a PC watches unless its user says otherwise (design 2.4).
-pub const WATCH_PC: usize = 3_000;
-
-/// How many identities a small device (ESP32, browser worker) watches by default.
-pub const WATCH_SMALL: usize = 300;
-
-/// The windows 333 Standard keeps of what it observed (D-116): 70 years of the
-/// main network, at most about 90 MB on disk at K = 3,000 (90 bytes per
-/// identity per window), within the room its user gives it (B155).
-pub const HISTORY_STANDARD: u32 = 333;
-
-/// How a node is set up. The user's choices and the program's defaults live here;
-/// the protocol's rules do not.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Config {
-    /// Epoch length in seconds; also the network's name in every Hello.
-    pub net: u32,
-    /// The address others dial (`host:port`), or `None` behind a router: then this
-    /// node pushes its leaves and pulls what it lacks over its own connections.
-    pub listen: Option<String>,
-    /// Identities the user picked: always watched, pushed to first and reconciled
-    /// with first (program default: none).
-    pub pinned: Vec<Identity>,
-    /// Batch height for identities this node makes (program default 20).
-    pub height: u8,
-    /// K, the most identities this node watches (program default [`WATCH_PC`]).
-    pub watch: usize,
-    /// How many neighbours this node keeps: the nodes it pushes its leaves to,
-    /// reconciles with and asks first, pinned ones included (program default 8;
-    /// the user's choice).
-    pub neighbours: usize,
-    /// DHT holders that also get each local identity's leaves: the dialable nodes
-    /// whose routing ids are nearest the identity, where pullers look (program
-    /// default 8).
-    pub holders: usize,
-    /// The genesis identity this program is for, or `None` for a test network that
-    /// takes the genesis of its first contact (or makes its own).
-    pub genesis: Option<Identity>,
-    /// Start the seen periods from those of the contact an invitation named
-    /// (program default on, D-99; without an invitation there is nothing to take).
-    pub inherit_age: bool,
-    /// The rule number this node's software writes into its records (program
-    /// default [`BASE_RULE`]). Its records of other rules are refused.
-    pub rule: u16,
-    /// The node learns the address it states only after it started (a Tor
-    /// transport's onion address): while `listen` is `None` it signs no address
-    /// record, so the first one it signs names the address it is reached at.
-    pub address_later: bool,
-    /// The static key this node shows when it answers a sealed connection
-    /// (n333-seal), stated in its records next to its address; `None` when it does
-    /// not seal (the user turned sealing off).
-    pub key: Option<[u8; 32]>,
-    /// Whether this node dials nodes that do not seal (program default on). Off is
-    /// the user's "sealed only": such a node's address is never dialled, and its
-    /// leaves still arrive through the nodes that do seal. Its records say so,
-    /// and nodes that do not seal do not dial it either.
-    pub plain: bool,
-    /// Whether this node reaches onion addresses: it dials through a Tor
-    /// transport (program default off). Without one an onion address cannot be
-    /// opened, and the node keeps it as no address at all.
-    pub onion: bool,
-    /// Serve what this node observed to archives that ask, under per-epoch caps
-    /// (program default on; spec/archive.md).
-    pub serve: bool,
-    /// Windows of 333 epochs of what this node observed that it keeps on disk
-    /// after they leave its attendance window, and serves to archives (program
-    /// default 0: the nano keeps only the window it counts by; 333 Standard
-    /// keeps [`HISTORY_STANDARD`]; spec/archive.md).
-    pub history: u32,
-    /// Record bytes per Items frame this node sends (program default
-    /// [`FRAME_BYTES`]; a longer record goes alone). Two such frames are in memory
-    /// per connection while they are written, so a board with 200 KB of heap
-    /// sends one 30 KB record per frame.
-    pub frame_bytes: usize,
-    /// Bytes of records that arrived before their signer's and wait for it
-    /// (program default [`PENDING_BYTES`]; a board keeps two).
-    pub pending_bytes: usize,
-}
-
-pub use crate::accept::PENDING_BYTES;
-pub use crate::outbox::FRAME_BYTES;
-
-impl Config {
-    /// The program defaults for a network of `net`-second epochs.
-    #[must_use]
-    pub const fn new(net: u32, listen: Option<String>, height: u8) -> Self {
-        let (watch, rule) = (WATCH_PC, BASE_RULE);
-        let pinned = Vec::new();
-        Self {
-            net,
-            listen,
-            pinned,
-            height,
-            watch,
-            neighbours: 8,
-            holders: 8,
-            genesis: None,
-            inherit_age: true,
-            rule,
-            address_later: false,
-            key: None,
-            plain: true,
-            onion: false,
-            serve: true,
-            history: 0,
-            frame_bytes: FRAME_BYTES,
-            pending_bytes: PENDING_BYTES,
-        }
-    }
-}
+pub use crate::config::{Config, HISTORY_STANDARD, WATCH_PC, WATCH_SMALL};
 
 pub(crate) use crate::contact::Joining;
 pub(crate) use crate::gather::Push;
@@ -158,6 +49,9 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) keys: BTreeMap<Identity, [u8; 32]>,
     /// Where each local identity is in `locals`.
     pub(crate) local_ids: BTreeMap<Identity, usize>,
+    /// The watched nodes of a pinned or local identity that are neither
+    /// (`crate::nodes`): kept past K like those.
+    pub(crate) kin: BTreeSet<Identity>,
     /// The address each local identity's newest record states (re-stating it reads no record).
     pub(crate) own_addr: BTreeMap<Identity, Option<String>>,
     /// The static key each local identity's newest record states.
@@ -198,6 +92,8 @@ pub struct Engine<J: Journal, P: Platform> {
     /// This node's door and the identities reached through doors.
     pub(crate) doors: crate::door::Doors,
     pub(crate) moved: crate::moved::Moved,
+    /// The tags taken, checked and shown, and this node's own.
+    pub(crate) tags: crate::tag::TagBook,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -223,6 +119,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             reachable: BTreeMap::new(),
             keys: BTreeMap::new(),
             local_ids: BTreeMap::new(),
+            kin: BTreeSet::new(),
             own_addr: BTreeMap::new(),
             own_key: BTreeMap::new(),
             has_file: false,
@@ -248,6 +145,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             turns: BTreeMap::new(),
             doors: crate::door::Doors::default(),
             moved: crate::moved::Moved::default(),
+            tags: crate::tag::TagBook::default(),
         };
         e.load();
         e
@@ -256,8 +154,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Takes identities that fell out of the sample (after a restart, a new
     /// centre or a smaller K) off the table.
     pub(crate) fn trim_sample(&mut self) {
-        let Self { watch, cfg, local_ids, nb, .. } = self;
-        let left = watch.trim(self.epoch, |id| cfg.pinned.contains(id) || local_ids.contains_key(id) || nb.kept.contains(id));
+        let Self { watch, cfg, local_ids, kin, nb, .. } = self;
+        let left = watch.trim(self.epoch, |id| cfg.pinned.contains(id) || local_ids.contains_key(id) || kin.contains(id) || nb.kept.contains(id));
         for e in &left {
             self.forget_entry(e);
         }
@@ -277,6 +175,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.restore_own(local.id);
             self.locals.push(local);
             self.recenter();
+            self.refresh_kin();
         }
     }
 
@@ -396,12 +295,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     #[must_use]
     pub fn is_local(&self, id: &Identity) -> bool {
         self.local_index(id).is_some()
-    }
-
-    /// Whether `id` may stay in the watch table past K: a pinned or local
-    /// identity, or one the neighbour choice keeps (`policy::keep`).
-    pub(crate) fn beyond_limit(&self, id: &Identity) -> bool {
-        self.cfg.pinned.contains(id) || self.local_ids.contains_key(id) || self.nb.kept.contains(id)
     }
 
     /// The index of local identity `id`.

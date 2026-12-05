@@ -1,0 +1,73 @@
+# 333 v2 test vectors of one identity's nodes and the official counts (spec/stable.md 4.2, 8; counts version 1).
+# Format: blocks separated by blank lines; `key: value`; hex for bytes.
+# Inputs come before the line `out:`, expected outputs after it.
+# Check an implementation with: n333-conform check <this file>
+
+kind: node
+seed: 3333333333333333333333333333333333333333333333333333333333333333
+next: 0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e
+node: 0
+created: 28125001
+height: 5
+epoch: 28125100
+new_seed: 4444444444444444444444444444444444444444444444444444444444444444
+out:
+chain_seed: 3333333333333333333333333333333333333333333333333333333333333333
+anchor: e8876fc30ce6f7c73c910030627fabe4adbc4854c41dbbee8ac2a34b2b9f1d07
+nonce: 3719
+node_read: 0
+identity: 33359243ad73873d3fecbbe26fa7f55ec3265efe7519058c214cc34eaac8ee75
+rotated_chain_seed: 4444444444444444444444444444444444444444444444444444444444444444
+rotated_anchor: f4fdfc9c485359fc5049981872c880bcd8d249cd49bca42217ef1534ad93c311
+
+kind: node
+seed: 3333333333333333333333333333333333333333333333333333333333333333
+next: 0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e
+node: 1
+created: 28125001
+height: 5
+epoch: 28125100
+new_seed: 4444444444444444444444444444444444444444444444444444444444444444
+out:
+chain_seed: 0f5b79c8173a428d31408b36a1760b24db1e02541a993c5059d2387c3b9c606e
+anchor: b86d53821098d8058c92ce9e6a5f5e715fb573840b4ddd920a1122641088196b
+nonce: 4294973921
+node_read: 1
+identity: 333bb92bad364186a2665af30c7fbb211bd89cdc40aea027b18d0ce3a6171164
+rotated_chain_seed: 6ef4e6ccb3c6efaebf9b385f0aa58f65dd259f5ceb708e9f7cca6a60fef057f9
+rotated_anchor: c66bd440a2e8fc0b1646c374a8a3fc60b475f2ca1dde34a996f8f71aece47458
+
+kind: node
+seed: 3333333333333333333333333333333333333333333333333333333333333333
+next: 0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e
+node: 2654435769
+created: 28125001
+height: 5
+epoch: 28125100
+new_seed: 4444444444444444444444444444444444444444444444444444444444444444
+out:
+chain_seed: 8575f6cd54ce6ae348c186bfa1694d93f6f041c81f8dcb419b43befda97d9c84
+anchor: 63bf8be3cf3c2c9030d199546f7d82152d5194b483d0067e488cee3316e27e07
+nonce: 11400714817187627314
+node_read: 2654435769
+identity: 333c6195274332a5478c927370d08fec1f77e2ead610cf56d6d611adf7c319cd
+rotated_chain_seed: 263feee4a5b9d5555b04bd1bffff0dd3dc89b4354876ce4b2299259cd1a73433
+rotated_anchor: 2d60a812d41ae11cb703d8e5769d595b38ff99daf864d0327cbbecdf3416c9e6
+
+kind: counts
+marks: PPPPP,PPAPP,PAAPP,----P,AAAAA,PPPP-,-----,PPAP
+reach: ffffffffffffffff
+out:
+believers: 5
+praying: 5
+believers_estimate: 5
+praying_estimate: 5
+
+kind: counts
+marks: PPPPP,PPAPP,PAAPP,----P,AAAAA,PPPP-,-----,PPAP
+reach: 0fffffffffffffff
+out:
+believers: 5
+praying: 5
+believers_estimate: 70
+praying_estimate: 70

@@ -22,11 +22,14 @@ mod reach;
 pub mod seal;
 pub mod serving;
 pub mod socks;
+mod status;
+pub mod tags;
 mod tickets;
 mod upnp;
 mod wire_log;
 
-pub use home::{Home, Settings, Stored};
-pub use node::{Node, invite, open, run, status_lines, unix_now};
+pub use home::{Home, Settings, Stored, read_identity, write_identity};
+pub use node::{Node, invite, open, run, unix_now};
 pub use platform::OsPlatform;
 pub use seal::Encrypt;
+pub use status::status_lines;

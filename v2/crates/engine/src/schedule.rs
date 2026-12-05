@@ -85,6 +85,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.journal.forget(old);
         }
         self.trim_sample();
+        self.prune_tags();
         self.publish_own();
         self.renew_neighbours(epoch);
         self.plan_pushes();

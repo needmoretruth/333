@@ -70,6 +70,12 @@ pub enum Kind {
     /// introduce it, and the node tells both where to dial at once. Sent first on
     /// its connection, without a Hello.
     Punch,
+    /// One identity's tag of an epoch (spec/stable.md 11), pushed by the identity
+    /// with its leaf to peers that list capability 8.
+    Tag,
+    /// The tags a node holds of the identities a Pull named, sent before the
+    /// pull's last Leaves frame to a peer that lists capability 8.
+    Tags,
     /// An archive asks a node that keeps its past windows for what it observed in
     /// one of them (spec/archive.md); answered by an Observed.
     History,
@@ -90,7 +96,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -116,6 +122,8 @@ impl Kind {
         Self::Seal,
         Self::Resume,
         Self::Punch,
+        Self::Tag,
+        Self::Tags,
         Self::History,
         Self::Address,
         Self::Batch,
@@ -153,7 +161,9 @@ impl Kind {
             Self::Seal => 25,
             Self::Resume => 26,
             Self::Punch => 27,
-            Self::History => 28,
+            Self::Tag => 28,
+            Self::Tags => 29,
+            Self::History => 30,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,

@@ -6,9 +6,10 @@ counting, storage and the local API.
 
 Every value marked FROZEN can only change by a new version number in the place
 that carries it (scheme number, document version, kind number, capability
-number, rule number, API version). `spec/vectors/v1.txt` holds test vectors for
-this file; `n333-conform check spec/vectors/v1.txt` checks an implementation
-against them.
+number, rule number, API version, counts version). `spec/vectors/v1.txt` holds
+test vectors for this file, and `spec/vectors/nodes.txt` those of an identity's
+nodes and the official counts (sections 4.2 and 8); `n333-conform check FILE`
+checks an implementation against them.
 
 ## 1. Hashing
 
@@ -45,7 +46,9 @@ of a hash chain whose bottom (the anchor) it published earlier. Each value is
 the hash of the next one up, so a value is secret until revealed, and once it is
 out anybody can compute the values below it, never the ones above.
 
-- Batch seed: `H("333.v2.batch", seed, batch as 4 bytes BE)`. FROZEN.
+- Batch seed: `H("333.v2.batch", chain seed, batch as 4 bytes BE)`, where the
+  chain seed is the seed itself for an identity's first node and the node's
+  chain seed for any other (section 4.2). FROZEN.
 - Height: 4 to 24 (FROZEN bounds), written in the identity document; 20 by
   default (2^20 epochs a batch, 664 years on the main network).
 - Chain of batch `b`, height `h`: the value at position `2^h + 1` is the batch
@@ -146,6 +149,48 @@ The method is versioned by the record's rule number (section 7): a later rule ca
 bring another derivation or another kind of recovery (several keys, a threshold)
 for new documents, and nodes keep checking the old one for old identities.
 
+### 4.2 Nodes of one identity (document version 1)
+
+One person or server may run many nodes under one identity, in one process or
+on many machines. Each node is a believer of its own: it has its own document
+and its own presence chain, sends its own leaf each epoch and is counted on its
+own (section 8). What makes several nodes one identity's is the key: every
+node's document carries the identity's signing key and its commitment to the
+next key, and its records are signed with that key, which only the identity's
+holder has. So no one can pass a node off as somebody else's, and a node can
+show which identity it belongs to without telling anything about its machine.
+
+- **Node number.** The upper four bytes of a document's nonce (read BE) are its
+  node number. An identity's first node has number 0 (its nonce search starts
+  at 0); a further node's nonce search starts at `n * 2^32` for a number `n >= 1`
+  (`333-nano` draws it at random, so nodes made on different machines do not
+  meet) and stays below `(n + 1) * 2^32`. FROZEN for document version 1.
+- **Chain seed.** Node 0 makes its chains from the seed itself; node `n >= 1`
+  from `H("333.v2.node.chain", seed, n as 4 bytes BE)`, with `seed` the seed
+  the identity signs with. Its batch seeds come out of the chain seed as in
+  section 3. FROZEN for document version 1. A further node has its own created
+  epoch and anchor, so its own identity hash.
+- **Who is whose.** Documents whose records are signed by one key now (the
+  document's key, or the key of its newest rotation) are nodes of one identity.
+  Nothing else about the grouping is on the wire: no new record kind, no new
+  field.
+- **Contacts.** A node chooses among identities, not nodes, whom to contact:
+  of the nodes of one identity only one, the oldest by the neighbour choice's
+  age (ties: the smaller identity hash), is a candidate neighbour and may be
+  kept past K as one (default). A node that pins an identity, or runs it, keeps all its
+  nodes it hears of beyond K, and pins all of them as neighbours, so it sees all
+  their chains; a node answering Find for one of its own nodes adds the address
+  records of up to 4 more nodes of the identity (default).
+- **Equivocation** stays per document: two address records of one epoch for one
+  node contradict; records of different nodes do not.
+
+Rotation and retirement cover the nodes of an identity together: they share the
+commitment, so the backup's recovery key signs one record for each node's
+document (section 7.5), each moving the node to the one new seed and its own
+new chain from it. A node on another machine holds only the seed it was made
+from: it falls quiet when it hears of its rotation, like any node holding an
+older seed, until it is made again from the new one. Vectors: kind `node`.
+
 ## 5. Frames
 
 On a TCP connection, each frame is
@@ -173,12 +218,14 @@ wherever they travel. FROZEN numbers:
 | 20 | Recent: asks a serving node for what it observed (spec/archive.md) |
 | 21 | Observed: the answer to Recent, or its refusal (spec/archive.md) |
 | 22 | Prove: an asker's signature that it holds the identity its Hello showed (spec/archive.md) |
-| 28 | History: asks a node that keeps its past windows for what it observed in one of them; answered by an Observed (spec/archive.md, capability 8) |
 | 23 | Take: asks for part of a file of a published snapshot (spec/archive.md) |
 | 24 | Part: the answer to Take, or its refusal (spec/archive.md) |
 | 25 | Seal: one handshake message of a sealed connection (section 5.1); its body is the raw message, not postcard |
 | 26 | Resume: one message of a resumed sealed connection (section 5.2); its body is the raw message, not postcard |
 | 27 | Punch: a door between a node behind a router and its diallers (spec/entry.md section 11); variants by index: Hold(identity), Open(address seen), Ask(identity), Dial(address), Shut |
+| 28 | Tag: one identity's tag of an epoch, pushed after its Leaf (section 11) |
+| 29 | Tags: tags answering a Pull, each at the place of the identity the Pull named (section 11) |
+| 30 | History: asks a node that keeps its past windows for what it observed in one of them; answered by an Observed (spec/archive.md, capability 9) |
 | 102 | Address record |
 | 105 | Batch record |
 | 107 | Equivocation proof |
@@ -366,7 +413,8 @@ appears.
 | 5 | serves recent records; stated in the address record's `offers`, never in Hello (spec/archive.md) |
 | 6 | offers a full archive's snapshot over 333; stated in `offers` only, as 5 (spec/archive.md) |
 | 7 | the record's address is a door, not this node: dial it and ask for this identity (Punch, spec/entry.md section 11); stated in `offers` only, epochs 0 |
-| 8 | keeps its past windows of what it observed and answers History (version 1); stated in `offers` only, with how far back it reaches (spec/archive.md section 1.1) |
+| 8 | takes Tag and Tags frames (section 11); a node that leaves it out is sent none |
+| 9 | keeps its past windows of what it observed and answers History (version 1); stated in `offers` only, with how far back it reaches (spec/archive.md section 1.1) |
 
 ## 7. The network
 
@@ -467,7 +515,8 @@ Signed by the recovery key under `bound("333.v2.rec.rotate", genesis)`, with the
 randomizer set to the recovery key's `PK.seed`, so the same backup in the same
 epoch makes the same bytes on any machine. The new seed is the backup's seed of
 `epoch` (section 4.1); its key is generation 0 of it, and its chains are made as
-in section 3 with that key and seed.
+in section 3 with that key and the chain seed of the document's node number
+from the new seed (section 4.2). Every node of an identity gets its own record.
 
 **Taking one.** A node takes a rotation record when its rule is known, `epoch`
 is no earlier than the document's creation and no later than the node's epoch
@@ -543,6 +592,28 @@ anybody's absence, and no node's count is read by another.
   of its new chain are present; a retired identity is no longer watched, so it
   is neither present nor absent from then on (section 7.5).
 
+C1 to C4 are about documents: each node of an identity (section 4.2) is
+marked on its own.
+
+**The official counts (counts version 1).** The network has one number of
+believers and one of nodes praying now, each a single value defined by rule:
+
+- **Believers** in epoch `e`: the nodes (identity documents, not retired) that
+  are standing (C3) by the record of a node that watched them all and ran
+  through every epoch: present in at least two thirds of their marked epochs of
+  the last 333 through `e` (an epoch is marked present once its value came in
+  time, absent once it closed without it). A node that just started is a
+  believer from its first epoch counted present.
+- **Praying** in epoch `e`: the nodes whose chain value of `e` was revealed in
+  time (C1, as above).
+
+A node that watches everybody it heard of counts both exactly (an archive, or
+any node of a network of at most K); a node that samples estimates both from its
+sample with the estimator of `spec/sample.md` 4, over nodes: the KMV estimate of
+the nodes there are, times the share of its sample that is standing, or present
+in the current epoch. Each node shows its own reading; no node's number is read
+by another, and no rule reads either number. Vectors: kind `counts`.
+
 **Watching.** A node watches at most K identities (program default 3,000 on a
 PC, 300 on a small board), plus the identities its user pins and its own, which
 are always watched. While it heard of no more than K it watches all of them and
@@ -599,7 +670,8 @@ reads until the node closes the connection. The answer starts with the line
 
 | request | answer lines |
 |---|---|
-| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`, `rotated` (the epoch of its newest rotation, or `-`), and `retired` (how many retired identities this node knows). `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). `listens` (1 when the node was given an address to listen on, so it needs neither a router port nor a door), `mapped` (the outside address a home router forwards to this node over UPnP, PCP or NAT-PMP, or `-`), `door` (the door this node holds open and states, or `-`), `doors-held` (doors other nodes hold open at this one). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, any `module-problem <name> <text>` and `module-notice <name> <text>` it reports, and one `module-value <name> <key> <value>` line for each other value of its last State (`modules.md`) |
+| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `counts` (the version of the official counts below, 1), `believers` and `praying` (the official counts of section 8 by this node's sample, a count when `exact` is 1: the network's believers, and the nodes whose leaf of the current epoch came), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`, `rotated` (the epoch of its newest rotation, or `-`), `owner` (16 hex digits, the first 8 bytes of the key it signs with: lines with one owner are the nodes of one identity, section 4.2), and `retired` (how many retired identities this node knows). `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). `listens` (1 when the node was given an address to listen on, so it needs neither a router port nor a door), `mapped` (the outside address a home router forwards to this node over UPnP, PCP or NAT-PMP, or `-`), `door` (the door this node holds open and states, or `-`), `doors-held` (doors other nodes hold open at this one). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, any `module-problem <name> <text>` and `module-notice <name> <text>` it reports, and one `module-value <name> <key> <value>` line for each other value of its last State (`modules.md`). Then the tag lines of section 11.5, at most the first 5 entries of each ranking |
+| `tags` | the tag lines of section 11.5, every entry of each ranking |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `servers` | `net`, `genesis`, `epoch`, then `server <identity> <address> <epochs>` per watched identity whose address record offers serving recent records, `snapshot ...` per one that offers a snapshot and `history ...` per one that keeps past windows (spec/archive.md) |
 | `stop` | `stopping`; the node then exits |
@@ -607,3 +679,143 @@ reads until the node closes the connection. The answer starts with the line
 
 Any other request is answered `error unknown request`. Keys a client does not
 know are to be ignored; new keys may appear within version 1.
+
+## 11. Tags
+
+Besides its presence, a node's identities may say two things, each optional and
+changeable at any time: an affiliation and a message. Nothing is voted or chosen
+by the network; readers show how the identities of their sample are spread
+over what they say, with the weight and the ranking that follow. By default a
+node says neither, and then it sends no byte for tags.
+
+### 11.1 What a tag says
+
+    Tag = { place: u32, number: Option<u32>, word: u32 }      (postcard)
+
+- `place`: an id of the place list (section 11.2), 0 for none.
+- `number`: 0 to 1,000,000,000 (FROZEN v1), or none. A reader drops a tag whose
+  number is larger.
+- `word`: an id of the word list, 0 for none.
+
+The affiliation is `(place, number)`: a place, a number, both (`China 3`) or
+neither. The message is `word`. Ids are varints, so a tag is 3 to 9 bytes; a
+typical one is 4. A tag holds no address, key, clock or other machine detail.
+
+### 11.2 The lists
+
+`spec/lists/places.txt` and `spec/lists/words.txt` are data, read by the
+program at build time, not code. A line is `id`, `code`, English name and
+Korean name, separated by tabs, under the `version N` line of the version that
+added it. Ids count from 1 with no gap; codes are upper-case ASCII letters and
+digits, unique in their list; no place code or name ends in a digit, so
+`China3` reads as `China` and 3. FROZEN rules:
+
+- A new version only adds lines at the end. An id or code is never changed,
+  moved or reused, so a tag means the same to every version.
+- A reader shows an id its list lacks as `#id` and counts it like any other: an
+  older node ranks a newer place correctly, it only cannot name it.
+- The digest of version `v` is `H("333.v2.list", d)` where `d` is, for each
+  entry of version `v` or before, by id, the decimal id, one space, the code and
+  a line feed. Each version's digest is FROZEN in the program; a changed older
+  line fails its test.
+
+Version 1 of the place list (356 entries): the countries and territories of
+ISO 3166-1 by their alpha-2 codes, and Kosovo (`XK`); the Sun, the planets,
+moons and stars; the letters A to Z; the Greek letters (codes `GREEKMU` and so
+on, since `MU` is Mauritius); the world, continents, oceans and directions;
+colours. Version 1 of the word list (77 entries): words people say of what they
+believe and want (`FREEDOM` 자유, `TRUTH` 진실, `STRUGGLE` 투쟁하다, ...), the
+letters A to Z and the digits 0 to 9.
+
+| list | version | digest |
+|---|---|---|
+| places | 1 | `19a26c0a06e0f3936ec89feb6375cfb5065de27936f50c6af8bfcfdb26ee2da0` |
+| words | 1 | `fe0e1eea31a051131b3f19f94bb0938cc9f0be1d3365a5f97674fbd4bc97e5a6` |
+
+### 11.3 Saying and checking
+
+A tag rides with the leaves nodes already exchange, and is keyed by the chain
+value the identity reveals one epoch later (section 3), so that the next leaf
+checks it and no signature is needed:
+
+    mac = first 8 bytes of H("333.v2.tag", v(e+1) || identity || e as 8 bytes BE || postcard(tag))
+
+where `v(e+1)` is the identity's chain value of epoch `e + 1` (32 bytes). FROZEN
+v1. The owner says the tag of epoch `e` as `Said = { tag, mac: [u8; 8] }`; it
+cannot before the value of `e + 1` is stored, which at a batch's end means once
+the next batch is made.
+
+- Tag (kind 28) `{ identity: [u8; 32], epoch: u64, said: Said }`: pushed by the
+  owner on each connection right after its Leaf of `epoch`, to a peer that
+  listed capability 8 or whose Hello has not come yet. About 53 bytes as a
+  frame.
+- Tags (kind 29) `{ epoch: u64, told: Vec<Told> }`, `Told = { at: u32, said: Said }`:
+  sent before the Leaves frames that answer a Pull of the current epoch, to a
+  peer that listed capability 8; `at` is the place in the Pull's list of the
+  identity the tag is of. A node passes on its own identities' tags, or the
+  candidates it holds of others. About 14 bytes per tag.
+
+A reader takes a tag of epoch `e` only while `e` is its current epoch and the
+first half of `e` has not passed (FROZEN v1): `v(e+1)` is then secret even to a
+node whose clock runs half an epoch ahead. It keeps at most 4 candidates per
+identity and epoch (FROZEN v1), first come; one pushed by the identity itself
+(the peer whose Hello carried that identity) takes the place of the others.
+When it keeps the identity's leaf of `e + 1`, it checks the candidates of `e`
+against that value and shows the one that checks. A checked tag is shown until
+two epochs after its epoch; an identity that stops saying one loses it then.
+Candidates whose leaf can no longer come, and those of identities no longer
+watched, are dropped.
+
+### 11.4 What forgers and crowds can do
+
+- Nobody without an identity's seed can make a tag that checks: the key is
+  `v(e+1)`, which nobody knows before the owner reveals it, and a reader stops
+  taking tags of `e` half an epoch before. A forged tag costs a reader one
+  candidate slot and one hash, and is never shown.
+- A relay or an attacker between nodes can withhold or delay a tag, or fill the
+  4 slots of an identity at a reader the owner does not reach itself. The
+  reader then shows the identity's last checked tag, at most two epochs old, or
+  none. It cannot make the reader show a tag the owner did not say.
+- An owner whose clock runs ahead by more than half an epoch publishes `v(e+1)`
+  while others still take tags of `e`; that only lets others forge the tag of
+  that owner's own identity.
+- Crowds of fake identities count as present like any other (B209); each says
+  what its maker sets, so the spread is over identities, not people. A maker of
+  a thousand identities moves the spread by a thousand, exactly as it moves the
+  count; the weight a reader shows for a tag is that tag's share of the
+  identities present, never more.
+- Privacy: a node that sets no tag sends nothing new. A tag is what its user
+  set and nothing else; it travels with the identity's leaves, so behind Tor it
+  reaches others only as the identity does.
+
+### 11.5 Showing
+
+A reader counts, among the identities of its sample present in the epoch
+before (the identities its estimate rests on, spec/sample.md), how many show
+each affiliation, each place (whatever the number) and each message, most
+first, then by id. A count's share is its part of those identities; its weight
+is the same part of the estimate of the whole network. The local API writes:
+
+    tag affiliation=CN-3 message=TRUTH          this node's own, `-` for none
+    tags counted=40 tagged=12 estimate=4000 places=1 words=1
+    tag-affiliation CN-3 count=5 share=12.5 weight=500
+    tag-affiliation none count=28 share=70.0 weight=2800
+    tag-place CN count=5 share=12.5 weight=500
+    tag-message TRUTH count=7 share=17.5 weight=700
+
+Codes are those of section 11.2 (`CN-3` is place `CN` with number 3, `7` a
+number alone, `#id` an id the node's list lacks); `places` and `words` are the
+list versions the node has. Each ranking ends with its `none` line.
+
+### 11.6 Cost
+
+Measured with `n333-lab tags` (five nodes, four tagged, three runs): a
+network where nobody set a tag sends no tag byte. A pushed Tag frame is 54
+bytes; tags in Tags frames cost 20 to 27 bytes per answered leaf of a tagged
+identity, the frame's own bytes and tags passed on by others included (14 for
+an entry alone, so a Pull naming many identities costs less). On the main
+network a watched identity's leaf comes about once an epoch in a Leaves answer
+(plan 2.10), so with every watched identity tagged a node receives, a month
+(129.7 epochs), at most about 10.8 MB more at K = 3,000 (30% over 36.3 MB) and
+1.2 MB more at K = 300 (14% over 8.5 MB). Its own tag pushed to 16 places adds
+0.1 MB.

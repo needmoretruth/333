@@ -55,6 +55,11 @@ pub struct Status {
     pub net: u64,
     /// Watched identities present last epoch.
     pub active: u64,
+    /// The official believer count (spec section 8) by this node's sample, when
+    /// the node reports it (`counts` 1); older nodes do not.
+    pub believers: Option<u64>,
+    /// The nodes whose leaf of the current epoch came: the believers praying now.
+    pub praying: Option<u64>,
     /// Identities watched.
     pub watched: u64,
     /// How many it may watch (K).
@@ -83,6 +88,26 @@ pub struct Status {
     pub served: u64,
     /// The modules, in name order.
     pub modules: Vec<ModuleState>,
+    /// Identities of the node's sample present last epoch, and of those how many
+    /// showed a tag (spec/stable.md 11).
+    pub tags: (u64, u64),
+    /// The tag rankings, most first in each kind, "none" last.
+    pub ranks: Vec<Rank>,
+}
+
+/// One entry of a tag ranking as the node lists it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Rank {
+    /// `affiliation`, `place` or `message`.
+    pub kind: String,
+    /// The list code (`CN-3`, `TRUTH`), or `none` for the identities with none.
+    pub code: String,
+    /// How many identities of the sample.
+    pub count: u64,
+    /// Their percentage of the sample, as the node wrote it (`12.5`).
+    pub share: String,
+    /// The same share of the whole network.
+    pub weight: u64,
 }
 
 /// The value of `key=` among the words of a line.
@@ -94,6 +119,7 @@ impl Status {
     /// Reads an answer (without its `api 1` line). Unknown lines are skipped, so a
     /// newer node still shows what this window knows.
     #[must_use]
+    #[allow(clippy::too_many_lines, reason = "one match arm per status key; splitting it would only scatter the keys")]
     pub fn parse(text: &str) -> Self {
         let mut s = Self { net: 19_980, ..Self::default() };
         let mut sealed_plain = [0u64; 4];
@@ -105,6 +131,8 @@ impl Status {
                 "epoch" => s.epoch = number().unwrap_or(0),
                 "net" => s.net = number().unwrap_or(19_980).max(1),
                 "active" => s.active = number().unwrap_or(0),
+                "believers" => s.believers = number(),
+                "praying" => s.praying = number(),
                 "watched" => s.watched = number().unwrap_or(0),
                 "limit" => s.limit = number().unwrap_or(0),
                 "estimate" => s.estimate = number().unwrap_or(0),
@@ -123,28 +151,41 @@ impl Status {
                 "joining" => s.joining = rest.trim() == "1",
                 "served" => s.served = field(rest, "bytes").and_then(|b| b.parse().ok()).unwrap_or(0),
                 "module" => s.modules.push(module(rest)),
-                "module-problem" | "module-notice" => {
-                    if let Some((name, what)) = rest.split_once(' ')
-                        && let Some(m) = s.modules.iter_mut().find(|m| m.name == name)
-                    {
-                        let list = if key == "module-problem" { &mut m.problems } else { &mut m.notices };
-                        list.push(what.to_string());
-                    }
-                }
-                "module-value" => {
-                    let mut parts = rest.splitn(3, ' ');
-                    if let (Some(name), Some(k), Some(v)) = (parts.next(), parts.next(), parts.next())
-                        && let Some(m) = s.modules.iter_mut().find(|m| m.name == name)
-                    {
-                        m.values.push((k.to_string(), v.to_string()));
-                    }
-                }
+                "tags" | "tag-affiliation" | "tag-place" | "tag-message" => s.tag_line(key, rest),
+                "module-problem" | "module-notice" | "module-value" => s.module_line(key, rest),
                 _ => {}
             }
         }
         let [si, so, pi, po] = sealed_plain;
         (s.sealed, s.plain) = (si + so, pi + po);
         s
+    }
+
+    /// Reads what a module line of the answer adds to a module listed before it.
+    fn module_line(&mut self, key: &str, rest: &str) {
+        let (name, what) = rest.split_once(' ').unwrap_or((rest, ""));
+        let Some(m) = self.modules.iter_mut().find(|m| m.name == name) else { return };
+        match key {
+            "module-problem" => m.problems.push(what.to_string()),
+            "module-notice" => m.notices.push(what.to_string()),
+            _ => {
+                if let Some((k, v)) = what.split_once(' ') {
+                    m.values.push((k.to_string(), v.to_string()));
+                }
+            }
+        }
+    }
+
+    /// Reads a tag line of the answer (`tags` or a ranking entry).
+    fn tag_line(&mut self, key: &str, rest: &str) {
+        let n = |k: &str| field(rest, k).and_then(|v| v.parse().ok()).unwrap_or(0);
+        if key == "tags" {
+            self.tags = (n("counted"), n("tagged"));
+            return;
+        }
+        let kind = key.trim_start_matches("tag-").to_string();
+        let code = rest.split(' ').next().unwrap_or("none").to_string();
+        self.ranks.push(Rank { kind, code, count: n("count"), share: field(rest, "share").unwrap_or("0").to_string(), weight: n("weight") });
     }
 
     /// How the node is in touch, by the rule `333-nano status` uses: in touch while
@@ -198,7 +239,9 @@ mod tests {
     const ANSWER: &str = "now 1000\nepoch 50\nnet 20\nactive 3\nwatched 4\nlimit 3000\nestimate 3\nexact 1\nneighbours 2\n\
         contact-age 4\nreached-age -\naddress 10.33.0.10:3333\nencrypt on\nsealed-in 2\nsealed-out 3\nplain-in 0\nplain-out 1\n\
         module archive version=0.1.0 state=off ready=0 restarts=0\nmodule meet version=0.1.0 state=running ready=1 restarts=2\n\
-        module-problem meet cannot listen\nmodule-notice meet listening\nmodule-value meet listening 10.0.0.1:3330\nsomething-new 1\n";
+        module-problem meet cannot listen\nmodule-notice meet listening\nmodule-value meet listening 10.0.0.1:3330\nsomething-new 1\n\
+        tags counted=40 tagged=12 estimate=4000 places=1 words=1\ntag-affiliation CN-3 count=5 share=12.5 weight=500\n\
+        tag-affiliation none count=35 share=87.5 weight=3500\ntag-message TRUTH count=7 share=17.5 weight=700\n";
 
     #[test]
     fn an_answer_reads_into_its_parts() {
@@ -212,6 +255,9 @@ mod tests {
         assert_eq!(meet, Some(("running", true, 2, 1, 1)));
         assert_eq!(s.module("meet").and_then(|m| m.value("listening")), Some("10.0.0.1:3330"));
         assert_eq!(s.module("archive").map(|m| m.state.as_str()), Some("off"));
+        assert_eq!(s.tags, (40, 12));
+        let truth = Rank { kind: "message".into(), code: "TRUTH".into(), count: 7, share: "17.5".into(), weight: 700 };
+        assert_eq!((s.ranks.len(), s.ranks.get(2)), (3, Some(&truth)));
     }
 
     #[test]

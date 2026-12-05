@@ -10,7 +10,7 @@ use crate::platform::OsPlatform;
 use crate::seal::{Counts, Encrypt, Link, Sealing, static_key};
 use crate::socks::Via;
 use crate::wire_log::WireLog;
-use n333_engine::{Command, Config, ConnId, Engine, JoinFailure, Local};
+use n333_engine::{Command, Config, ConnId, Engine, Local};
 use n333_modkit::{Message, Registry};
 use n333_store_fs::FsJournal;
 use n333_wire::{Frame, Identity};
@@ -78,6 +78,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.inherit_age = s.inherit_age;
     cfg.neighbours = s.neighbours;
     cfg.serve = s.serve;
+    cfg.tag = s.tag();
     cfg.history = s.history;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     let identities = home.stored()?;
@@ -102,58 +103,6 @@ fn turned(engine: &mut Node, seed: n333_crypto::Seed, inception: n333_wire::Ince
     let r = n333_msg::open_signed::<n333_msg::Rotation>(&record).ok()?.body;
     engine.take_record(n333_wire::Kind::Rotation.number(), record);
     if r.to.is_some() { Local::open_turned(seed, inception, &r) } else { Some(Local::open_retired(seed, inception)) }
-}
-
-/// The answer to `status` in the local API (the engine's part).
-#[must_use]
-pub fn status_lines(engine: &Node) -> String {
-    let s = engine.status();
-    let mut out = format!("now {}\nepoch {}\nnet {}\n", s.now, s.epoch, s.net);
-    out.push_str(&format!("genesis {}\nactive {}\nwatched {}\nlimit {}\n", s.genesis.map_or("-".into(), |g| g.text()), s.active, s.watched, s.limit));
-    out.push_str(&format!("file {}\njoining {}\nbytes-per-identity {}\n", u8::from(s.file), u8::from(s.joining), s.bytes_per_identity));
-    if let Some(r) = s.refused {
-        let why = match r {
-            JoinFailure::Pin => "pin",
-            JoinFailure::Genesis => "genesis",
-            JoinFailure::NoNetwork => "no-network",
-        };
-        out.push_str(&format!("refused {why}\n"));
-    }
-    out.push_str(&format!(
-        "neighbours {}\ndht-nodes {}\ntook-leaf {}\ntook-leaf-before {}\n",
-        s.neighbours.len(),
-        s.dht_nodes,
-        s.took_leaf,
-        s.took_leaf_before
-    ));
-    out.push_str(&format!("address {}\n", engine.listen().unwrap_or("-")));
-    let age = |t: Option<u64>| t.map_or_else(|| "-".into(), |t| s.now.saturating_sub(t).to_string());
-    out.push_str(&format!("contact-age {}\nreached-age {}\n", age(s.last_contact), age(s.last_reached)));
-    if let Some(before) = &s.stated_before {
-        out.push_str(&format!("stated-address {}\n", before.as_deref().unwrap_or("-")));
-    }
-    out.push_str(&format!("estimate {}\nheld {}\nexact {}\n", s.estimate.present, s.estimate.held, u8::from(s.estimate.exact)));
-    out.push_str(&crate::serving::served_line(engine));
-    for (source, n) in &s.first_contacts {
-        out.push_str(&format!("first-contacts {} {n}\n", format!("{source:?}").to_lowercase()));
-    }
-    for m in &s.identities {
-        out.push_str(&format!(
-            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={}\n",
-            m.id.text(),
-            u8::from(m.local),
-            m.seen_for,
-            m.present,
-            m.absent,
-            u8::from(m.standing),
-            u8::from(m.now),
-            u8::from(m.reachable),
-            u8::from(m.duplicity),
-            m.rotated.map_or_else(|| "-".to_string(), |e| e.to_string())
-        ));
-    }
-    out.push_str(&format!("retired {}\n", s.retired));
-    out
 }
 
 /// The invitation others join with: the first 16 characters of this node's first
@@ -250,12 +199,17 @@ fn onion_file(home: &Home, transport: &str) -> std::path::PathBuf {
 }
 
 impl Running {
-    /// Rereads the module settings. A transport added or removed changes how the
-    /// node listens and dials: that takes a restart, which the caller does.
+    /// Rereads the tag and the module settings. A transport added or removed
+    /// changes how the node listens and dials: that takes a restart, which the
+    /// caller does.
     async fn reload(&mut self, reply: oneshot::Sender<String>) {
+        let settings = self.home.settings().ok();
+        if let Some(s) = &settings {
+            self.engine.set_tag(s.tag());
+        }
         let transport = Registry::of_home(&self.home.dir).transport().ok().flatten();
         let answer = if transport == self.transport {
-            self.modules.reload(self.home.settings().map(|s| s.modules).unwrap_or_default()).await;
+            self.modules.reload(settings.map(|s| s.modules).unwrap_or_default()).await;
             "reloaded\n"
         } else {
             "restart\n"
@@ -335,7 +289,7 @@ impl Running {
     fn control(&self, what: &str) -> (String, bool) {
         match what {
             "status" => {
-                let mut out = status_lines(&self.engine);
+                let mut out = crate::status::status_lines(&self.engine);
                 out.push_str(&self.counts.lines(self.sealing.mode));
                 out.push_str(&self.reach.lines());
                 if let Some(t) = &self.transport {
@@ -346,6 +300,7 @@ impl Running {
                 (out, false)
             }
             "servers" => (crate::serving::servers_lines(&self.engine), false),
+            "tags" => (crate::tags::tag_lines(&self.engine, usize::MAX), false),
             "invite" => (invite(&self.engine, self.engine.listen()).map_or("invite -\n".into(), |i| format!("invite {i}\n")), false),
             "stop" => ("stopping\n".into(), true),
             _ => ("error unknown request\n".into(), false),

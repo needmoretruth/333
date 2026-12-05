@@ -16,8 +16,10 @@ n333-crypto.workspace = true
 n333-wire.workspace = true
 n333-rules.workspace = true
 n333-msg.workspace = true
+n333-tags.workspace = true
 n333-engine.workspace = true
 n333-run-std.workspace = true
+n333-store-fs.workspace = true
 n333-modkit.workspace = true
 tokio.workspace = true
 

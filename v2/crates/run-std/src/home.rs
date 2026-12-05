@@ -79,6 +79,11 @@ pub struct Settings {
     /// attendance window, and serves (`history N`; the nano keeps none, 333
     /// Standard [`n333_engine::HISTORY_STANDARD`]).
     pub history: u32,
+    /// The affiliation this node's identities say, as the place list's code and
+    /// a number (`CN-3`, `EARTH`, `7`), empty for none (spec/stable.md 11).
+    pub affiliation: String,
+    /// The message they say, a code of the word list (`TRUTH`), empty for none.
+    pub message: String,
 }
 
 impl Default for Settings {
@@ -104,6 +109,8 @@ impl Default for Settings {
             encrypt: crate::seal::Encrypt::default(),
             serve: true,
             history: 0,
+            affiliation: String::new(),
+            message: String::new(),
         }
     }
 }
@@ -114,6 +121,13 @@ impl Settings {
     pub fn module(&self, name: &str) -> Vec<(String, String)> {
         let prefix = format!("mod.{name}.");
         self.modules.iter().filter_map(|(k, v)| Some((k.strip_prefix(&prefix)?.to_string(), v.clone()))).collect()
+    }
+
+    /// The tag the settings say; none when they name what the lists this build
+    /// has do not hold (the node then says nothing rather than something else).
+    #[must_use]
+    pub fn tag(&self) -> n333_msg::Tag {
+        n333_tags::tag_of(&self.affiliation, &self.message, &n333_tags::places(), &n333_tags::words()).unwrap_or_default()
     }
 
     /// The meeting points to visit: the user's, then the built-in ones unless the
@@ -204,6 +218,8 @@ impl Home {
                 "encrypt" => s.encrypt = crate::seal::Encrypt::parse(v).ok_or(io::ErrorKind::InvalidData)?,
                 "serve" => s.serve = v != "0",
                 "history" => s.history = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
+                "affiliation" => s.affiliation = v.to_string(),
+                "message" => s.message = v.to_string(),
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
                 _ => {}
             }
@@ -220,7 +236,13 @@ impl Home {
         let mut out = format!("net {}\nheight {}\nwatch {}\ninherit-age {}\n", s.net, s.height, s.watch, u8::from(s.inherit_age));
         out.push_str(&format!("neighbours {}\nnearby {}\n", s.neighbours, u8::from(s.nearby)));
         out.push_str(&format!("default-sources {}\nmainline-dht {}\nserve {}\n", u8::from(s.default_sources), u8::from(s.mainline_dht), u8::from(s.serve)));
-        out.push_str(&format!("encrypt {}\nhistory {}\n", s.encrypt.word(), s.history));
+        out.push_str(&format!("encrypt {}\n", s.encrypt.word()));
+        for (k, v) in [("affiliation", &s.affiliation), ("message", &s.message)] {
+            if !v.is_empty() {
+                out.push_str(&format!("{k} {v}\n"));
+            }
+        }
+        out.push_str(&format!("history {}\n", s.history));
         let one = [("genesis", &s.genesis), ("listen", &s.listen), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {
             if let Some(v) = v {
@@ -268,15 +290,7 @@ impl Home {
     /// # Errors
     /// When the file cannot be written.
     pub fn replace_identity(&self, file: &Path, seed: &Seed, inception: &Inception, record: &[u8]) -> io::Result<()> {
-        let next = file.with_extension("new");
-        let _ = fs::remove_file(&next);
-        let mut f = n333_modkit::os::create_private(&next)?;
-        let mut bytes = seed.as_bytes().to_vec();
-        bytes.extend_from_slice(&inception.to_bytes());
-        bytes.extend_from_slice(record);
-        f.write_all(&bytes)?;
-        f.sync_all()?;
-        fs::rename(&next, file)
+        write_identity(file, seed, inception, record)
     }
 
     /// Every stored identity, in the order made.
@@ -291,17 +305,39 @@ impl Home {
             Err(e) => return Err(e),
         };
         names.sort_unstable();
-        let mut out = Vec::new();
-        for n in names {
-            let file = dir.join(n.to_string());
-            let bytes = fs::read(&file)?;
-            let (seed, doc) = bytes.split_at_checked(32).ok_or(io::ErrorKind::InvalidData)?;
-            let seed: [u8; 32] = seed.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
-            let (doc, rest) = doc.split_at_checked(INCEPTION_LEN).ok_or(io::ErrorKind::InvalidData)?;
-            let inception = Inception::from_bytes(doc).ok_or(io::ErrorKind::InvalidData)?;
-            let rotation = (!rest.is_empty()).then(|| rest.to_vec());
-            out.push(Stored { seed: Seed::from_bytes(seed), inception, rotation, file });
-        }
-        Ok(out)
+        names.into_iter().map(|n| read_identity(&dir.join(n.to_string()))).collect()
     }
+}
+
+/// Reads an identity file: the seed, the identity document and the newest
+/// rotation record, if any (the files under `identities/`, and the file
+/// `333-nano node copy` writes for another computer).
+///
+/// # Errors
+/// When the file cannot be read or is damaged.
+pub fn read_identity(file: &Path) -> io::Result<Stored> {
+    let bytes = fs::read(file)?;
+    let (seed, doc) = bytes.split_at_checked(32).ok_or(io::ErrorKind::InvalidData)?;
+    let seed: [u8; 32] = seed.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
+    let (doc, rest) = doc.split_at_checked(INCEPTION_LEN).ok_or(io::ErrorKind::InvalidData)?;
+    let inception = Inception::from_bytes(doc).ok_or(io::ErrorKind::InvalidData)?;
+    let rotation = (!rest.is_empty()).then(|| rest.to_vec());
+    Ok(Stored { seed: Seed::from_bytes(seed), inception, rotation, file: file.to_path_buf() })
+}
+
+/// Writes an identity file readable by its owner only, whole or not at all
+/// (written beside it and renamed over it).
+///
+/// # Errors
+/// When the file cannot be written.
+pub fn write_identity(file: &Path, seed: &Seed, inception: &Inception, record: &[u8]) -> io::Result<()> {
+    let next = file.with_extension("new");
+    let _ = fs::remove_file(&next);
+    let mut f = n333_modkit::os::create_private(&next)?;
+    let mut bytes = seed.as_bytes().to_vec();
+    bytes.extend_from_slice(&inception.to_bytes());
+    bytes.extend_from_slice(record);
+    f.write_all(&bytes)?;
+    f.sync_all()?;
+    fs::rename(&next, file)
 }

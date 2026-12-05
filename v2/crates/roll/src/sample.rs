@@ -20,7 +20,7 @@
 
 use crate::watch::{Entry, NONE, Watch};
 use alloc::vec::Vec;
-use n333_rules::{alive, distance, estimate, fresh};
+use n333_rules::{alive, distance, estimate, fresh, standing};
 use n333_wire::Identity;
 
 /// Epochs an entry outside the sample is kept for its identity's leaf: its whole
@@ -39,11 +39,13 @@ pub enum Admit {
     Refused,
 }
 
-/// The estimate of one epoch.
+/// The estimate of one epoch (spec/sample.md 4): over nodes, each document one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Estimate {
-    /// Identities estimated present in the epoch.
+    /// Nodes estimated present in the epoch.
     pub present: u64,
+    /// Nodes estimated standing (C3) by this node's record now: the believers.
+    pub believers: u64,
     /// Fresh identities the estimate rests on (the sample).
     pub held: u32,
     /// Whether nobody was left out, so `present` is a count, not an estimate.
@@ -201,7 +203,7 @@ impl Watch {
     /// ([`n333_rules::estimate`]) from the sample as it is now.
     #[must_use]
     pub fn estimate(&self, epoch: u64) -> Estimate {
-        let (mut held, mut far, mut present) = (0u64, 0u64, 0u64);
+        let (mut held, mut far, mut present, mut believers) = (0u64, 0u64, 0u64, 0u64);
         for e in &self.entries {
             let d = self.rank(e, epoch);
             if d == u64::MAX || d >= self.reach {
@@ -210,10 +212,11 @@ impl Watch {
             held += 1;
             far = far.max(d);
             present += u64::from(e.present.get(self.base, epoch));
+            believers += u64::from(standing(self.present(e), self.absent(e)));
         }
         let exact = self.reach == u64::MAX;
-        let present = estimate(held, if exact { u64::MAX } else { far }, present);
-        Estimate { present, held: u32::try_from(held).unwrap_or(u32::MAX), exact }
+        let reach = if exact { u64::MAX } else { far };
+        Estimate { present: estimate(held, reach, present), believers: estimate(held, reach, believers), held: u32::try_from(held).unwrap_or(u32::MAX), exact }
     }
 }
 
@@ -316,5 +319,35 @@ mod tests {
         let expect = n333_rules::estimate(101, 100 << 54, 50);
         assert_eq!(e.present, expect);
         assert!((1_000..1_050).contains(&(expect * 101 / 50)), "{expect}");
+    }
+
+    /// The believers (spec/stable.md 8) are the nodes standing by C3, from
+    /// the same sample and with the same estimator as the present ones.
+    #[test]
+    fn believers_are_the_standing_nodes_of_the_sample() {
+        let mut w = Watch::new(101, 100);
+        w.advance(102);
+        for epoch in 100..=102 {
+            w.ran(epoch);
+        }
+        // Present in 3, 1 or 2 of the 3 epochs watched: standing, not, standing.
+        for i in 0..101u64 {
+            let mut e = entry(0, i << 54, 101);
+            e.id.0[..8].copy_from_slice(&i.to_be_bytes());
+            for epoch in [100, 101, 102].into_iter().take(match i % 3 {
+                0 => 3,
+                1 => 1,
+                _ => 2,
+            }) {
+                e.present.set(102, epoch);
+            }
+            w.insert(e, true);
+        }
+        let full = w.estimate(102);
+        assert!(full.exact);
+        assert_eq!((full.believers, full.present), (67, 34), "34 of 101 are present in 1 of 3 epochs only");
+        w.reach = (101 << 54) - 1;
+        let e = w.estimate(102);
+        assert_eq!(e.believers, n333_rules::estimate(101, 100 << 54, 67), "the estimator of present nodes, over standing ones");
     }
 }

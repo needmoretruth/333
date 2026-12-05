@@ -127,7 +127,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                     let items = records.iter().filter_map(|r| Some(Item { kind: r.kind, bytes: self.journal.read(r.log, r.at)? })).collect();
                     alloc::vec![Frame::of(Kind::Items.number(), &Items { items }).to_bytes()]
                 }
-                Queued::Own(id) => self.own_frames(&id),
+                Queued::Own(id) => self.own_frames(conn, &id),
                 Queued::Frame(f) => alloc::vec![f.to_bytes()],
                 Queued::Close => {
                     self.out.push(Command::Close { conn });

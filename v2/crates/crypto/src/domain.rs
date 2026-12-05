@@ -39,6 +39,9 @@ pub const SIGNATURE: &[u8] = b"333.v2.sig";
 pub const REC_BATCH: &[u8] = b"333.v2.rec.batch";
 /// The seed of one presence-chain batch, derived from the identity seed.
 pub const BATCH_SEED: &[u8] = b"333.v2.batch";
+/// The chain seed of a further node of an identity: each node has a chain of its
+/// own, made from the identity's seed and the node's number.
+pub const NODE_CHAIN: &[u8] = b"333.v2.node.chain";
 /// A signed address record: an identity on a network, and where it can be reached.
 /// Signed records are made over their domain followed by the genesis identity
 /// (`n333_msg::bound`), so a record of one network never checks on another.
@@ -88,3 +91,12 @@ pub const ARCHIVE_SIGN_SNAPSHOT: &[u8] = b"333.v2.archive.sig.snap";
 /// (spec/archive.md). Bound to the genesis, over the serving node's identity
 /// and the epoch, so it is worth nothing at another node or a day later.
 pub const SERVE_PROVE: &[u8] = b"333.v2.serve.prove";
+/// The check of a node's tag of one epoch (spec/stable.md 11): keyed by the
+/// identity's chain value of the next epoch, which only the identity knows until
+/// it reveals it, so nobody else can make a tag that checks (TESLA's idea).
+pub const TAG: &[u8] = b"333.v2.tag";
+/// The digest of one version of a built-in list of tags (`spec/lists/`): over
+/// each id and code up to that version, so every implementation can tell it
+/// reads the same places and words, and a list that grew still matches its
+/// older digests.
+pub const LIST: &[u8] = b"333.v2.list";

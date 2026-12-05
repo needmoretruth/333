@@ -13,6 +13,13 @@
 //! - `n333-lab rotate BIN DIR` runs a thief with a copy of a node's files, the
 //!   owner's `333-nano rotate` and `retire`, and times how the others stop
 //!   counting the thief and then the identity (`crate::rotate`).
+//! - `n333-lab tags BIN DIR` has nodes set and change their tags and times how
+//!   long until others show them, with the bytes the tags cost (`crate::tags`).
+//! - `n333-lab nodes BIN DIR` runs one identity's three nodes, two in one
+//!   process and one on another host, and shows what observers see of them and
+//!   their official counts; `n333-lab nodes-memory BIN DIR [COUNT]` measures one
+//!   process growing to 2, 5 and 20 nodes of its identity while it watches
+//!   COUNT identities (default 3,000) (`crate::nodes`; same isolation).
 //! - `n333-lab many BIN DIR COUNT [on|off] [noserve]` runs one `333-nano` holding
 //!   COUNT identities next to one peer and measures its memory and journal reads
 //!   (same isolation), both nodes in the encryption mode given. With `noserve`,
@@ -87,6 +94,7 @@ mod mixed;
 mod natlab;
 mod natscene;
 mod netns;
+mod nodes;
 mod observers;
 mod pass;
 mod population;
@@ -96,6 +104,7 @@ mod routing;
 mod run;
 mod scene;
 mod sealing;
+mod tags;
 mod tap;
 mod traffic;
 mod trial;
@@ -226,7 +235,20 @@ fn node_scene(cmd: &str, bin: &str, dir: &std::path::Path) -> std::io::Result<()
         "entry" => scene::entry_run(bin, dir),
         "first" => first::first_run(bin, dir),
         "invite" => invite::invite_run(bin, dir),
+        "tags" => tags::tags_run(bin, dir),
+        "nodes" => nodes::nodes_run(bin, dir),
         _ => rotate::rotate_run(bin, dir),
+    }
+}
+
+/// The scenes that also take the archive module: `archive COUNT` and `keep
+/// COUNT EPOCH EPOCHS`.
+fn module_scene(cmd: &str, bin: &str, module: &str, dir: &std::path::Path, nums: &[&str]) -> std::io::Result<()> {
+    let n: Vec<u64> = nums.iter().filter_map(|x| x.parse().ok()).collect();
+    match (cmd, n.as_slice()) {
+        ("archive", [count]) if nums.len() == 1 => archive::archive_run(bin, module, dir, usize::try_from(*count).unwrap_or(usize::MAX)),
+        ("keep", [count, epoch, epochs]) if nums.len() == 3 => keep::keep_run(bin, module, dir, usize::try_from(*count).unwrap_or(usize::MAX), *epoch, *epochs),
+        _ => Err(std::io::Error::other("archive takes COUNT; keep takes COUNT EPOCH EPOCHS, all numbers")),
     }
 }
 
@@ -238,7 +260,7 @@ fn main() -> ExitCode {
             costs();
             Ok(())
         }
-        [cmd @ ("entry" | "first" | "invite" | "rotate"), bin, dir] => node_scene(cmd, bin, std::path::Path::new(dir)),
+        [cmd @ ("entry" | "first" | "invite" | "rotate" | "nodes" | "tags"), bin, dir] => node_scene(cmd, bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["tap", listen, target, dir] => tap::run(listen, target, dir),
@@ -248,15 +270,12 @@ fn main() -> ExitCode {
         ["ask", rest @ ..] => flood::run(rest),
         ["relay", listen, target] => flood::relay(listen, target),
         ["greedy", rest @ ..] => flood::greedy(rest),
-        ["keep", bin, module, dir, count, epoch, epochs] => match (count.parse(), epoch.parse(), epochs.parse()) {
-            (Ok(n), Ok(e), Ok(k)) => keep::keep_run(bin, module, std::path::Path::new(dir), n, e, k),
-            _ => Err(std::io::Error::other("COUNT, EPOCH and EPOCHS are numbers")),
-        },
-        ["archive", bin, module, dir, count] => match count.parse() {
-            Ok(n) => archive::archive_run(bin, module, std::path::Path::new(dir), n),
+        [cmd @ ("keep" | "archive"), bin, module, dir, nums @ ..] => module_scene(cmd, bin, module, std::path::Path::new(dir), nums),
+        [cmd @ ("board" | "board-wifi" | "board-wifi-in" | "door-in"), rest @ ..] => boardwifi::command(cmd, rest),
+        ["nodes-memory", bin, dir, rest @ ..] => match rest.first().map_or(Ok(3000), |c| c.parse()) {
+            Ok(n) => nodes::memory_run(bin, std::path::Path::new(dir), n),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
         },
-        [cmd @ ("board" | "board-wifi" | "board-wifi-in" | "door-in"), rest @ ..] => boardwifi::command(cmd, rest),
         ["many", bin, dir, count, rest @ ..] => match count.parse() {
             Ok(n) => {
                 let encrypt = rest.iter().copied().find(|w| *w == "on" || *w == "off").unwrap_or("on");
@@ -270,7 +289,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

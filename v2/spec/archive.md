@@ -114,12 +114,12 @@ lines, then `server <identity> <address> <epochs>` per watched identity whose
 newest address record offers capability 5 and states an address (never the
 node's own), with `epochs` counted on to the current epoch as above, and
 `snapshot <identity> <address> <epochs>` likewise for capability 6, and
-`history <identity> <address> <epochs>` for capability 8 (below).
+`history <identity> <address> <epochs>` for capability 9 (below).
 `status` adds `served bytes=<n> refused=<n> bytes-before=<n>
 refused-before=<n>`: what serving gave and refused in this epoch and the one
 before.
 
-### 1.1 Keeping past windows (protocol; capability 8, version 1)
+### 1.1 Keeping past windows (protocol; capability 9, version 1)
 
 A node counts by its window and forgets each epoch as it leaves. So that a new
 node, an archive that started late, or one that was off for longer than a
@@ -140,14 +140,14 @@ of the main network and at most about 90 MB at K = 3,000) and drops the oldest
 past that. The files are on disk only: one is read while an epoch leaves or a
 History is answered. They hold no network address.
 
-**Offer.** Capability 8 (FROZEN) in `offers`, `(8, n)` with `n` the epochs
+**Offer.** Capability 9 (FROZEN) in `offers`, `(9, n)` with `n` the epochs
 from the first epoch of the oldest window the node keeps (or, while none has
 left its window yet, of the window it first ran in) to the record's epoch. An
 asker adds the epochs since the record's own, without the 333 bound, as for 6.
 When the node drops its oldest window `n` is an epoch-count too high until the
 next record; the asker learns it from refusal 7.
 
-**Request.** History (kind 28, FROZEN): `window` (u64), `after` (an identity or
+**Request.** History (kind 30, FROZEN): `window` (u64), `after` (an identity or
 none), `most` (u16), `documents` (bool), the identities the node kept in that
 window, in ascending byte order, strictly after `after`.
 
@@ -161,7 +161,7 @@ Recent: History and Recent draw on the same shares.
 
 **Asking** (default). An archive whose first epoch to fill lies before the
 oldest epoch a Recent answer covers (`current - 334`) asks, window by window
-from the oldest it lacks, nodes that offer 8 and reach back into that window,
+from the oldest it lacks, nodes that offer 9 and reach back into that window,
 in random order, until three answered for it. A new archive starts as far back
 as three such nodes reach (as far as all of them reach when fewer offer). When
 some node keeps a window but none gave it this round (its share was used, or it
@@ -170,12 +170,12 @@ next round; a window nobody keeps is sealed as it is, its epochs with nobody
 present.
 
 **Local API.** `servers` lists `history <identity> <address> <epochs>` per
-watched identity whose newest address record offers 8 and states an address.
+watched identity whose newest address record offers 9 and states an address.
 The setting `history N` (and `333-nano --history N` with a new identity) sets
 how many windows the node keeps.
 
 Vectors: `serve_history` (the request and an answer of a kept window) and an
-`archive_offer` with capability 8.
+`archive_offer` with capability 9.
 
 ## 2. The archive module (default)
 

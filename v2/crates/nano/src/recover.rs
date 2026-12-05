@@ -6,13 +6,19 @@
 //! backup or the recovery key: a copy of them lets a thief run the identity, not
 //! rotate or retire it. Losing the backup changes nothing day to day; it only
 //! takes these two commands away.
+//!
+//! The nodes of the identity (spec/stable.md 4.2) all commit to the backup's
+//! recovery key, so one backup rotates or retires them all: each node this home
+//! runs, and each node of the identity elsewhere that this node watches (those
+//! fall quiet once they hear of it, until they are made again from a fresh
+//! `333-nano node copy`).
 
 use crate::catalog::say;
 use crate::{io_error, life};
 use n333_crypto::{Backup, SecretKey};
 use n333_engine::{Journal, Local, rotation_record};
 use n333_rules::{BASE_RULE, epoch_at};
-use n333_run_std::{Home, open, unix_now};
+use n333_run_std::{Home, Stored, open, unix_now};
 use n333_wire::{BACKUP_HRP, backup_text, parse_backup};
 use std::io::{BufRead, Write};
 
@@ -63,50 +69,52 @@ fn recovery(seed: &n333_crypto::Seed, inc: &n333_wire::Inception, retire: bool) 
 /// running node is stopped first: two processes never write one journal.
 pub(crate) fn turn(home: &Home, retire: bool) -> Result<String, String> {
     let stored = home.stored().map_err(|e| io_error(&home.dir, &e))?;
-    let first = stored.into_iter().next().ok_or_else(|| say("no_identity", &[]))?;
+    let first = stored.first().ok_or_else(|| say("no_identity", &[]))?;
     let (inc, id) = (first.inception, first.inception.identity());
-    let retired = first.rotation.as_deref().and_then(|r| n333_msg::open_signed::<n333_msg::Rotation>(r).ok()).is_some_and(|o| o.body.to.is_none());
-    if retired {
+    if retired(first) {
         return Err(say("retire.already", &[&id.text()]));
     }
     let (key, backup) = recovery(&first.seed, &inc, retire)?;
-    let running = life::ask(home, "status").is_some();
-    if running {
-        life::stop(home)?;
-        // The node removes its socket as it ends.
-        for _ in 0..100 {
-            if !home.control().exists() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-    }
-    let done = write_turn(home, &first, &key, backup.as_ref(), retire)?;
-    if running {
-        life::start(home)?;
-        return Ok(done);
-    }
-    Ok(done + "\n" + &say("rotate.start", &[]))
+    life::paused(home, || write_turn(home, &stored, &key, backup.as_ref(), retire))
 }
 
-/// Makes the record and stores it with the seed to run on (the next chain's
-/// marks in the journal); returns what to tell the user.
-fn write_turn(home: &Home, first: &n333_run_std::Stored, key: &SecretKey, backup: Option<&Backup>, retire: bool) -> Result<String, String> {
-    let (inc, id) = (first.inception, first.inception.identity());
+/// Whether a stored identity file holds a retirement.
+pub(crate) fn retired(s: &Stored) -> bool {
+    s.rotation.as_deref().and_then(|r| n333_msg::open_signed::<n333_msg::Rotation>(r).ok()).is_some_and(|o| o.body.to.is_none())
+}
+
+/// Makes the records and stores each local node's with the seed to run on (the
+/// next chain's marks in the journal), and the other nodes' in the journal, to
+/// pass on; returns what to tell the user.
+fn write_turn(home: &Home, stored: &[Stored], key: &SecretKey, backup: Option<&Backup>, retire: bool) -> Result<String, String> {
+    let id = stored.first().map(|s| s.inception.identity()).ok_or_else(|| say("no_identity", &[]))?;
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     let genesis = engine.genesis().ok_or_else(|| say("rotate.no_network", &[]))?;
     let epoch = epoch_at(unix_now(), home.settings().map_err(|e| io_error(&home.dir, &e))?.net);
     let to = backup.filter(|_| !retire).map(|b| b.seed(epoch));
-    let (record, local) = rotation_record(key, &inc, epoch, &genesis, BASE_RULE, to).ok_or_else(|| say("backup.other", &[&id.text()]))?;
-    let seed = match local {
-        Some((l, marks)) => {
-            let batch = inc.leaf_at(epoch).map_or(0, |at| at.batch);
-            engine.journal_mut().put(&Local::chain_key(&id, batch), &marks);
-            l.seed().clone()
+    let mut files = Vec::new();
+    for s in stored.iter().filter(|s| !retired(s)) {
+        let (inc, id) = (s.inception, s.inception.identity());
+        let (record, local) = rotation_record(key, &inc, epoch, &genesis, BASE_RULE, to.clone()).ok_or_else(|| say("backup.other", &[&id.text()]))?;
+        let seed = match local {
+            Some((l, marks)) => {
+                let batch = inc.leaf_at(epoch).map_or(0, |at| at.batch);
+                engine.journal_mut().put(&Local::chain_key(&id, batch), &marks);
+                l.seed().clone()
+            }
+            None => s.seed.clone(),
+        };
+        files.push((s, seed, record));
+    }
+    // The identity's nodes on other computers: their records go out from here.
+    for inc in engine.identity_nodes() {
+        if let Some((record, _)) = rotation_record(key, &inc, epoch, &genesis, BASE_RULE, to.clone()) {
+            engine.take_record(n333_wire::Kind::Rotation.number(), record);
         }
-        None => first.seed.clone(),
-    };
+    }
     drop(engine);
-    home.replace_identity(&first.file, &seed, &inc, &record).map_err(|e| io_error(&first.file, &e))?;
+    for (s, seed, record) in files {
+        home.replace_identity(&s.file, &seed, &s.inception, &record).map_err(|e| io_error(&s.file, &e))?;
+    }
     Ok(say(if retire { "retire.done" } else { "rotate.done" }, &[&id.text()]))
 }
