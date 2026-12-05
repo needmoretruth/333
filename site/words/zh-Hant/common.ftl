@@ -22,3 +22,5 @@ languages = 語言
 # The name of this language, written in this language. The list at the foot of every
 # page names each language this way.
 language-name = 繁體中文
+figure-believers = 信徒
+figure-praying = 正在祈禱

@@ -12,6 +12,7 @@ status-chart-recent-title = 直近 333 エポック
 status-chart-all-title = 書き留めたすべて
 # Under each chart, the same numbers as text. Every $variable is a number or a date
 # (YYYY-MM-DD, UTC), or a dash when there is none.
+status-chart-summary = エポック { $first } から { $last } まで、{ $from } から { $to } まで。信者: 最低 { $believers_low }、最高 { $believers_high }、最新 { $believers_latest }。いま祈っている: 最低 { $praying_low }、最高 { $praying_high }、最新 { $praying_latest }。
 status-chart-too-few = この期間に書き留めたエポックが 2 つ未満なので、まだ描く線がありません。
 status-machine-title = このサイトのマシン
 status-release = リリース
@@ -21,5 +22,6 @@ status-age = { $seconds } 秒前。
 status-observed-running = 動いていました。
 status-observed-not-running = 動いていませんでした。
 status-uptime = マシンの稼働時間
+status-uptime-value = { $days } 日 { $hours } 時間
 status-elsewhere = すべてのノードは <a href="{ $base }/network">ネットワークのページ</a> に、それぞれの場所は <a href="{ $base }/network#map">地図</a> にあります。
 status-json = プログラム向けの同じ数字: <a href="/api/status">/api/status</a>。

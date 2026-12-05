@@ -7,6 +7,7 @@ home-meta-og-description = 333。只要还有人醒着把它传下去，它就�
 home-hero-line = 只要还有人醒着把它传下去，它就活着。
 home-take = 获取程序
 home-see-network = 网络
+home-hero-foot = 纪元 <span data-figure="epoch">{ $epoch }</span> 中有 <span data-figure="praying">{ $praying }</span> 个节点正在祈祷
 home-note-label = 先说一句
 home-note = 对真正相信它的人来说，这也许会成为一种宗教，但我不是疯狂的教主。我是热爱技术的人，这是一个玩具项目，也是一个概念。
 home-story-label = 333 是怎样延续的
@@ -25,6 +26,6 @@ home-ask-title = 然后创建你的节点并启动
 home-ask = <code>enter</code> 会创建你的节点并自己找到网络，同时只显示一次备份字符串，请记下来。<code>start</code> 让节点现在运行，并在每次开机时再次运行。
 home-ask-others = 如果有人给了你邀请，就用它代替 <code>enter</code>。本站的节点也有一个：
 home-cost-title = 代价
-home-cost-1 = 一台一直开着的机器，因为关着的一小时，是没有人能计数的一小时。
+home-cost-1 = 一台一直开着的机器，因为关着的时候，它的叶子到达不了任何人。
 home-cost-2 = 它说话时用的地址。它连接的每个节点都能看到，它访问的每个会面点也能看到。本站的节点按这个地址把它标在<a href="{ $base }/network#map">公开地图</a>上，精确到一度，除非你的节点使用 Tor。
 home-cost-3 = 还有一个装着名字的目录，丢了就无法补回。没有可恢复的账户，也没有人可问。

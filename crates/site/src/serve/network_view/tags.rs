@@ -140,17 +140,11 @@ fn entry_line(ranking: &str, entry: &Value, words: &Speaker<'_>, under: &str) ->
         .unwrap_or(0.0)
         .clamp(0.0, 100.0);
     let weight = entry.get("weight").and_then(Value::as_u64).unwrap_or(0);
+    let korean = words.language.tag == "ko";
     let (class, name) = if code == "none" {
         (" none", html_escaped(&words.word("network-tags-none")))
     } else {
-        (
-            "",
-            html_escaped(&super::names::named(
-                ranking,
-                code,
-                words.language.tag == "ko",
-            )),
-        )
+        ("", entry_name(ranking, code, korean))
     };
     let figures = words
         .say(
@@ -165,6 +159,22 @@ fn entry_line(ranking: &str, entry: &Value, words: &Speaker<'_>, under: &str) ->
     format!(
         r#"<li class="entry{class}"><span class="what">{name}</span><svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="whole" width="100" height="4"></rect><rect class="part" width="{share:.1}" height="4"></rect></svg><span class="numbers">{}</span>{under}</li>"#,
         html_escaped(&figures)
+    )
+}
+
+/// An entry's name as HTML. The lists name places in English and Korean only, so in
+/// another language a place goes out in a `data-c` span, which the page's script names
+/// in that language as it names the map's countries; English stays where it cannot.
+fn entry_name(ranking: &str, code: &str, korean: bool) -> String {
+    let (place, number) = super::names::split(code);
+    if korean || ranking == "message" || !super::names::is_place(place) {
+        return html_escaped(&super::names::named(ranking, code, korean));
+    }
+    format!(
+        r#"<span data-c="{}">{}</span>{}"#,
+        html_escaped(place),
+        html_escaped(&super::names::named(ranking, place, false)),
+        number.map(|n| format!(" {}", html_escaped(n))).unwrap_or_default()
     )
 }
 
@@ -200,5 +210,16 @@ mod tests {
                 ("DE", vec!["DE"]),
             ]
         );
+    }
+
+    #[test]
+    fn a_place_goes_to_the_script_to_be_named_where_the_lists_have_no_name() {
+        assert_eq!(
+            entry_name("affiliation", "KR-3", false),
+            r#"<span data-c="KR">South Korea</span> 3"#
+        );
+        assert_eq!(entry_name("place", "KR", true), "대한민국");
+        assert_eq!(entry_name("affiliation", "7", false), "7");
+        assert_eq!(entry_name("message", "TRUTH", false), "Truth");
     }
 }

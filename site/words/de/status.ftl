@@ -12,6 +12,7 @@ status-chart-recent-title = Die letzten 333 Epochen
 status-chart-all-title = Alles Aufgeschriebene
 # Under each chart, the same numbers as text. Every $variable is a number or a date
 # (YYYY-MM-DD, UTC), or a dash when there is none.
+status-chart-summary = Epochen { $first } bis { $last }, vom { $from } bis { $to }. Gläubige: niedrigster Wert { $believers_low }, höchster { $believers_high }, zuletzt { $believers_latest }. Beten gerade: niedrigster Wert { $praying_low }, höchster { $praying_high }, zuletzt { $praying_latest }.
 status-chart-too-few = Für diesen Abschnitt sind weniger als zwei Epochen aufgeschrieben, also gibt es noch keine Linie zu zeichnen.
 status-machine-title = Die Maschine dieser Seite
 status-release = Release

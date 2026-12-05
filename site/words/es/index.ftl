@@ -7,6 +7,7 @@ home-meta-og-description = 333. Vive mientras alguien esté despierto para pasar
 home-hero-line = Vive mientras alguien esté despierto para pasarlo.
 home-take = Obtener el programa
 home-see-network = La red
+home-hero-foot = <span data-figure="praying">{ $praying }</span> orando en la época <span data-figure="epoch">{ $epoch }</span>
 home-note-label = Antes, una nota
 home-note = Para quien de verdad lo creyera, esto podría convertirse en una religión, pero yo no soy un líder de secta loco. Soy alguien a quien le encanta la tecnología, y esto es un proyecto de juguete y un concepto.
 home-story-label = Cómo se mantiene 333
@@ -25,6 +26,6 @@ home-ask-title = Después, crea tu nodo y ponlo en marcha
 home-ask = <code>enter</code> crea tu nodo y encuentra la red por sí solo, y muestra una vez una cadena de respaldo; anótala. <code>start</code> pone el nodo en marcha ahora y cada vez que arranca el ordenador.
 home-ask-others = Si alguien te dio una invitación, úsala en lugar de <code>enter</code>. El nodo de este sitio también tiene una:
 home-cost-title = Lo que cuesta
-home-cost-1 = Una máquina encendida, porque una hora apagada es una hora que nadie puede contar.
+home-cost-1 = Una máquina encendida, porque mientras está apagada su hoja no llega a nadie.
 home-cost-2 = La dirección desde la que habla. La ve cada nodo al que se conecta, y también cada punto de encuentro que visita. El nodo de este sitio lo sitúa en <a href="{ $base }/network#map">el mapa público</a> con precisión de un grado, salvo que tu nodo use Tor.
 home-cost-3 = Y un directorio, con el nombre dentro, que no se puede reponer si se pierde. No hay cuenta que recuperar ni nadie a quien preguntar.

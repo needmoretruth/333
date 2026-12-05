@@ -22,3 +22,5 @@ languages = Idiomas
 # The name of this language, written in this language. The list at the foot of every
 # page names each language this way.
 language-name = Español
+figure-believers = Creyentes
+figure-praying = Orando ahora

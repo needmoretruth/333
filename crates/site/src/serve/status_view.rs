@@ -136,14 +136,13 @@ impl Status {
     }
 }
 
-/// `{{status_believers}}`, `{{status_praying}}`, `{{status_tor}}` and every
+/// `{{status_believers}}`, `{{status_praying}}` and every
 /// `{{html:status_…}}` the page asks for.
 pub(crate) fn fill(values: &mut Values, status: &Status, words: &Speaker<'_>) {
     let now = &status.now;
     let shown = |n: Option<u64>| n.map_or_else(|| UNKNOWN.to_owned(), |n| n.to_string());
     values.text("status_believers", shown(now.believers));
     values.text("status_praying", shown(now.praying));
-    values.text("status_tor", now.tor.to_string());
     let recent: Vec<Sample> = status
         .history
         .iter()

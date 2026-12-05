@@ -61,8 +61,6 @@ pub(crate) const SAID_BY_SERVER: &[&str] = &[
     "js-map-nobody",
     "js-map-all",
     "js-map-dot",
-    "js-network-awake",
-    "js-network-not-running",
     "js-network-empty",
     "js-network-epoch",
     "js-network-prayed",

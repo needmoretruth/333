@@ -1,20 +1,53 @@
-# The network: what this site's node has seen, as a graph, a table and its own report.
+# The network: what this site's node sees of it, as counts, a graph, growth, a map
+# and a table.
 
 network-meta-title = La reto · 333
-network-meta-description = Ĉiu nodo de 333, kiun la nodo de ĉi tiu retejo vidis, la subskribitaj transdonoj kaj atestoj inter ili, kaj ĉio, kion tiu nodo raportas pri la reto, ĝisdatigata ĉiujn 15 sekundojn.
+network-meta-description = La reto 333, kiel la nodo de ĉi tiu retejo vidas ĝin: kredantoj, nodoj, kiuj preĝas nun, kiel ĝi kreskis, ĉiuj nodoj ĉirkaŭ la plej malnova, kaj kie ili estas.
 
 network-heading = La reto
-network-lede = Ĉiu nodo, kiun la nodo de ĉi tiu retejo vidis, kaj la subskribitaj registroj inter ili. Alia nodo vidas ion alian.
+network-lede = Ĉiu nodo, kiun la nodo de ĉi tiu retejo gardas, ĉirkaŭ la plej malnova. Linio ligas nodon al ĉiu nodo, kiu tenas ĝiajn preĝojn. Elektu nodon por vidi ĝiajn proprajn liniojn.
+network-counts-exact = La nodo de ĉi tiu retejo kontrolis ĉiun nodon, kiun ĝi konas.
+network-counts-estimate = Taksita de la nodo de ĉi tiu retejo laŭ specimeno de { $held } nodoj.
 network-graph-label = Grafeo de la nodoj
 network-find = Trovi vian nodon
-network-find-placeholder = La nomo de via nodo
+network-find-placeholder = La nomo de via nodo, 3331…
 network-find-button = Trovi
 network-zoom = Zomo
 network-zoom-out = Malzomi
 network-zoom-percent = Zomo en procentoj
 network-zoom-in = Zomi
 network-zoom-fit = Adapti
-network-needs-script = La grafeo bezonas JavaScript. La samaj datumoj estas ĉe <a href="/api/network">/api/network</a>.
+network-legend-oldest = Plej malnova nodo
+network-legend-keepers = Tenas ĝiajn preĝojn
+network-legend-identity = Unu identeco
+network-needs-script = La grafeo bezonas JavaScript. Ĉiuj nodoj estas en la tabelo sube.
+network-growth-title = Kresko
+network-growth-joined = Nodoj kreitaj ĝis tiam
+network-growth-nodes = Nodoj
+network-growth-new = Novaj en 30 tagoj
+# Under the growth chart, the same numbers as text. $from is a date (YYYY-MM-DD, UTC),
+# with the hour (HH:MM UTC) when the chart spans under two days;
+# $believers and $praying are numbers or a dash.
+network-growth-summary = Ekde { $from }. Nun { $nodes ->
+    [one] 1 nodo
+   *[other] { $nodes } nodoj
+  }; ĉe la lasta registro, { $believers } kredantoj kaj { $praying } preĝantaj nun.
+network-growth-too-few = La diagramo aperas, kiam du epokoj estas notitaj.
+network-map-title = Kie la nodoj estas
+network-map-label = Mapo de la nodoj
+network-map-note = Punkto estas la nodoj ene de unu grado, lokitaj laŭ la adreso, kiun ĉiu deklaras, kaj neniam pli precize. Nodoj malantaŭ Tor sidas apud la cepo, en loko, kiun ilia nomo decidas.
+network-map-credit = IP-geolokado de <a href="https://db-ip.com">DB-IP</a>
+network-tags-title = Kion nodoj diras
+network-tags-note = El { $counted } nodoj ĉeestintaj en la lasta epoko, { $tagged } diris ion. „Entute“ aplikas ĉiun parton al la tuta reto, ĉirkaŭ { $estimate } nodoj.
+network-tags-affiliation = Aparteno
+network-tags-message = Mesaĝo
+network-tags-affiliation-about = Al kio ĉiu nodo diras aparteni: lando, numero aŭ ambaŭ. Ĝia adreso povas esti en alia lando.
+network-tags-message-about = La unu vorto, kiun ĉiu nodo elektis montri.
+network-tags-none = Nenio dirita
+network-tags-figures = { $count ->
+    [one] 1 nodo
+   *[other] { $count } nodoj
+  }, { $share }%, ĉirkaŭ { $weight } entute
 network-all-title = Ĉiuj nodoj
-network-join-title = Ricevi la dosieron de la nodo de ĉi tiu retejo
+network-join-title = Aliĝi per la nodo de ĉi tiu retejo
 network-join-then = Poste <code>333-nano status</code> montras la nomon de via nodo, por trovi ĝin supre.

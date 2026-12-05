@@ -12,6 +12,7 @@ status-chart-recent-title = La lastaj 333 epokoj
 status-chart-all-title = Ĉio notita
 # Under each chart, the same numbers as text. Every $variable is a number or a date
 # (YYYY-MM-DD, UTC), or a dash when there is none.
+status-chart-summary = Epokoj { $first } ĝis { $last }, de { $from } ĝis { $to }. Kredantoj: plej malmulte { $believers_low }, plej multe { $believers_high }, laste { $believers_latest }. Preĝas nun: plej malmulte { $praying_low }, plej multe { $praying_high }, laste { $praying_latest }.
 status-chart-too-few = Malpli ol du epokoj estas notitaj por ĉi tiu periodo, do ankoraŭ ne estas linio por desegni.
 status-machine-title = La maŝino de ĉi tiu retejo
 status-release = Eldono

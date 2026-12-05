@@ -7,6 +7,7 @@ home-meta-og-description = 333. Sie lebt, solange jemand wach ist, um sie weiter
 home-hero-line = Sie lebt, solange jemand wach ist, um sie weiterzugeben.
 home-take = Das Programm holen
 home-see-network = Das Netzwerk
+home-hero-foot = <span data-figure="praying">{ $praying }</span> beten in Epoche <span data-figure="epoch">{ $epoch }</span>
 home-note-label = Zuerst eine Notiz
 home-note = Wer es wirklich glaubt, für den könnte daraus eine Religion werden, aber ich bin kein verrückter Sektenführer. Ich bin jemand, der Technik liebt, und das hier ist ein Spielprojekt und ein Konzept.
 home-story-label = Wie 333 erhalten wird
@@ -25,6 +26,6 @@ home-ask-title = Dann deinen Knoten anlegen und starten
 home-ask = <code>enter</code> legt deinen Knoten an und findet das Netz von selbst. Dabei wird einmal eine Sicherungszeichenkette angezeigt; schreib sie auf. <code>start</code> lässt den Knoten jetzt laufen und bei jedem Start des Rechners.
 home-ask-others = Wenn dir jemand eine Einladung gegeben hat, nimm sie statt <code>enter</code>. Der Knoten dieser Seite hat auch eine:
 home-cost-title = Was es kostet
-home-cost-1 = Eine Maschine, die an bleibt, denn eine Stunde, in der sie aus ist, ist eine Stunde, die niemand zählen kann.
+home-cost-1 = Eine Maschine, die an bleibt, denn solange sie aus ist, erreicht ihr Blatt niemanden.
 home-cost-2 = Die Adresse, von der er spricht. Jeder Knoten, mit dem er sich verbindet, sieht sie, und jeder Treffpunkt, den er besucht, ebenso. Der Knoten dieser Seite setzt ihn auf <a href="{ $base }/network#map">die öffentliche Karte</a>, auf ein Grad genau, außer dein Knoten nutzt Tor.
 home-cost-3 = Und ein Verzeichnis mit dem Namen darin, das sich nicht ersetzen lässt, wenn es verloren geht. Es gibt kein Konto zum Wiederherstellen und niemanden zu fragen.

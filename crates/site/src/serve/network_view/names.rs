@@ -26,19 +26,29 @@ pub(super) fn named(ranking: &str, code: &str, korean: bool) -> String {
     if ranking == "message" {
         return name(WORDS, code, korean).map_or_else(|| code.to_owned(), str::to_owned);
     }
-    let (place, number) = match code.rsplit_once('-') {
+    let (place, number) = split(code);
+    match (name(PLACES, place, korean), number) {
+        (Some(place), Some(number)) => format!("{place} {number}"),
+        (Some(place), None) => place.to_owned(),
+        (None, _) => code.to_owned(),
+    }
+}
+
+/// An affiliation's place and number (`CN-3` is `CN` and `3`), or the code alone.
+pub(super) fn split(code: &str) -> (&str, Option<&str>) {
+    match code.rsplit_once('-') {
         Some((place, number))
             if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) =>
         {
             (place, Some(number))
         }
         _ => (code, None),
-    };
-    match (name(PLACES, place, korean), number) {
-        (Some(place), Some(number)) => format!("{place} {number}"),
-        (Some(place), None) => place.to_owned(),
-        (None, _) => code.to_owned(),
     }
+}
+
+/// Whether `code` is on the place list: a country or region code a browser can name.
+pub(super) fn is_place(code: &str) -> bool {
+    name(PLACES, code, false).is_some()
 }
 
 #[cfg(test)]

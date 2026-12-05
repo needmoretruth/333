@@ -22,3 +22,5 @@ languages = Langues
 # The name of this language, written in this language. The list at the foot of every
 # page names each language this way.
 language-name = Français
+figure-believers = Croyants
+figure-praying = En prière

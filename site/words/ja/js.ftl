@@ -20,36 +20,50 @@ js-line-epoch = ネットワークの { $n } 番目のエポック
 
 ## The network
 
-js-network-awake = 起きている
-js-network-not-running = 動いていない
+js-network-state-praying = いま祈っている
+js-network-state-believer = 信者
+js-network-state-new = まだ信者ではない
 # Under a node in the graph, once its owner has marked it.
-js-network-yours-label = { $name } · あなたの
-js-network-find-bad = ノードの名前は 16 進数です。最初の 6 文字以上を入力してください。
-js-network-find-none = このサイトのノードはその名前のノードを見ていません。
+js-network-yours-label = { $name }（あなたのノード）
+js-network-find-bad = ノードの名前は 3331 で始まります。最初の 6 文字以上を入力してください。
+js-network-find-none = このサイトのノードが見守るノードに、その名前はありません。
 js-network-find-many = そう始まるノードが { $count } 個あります。名前をもっと入力してください。
 js-network-find-marked = この端末で、あなたのノードとして印を付けました。
+js-network-close = 閉じる
+js-network-role-oldest = 最も古いノード
 js-network-role-site = このサイトのノード
 js-network-role-yours = あなたのノード（この端末）
-js-network-role-none = ネットワーク上のノード
+js-network-role-none = ネットワークのノード
 js-network-col-name = 名前
-js-network-col-state = このエポック
+js-network-col-state = いま
+js-network-col-created = 作成
+js-network-col-prayed = 祈り
+js-network-col-reach = 接続
+js-network-col-country = 国
+js-network-row-keepers = 祈りを預かるノード
+js-network-row-keeps-for = 祈りを預けたノード
+js-network-row-identity = 同じ ID
 js-network-epoch = エポック { $epoch }
-js-network-more = ほか { $count } 個は下の表に
+# Epochs this node was present in, of those this site's node marked it in.
+js-network-prayed = { $marked } エポック中 { $present } 回
+js-network-more = ほか { $count } 個
 js-network-reach-direct = 直接
+js-network-reach-door = 別のノード経由
 js-network-reach-tor = Tor 経由
+js-network-reach-none = アドレスなし
 js-network-copy-name = 名前をコピー
 js-network-select-name = 上の名前を選択してください
 js-network-mine = これは私のノードです
 js-network-tag-site = このサイト
+js-network-tag-group = ID を共有
 js-network-tag-yours = あなたの
-js-network-empty = このサイトのノードはまだ他のノードを見ていません。
+js-network-empty = このサイトのノードは、まだ他のノードを見守っていません。
 
-## Where we are
+## The map
 
-js-map-nobody = 居場所を告げているノードはありません。
-js-map-all = 居場所を告げているノードの合計
-# Nodes this site's node knows of, on the roll or its founder, that left no statement on
-# the board; with the row above, the count the network page shows.
+js-map-unknown = 位置がわからないアドレス
+js-map-nobody = このサイトのノードが見守るノードは、まだありません。
+js-map-all = すべてのノード
 js-map-dot = ノード { $count } 個
 
 ## The board

@@ -179,7 +179,7 @@ table.nodes { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 .nodes td:first-child { font-family: var(--mono); font-size: .8125rem; }
 .nodes button.name { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; min-height: 32px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--rule-strong); }
 .nodes button.name:hover { text-decoration-color: currentColor; }
-.nodes .tag { font-family: var(--sans); font-size: var(--small); color: var(--dim); margin-left: 10px; }
+.nodes .tag { font-family: var(--sans); font-size: var(--small); color: var(--dim); margin-left: 10px; word-break: keep-all; }
 /* A phone has no room for six columns: each node becomes a block, its name and state on top
    and the four facts below in two columns, each under its column's name. */
 @media (max-width: 600px) {

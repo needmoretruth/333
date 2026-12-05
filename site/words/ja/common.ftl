@@ -22,3 +22,5 @@ languages = 言語
 # The name of this language, written in this language. The list at the foot of every
 # page names each language this way.
 language-name = 日本語
+figure-believers = 信者
+figure-praying = いま祈っている

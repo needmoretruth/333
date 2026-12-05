@@ -182,7 +182,7 @@ fn render(state: &State, language: &'static Language, path: &Path, page: &str) -
     let indexed = site::page_of(template);
     let mut filled = {
         let board = state.board();
-        let mut filled = values::for_page(&state.version, observed.as_ref(), &board, now, &words);
+        let mut filled = values::for_page(&state.version, observed.as_ref(), now, &words);
         if page.contains("{{html:board_") {
             board_view::fill(&mut filled, &board, observed.as_ref(), now, &words);
         }

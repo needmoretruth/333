@@ -20,36 +20,50 @@ js-line-epoch = época n.º { $n } de la red
 
 ## The network
 
-js-network-awake = Despierto
-js-network-not-running = No está en marcha
+js-network-state-praying = Orando ahora
+js-network-state-believer = Creyente
+js-network-state-new = Aún no es creyente
 # Under a node in the graph, once its owner has marked it.
-js-network-yours-label = { $name } · tuyo
-js-network-find-bad = El nombre de un nodo es hexadecimal; escribe al menos sus 6 primeros caracteres.
-js-network-find-none = El nodo de este sitio no ha visto ningún nodo con ese nombre.
+js-network-yours-label = { $name } (tuyo)
+js-network-find-bad = El nombre de un nodo empieza por 3331. Escribe al menos sus 6 primeros caracteres.
+js-network-find-none = El nodo de este sitio no vigila ningún nodo con ese nombre.
 js-network-find-many = { $count } nodos empiezan así. Escribe más del nombre.
 js-network-find-marked = Marcado como tuyo en este dispositivo.
+js-network-close = Cerrar
+js-network-role-oldest = El nodo más antiguo
 js-network-role-site = El nodo de este sitio
 js-network-role-yours = Tuyo, en este dispositivo
 js-network-role-none = Un nodo de la red
 js-network-col-name = Nombre
-js-network-col-state = Esta época
+js-network-col-state = Ahora
+js-network-col-created = Creado
+js-network-col-prayed = Oraciones
+js-network-col-reach = Conexión
+js-network-col-country = País
+js-network-row-keepers = Guardan sus oraciones
+js-network-row-keeps-for = Guarda oraciones de
+js-network-row-identity = Misma identidad
 js-network-epoch = época { $epoch }
-js-network-more = y { $count } más en la tabla de abajo
+# Epochs this node was present in, of those this site's node marked it in.
+js-network-prayed = { $present } de { $marked } épocas
+js-network-more = y { $count } más
 js-network-reach-direct = Directamente
+js-network-reach-door = A través de otro nodo
 js-network-reach-tor = Por Tor
+js-network-reach-none = Sin dirección declarada
 js-network-copy-name = Copiar nombre
 js-network-select-name = Selecciona el nombre de arriba
 js-network-mine = Este es mi nodo
 js-network-tag-site = este sitio
+js-network-tag-group = comparte identidad
 js-network-tag-yours = tuyo
-js-network-empty = El nodo de este sitio aún no ha visto ningún otro nodo.
+js-network-empty = El nodo de este sitio aún no vigila ningún otro nodo.
 
-## Where we are
+## The map
 
-js-map-nobody = Nadie dice dónde está.
-js-map-all = Todos los que lo dicen
-# Nodes this site's node knows of, on the roll or its founder, that left no statement on
-# the board; with the row above, the count the network page shows.
+js-map-unknown = Dirección sin ubicar
+js-map-nobody = El nodo de este sitio aún no vigila ningún nodo.
+js-map-all = Todos los nodos
 js-map-dot = { $count ->
     [one] { $count } nodo
    *[other] { $count } nodos
