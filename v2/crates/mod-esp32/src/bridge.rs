@@ -84,13 +84,13 @@ pub(crate) fn run(mut cable: Cable, every: Duration) -> io::Result<()> {
                     let _ = s.shutdown(Shutdown::Both);
                 }
             }
-            Some(Line::Reply { key, value }) => println!("{} status {key} {value}", unix_now()),
+            Some(Line::Reply { key, value }) => eprintln!("{} status {key} {value}", unix_now()),
             Some(Line::Hello { build, identity }) => {
-                println!("{} board started: build {build}, identity {}", unix_now(), identity.as_deref().unwrap_or("-"));
+                eprintln!("{} board started: build {build}, identity {}", unix_now(), identity.as_deref().unwrap_or("-"));
                 writer.send(&Line::Time(unix_now()))?;
             }
             Some(_) => {}
-            None => println!("{} board: {text}", unix_now()),
+            None => eprintln!("{} board: {text}", unix_now()),
         }
     }
 }
