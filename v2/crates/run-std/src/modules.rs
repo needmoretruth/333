@@ -2,7 +2,7 @@
 //!
 //! Each installed module runs as its own process, `333-mod-<name>`, linked to the
 //! node by its standard input and output (`n333_modkit::link`). Its standard
-//! error goes into `modules/<name>.log`. A module that ends is started again after 1 second,
+//! error goes into `modules/<name>.log`, kept within bounds (`crate::logs`). A module that ends is started again after 1 second,
 //! then 2, 4, up to 60, and the wait drops back to 1 second once it has run for a
 //! minute. A module that does not say Hello within 10 seconds is ended and
 //! started again the same way. When the node stops, each module gets Stop and two
@@ -23,8 +23,6 @@ use tokio::sync::mpsc::UnboundedSender;
 const HELLO_WITHIN: Duration = Duration::from_secs(10);
 /// The longest wait before a start again.
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
-/// A log past this many bytes is moved to `<name>.log.old` at the next start.
-const MAX_LOG: u64 = 1 << 20;
 
 /// What a module's socket brought to the loop: the module, which start of it
 /// (older starts' frames are dropped), and the frame or `None` when it closed.
@@ -166,9 +164,8 @@ impl Modules {
         let data = self.reg.data(name);
         fs::create_dir_all(&data)?;
         let log_path = self.reg.log(name);
-        if fs::metadata(&log_path).is_ok_and(|m| m.len() > MAX_LOG) {
-            let _ = fs::rename(&log_path, log_path.with_extension("log.old"));
-        }
+        // Also while it runs (`crate::logs`).
+        let _ = crate::logs::trim(&log_path, crate::logs::MODULE_MAX);
         let log = OpenOptions::new().create(true).append(true).open(&log_path)?;
         let mut cmd = Command::new(self.reg.program(name));
         cmd.current_dir(&data).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log);

@@ -10,6 +10,7 @@ pub mod control;
 mod door;
 pub mod entry;
 pub mod home;
+mod logs;
 mod mainline;
 pub mod meet;
 mod modules;

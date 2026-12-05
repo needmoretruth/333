@@ -3,7 +3,6 @@
 use crate::catalog::say;
 use crate::service::{self, Job, Kind};
 use n333_run_std::{Home, control};
-use std::fs::File;
 use std::process::Stdio;
 
 /// Asks the running node.
@@ -20,7 +19,9 @@ fn answers(home: &Home) -> bool {
 /// Runs the node in the background until the next boot; the old way, and the one
 /// left when there is no service manager.
 fn background(home: &Home) -> Result<String, String> {
-    let log = File::create(home.log()).map_err(|e| crate::io_error(&home.log(), &e))?;
+    // Appended to, so the node may empty it while it runs (`n333_run_std`'s logs).
+    let log = std::fs::OpenOptions::new().create(true).append(true).open(home.log()).and_then(|f| f.set_len(0).map(|()| f));
+    let log = log.map_err(|e| crate::io_error(&home.log(), &e))?;
     let err = log.try_clone().map_err(|e| crate::io_error(&home.log(), &e))?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);

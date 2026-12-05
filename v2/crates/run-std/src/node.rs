@@ -115,6 +115,8 @@ pub fn invite(engine: &Node, listen: Option<&str>) -> Option<String> {
 /// The running node: the engine and everything around it.
 struct Running {
     home: Home,
+    /// The node's and its modules' logs, kept within bounds.
+    logs: crate::logs::Logs,
     engine: Node,
     writers: BTreeMap<ConnId, UnboundedSender<Out>>,
     tx: UnboundedSender<Input>,
@@ -161,7 +163,8 @@ pub async fn run(home: Home) -> io::Result<()> {
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let (writers, budget, counts) = (BTreeMap::new(), net::Budget::new(), Counts::default());
-    let mut r = Running { home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire: WireLog::from_env(), ticks: 0, reach, ctx };
+    let logs = crate::logs::Logs::of(&home);
+    let mut r = Running { logs, home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire: WireLog::from_env(), ticks: 0, reach, ctx };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
@@ -225,6 +228,9 @@ impl Running {
         self.reach.tick(&mut self.engine, &self.ctx);
         self.engine.tick(unix_now());
         self.modules.tick();
+        if self.ticks.is_multiple_of(120) {
+            self.logs.check();
+        }
     }
 
     /// Handles one input; true when the node is to stop.
