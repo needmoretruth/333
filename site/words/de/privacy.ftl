@@ -2,4 +2,4 @@
 # copied in as it is; a language without one shows English's.
 
 privacy-meta-title = Datenschutzerklärung · 333
-privacy-meta-description = Welche personenbezogenen Daten the333.dev und sein Brett verarbeiten, warum, wer sonst daran beteiligt ist und wie Sie Ihre Rechte ausüben. Auf Englisch.
+privacy-meta-description = Welche personenbezogenen Daten the333.dev, sein Brett, sein Treffpunkt und unsere 333-Knoten verarbeiten, warum, wer sonst daran beteiligt ist und wie Sie Ihre Rechte ausüben. Auf Englisch.
