@@ -41,11 +41,9 @@ pub struct Engine<J: Journal, P: Platform> {
     /// Anchors of later presence chains, from batch records, with where each is
     /// stored and its item id (so reconciliation reads no record to list it).
     pub(crate) batches: BTreeMap<(Identity, u32), (Digest, u32, u64)>,
-    /// Identities proven to have signed two contradicting records, with where the
-    /// proof is stored and its item id.
+    /// Identities proven to have signed two contradicting records: where the proof is and its item id.
     pub(crate) duplicity: BTreeMap<Identity, (u32, u64)>,
-    /// The watched identities that stated an address others can dial, and that
-    /// address (kept here so that dialling reads no 30 KB record).
+    /// Where watched identities others can dial are (dialling reads no 30 KB record).
     pub(crate) reachable: BTreeMap<Identity, String>,
     /// The static keys the records of reachable identities name (n333-seal).
     pub(crate) keys: BTreeMap<Identity, [u8; 32]>,
@@ -68,8 +66,7 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) joining: Option<Joining>,
     pub(crate) pending: Vec<Item>,
     pub(crate) next_reconcile: u64,
-    /// When this node last reconciled, and whether its next reconciliation goes
-    /// to a neighbour that does not seal (`heard_sealed_only`).
+    /// When this node last reconciled, and whether next with a plain neighbour (`heard_sealed_only`).
     pub(crate) reconciled: u64,
     pub(crate) to_plain: bool,
     pub(crate) out: Vec<Command>,
@@ -94,6 +91,7 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) turns: BTreeMap<Identity, crate::rotate::Turn>,
     /// This node's door and the identities reached through doors.
     pub(crate) doors: crate::door::Doors,
+    pub(crate) moved: crate::moved::Moved,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -144,6 +142,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             serving: crate::share::Serving::default(),
             turns: BTreeMap::new(),
             doors: crate::door::Doors::default(),
+            moved: crate::moved::Moved::default(),
         };
         e.load();
         e
@@ -152,8 +151,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Takes identities that fell out of the sample (after a restart, a new
     /// centre or a smaller K) off the table.
     pub(crate) fn trim_sample(&mut self) {
-        let Self { watch, cfg, local_ids, kin, .. } = self;
-        let left = watch.trim(self.epoch, |id| cfg.pinned.contains(id) || local_ids.contains_key(id) || kin.contains(id));
+        let Self { watch, cfg, local_ids, kin, nb, .. } = self;
+        let left = watch.trim(self.epoch, |id| cfg.pinned.contains(id) || local_ids.contains_key(id) || kin.contains(id) || nb.kept.contains(id));
         for e in &left {
             self.forget_entry(e);
         }
@@ -170,6 +169,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if !self.local_ids.contains_key(&local.id) {
             self.dht.table.remove(&local.id);
             self.local_ids.insert(local.id, self.locals.len());
+            self.restore_own(local.id);
             self.locals.push(local);
             self.recenter();
             self.refresh_kin();

@@ -50,7 +50,10 @@
 //!   and moving MOVES times in 10,000 epochs; MODE 0 keeps a record in the
 //!   samples only while it is fresh, 1 (default, the rule) also while its
 //!   identity is seen, 2 as 1 with moves needing no record (`trial::variant`);
-//!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md).
+//!   `n333-lab attacks N K` measures the attacks against them (spec/sample.md);
+//!   `n333-lab attacks N K M [0]` a burst of M fresh identities per honest one
+//!   against light nodes' neighbour sets (`crate::eclipse`; 0: a move signs a
+//!   new sample key, as before 2026-12-05).
 //! - `n333-lab nat BIN BEFORE DIR` runs nodes behind each kind of home router,
 //!   build BEFORE then build BIN in one run, and measures who can dial whom,
 //!   punched connections and bytes per epoch (`crate::natscene`); `n333-lab
@@ -70,6 +73,7 @@ mod attacks;
 mod board;
 mod boardwifi;
 mod door;
+mod eclipse;
 mod fakes3;
 mod faketor;
 mod first;
@@ -207,6 +211,8 @@ fn simulate(cmd: &str, nums: &[&str]) -> std::io::Result<()> {
             trial::compare(*n, *k, *e as u64, habits, live);
         }
         ("attacks", [n, k]) => attacks::attacks(*n, *k),
+        ("attacks", [n, k, m]) => eclipse::eclipse(*n, *k, *m, true),
+        ("attacks", [n, k, m, 0]) => eclipse::eclipse(*n, *k, *m, false),
         ("route", [n, k, e]) => route::route_run(*n, *k, *e as u64, false),
         ("route", [n, k, e, 1]) => route::route_run(*n, *k, *e as u64, true),
         ("table", [n]) => route::table_run(*n),

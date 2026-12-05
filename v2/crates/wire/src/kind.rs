@@ -80,11 +80,14 @@ pub enum Kind {
     /// Record: an identity's recovery key moves it to a new key and presence
     /// chain, or retires it for good (signed by the recovery key).
     Rotation,
+    /// Record: where an identity can be reached now, when only its address changed
+    /// since its address record (signed by it; it keeps the record's sample key).
+    Where,
 }
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -114,6 +117,7 @@ impl Kind {
         Self::Batch,
         Self::Equivocation,
         Self::Rotation,
+        Self::Where,
     ];
 
     /// The number on the wire.
@@ -149,6 +153,7 @@ impl Kind {
             Self::Batch => 105,
             Self::Equivocation => 107,
             Self::Rotation => 108,
+            Self::Where => 109,
         }
     }
 

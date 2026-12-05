@@ -108,6 +108,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Batch) => self.take_batch(&item.bytes),
             Some(Kind::Equivocation) => self.take_equivocation(&item.bytes),
             Some(Kind::Rotation) => self.take_rotation(&item.bytes),
+            Some(Kind::Where) => self.take_where(&item.bytes),
             _ => Outcome::Refused("not a record kind this build knows"),
         };
         if outcome == Outcome::Stored {
@@ -137,8 +138,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let (id, owner) = (inc.identity(), owner_of(&inc.key));
         let kin = self.kept_owner(owner);
         if !kin && !self.beyond_limit(&id) {
-            let Self { watch, cfg, local_ids, kin, .. } = self;
-            match watch.admit(key, stated, self.epoch, |x| cfg.pinned.contains(x) || local_ids.contains_key(x) || kin.contains(x)) {
+            let Self { watch, cfg, local_ids, kin, nb, .. } = self;
+            match watch.admit(key, stated, self.epoch, |x| cfg.pinned.contains(x) || local_ids.contains_key(x) || kin.contains(x) || nb.kept.contains(x)) {
                 Admit::Room => {}
                 Admit::Evicted(e) => self.forget_entry(&e),
                 Admit::Refused => return Outcome::Refused("outside this node's sample"),

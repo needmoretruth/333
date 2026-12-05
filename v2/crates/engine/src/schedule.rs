@@ -151,10 +151,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             if stated != NONE {
                 let stated = u64::from(stated);
                 let caps: Vec<u16> = self.offers_of(local).iter().map(|o| o.cap).collect();
-                let same = self.own_addr.get(&id).is_some_and(|a| *a == self.stated_addr(local))
-                    && self.own_key.get(&id).is_some_and(|k| *k == (self.stated_key(local), self.states_only(local)))
-                    && self.serving.offered_right(&id, &caps);
-                if stated >= epoch || same && !self.back_from_away(stated, epoch) {
+                let rest =
+                    self.own_key.get(&id).is_some_and(|k| *k == (self.stated_key(local), self.states_only(local))) && self.serving.offered_right(&id, &caps);
+                let same = rest && self.own_addr.get(&id).is_some_and(|a| *a == self.stated_addr(local));
+                let back = self.back_from_away(stated, epoch);
+                if stated >= epoch || same && !back {
+                    continue;
+                }
+                // Only the address moved: a where record keeps the sample key (`crate::moved`).
+                if let Some(done) = (rest && !back).then(|| self.sign_where(local, id, epoch)).flatten() {
+                    signed += usize::from(done);
                     continue;
                 }
             }

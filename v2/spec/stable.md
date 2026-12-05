@@ -175,8 +175,9 @@ show which identity it belongs to without telling anything about its machine.
   Nothing else about the grouping is on the wire: no new record kind, no new
   field.
 - **Contacts.** A node chooses among identities, not nodes, whom to contact:
-  of the nodes of one identity only one, the one seen longest, is a candidate
-  neighbour (default). A node that pins an identity, or runs it, keeps all its
+  of the nodes of one identity only one, the oldest by the neighbour choice's
+  age (ties: the smaller identity hash), is a candidate neighbour and may be
+  kept past K as one (default). A node that pins an identity, or runs it, keeps all its
   nodes it hears of beyond K, and pins all of them as neighbours, so it sees all
   their chains; a node answering Find for one of its own nodes adds the address
   records of up to 4 more nodes of the identity (default).
@@ -226,6 +227,7 @@ wherever they travel. FROZEN numbers:
 | 105 | Batch record |
 | 107 | Equivocation proof |
 | 108 | Rotation record: a rotation or a retirement (section 7.5) |
+| 109 | Where record: an identity's new address while its address record otherwise stands (section 7) |
 
 Numbers 4, 5, 100, 101, 103, 104 and 106 belonged to designs withdrawn before
 release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `pull`, `leaves`.
@@ -464,6 +466,17 @@ the file itself.
   record. It changes no count. Vectors: kind `equivocation`.
 
 - Rotation (108): section 7.5.
+- Where (109): rule number, epoch, identity, `follows` (the sample key of the
+  identity's address record it follows, u64) and the new address (`host:port`).
+  Signed by the identity under `bound("333.v2.rec.where", genesis)`. When only a
+  node's address (or its door's) changed, it signs this instead of an address
+  record, so its sample key stays; it counts only while the record it follows is
+  the newest, and changes nothing but where the identity is dialled. A node signs
+  at most one an epoch, after its address record's epoch; the newest is kept, in
+  memory. Not passed on in reconciliation: it goes to the identity's neighbours
+  and holders and to a node that asks (spec/sample.md 2). It states what an
+  address record states of the node's whereabouts and nothing more. Vectors:
+  kind `where`.
 
 Records of a kind with a sequence number merge by "newest wins, a contradiction
 becomes a proof"; every other set is a union. Both commute, so nodes that hear

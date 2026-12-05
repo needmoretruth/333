@@ -36,6 +36,7 @@ mod journal;
 mod leaf;
 mod load;
 mod local;
+mod moved;
 mod nodes;
 mod outbox;
 mod platform;

@@ -228,10 +228,14 @@ the next record on, and on stop it gives the port back. It holds its first
 record until the router answered or a quarter epoch (2 to 15 seconds) passed.
 
 **Doors (default).** A node with no router port keeps one connection open to a
-dialable node of the network (its door: a node that states a listening address,
-chosen neighbours first), sends `Punch::Hold(identity)` on it and gets
+dialable node of the network (its door: a node that states a listening address;
+first the door its record states, so a restart opens the same one, then the
+oldest as the neighbour choice ranks them, which are the likeliest to stay up;
+before 2026-12-05 its neighbours first, so a restart drew a new door and a new
+record), sends `Punch::Hold(identity)` on it and gets
 `Punch::Open(address seen)`. Its address record then states the door's address
-and key with offer 7 (spec/stable.md). A dialler that holds such a record dials
+and key with offer 7 (spec/stable.md); a new door later goes in a where record,
+like any new address (spec/sample.md 2). A dialler that holds such a record dials
 the door, sends `Punch::Ask(identity)`, and the door sends `Punch::Dial(dialler
 as seen)` to the node behind it and `Punch::Dial(node as seen)` to the dialler.
 Both then open a TCP connection to the other from the port of their connection

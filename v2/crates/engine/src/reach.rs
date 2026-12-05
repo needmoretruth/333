@@ -36,6 +36,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             }
             return true;
         }
+        // A where record follows one address record: a newer one states the address.
+        self.moved.held.remove(&id);
         if self.is_local(&id) {
             self.own_addr.insert(id, o.body.addr.clone());
             self.own_key.insert(id, (o.body.key, o.body.only));
@@ -56,10 +58,26 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         true
     }
 
+    /// What local identity `id`'s stored address record states, once it is added
+    /// as local: the node loads its records before its identities, so without
+    /// this a restart compared the address, key and offers with nothing and signed
+    /// a new address record, a new sample key every restart (until 2026-12-05).
+    pub(crate) fn restore_own(&mut self, id: Identity) {
+        let Some((_, m)) = self.watch.find(&id).filter(|(_, m)| m.stated != NONE) else {
+            return;
+        };
+        let Some(o) = self.journal.read(crate::journal::Log::Address, m.address_at).and_then(|b| n333_msg::open_signed::<Address>(&b).ok()) else {
+            return;
+        };
+        self.own_addr.insert(id, o.body.addr.clone());
+        self.own_key.insert(id, (o.body.key, o.body.only));
+        self.serving.note(id, &o.body, true);
+    }
+
     /// Keeps where `id` is dialled (`addr`, `None`: nowhere this node gets
     /// through) and its key; a node at its own address joins the DHT table, one
     /// behind a door does not (the door's address would give it the door's routing id).
-    fn note_reach(&mut self, id: Identity, addr: Option<String>, key: Option<[u8; 32]>, door: bool) {
+    pub(crate) fn note_reach(&mut self, id: Identity, addr: Option<String>, key: Option<[u8; 32]>, door: bool) {
         let socket = addr.as_deref().and_then(n333_dht::socket);
         match (addr, key) {
             (Some(a), key) => {
@@ -118,6 +136,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.reachable.remove(&e.id);
         self.keys.remove(&e.id);
         self.doors.through.remove(&e.id);
+        self.moved.held.remove(&e.id);
         self.serving.forget(&e.id);
         self.batches.retain(|(id, _), _| *id != e.id);
         self.duplicity.remove(&e.id);

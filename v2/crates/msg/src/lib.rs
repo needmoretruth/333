@@ -37,6 +37,6 @@ pub use recent::{
     Observed, PART_BYTES, Part, Prove, RECENT_PAGE, REFUSED_NO_FILE, REFUSED_NO_IDENTITY, REFUSED_NODE, REFUSED_OFF, REFUSED_PEER, REFUSED_SOURCE, Recent,
     SERVED, Seen, Take, WINDOW, epochs_of, prove_body, runs,
 };
-pub use records::{Address, Batch, Offer, Opened, bound, open_canonical, open_signed, seal};
+pub use records::{Address, Batch, Offer, Opened, Where, bound, open_canonical, open_signed, seal};
 pub use rotation::{Head, Rotation, rotation_rank};
 pub use session::{Age, Ages, Answer, Ask, Bye, Difference, File, Hello, Items, Leaf, Leaves, Pull, Range, Show, Symbol, Symbols, VERSION};

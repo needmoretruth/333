@@ -77,8 +77,8 @@ Costs (anyone can, and pays for each unit):
   the epoch of its newest address record, `seen` the newest epoch this node
   counted it present (0 before its first leaf) and `RECORD_LIFE = 111` (FROZEN).
   A record alone, before any leaf, is fresh for 111 epochs from its own epoch
-  (`fresh(s, e) = alive(s, 0, e)`). A node signs a new record when its address,
-  key or offers change, and when it comes back after running through none of the
+  (`fresh(s, e) = alive(s, 0, e)`). A node signs a new record when its key or
+  offers change (a new address alone: a where record, below), and when it comes back after running through none of the
   last 99 epochs (`RESIGN_AGE`, default; the nodes that sampled it are letting it
   go, and its pushes carry a new record), no other time: its leaves keep it in
   the samples. An identity not seen for 111 epochs leaves the sample (ghosts,
@@ -93,8 +93,29 @@ Costs (anyone can, and pays for each unit):
   45.0 records, 2.06%, liveness through leaves 28.9, 2.03%; at K = 300 (N =
   3,000) 3.98, 6.83% and 2.85, 6.77%. With 0.1% changing address an epoch: 30.6
   and 5.1 records at K = 3,000, 3.0 and 0.5 at K = 300, the RMS errors within
-  noise of each other. Address changes are then the largest line (26 of the 29
-  records at K = 3,000).
+  noise of each other. Address changes were then the largest line (26 of the 29
+  records at K = 3,000); since 2026-12-05 they sign where records (below), and
+  2.7 records an epoch remain at K = 3,000, 0.3 at K = 300 (section 7).
+- **A move: the where record (kind 109, stable.md 7).** When only an identity's
+  address (or its door's) changed, it signs a where record `{rule, epoch,
+  identity, follows, addr}` under `bound("333.v2.rec.where", genesis)`, not a
+  new address record: `follows` is the sample key of its newest address record,
+  so the key, and the identity's place in every table that holds it, stay. A node
+  takes one only of an identity it watches, when `follows` is the key it holds,
+  its epoch is after the address record's and at most the next epoch, its rule
+  known and its signature that of the identity's current key; the newest counts,
+  and a new address record ends it. It changes only where the identity is
+  dialled: the static key, mode and offers stay the address record's. It is not
+  passed on in reconciliation (a node needs an address only to dial it). Program
+  default: it goes with the identity's pushes in its epoch and the next (to its
+  key's holders and its neighbours), a Find answer carries it after the address
+  record, and a node whose dial to a watched identity fails asks one holder of the
+  identity's key for it (Find), at most once an identity and 8 identities an
+  epoch. It is held in memory only. A node whose address record is out of date
+  leaves no record at a meeting point until its next one. Before 2026-12-05 a
+  move signed a new address record: a new key, so the identity left every table
+  that held it and its age there (the neighbour choice's, section 5) began again,
+  while identities that never move kept theirs. Vectors: kind `where`.
 - **Old records.** A record whose own epoch is more than 110 epochs past comes
   in outside the sample: it counts against nothing, pushes nobody out and moves
   no reach, and it is not passed on in reconciliation. Its identity joins the
@@ -114,7 +135,8 @@ Costs (anyone can, and pays for each unit):
   refused before its signature is checked. At each epoch's start the node drops
   the entries outside the sample past their grace, then the farthest sampled ones
   beyond K. Pinned and local identities are kept
-  beyond K and do not count against it. Vectors: kind `sample_admit`.
+  beyond K and do not count against it, and so (program default) are the
+  neighbours and the oldest identities up to 16 (section 5, Neighbours). Vectors: kind `sample_admit`.
 - **A new key.** When a watched identity's newest record has a key at or beyond
   the reach, the identity leaves the table (a nearer one may have been refused).
 - **Growing back.** When fewer than K/2 sampled identities lie within the reach
@@ -195,6 +217,19 @@ Vectors: kind `counts`.
   DHT lookup of its record only (default).
 - **Reconciliation partners.** In turn a neighbour and a holder of the node's own
   centre, whose sample is nearly its own (default).
+- **Neighbours (default, `crate::policy`).** Pinned first, half the other slots
+  to the oldest by age class (powers of two), one per /16 first, the rest by a
+  secret rank of IP groups. An identity's age is the epochs since this node (or
+  its invitation's contact) first saw it while it ran in at least 2/3 of the
+  epochs counted of it, else the epochs counted present; at most 1,024
+  (`AGE_CAP`), so every identity that old ties and the age slots of all nodes do
+  not fall to the few oldest. Before 2026-12-05 the age was the epochs counted
+  present of the last 333, so a burst of identities that ran steadily tied with
+  the oldest after 256 epochs. The table keeps past K the neighbours and the
+  next oldest up to 16 (`KEEP`): a burst of new keys nearer the centre pushes the
+  others out of reach, and without this the age slots would have no old identity
+  left to choose. Their records come by Find on a connection to them, as a pinned
+  identity's do. Measured in section 7 (`n333-lab attacks N K M`).
 
 ## 6. Status (default)
 
@@ -297,6 +332,46 @@ The table grows with the logarithm of N, not with N: about 260 nodes in 19.5
 buckets, 25 KB at N = 1,000,000; 315 nodes, 30 KB at 10,000,000; 376 nodes,
 36 KB at 100,000,000 (`n333-lab table N`). Its bound is 16 nodes of 96 bytes a
 bucket whatever N.
+
+A burst of new identities against light nodes' neighbours (`n333-lab attacks N
+K M [0]`, 2026-12-05): the honest network of section 7's churn runs 400 epochs,
+then one operator starts M identities per honest one at once in 64 /16s, each
+present every epoch and never moving (the steadiest an attacker can be). Eight
+light nodes per rule watch K of the population on the real watch table and choose
+8 neighbours a epoch with the engine's own functions; honest identities stand in
+/16s of their own. The share of neighbour slots the attacker holds, and of light
+nodes whose every neighbour is its, averaged over the 1,100 epochs after the
+burst (its identities reach `AGE_CAP` at 1,024):
+
+| N | K | M | before: age = present of 333, a move re-keys | age, keep, a move re-keys | after: age, keep, where records |
+|---|---|---|---|---|---|
+| 3,000 | 300 | 1 | 53.0%, 0.7% eclipsed | 20.8%, 0% | 18.5%, 0% |
+| 3,000 | 300 | 10 | 80.5%, 24.5% | 42.4%, 0.1% | 39.7%, 0% |
+| 30,000 | 3,000 | 1 | 25.0%, 0% at +256 | 0.0%, 0% at +256 | 1.6%, 0% at +256 |
+
+At K = 3,000 the run was cut at +256 epochs (a run to +1,100 takes hours on the
+lab desktop); there the table holds about 1,600 /16s of honest identities against
+the attacker's 64, so one per /16 already keeps it out of all but the old rule,
+which ranked the attacker's steady presence first.
+
+With no age at all (secret rank and /16 only) the shares were 33.3% (M = 1) and
+75.5% (M = 10). The age before 2026-12-05 did worse than none at M = 1: honest
+identities that changed address got new keys, left the tables and began again at
+age 0 while the attacker's kept aging. The age now without the kept identities
+held 52.5% and 79.3% with moves re-keying, 19.8% and 44.2% with where records.
+What remains is the slots ranked by secret, drawn from a table the burst fills
+(85% the attacker's at M = 10): they are what lets new honest nodes in (4 to 40%
+of the slots went to honest identities that started after the burst).
+
+Traffic of a node an epoch with where records (`n333-lab sample N K 300 0 100
+MODE`, MODE 1 before, 2 after: a move signs no address record): at K = 3,000 (N =
+30,000) 28.9 address records before, 2.7 after; at K = 300 (N = 3,000) 2.8 and
+0.3. A where record (29,900 B) reaches the 8 holders and 8 neighbours of the
+identity that moved, about 0.13 an epoch per node with 1% moving, and a node
+fetches one for about 0.08 of its 8 neighbours an epoch, each Found about 120 KB
+(address, where and two batch records): about 1.8 MB a month (computed, not
+simulated). A month (129.7 epochs) of address and where records: 112 MB before,
+12.3 MB after at K = 3,000; 10.9 MB and 3.0 MB at K = 300.
 
 Reads of a node holding 1,000 identities and of its one peer (`n333-lab many`,
 bytes read through system calls an epoch): 7.0 MB and 12.8 MB before leaf

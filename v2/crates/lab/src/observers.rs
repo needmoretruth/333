@@ -4,6 +4,8 @@
 
 use crate::population::{Noise, Population, Signed, ident, slot_of};
 use n333_roll::{Admit, Entry, Watch};
+use n333_wire::Identity;
+use std::collections::BTreeSet;
 
 /// How a leaf reaches an observer: the identity's own connection (it pushes to
 /// the nodes nearest its key, or the observer dials it) when one of the two can
@@ -41,36 +43,40 @@ pub(crate) struct Nearest {
     /// Records of identities signed before this epoch that reconciliation
     /// brought in (the reach grew back, or one left the table and came near again).
     pub swept: u64,
+    /// Identities kept in the table past K (the neighbour choice's, as the
+    /// engine keeps them: `n333_engine::policy::keep`).
+    pub kept: BTreeSet<Identity>,
 }
 
 impl Nearest {
     pub(crate) fn new(k: usize, centre: u64, epoch: u64) -> Self {
         let mut watch = Watch::new(k, epoch);
         watch.set_centre(centre);
-        Self { watch, live: true, swept: 0 }
+        Self { watch, live: true, swept: 0, kept: BTreeSet::new() }
     }
 
     /// Takes the records signed this epoch, as reconciliation brings them.
     pub(crate) fn take(&mut self, signed: &[Signed], epoch: u64) {
+        let Self { watch, kept, .. } = self;
         for s in signed {
             let id = ident(s.slot, s.inc);
-            if self.watch.find(&id).is_some() {
-                if !self.watch.restate(&id, s.key, s.stated, false) {
-                    self.watch.remove(&id);
+            if watch.find(&id).is_some() {
+                if !watch.restate(&id, s.key, s.stated, kept.contains(&id)) {
+                    watch.remove(&id);
                 }
                 continue;
             }
-            match self.watch.admit(s.key, s.stated, epoch, |_| false) {
+            match watch.admit(s.key, s.stated, epoch, |x| kept.contains(x)) {
                 Admit::Room | Admit::Evicted(_) => {
                     let mut e = Entry::new(id, epoch, 0);
                     e.key = s.key;
                     e.stated = u32::try_from(s.stated).unwrap_or(u32::MAX);
-                    self.watch.insert(e, true);
+                    watch.insert(e, true);
                 }
                 Admit::Refused => {}
             }
         }
-        self.watch.trim(epoch, |_| false);
+        watch.trim(epoch, |x| kept.contains(x));
     }
 
     /// Takes the records reconciliation brings besides this epoch's: those of
@@ -122,7 +128,7 @@ impl Nearest {
 
     /// A copy to count one way of delivering leaves on (`n333-lab route`).
     pub(crate) fn fork(&self) -> Self {
-        Self { watch: self.watch.clone(), live: self.live, swept: self.swept }
+        Self { watch: self.watch.clone(), live: self.live, swept: self.swept, kept: self.kept.clone() }
     }
 
     /// Counts present the identities `ids` whose leaves of `epoch` reached it.

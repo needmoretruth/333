@@ -48,9 +48,10 @@ pub(crate) fn one_per_identity(cands: Vec<(Candidate, u64)>) -> Vec<Candidate> {
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// Whether `id` may go into the watch table past K: a pinned or local
-    /// identity, or another node of one.
+    /// identity, another node of one, or one the neighbour choice keeps
+    /// (`policy::keep`).
     pub(crate) fn beyond_limit(&self, id: &Identity) -> bool {
-        self.cfg.pinned.contains(id) || self.local_ids.contains_key(id) || self.kin.contains(id)
+        self.cfg.pinned.contains(id) || self.local_ids.contains_key(id) || self.kin.contains(id) || self.nb.kept.contains(id)
     }
 
     /// The owners of the local identities and of the pinned ones watched.

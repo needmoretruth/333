@@ -252,7 +252,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Answers a Find with the nearest nodes this node knows and, if it watches
-    /// the target, the target's rotation, address record and two newest batch records
+    /// the target, the target's rotation, address and where records and two newest batch records
     /// (what a node that pinned the target needs to keep checking its leaves).
     pub(crate) fn on_find(&mut self, conn: ConnId, f: &Find) -> bool {
         let peers = self.dht.table.closest(&f.target, FOUND_PEERS).into_iter().map(|c| Peer { identity: c.id, addr: c.addr.to_string() }).collect();
@@ -263,7 +263,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let own = self.conns.get(&conn).and_then(Conn::peer_identity) == Some(target);
         // A rotation first: the address and batches after it are signed by its key.
         let rotation = self.turns.get(&target).and_then(|t| self.journal.read(Log::Rotation, t.at)).map(|bytes| Item { kind: Kind::Rotation.number(), bytes });
-        let mut items: Vec<Item> = rotation.into_iter().chain(record.map(|bytes| Item { kind: Kind::Address.number(), bytes })).collect();
+        let record = record.map(|bytes| Item { kind: Kind::Address.number(), bytes });
+        let mut items: Vec<Item> = rotation.into_iter().chain(record).chain(self.where_item(&target, 0)).collect();
         let batches: Vec<u32> = self.batches.range((target, 0)..=(target, u32::MAX)).rev().take(2).map(|(_, (_, at, _))| *at).collect();
         items.extend(batches.into_iter().filter_map(|at| self.journal.read(Log::Batch, at)).map(|bytes| Item { kind: Kind::Batch.number(), bytes }));
         // The other nodes of the target's identity, so that a node that pinned
@@ -332,15 +333,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         true
     }
 
-    /// On a connection to `target`'s own node: when the user pinned `target`, its
-    /// key lies outside this node's sample (so no reconciliation brings its
-    /// records), and the record held is a multiple of [`n333_rules::RESIGN_AGE`]
-    /// epochs old (a new address, key or offer may have come since) or the batch
-    /// record of this epoch's leaf is missing, asks the node with a Find (its
-    /// answer carries the address and newest batch records, `on_find`). The user
-    /// chose to watch it; its updates must still come.
+    /// On a connection to `target`'s own node: when the user pinned `target` or
+    /// the neighbour choice keeps it (`policy::keep`), its key lies outside this
+    /// node's sample (so no reconciliation brings its records), and the record
+    /// held is a multiple of [`n333_rules::RESIGN_AGE`] epochs old (a new address,
+    /// key or offer may have come since) or the batch record of this epoch's leaf
+    /// is missing, asks the node with a Find (its answer carries the address and
+    /// newest batch records, `on_find`). The user chose to watch it, or this node
+    /// keeps it as a neighbour; its updates must still come.
     pub(crate) fn ask_pinned_record(&mut self, conn: ConnId, target: Identity) {
-        if !self.cfg.pinned.contains(&target) && !self.kin.contains(&target) {
+        if !self.cfg.pinned.contains(&target) && !self.kin.contains(&target) && !self.nb.kept.contains(&target) {
             return;
         }
         let Some((_, m)) = self.watch.find(&target) else {

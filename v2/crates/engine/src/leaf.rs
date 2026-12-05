@@ -123,8 +123,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.queue_own(conn, ids);
     }
 
-    /// The frames that push local identity `id`: its rotation or retirement and
-    /// its address record if they were made this epoch or the last (the node
+    /// The frames that push local identity `id`: its rotation or retirement, its
+    /// address record and its where record if they were made this epoch or the last (the node
     /// pushed to samples the new key and may not have it yet; one read per
     /// re-sign), then its leaf of the epoch.
     pub(crate) fn own_frames(&self, id: &Identity) -> Vec<Vec<u8>> {
@@ -140,6 +140,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let fresh = (e.stated != NONE && u64::from(e.stated) + 1 >= epoch).then_some(e.address_at);
         if let Some(bytes) = fresh.and_then(|at| self.journal.read(Log::Address, at)) {
             out.push(items(n333_msg::Item { kind: Kind::Address.number(), bytes }));
+        }
+        if let Some(item) = self.where_item(id, epoch.saturating_sub(1)) {
+            out.push(items(item));
         }
         if let Some(value) = self.value_of(e, epoch) {
             out.push(Frame::of(Kind::Leaf.number(), &Leaf { identity: *id, epoch, value }).to_bytes());
