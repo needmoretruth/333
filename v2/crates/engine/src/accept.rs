@@ -11,6 +11,7 @@
 use crate::command::Event;
 use crate::engine::Engine;
 use crate::journal::{Journal, Log};
+use crate::nodes::owner_of;
 use crate::platform::Platform;
 use alloc::vec::Vec;
 use n333_crypto::{PublicKey, domain};
@@ -133,10 +134,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// held gets in, and that farthest one leaves (spec/sample.md); a pinned or
     /// local one always gets in.
     fn learn(&mut self, inc: &Inception, key: u64, stated: u64) -> Outcome {
-        let id = inc.identity();
-        if !self.beyond_limit(&id) {
-            let Self { watch, cfg, local_ids, .. } = self;
-            match watch.admit(key, stated, self.epoch, |x| cfg.pinned.contains(x) || local_ids.contains_key(x)) {
+        let (id, owner) = (inc.identity(), owner_of(&inc.key));
+        let kin = self.kept_owner(owner);
+        if !kin && !self.beyond_limit(&id) {
+            let Self { watch, cfg, local_ids, kin, .. } = self;
+            match watch.admit(key, stated, self.epoch, |x| cfg.pinned.contains(x) || local_ids.contains_key(x) || kin.contains(x)) {
                 Admit::Room => {}
                 Admit::Evicted(e) => self.forget_entry(&e),
                 Admit::Refused => return Outcome::Refused("outside this node's sample"),
@@ -146,10 +148,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return Outcome::Refused("storage");
         };
         let mut entry = Entry::new(id, self.epoch, at);
+        entry.owner = owner;
         if let Some(age) = self.inherited.get(&id).and_then(|a| u32::try_from(*a).ok()) {
             entry.first_seen = entry.first_seen.min(age);
         }
-        if self.watch.insert(entry, true) { Outcome::Stored } else { Outcome::Refused("already watched") }
+        if !self.watch.insert(entry, true) {
+            return Outcome::Refused("already watched");
+        }
+        if kin && !self.beyond_limit(&id) {
+            self.kin.insert(id);
+        }
+        Outcome::Stored
     }
 
     fn take_address(&mut self, bytes: &[u8]) -> Outcome {

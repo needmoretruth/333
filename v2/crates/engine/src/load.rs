@@ -65,6 +65,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             };
             let id = inc.identity();
             let mut entry = Entry::new(id, self.epoch, at);
+            entry.owner = crate::nodes::owner_of(&inc.key);
             if let Some(age) = self.inherited.get(&id).and_then(|a| u32::try_from(*a).ok()) {
                 entry.first_seen = entry.first_seen.min(age);
             }

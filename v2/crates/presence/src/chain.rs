@@ -31,6 +31,30 @@ pub fn batch_seed(seed: &Seed, batch: u32) -> Seed {
     Seed::from_bytes(hash_parts(domain::BATCH_SEED, &[seed.as_bytes(), &batch.to_be_bytes()]))
 }
 
+/// The node number a document carries: the upper four bytes of its nonce (0 for
+/// an identity's first node, whose nonce search starts at 0).
+#[must_use]
+pub const fn node_number(nonce: u64) -> u32 {
+    (nonce >> 32) as u32
+}
+
+/// The seed a node's chains are made from (its batch seeds come out of it as
+/// [`batch_seed`]), given the seed the identity signs with and the node number
+/// its document's nonce carries.
+///
+/// FROZEN (spec/stable.md 4.2): node 0 uses the seed itself, so an identity made
+/// before nodes keeps its chains; node `n >= 1` uses
+/// `H("333.v2.node.chain", seed, n as 4 bytes big-endian)`. After a rotation the
+/// same derivation from the new seed makes each node's new chain, so the holder
+/// of the backup can make every node's rotation record.
+#[must_use]
+pub fn chain_seed(seed: &Seed, nonce: u64) -> Seed {
+    match node_number(nonce) {
+        0 => seed.clone(),
+        n => Seed::from_bytes(hash_parts(domain::NODE_CHAIN, &[seed.as_bytes(), &n.to_be_bytes()])),
+    }
+}
+
 /// The position on its chain of the value an epoch reveals: index `i` of a batch
 /// (counted from its first epoch) reveals the value at `i + 1`. Position 0 is the
 /// anchor, which the identity document (or a batch record) publishes.

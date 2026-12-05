@@ -47,6 +47,8 @@ pub(crate) fn compute(b: &Block) -> Out {
         "equivocation" => network::equivocation(b),
         "backup" => crate::rotation::backup(b),
         "rotation" => crate::rotation::rotation(b),
+        "node" => crate::nodes::node(b),
+        "counts" => crate::nodes::counts(b),
         "hello" => network::hello(b),
         "leaf" => network::leaf(b),
         "pull" => network::pull(b),

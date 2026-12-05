@@ -266,6 +266,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let mut items: Vec<Item> = rotation.into_iter().chain(record.map(|bytes| Item { kind: Kind::Address.number(), bytes })).collect();
         let batches: Vec<u32> = self.batches.range((target, 0)..=(target, u32::MAX)).rev().take(2).map(|(_, (_, at, _))| *at).collect();
         items.extend(batches.into_iter().filter_map(|at| self.journal.read(Log::Batch, at)).map(|bytes| Item { kind: Kind::Batch.number(), bytes }));
+        // The other nodes of the target's identity, so that a node that pinned
+        // it learns them all (`crate::nodes`).
+        if self.is_local(&target) {
+            for s in self.siblings(&target).into_iter().take(SIBLINGS_FOUND) {
+                let rotation =
+                    self.turns.get(&s).and_then(|t| self.journal.read(Log::Rotation, t.at)).map(|bytes| Item { kind: Kind::Rotation.number(), bytes });
+                let record = self.watch.find(&s).filter(|(_, e)| e.stated != n333_roll::NONE).and_then(|(_, e)| self.journal.read(Log::Address, e.address_at));
+                items.extend(rotation.into_iter().chain(record.map(|bytes| Item { kind: Kind::Address.number(), bytes })));
+            }
+        }
         if own {
             items.clear();
         }
@@ -330,7 +340,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// answer carries the address and newest batch records, `on_find`). The user
     /// chose to watch it; its updates must still come.
     pub(crate) fn ask_pinned_record(&mut self, conn: ConnId, target: Identity) {
-        if !self.cfg.pinned.contains(&target) {
+        if !self.cfg.pinned.contains(&target) && !self.kin.contains(&target) {
             return;
         }
         let Some((_, m)) = self.watch.find(&target) else {
@@ -364,6 +374,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.drive_lookups();
     }
 }
+
+/// The other nodes of an identity whose address records a Found for one of its
+/// local nodes carries (program default; each record is about 30 KB).
+const SIBLINGS_FOUND: usize = 4;
 
 /// The routing target of a sample key: its eight bytes, then zeros. A node's
 /// centre is the first eight bytes of its routing id, so the nodes nearest this

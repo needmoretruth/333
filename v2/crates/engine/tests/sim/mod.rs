@@ -22,7 +22,7 @@ pub const FILE: [u8; 3] = [0x33, 0x33, 0x33];
 
 /// Test signatures and deterministic randomness.
 pub struct Fake {
-    n: u64,
+    pub n: u64,
 }
 
 /// The test signature of `body` under `dom` by the holder of `key`.

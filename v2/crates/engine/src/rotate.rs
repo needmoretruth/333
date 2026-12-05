@@ -170,8 +170,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         let keeps = self.address_signed_by(&id, &key);
         if let Some(m) = self.watch.find_mut(&id) {
-            // The value held is of the old chain.
+            // The value held is of the old chain; the node signs with the new key.
             m.value_epoch = NONE;
+            m.owner = crate::nodes::owner_of(&key);
             if !keeps {
                 m.stated = NONE;
             }
@@ -182,6 +183,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.own_addr.remove(&id);
             self.own_key.remove(&id);
         }
+        self.refresh_kin();
     }
 
     /// Whether the address record held of `id` is signed by `key`.
@@ -261,8 +263,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// kept), a rotated one that is not watched is forgotten, and a rotated
     /// one's held value is let go (it may be of the old chain).
     pub(crate) fn settle_rotations(&mut self) {
-        let ids: Vec<(Identity, bool)> = self.turns.iter().map(|(id, t)| (*id, t.head.is_none())).collect();
-        for (id, retired) in ids {
+        let ids: Vec<(Identity, Option<PublicKey>)> = self.turns.iter().map(|(id, t)| (*id, t.head.map(|(k, ..)| k))).collect();
+        for (id, head) in ids {
+            let retired = head.is_none();
             let key = self.watch.find(&id).map(|(_, m)| m.key);
             match (retired, key) {
                 (true, Some(key)) => {
@@ -277,8 +280,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                     self.turns.remove(&id);
                 }
                 (false, Some(_)) => {
-                    if let Some(m) = self.watch.find_mut(&id) {
+                    if let (Some(m), Some(k)) = (self.watch.find_mut(&id), head) {
                         m.value_epoch = NONE;
+                        m.owner = crate::nodes::owner_of(&k);
                     }
                 }
                 (true, None) => {}

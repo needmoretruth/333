@@ -13,6 +13,7 @@ use crate::conn::{Conn, Purpose};
 use crate::engine::Engine;
 use crate::find::{Why, key_target};
 use crate::journal::Journal;
+use crate::nodes::one_per_identity;
 use crate::platform::Platform;
 use crate::policy::{Candidate, RESEED_EPOCHS, SECRET_SLOTS, choose};
 use alloc::collections::BTreeSet;
@@ -51,17 +52,23 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// first this node saw it in.
     fn neighbour_candidates(&self) -> Vec<Candidate> {
         let age = |e: &n333_roll::Entry| self.watch.present(e).saturating_add(e.since.saturating_sub(1).saturating_sub(e.first_seen));
-        self.watch
+        let cands: Vec<(Candidate, u64)> = self
+            .watch
             .iter()
             .filter(|e| !self.is_local(&e.id) && !self.nb.failed.contains(&e.id))
-            .filter_map(|e| Some(Candidate { id: e.id, ip: socket(self.reachable.get(&e.id)?).map(|a| a.ip()), age: age(e) }))
-            .collect()
+            .filter_map(|e| Some((Candidate { id: e.id, ip: socket(self.reachable.get(&e.id)?).map(|a| a.ip()), age: age(e) }, e.owner)))
+            .collect();
+        // Contacts are chosen among identities, not nodes (`crate::nodes`); the
+        // nodes of a pinned identity are all pinned.
+        let pinned = self.pinned_nodes();
+        let (kept, rest): (Vec<_>, Vec<_>) = cands.into_iter().partition(|(c, _)| pinned.contains(&c.id));
+        kept.into_iter().map(|(c, _)| c).chain(one_per_identity(rest)).collect()
     }
 
     /// Chooses the neighbour set again.
     pub(crate) fn choose_neighbours(&mut self) {
         let cands = self.neighbour_candidates();
-        self.nb.chosen = choose(&cands, &self.cfg.pinned, self.cfg.neighbours, &self.nb.secrets);
+        self.nb.chosen = choose(&cands, &self.pinned_nodes(), self.cfg.neighbours, &self.nb.secrets);
         self.nb.chosen_from = self.reachable.len();
         // A neighbour chosen during the epoch gets this epoch's push too.
         if self.genesis.is_some() && self.has_file {
@@ -79,6 +86,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.nb.failed.clear();
         self.nb.asked.clear();
         self.nb.looked.clear();
+        self.refresh_kin();
         if epoch.is_multiple_of(RESEED_EPOCHS) {
             let slot = usize::try_from((epoch / RESEED_EPOCHS) % SECRET_SLOTS as u64).unwrap_or(0);
             let fresh = self.platform.random();
