@@ -82,55 +82,98 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(unix)]
 mod answers;
+#[cfg(unix)]
 mod archive;
+#[cfg(unix)]
 mod attacks;
+#[cfg(unix)]
 mod board;
+#[cfg(unix)]
 mod boardwifi;
+#[cfg(unix)]
 mod door;
+#[cfg(unix)]
 mod eclipse;
+#[cfg(unix)]
 mod fakes3;
+#[cfg(unix)]
 mod faketor;
+#[cfg(unix)]
 mod first;
+#[cfg(unix)]
 mod flood;
+#[cfg(unix)]
 mod gateway;
+#[cfg(unix)]
 mod holes;
+#[cfg(unix)]
 mod invite;
+#[cfg(unix)]
 mod keep;
+#[cfg(unix)]
 mod mainline;
+#[cfg(unix)]
 mod many;
+#[cfg(unix)]
 mod mixed;
+#[cfg(unix)]
 mod natlab;
+#[cfg(unix)]
 mod natscene;
+#[cfg(unix)]
 mod netns;
+#[cfg(unix)]
 mod nodes;
+#[cfg(unix)]
 mod observers;
+#[cfg(unix)]
 mod pass;
+#[cfg(unix)]
 mod population;
+#[cfg(unix)]
 mod prune;
+#[cfg(unix)]
 mod rotate;
+#[cfg(unix)]
 mod route;
+#[cfg(unix)]
 mod routing;
+#[cfg(unix)]
 mod run;
+#[cfg(unix)]
 mod scene;
+#[cfg(unix)]
 mod sealing;
+#[cfg(unix)]
 mod tags;
+#[cfg(unix)]
 mod tap;
+#[cfg(unix)]
 mod traffic;
+#[cfg(unix)]
 mod trial;
+#[cfg(unix)]
 mod wire;
 
+#[cfg(unix)]
 use n333_crypto::{SecretKey, Seed, sign, verify};
+#[cfg(unix)]
 use n333_presence::{Checkpoints, DEFAULT_HEIGHT, Tweak, position, reaches};
+#[cfg(unix)]
 use std::process::ExitCode;
+#[cfg(unix)]
 use std::time::Instant;
 
+#[cfg(unix)]
 fn timed<T>(f: impl FnOnce() -> T) -> (T, f64) {
     let t = Instant::now();
     let v = f();
     (v, t.elapsed().as_secs_f64())
 }
 
+#[cfg(unix)]
 fn costs() {
     let seed = Seed::from_bytes([3; 32]);
     let tweak = Tweak::new(&SecretKey::derive(&seed, 0).public(), 0);
@@ -168,6 +211,7 @@ fn costs() {
 
 /// One sealed handshake as two nodes make it (both sides on this core, keys from
 /// the operating system), its bytes on the wire, and sealing a megabyte.
+#[cfg(unix)]
 fn handshake_costs() {
     use n333_seal::{Handshake, StaticKey};
     type Os = clatter::crypto::rng::DefaultRng;
@@ -221,6 +265,7 @@ fn handshake_costs() {
 
 /// The simulations: `sample N K EPOCHS`, `attacks N K`, `route N K EPOCHS [1]`
 /// (1: with churn), `table N`.
+#[cfg(unix)]
 fn simulate(cmd: &str, nums: &[&str]) -> std::io::Result<()> {
     let n: Vec<usize> = nums.iter().filter_map(|x| x.parse().ok()).collect();
     match (cmd, n.as_slice()) {
@@ -240,6 +285,7 @@ fn simulate(cmd: &str, nums: &[&str]) -> std::io::Result<()> {
 }
 
 /// The scenes that take only the `333-nano` binary and a run directory.
+#[cfg(unix)]
 fn node_scene(cmd: &str, bin: &str, dir: &std::path::Path) -> std::io::Result<()> {
     match cmd {
         "entry" => scene::entry_run(bin, dir),
@@ -253,6 +299,7 @@ fn node_scene(cmd: &str, bin: &str, dir: &std::path::Path) -> std::io::Result<()
 
 /// The scenes that also take the archive module: `archive COUNT` and `keep
 /// COUNT EPOCH EPOCHS`.
+#[cfg(unix)]
 fn module_scene(cmd: &str, bin: &str, module: &str, dir: &std::path::Path, nums: &[&str]) -> std::io::Result<()> {
     let n: Vec<u64> = nums.iter().filter_map(|x| x.parse().ok()).collect();
     match (cmd, n.as_slice()) {
@@ -263,6 +310,7 @@ fn module_scene(cmd: &str, bin: &str, module: &str, dir: &std::path::Path, nums:
 }
 
 #[allow(clippy::too_many_lines, reason = "one match arm per lab scene; splitting the dispatch would only scatter the scenes")]
+#[cfg(unix)]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -315,4 +363,12 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The lab builds its networks out of Linux network namespaces, so elsewhere it
+/// only says where it runs.
+#[cfg(not(unix))]
+fn main() -> std::process::ExitCode {
+    eprintln!("n333-lab runs on Linux only: its networks are Linux network namespaces.");
+    std::process::ExitCode::FAILURE
 }
