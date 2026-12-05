@@ -16,7 +16,7 @@ use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::net::SocketAddr;
 use n333_msg::{Answer, Leaf, Leaves, Pull};
-use n333_presence::{Value, position};
+use n333_presence::{Tweak, Value, position};
 use n333_roll::{Entry, NONE};
 use n333_rules::{epoch_start, received_in_time};
 use n333_wire::{Frame, Identity, Kind, MAX_FRAME, encode};
@@ -90,7 +90,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let inc = self.inception_of(&e.id)?;
         let (from, to) = (inc.leaf_at(held_epoch)?, inc.leaf_at(epoch)?);
         let steps = from.index.checked_sub(to.index)?;
-        (from.batch == to.batch && steps <= FREE_STEPS).then(|| inc.tweak(to.batch).walk(held, position(from.index), position(to.index)))
+        let key = self.chain_start(&e.id, &inc, epoch).ok()?.0;
+        (from.batch == to.batch && steps <= FREE_STEPS).then(|| Tweak::new(&key, to.batch).walk(held, position(from.index), position(to.index)))
     }
 
     /// Local identity `local`'s chain value of `epoch`, from the stored
@@ -106,7 +107,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// running an identity counts it).
     pub(crate) fn own_leaves(&mut self) {
         let epoch = self.epoch;
-        for local in 0..self.locals.len() {
+        let live: Vec<usize> = (0..self.locals.len()).filter(|l| self.live(*l)).collect();
+        for local in live {
             let (Some(id), Some(value)) = (self.locals.get(local).map(|l| l.id), self.own_value(local, epoch)) else {
                 continue;
             };
@@ -121,19 +123,23 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.queue_own(conn, ids);
     }
 
-    /// The frames that push local identity `id`: its address record if it was
-    /// signed this epoch or the last (the node pushed to samples the new key and
-    /// may not have it yet; one read per re-sign), then its leaf of the epoch.
+    /// The frames that push local identity `id`: its rotation or retirement and
+    /// its address record if they were made this epoch or the last (the node
+    /// pushed to samples the new key and may not have it yet; one read per
+    /// re-sign), then its leaf of the epoch.
     pub(crate) fn own_frames(&self, id: &Identity) -> Vec<Vec<u8>> {
         let epoch = self.epoch;
-        let Some((_, e)) = self.watch.find(id) else {
-            return Vec::new();
-        };
         let mut out = Vec::new();
+        let items = |item| Frame::of(Kind::Items.number(), &n333_msg::Items { items: alloc::vec![item] }).to_bytes();
+        if let Some(rotation) = self.fresh_rotation(id) {
+            out.push(items(rotation));
+        }
+        let Some((_, e)) = self.watch.find(id) else {
+            return out;
+        };
         let fresh = (e.stated != NONE && u64::from(e.stated) + 1 >= epoch).then_some(e.address_at);
         if let Some(bytes) = fresh.and_then(|at| self.journal.read(Log::Address, at)) {
-            let items = n333_msg::Items { items: alloc::vec![n333_msg::Item { kind: Kind::Address.number(), bytes }] };
-            out.push(Frame::of(Kind::Items.number(), &items).to_bytes());
+            out.push(items(n333_msg::Item { kind: Kind::Address.number(), bytes }));
         }
         if let Some(value) = self.value_of(e, epoch) {
             out.push(Frame::of(Kind::Leaf.number(), &Leaf { identity: *id, epoch, value }).to_bytes());

@@ -81,9 +81,7 @@ pub(crate) fn start(home: &Home) -> Result<String, String> {
     let done = service::register(kind, &job).and_then(|p| service::execute(&p));
     match done {
         // A startup entry runs at the next login only: start the node now as well.
-        Ok(_) if kind == Kind::Windows => {
-            background(home).map(|_| say("start.service", &[&job.name, shown(kind), &home.log().display().to_string()]))
-        }
+        Ok(_) if kind == Kind::Windows => background(home).map(|_| say("start.service", &[&job.name, shown(kind), &home.log().display().to_string()])),
         Ok(warnings) => {
             let mut out = say("start.service", &[&job.name, shown(kind), &home.log().display().to_string()]);
             for w in warnings {

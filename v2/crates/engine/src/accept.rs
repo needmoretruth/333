@@ -40,13 +40,15 @@ pub(crate) enum Outcome {
     Refused(&'static str),
 }
 
-/// The order records are taken in within one batch: addresses (which carry the
-/// identity documents) first, then what refers to them.
+/// The order records are taken in within one batch: rotations (which say which
+/// key the rest is signed by), addresses (which carry the identity documents),
+/// then what refers to them.
 fn priority(kind: u16) -> u8 {
     match Kind::from_number(kind) {
-        Some(Kind::Address) => 0,
-        Some(Kind::Batch) => 1,
-        _ => 2,
+        Some(Kind::Rotation) => 0,
+        Some(Kind::Address) => 1,
+        Some(Kind::Batch) => 2,
+        _ => 3,
     }
 }
 
@@ -104,6 +106,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Address) => self.take_address(&item.bytes),
             Some(Kind::Batch) => self.take_batch(&item.bytes),
             Some(Kind::Equivocation) => self.take_equivocation(&item.bytes),
+            Some(Kind::Rotation) => self.take_rotation(&item.bytes),
             _ => Outcome::Refused("not a record kind this build knows"),
         };
         if outcome == Outcome::Stored {
@@ -119,7 +122,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// Whether `signed` is signed by `key` under `dom` on this node's network.
     /// `None` while the network is not known.
-    fn signed_by(&mut self, key: &PublicKey, dom: &[u8], signed: &Signed) -> Option<bool> {
+    pub(crate) fn signed_by(&mut self, key: &PublicKey, dom: &[u8], signed: &Signed) -> Option<bool> {
         let dom = bound(dom, &self.genesis?);
         Some(self.platform.verify(key, &dom, &signed.body, signed.scheme, &signed.signature).is_ok())
     }
@@ -170,11 +173,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if current != NONE && (held_key == Some(key) || u64::from(current) > o.body.epoch) {
             return Outcome::Known;
         }
-        match self.signed_by(&inc.key, domain::REC_ADDR, &o.signed) {
-            None => return Outcome::Pending,
-            Some(false) => return Outcome::Refused("address signature"),
-            Some(true) => {}
-        }
+        let via = match self.check_address(&id, &inc, &o.signed, held_key.is_some()) {
+            Ok(via) => via,
+            Err(outcome) => return outcome,
+        };
         if Some(id) == self.genesis {
             // The genesis's document bounds every identity's age (`check`); it is
             // learned here even when the genesis falls outside this node's sample.
@@ -187,6 +189,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             && let Outcome::Refused(why) = self.learn(&inc, key, o.body.epoch)
         {
             return Outcome::Refused(why);
+        }
+        if let Some(rotation) = via {
+            self.take_rotation(&rotation.bytes);
         }
         let Some(at) = self.journal.append(Log::Address, bytes) else {
             return Outcome::Refused("storage");
@@ -210,10 +215,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let Some(inc) = self.inception_of(&b.identity) else {
             return Outcome::Pending;
         };
-        if b.batch == 0 || !self.rule_known(b.rule) {
+        // A rotation's first batch comes in the rotation record.
+        let first = self.turns.get(&b.identity).and_then(|t| t.head).map_or(0, |h| h.1);
+        let Some(signer) = self.signing_key(&b.identity, &inc).filter(|_| b.batch > first && self.rule_known(b.rule)) else {
             return Outcome::Refused("batch fails its checks");
-        }
-        match self.signed_by(&inc.key, domain::REC_BATCH, &o.signed) {
+        };
+        match self.signed_by(&signer, domain::REC_BATCH, &o.signed) {
             None => return Outcome::Pending,
             Some(false) => return Outcome::Refused("batch signature"),
             Some(true) => {}
@@ -254,10 +261,23 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         let dom = equivocation_domain(bytes);
         let [a, b] = &d.signed;
-        match (self.signed_by(&inc.key, dom, a), self.signed_by(&inc.key, dom, b)) {
-            (Some(true), Some(true)) => {}
-            (None, _) | (_, None) => return Outcome::Pending,
-            _ => return Outcome::Refused("equivocation signatures"),
+        // Under the key now or the document's: a pair the old key signed before
+        // a rotation is as true as ever.
+        let now = self.signing_key(&d.identity, &inc).unwrap_or(inc.key);
+        let keys = if now == inc.key { alloc::vec![now] } else { alloc::vec![now, inc.key] };
+        let mut checked = false;
+        for key in keys {
+            match (self.signed_by(&key, dom, a), self.signed_by(&key, dom, b)) {
+                (Some(true), Some(true)) => {
+                    checked = true;
+                    break;
+                }
+                (None, _) | (_, None) => return Outcome::Pending,
+                _ => {}
+            }
+        }
+        if !checked {
+            return Outcome::Refused("equivocation signatures");
         }
         let Some(at) = self.journal.append(Log::Equivocation, bytes) else {
             return Outcome::Refused("storage");

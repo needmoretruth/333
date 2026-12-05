@@ -34,6 +34,7 @@ fn log_name(log: Log) -> String {
         Log::Batch => "batch.log".into(),
         Log::Equivocation => "equivocation.log".into(),
         Log::Leaves(e) => format!("leaves-{e}.log"),
+        Log::Rotation => "rotation.log".into(),
     }
 }
 
@@ -45,6 +46,7 @@ fn log_of(name: &str) -> Option<Log> {
         "address" => Log::Address,
         "batch" => Log::Batch,
         "equivocation" => Log::Equivocation,
+        "rotation" => Log::Rotation,
         _ => Log::Leaves(stem.strip_prefix("leaves-")?.parse().ok()?),
     })
 }

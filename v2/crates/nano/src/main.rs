@@ -5,11 +5,12 @@
 mod catalog;
 mod life;
 mod manage;
+mod recover;
 mod service;
 mod status;
 
 use catalog::say;
-use n333_crypto::Seed;
+use n333_crypto::Backup;
 use n333_engine::{Journal, Local, Platform};
 use n333_rules::epoch_at;
 use n333_run_std::node::PINNED_GENESIS;
@@ -50,9 +51,7 @@ struct Choices {
 
 impl Args {
     fn home(&self) -> Home {
-        self.home
-            .clone()
-            .unwrap_or_else(|| Home::new(n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"))))
+        self.home.clone().unwrap_or_else(|| Home::new(n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"))))
     }
 }
 
@@ -87,9 +86,11 @@ pub(crate) fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
     say("error", &[&what.display().to_string(), &e.to_string()])
 }
 
-/// Makes a new identity in the home and stores its presence chain; returns its text
-/// and what adding the `--with` modules said. `file` is `333.txt` for a new
-/// network, none when joining one.
+/// Makes a new identity from a new backup in the home and stores its presence
+/// chain; returns its text, followed by what adding the `--with` modules said
+/// and the backup to write down (shown this once: the home keeps only the seed
+/// that comes out of it). `file` is `333.txt` for a new network, none when
+/// joining one.
 fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<(String, String), String> {
     let home = &args.home();
     if let Some((_, inc)) = home.identities().map_err(|e| io_error(&home.dir, &e))?.first() {
@@ -110,8 +111,8 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
     let _ = n333_modkit::os::make_private_dir(&home.dir);
     let added = with_modules(args)?;
-    let seed = Seed::from_bytes(OsPlatform::default().random());
-    let (local, upper) = Local::create(seed, epoch_at(unix_now(), s.net), s.height).ok_or_else(|| say("no_identity", &[]))?;
+    let backup = Backup::from_bytes(OsPlatform::default().random());
+    let (local, upper) = Local::create_from(&backup, epoch_at(unix_now(), s.net), s.height).ok_or_else(|| say("no_identity", &[]))?;
     home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
@@ -121,7 +122,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     {
         return Err(say("begin.bad_file", &[]));
     }
-    Ok((text, added))
+    Ok((text, added + "\n\n" + &say("backup.show", &[&recover::shown(&backup)])))
 }
 
 /// Starts a new network; `file` is the path of `333.txt`, which the program does
@@ -223,6 +224,8 @@ fn command(args: &Args) -> Result<String, String> {
             new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added)
         }
         ["module", rest @ ..] => manage::command(&args.home(), rest),
+        ["rotate"] => recover::turn(&args.home(), false),
+        ["retire"] => recover::turn(&args.home(), true),
         ["update"] => life::update(&args.home(), false),
         ["update", "rollback"] => life::update(&args.home(), true),
         ["run"] => {

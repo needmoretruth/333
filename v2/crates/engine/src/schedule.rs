@@ -102,13 +102,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// pullers look).
     pub(crate) fn plan_pushes(&mut self) {
         self.pushes.clear();
-        if self.genesis.is_none() || !self.has_file || !self.locals.iter().any(|l| self.watch.find(&l.id).is_some()) {
+        // The nodes that sample an identity are those whose centre lies near its
+        // sample key: the holders of the key (spec/sample.md). A retired one is
+        // pushed while its retirement is fresh.
+        let keys: Vec<u64> = self
+            .locals
+            .iter()
+            .filter_map(|l| self.watch.find(&l.id).map(|(_, m)| m.key).or_else(|| self.fresh_rotation(&l.id).and(self.turns.get(&l.id)).map(|t| t.key)))
+            .collect();
+        if self.genesis.is_none() || !self.has_file || keys.is_empty() {
             return;
         }
         let mut targets: Vec<Identity> = self.nb.chosen.clone();
-        // The nodes that sample an identity are those whose centre lies near its
-        // sample key: the holders of the key (spec/sample.md).
-        let keys: Vec<u64> = self.locals.iter().filter_map(|l| self.watch.find(&l.id)).map(|(_, m)| m.key).collect();
         for key in keys {
             for id in self.holders(&crate::find::key_target(key), self.cfg.holders) {
                 if !targets.contains(&id) {
@@ -139,7 +144,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             if signed == SIGNS_PER_TICK {
                 break;
             }
-            let Some(id) = self.locals.get(local).map(|l| l.id) else {
+            let Some(id) = self.locals.get(local).map(|l| l.id).filter(|_| self.live(local)) else {
                 continue;
             };
             let stated = self.watch.find(&id).map_or(NONE, |(_, m)| m.stated);
@@ -181,7 +186,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// the anchor. One a tick (a chain of 2^20 steps is a second's work).
     fn chain_batches(&mut self, epoch: u64) {
         for local in 0..self.locals.len() {
-            let Some(l) = self.locals.get(local) else {
+            let Some(l) = self.locals.get(local).filter(|_| self.live(local)) else {
                 continue;
             };
             let (id, inc) = (l.id, l.inception);

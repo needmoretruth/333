@@ -35,6 +35,8 @@ pub struct IdentityStatus {
     pub reachable: bool,
     /// It was proven to have signed two contradicting records.
     pub duplicity: bool,
+    /// The epoch its recovery key moved it to a new key in, if it did.
+    pub rotated: Option<u64>,
 }
 
 /// The state of a node.
@@ -88,6 +90,8 @@ pub struct Status {
     /// How many identities were present in the epoch before, by this node's
     /// sample (spec/sample.md); a count while it watches everybody it heard of.
     pub estimate: Estimate,
+    /// Identities this node knows to be retired for good (no longer watched).
+    pub retired: usize,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -110,6 +114,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                     now: e.present.get(base, epoch) || epoch.checked_sub(1).is_some_and(|p| e.present.get(base, p)),
                     reachable: self.reachable.contains_key(&e.id),
                     duplicity: self.duplicity.contains_key(&e.id),
+                    rotated: self.rotated(&e.id),
                 }
             })
             .collect();
@@ -136,6 +141,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             last_reached: self.entry.last_reached,
             stated_before: self.stated_before(),
             estimate: self.watch.estimate(epoch.saturating_sub(1)),
+            retired: self.retired(),
         }
     }
 }
