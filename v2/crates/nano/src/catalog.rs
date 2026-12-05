@@ -23,7 +23,7 @@ mod tests {
     use super::*;
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 91] = [
+    const KEYS: [&str; 100] = [
         "begin.bad_file",
         "begin.done",
         "begin.exists",
@@ -78,6 +78,15 @@ mod tests {
         "status.lost",
         "status.believers",
         "status.estimate",
+        "status.counted",
+        "status.watched",
+        "status.your_nodes",
+        "status.same",
+        "node.bad_count",
+        "node.added",
+        "node.exists",
+        "node.copied",
+        "node.made",
         "status.columns",
         "status.connected",
         "status.reached",

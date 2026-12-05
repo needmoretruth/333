@@ -5,6 +5,7 @@
 mod catalog;
 mod life;
 mod manage;
+mod nodes;
 mod recover;
 mod service;
 mod status;
@@ -32,6 +33,9 @@ struct Args {
     with: Vec<String>,
     /// Whether connections are sealed (`--encrypt on|off|only`); saved in the settings.
     encrypt: Option<Encrypt>,
+    /// The file `333-nano node copy` wrote on another computer (`--node FILE`):
+    /// `join` and `enter` then make a node of that identity, not a new one.
+    node: Option<PathBuf>,
     command: Vec<String>,
 }
 
@@ -76,6 +80,7 @@ fn parse() -> Result<Args, String> {
             "--no-mainline" => c.no_mainline = true,
             "--with" => a.with.push(it.next().ok_or_else(usage)?),
             "--encrypt" => a.encrypt = Some(it.next().as_deref().and_then(Encrypt::parse).ok_or_else(usage)?),
+            "--node" => a.node = Some(it.next().map(PathBuf::from).ok_or_else(usage)?),
             _ => a.command.push(w),
         }
     }
@@ -90,7 +95,8 @@ pub(crate) fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
 /// chain; returns its text, followed by what adding the `--with` modules said
 /// and the backup to write down (shown this once: the home keeps only the seed
 /// that comes out of it). `file` is `333.txt` for a new network, none when
-/// joining one.
+/// joining one. With `--node FILE` it makes a node of the identity in FILE
+/// instead (`crate::nodes`): no new identity, no backup.
 fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<(String, String), String> {
     let home = &args.home();
     if let Some((_, inc)) = home.identities().map_err(|e| io_error(&home.dir, &e))?.first() {
@@ -111,6 +117,11 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
     let _ = n333_modkit::os::make_private_dir(&home.dir);
     let added = with_modules(args)?;
+    if let Some(file) = &args.node {
+        let from = nodes::read(file)?;
+        let node = nodes::make(home, &from)?;
+        return Ok((from.inception.identity().text(), added + "\n\n" + &say("node.made", &[&node])));
+    }
     let backup = Backup::from_bytes(OsPlatform::default().random());
     let (local, upper) = Local::create_from(&backup, epoch_at(unix_now(), s.net), s.height).ok_or_else(|| say("no_identity", &[]))?;
     home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
@@ -224,6 +235,7 @@ fn command(args: &Args) -> Result<String, String> {
             new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added)
         }
         ["module", rest @ ..] => manage::command(&args.home(), rest),
+        ["node", rest @ ..] => nodes::command(&args.home(), rest),
         ["rotate"] => recover::turn(&args.home(), false),
         ["retire"] => recover::turn(&args.home(), true),
         ["update"] => life::update(&args.home(), false),
