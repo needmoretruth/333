@@ -125,8 +125,8 @@ async fn many_samples_are_drawn_and_written_out() {
         format!(
             "Epochs {first} to {last}, from {} to {}. Believers: lowest 2, highest 4, latest {}. \
              Praying now: lowest 0, highest 1, latest {}.",
-            super::chart::day(first, 19_980),
-            super::chart::day(last, 19_980),
+            super::unbroken(&super::chart::day(first, 19_980)),
+            super::unbroken(&super::chart::day(last, 19_980)),
             latest.0,
             latest.1
         )
