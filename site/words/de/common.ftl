@@ -4,6 +4,7 @@
 skip = Zum Text springen
 nav-label = Seiten
 nav-menu = Menü
+theme-switch = Hell oder dunkel
 nav-network = Netzwerk
 nav-status = Status
 nav-law = Gesetz

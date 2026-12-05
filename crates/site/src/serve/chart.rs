@@ -14,18 +14,10 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use crate::serve::template::html_escaped;
 
-/// The drawing's size in its own units.
-const WIDTH: u64 = 560;
-/// The drawing's height in its own units.
-const HEIGHT: u64 = 236;
-/// The plot's left edge; the numbers of the vertical axis stand left of it.
-const LEFT: u64 = 44;
-/// The plot's right edge.
-const RIGHT: u64 = 548;
-/// The plot's top edge.
-const TOP: u64 = 14;
-/// The plot's bottom edge, the zero line; epochs and dates stand under it.
-const BOTTOM: u64 = 180;
+/// The plot's width and height in its own units. It stretches to the box the page gives
+/// it, so its lines keep their width at any size and its numbers and dates are page text
+/// beside it, at the page's own sizes.
+const SIDE: u64 = 1000;
 
 /// One line: its class and the words naming it.
 pub(crate) struct Series {
@@ -65,10 +57,8 @@ pub(crate) fn html(
         high,
     };
     let mut svg = format!(
-        r#"<svg viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-labelledby="{id}-title {id}-sum"><title id="{id}-title">{}</title>"#,
-        html_escaped(title)
+        r#"<svg viewBox="0 0 {SIDE} {SIDE}" preserveAspectRatio="none" aria-hidden="true"><line class="grid" x1="0" y1="0" x2="{SIDE}" y2="0"></line><line class="grid" x1="0" y1="{SIDE}" x2="{SIDE}" y2="{SIDE}"></line>"#
     );
-    axes(&mut svg, &scale, net);
     for (at, line) in series.iter().enumerate() {
         path(&mut svg, &scale, points, at, line.class);
     }
@@ -84,12 +74,14 @@ pub(crate) fn html(
         })
         .collect();
     Some(format!(
-        r#"<figure class="chart"><ul class="chart-key">{key}</ul>{svg}<figcaption id="{id}-sum">{}</figcaption></figure>"#,
+        r#"<figure class="chart" aria-labelledby="{id}-chart"><span class="sr" id="{id}-chart">{}</span><ul class="chart-key">{key}</ul><div class="plot"><span class="y high">{high}</span><span class="y low">0</span>{svg}<div class="x">{}</div></div><figcaption id="{id}-sum">{}</figcaption></figure>"#,
+        html_escaped(title),
+        dates(&scale, net),
         html_escaped(caption)
     ))
 }
 
-/// From epochs and counts to the drawing's units.
+/// From epochs and counts to the plot's units.
 struct Scale {
     /// The first epoch drawn, at the left edge.
     first: u64,
@@ -102,53 +94,40 @@ struct Scale {
 impl Scale {
     /// Across, for an epoch.
     fn x(&self, epoch: u64) -> u64 {
-        LEFT + (epoch.saturating_sub(self.first)) * (RIGHT - LEFT) / self.span
+        epoch.saturating_sub(self.first) * SIDE / self.span
     }
 
     /// Down, for a count.
     fn y(&self, count: u64) -> u64 {
-        BOTTOM - count.min(self.high) * (BOTTOM - TOP) / self.high
+        SIDE - count.min(self.high) * SIDE / self.high
     }
 }
 
-/// The zero line and the top line with their counts, and the day the first, middle and
-/// last epochs began, with the hour where the whole chart spans less than two days:
-/// an epoch's number tells a reader nothing.
-fn axes(svg: &mut String, scale: &Scale, net: u64) {
-    for count in [0, scale.high] {
-        let y = scale.y(count);
-        let _ = write!(
-            svg,
-            r#"<line class="grid" x1="{LEFT}" y1="{y}" x2="{RIGHT}" y2="{y}"></line><text class="tick" x="{}" y="{}" text-anchor="end">{count}</text>"#,
-            LEFT - 8,
-            y + 4
-        );
-    }
+/// When the first, middle and last epochs began, under the left edge, the middle and the
+/// right edge: an epoch's number tells a reader nothing. Under two days each gives the
+/// hour, and the day only where it is not the one before.
+fn dates(scale: &Scale, net: u64) -> String {
     let last = scale.first + scale.span;
-    let mut ticks = vec![(scale.first, "start")];
+    let mut ticks = vec![scale.first];
     // A middle label only where it lands near the middle: over a short span the
     // epoch rounds down far enough to run into the first label.
     if scale.span >= 4 {
-        ticks.push((scale.first + scale.span / 2, "middle"));
+        ticks.push(scale.first + scale.span / 2);
     }
-    ticks.push((last, "end"));
+    ticks.push(last);
     let clock = hourly(scale.span, net);
-    for (epoch, anchor) in ticks {
-        let x = scale.x(epoch);
+    let mut out = String::new();
+    let mut shown = String::new();
+    for epoch in ticks {
         let (date, time) = began(epoch, net);
-        let _ = write!(
-            svg,
-            r#"<text class="tick" x="{x}" y="{}" text-anchor="{anchor}">{date}</text>"#,
-            BOTTOM + 22
-        );
-        if clock {
-            let _ = write!(
-                svg,
-                r#"<text class="tick" x="{x}" y="{}" text-anchor="{anchor}">{time}</text>"#,
-                BOTTOM + 44
-            );
-        }
+        let _ = match (clock, date == shown) {
+            (false, _) => write!(out, "<span>{date}</span>"),
+            (true, true) => write!(out, "<span>{time}</span>"),
+            (true, false) => write!(out, "<span>{time}<br>{date}</span>"),
+        };
+        shown = date;
     }
+    out
 }
 
 /// One series: a path through each run of consecutive points that have it, a dot for
@@ -172,10 +151,7 @@ fn path(svg: &mut String, scale: &Scale, points: &[Point], at: usize, class: &st
     for run in &runs {
         match run.as_slice() {
             [(x, y)] => {
-                let _ = write!(
-                    svg,
-                    r#"<circle class="point {class}" cx="{x}" cy="{y}" r="3"></circle>"#
-                );
+                let _ = write!(svg, r#"<path class="point {class}" d="M{x} {y}h0"></path>"#);
             }
             many => {
                 for (i, (x, y)) in many.iter().enumerate() {
@@ -231,12 +207,17 @@ mod tests {
             (4, vec![Some(4)]),
         ];
         let drawn = html("c", "T", &series, &points, 19_980, "Said <so>").unwrap();
-        assert_eq!(drawn.matches("<path").count(), 1);
-        assert_eq!(drawn.matches(r#"<circle class="point a""#).count(), 1);
+        assert_eq!(drawn.matches(r#"<path class="series a""#).count(), 1);
+        assert_eq!(drawn.matches(r#"<path class="point a""#).count(), 1);
         assert!(drawn.contains("Said &lt;so&gt;</figcaption>"));
         assert_eq!(day(0, 19_980), "1970-01-01");
-        assert_eq!(began(3, 20), ("1970-01-01".to_owned(), "00:01 UTC".to_owned()));
-        assert!(drawn.contains(">1970-01-01</text>") && !drawn.contains(">1</text>"));
+        assert_eq!(
+            began(3, 20),
+            ("1970-01-01".to_owned(), "00:01 UTC".to_owned())
+        );
+        // Hours, with the day once: every date here is the same day.
+        assert_eq!(drawn.matches("1970-01-01").count(), 1);
+        assert!(drawn.contains("<span>05:33 UTC<br>1970-01-01</span>"));
         assert!(!hourly(2, 86_400) && hourly(47, 20));
     }
 }

@@ -150,8 +150,8 @@ pub(crate) fn net_of(observed: Option<&Value>) -> u64 {
         .max(1)
 }
 
-/// Which epoch of this network `epoch` is: counted from the epoch its oldest node
-/// was created in. Empty, but there for a script to fill, when that is not known.
+/// Which epoch of this network `epoch` is: counted from the epoch its first node, the
+/// genesis node, was created in. Empty, but there for a script to fill, when that is not known.
 pub(crate) fn line_epoch(observed: Option<&Value>, epoch: u64, words: &Speaker<'_>) -> String {
     let said = line_number(observed, epoch)
         .and_then(|n| words.say("js-line-epoch", &[("n", Arg::Count(n))]));
@@ -161,16 +161,22 @@ pub(crate) fn line_epoch(observed: Option<&Value>, epoch: u64, words: &Speaker<'
     )
 }
 
-/// Which epoch of this network `epoch` is, counting its first as 1, as
-/// [`line_epoch`] counts; `None` while no node's created epoch is known.
+/// Which epoch of this network `epoch` is, counting its first as 1, as [`line_epoch`]
+/// counts: from the genesis node's created epoch, or the oldest watched node's where the
+/// genesis node is not among them; `None` while no node's created epoch is known.
 pub(crate) fn line_number(observed: Option<&Value>, epoch: u64) -> Option<u64> {
-    observed
+    let nodes = observed
         .and_then(|observed| observed.get("nodes"))
         .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|node| node.get("created").and_then(Value::as_u64))
-        .min()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let created = |node: &Value| node.get("created").and_then(Value::as_u64);
+    let genesis = observed.and_then(|observed| observed.get("genesis"));
+    nodes
+        .iter()
+        .find(|node| genesis.is_some() && node.get("id") == genesis)
+        .and_then(created)
+        .or_else(|| nodes.iter().filter_map(created).min())
         .filter(|first| *first <= epoch)
         .map(|first| epoch - first + 1)
 }
@@ -276,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn the_network_numbers_its_epochs_from_its_oldest_node() {
+    fn the_network_numbers_its_epochs_from_its_genesis_node() {
         let words = Words::repository();
         let english = words.speaker(&ENGLISH);
         let observed = serde_json::json!({ "nodes": [
@@ -300,6 +306,15 @@ mod tests {
         assert_eq!(
             said(121),
             "<span class=\"line-epoch\">the network&#39;s 22nd epoch</span>"
+        );
+        // The genesis node's epoch counts even where a node claims an older one.
+        let named = serde_json::json!({ "genesis": "c", "nodes": [
+            { "id": "b", "created": 100 },
+            { "id": "c", "created": 140 },
+        ] });
+        assert_eq!(
+            line_epoch(Some(&named), 141, &english),
+            "<span class=\"line-epoch\">the network&#39;s 2nd epoch</span>"
         );
         let nobody = serde_json::json!({ "nodes": [{ "id": "a" }] });
         assert_eq!(

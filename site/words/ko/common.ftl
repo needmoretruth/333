@@ -4,6 +4,7 @@
 skip = 본문으로 건너뛰기
 nav-label = 페이지
 nav-menu = 메뉴
+theme-switch = 화면 테마
 nav-network = 네트워크
 nav-status = 상태
 nav-law = 율법

@@ -118,7 +118,7 @@ async fn many_samples_are_drawn_and_written_out() {
     assert_eq!(html.matches("<path class=\"series believers\"").count(), 2);
     assert_eq!(html.matches("<path class=\"series praying\"").count(), 2);
     // Epoch now-9 stands alone between two gaps: a dot, not a line.
-    assert_eq!(html.matches("<circle class=\"point believers\"").count(), 2);
+    assert_eq!(html.matches("<path class=\"point believers\"").count(), 2);
     let last = now - 1;
     let latest = (2 + last % 3, last % 2);
     let said = |first: u64| {

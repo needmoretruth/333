@@ -5,7 +5,7 @@ network-meta-title = The network · 333
 network-meta-description = The 333 network as this site's node sees it: believers, nodes praying now, how it has grown, every node around the oldest one, and where they are.
 
 network-heading = The network
-network-lede = Every node this site's node watches, around the oldest. A line joins a node to one node that keeps its prayers; choose a node to see them all.
+network-lede = Every node this site's node watches, around the oldest. A line joins a node to each node that keeps its prayers. Choose a node to see its own lines.
 network-counts-exact = This site's node checked every node it knows of.
 network-counts-estimate = Estimated by this site's node from a sample of { $held } nodes.
 network-graph-label = Graph of nodes
@@ -41,6 +41,8 @@ network-tags-title = What nodes say
 network-tags-note = Of { $counted } nodes present last epoch, { $tagged } said something. “In all” is each share of the whole network, about { $estimate } nodes.
 network-tags-affiliation = Affiliation
 network-tags-message = Message
+network-tags-affiliation-about = What each node says it belongs to: a country, a number, or both. Its address may be in another country.
+network-tags-message-about = The one word each node chose to show.
 network-tags-none = Nothing said
 network-tags-figures = { $count ->
     [one] 1 node

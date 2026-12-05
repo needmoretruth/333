@@ -4,6 +4,7 @@
 skip = 跳到正文
 nav-label = 頁面
 nav-menu = 選單
+theme-switch = 淺色 / 深色
 nav-network = 網路
 nav-status = 狀態
 nav-law = 律法

@@ -4,6 +4,7 @@
 skip = Salti al la teksto
 nav-label = Paĝoj
 nav-menu = Menuo
+theme-switch = Hela aŭ malhela
 nav-network = Reto
 nav-status = Stato
 nav-law = Leĝo

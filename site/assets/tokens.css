@@ -1,0 +1,54 @@
+/* 333's look, defined once. The site's stylesheets read these properties, and 333 Standard
+   reads the colours from this same file when it is built (v2/standard/src/ui/tokens.rs), so
+   the page and the window can never drift apart.
+
+   Type: Wanted Sans for text, headings and figures, Latin and Hangul drawn as one family;
+   Martian Mono for node names and commands, where every letter must be told apart.
+   Both SIL Open Font License 1.1 (licences beside the files). The Hangul file carries the
+   syllables of the site's Korean words, the place and word lists and the Korean country
+   names (hangul.txt); anything else falls back to the reader's own Korean font.
+
+   Colour: white or a warm black ground, ink, and one colour of 333's own, the vermilion of a
+   seal. It marks what is alive (a node praying now, this site's node awake) and the seal
+   itself; everything else is ink and fine rules. Flat everywhere: no gradients, no glow.
+
+   Each colour is light-dark(light, dark): the page follows the reader's system until the
+   theme switch sets data-theme on the root. */
+
+@font-face { font-family: "Wanted Sans"; src: url("/assets/fonts/wanted-sans-latin.woff2") format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0000-024F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+2715, U+FEFF, U+FFFD; }
+@font-face { font-family: "Wanted Sans"; src: url("/assets/fonts/wanted-sans-hangul.woff2") format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+AC00-D7A3, U+3000-303F, U+3131-318E, U+FF01-FF5E; }
+@font-face { font-family: "Martian Mono"; src: url("/assets/fonts/martian-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+
+  /* Grounds */
+  --ground: light-dark(#ffffff, #161412);
+  --raised: light-dark(#f4f2ef, #211e1b);
+  --land: light-dark(#ebe8e4, #2a2723);
+  /* Rules */
+  --rule: light-dark(#e6e3df, #2e2b27);
+  --rule-strong: light-dark(#c9c5bf, #48443e);
+  /* Ink */
+  --ink: light-dark(#161412, #f5f2ee);
+  --dim: light-dark(#56514b, #b3aea6);
+  --faint: light-dark(#726c65, #918b82);
+  --on-ink: light-dark(#ffffff, #161412);
+  /* 333's colour */
+  --seal: light-dark(#d43a14, #ff6b3d);
+  --seal-ink: light-dark(#bf3310, #ff7d55);
+  --on-seal: light-dark(#ffffff, #161412);
+  /* States beside the seal's "alive" */
+  --quiet: light-dark(#9c6408, #e0a64a);
+  --bad: light-dark(#b0183a, #ff8199);
+
+  --sans: "Wanted Sans", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --mono: "Martian Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --r-control: 6px;
+  --r-panel: 2px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --spring: cubic-bezier(.3, 1.5, .5, 1);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

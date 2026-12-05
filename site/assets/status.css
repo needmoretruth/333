@@ -1,6 +1,11 @@
+/* The two official counts at the size of the page's subject, as on the network page. */
+.counts-big { display: flex; flex-wrap: wrap; gap: 12px 56px; margin: 0 0 28px; }
+.counts-big dt { font-size: .9375rem; font-weight: 500; color: var(--dim); }
+.counts-big dd { margin: 0; font: 800 clamp(3.75rem, 2rem + 5vw, 6.5rem)/.9 var(--sans); letter-spacing: -.06em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.counts-big div:last-child dd { color: var(--seal); }
 /* Status: two lists of facts and the history's charts (their look is in site.css). */
-.facts { margin: 0 0 1.2em; border-top: 1px solid var(--edge); }
-.facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding: 12px 0; border-bottom: 1px solid var(--edge); }
+.facts { margin: 0 0 1.2em; border-top: 1px solid var(--rule); }
+.facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 24px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
 .facts dt { color: var(--dim); }
 .facts dd { margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
 .facts dd .state { display: inline-flex; align-items: center; gap: 8px; }

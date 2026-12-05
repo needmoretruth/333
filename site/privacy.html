@@ -9,14 +9,18 @@
 <meta property="og:description" content="{{a:privacy-meta-description}}">
 <meta property="og:type" content="website">
 {{html:head}}
-<meta name="theme-color" content="#0b0c0f">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161412">
+<script src="/assets/theme.js?v={{version}}"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/fonts/wanted-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/tokens.css?v={{version}}">
 <link rel="stylesheet" href="/assets/site.css?v={{version}}">
 </head>
 <body>
 <a class="skip" href="#main">{{t:skip}}</a>
 <header class="top">
-  <a class="mark" href="{{base}}/">333</a>
+  <a class="logo" href="{{base}}/" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
   <nav aria-label="{{a:nav-label}}">
     <a href="{{base}}/network">{{t:nav-network}}</a>
     <a href="{{base}}/status">{{t:nav-status}}</a>
@@ -25,6 +29,7 @@
     <a href="{{base}}/start">{{t:nav-start}}</a>
   </nav>
   <a class="state" href="{{base}}/network" data-live="state"><span class="dot {{site_dot}}"></span><span class="word">{{site_state}}</span></a>
+  <button class="theme" type="button" data-theme-switch aria-label="{{a:theme-switch}}"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.75v2.1M12 19.15v2.1M2.75 12h2.1M19.15 12h2.1M5.46 5.46l1.48 1.48M17.06 17.06l1.48 1.48M5.46 18.54l1.48-1.48M17.06 6.94l1.48-1.48"></path></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.25 14.9A7.5 7.5 0 0 1 9.1 4.75a7.5 7.5 0 1 0 10.15 10.15Z"></path></svg></button>
   <details class="menu">
     <summary aria-label="{{a:nav-menu}}">{{t:nav-menu}}</summary>
     <div class="sheet">
@@ -45,7 +50,7 @@
 
 <footer class="foot">
   <div class="wide">
-    <a class="mark" href="{{base}}/">333</a>
+    <a class="logo" href="{{base}}/" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
     <a href="{{base}}/network">{{t:foot-network}}</a>
     <a href="{{base}}/status">{{t:foot-status}}</a>
     <a href="{{base}}/333">{{t:foot-board}}</a>

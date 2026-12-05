@@ -33,7 +33,7 @@ pub(super) fn html(tags: Option<&Value>, words: &Speaker<'_>) -> String {
             .unwrap_or_default()
     };
     let mut out = format!(
-        r#"<section class="band wide" id="tags" aria-labelledby="tags-title"><h2 id="tags-title">{}</h2><p class="dim narrow">{}</p><div class="ranks">"#,
+        r#"<section class="band wide" id="tags" aria-labelledby="tags-title"><header class="sec-head"><div><h2 id="tags-title">{}</h2><p>{}</p></div></header><div class="ranks">"#,
         html_escaped(&words.word("network-tags-title")),
         html_escaped(
             &words
@@ -64,22 +64,24 @@ pub(super) fn html(tags: Option<&Value>, words: &Speaker<'_>) -> String {
     if let Some(none) = affiliations.iter().find(|a| code(a) == "none") {
         lines.push_str(&entry_line("affiliation", none, words, ""));
     }
-    rank(&mut out, &words.word("network-tags-affiliation"), &lines);
+    rank(&mut out, words, "network-tags-affiliation", &lines);
     let mut lines = String::new();
     for entry in &ranking("message") {
         lines.push_str(&entry_line("message", entry, words, ""));
     }
-    rank(&mut out, &words.word("network-tags-message"), &lines);
+    rank(&mut out, words, "network-tags-message", &lines);
     out.push_str("</div></section>");
     out
 }
 
-/// One ranking's card.
-fn rank(out: &mut String, title: &str, lines: &str) {
+/// One ranking's card: its name, what it is (an affiliation is what the node says, not
+/// where its address is, which the map above shows), and its entries.
+fn rank(out: &mut String, words: &Speaker<'_>, key: &str, lines: &str) {
     let _ = write!(
         out,
-        r#"<section class="rank"><h3>{}</h3><ol>{lines}</ol></section>"#,
-        html_escaped(title)
+        r#"<section class="rank"><h3>{}</h3><p class="about">{}</p><ol>{lines}</ol></section>"#,
+        html_escaped(&words.word(key)),
+        html_escaped(&words.word(&format!("{key}-about")))
     );
 }
 

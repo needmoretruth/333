@@ -4,6 +4,7 @@
 skip = 本文へ移動
 nav-label = ページ
 nav-menu = メニュー
+theme-switch = ライト / ダーク
 nav-network = ネットワーク
 nav-status = 状態
 nav-law = 律法

@@ -1,9 +1,11 @@
-// The first screen: the numerals 333 made of points, and around them the nodes this site's
+// The first screen: the mark's numerals 333 made of points, and around them the nodes this site's
 // node has actually seen, as lights on an orbit. Nothing here is invented: an empty network
 // draws an empty orbit. Scrolling gathers every point into one light, which the story below
 // picks up as its first picture.
 
 import * as THREE from "/assets/vendor/three-0.186.1/three.module.js";
+
+const look = await import(`./look.js${new URL(import.meta.url).search}`);
 
 const VERTEX = /* glsl */ `
   attribute float seed;
@@ -33,32 +35,33 @@ const FRAGMENT = /* glsl */ `
   varying float vBright;
   void main() {
     float d = length(gl_PointCoord - 0.5);
-    float a = smoothstep(0.5, 0.0, d);
-    gl_FragColor = vec4(colour, a * a * opacity * vBright);
+    // A flat disc with an antialiased edge: no glow.
+    float a = 1.0 - smoothstep(0.42, 0.5, d);
+    gl_FragColor = vec4(colour, a * opacity * vBright);
   }
 `;
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const light = matchMedia("(prefers-color-scheme: light)");
 
-/** Sample the filled pixels of "333" set in the display face. */
+/** The site's mark: the three numerals as drawn in the header and the icon (42 by 18, stroke 3.6). */
+const MARK = "M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547";
+
+/** Sample the inked pixels of the mark, drawn large. */
 async function numeralPoints(count) {
-  try {
-    await document.fonts.load('800 260px "Fraunces"');
-  } catch {
-    // Without the face the system serif draws the same three digits.
-  }
   const w = 1400;
   const h = 560;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  ctx.fillStyle = "#fff";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = '800 400px "Fraunces", Georgia, serif';
-  ctx.fillText("333", w / 2, h / 2 + 10);
+  const k = 16;
+  ctx.setTransform(k, 0, 0, k, (w - 42 * k) / 2, (h - 18 * k) / 2);
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 3.6;
+  ctx.lineCap = "butt";
+  ctx.lineJoin = "miter";
+  ctx.stroke(new Path2D(MARK));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   const data = ctx.getImageData(0, 0, w, h).data;
   const filled = [];
   for (let y = 0; y < h; y += 1) {
@@ -88,20 +91,26 @@ async function numeralPoints(count) {
   return { points: out, height: (y1 - y0) * scale };
 }
 
-function material(ratio) {
+/** The theme's colours for the drawing: the numerals in ink, the nodes in the seal's colour. */
+function paints() {
+  const c = look.colours("ink", "seal", "rule-strong");
+  return { ink: new THREE.Color(c.ink), seal: new THREE.Color(c.seal), rule: new THREE.Color(c["rule-strong"]) };
+}
+
+function material(ratio, colour) {
   return new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     transparent: true,
     depthWrite: false,
-    blending: light.matches ? THREE.NormalBlending : THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     uniforms: {
       time: { value: 0 },
       gather: { value: 0 },
       ratio: { value: ratio },
       still: { value: reduced.matches ? 1 : 0 },
       opacity: { value: 1 },
-      colour: { value: new THREE.Color(light.matches ? 0x121316 : 0xf3f4f6) },
+      colour: { value: colour },
     },
   });
 }
@@ -142,14 +151,14 @@ function nodeLights(net, mat) {
   const points = cloud(
     positions.subarray(0, n * 3),
     (i) => (i === 0 ? 30 : 18),
-    (i) => (nodes[i].praying || i === 0 ? 1 : 0.45),
+    (i) => (nodes[i].praying || i === 0 ? 1 : 0.35),
     mat,
   );
   points.userData.count = n;
   return points;
 }
 
-function orbitLine() {
+function orbitLine(colour) {
   const curve = [];
   for (let i = 0; i <= 160; i++) {
     const a = (i / 160) * Math.PI * 2;
@@ -157,9 +166,9 @@ function orbitLine() {
   }
   const geometry = new THREE.BufferGeometry().setFromPoints(curve);
   const lineMat = new THREE.LineBasicMaterial({
-    color: light.matches ? 0x121316 : 0xffffff,
+    color: colour,
     transparent: true,
-    opacity: light.matches ? 0.14 : 0.12,
+    opacity: 1,
   });
   return new THREE.Line(geometry, lineMat);
 }
@@ -186,11 +195,19 @@ export async function vigil(canvas, hero, net) {
   world.add(orbit);
   scene.add(world);
   const digits = await numeralPoints(small ? 12000 : 24000);
-  const digitMat = material(ratio);
+  let paint = paints();
+  const digitMat = material(ratio, paint.ink.clone());
   world.add(cloud(digits.points, () => 1.3 + Math.random() * 1.5, () => 0.5 + Math.random() * 0.5, digitMat));
-  const ring = orbitLine();
+  const ring = orbitLine(paint.rule.clone());
   orbit.add(ring);
-  const nodeMat = material(ratio);
+  const nodeMat = material(ratio, paint.seal.clone());
+  look.onTheme(() => {
+    paint = paints();
+    digitMat.uniforms.colour.value.copy(paint.ink);
+    nodeMat.uniforms.colour.value.copy(paint.seal);
+    ring.material.color.copy(paint.rule);
+    requestAnimationFrame(frame);
+  });
   let lights = nodeLights(net, nodeMat);
   orbit.add(lights);
   document.documentElement.classList.add("has-3d");
@@ -273,7 +290,7 @@ export async function vigil(canvas, hero, net) {
     }
     digitMat.uniforms.opacity.value = gone;
     nodeMat.uniforms.opacity.value = gone * (still ? 1 : 0.82 + Math.sin(t * 3.1) * 0.18);
-    ring.material.opacity = (light.matches ? 0.14 : 0.12) * (1 - gathered);
+    ring.material.opacity = 1 - gathered;
     renderer.render(scene, camera);
     if (visible && !still) requestAnimationFrame(frame);
   }

@@ -4,6 +4,7 @@
 skip = Aller au texte
 nav-label = Pages
 nav-menu = Menu
+theme-switch = Clair ou sombre
 nav-network = Réseau
 nav-status = État
 nav-law = Loi

@@ -1,26 +1,29 @@
 // The network page's graph, card and table. The oldest node sits fixed at the centre and
-// every other node settles at a distance that grows with how new it is. A thin line joins
-// a node to the nearest of the nodes that keep its prayers (the nodes nearest its key in
-// the DHT, the ones its leaves go to first); the chosen or pointed node shows a line to
-// each of them. Lines to all keepers of every node would cover the graph in grey long
-// before it holds hundreds of nodes. A thick line joins the nodes of one identity.
+// every other node settles around it as network-layout.js pulls it (towards the nodes that
+// keep its prayers, out by how new it is); network-draw.js draws every relation, faintly at
+// rest and in full for the chosen node.
 // Everything drawn comes from the site node's observation; nothing here guesses.
 
 const version = new URL(import.meta.url).search;
 const { start, say, lang } = await import(`./live.js${version}`);
 const paint = await import(`./network-draw.js${version}`);
-const { NEAR, short, radiusOf, reach, scaled: scaledIn, toScreen: toScreenIn } = paint;
+const look = await import(`./look.js${version}`);
+const layout = await import(`./network-layout.js${version}`);
+const epoch = await import(`./network-epoch.js${version}`);
+const { NEAR, short, radiusOf, scaled: scaledIn, toScreen: toScreenIn } = paint;
 
 const d3 = window.d3;
 const canvas = document.querySelector(".sky-canvas");
-const frame = document.querySelector(".sky-frame");
+const frame = document.querySelector(".stage");
+const rail = document.querySelector(".rail");
+const side = document.querySelector(".side");
+const run = document.querySelector(".epoch-run");
 const card = document.querySelector(".card");
 const empty = document.querySelector(".sky-empty");
 const said = document.getElementById("find-said");
 const range = document.querySelector('[data-zoom="range"]');
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const ctx = canvas.getContext("2d");
-
 const MY_KEY = "333-my-node";
 
 let net = null;
@@ -56,9 +59,7 @@ function remember(id) {
 }
 
 function tokens() {
-  const css = getComputedStyle(document.documentElement);
-  const v = (n) => css.getPropertyValue(n).trim();
-  return { ink: v("--ink"), dim: v("--dim"), faint: v("--faint"), edge: v("--edge-strong"), ground: v("--surface-flat") };
+  return look.colours("ground", "rule", "rule-strong", "ink", "dim", "faint", "seal");
 }
 
 const esc = (v) => String(v).replace(/[&<>"']/g, (m) => `&#${m.charCodeAt(0)};`);
@@ -140,8 +141,7 @@ function build(next) {
     for (const h of n.data.holders || []) {
       const to = byId.get(h);
       if (!to || to === n) continue;
-      // The holders come nearest first; the nearest one's line is always drawn.
-      links.push({ source: n, target: to, kind: "keeps", main: n.keepers.length === 0 });
+      links.push({ source: n, target: to, kind: "keeps" });
       n.keepers.push(to);
       to.keeps.push(n);
     }
@@ -159,17 +159,7 @@ function build(next) {
 
 function restart() {
   if (!sim) sim = d3.forceSimulation().on("tick", schedule);
-  // Only the lines drawn pull; the rings widen with the count so many nodes still have room.
-  const far = reach(nodes.length);
-  const pulling = links.filter((l) => l.kind === "identity" || l.main);
-  sim
-    .nodes(nodes)
-    .force("link", d3.forceLink(pulling)
-      .distance((l) => (l.kind === "identity" ? 24 : 90))
-      .strength((l) => (l.kind === "identity" ? 0.7 : 0.08)))
-    .force("charge", d3.forceManyBody().strength(-Math.max(18, 70 * Math.sqrt(30 / Math.max(30, nodes.length)))).distanceMax(far))
-    .force("collide", d3.forceCollide((n) => radiusOf(n) + 5))
-    .force("age", d3.forceRadial((n) => NEAR + n.age * (far - NEAR), 0, 0).strength((n) => (n.oldest ? 0 : 0.3)));
+  layout.settle(sim, nodes, links, size.w ? room() : { w: 1, h: 1 });
   if (reduced.matches) {
     sim.stop();
     for (let i = 0; i < 300; i++) sim.tick();
@@ -180,7 +170,6 @@ function restart() {
 }
 
 // Drawing ----------------------------------------------------------------------------------
-
 let queued = false;
 function schedule() {
   if (queued) return;
@@ -231,21 +220,51 @@ const scaled = (n) => scaledIn({ view }, n);
 function draw(t) {
   follow();
   paint.draw(ctx, scene(), t);
+  epoch.draw(net, colours);
 }
 
-function farthest() {
-  let far = NEAR;
-  for (const n of nodes) far = Math.max(far, Math.hypot(n.x, n.y) + 24);
-  return far;
+/** The box every node lies in, with room for its disc and name. */
+function bounds() {
+  const b = { x0: -NEAR, x1: NEAR, y0: -NEAR, y1: NEAR };
+  for (const n of nodes) {
+    b.x0 = Math.min(b.x0, n.x - 40);
+    b.x1 = Math.max(b.x1, n.x + 40);
+    b.y0 = Math.min(b.y0, n.y - 16);
+    b.y1 = Math.max(b.y1, n.y + 24);
+  }
+  return b;
 }
 
-/** Until the reader moves the view, it follows the graph: the oldest centred, all in frame. */
+/** The part of the stage the graph has to itself: between the rail of counts on the left and
+ * the side (or an open card) on the right, above the running epoch. On a phone nothing lies
+ * over it. */
+function room() {
+  if (getComputedStyle(rail).position !== "absolute") return { w: size.w, h: size.h, x: 0, y: 0 };
+  const at = canvas.getBoundingClientRect();
+  const left = rail.getBoundingClientRect().right - at.left + 32;
+  // The side's words stand at its right edge; the graph may come up to the widest of them.
+  const words = Math.max(...[...side.children].filter((e) => e.offsetWidth && !e.matches(".zoom")).map((e) => e.offsetWidth), 0);
+  const right = (card.hidden ? side.getBoundingClientRect().right - words : card.getBoundingClientRect().left) - at.left - 32;
+  const top = 32;
+  const bottom = run.getBoundingClientRect().top - at.top - 16;
+  return { w: right - left, h: bottom - top, x: (left + right) / 2 - size.w / 2, y: (top + bottom) / 2 - size.h / 2 };
+}
+
+/** The view in which every node fills the room: the scale and where the box's middle goes. */
+function fitted(r) {
+  const b = bounds();
+  const k = Math.max(0.25, Math.min(2.6, Math.min((r.w - 48) / (b.x1 - b.x0), (r.h - 24) / (b.y1 - b.y0))));
+  return { k, x: r.x - ((b.x0 + b.x1) / 2) * k, y: r.y - ((b.y0 + b.y1) / 2) * k };
+}
+
+/** Until the reader moves the view, it follows the graph: every node in frame, filling it. */
 function follow() {
   if (touched || !nodes.length) return;
-  const target = Math.max(0.25, Math.min(1.8, (Math.min(size.w, size.h) / 2 - 36) / farthest()));
-  view.k += (target - view.k) * (reduced.matches ? 1 : 0.2);
-  view.x = 0;
-  view.y = 0;
+  const to = fitted(room());
+  const step = reduced.matches ? 1 : 0.2;
+  view.k += (to.k - view.k) * step;
+  view.x += (to.x - view.x) * step;
+  view.y += (to.y - view.y) * step;
   range.value = String(Math.round(view.k * 100));
 }
 
@@ -263,21 +282,20 @@ function setZoom(k, cx = size.w / 2, cy = size.h / 2) {
   schedule();
 }
 
-/** The oldest node at the exact centre, scaled so the farthest node still fits. */
+/** Every node in frame, filling the room. */
 function fit() {
   if (!nodes.length) return;
-  view.k = Math.max(0.25, Math.min(1.8, (Math.min(size.w, size.h) / 2 - 36) / farthest()));
-  view.x = 0;
-  view.y = 0;
+  Object.assign(view, fitted(room()));
   range.value = String(Math.round(view.k * 100));
   schedule();
 }
 
-/** Glide the view so `n` is at the centre. */
+/** Glide the view so `n` is at the centre of the room the graph has. */
 function centreOn(n) {
   touched = true;
+  const r = room();
   const from = { ...view };
-  const to = { x: -n.x * view.k, y: -n.y * view.k };
+  const to = { x: r.x - n.x * view.k, y: r.y - n.y * view.k };
   if (reduced.matches) {
     Object.assign(view, to);
     schedule();
@@ -429,8 +447,8 @@ document.querySelector(".find").addEventListener("submit", (e) => {
 
 function select(n, centre) {
   selected = n;
-  if (n && centre) centreOn(n);
   renderCard();
+  if (n && centre) centreOn(n);
   schedule();
   if (n) loop();
 }
@@ -453,8 +471,9 @@ function prayed(d) {
 
 function renderCard() {
   const n = selected;
+  card.hidden = !n;
   if (!n) {
-    card.innerHTML = `<p class="card-none">${esc(say("js-network-select"))}</p>`;
+    card.innerHTML = "";
     return;
   }
   const d = n.data;
@@ -473,6 +492,7 @@ function renderCard() {
   ];
   if (n.kin.length) rows.push([say("js-network-row-identity"), chips(n.kin)]);
   card.innerHTML = `
+    <button class="close" type="button" data-close aria-label="${esc(say("js-network-close"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
     <h3>${esc(short(n.id))}</h3>
     <p class="role">${esc(roles.join(", ") || say("js-network-role-none"))}</p>
     <p class="full">${esc(n.id)}</p>
@@ -499,8 +519,15 @@ function renderCard() {
 }
 
 card.addEventListener("click", (e) => {
+  if (e.target.closest && e.target.closest("[data-close]")) {
+    select(null, false);
+    return;
+  }
   const id = e.target.getAttribute && e.target.getAttribute("data-pick");
   if (id && byId.has(id)) select(byId.get(id), true);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && selected) select(null, false);
 });
 
 // The table ---------------------------------------------------------------------------------
@@ -527,7 +554,7 @@ document.querySelector(".nodes").addEventListener("click", (e) => {
   const id = e.target.getAttribute && e.target.getAttribute("data-pick");
   if (id && byId.has(id)) {
     select(byId.get(id), true);
-    frame.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "center" });
+    frame.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "start" });
   }
 });
 
@@ -553,6 +580,8 @@ function apply(next) {
 }
 
 nameCountries(document);
+// The running epoch moves on a minute at a time, also while nothing else is drawn.
+setInterval(() => epoch.draw(net, colours), 15000);
 new IntersectionObserver((entries) => {
   visible = entries.some((e) => e.isIntersecting);
   if (visible) loop();
@@ -560,10 +589,12 @@ new IntersectionObserver((entries) => {
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) loop();
 });
-matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+look.onTheme(() => {
   colours = tokens();
   schedule();
 });
+// Node names are drawn in the code face, which the page loads only when something asks for it.
+document.fonts.load('11px "Martian Mono"').then(schedule, () => {});
 new ResizeObserver(resize).observe(canvas);
 resize();
 start(apply);

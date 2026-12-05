@@ -5,7 +5,7 @@ network-meta-title = 네트워크 | 333
 network-meta-description = 이 사이트의 노드가 보는 333 네트워크입니다. 신자, 지금 기도 중인 노드, 성장 기록, 가장 오래된 노드를 중심으로 한 모든 노드와 노드가 있는 곳을 보여 줍니다.
 
 network-heading = 네트워크
-network-lede = 이 사이트의 노드가 지켜보는 모든 노드가 가장 오래된 노드를 둘러쌉니다. 선은 한 노드와 그 노드의 기도를 맡아 둔 노드 하나를 잇습니다. 노드를 고르면 모두 보입니다.
+network-lede = 이 사이트의 노드가 지켜보는 모든 노드가 가장 오래된 노드를 둘러쌉니다. 선은 한 노드와 그 노드의 기도를 맡아 둔 노드들을 잇습니다. 노드를 고르면 그 노드의 선이 보입니다.
 network-counts-exact = 이 사이트의 노드가 아는 모든 노드를 하나씩 확인한 수입니다.
 network-counts-estimate = 이 사이트의 노드가 노드 { $held }개를 표본으로 추정한 수입니다.
 network-graph-label = 노드 그래프
@@ -38,6 +38,8 @@ network-tags-title = 노드가 밝힌 것
 network-tags-note = 지난 에포크에 있던 노드 { $counted }개 가운데 { $tagged }개가 무언가를 밝혔습니다. 「전체」는 각 비율을 네트워크 전체 약 { $estimate }개에 적용한 수입니다.
 network-tags-affiliation = 소속
 network-tags-message = 메시지
+network-tags-affiliation-about = 노드가 스스로 밝힌 소속입니다. 나라, 번호, 또는 둘 다이고, 노드의 주소는 다른 나라에 있을 수 있습니다.
+network-tags-message-about = 노드마다 고른 한 단어입니다.
 network-tags-none = 밝히지 않음
 network-tags-figures = 노드 { $count }개, { $share }%, 전체 약 { $weight }개
 network-all-title = 모든 노드

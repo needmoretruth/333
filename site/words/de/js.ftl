@@ -28,7 +28,6 @@ js-network-find-bad = Der Name eines Knotens ist hexadezimal; tippe mindestens d
 js-network-find-none = Der Knoten dieser Seite hat keinen Knoten mit diesem Namen gesehen.
 js-network-find-many = { $count } Knoten beginnen so. Tippe mehr vom Namen.
 js-network-find-marked = Auf diesem Gerät als deiner markiert.
-js-network-select = Wähle einen Knoten, um zu sehen, was der Knoten dieser Seite über ihn weiß.
 js-network-role-site = Der Knoten dieser Seite
 js-network-role-yours = Deiner, auf diesem Gerät
 js-network-role-none = Ein Knoten im Netzwerk

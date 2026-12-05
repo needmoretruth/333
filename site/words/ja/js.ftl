@@ -28,7 +28,6 @@ js-network-find-bad = ノードの名前は 16 進数です。最初の 6 文字
 js-network-find-none = このサイトのノードはその名前のノードを見ていません。
 js-network-find-many = そう始まるノードが { $count } 個あります。名前をもっと入力してください。
 js-network-find-marked = この端末で、あなたのノードとして印を付けました。
-js-network-select = ノードを選ぶと、このサイトのノードがそれについて知っていることが表示されます。
 js-network-role-site = このサイトのノード
 js-network-role-yours = あなたのノード（この端末）
 js-network-role-none = ネットワーク上のノード

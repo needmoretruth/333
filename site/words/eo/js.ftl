@@ -28,7 +28,6 @@ js-network-find-bad = La nomo de nodo estas deksesuma; tajpu almenaŭ la unuajn 
 js-network-find-none = La nodo de ĉi tiu retejo ne vidis nodon kun tiu nomo.
 js-network-find-many = { $count } nodoj komenciĝas tiel. Tajpu pli de la nomo.
 js-network-find-marked = Markita kiel via sur ĉi tiu aparato.
-js-network-select = Elektu nodon por vidi, kion la nodo de ĉi tiu retejo scias pri ĝi.
 js-network-role-site = La nodo de ĉi tiu retejo
 js-network-role-yours = Via, sur ĉi tiu aparato
 js-network-role-none = Nodo en la reto

@@ -4,6 +4,7 @@
 skip = 跳到正文
 nav-label = 页面
 nav-menu = 菜单
+theme-switch = 浅色 / 深色
 nav-network = 网络
 nav-status = 状态
 nav-law = 律法

@@ -28,7 +28,6 @@ js-network-find-bad = 节点的名字是十六进制，至少输入前 6 个字�
 js-network-find-none = 本站节点没见过叫这个名字的节点。
 js-network-find-many = 有 { $count } 个节点以此开头。请多输入一些名字。
 js-network-find-marked = 已在此设备上标记为你的。
-js-network-select = 选择一个节点，查看本站节点对它的了解。
 js-network-role-site = 本站节点
 js-network-role-yours = 你的，在此设备上
 js-network-role-none = 网络上的一个节点

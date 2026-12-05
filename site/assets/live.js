@@ -137,17 +137,22 @@ function header(net) {
   word.textContent = f.running ? say("js-state-awake") : say("js-state-not-running");
 }
 
-/** Which epoch of this network it is: counted from the epoch its oldest node was created in. */
+/** Which epoch of this network it is: counted from the epoch its genesis node was created
+ * in, or its oldest watched node's where the genesis node is not among them. */
 export function lineEpoch(net) {
   const epoch = net && typeof net.epoch === "number" ? net.epoch : null;
-  let first = null;
-  for (const node of (net && net.nodes) || []) {
-    if (typeof node.created === "number" && (first === null || node.created < first)) first = node.created;
+  const nodes = (net && net.nodes) || [];
+  const genesis = nodes.find((node) => net.genesis && node.id === net.genesis && typeof node.created === "number");
+  let first = genesis ? genesis.created : null;
+  if (first === null) {
+    for (const node of nodes) {
+      if (typeof node.created === "number" && (first === null || node.created < first)) first = node.created;
+    }
   }
   return epoch === null || first === null || first > epoch ? null : epoch - first + 1;
 }
 
-/** The epoch number and which of this line's it is, wherever the page shows them. */
+/** The epoch number and which of the network's it is, wherever the page shows them. */
 function epochs(net) {
   const f = figures(net);
   if (f.epoch === null) return;

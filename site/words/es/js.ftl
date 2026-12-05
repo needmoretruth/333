@@ -28,7 +28,6 @@ js-network-find-bad = El nombre de un nodo es hexadecimal; escribe al menos sus 
 js-network-find-none = El nodo de este sitio no ha visto ningún nodo con ese nombre.
 js-network-find-many = { $count } nodos empiezan así. Escribe más del nombre.
 js-network-find-marked = Marcado como tuyo en este dispositivo.
-js-network-select = Elige un nodo para ver lo que el nodo de este sitio sabe de él.
 js-network-role-site = El nodo de este sitio
 js-network-role-yours = Tuyo, en este dispositivo
 js-network-role-none = Un nodo de la red

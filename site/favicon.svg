@@ -1,5 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0b0b0b"/>
-  <text x="32" y="43" font-family="system-ui, sans-serif" font-size="25" font-weight="600"
-        fill="#ededed" text-anchor="middle">333</text>
+  <rect width="64" height="64" rx="12" fill="#161412"/>
+  <path transform="translate(5 20.43) scale(1.2857)" d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547" fill="none" stroke="#f5f2ee" stroke-width="3.6" stroke-miterlimit="10"/>
 </svg>

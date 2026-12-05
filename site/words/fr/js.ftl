@@ -28,7 +28,6 @@ js-network-find-bad = Le nom d’un nœud est en hexadécimal ; tapez au moins 
 js-network-find-none = Le nœud de ce site n’a vu aucun nœud de ce nom.
 js-network-find-many = { $count } nœuds commencent ainsi. Tapez davantage du nom.
 js-network-find-marked = Marqué comme le vôtre sur cet appareil.
-js-network-select = Choisissez un nœud pour voir ce que le nœud de ce site sait de lui.
 js-network-role-site = Le nœud de ce site
 js-network-role-yours = Le vôtre, sur cet appareil
 js-network-role-none = Un nœud du réseau
