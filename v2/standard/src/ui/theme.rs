@@ -1,7 +1,7 @@
 //! Which theme applies, and the toolkit's defaults set to it.
 
 use super::fonts::strong;
-use super::tokens::{self, DARK, LIGHT, Tokens};
+use super::tokens::{self, Tokens};
 use egui::{Color32, Context, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
 
 /// The theme the user chose, or the desktop's.
@@ -28,16 +28,16 @@ impl Theme {
     }
 }
 
-/// The colours for `theme` now: the desktop's choice when it says one, else dark
-/// (the 333 site's own default).
+/// The colours for `theme` now: the desktop's choice when it says one, else
+/// light, as the 333 site.
 #[must_use]
 pub fn tokens_for(ctx: &Context, theme: Theme) -> Tokens {
     let dark = match theme {
         Theme::Dark => true,
         Theme::Light => false,
-        Theme::System => ctx.system_theme().is_none_or(|t| t == egui::Theme::Dark),
+        Theme::System => ctx.system_theme().is_some_and(|t| t == egui::Theme::Dark),
     };
-    if dark { DARK } else { LIGHT }
+    if dark { tokens::dark() } else { tokens::light() }
 }
 
 /// Sets the toolkit's text sizes, spacing and colours.
@@ -61,14 +61,18 @@ pub fn apply(ctx: &Context, t: &Tokens) {
         let v = &mut style.visuals;
         *v = if t.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
         v.panel_fill = t.ground;
-        v.window_fill = t.face_top;
+        v.window_fill = t.ground;
+        v.window_stroke = Stroke::new(1.0, t.edge_strong);
+        v.window_shadow = egui::epaint::Shadow::NONE;
+        v.popup_shadow = egui::epaint::Shadow::NONE;
         v.extreme_bg_color = t.raised;
-        v.faint_bg_color = t.face_low;
+        v.faint_bg_color = t.raised;
         v.override_text_color = Some(t.ink);
         v.weak_text_color = Some(t.dim);
-        v.selection.bg_fill = t.edge_strong;
+        v.selection.bg_fill = t.seal.gamma_multiply(0.3);
         v.selection.stroke = Stroke::new(1.0, t.ink);
-        v.text_cursor.stroke = Stroke::new(1.5, t.ink);
+        v.text_cursor.stroke = Stroke::new(1.5, t.seal);
+        v.hyperlink_color = t.seal_ink;
         let round = CornerRadius::same(tokens::RADIUS_CONTROL);
         let sets = [
             (&mut v.widgets.noninteractive, Color32::TRANSPARENT, t.edge),

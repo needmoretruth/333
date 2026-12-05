@@ -1,20 +1,14 @@
 //! The status page: how the network looks now, how it has been epoch by epoch, and
 //! whether this machine has kept running, all in the page before any script runs.
 //! `/api/status` gives the same [`Status`] as JSON.
-//!
-//! "On the roll" here counts the founder too (see [`history::on_roll`]), so that the
-//! number now and the numbers in the history are counted the same way. The other pages
-//! show the site node's own `status.roll`, which leaves the founder out.
-
-mod chart;
 
 use std::fmt::Write as _;
 use std::time::{Duration, UNIX_EPOCH};
 
-use n333_core::Epoch;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::chart::{self, Point, Series};
 use super::counted::Where;
 use super::machine;
 use super::state::State;
@@ -54,10 +48,12 @@ struct Now {
     line_epoch: Option<u64>,
     /// When it ends, in milliseconds.
     epoch_ends: u64,
-    /// Nodes on the roll, its founder included.
-    roll: Option<u64>,
-    /// The site node's count of nodes answering.
-    answering: Option<u64>,
+    /// Epoch length in seconds.
+    net: u64,
+    /// Believers, the official count the site node reads.
+    believers: Option<u64>,
+    /// Nodes praying now, the official count the site node reads.
+    praying: Option<u64>,
     /// Statements on the board.
     saying: usize,
     /// Of those, the ones naming an onion address.
@@ -93,25 +89,27 @@ impl Status {
             values::mark_if_stale(&mut observed, now_ms);
             observed
         });
-        let epoch = Epoch::at_unix_seconds(now_ms / 1000).0;
+        let net = values::net_of(raw.as_ref());
+        let epoch = now_ms / 1000 / net;
         let flag = |observed: Option<&Value>| {
             observed
                 .and_then(|observed| observed.get("running"))
                 .and_then(Value::as_bool)
+        };
+        let count = |name: &str| {
+            raw.as_ref()
+                .and_then(|observed| observed.pointer(&format!("/counts/{name}")))
+                .and_then(Value::as_u64)
         };
         Self {
             as_of: now_ms,
             now: Now {
                 epoch,
                 line_epoch: values::line_number(raw.as_ref(), epoch),
-                epoch_ends: Epoch(epoch + 1)
-                    .starts_at_unix_seconds()
-                    .saturating_mul(1000),
-                roll: raw.as_ref().and_then(history::on_roll),
-                answering: raw
-                    .as_ref()
-                    .and_then(|observed| observed.pointer("/status/answering"))
-                    .and_then(Value::as_u64),
+                epoch_ends: (epoch + 1).saturating_mul(net).saturating_mul(1000),
+                net,
+                believers: count("believers"),
+                praying: count("praying"),
                 saying: board.saying,
                 tor: board.tor,
                 site_node_running: flag(fresh.as_ref()) == Some(true),
@@ -138,14 +136,13 @@ impl Status {
     }
 }
 
-/// `{{status_roll}}`, `{{status_tor}}` and every `{{html:status_…}}` the page asks for.
+/// `{{status_believers}}`, `{{status_praying}}`, `{{status_tor}}` and every
+/// `{{html:status_…}}` the page asks for.
 pub(crate) fn fill(values: &mut Values, status: &Status, words: &Speaker<'_>) {
     let now = &status.now;
-    values.text(
-        "status_roll",
-        now.roll
-            .map_or_else(|| UNKNOWN.to_owned(), |roll| roll.to_string()),
-    );
+    let shown = |n: Option<u64>| n.map_or_else(|| UNKNOWN.to_owned(), |n| n.to_string());
+    values.text("status_believers", shown(now.believers));
+    values.text("status_praying", shown(now.praying));
     values.text("status_tor", now.tor.to_string());
     let recent: Vec<Sample> = status
         .history
@@ -155,13 +152,93 @@ pub(crate) fn fill(values: &mut Values, status: &Status, words: &Speaker<'_>) {
         .collect();
     values.html(
         "status_chart_recent",
-        chart::html("recent", "status-chart-recent-title", &recent, words),
+        drawn(
+            "recent",
+            "status-chart-recent-title",
+            &recent,
+            now.net,
+            words,
+        ),
     );
     values.html(
         "status_chart_all",
-        chart::html("all", "status-chart-all-title", &status.history, words),
+        drawn(
+            "all",
+            "status-chart-all-title",
+            &status.history,
+            now.net,
+            words,
+        ),
     );
     machine_rows(values, &status.machine, words);
+}
+
+/// One chart of believers and nodes praying, or a sentence saying there is not enough
+/// to draw.
+pub(crate) fn drawn(
+    id: &str,
+    title: &str,
+    samples: &[Sample],
+    net: u64,
+    words: &Speaker<'_>,
+) -> String {
+    let series = [
+        Series {
+            class: "believers",
+            name: words.word("figure-believers"),
+        },
+        Series {
+            class: "praying",
+            name: words.word("figure-praying"),
+        },
+    ];
+    let mut points: Vec<Point> = Vec::with_capacity(samples.len());
+    for s in samples {
+        // An epoch nobody wrote down breaks the line there.
+        if points.last().is_some_and(|(e, _)| e + 1 < s.epoch) {
+            points.push((s.epoch - 1, vec![None, None]));
+        }
+        points.push((s.epoch, vec![Some(s.believers), Some(s.praying)]));
+    }
+    let caption = summary(samples, net, words);
+    chart::html(id, &words.word(title), &series, &points, net, &caption).unwrap_or_else(|| {
+        format!(
+            r#"<p class="dim">{}</p>"#,
+            html_escaped(&words.word("status-chart-too-few"))
+        )
+    })
+}
+
+/// The chart's numbers in one sentence: the epochs and days it covers, and each
+/// count's lowest, highest and latest.
+fn summary(samples: &[Sample], net: u64, words: &Speaker<'_>) -> String {
+    let first = samples.first().map_or(0, |sample| sample.epoch);
+    let last = samples.last().map_or(0, |sample| sample.epoch);
+    let mut args = vec![
+        ("first", Arg::Text(first.to_string())),
+        ("last", Arg::Text(last.to_string())),
+        ("from", Arg::Text(chart::day(first, net))),
+        ("to", Arg::Text(chart::day(last, net))),
+    ];
+    type Read = fn(&Sample) -> u64;
+    let series: [(&str, &str, &str, Read); 2] = [
+        ("believers_low", "believers_high", "believers_latest", |s| {
+            s.believers
+        }),
+        ("praying_low", "praying_high", "praying_latest", |s| {
+            s.praying
+        }),
+    ];
+    for (low, high, latest, value) in series {
+        let counts: Vec<u64> = samples.iter().map(value).collect();
+        let shown = |count: Option<&u64>| {
+            Arg::Text(count.map_or_else(|| UNKNOWN.to_owned(), u64::to_string))
+        };
+        args.push((low, shown(counts.iter().min())));
+        args.push((high, shown(counts.iter().max())));
+        args.push((latest, shown(counts.last())));
+    }
+    words.say("status-chart-summary", &args).unwrap_or_default()
 }
 
 /// The machine's rows.

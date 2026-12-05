@@ -12,20 +12,8 @@ let first = null;
 function numbers(net) {
   const f = figures(net);
   const heroLine = document.querySelector('[data-live="hero"]');
-  if (heroLine) {
-    // By name, not by place: a language may say the epoch before the count.
-    const answering = heroLine.querySelector('[data-figure="answering"]');
-    const epoch = heroLine.querySelector('[data-figure="epoch"]');
-    if (answering) answering.textContent = shown(f.answering);
-    if (epoch) epoch.textContent = shown(f.epoch);
-  }
-  const strip = document.querySelector('[data-live="figures"]');
-  if (strip) {
-    const answering = strip.querySelector('[data-figure="answering"]');
-    const roll = strip.querySelector('[data-figure="roll"]');
-    if (answering) answering.textContent = shown(f.answering);
-    if (roll) roll.textContent = shown(f.roll);
-  }
+  const epoch = heroLine && heroLine.querySelector('[data-figure="epoch"]');
+  if (epoch) epoch.textContent = shown(f.epoch);
   if (first) first.update(net);
 }
 

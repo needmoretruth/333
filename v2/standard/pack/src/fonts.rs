@@ -1,30 +1,19 @@
 //! The fonts 333 Standard carries, made from the same OFL sources as the 333
-//! site. Atkinson Hyperlegible Next (regular and semibold) is the text face:
-//! letters that cannot be mistaken for one another, which matters in addresses
-//! and identities. Fraunces, cut to the digits at weight 560, draws the 333 mark
-//! as the site does. Noto Sans KR is the Korean face: the regular keeps every
-//! Hangul syllable and is cut from the static Noto Sans KR Regular of the same
-//! Noto CJK release, the semibold keeps the syllables of the window's own
-//! words and is an instance of the variable collection at weight 600 (there is
-//! no static 600).
-//!
-//! Why: allsorts writes an instance with every subroutine inlined into each
-//! glyph (a subroutine of a variable font may hold blends), which made the
-//! regular three times larger (1.7 to 5.0 MB) and the semibold of KS X 1001's
-//! 2,350 syllables 0.85 MB. Its subsetter keeps the subroutines a static font
-//! already has, and the semibold only ever draws the window's words.
+//! site. Wanted Sans is the text face, Latin and Hangul drawn as one family, so
+//! the window reads like the site; Martian Mono draws node names and addresses.
+//! The Latin faces are instances of the site's variable files at weight 400 and
+//! 600, and the figures' digits at 800. The Hangul regular keeps every syllable and the semibold only the
+//! syllables of the window's own words, both instances of the whole variable
+//! Wanted Sans (the site carries only the syllables of its own pages).
 
 use crate::util::{Result, at, put};
 use allsorts::binary::read::ReadScope;
 use allsorts::font::{Font, MatchingPresentation};
 use allsorts::font_data::{DynamicFontTableProvider, FontData};
-use allsorts::subset::{CmapTarget, SubsetProfile, subset, whole_font};
+use allsorts::subset::{CmapTarget, SubsetProfile, subset};
 use allsorts::tables::variable_fonts::fvar::FvarTable;
 use allsorts::tables::{Fixed, FontTableProvider, OpenTypeFont};
 use std::path::Path;
-
-/// The face of the Noto Sans CJK collection that is Korean.
-const NOTO_KR: usize = 1;
 
 fn read(path: &Path) -> Result<Vec<u8>> {
     std::fs::read(path).map_err(at(path))
@@ -74,26 +63,27 @@ fn catalog_syllables() -> Vec<char> {
     s
 }
 
-/// Makes every font into `out`: `noto` is the variable Noto Sans CJK collection,
-/// `noto_kr` the static Noto Sans KR Regular of the same release.
+/// Makes every font into `out`: `site` is the site's font folder, `wanted` the
+/// whole variable Wanted Sans (WantedSansVariable.ttf).
 ///
 /// # Errors
 /// When a source font is missing or cannot be read.
-pub(crate) fn make(site: &Path, noto: &Path, noto_kr: &Path, out: &Path) -> Result {
-    for weight in ["400", "600"] {
-        let data = read(&site.join(format!("atkinson-{weight}.woff2")))?;
-        let p = provider(&data, 0)?;
-        let tags = p.table_tags().ok_or("no table list")?;
-        put(&out.join(format!("Atkinson-{weight}.ttf")), &whole_font(&p, &tags).map_err(|e| e.to_string())?, 0o644)?;
+pub(crate) fn make(site: &Path, wanted: &Path, out: &Path) -> Result {
+    let latin = read(&site.join("wanted-sans-latin.woff2"))?;
+    for (weight, name) in [(400.0, "WantedSans-400.ttf"), (600.0, "WantedSans-600.ttf")] {
+        put(&out.join(name), &instance(&provider(&latin, 0)?, &[(b"wght", weight)])?, 0o644)?;
     }
-    let data = read(&site.join("fraunces.woff2"))?;
-    let fixed = instance(&provider(&data, 0)?, &[(b"wght", 560.0), (b"opsz", 24.0), (b"SOFT", 0.0), (b"WONK", 0.0)])?;
-    put(&out.join("Fraunces-Mark.ttf"), &cut(&fixed, '0'..='9')?, 0o644)?;
+    // The figures (believers, neighbours) at the weight the site gives its counts.
+    let heavy = instance(&provider(&latin, 0)?, &[(b"wght", 800.0)])?;
+    put(&out.join("WantedSans-Figure.ttf"), &cut(&heavy, ('0'..='9').chain(",.%~\u{2013} ".chars()))?, 0o644)?;
+    let mono = read(&site.join("martian-mono.woff2"))?;
+    put(&out.join("MartianMono-400.ttf"), &instance(&provider(&mono, 0)?, &[(b"wght", 400.0), (b"wdth", 100.0)])?, 0o644)?;
     let marks: Vec<char> = ('\u{3000}'..'\u{3040}').chain('\u{3131}'..'\u{3190}').chain(['\u{2026}', '\u{b7}', '\u{203b}']).collect();
-    let regular = read(noto_kr)?;
-    put(&out.join("NotoSansKR-Regular.otf"), &cut(&regular, ('\u{AC00}'..='\u{D7A3}').chain(marks.iter().copied()))?, 0o644)?;
-    let semibold = instance(&provider(&read(noto)?, NOTO_KR)?, &[(b"wght", 600.0)])?;
-    put(&out.join("NotoSansKR-SemiBold.otf"), &cut(&semibold, catalog_syllables().into_iter().chain(marks))?, 0o644)
+    let whole = read(wanted)?;
+    let regular = instance(&provider(&whole, 0)?, &[(b"wght", 400.0)])?;
+    put(&out.join("WantedSans-Hangul-400.ttf"), &cut(&regular, ('\u{AC00}'..='\u{D7A3}').chain(marks.iter().copied()))?, 0o644)?;
+    let semibold = instance(&provider(&whole, 0)?, &[(b"wght", 600.0)])?;
+    put(&out.join("WantedSans-Hangul-600.ttf"), &cut(&semibold, catalog_syllables().into_iter().chain(marks))?, 0o644)
 }
 
 #[cfg(test)]

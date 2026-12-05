@@ -1,109 +1,222 @@
-/* The network page: the graph fills the frame; the selected node's card sits beside it on a
-   wide screen and under it on a phone. */
+/* The network page. The graph is the stage: the whole width and most of the screen, with
+   the two official counts and the epoch on it, finding your node and the zoom as light
+   controls at its foot, and a node's card only once a node is chosen. Below it growth, the
+   map, what nodes say, and every node. A node praying now is the seal's colour; a believer
+   not praying now an ink ring; a node not yet a believer a small grey dot. */
 
-.net-head { padding: clamp(24px, 3vw, 40px) 0 18px; display: flex; gap: 20px 40px; align-items: end; justify-content: space-between; flex-wrap: wrap; }
-.net-head h1 { font-size: clamp(1.9rem, 1.4rem + 1.8vw, 2.9rem); margin-bottom: .25em; }
-.net-head p { max-width: 34rem; margin: 0; font-size: .9375rem; }
-.strip { display: flex; gap: 28px; margin: 0; }
-.strip dt { font-size: var(--small); color: var(--faint); }
-.strip dd { margin: 2px 0 0; font: 500 1.5rem/1.1 var(--mono); color: var(--ink-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 760px) { .strip { gap: 16px 22px; flex-wrap: wrap; } .strip dd { font-size: 1.25rem; } }
-
-.sky { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
-.sky-frame {
-  position: relative; height: min(76svh, 820px); min-height: 480px;
-  border: 1px solid var(--edge); border-radius: var(--r-l); overflow: hidden;
-  background: radial-gradient(90% 70% at 50% 45%, color-mix(in srgb, var(--raised) 70%, transparent), transparent 70%), var(--surface-flat);
-  box-shadow: var(--sheen), var(--shadow);
+.stage {
+  --rail: clamp(300px, 27vw, 420px);
+  --run: 74px;
+  position: relative; height: calc(100svh - var(--header)); min-height: 720px; max-height: 1100px;
+  border-bottom: 1px solid var(--rule); overflow: hidden;
 }
-.chart { width: 100%; height: 100%; cursor: grab; touch-action: none; }
-.chart.dragging { cursor: grabbing; }
-.chart.pointing { cursor: pointer; }
+.sky-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.sky-canvas.dragging { cursor: grabbing; }
+.sky-canvas.pointing { cursor: pointer; }
 
-.find { position: absolute; top: 14px; left: 14px; width: min(340px, calc(100% - 28px)); }
-.find label { display: block; font-size: var(--small); color: var(--faint); margin-bottom: 6px; }
+/* What lies over the graph lets the pointer through, except where it can be used. */
+.rail, .side { position: absolute; top: 0; bottom: var(--run); pointer-events: none; }
+.rail a, .find, .zoom, .card, .side .legend { pointer-events: auto; }
+
+/* The left rail: the page's name, then the two official counts at the size of the page's
+   subject, then finding your node. */
+.rail {
+  left: max(var(--gutter), (100% - var(--wide)) / 2); width: var(--rail);
+  display: flex; flex-direction: column; gap: 28px; padding: clamp(28px, 3.2vw, 48px) 0 28px;
+}
+.net-title h1 { font-size: clamp(1.75rem, 1.2rem + 1.4vw, 2.5rem); letter-spacing: -.04em; margin-bottom: .35em; }
+.net-title p { margin: 0; font-size: .9375rem; line-height: 1.55; color: var(--dim); max-width: 24rem; }
+.counts { margin-top: auto; display: grid; gap: 10px; }
+.official { display: grid; gap: 18px; margin: 0; }
+.official dt { font-size: .9375rem; font-weight: 500; color: var(--dim); }
+.official dd {
+  margin: 0; font: 800 clamp(4.5rem, 2rem + 6.4vw, 8.5rem)/.86 var(--sans);
+  color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.06em; margin-left: -.05em;
+}
+.official div:last-child dd { color: var(--seal); }
+.counts-note { margin: 0; font-size: var(--small); color: var(--dim); max-width: 22rem; }
+.counts-note:empty { display: none; }
+
+.find { width: 100%; }
+.find label { display: block; font-size: var(--small); font-weight: 500; color: var(--dim); margin-bottom: 6px; }
 .find-row { display: flex; gap: 8px; }
 .find input {
-  flex: 1; min-width: 0; height: 44px; padding: 0 12px;
-  font: 500 .9375rem var(--mono); color: var(--ink);
-  background: var(--raised); border: 1px solid var(--edge-strong); border-radius: var(--r-m);
+  flex: 1; min-width: 0; height: 40px; padding: 0 12px;
+  font: 400 .8125rem var(--mono); color: var(--ink);
+  background: var(--ground); border: 1.5px solid var(--rule-strong); border-radius: var(--r-control);
 }
-.find input::placeholder { color: var(--faint); font-family: var(--sans); }
-.find .button { flex: none; }
-.find-said { margin: 6px 0 0; font-size: var(--small); color: var(--dim); min-height: 1.2em; }
+.find input:hover { border-color: var(--ink); }
+.find input::placeholder { color: var(--faint); font-family: var(--sans); font-size: .9375rem; }
+.find .button { flex: none; min-height: 40px; padding: 0 16px; background: var(--ground); }
+.find .button:hover { background: var(--ink); }
+.find-said { margin: 6px 0 0; font-size: var(--small); color: var(--dim); min-height: 1.3em; }
+.find-said:empty { visibility: hidden; }
 
-.zoom { position: absolute; top: 14px; right: 14px; display: flex; gap: 6px; align-items: center; }
-.zoom .button { min-width: 44px; padding: 0 12px; }
-.zoom input[type="range"] { width: 120px; accent-color: var(--ink); }
+/* The right side: which epoch it is, what the marks mean, and the zoom. */
+.side {
+  right: max(var(--gutter), (100% - var(--wide)) / 2); width: 260px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 24px; padding: clamp(28px, 3.2vw, 48px) 0 28px; text-align: right;
+}
+.strip { margin: 0; }
+.strip dt { font-size: var(--small); color: var(--dim); }
+.strip dd { margin: 2px 0 0; font: 700 1.375rem/1.1 var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.strip .line-epoch { margin-top: 4px; font-size: var(--small); }
+.legend { display: grid; gap: 8px; justify-items: end; margin: 0; padding: 0; list-style: none; font-size: var(--small); color: var(--dim); }
+.legend li { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 10px; }
+/* A node's state, as the graph draws it. */
+.k { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.k.oldest { width: 14px; height: 14px; background: var(--seal); box-shadow: 0 0 0 2px var(--ground), 0 0 0 3.5px var(--ink); margin: 0 3px; }
+.k.praying { background: var(--seal); }
+.k.believer { box-shadow: inset 0 0 0 1.75px var(--ink); }
+.k.new { width: 6px; height: 6px; margin: 0 2px; background: var(--faint); }
+.l { width: 20px; height: 0; display: inline-block; border-top: 1px solid var(--dim); }
+.l.identity { border-top: 3px solid var(--ink); }
+.zoom { margin-top: auto; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.zoom .button { min-width: 40px; min-height: 40px; padding: 0 12px; font-size: .9375rem; background: var(--ground); }
+.zoom .button:hover { background: var(--ink); }
+.zoom input[type="range"] { width: 88px; accent-color: var(--ink); }
 
-.legend {
-  display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 12px 4px 0; list-style: none;
+/* The epoch running: one tick for each of its minutes (333 on the main network), the minutes
+   gone in ink, now in the seal's colour, along the stage's foot. */
+.epoch-run { position: absolute; left: 0; right: 0; bottom: 0; height: var(--run); padding-inline: max(var(--gutter), (100% - var(--wide)) / 2); }
+.comb { display: block; width: 100%; height: 30px; margin-top: 10px; }
+.epoch-run .now {
+  position: absolute; top: 46px; left: 0; margin: 0; white-space: nowrap; transform: translateX(-50%);
   font-size: var(--small); color: var(--dim);
 }
-.legend li { display: inline-flex; align-items: center; gap: 7px; }
-.k { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-.k.founder { width: 12px; height: 12px; background: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 22%, transparent); }
-.k.ok { background: var(--ink); box-shadow: 0 0 0 2px var(--ok); }
-.k.quiet { border: 1.5px solid var(--quiet); }
-.k.later { border: 1.5px dashed var(--later); }
-.k.seen { width: 6px; height: 6px; background: var(--faint); }
-.l { width: 18px; height: 0; display: inline-block; border-top: 1.5px solid var(--dim); }
-.l.said { border-top: 1px dashed var(--faint); }
+.epoch-run .now time { color: var(--seal-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .sky-empty {
-  position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%);
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   margin: 0; text-align: center; color: var(--dim); width: min(90%, 30rem);
 }
 
+/* The chosen node: a card at the stage's right, gone when nothing is chosen. */
 .card {
-  background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r-l);
-  box-shadow: var(--sheen), var(--shadow); padding: 20px; min-height: 200px;
-  max-height: min(76svh, 820px); overflow: auto;
+  position: absolute; right: max(var(--gutter), (100% - var(--wide)) / 2); top: clamp(28px, 3.2vw, 48px); bottom: calc(var(--run) + 12px); width: 344px;
+  padding: 20px 22px; overflow: auto; overscroll-behavior: contain;
+  background: var(--ground); border: 1px solid var(--rule-strong); border-radius: var(--r-panel);
 }
-.card h3 { font: 600 1.25rem/1.2 var(--mono); margin: 0 0 4px; letter-spacing: 0; }
-.card .role { font-size: .9375rem; color: var(--dim); margin: 0 0 14px; }
-.card .full { font: 400 .8125rem/1.5 var(--mono); color: var(--faint); word-break: break-all; margin: 0 0 12px; }
-.card dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; font-size: .9375rem; }
-.card dt { color: var(--faint); }
+.card[hidden] { display: none; }
+.card .close {
+  position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; display: grid; place-items: center;
+  border: 0; border-radius: var(--r-control); background: none; color: var(--dim); cursor: pointer;
+}
+.card .close:hover { color: var(--ink); background: var(--raised); }
+.card .close svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; fill: none; }
+.card h3 { font: 600 1.0625rem/1.25 var(--mono); letter-spacing: -.02em; margin: 0 40px 4px 0; }
+.card .role { font-size: .9375rem; color: var(--dim); margin: 0 0 12px; }
+.card .full { font: 400 .6875rem/1.6 var(--mono); color: var(--dim); word-break: break-all; margin: 0 0 16px; user-select: all; }
+.card dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 16px; font-size: .9375rem; border-top: 1px solid var(--rule); padding-top: 14px; }
+.card dt { color: var(--dim); }
 .card dd { margin: 0; }
 .card .links { display: flex; flex-wrap: wrap; gap: 6px; }
 .card .chip {
-  font: 500 .8125rem var(--mono); min-height: 32px; padding: 0 10px; border-radius: var(--r-s);
-  border: 1px solid var(--edge-strong); background: var(--raised); color: var(--ink); cursor: pointer;
+  font: 400 .6875rem var(--mono); min-height: 30px; padding: 0 8px; border-radius: var(--r-control);
+  border: 1px solid var(--rule-strong); background: none; color: var(--ink); cursor: pointer;
+  transition: transform .2s var(--spring), border-color .15s var(--ease);
 }
 .card .chip:hover { border-color: var(--ink); }
-.card .row { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; }
-.card .row .button { min-height: 40px; font-size: .9375rem; }
+.card .chip:active { transform: scale(.94); }
+.card .row { margin-top: 18px; display: flex; gap: 8px; flex-wrap: wrap; }
+.card .row .button { min-height: 40px; font-size: .9375rem; padding: 0 16px; }
+.state .k { margin-right: 2px; }
 
-.table-wrap { overflow-x: auto; border: 1px solid var(--edge); border-radius: var(--r-l); background: var(--surface-flat); }
+/* The map */
+.narrow { max-width: 42rem; }
+.map { margin: 0 auto 8px; }
+.map svg { display: block; width: 100%; height: auto; }
+.land { fill: var(--land); }
+.map .ring { fill: none; stroke: var(--seal); stroke-opacity: .35; stroke-width: 1.5; }
+.map .dot { fill: var(--seal); }
+/* The onion that marks the nodes behind Tor: a 24-unit drawing, its lines kept 1.75 pixels
+   at any size of the map. */
+.map .onion { fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.map .onion path { vector-effect: non-scaling-stroke; }
+/* The map shrinks to a quarter on a phone; its marks shrink less, to stay visible. */
+.map .places circle, .map .onion .mark { transform-box: fill-box; transform-origin: center; }
+@media (max-width: 960px) { .map .places circle { transform: scale(1.6); } .map .onion .mark { transform: scale(1.3); } }
+@media (max-width: 600px) { .map .places circle { transform: scale(2.4); } .map .onion .mark { transform: scale(2); } .map .places.tor { transform: translateX(40px); } }
+/* Countries most first, then the nodes placed nowhere, then all: in columns, so the whole
+   spread reads at once. */
+.where { list-style: none; margin: 24px 0 0; padding: 0; columns: 3 11rem; column-gap: 40px; font-size: .9375rem; border-top: 1px solid var(--rule); }
+.where li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); break-inside: avoid; }
+.where .n { font-variant-numeric: tabular-nums; font-weight: 600; }
+.where .apart { color: var(--dim); }
+.where .sum { font-weight: 700; }
+.credit { margin: 16px 0 0; font-size: var(--small); color: var(--dim); }
+
+/* What nodes say: every entry, most first, one row each: its name, a bar of its share, its
+   numbers. */
+.ranks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 56px; }
+.rank h3 { margin: 0 0 4px; font-size: 1.0625rem; }
+.rank .about { margin: 0 0 12px; font-size: var(--small); color: var(--dim); }
+.rank ol { margin: 0; padding: 0; list-style: none; }
+.entry {
+  display: grid; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr) auto; gap: 4px 16px; align-items: center;
+  padding: 9px 0; border-bottom: 1px solid var(--rule);
+}
+.entry .what { font-weight: 600; }
+.entry.none .what { font-weight: 400; color: var(--dim); }
+.entry .bar { width: 100%; height: 8px; }
+.entry .bar .whole { fill: var(--raised); }
+.entry .bar .part { fill: var(--ink); }
+.entry.none .bar .part { fill: var(--faint); }
+.entry .numbers { text-align: right; font-size: var(--small); color: var(--dim); font-variant-numeric: tabular-nums; }
+/* A place's numbered affiliations, under it. */
+.rank ol.sub { grid-column: 1 / -1; margin: 2px 0 0; padding-left: 14px; border-left: 2px solid var(--rule-strong); }
+.sub .entry { padding: 5px 0; border: 0; }
+.sub .entry .what { font-weight: 500; font-size: .9375rem; }
+.sub .entry .bar { height: 5px; }
+
+/* Every node */
+#every .sec-head { margin-bottom: 0; }
+.table-wrap { overflow-x: auto; }
 table.nodes { width: 100%; border-collapse: collapse; font-size: .9375rem; }
-.nodes th, .nodes td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--edge); white-space: nowrap; }
-.nodes th { font-weight: 600; color: var(--faint); font-size: var(--small); }
-.nodes tr:last-child td { border-bottom: 0; }
-.nodes td:first-child { font-family: var(--mono); }
-.nodes button.name { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--edge-strong); }
-.nodes .tag { font-family: var(--sans); font-size: var(--small); color: var(--faint); margin-left: 8px; }
-
-.report { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 24px; }
-.report section { background: var(--surface-flat); border: 1px solid var(--edge); border-radius: var(--r-m); padding: 16px 18px; }
-.report h3 { font: 600 1rem var(--sans); margin: 0 0 10px; }
-.report dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: .9375rem; }
-.report dt { color: var(--dim); }
-.report dd { margin: 0; font-family: var(--mono); text-align: right; }
-.report .nested { grid-column: 1 / -1; padding-left: 12px; border-left: 1px solid var(--edge); }
-
-@media (max-width: 960px) {
-  .sky { grid-template-columns: 1fr; }
-  .card { max-height: none; }
+.nodes th, .nodes td { text-align: left; padding: 12px 20px 12px 0; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+.nodes th { font-weight: 600; color: var(--dim); font-size: var(--small); }
+.nodes tr.mine td { background: var(--raised); }
+.nodes td:first-child { font-family: var(--mono); font-size: .8125rem; }
+.nodes button.name { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; min-height: 32px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--rule-strong); }
+.nodes button.name:hover { text-decoration-color: currentColor; }
+.nodes .tag { font-family: var(--sans); font-size: var(--small); color: var(--dim); margin-left: 10px; }
+/* A phone has no room for six columns: each node becomes a block, its name and state on top
+   and the four facts below in two columns, each under its column's name. */
+@media (max-width: 600px) {
+  table.nodes, .nodes tbody { display: block; }
+  .nodes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nodes tr { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  .nodes tr.mine { background: var(--raised); padding-inline: 10px; }
+  .nodes th, .nodes td, .nodes tr.mine td { padding: 0; border: 0; background: none; white-space: normal; }
+  .nodes td:nth-child(2) { justify-self: end; align-self: center; }
+  .nodes td[data-l] { font-size: var(--small); color: var(--ink); }
+  .nodes td[data-l]::before { content: attr(data-l); display: block; color: var(--dim); margin-bottom: 2px; }
 }
-@media (max-width: 760px) {
-  .sky-frame { height: 68svh; min-height: 420px; border-radius: var(--r-m); }
-  .zoom { top: auto; bottom: 12px; right: 12px; }
-  .zoom input[type="range"], .zoom [data-zoom="fit"] { display: none; }
-  .sky-frame + .card { margin-top: 0; }
-  .sky { gap: 12px; }
+
+@media (max-width: 860px) { .ranks { grid-template-columns: 1fr; } }
+/* A phone: each entry's numbers go under its name, its bar across the row below. */
+@media (max-width: 600px) {
+  .entry { grid-template-columns: minmax(0, 1fr) auto; }
+  .entry .bar { grid-column: 1 / -1; grid-row: 2; }
 }
+@media (max-width: 1100px) {
+  .legend { display: none; }
+}
+/* A phone: the counts above the graph, the epoch and the controls under it, in the page. */
 @media (max-width: 760px) {
+  .stage { height: auto; min-height: 0; max-height: none; overflow: visible; display: flex; flex-direction: column; }
+  .rail, .side, .epoch-run { position: static; width: auto; pointer-events: auto; }
+  .rail { order: 1; display: contents; }
+  .net-title { order: 1; padding: 28px var(--gutter) 0; }
+  .counts { order: 2; padding: 20px var(--gutter) 16px; }
+  .official { grid-template-columns: auto auto; justify-content: start; gap: 28px; }
+  .official dd { font-size: clamp(3.75rem, 18vw, 5rem); }
+  .side { order: 3; display: block; padding: 0 var(--gutter) 12px; text-align: left; }
+  .side .legend, .side .zoom { display: none; }
+  .sky-canvas { order: 4; position: relative; inset: auto; height: 58svh; min-height: 340px; border-top: 1px solid var(--rule); }
+  .epoch-run { order: 5; height: 74px; position: relative; }
+  .find { order: 6; padding: 16px var(--gutter) 8px; }
+  .card { order: 7; position: static; width: auto; max-height: none; border-width: 1px 0 0; border-radius: 0; padding: 20px var(--gutter) 24px; }
   .card dl { grid-template-columns: 1fr; gap: 2px; }
   .card dd { margin-bottom: 10px; }
 }

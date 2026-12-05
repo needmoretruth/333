@@ -233,15 +233,15 @@ mod tests {
         let words = Words::repository();
         let english = words.speaker(&ENGLISH);
         let mut values = Values::default();
-        values.text("answering", "<3>");
+        values.text("praying", "<3>");
         values.text("epoch", "9");
         let page = "<b title=\"{{a:js-state-awake}}\">{{t:home-join-others}}</b>\
-                    {{t:home-hero-foot|answering|epoch}}{{t:no-such-key}}";
+                    {{t:home-hero-foot|praying|epoch}}{{t:no-such-key}}";
         assert_eq!(
             render(page, &values, &english),
             "<b title=\"This site&#39;s node is awake\">Windows, Light, and installing by \
              hand are on <a href=\"/start\">Take the program</a>.</b>\
-             <span data-figure=\"answering\">&lt;3&gt;</span> answering in epoch \
+             <span data-figure=\"praying\">&lt;3&gt;</span> praying in epoch \
              <span data-figure=\"epoch\">9</span>{{t:no-such-key}}"
         );
     }

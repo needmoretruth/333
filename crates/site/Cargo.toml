@@ -17,7 +17,6 @@ path = "src/main.rs"
 n333-core.workspace = true
 # Only for the length prefix and the record limit a node's logs are written with, so
 # that the observer reads them by the same numbers they were written by.
-n333-store.workspace = true
 anyhow.workspace = true
 # `env` lets the observer's unit hand over the site node's name and invitation from an
 # environment file. A feature of a crate already in the tree; no crate added.
@@ -37,9 +36,7 @@ ureq.workspace = true
 nmt-indexnow = { path = "../vendor/nmt-indexnow" }
 rand_core.workspace = true
 serde.workspace = true
-# `raw_value` keeps the node's own `status --json` byte for byte inside the observation
-# instead of re-ordering its keys. A feature of a crate already in the tree; no crate added.
-serde_json = { workspace = true, features = ["raw_value"] }
+serde_json.workspace = true
 sha2.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -63,6 +60,11 @@ base64 = "0.22.1"
 # Unlike the ones above it is new to the tree; THIRD-PARTY.md names what the released
 # binary links, which this is not part of. MIT.
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
+# The observer places the addresses nodes state in their records on the network page's
+# map, from DB-IP's free city database (a MaxMind DB file, CC BY 4.0, credited on the
+# page). Reads the file only; no network. New to the tree, and not in the released
+# binary either. ISC.
+maxminddb = "0.33"
 
 [lints]
 workspace = true

@@ -682,6 +682,7 @@ reads until the node closes the connection. The answer starts with the line
 | `tags` | the tag lines of section 11.5, every entry of each ranking |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `servers` | `net`, `genesis`, `epoch`, then `server <identity> <address> <epochs>` per watched identity whose address record offers serving recent records, `snapshot ...` per one that offers a snapshot and `history ...` per one that keeps past windows (spec/archive.md) |
+| `nodes` | `net`, `genesis`, `epoch`, then `node <identity> created=<epoch> key=<16 hex> address=<address or -> door=0\|1 holders=<identity>,...` per watched node: its document's created epoch, its sample key (spec/sample.md 2), the address it is dialled at (with `door=1` a door another node holds open for it, spec/entry.md 11), else the address its newest address record states (an onion address a node without Tor does not dial), and the holders of its key in this node's DHT table, nearest first, which get its pushes (spec/sample.md 5), or `-`. For a client that draws the network; it reads every watched document, so it is asked rarely |
 | `stop` | `stopping`; the node then exits |
 | `reload` | `reloaded` after the node read its modules and their settings again (starting, restarting and stopping modules to match), or `restart` when a Tor module came or went, which changes how the node listens and dials: the caller restarts the node |
 

@@ -60,5 +60,26 @@ pub fn status_lines(engine: &Node) -> String {
     out
 }
 
+/// The answer to `nodes` in the local API: the network, then one `node` line per
+/// watched node with what a picture of the network needs (`n333_engine::Drawn`).
+#[must_use]
+pub fn nodes_lines(engine: &Node) -> String {
+    let s = engine.status();
+    let mut out = format!("net {}\ngenesis {}\nepoch {}\n", s.net, s.genesis.map_or("-".into(), |g| g.text()), s.epoch);
+    for d in engine.drawing() {
+        let holders: Vec<String> = d.holders.iter().map(|h| h.text()).collect();
+        out.push_str(&format!(
+            "node {} created={} key={:016x} address={} door={} holders={}\n",
+            d.id.text(),
+            d.created.map_or_else(|| "-".to_string(), |e| e.to_string()),
+            d.key,
+            d.address.as_deref().unwrap_or("-"),
+            u8::from(d.door),
+            if holders.is_empty() { "-".to_string() } else { holders.join(",") }
+        ));
+    }
+    out
+}
+
 /// How many entries of each tag ranking `status` lists; `tags` lists all.
 const STATUS_TAGS: usize = 5;

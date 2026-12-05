@@ -17,13 +17,13 @@ fn state(name: &str, samples: &[Sample]) -> (State, PathBuf) {
     std::fs::create_dir_all(&dir).unwrap();
     let now = unix_now_millis();
     let observation = serde_json::json!({
-        "format": 1, "as_of": now, "epoch": epoch_now(), "running": true,
-        "status": { "answering": 4, "roll": 2 },
+        "format": 2, "as_of": now, "epoch": epoch_now(), "net": 19_980, "running": true,
+        "counts": { "believers": 3, "praying": 4, "exact": true },
         "nodes": [
-            { "id": "f", "founder": true, "admitted": null },
-            { "id": "a", "admitted": 30 },
-            { "id": "b", "admitted": 31 },
-            { "id": "s", "admitted": null },
+            { "id": "f", "created": 30 },
+            { "id": "a", "created": 31 },
+            { "id": "b", "created": null },
+            { "id": "s", "created": 40 },
         ],
     });
     std::fs::write(dir.join("network.json"), observation.to_string()).unwrap();
@@ -59,10 +59,9 @@ fn samples(count: u64, gaps: &[u64]) -> Vec<Sample> {
         .map(|epoch| Sample {
             epoch,
             as_of: epoch * 19_980_000,
-            roll: 2 + epoch % 3,
-            answering: Some(epoch % 2),
-            saying: None,
-            tor: None,
+            believers: 2 + epoch % 3,
+            praying: epoch % 2,
+            nodes: 4,
             site_node_running: true,
         })
         .collect()
@@ -87,8 +86,8 @@ async fn with_no_history_the_page_says_so_and_still_gives_the_numbers_now() {
     let html = page(&state).await;
     assert_eq!(html.matches(TOO_FEW).count(), 2, "{html}");
     assert!(!html.contains("<svg viewBox=\"0 0 560"));
-    assert!(html.contains("<dt>On the roll, founder included</dt><dd>3</dd>"));
-    assert!(html.contains("<dt>Answering</dt><dd>4</dd>"));
+    assert!(html.contains("<dt>Believers</dt><dd>3</dd>"));
+    assert!(html.contains("<dt>Praying now</dt><dd>4</dd>"));
     assert!(html.contains(&format!("<dd>{} <span class=\"line-epoch\">", epoch_now())));
     assert!(html.contains(&format!(
         r#"<a href="https://github.com/needmoretruth/333/commit/{}"><code>abc1234</code></a>"#,
@@ -116,18 +115,18 @@ async fn many_samples_are_drawn_and_written_out() {
     let (state, dir) = state("many", &samples(400, &[now - 10, now - 8]));
     let html = page(&state).await;
     assert!(!html.contains(TOO_FEW));
-    assert_eq!(html.matches("<path class=\"series roll\"").count(), 2);
-    assert_eq!(html.matches("<path class=\"series answering\"").count(), 2);
+    assert_eq!(html.matches("<path class=\"series believers\"").count(), 2);
+    assert_eq!(html.matches("<path class=\"series praying\"").count(), 2);
     // Epoch now-9 stands alone between two gaps: a dot, not a line.
-    assert_eq!(html.matches("<circle class=\"point roll\"").count(), 2);
+    assert_eq!(html.matches("<path class=\"point believers\"").count(), 2);
     let last = now - 1;
     let latest = (2 + last % 3, last % 2);
     let said = |first: u64| {
         format!(
-            "Epochs {first} to {last}, from {} to {}. On the roll: lowest 2, highest 4, latest {}. \
-             Answering: lowest 0, highest 1, latest {}.",
-            super::chart::day(first),
-            super::chart::day(last),
+            "Epochs {first} to {last}, from {} to {}. Believers: lowest 2, highest 4, latest {}. \
+             Praying now: lowest 0, highest 1, latest {}.",
+            super::chart::day(first, 19_980),
+            super::chart::day(last, 19_980),
             latest.0,
             latest.1
         )
@@ -137,7 +136,11 @@ async fn many_samples_are_drawn_and_written_out() {
         "the last 333 epochs: {html}"
     );
     assert!(html.contains(&said(now - 400)), "everything");
-    assert!(html.contains(&format!(">{}</text>", now - 400)));
+    // The axis names days, not epoch numbers.
+    assert!(html.contains(&format!(
+        "<span>{}</span>",
+        super::chart::day(now - 400, 19_980)
+    )));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -146,8 +149,8 @@ async fn the_json_says_what_the_page_says_and_the_sitemap_lists_the_page() {
     let (state, dir) = state("json", &samples(3, &[]));
     let json: serde_json::Value =
         serde_json::from_str(&body(pages::status_api(&state)).await).unwrap();
-    assert_eq!(json["now"]["roll"], 3);
-    assert_eq!(json["now"]["answering"], 4);
+    assert_eq!(json["now"]["believers"], 3);
+    assert_eq!(json["now"]["praying"], 4);
     assert_eq!(json["now"]["site_node_running"], true);
     assert_eq!(json["machine"]["version"], "abc1234");
     assert_eq!(json["history"].as_array().unwrap().len(), 3);

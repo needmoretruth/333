@@ -9,13 +9,16 @@
 //! {
 //!   "epoch": <the epoch that ended>,
 //!   "as_of": <ms since 1970 of the last observation in it>,
-//!   "roll": <nodes on the roll, its founder included>,
-//!   "answering": <the site node's `status.answering`>,     absent if it never said
-//!   "saying": <statements on the board>,                   absent: the observer cannot see it
-//!   "tor": <of those, the onion ones>,                     absent, likewise
+//!   "believers": <the official count of believers the site node read>,
+//!   "praying": <the official count of nodes praying>,
+//!   "nodes": <nodes the site node watched>,
 //!   "site_node_running": <did the site node answer>
 //! }
 //! ```
+//!
+//! A line of the first network's file (`roll`, `answering`) does not read, so it is
+//! dropped the next time a line is written: its epochs and counts were of another
+//! network.
 //!
 //! NUMBERS ONLY. A line holds counts, an epoch, a time and a yes or no: never a name and
 //! never an address, so nothing in it is more than the observation already made public.
@@ -50,17 +53,12 @@ pub(crate) struct Sample {
     pub(crate) epoch: u64,
     /// When the observation this was taken from was written, in milliseconds.
     pub(crate) as_of: u64,
-    /// Nodes on the roll, its founder included.
-    pub(crate) roll: u64,
-    /// The site node's count of nodes answering, if it gave one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) answering: Option<u64>,
-    /// Statements on the board, if whoever wrote this could see it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) saying: Option<u64>,
-    /// Of those, the ones naming an onion address.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) tor: Option<u64>,
+    /// Believers, the official count the site node read.
+    pub(crate) believers: u64,
+    /// Nodes praying, the official count the site node read.
+    pub(crate) praying: u64,
+    /// Nodes the site node watched.
+    pub(crate) nodes: u64,
     /// Whether the site node answered on its socket.
     pub(crate) site_node_running: bool,
 }
@@ -70,30 +68,20 @@ pub(crate) fn beside(observation: &Path) -> PathBuf {
     observation.with_file_name(FILE)
 }
 
-/// Nodes on the roll in an observation, its founder included: every node that is a
-/// founder or was admitted. `None` if the observation lists no nodes.
-pub(crate) fn on_roll(observed: &Value) -> Option<u64> {
-    let nodes = observed.get("nodes")?.as_array()?;
-    let counted = nodes.iter().filter(|node| {
-        let founder = node.get("founder").and_then(Value::as_bool) == Some(true);
-        let admitted = node.get("admitted").is_some_and(|epoch| !epoch.is_null());
-        founder || admitted
-    });
-    u64::try_from(counted.count()).ok()
-}
-
-/// The line for the epoch an observation was written in, if it says enough.
+/// The line for the epoch an observation was written in, if it says enough: a
+/// node that was not running gave no counts of its own for that epoch.
 pub(crate) fn sample_of(observed: &Value) -> Option<Sample> {
+    let running = observed.get("running").and_then(Value::as_bool) == Some(true);
+    if !running {
+        return None;
+    }
     Some(Sample {
         epoch: observed.get("epoch")?.as_u64()?,
         as_of: observed.get("as_of")?.as_u64()?,
-        roll: on_roll(observed)?,
-        answering: observed
-            .pointer("/status/answering")
-            .and_then(Value::as_u64),
-        saying: None,
-        tor: None,
-        site_node_running: observed.get("running").and_then(Value::as_bool) == Some(true),
+        believers: observed.pointer("/counts/believers")?.as_u64()?,
+        praying: observed.pointer("/counts/praying")?.as_u64()?,
+        nodes: u64::try_from(observed.get("nodes")?.as_array()?.len()).ok()?,
+        site_node_running: running,
     })
 }
 
@@ -213,10 +201,9 @@ mod tests {
         Sample {
             epoch,
             as_of: epoch * 19_980_000,
-            roll: epoch % 7,
-            answering: Some(epoch % 5),
-            saying: None,
-            tor: None,
+            believers: epoch % 7,
+            praying: epoch % 5,
+            nodes: epoch % 9,
             site_node_running: true,
         }
     }
@@ -224,37 +211,30 @@ mod tests {
     #[test]
     fn an_observation_gives_numbers_only_and_only_once_its_epoch_has_ended() {
         let previous = serde_json::json!({
-            "format": 1, "as_of": 5_000, "epoch": 41, "running": true,
-            "invitation": "333:192.0.2.7:3333",
-            "status": { "answering": 3, "roll": 2 },
-            "nodes": [
-                { "id": "f", "founder": true, "admitted": null },
-                { "id": "a", "admitted": 30 },
-                { "id": "b", "admitted": 31 },
-                { "id": "s", "admitted": null },
-            ],
-        })
-        .to_string();
-        assert_eq!(ended(previous.as_bytes(), 41), None);
-        let sample = ended(previous.as_bytes(), 42).unwrap();
-        assert_eq!(
-            sample,
-            Sample {
-                epoch: 41,
-                as_of: 5_000,
-                roll: 3,
-                answering: Some(3),
-                saying: None,
-                tor: None,
-                site_node_running: true,
-            }
-        );
+            "format": 2, "as_of": 5_000, "epoch": 41, "running": true,
+            "invitation": "3331abc@192.0.2.7:3333",
+            "counts": { "believers": 2, "praying": 3 },
+            "nodes": [{ "id": "a" }, { "id": "b" }, { "id": "c" }],
+        });
+        let bytes = previous.to_string();
+        assert_eq!(ended(bytes.as_bytes(), 41), None);
+        let sample = ended(bytes.as_bytes(), 42).unwrap();
         let line = serde_json::to_string(&sample).unwrap();
         assert_eq!(
             line,
-            r#"{"epoch":41,"as_of":5000,"roll":3,"answering":3,"site_node_running":true}"#
+            r#"{"epoch":41,"as_of":5000,"believers":2,"praying":3,"nodes":3,"site_node_running":true}"#
         );
         assert_eq!(ended(b"not json", 42), None);
+        let mut down = previous;
+        down["running"] = false.into();
+        assert_eq!(
+            ended(down.to_string().as_bytes(), 42),
+            None,
+            "a node that was down said nothing"
+        );
+        let first_network =
+            br#"{"epoch":41,"as_of":5000,"roll":3,"answering":3,"site_node_running":true}"#;
+        assert!(parse(first_network).0.is_empty());
     }
 
     #[test]

@@ -298,7 +298,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_board_and_the_map_are_in_the_page_before_any_script_runs() {
+    async fn the_board_and_the_network_are_in_the_page_before_any_script_runs() {
         let dir = std::env::temp_dir().join(format!("n333-site-pages-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let site = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site");
@@ -344,17 +344,60 @@ mod tests {
         assert!(board.contains(" · CA</p>") && board.contains(" · through Tor</p>"));
         assert!(board.contains("data-board-empty hidden"));
 
-        let (_, map) = get(&state, "/map").await;
-        assert!(map.contains(r#"<span data-c="CA">CA</span></td><td class="n">1</td>"#));
-        assert!(map.contains(r#"<tr><td>Tor</td><td class="n">1</td></tr>"#));
+        // The network page, from a v2 observation: two nodes in one place, one behind
+        // Tor, one through another node's door.
+        let observation = serde_json::json!({
+            "format": 2, "as_of": n333_core::epoch::unix_now_millis(), "epoch": 100, "net": 20,
+            "running": true, "invitation": "3331a@the333.dev:3333",
+            "counts": { "believers": 3, "praying": 2, "exact": true, "held": 4 },
+            "nodes": [
+                { "id": "3331aaaaaaaaaaaaa", "created": 40, "site": true, "present": 59, "absent": 1,
+                  "believer": true, "praying": true, "reach": "direct", "country": "CA", "holders": [] },
+                { "id": "3331bbbbbbbbbbbbb", "created": 70, "present": 30, "absent": 0,
+                  "believer": true, "praying": false, "reach": "direct", "country": "CA", "holders": [] },
+                { "id": "3331ccccccccccccc", "created": 90, "believer": true, "praying": true,
+                  "reach": "tor", "holders": [] },
+                { "id": "3331ddddddddddddd", "created": 99, "reach": "door", "holders": [] },
+            ],
+            "places": [{ "lon": -76, "lat": 45, "n": 2 }],
+            "countries": [{ "c": "CA", "n": 2 }],
+            "tags": null,
+        });
+        std::fs::write(dir.join("network.json"), observation.to_string()).unwrap();
+        let (status, network) = get(&state, "/network").await;
+        assert_eq!(status, StatusCode::OK);
         assert!(
-            map.contains(r#"<tr class="sum"><td>All of us saying</td><td class="n">2</td></tr>"#)
+            network.contains(r#"<dd data-figure="believers">3</dd>"#),
+            "{network}"
+        );
+        assert!(network.contains(r#"<dd data-figure="praying">2</dd>"#));
+        assert!(network.contains(r#"<span data-c="CA">CA</span></span><span class="n">2</span>"#));
+        assert!(network.contains(
+            r#"<li class="apart"><span>Through Tor</span><span class="n">1</span></li>"#
+        ));
+        assert!(network.contains(
+            r#"<li class="apart"><span>Through another node</span><span class="n">1</span></li>"#
+        ));
+        assert!(
+            network
+                .contains(r#"<li class="sum"><span>All nodes</span><span class="n">4</span></li>"#)
         );
         assert!(
-            map.contains(r#"<circle class="dot" cx="416" cy="180" r="6"><title>1 node</title>"#)
+            network
+                .contains(r#"<circle class="dot" cx="416" cy="180" r="6"><title>2 nodes</title>"#)
         );
-        let tor = map.split(r#"<g id="tor-dots">"#).nth(1).unwrap();
+        let tor = network.split(r#"<g class="places tor">"#).nth(1).unwrap();
         assert!(tor.starts_with(r#"<circle class="ring""#), "{tor}");
+        assert!(network.contains(r#"data-pick="3331aaaaaaaaaaaaa">3331aaaaaaaa</button><span class="tag">this site</span>"#));
+        assert!(network.contains("<code>333-nano join 3331a@the333.dev:3333</code>"));
+        assert!(!network.contains("id=\"tags\""), "no tags, no section");
+        assert!(!network.contains("{{"), "every token is filled");
+        for (old, new) in [("/map", "/network#map"), ("/ko/map", "/ko/network#map")] {
+            let request = Request::get(old).body(Full::new(Bytes::new())).unwrap();
+            let reply = handle(Arc::clone(&state), request).await;
+            assert_eq!(reply.status(), StatusCode::MOVED_PERMANENTLY);
+            assert_eq!(reply.headers()[hyper::header::LOCATION], new);
+        }
 
         let (status, korean) = get(&state, "/ko/333").await;
         assert_eq!(status, StatusCode::OK);

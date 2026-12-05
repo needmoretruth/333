@@ -14,78 +14,58 @@ js-state-awake = 이 사이트의 노드가 깨어 있습니다
 js-state-not-running = 이 사이트의 노드가 꺼져 있습니다
 js-in-hours = { $h }시간 { $m }분 뒤
 js-in-minutes = { $m }분 뒤
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = 이 계보의 { $n }번째 에포크
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = 네트워크의 { $n }번째 에포크
 
 ## The network
 
-js-network-state-founder = 어느 명부에도 없음
-js-network-state-ok = 이번 에포크에 응답
-js-network-state-quiet = 이번 에포크에 침묵
-js-network-state-later = 다음 에포크부터 집계
-js-network-state-seen = 보였지만 명부에 없음
-js-network-awake = 깨어 있음
+js-network-state-praying = 지금 기도 중
+js-network-state-believer = 신자
+js-network-state-new = 아직 신자 아님
+js-network-awake = 실행 중
 js-network-not-running = 꺼져 있음
 # Under a node in the graph, once its owner has marked it.
 js-network-yours-label = { $name } (내 노드)
-js-network-find-bad = 노드 이름은 16진수입니다. 앞 6자 이상을 입력하세요.
-js-network-find-none = 이 사이트의 노드는 그 이름의 노드를 본 적이 없습니다.
+js-network-find-bad = 노드 이름은 3331로 시작합니다. 앞 6자 이상을 입력하세요.
+js-network-find-none = 이 사이트의 노드가 지켜보는 노드 가운데 그 이름은 없습니다.
 js-network-find-many = 그렇게 시작하는 노드가 { $count }개입니다. 이름을 더 입력하세요.
 js-network-find-marked = 이 기기에서 내 노드로 표시했습니다.
-js-network-select = 노드를 고르면 이 사이트의 노드가 그 노드에 대해 아는 것이 나옵니다.
-js-network-role-founder = 이 계보의 창시자
+js-network-close = 닫기
+js-network-role-oldest = 가장 오래된 노드
 js-network-role-site = 이 사이트의 노드
 js-network-role-yours = 내 노드 (이 기기에서 표시)
 js-network-role-none = 네트워크의 노드
 js-network-col-name = 이름
-js-network-col-state = 이번 에포크
-js-network-col-given = 파일 받음
-js-network-col-counted = 집계 시작
-js-network-col-answered = 마지막 응답
-js-network-col-said = 말함
-js-network-col-reached = 연결 방식
-js-network-row-said = 이번 에포크에 말함
-js-network-row-handed = 파일을 건넨 노드
-js-network-row-testimony = 증언
-js-network-given-by = 에포크 { $epoch }, { $sponsor }에게서
-js-network-given-founder = 받은 적 없음. 이 계보를 시작했습니다.
-js-network-given-none = 명부에 없음
+js-network-col-state = 지금
+js-network-col-created = 생성
+js-network-col-prayed = 기도
+js-network-col-reach = 연결
+js-network-col-country = 나라
+js-network-row-keepers = 기도를 맡은 노드
+js-network-row-keeps-for = 기도를 맡긴 노드
+js-network-row-identity = 같은 신원
 js-network-epoch = 에포크 { $epoch }
-js-network-epoch-now = { $epoch } (이번 에포크)
-js-network-epoch-ago = { $epoch } ({ $ago } 전)
-js-network-more = 아래 표에 { $count }개 더 있음
-js-network-nothing = 없음
+# Epochs this node was present in, of those this site's node marked it in.
+js-network-prayed = { $marked }에포크 중 { $present }번
+js-network-more = 외 { $count }개
 js-network-reach-direct = 직접
+js-network-reach-door = 다른 노드를 거쳐
 js-network-reach-tor = Tor로
-js-network-reach-tor-short = Tor
-js-network-reach-unknown = 알 수 없음
-js-network-testimony = 질문받음 { $asked }, 질문함 { $asking } (최근 3에포크)
+js-network-reach-none = 주소 없음
 js-network-copy-name = 이름 복사
 js-network-select-name = 위의 이름을 선택하세요
-js-network-mine = 내 노드입니다
-js-network-tag-founder = 창시자
+js-network-mine = 내 노드로 표시
 js-network-tag-site = 이 사이트
+js-network-tag-group = 신원 공유
 js-network-tag-yours = 내 노드
-js-network-empty = 이 사이트의 노드는 아직 다른 노드를 보지 못했습니다.
-js-network-this-node = 이 노드
-js-network-yes = 예
-js-network-no = 아니요
-js-network-none = 없음
+js-network-empty = 이 사이트의 노드가 아직 다른 노드를 지켜보지 않습니다.
 
-## Where we are
+## The map
 
-js-map-watch = 실시간으로 보기
-js-map-stop = 그만 보기
-js-map-read-at = { $read_at } UTC에 읽음.
-js-map-unreadable = 지금은 게시판을 읽지 못했습니다.
-js-map-tor = Tor
-js-map-nowhere = 위치 모름
-js-map-nobody = 위치를 말하는 노드가 없습니다.
-js-map-all = 위치를 말하는 노드 전체
-# Nodes this site's node knows of, on the roll or its founder, that left no statement on
-# the board; with the row above, the count the network page shows.
-js-map-unsaid = 네트워크에 있지만 위치를 말하지 않음
+js-map-unknown = 위치를 찾지 못한 주소
+js-map-nobody = 이 사이트의 노드가 아직 지켜보는 노드가 없습니다.
+js-map-all = 모든 노드
 js-map-dot = 노드 { $count }개
 
 ## The board

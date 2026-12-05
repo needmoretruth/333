@@ -224,7 +224,7 @@ altogether, and `--meet somewhere.else` points it at a different one.
 
 Whoever runs that address learns which address your node speaks from, and from that the
 country it is in and a position rounded to whole degrees, which are counted and shown to
-anybody at [the333.dev/map](https://the333.dev/map/). A node answering only through Tor is
+anybody at [the333.dev/network](https://the333.dev/network#map). A node answering only through Tor is
 counted as Tor and placed in no country. That is what it costs and it is not nothing.
 
 If your node answers through Tor that address also learns which onion address belongs to

@@ -13,9 +13,8 @@ mod tor;
 
 use crate::catalog::{Lang, tr};
 use crate::link::{Order, Snapshot};
-use crate::ui::fonts::mark;
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, card, info, para, row, segments};
+use crate::ui::widgets::{self, card, info, para, row, seal, segments, theme_switch};
 use draft::Draft;
 use egui::{Align, Id, Layout, RichText, Ui};
 
@@ -31,6 +30,8 @@ pub struct Cx<'a> {
     pub expert: &'a mut bool,
     /// The language the user picked this frame.
     pub new_lang: Option<Lang>,
+    /// The theme the user switched to this frame.
+    pub new_theme: Option<crate::ui::theme::Theme>,
     /// The expert settings being edited.
     pub draft: &'a mut Draft,
     /// The home folder.
@@ -73,7 +74,8 @@ pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about:
     out
 }
 
-/// The header: the 333 mark, the app's name, the language switch.
+/// The header: the 333 seal, the app's name, the theme switch and the language
+/// switch, over a hairline, as the site's header.
 fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     let lang = cx.lang;
@@ -82,16 +84,21 @@ fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui,
         tokens::HEADER,
         |ui| {
-            ui.add(egui::Label::new(RichText::new("333").family(mark()).size(tokens::MARK).color(t.ink_strong)).selectable(false));
-            ui.add_space(2.0);
-            ui.add(egui::Label::new(RichText::new(tr(lang, "app.name")).size(tokens::TEXT).color(t.dim)).selectable(false));
+            seal(ui, &t);
+            ui.add_space(4.0);
+            ui.add(egui::Label::new(RichText::new(tr(lang, "app.name")).family(crate::ui::fonts::strong()).size(tokens::TEXT).color(t.ink)).selectable(false));
         },
         |ui| {
             if let Some(l) = segments(ui, &t, Id::unique("lang"), &choices, lang) {
                 cx.new_lang = Some(l);
             }
+            ui.add_space(4.0);
+            if theme_switch(ui, &t, tr(lang, "theme")).clicked() {
+                cx.new_theme = Some(if t.dark { crate::ui::theme::Theme::Light } else { crate::ui::theme::Theme::Dark });
+            }
         },
     );
+    widgets::divider(ui, &t);
 }
 
 /// The expert switch, in a card of its own under the modules.

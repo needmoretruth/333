@@ -7,10 +7,11 @@ let say = (key) => key;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const BEAT_VH = 0.85;
 
+const look = await import(`./look.js${new URL(import.meta.url).search}`);
+
 function tokens() {
-  const css = getComputedStyle(document.documentElement);
-  const get = (name) => css.getPropertyValue(name).trim();
-  return { ink: get("--ink"), dim: get("--dim"), faint: get("--faint"), edge: get("--edge-strong"), ok: get("--ok"), ground: get("--surface-flat") };
+  const c = look.colours("ink", "dim", "faint", "rule-strong", "seal", "ground");
+  return { ink: c.ink, dim: c.dim, faint: c.faint, edge: c["rule-strong"], seal: c.seal, ground: c.ground };
 }
 
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -36,7 +37,7 @@ function label(c, text, x, y, colour, size, face = "mono", align = "center") {
   c.fillStyle = colour;
   c.textAlign = align;
   c.textBaseline = "middle";
-  c.font = face === "mono" ? `500 ${size}px "JetBrains Mono", monospace` : `600 ${size}px "Fraunces", Georgia, serif`;
+  c.font = face === "mono" ? `400 ${size}px "Martian Mono", monospace` : `800 ${size}px "Wanted Sans", sans-serif`;
   c.fillText(text, x, y);
 }
 
@@ -68,7 +69,7 @@ function bytes(c, k, t) {
     k.c.fill();
     k.c.stroke();
     k.c.globalAlpha = p;
-    label(c, "3", x, cy + 0.04 * u, k.ink, 1.15 * u * (0.4 + 0.6 * p), "serif");
+    label(c, "3", x, cy + 0.04 * u, k.ink, 1.15 * u * (0.4 + 0.6 * p), "sans");
     label(c, "0x33", x, cy + size / 2 + 0.45 * u, k.faint, 0.3 * u);
     k.c.globalAlpha = 1;
   }
@@ -190,13 +191,13 @@ function counted(c, k, t, dark = 0, keep = -1) {
       const order = [...LIT].indexOf(i);
       const lit = i === keep || (order >= 0 && span(t, 0.1 + order * 0.04, 0.2 + order * 0.04) > 0.5 && order >= Math.round(dark * LIT.size));
       if (lit) on += 1;
-      node(c, x, y, 0.2 * u, lit ? k.ink : null, lit ? null : k.edge);
+      node(c, x, y, 0.2 * u, lit ? k.seal : null, lit ? null : k.edge);
     }
   }
   const y = cy + 2.3 * u;
-  label(c, String(on), cx - 1.6 * u, y, k.ink, 0.8 * u);
+  label(c, String(on), cx - 1.6 * u, y, k.seal, 0.8 * u, "sans");
   label(c, say("js-story-answering"), cx - 1.6 * u, y + 0.7 * u, k.dim, 0.28 * u);
-  label(c, String(GRID[0] * GRID[1]), cx + 1.6 * u, y, k.faint, 0.8 * u);
+  label(c, String(GRID[0] * GRID[1]), cx + 1.6 * u, y, k.faint, 0.8 * u, "sans");
   label(c, say("js-story-roll"), cx + 1.6 * u, y + 0.7 * u, k.faint, 0.28 * u);
   return on;
 }
@@ -212,7 +213,7 @@ function silence(c, k, t) {
     const years = 19683 - Math.floor(span(t, 0.56, 0.84) * 2);
     c.fillStyle = k.ground;
     c.fillRect(cx - 3.6 * u, cy + 1.6 * u, 7.2 * u, 1.6 * u);
-    label(c, say("js-story-years", { years }), cx, cy + 2.35 * u, k.ink, 0.62 * u);
+    label(c, say("js-story-years", { years }), cx, cy + 2.35 * u, k.ink, 0.62 * u, "sans");
     c.globalAlpha = 1;
   }
 }
@@ -233,7 +234,7 @@ export function story(section, speak) {
   marks.innerHTML = items.map(() => "<i></i>").join("");
   section.querySelector(".story-pin").append(marks);
   let colours = tokens();
-  matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
+  look.onTheme(() => {
     colours = tokens();
     draw();
   });
@@ -274,6 +275,6 @@ export function story(section, speak) {
     });
   }, { passive: true });
   addEventListener("resize", resize);
-  document.fonts.ready.then(resize);
+  Promise.all([document.fonts.load('400 12px "Martian Mono"'), document.fonts.load('800 12px "Wanted Sans"')]).then(resize, resize);
   resize();
 }

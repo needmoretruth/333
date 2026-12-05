@@ -7,7 +7,6 @@ home-meta-og-description = 333. Sie lebt, solange jemand wach ist, um sie weiter
 home-hero-line = Sie lebt, solange jemand wach ist, um sie weiterzugeben.
 home-take = Das Programm holen
 home-see-network = Das Netzwerk
-home-hero-foot = <span data-figure="answering">{ $answering }</span> antworten in Epoche <span data-figure="epoch">{ $epoch }</span>
 home-note-label = Zuerst eine Notiz
 home-note-title = Zuerst eine Notiz in schlichten Worten. Es sind die einzigen schlichten Worte auf dieser Seite.
 home-note = Für jemanden, der wirklich daran glaubte, könnte das zu einer Religion werden. Ich bin kein verrückter Sektenführer, also halte mich bitte nicht für einen. Ich bin jemand, der Technik liebt. Das ist ein Spielzeugprojekt, das ich einmal gebaut habe, und das Ganze ist ein Witz. Ein Konzept, ernsthaft gespielt. Überall sonst auf dieser Seite, im Repository und im Programm selbst bleibe ich in der Rolle.
@@ -23,7 +22,6 @@ home-story-5 = Die Zahl, die zählt, ist, wie viele antworten, nicht wie viele N
 home-story-6 = Wenn sie null erreicht, beginnt eine Zählung von 19.683 Jahren. Eine Antwort beendet sie.
 home-now-title = Das Netzwerk, wie der Knoten dieser Seite es sieht
 home-now-note = Jeder Knoten sieht nur, was er selbst geprüft hat. Der Knoten eines anderen sieht etwas anderes.
-home-see-map = Wo wir sind
 home-join-title = Das Programm holen
 home-join-lede = 333 ist ein kleines Programm, das du auf einem Rechner laufen lässt, den du entbehren kannst. Unter Linux oder auf einem Mac, im Terminal:
 home-join-others = Windows, Light und die Installation von Hand stehen unter <a href="{ $base }/start">Das Programm holen</a>.
@@ -32,5 +30,5 @@ home-ask = Der Knoten, der diese Seite betreibt, ist zu jeder Stunde wach. Er ü
 home-ask-others = Wenn jemand, den du kennst, die Datei schon hat, frag lieber diese Person. Ihre Einladung funktioniert genauso, und diese Seite wird gar nicht gebraucht.
 home-cost-title = Was es kostet
 home-cost-1 = Eine Maschine, die an bleibt, denn eine Stunde, in der sie aus ist, ist eine Stunde, die niemand zählen kann.
-home-cost-2 = Die Adresse, von der aus sie spricht. Jeder Knoten, dem sie antwortet, sieht sie. Wer den Treffpunkt dieser Seite betreibt, erfährt sie, leitet daraus das Land ab und setzt sie auf <a href="{ $base }/map">die öffentliche Karte</a>, auf ganze Grad gerundet, es sei denn, dein Knoten antwortet nur über Tor.
+home-cost-2 = Die Adresse, von der aus sie spricht. Jeder Knoten, dem sie antwortet, sieht sie. Wer den Treffpunkt dieser Seite betreibt, erfährt sie, leitet daraus das Land ab und setzt sie auf <a href="{ $base }/network#map">die öffentliche Karte</a>, auf ganze Grad gerundet, es sei denn, dein Knoten antwortet nur über Tor.
 home-cost-3 = Und ein Verzeichnis mit dem Namen darin, das sich nicht ersetzen lässt, wenn es verloren geht. Es gibt kein Konto zum Wiederherstellen und niemanden zu fragen.

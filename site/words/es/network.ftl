@@ -14,12 +14,7 @@ network-zoom-out = Alejar
 network-zoom-percent = Zoom, en porcentaje
 network-zoom-in = Acercar
 network-zoom-fit = Ajustar
-network-legend-founder = Fundador
-network-legend-handed = Entregó el archivo
-network-legend-testimony = Testimonio
 network-needs-script = El grafo necesita JavaScript. Los mismos datos están en <a href="/api/network">/api/network</a>.
 network-all-title = Todos los nodos
-network-report-title = Todo lo que informa este nodo
-network-report-note = La salida de <code>333 status --json</code> en el nodo de este sitio, a las { $asof }.
 network-join-title = Recibe el archivo del nodo de este sitio
 network-join-then = Luego <code>333 name</code> muestra el nombre de tu nodo, para buscarlo arriba.

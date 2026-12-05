@@ -5,9 +5,9 @@ use crate::link::{Link, Snapshot};
 use crate::prefs::Prefs;
 use crate::screen::draft::Draft;
 use crate::screen::{self, Cx};
+use crate::ui::fonts;
 use crate::ui::theme::{apply, tokens_for};
-use crate::ui::tokens::{self, DARK, Tokens};
-use crate::ui::{fonts, surface};
+use crate::ui::tokens::{self, Tokens};
 use egui::{CentralPanel, Frame, Margin, Panel, ScrollArea, Ui};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -44,7 +44,7 @@ impl App {
             prefs,
             prefs_path: Prefs::path(&home),
             home,
-            tokens: DARK,
+            tokens: tokens::light(),
             applied: None,
             fonts_set: false,
             draft: empty.clone(),
@@ -105,7 +105,7 @@ impl App {
     }
 
     /// Sends the user's orders to the link and keeps the window's own choices.
-    fn hand_on(&mut self, orders: Vec<crate::link::Order>, expert: bool, new_lang: Option<crate::catalog::Lang>) {
+    fn hand_on(&mut self, orders: Vec<crate::link::Order>, expert: bool, new_lang: Option<crate::catalog::Lang>, new_theme: Option<crate::ui::theme::Theme>) {
         for o in orders {
             self.link.send(o);
         }
@@ -113,6 +113,10 @@ impl App {
         self.prefs.expert = expert;
         if let Some(l) = new_lang {
             self.prefs.lang = l;
+            changed = true;
+        }
+        if let Some(theme) = new_theme {
+            self.prefs.theme = theme;
             changed = true;
         }
         if changed {
@@ -143,6 +147,7 @@ impl eframe::App for App {
             snap: &snap,
             expert: &mut expert,
             new_lang: None,
+            new_theme: None,
             draft: &mut self.draft,
             home: &self.home,
             orders: Vec::new(),
@@ -151,19 +156,18 @@ impl eframe::App for App {
         };
         let page = Margin { left: tokens::PAGE, right: tokens::PAGE, top: 0, bottom: 0 };
         if screen::has_foot(&cx) {
-            let foot = Frame::new().fill(t.ground_low).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
+            let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
             Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, &mut cx));
         }
-        let shown = CentralPanel::default().frame(Frame::new()).show(ui, |ui| {
-            ui.painter().add(surface::ground(ui.max_rect(), &t));
+        let shown = CentralPanel::default().frame(Frame::new().fill(t.ground)).show(ui, |ui| {
             let shown = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 Frame::new().inner_margin(page).show(ui, |ui| screen::draw(ui, &mut cx));
             });
             shown.content_size.y.ceil()
         });
-        let (orders, new_lang) = (std::mem::take(&mut cx.orders), cx.new_lang);
+        let (orders, new_lang, new_theme) = (std::mem::take(&mut cx.orders), cx.new_lang, cx.new_theme);
         self.fit_height(&ctx, shown.inner, snap.status.is_some());
-        self.hand_on(orders, expert, new_lang);
+        self.hand_on(orders, expert, new_lang, new_theme);
         if ring.is_some() {
             ctx.request_repaint();
         } else {

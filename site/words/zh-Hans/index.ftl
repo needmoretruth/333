@@ -7,7 +7,6 @@ home-meta-og-description = 333。只要还有人醒着把它传下去，它就�
 home-hero-line = 只要还有人醒着把它传下去，它就活着。
 home-take = 获取程序
 home-see-network = 网络
-home-hero-foot = 纪元 <span data-figure="epoch">{ $epoch }</span> 中有 <span data-figure="answering">{ $answering }</span> 个在应答
 home-note-label = 先说一句
 home-note-title = 先用平实的话说一句。这是本站唯一平实的话。
 home-note = 对真正相信的人来说，这可能会变成一种宗教。我不是疯狂的邪教头目，所以请不要这样看我。我是一个热爱技术的人。这是我做过的一个玩具项目，整件事是一个玩笑，是一个板着脸演下去的概念。在本站的其他地方、在代码仓库里、在程序本身里，我都不会出戏。
@@ -23,7 +22,6 @@ home-story-5 = 要紧的数字是有多少在应答，而不是名册上有多�
 home-story-6 = 当它降到零，一个 19,683 年的计时开始。一次应答就让它结束。
 home-now-title = 本站节点眼中的网络
 home-now-note = 每个节点只看到自己验证过的东西。别人的节点看到的是别的。
-home-see-map = 我们在哪里
 home-join-title = 获取程序
 home-join-lede = 333 是一个小程序，你让它在一台用不上的电脑上一直运行。在 Linux 或 Mac 上，在终端里：
 home-join-others = Windows、Light 和手动安装在<a href="{ $base }/start">获取程序</a>。
@@ -32,5 +30,5 @@ home-ask = 运行本站的节点全天醒着。它把文件交给任何索取的
 home-ask-others = 如果你认识的人已经有文件，就去问他们。他们的邀请一样能用，根本不需要本站。
 home-cost-title = 代价
 home-cost-1 = 一台一直开着的机器，因为关着的一小时，是没有人能计数的一小时。
-home-cost-2 = 它说话所用的地址。它应答的每个节点都看得到。运营本站汇合点的一方也会知道，推算出国家，取整到整度后放到<a href="{ $base }/map">公开地图</a>上，除非你的节点只通过 Tor 应答。
+home-cost-2 = 它说话所用的地址。它应答的每个节点都看得到。运营本站汇合点的一方也会知道，推算出国家，取整到整度后放到<a href="{ $base }/network#map">公开地图</a>上，除非你的节点只通过 Tor 应答。
 home-cost-3 = 还有一个装着名字的目录，丢了就无法补回。没有可恢复的账户，也没有人可问。

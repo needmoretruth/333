@@ -14,9 +14,9 @@ js-state-awake = This site's node is awake
 js-state-not-running = This site's node is not running
 js-in-hours = in { $h } h { $m } min
 js-in-minutes = in { $m } min
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = this line's { NUMBER($n, type: "ordinal") ->
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = the network's { NUMBER($n, type: "ordinal") ->
     [one] { $n }st
     [two] { $n }nd
     [few] { $n }rd
@@ -25,72 +25,52 @@ js-line-epoch = this line's { NUMBER($n, type: "ordinal") ->
 
 ## The network
 
-js-network-state-founder = Not on any roll
-js-network-state-ok = Answering this epoch
-js-network-state-quiet = Silent this epoch
-js-network-state-later = Counted from a later epoch
-js-network-state-seen = Seen, not on the roll
-js-network-awake = Awake
+js-network-state-praying = Praying now
+js-network-state-believer = Believer
+js-network-state-new = Not yet a believer
+js-network-awake = Running
 js-network-not-running = Not running
 # Under a node in the graph, once its owner has marked it.
-js-network-yours-label = { $name } · yours
-js-network-find-bad = A node's name is hexadecimal, at least the first 6 characters of it.
-js-network-find-none = This site's node has not seen a node with that name.
+js-network-yours-label = { $name } (yours)
+js-network-find-bad = A node's name begins with 3331. Type at least its first 6 characters.
+js-network-find-none = This site's node does not watch a node with that name.
 js-network-find-many = { $count } nodes begin with that. Type more of the name.
 js-network-find-marked = Marked as yours on this device.
-js-network-select = Select a node to see what this site's node knows about it.
-js-network-role-founder = Founder of this line
+js-network-close = Close
+js-network-role-oldest = The oldest node
 js-network-role-site = This site's node
 js-network-role-yours = Yours, on this device
-js-network-role-none = A node on the network
+js-network-role-none = A node of the network
 js-network-col-name = Name
-js-network-col-state = This epoch
-js-network-col-given = Given the file
-js-network-col-counted = Counted from
-js-network-col-answered = Last answered
-js-network-col-said = Said
-js-network-col-reached = Reached
-js-network-row-said = Said this epoch
-js-network-row-handed = Handed the file to
-js-network-row-testimony = Testimony
-js-network-given-by = epoch { $epoch }, by { $sponsor }
-js-network-given-founder = Nobody. It began this line.
-js-network-given-none = Not on the roll
+js-network-col-state = Now
+js-network-col-created = Created
+js-network-col-prayed = Prayed
+js-network-col-reach = Reached
+js-network-col-country = Country
+js-network-row-keepers = Keeps its prayers
+js-network-row-keeps-for = Keeps prayers of
+js-network-row-identity = Same identity
 js-network-epoch = epoch { $epoch }
-js-network-epoch-now = { $epoch } (this epoch)
-js-network-epoch-ago = { $epoch } ({ $ago } ago)
-js-network-more = and { $count } more in the table below
-js-network-nothing = Nothing
+# Epochs this node was present in, of those this site's node marked it in.
+js-network-prayed = { $present } of { $marked } epochs
+js-network-more = and { $count } more
 js-network-reach-direct = Directly
+js-network-reach-door = Through another node
 js-network-reach-tor = Through Tor
-js-network-reach-tor-short = Tor
-js-network-reach-unknown = Not known
-js-network-testimony = asked by { $asked }, asked { $asking } (last 3 epochs)
+js-network-reach-none = No address stated
 js-network-copy-name = Copy name
 js-network-select-name = Select the name above
 js-network-mine = This is my node
-js-network-tag-founder = founder
 js-network-tag-site = this site
+js-network-tag-group = shares an identity
 js-network-tag-yours = yours
-js-network-empty = No other node has been seen by this site's node yet.
-js-network-this-node = This node
-js-network-yes = Yes
-js-network-no = No
-js-network-none = None
+js-network-empty = This site's node does not watch another node yet.
 
-## Where we are
+## The map
 
-js-map-watch = Watch it live
-js-map-stop = Stop watching
-js-map-read-at = Read at { $read_at } UTC.
-js-map-unreadable = The board could not be read just now.
-js-map-tor = Tor
-js-map-nowhere = Nowhere the edge could place
-js-map-nobody = Nobody is saying where they are.
-js-map-all = All of us saying
-# Nodes this site's node knows of, on the roll or its founder, that left no statement on
-# the board; with the row above, the count the network page shows.
-js-map-unsaid = On the network, not saying where
+js-map-unknown = Address not placed
+js-map-nobody = This site's node does not watch a node yet.
+js-map-all = All nodes
 js-map-dot = { $count ->
     [one] { $count } node
    *[other] { $count } nodes

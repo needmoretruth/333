@@ -33,4 +33,4 @@ pub use home::{Home, Settings, Stored, read_identity, write_identity};
 pub use node::{Node, invite, open, run, unix_now};
 pub use platform::OsPlatform;
 pub use seal::Encrypt;
-pub use status::status_lines;
+pub use status::{nodes_lines, status_lines};

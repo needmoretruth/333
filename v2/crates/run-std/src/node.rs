@@ -306,6 +306,7 @@ impl Running {
                 (out, false)
             }
             "servers" => (crate::serving::servers_lines(&self.engine), false),
+            "nodes" => (crate::status::nodes_lines(&self.engine), false),
             "tags" => (crate::tags::tag_lines(&self.engine, usize::MAX), false),
             "invite" => (invite(&self.engine, self.engine.listen()).map_or("invite -\n".into(), |i| format!("invite {i}\n")), false),
             "stop" => ("stopping\n".into(), true),

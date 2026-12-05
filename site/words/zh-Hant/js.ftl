@@ -14,17 +14,12 @@ js-state-awake = 本站節點醒著
 js-state-not-running = 本站節點沒有執行
 js-in-hours = { $h } 小時 { $m } 分鐘後
 js-in-minutes = { $m } 分鐘後
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = 本譜系第 { $n } 個紀元
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = 網路第 { $n } 個紀元
 
 ## The network
 
-js-network-state-founder = 不在任何名冊上
-js-network-state-ok = 本紀元應答
-js-network-state-quiet = 本紀元沉默
-js-network-state-later = 從之後的紀元起計數
-js-network-state-seen = 見過，不在名冊上
 js-network-awake = 醒著
 js-network-not-running = 沒有執行
 # Under a node in the graph, once its owner has marked it.
@@ -33,59 +28,28 @@ js-network-find-bad = 節點的名字是十六進位制，至少輸入前 6 個�
 js-network-find-none = 本站節點沒見過叫這個名字的節點。
 js-network-find-many = 有 { $count } 個節點以此開頭。請多輸入一些名字。
 js-network-find-marked = 已在此裝置上標記為你的。
-js-network-select = 選擇一個節點，檢視本站節點對它的瞭解。
-js-network-role-founder = 本譜系的創始者
 js-network-role-site = 本站節點
 js-network-role-yours = 你的，在此裝置上
 js-network-role-none = 網路上的一個節點
 js-network-col-name = 名字
 js-network-col-state = 本紀元
-js-network-col-given = 收到檔案
-js-network-col-counted = 計數起點
-js-network-col-answered = 上次應答
-js-network-col-said = 已說
-js-network-col-reached = 到達方式
-js-network-row-said = 本紀元已說
-js-network-row-handed = 把檔案交給了
-js-network-row-testimony = 見證
-js-network-given-by = 紀元 { $epoch }，來自 { $sponsor }
-js-network-given-founder = 無人交給。它開始了這條譜系。
-js-network-given-none = 不在名冊上
 js-network-epoch = 紀元 { $epoch }
-js-network-epoch-now = { $epoch }（本紀元）
-js-network-epoch-ago = { $epoch }（{ $ago }前）
 js-network-more = 另有 { $count } 個在下表中
-js-network-nothing = 無
 js-network-reach-direct = 直接
 js-network-reach-tor = 經由 Tor
-js-network-reach-tor-short = Tor
-js-network-reach-unknown = 未知
-js-network-testimony = 被問 { $asked } 次，問了 { $asking } 次（最近 3 個紀元）
 js-network-copy-name = 複製名字
 js-network-select-name = 選中上面的名字
 js-network-mine = 這是我的節點
-js-network-tag-founder = 創始者
 js-network-tag-site = 本站
 js-network-tag-yours = 你的
 js-network-empty = 本站節點還沒見過其他節點。
-js-network-this-node = 這個節點
-js-network-yes = 是
-js-network-no = 否
-js-network-none = 無
 
 ## Where we are
 
-js-map-watch = 即時檢視
-js-map-stop = 停止檢視
-js-map-read-at = 讀取於 { $read_at } UTC。
-js-map-unreadable = 剛才無法讀取公告板。
-js-map-tor = Tor
-js-map-nowhere = 無法定位的地方
 js-map-nobody = 沒有人說自己在哪裡。
 js-map-all = 所有說明位置的
 # Nodes this site's node knows of, on the roll or its founder, that left no statement on
 # the board; with the row above, the count the network page shows.
-js-map-unsaid = 在網路上，但沒說在哪裡
 js-map-dot = { $count } 個節點
 
 ## The board

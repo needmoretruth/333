@@ -14,17 +14,12 @@ js-state-awake = Le nœud de ce site est éveillé
 js-state-not-running = Le nœud de ce site ne tourne pas
 js-in-hours = dans { $h } h { $m } min
 js-in-minutes = dans { $m } min
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = époque n° { $n } de cette lignée
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = époque n° { $n } du réseau
 
 ## The network
 
-js-network-state-founder = Sur aucun rôle
-js-network-state-ok = Répond à cette époque
-js-network-state-quiet = Silencieux à cette époque
-js-network-state-later = Compté à partir d’une époque ultérieure
-js-network-state-seen = Vu, pas au rôle
 js-network-awake = Éveillé
 js-network-not-running = Ne tourne pas
 # Under a node in the graph, once its owner has marked it.
@@ -33,59 +28,28 @@ js-network-find-bad = Le nom d’un nœud est en hexadécimal ; tapez au moins 
 js-network-find-none = Le nœud de ce site n’a vu aucun nœud de ce nom.
 js-network-find-many = { $count } nœuds commencent ainsi. Tapez davantage du nom.
 js-network-find-marked = Marqué comme le vôtre sur cet appareil.
-js-network-select = Choisissez un nœud pour voir ce que le nœud de ce site sait de lui.
-js-network-role-founder = Fondateur de cette lignée
 js-network-role-site = Le nœud de ce site
 js-network-role-yours = Le vôtre, sur cet appareil
 js-network-role-none = Un nœud du réseau
 js-network-col-name = Nom
 js-network-col-state = Cette époque
-js-network-col-given = A reçu le fichier
-js-network-col-counted = Compté depuis
-js-network-col-answered = Dernière réponse
-js-network-col-said = A dit
-js-network-col-reached = Joint
-js-network-row-said = A dit à cette époque
-js-network-row-handed = A remis le fichier à
-js-network-row-testimony = Témoignage
-js-network-given-by = époque { $epoch }, par { $sponsor }
-js-network-given-founder = Par personne. Il a commencé cette lignée.
-js-network-given-none = Pas au rôle
 js-network-epoch = époque { $epoch }
-js-network-epoch-now = { $epoch } (cette époque)
-js-network-epoch-ago = { $epoch } (il y a { $ago })
 js-network-more = et { $count } de plus dans le tableau ci-dessous
-js-network-nothing = Rien
 js-network-reach-direct = Directement
 js-network-reach-tor = Par Tor
-js-network-reach-tor-short = Tor
-js-network-reach-unknown = Inconnu
-js-network-testimony = interrogé par { $asked }, a interrogé { $asking } (3 dernières époques)
 js-network-copy-name = Copier le nom
 js-network-select-name = Sélectionnez le nom ci-dessus
 js-network-mine = C’est mon nœud
-js-network-tag-founder = fondateur
 js-network-tag-site = ce site
 js-network-tag-yours = le vôtre
 js-network-empty = Le nœud de ce site n’a encore vu aucun autre nœud.
-js-network-this-node = Ce nœud
-js-network-yes = Oui
-js-network-no = Non
-js-network-none = Aucun
 
 ## Where we are
 
-js-map-watch = Suivre en direct
-js-map-stop = Arrêter de suivre
-js-map-read-at = Lu à { $read_at } UTC.
-js-map-unreadable = Le tableau n’a pas pu être lu à l’instant.
-js-map-tor = Tor
-js-map-nowhere = Nulle part où la périphérie puisse placer
 js-map-nobody = Personne ne dit où il est.
 js-map-all = Tous ceux qui le disent
 # Nodes this site's node knows of, on the roll or its founder, that left no statement on
 # the board; with the row above, the count the network page shows.
-js-map-unsaid = Sur le réseau, sans dire où
 js-map-dot = { $count ->
     [one] { $count } nœud
    *[other] { $count } nœuds
