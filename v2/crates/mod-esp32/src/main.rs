@@ -39,6 +39,8 @@ const APP: u32 = 0x1_0000;
 /// Address records put in by `setup`: 90 epochs apart, 20 cover a year of
 /// day-long epochs.
 const RECORDS: u64 = 20;
+/// The commands that talk to a board over its port.
+const USES_BOARD: [&str; 10] = ["flash", "update", "add", "remove", "setup", "records", "wifi", "bridge", "status", "bench"];
 
 const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
   (the port defaults to the Espressif board in /dev/serial/by-id, or
@@ -139,6 +141,11 @@ fn write(port: &Path, file: &Path, offset: u32) -> Result<String, String> {
 fn run(a: &Args) -> Result<String, String> {
     let e = |e: std::io::Error| e.to_string();
     let rest = &a.rest;
+    // Without a board the port's file is missing: say so, not "os error 2".
+    // (Windows ports, COM5, are no files.)
+    if rest.first().is_some_and(|c| USES_BOARD.contains(&c.as_str())) && a.port.starts_with("/dev") && !a.port.exists() {
+        return Err(format!("No board at {}. Plug the board in by USB, or name its port with --port.", a.port.display()));
+    }
     match rest.first().map(String::as_str) {
         Some("flash") => write(&a.port, &image(&a.home, rest.get(1), parts::images(&keep(&a.home)).0), 0),
         Some("update") => write(&a.port, &image(&a.home, rest.get(1), parts::images(&keep(&a.home)).1), APP),
