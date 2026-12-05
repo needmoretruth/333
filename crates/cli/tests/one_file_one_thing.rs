@@ -21,6 +21,9 @@ const MOST: usize = 400;
 /// not counted, so that testing a file thoroughly never pushes it over.
 const TESTS_BEGIN: &str = "#[cfg(test)]";
 
+/// Where tests begin that run on some systems only, such as `#[cfg(all(test, unix))]`.
+const TESTS_BEGIN_ON_SOME: &str = "#[cfg(all(test,";
+
 /// Every Rust source file under `dir`, at any depth.
 fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("reads a source directory") {
@@ -36,7 +39,7 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
 /// How many lines come before the first line that starts the tests.
 fn counted(text: &str) -> usize {
     text.lines()
-        .take_while(|line| !line.starts_with(TESTS_BEGIN))
+        .take_while(|line| !line.starts_with(TESTS_BEGIN) && !line.starts_with(TESTS_BEGIN_ON_SOME))
         .count()
 }
 

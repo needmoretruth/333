@@ -28,9 +28,10 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
     Ok(())
 }
 
-/// Lines before the first `#[cfg(test)]`.
+/// Lines before the tests begin: the first `#[cfg(test)]`, or `#[cfg(all(test, …))]`
+/// for tests that run on some systems only.
 fn counted_lines(text: &str) -> usize {
-    text.lines().take_while(|l| l.trim() != "#[cfg(test)]").count()
+    text.lines().take_while(|l| l.trim() != "#[cfg(test)]" && !l.trim_start().starts_with("#[cfg(all(test,")).count()
 }
 
 /// Every broken file rule. Files past [`MAX_LINES`] are printed as notes.
@@ -62,5 +63,6 @@ mod tests {
     #[test]
     fn counts_up_to_the_tests() {
         assert_eq!(counted_lines("a\nb\n#[cfg(test)]\nmod tests {}\n"), 2);
+        assert_eq!(counted_lines("a\n#[cfg(all(test, unix))]\nmod tests {}\n"), 1);
     }
 }
