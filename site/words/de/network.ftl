@@ -28,11 +28,11 @@ network-growth-new = Neu in 30 Tagen
 # Under the growth chart, the same numbers as text. $from is a date (YYYY-MM-DD, UTC),
 # with the hour (HH:MM UTC) when the chart spans under two days;
 # $believers and $praying are numbers or a dash.
-network-growth-summary = Seit { $from }. Jetzt { $nodes } Knoten; beim letzten Eintrag { $believers } Gläubige, und { $praying } beten gerade.
+network-growth-summary = Seit { $from }. Jetzt { $nodes } Knoten; beim letzten Eintrag { $believers } Gläubige und { $praying } Knoten, die gerade beten.
 network-growth-too-few = Das Diagramm erscheint, sobald zwei Epochen aufgeschrieben sind.
 network-map-title = Wo die Knoten sind
 network-map-label = Karte der Knoten
-network-map-note = Ein Punkt steht für die Knoten innerhalb eines Grads, verortet nach der Adresse, die jeder angibt, und nie genauer. Knoten hinter Tor sitzen bei der Zwiebel, an einer Stelle, die ihr Name bestimmt.
+network-map-note = Jeder Punkt steht für die Knoten in einem Feld von einem Breiten- und Längengrad, verortet nach der Adresse, die jeder Knoten angibt, und nie genauer. Knoten hinter Tor stehen neben der Zwiebel, jeder an einer eigenen Stelle.
 network-map-credit = IP-Geolokalisierung von <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Was Knoten sagen
 network-tags-note = Von { $counted } Knoten, die in der letzten Epoche da waren, haben { $tagged } etwas gesagt. „Insgesamt“ rechnet jeden Anteil auf das ganze Netzwerk hoch, etwa { $estimate } Knoten.
@@ -40,8 +40,9 @@ network-tags-affiliation = Zugehörigkeit
 network-tags-message = Botschaft
 network-tags-affiliation-about = Wozu ein Knoten nach eigener Angabe gehört: ein Land, eine Nummer oder beides. Seine Adresse kann in einem anderen Land liegen.
 network-tags-message-about = Das eine Wort, das jeder Knoten zum Zeigen gewählt hat.
-network-tags-none = Nichts gesagt
-network-tags-figures = { $count } Knoten, { $share } %, insgesamt etwa { $weight }
+network-tags-none = Keine Angabe
+network-tags-figures = { $count } Knoten, { $share } %, insgesamt etwa { $weight }
 network-all-title = Alle Knoten
 network-join-title = Über den Knoten dieser Seite beitreten
 network-join-then = Danach zeigt <code>333-nano status</code> den Namen deines Knotens, um ihn oben zu finden.
+network-tags-alone = Ohne Nummer

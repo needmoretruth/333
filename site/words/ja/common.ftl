@@ -24,3 +24,4 @@ languages = 言語
 language-name = 日本語
 figure-believers = 信者
 figure-praying = いま祈っている
+moment = { $year }年{ $month }月{ $day }日 { $hour }:{ $minute } UTC

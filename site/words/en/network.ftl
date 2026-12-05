@@ -35,10 +35,10 @@ network-growth-summary = Since { $from }. { $nodes ->
 network-growth-too-few = The chart appears once two epochs are written down.
 network-map-title = Where the nodes are
 network-map-label = Map of nodes
-network-map-note = A dot is the nodes within one degree, placed from the address each one states and never closer. Nodes behind Tor sit by the onion, at a spot their name decides.
+network-map-note = Each dot stands for the nodes in one degree of latitude and longitude, placed from the address each node gives and never more precisely. Nodes behind Tor are shown beside the onion, each at a spot of its own.
 network-map-credit = IP geolocation by <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = What nodes say
-network-tags-note = Of { $counted } nodes present last epoch, { $tagged } said something. “In all” is each share of the whole network, about { $estimate } nodes.
+network-tags-note = Of { $counted } nodes present last epoch, { $tagged } said something. “In all” scales each share up to the whole network, about { $estimate } nodes.
 network-tags-affiliation = Affiliation
 network-tags-message = Message
 network-tags-affiliation-about = What each node says it belongs to: a country, a number, or both. Its address may be in another country.
@@ -51,3 +51,4 @@ network-tags-figures = { $count ->
 network-all-title = Every node
 network-join-title = Join through this site's node
 network-join-then = Then <code>333-nano status</code> shows your node's name, to find it above.
+network-tags-alone = No number

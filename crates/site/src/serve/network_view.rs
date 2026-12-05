@@ -98,7 +98,7 @@ fn join(invitation: &str, words: &Speaker<'_>) -> String {
         html_escaped(invitation),
         html_escaped(&words.word("js-copy")),
         // The words hold markup of their own (`<code>`), from the repository.
-        words.word("network-join-then"),
+        super::template::kept_whole(&words.word("network-join-then")),
     )
 }
 
@@ -295,28 +295,33 @@ fn growth(
         },
     ];
     let latest = history.last();
-    let caption = words
-        .say(
-            "network-growth-summary",
-            &[
-                (
-                    "from",
-                    Arg::Text(super::status_view::unbroken(&since(first, epoch, net))),
-                ),
-                ("nodes", Arg::Count(created.len() as u64)),
-                (
-                    "believers",
-                    Arg::Text(
-                        latest.map_or_else(|| UNKNOWN.to_owned(), |s| s.believers.to_string()),
+    let caption =
+        words
+            .say(
+                "network-growth-summary",
+                &[
+                    (
+                        "from",
+                        Arg::Text(super::status_view::unbroken(&since(first, epoch, net))),
                     ),
-                ),
-                (
-                    "praying",
-                    Arg::Text(latest.map_or_else(|| UNKNOWN.to_owned(), |s| s.praying.to_string())),
-                ),
-            ],
-        )
-        .unwrap_or_default();
+                    ("nodes", Arg::Count(created.len() as u64)),
+                    (
+                        "believers",
+                        Arg::Text(latest.map_or_else(
+                            || UNKNOWN.to_owned(),
+                            |s| words.language.number(s.believers),
+                        )),
+                    ),
+                    (
+                        "praying",
+                        Arg::Text(latest.map_or_else(
+                            || UNKNOWN.to_owned(),
+                            |s| words.language.number(s.praying),
+                        )),
+                    ),
+                ],
+            )
+            .unwrap_or_default();
     chart::html(
         "growth",
         &words.word("network-growth-title"),

@@ -93,7 +93,12 @@ async fn with_no_history_the_page_says_so_and_still_gives_the_numbers_now() {
         r#"<a href="https://github.com/needmoretruth/333/commit/{}"><code>abc1234</code></a>"#,
         "a".repeat(40)
     )));
-    assert!(html.contains(r#"<time datetime="2025-09-27T19:06:40Z">2025-09-27T19:06:40Z</time>"#));
+    assert!(
+        html.contains(
+            r#"<time datetime="2025-09-27T19:06:40Z">September 27, 2025, 19:06 UTC</time>"#
+        ),
+        "a time as a person says it"
+    );
     assert!(html.contains(" ago. It was running."));
     assert!(html.contains(r#"<link rel="canonical" href="https://the333.dev/status">"#));
     assert!(!html.contains("noindex"));

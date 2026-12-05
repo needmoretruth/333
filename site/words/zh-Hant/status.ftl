@@ -18,7 +18,12 @@ status-machine-title = 本站的機器
 status-release = 版本
 status-deployed = 部署於
 status-observed = 最後一次檢視節點
-status-age = { $seconds } 秒前。
+status-age = { $unit ->
+    [seconds] { $n } 秒前。
+    [minutes] { $n } 分鐘前。
+    [hours] { $n } 小時前。
+   *[days] { $n } 天前。
+}
 status-observed-running = 它在執行。
 status-observed-not-running = 它沒有執行。
 status-uptime = 機器已執行

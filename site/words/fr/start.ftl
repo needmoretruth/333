@@ -26,6 +26,6 @@ start-nano-after = <code>enter</code> crée votre nœud et trouve le réseau tou
 start-nano-invite = Si quelqu’un vous a donné une invitation, utilisez-la à la place de <code>enter</code>. Le nœud de ce site en a une :
 start-nano-windows = Sous Windows, lancez 333-nano dans WSL2, ou prenez 333 Standard, qui le contient.
 start-zero-title = nano zero
-start-zero-p = Le nœud sur une carte ESP32-S3 avec 16 Mo de flash et 8 Mo de PSRAM, qui ne fait rien d’autre. 333 Standard l’écrit sur la carte, et 333-nano aussi : <code>333-nano module add esp32</code>, puis <code>333-nano esp32 flash</code>.
+start-zero-p = Le nœud sur une carte ESP32-S3 avec 16 Mo de flash et 8 Mo de PSRAM, qui ne fait rien d’autre. 333 Standard l’écrit sur la carte, et 333-nano aussi : <code>333-nano module add esp32</code>, puis <code>333-nano esp32 flash</code>.
 start-check-title = Vérifier un fichier
 start-check-p = Chaque fichier est sur <a href="https://github.com/needmoretruth/333/releases/latest">la page des versions</a>. <code>sha256sum -c SHA256SUMS --ignore-missing</code> affiche <code>OK</code> à côté de chaque fichier identique octet pour octet à celui de là-bas. <code>gh attestation verify FILE --repo needmoretruth/333</code> indique que les workflows de ce dépôt l’ont construit, et à partir de quel commit.

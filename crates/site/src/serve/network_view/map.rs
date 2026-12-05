@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 
 use serde_json::Value;
 
-use super::super::counted::onion_spot;
+use super::super::counted::onion_spots;
 use super::super::template::{Values, html_escaped};
 use crate::words::{Arg, Speaker};
 
@@ -52,13 +52,19 @@ pub(super) fn fill(
             .unwrap_or("none")
             .to_owned()
     };
-    let tor: String = nodes
+    let onions: Vec<String> = nodes
         .iter()
         .filter(|n| reach(n) == "tor")
         .map(|n| {
-            let [x, y] = onion_spot(n.get("id").and_then(Value::as_str).unwrap_or_default());
-            marked(i64::from(x), i64::from(y), 1, words)
+            n.get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
         })
+        .collect();
+    let tor: String = onion_spots(&onions)
+        .into_iter()
+        .map(|[x, y]| marked(i64::from(x), i64::from(y), 1, words))
         .collect();
     values.html("network_tor_dots", tor);
     let count = |what: &str| nodes.iter().filter(|n| reach(n) == what).count();

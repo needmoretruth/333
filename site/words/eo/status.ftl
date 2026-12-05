@@ -18,9 +18,23 @@ status-machine-title = La maŝino de ĉi tiu retejo
 status-release = Eldono
 status-deployed = Instalita
 status-observed = Laste rigardis la nodon
-status-age = { $seconds ->
-    [one] antaŭ 1 sekundo.
-   *[other] antaŭ { $seconds } sekundoj.
+status-age = { $unit ->
+    [seconds] { $n ->
+        [one] antaŭ 1 sekundo.
+       *[other] antaŭ { $n } sekundoj.
+    }
+    [minutes] { $n ->
+        [one] antaŭ 1 minuto.
+       *[other] antaŭ { $n } minutoj.
+    }
+    [hours] { $n ->
+        [one] antaŭ 1 horo.
+       *[other] antaŭ { $n } horoj.
+    }
+   *[days] { $n ->
+        [one] antaŭ 1 tago.
+       *[other] antaŭ { $n } tagoj.
+    }
 }
 status-observed-running = Ĝi ruliĝis.
 status-observed-not-running = Ĝi ne ruliĝis.

@@ -111,7 +111,7 @@ fn replacement(token: &str, values: &Values, words: &Speaker<'_>) -> Option<Stri
         return values.html.get(name).cloned();
     }
     if let Some(message) = token.strip_prefix("t:") {
-        return said(message, values, words, false);
+        return said(message, values, words, false).map(|html| kept_whole(&html));
     }
     if let Some(message) = token.strip_prefix("a:") {
         return said(message, values, words, true).map(|text| html_escaped(&text));
@@ -158,6 +158,60 @@ fn unknown(token: &str) {
     if seen.insert(token.to_owned()) {
         tracing::warn!("a page asks for {{{{{token}}}}}, which nothing fills; left as it is");
     }
+}
+
+/// HTML from a catalog or a policy, with what must not break across lines kept whole:
+/// each word of an inline `<code>` (`333-nano`, `--ignore-missing`), the programs'
+/// names in running text, and an element closed right before Korean, which is a name and
+/// its particle (`<strong>Cloudflare, Inc.</strong>에`): a word joiner holds them together.
+pub(crate) fn kept_whole(html: &str) -> String {
+    const NAMES: [&str; 2] = ["333-nano", "333-Standard"];
+    let mut out = String::with_capacity(html.len() + 64);
+    let mut in_code = false;
+    let mut rest = html;
+    while !rest.is_empty() {
+        if rest.starts_with('<') {
+            let end = rest.find('>').map_or(rest.len(), |at| at + 1);
+            let (tag, after) = rest.split_at(end);
+            match tag {
+                "<code>" => in_code = true,
+                "</code>" => in_code = false,
+                _ => {}
+            }
+            out.push_str(tag);
+            let korean = after
+                .chars()
+                .next()
+                .is_some_and(|c| ('\u{ac00}'..='\u{d7a3}').contains(&c));
+            if tag.starts_with("</") && korean {
+                out.push('\u{2060}');
+            }
+            rest = after;
+            continue;
+        }
+        let (text, after) = rest.split_at(rest.find('<').unwrap_or(rest.len()));
+        if in_code {
+            let words: Vec<String> = text
+                .split(' ')
+                .map(|word| {
+                    if word.is_empty() {
+                        String::new()
+                    } else {
+                        format!(r#"<span class="w">{word}</span>"#)
+                    }
+                })
+                .collect();
+            out.push_str(&words.join(" "));
+        } else {
+            let mut text = text.to_owned();
+            for name in NAMES {
+                text = text.replace(name, &format!(r#"<span class="w">{name}</span>"#));
+            }
+            out.push_str(&text);
+        }
+        rest = after;
+    }
+    out
 }
 
 /// Text made safe to stand in HTML text or a quoted attribute.
@@ -244,6 +298,19 @@ mod tests {
              <a href=\"/start\">Take the program</a>.</b>\
              <span data-figure=\"praying\">&lt;3&gt;</span> praying in epoch \
              <span data-figure=\"epoch\">9</span>{{t:no-such-key}}"
+        );
+    }
+
+    #[test]
+    fn commands_names_and_korean_particles_are_kept_whole() {
+        assert_eq!(
+            kept_whole("Run <code>sha256sum --ignore-missing</code> with 333-nano."),
+            "Run <code><span class=\"w\">sha256sum</span> <span class=\"w\">--ignore-missing</span></code> \
+             with <span class=\"w\">333-nano</span>."
+        );
+        assert_eq!(
+            kept_whole("<strong>Cloudflare, Inc.</strong>에 둡니다"),
+            "<strong>Cloudflare, Inc.</strong>\u{2060}에 둡니다"
         );
     }
 }

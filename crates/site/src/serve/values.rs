@@ -125,9 +125,33 @@ pub(crate) fn for_page(
         "epoch_ends_utc",
         humantime::format_rfc3339_seconds(ends).to_string(),
     );
+    values.text(
+        "epoch_ends_said",
+        moment((epoch + 1).saturating_mul(net).saturating_mul(1000), words),
+    );
     values.html("line_epoch", line_epoch(observed, epoch, words));
     from_observation(&mut values, observed, words);
     values
+}
+
+/// A moment as a person reads it in the page's language, to the minute, in UTC:
+/// `December 5, 2026, 20:15 UTC`, `2026년 12월 5일 20:15 UTC`.
+pub(crate) fn moment(ms: u64, words: &Speaker<'_>) -> String {
+    let iso = humantime::format_rfc3339_seconds(UNIX_EPOCH + Duration::from_millis(ms)).to_string();
+    let part = |from: usize, to: usize| iso.get(from..to).unwrap_or_default().to_owned();
+    let count = |from: usize, to: usize| Arg::Count(part(from, to).parse().unwrap_or(0));
+    words
+        .say(
+            "moment",
+            &[
+                ("year", Arg::Text(part(0, 4))),
+                ("month", count(5, 7)),
+                ("day", count(8, 10)),
+                ("hour", Arg::Text(part(11, 13))),
+                ("minute", Arg::Text(part(14, 16))),
+            ],
+        )
+        .unwrap_or(iso)
 }
 
 /// The epoch length of the network the observation is of: the main network's
@@ -185,7 +209,7 @@ fn from_observation(values: &mut Values, observed: Option<&Value>, words: &Speak
         observed
             .pointer(pointer)
             .and_then(Value::as_u64)
-            .map_or_else(|| UNKNOWN.to_owned(), |count| count.to_string())
+            .map_or_else(|| UNKNOWN.to_owned(), |count| words.language.number(count))
     };
     values.text("believers", number("/counts/believers"));
     values.text("praying", number("/counts/praying"));

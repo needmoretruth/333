@@ -202,8 +202,21 @@ fn render(state: &State, language: &'static Language, path: &Path, page: &str) -
             tracing::warn!("{file} cannot be read in {} or in English", language.tag);
             (&ENGLISH, String::new())
         });
-        filled.html("text", html);
+        filled.html("text", super::template::kept_whole(&html));
         filled.text("text_lang", from.tag);
+        // Said in the reader's language, above the English, so nobody wonders why.
+        filled.html(
+            "text_note",
+            if from == language {
+                String::new()
+            } else {
+                format!(
+                    r#"<p class="text-note" lang="{}">{}</p>"#,
+                    language.tag,
+                    words.word("privacy-in-english")
+                )
+            },
+        );
     }
     filled.json("words", words.script().to_owned());
     filled.html(

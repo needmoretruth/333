@@ -26,6 +26,6 @@ start-nano-after = <code>enter</code> 會建立你的節點並自己找到網路
 start-nano-invite = 如果有人給了你邀請，就用它代替 <code>enter</code>。本站節點的邀請：
 start-nano-windows = 在 Windows 上，可以在 WSL2 裡執行 333-nano，或者使用內含 333-nano 的 333 Standard。
 start-zero-title = nano zero
-start-zero-p = 在一塊 16 MB 快閃記憶體、8 MB PSRAM 的 ESP32-S3 開發板上只執行節點。用 333 Standard 寫進開發板，或者用 333-nano：先 <code>333-nano module add esp32</code>，再 <code>333-nano esp32 flash</code>。
+start-zero-p = 在一塊 16 MB 快閃記憶體、8 MB PSRAM 的 ESP32-S3 開發板上只執行節點。用 333 Standard 寫進開發板，或者用 333-nano：先 <code>333-nano module add esp32</code>，再 <code>333-nano esp32 flash</code>。
 start-check-title = 檢查檔案
 start-check-p = 所有檔案都在<a href="https://github.com/needmoretruth/333/releases/latest">發布頁面</a>上。<code>sha256sum -c SHA256SUMS --ignore-missing</code> 會在與發布頁面上逐位元組相同的檔案旁顯示 <code>OK</code>。<code>gh attestation verify FILE --repo needmoretruth/333</code> 會說明它由本儲存庫的工作流程建置，以及來自哪個提交。

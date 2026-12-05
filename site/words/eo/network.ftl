@@ -35,19 +35,20 @@ network-growth-summary = Ekde { $from }. Nun { $nodes ->
 network-growth-too-few = La diagramo aperas, kiam du epokoj estas notitaj.
 network-map-title = Kie la nodoj estas
 network-map-label = Mapo de la nodoj
-network-map-note = Punkto estas la nodoj ene de unu grado, lokitaj laŭ la adreso, kiun ĉiu deklaras, kaj neniam pli precize. Nodoj malantaŭ Tor sidas apud la cepo, en loko, kiun ilia nomo decidas.
+network-map-note = Ĉiu punkto montras la nodojn en unu grado de latitudo kaj longitudo, lokitajn laŭ la adreso, kiun ĉiu nodo donas, kaj neniam pli precize. Nodoj malantaŭ Tor aperas apud la cepo, ĉiu en sia propra loko.
 network-map-credit = IP-geolokado de <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Kion nodoj diras
-network-tags-note = El { $counted } nodoj ĉeestintaj en la lasta epoko, { $tagged } diris ion. „Entute“ aplikas ĉiun parton al la tuta reto, ĉirkaŭ { $estimate } nodoj.
+network-tags-note = El { $counted } nodoj ĉeestintaj en la lasta epoko, { $tagged } indikis ion. „Entute“ estas ĉiu parto kalkulita por la tuta reto, ĉirkaŭ { $estimate } nodoj.
 network-tags-affiliation = Aparteno
 network-tags-message = Mesaĝo
 network-tags-affiliation-about = Al kio ĉiu nodo diras aparteni: lando, numero aŭ ambaŭ. Ĝia adreso povas esti en alia lando.
 network-tags-message-about = La unu vorto, kiun ĉiu nodo elektis montri.
-network-tags-none = Nenio dirita
+network-tags-none = Neniu indiko
 network-tags-figures = { $count ->
     [one] 1 nodo
    *[other] { $count } nodoj
-  }, { $share }%, ĉirkaŭ { $weight } entute
+  }, { $share } %, ĉirkaŭ { $weight } entute
 network-all-title = Ĉiuj nodoj
 network-join-title = Aliĝi per la nodo de ĉi tiu retejo
 network-join-then = Poste <code>333-nano status</code> montras la nomon de via nodo, por trovi ĝin supre.
+network-tags-alone = Sen numero

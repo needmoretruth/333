@@ -18,7 +18,12 @@ status-machine-title = 이 사이트의 서버
 status-release = 릴리스
 status-deployed = 배포
 status-observed = 노드를 마지막으로 본 때
-status-age = { $seconds }초 전.
+status-age = { $unit ->
+    [seconds] { $n }초 전.
+    [minutes] { $n }분 전.
+    [hours] { $n }시간 전.
+   *[days] { $n }일 전.
+}
 status-observed-running = 돌고 있었습니다.
 status-observed-not-running = 돌고 있지 않았습니다.
 status-uptime = 서버 가동 시간

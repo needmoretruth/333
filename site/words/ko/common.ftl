@@ -24,3 +24,4 @@ languages = 언어
 language-name = 한국어
 figure-believers = 신자
 figure-praying = 지금 기도 중
+moment = { $year }년 { $month }월 { $day }일 { $hour }:{ $minute } UTC

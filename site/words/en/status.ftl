@@ -18,9 +18,23 @@ status-machine-title = This site's machine
 status-release = Release
 status-deployed = Deployed
 status-observed = Last look at the node
-status-age = { $seconds ->
-    [one] 1 second ago.
-   *[other] { $seconds } seconds ago.
+status-age = { $unit ->
+    [seconds] { $n ->
+        [one] 1 second ago.
+       *[other] { $n } seconds ago.
+    }
+    [minutes] { $n ->
+        [one] 1 minute ago.
+       *[other] { $n } minutes ago.
+    }
+    [hours] { $n ->
+        [one] 1 hour ago.
+       *[other] { $n } hours ago.
+    }
+   *[days] { $n ->
+        [one] 1 day ago.
+       *[other] { $n } days ago.
+    }
 }
 status-observed-running = It was running.
 status-observed-not-running = It was not running.

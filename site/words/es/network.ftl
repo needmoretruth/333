@@ -35,19 +35,20 @@ network-growth-summary = Desde { $from }. Ahora { $nodes ->
 network-growth-too-few = El gráfico aparece cuando hay dos épocas anotadas.
 network-map-title = Dónde están los nodos
 network-map-label = Mapa de nodos
-network-map-note = Un punto son los nodos dentro de un grado, situados según la dirección que declara cada uno y nunca con más precisión. Los nodos detrás de Tor van junto a la cebolla, en un punto que decide su nombre.
+network-map-note = Cada punto representa los nodos que hay en un grado de latitud y longitud, situados según la dirección que da cada nodo y nunca con más precisión. Los nodos detrás de Tor aparecen junto a la cebolla, cada uno en su propio sitio.
 network-map-credit = Geolocalización IP de <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Lo que dicen los nodos
-network-tags-note = De { $counted } nodos presentes en la última época, { $tagged } dijeron algo. «En total» aplica cada proporción a toda la red, unos { $estimate } nodos.
+network-tags-note = De { $counted } nodos presentes en la última época, { $tagged } indicaron algo. «En total» es cada proporción llevada a toda la red, unos { $estimate } nodos.
 network-tags-affiliation = Afiliación
 network-tags-message = Mensaje
 network-tags-affiliation-about = A qué dice pertenecer cada nodo: un país, un número o ambos. Su dirección puede estar en otro país.
 network-tags-message-about = La palabra que cada nodo eligió mostrar.
-network-tags-none = No dijo nada
+network-tags-none = Sin indicar
 network-tags-figures = { $count ->
     [one] 1 nodo
    *[other] { $count } nodos
-  }, { $share } %, unos { $weight } en total
+  }, { $share } %, unos { $weight } en total
 network-all-title = Todos los nodos
 network-join-title = Únete a través del nodo de este sitio
 network-join-then = Luego <code>333-nano status</code> muestra el nombre de tu nodo, para buscarlo arriba.
+network-tags-alone = Sin número

@@ -24,3 +24,20 @@ languages = Langues
 language-name = Français
 figure-believers = Croyants
 figure-praying = En prière
+moment = { $day ->
+    [1] 1er
+   *[other] { $day }
+  } { $month ->
+    [1] janvier
+    [2] février
+    [3] mars
+    [4] avril
+    [5] mai
+    [6] juin
+    [7] juillet
+    [8] août
+    [9] septembre
+    [10] octobre
+    [11] novembre
+   *[12] décembre
+  } { $year } à { $hour } h { $minute } UTC
