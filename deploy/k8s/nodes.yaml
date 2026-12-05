@@ -84,17 +84,34 @@ spec:
         - name: observe
           image: registry.host:5000/the333/runtime
           command: [sh, -c, 'while :; do /releases/current/333-site observe --node /data --out /observation/network.json || true; sleep 15; done']
+          # The map's IP database, kept current by the container geo below. Missing (before its first fetch), the
+          # observer places no node and goes on. A run that meets a new address reads the whole file (about 125 MB)
+          # into memory, hence the limit.
+          env: [{name: THE333_GEO, value: /observation/geo/dbip-city-lite.mmdb}]
           resources:
             requests: {memory: 16Mi}
-            limits: {memory: 128Mi}
+            limits: {memory: 320Mi}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts:
             - {name: data, mountPath: /data, subPath: node, readOnly: true}
             - {name: releases, mountPath: /releases, readOnly: true}
             - {name: observation, mountPath: /observation}
+        # DB-IP's monthly city database for the observer (geo.sh): fetched by the cluster itself, once a month, into
+        # the observation volume; a failed fetch keeps the last copy.
+        - name: geo
+          image: registry.host:5000/the333/runtime
+          command: [sh, /app/geo.sh]
+          resources:
+            requests: {memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: geo-app, mountPath: /app}
+            - {name: observation, mountPath: /observation}
       volumes:
         - {name: bin, persistentVolumeClaim: {claimName: v2-bin}}
         - {name: data, persistentVolumeClaim: {claimName: v2-node-1}}
+        - {name: geo-app, configMap: {name: geo}}
         - {name: founder, secret: {secretName: v2-founder, defaultMode: 0440}}
         - {name: releases, persistentVolumeClaim: {claimName: releases}}
         - {name: observation, persistentVolumeClaim: {claimName: observation}}
