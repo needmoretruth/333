@@ -38,8 +38,14 @@ fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
     };
     let mut lines: Vec<String> = m.problems.clone();
     // While it starts, what it says of its progress tells why it is not ready yet.
+    // A notice another line already says in full is left out.
     if !m.ready {
-        lines.extend(m.notices.iter().filter(|n| !lines.contains(n)).cloned().collect::<Vec<_>>());
+        for n in &m.notices {
+            let said = lines.iter().chain(&m.notices).any(|l| l != n && l.contains(n.as_str())) || lines.contains(n);
+            if !said {
+                lines.push(n.clone());
+            }
+        }
     }
     if m.restarts > 0 {
         lines.push(say(lang, "mod.restarts", &[&crate::catalog::count(u64::from(m.restarts))]));
