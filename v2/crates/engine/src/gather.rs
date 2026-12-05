@@ -14,7 +14,7 @@ use crate::engine::Engine;
 use crate::find::{Why, key_target};
 use crate::journal::Journal;
 use crate::platform::Platform;
-use crate::policy::{Candidate, RESEED_EPOCHS, SECRET_SLOTS, choose};
+use crate::policy::{Candidate, RESEED_EPOCHS, SECRET_SLOTS, age, choose, keep};
 use alloc::collections::BTreeSet;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
@@ -45,23 +45,25 @@ const PATH_LOOKUPS: usize = 2;
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// The candidates for the neighbour set: the dialable identities this node
-    /// watches that did not fail this epoch, each with its age (`policy`): the
-    /// epochs counted present here, plus the epochs between the first epoch its
-    /// invitation's contact saw it in (`first_seen` when inherited) and the
-    /// first this node saw it in.
-    fn neighbour_candidates(&self) -> Vec<Candidate> {
-        let age = |e: &n333_roll::Entry| self.watch.present(e).saturating_add(e.since.saturating_sub(1).saturating_sub(e.first_seen));
+    /// watches, each with its age (`policy::age`: `first_seen` is when this node
+    /// or its invitation's contact first saw it).
+    pub(crate) fn neighbour_candidates(&self) -> Vec<Candidate> {
+        let age = |e: &n333_roll::Entry| age(self.watch.present(e), self.watch.absent(e), e.first_seen, self.epoch);
         self.watch
             .iter()
-            .filter(|e| !self.is_local(&e.id) && !self.nb.failed.contains(&e.id))
+            .filter(|e| !self.is_local(&e.id))
             .filter_map(|e| Some(Candidate { id: e.id, ip: socket(self.reachable.get(&e.id)?).map(|a| a.ip()), age: age(e) }))
             .collect()
     }
 
-    /// Chooses the neighbour set again.
+    /// Chooses the neighbour set again from the candidates that did not fail
+    /// this epoch, and what the table keeps past K from all of them.
     pub(crate) fn choose_neighbours(&mut self) {
-        let cands = self.neighbour_candidates();
-        self.nb.chosen = choose(&cands, &self.cfg.pinned, self.cfg.neighbours, &self.nb.secrets);
+        let mut cands = self.neighbour_candidates();
+        let ready: Vec<Candidate> = cands.iter().filter(|c| !self.nb.failed.contains(&c.id)).copied().collect();
+        self.nb.chosen = choose(&ready, &self.cfg.pinned, self.cfg.neighbours, &self.nb.secrets);
+        cands.retain(|c| !self.cfg.pinned.contains(&c.id));
+        self.nb.kept = keep(&cands, &self.nb.chosen, &self.nb.secrets);
         self.nb.chosen_from = self.reachable.len();
         // A neighbour chosen during the epoch gets this epoch's push too.
         if self.genesis.is_some() && self.has_file {
@@ -79,6 +81,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.nb.failed.clear();
         self.nb.asked.clear();
         self.nb.looked.clear();
+        self.renew_fetches();
         if epoch.is_multiple_of(RESEED_EPOCHS) {
             let slot = usize::try_from((epoch / RESEED_EPOCHS) % SECRET_SLOTS as u64).unwrap_or(0);
             let fresh = self.platform.random();
@@ -90,11 +93,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// A neighbour could not be dialled or showed another identity: the next best
-    /// takes its place for the rest of the epoch.
+    /// takes its place for the rest of the epoch, and a holder of its key is asked
+    /// whether it moved (`crate::moved`).
     pub(crate) fn neighbour_failed(&mut self, id: Identity) {
         if self.nb.failed.insert(id) && self.nb.chosen.contains(&id) {
             self.choose_neighbours();
         }
+        self.fetch_where(id);
     }
 
     /// Fills the set when identities arrived after it was chosen.

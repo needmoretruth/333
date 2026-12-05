@@ -1,10 +1,10 @@
-//! Vectors of the network layer: the address record and the genesis it is bound
-//! to, the equivocation proof, and the Hello, Leaf and Leaves frames.
+//! Vectors of the network layer: the address and where records and the genesis
+//! they are bound to, the equivocation proof, and the Hello, Leaf and Leaves frames.
 
 use crate::compute::{Out, b32, block, need, num, pair, sample_document};
 use crate::text::{Block, hex};
 use n333_crypto::{SecretKey, Seed, domain, hash, sign};
-use n333_msg::{Address, Answer, Equivocation, Hello, Leaf, Leaves, Pull, bound, seal};
+use n333_msg::{Address, Answer, Equivocation, Hello, Leaf, Leaves, Pull, Where, bound, item_id, seal};
 use n333_wire::{Caps, Frame, Identity, Kind, encode};
 
 /// The signing domain, the body and the whole record of an address record.
@@ -24,10 +24,16 @@ pub(crate) fn address_record(
     let doc = sample_document(&Seed::from_bytes(seed));
     let (key, only) = (key.map(|k| k.0), key.is_some_and(|k| k.1));
     let a = Address { rule: 1, epoch, inception: doc.to_bytes().to_vec(), addr: (!addr.is_empty()).then(|| addr.to_string()), key, only, offers: Vec::new() };
-    let dom = bound(domain::REC_ADDR, genesis);
+    signed_record(seed, domain::REC_ADDR, genesis, randomness, &a)
+}
+
+/// `body` signed by the sample identity of `seed` (key generation 0) under
+/// `dom` bound to `genesis`, with its signature made from `randomness`.
+fn signed_record(seed: [u8; 32], dom: &[u8], genesis: &Identity, randomness: [u8; 32], body: &impl serde::Serialize) -> Result<Made, String> {
+    let dom = bound(dom, genesis);
     let key = SecretKey::derive(&Seed::from_bytes(seed), 0);
     let mut failed = None;
-    let signed = seal(&a, |b| match sign(&key, &dom, b, randomness) {
+    let signed = seal(body, |b| match sign(&key, &dom, b, randomness) {
         Ok(s) => (1, s.0.to_vec()),
         Err(e) => {
             failed = Some(e.to_string());
@@ -38,6 +44,23 @@ pub(crate) fn address_record(
         return Err(e);
     }
     Ok((dom, signed.body.clone(), encode(&signed)))
+}
+
+/// A where record (kind 109): the sample identity of `seed` now at `addr`,
+/// following the address record of sample key `follows` (16 hex digits). Its
+/// item id is no sample key: the address record's stays.
+pub(crate) fn where_record(b: &Block) -> Out {
+    let (seed, genesis) = (b32(b, "seed")?, Identity(b32(b, "genesis")?));
+    let follows = u64::from_str_radix(need(b, "follows")?, 16).map_err(|_| "follows is 16 hex digits")?;
+    let identity = sample_document(&Seed::from_bytes(seed)).identity();
+    let w = Where { rule: 1, epoch: num(b, "epoch")?, identity, follows, addr: need(b, "addr")?.to_string() };
+    let (dom, body, record) = signed_record(seed, domain::REC_WHERE, &genesis, b32(b, "randomness")?, &w)?;
+    Ok(vec![
+        pair("signed_domain", hex(&dom)),
+        pair("body", hex(&body)),
+        pair("record_sha256", hex(&hash(b"", &record))),
+        pair("item_id", format!("{:016x}", item_id(Kind::Where.number(), &record))),
+    ])
 }
 
 /// An address record: the domain it is signed under (bound to the genesis), its
@@ -141,6 +164,18 @@ pub(crate) fn samples(seed: &[u8; 32]) -> Vec<Block> {
     addresses
         .into_iter()
         .chain([
+            // The node of the first address record moved: a where record (spec/sample.md 2).
+            block(
+                "where",
+                &[
+                    ("seed", hex(seed)),
+                    ("epoch", "28125002".into()),
+                    ("follows", "0123456789abcdef".into()),
+                    ("addr", "198.51.100.7:3333".into()),
+                    ("genesis", genesis.clone()),
+                    ("randomness", r.clone()),
+                ],
+            ),
             block(
                 "equivocation",
                 &[

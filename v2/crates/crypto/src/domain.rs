@@ -43,6 +43,10 @@ pub const BATCH_SEED: &[u8] = b"333.v2.batch";
 /// Signed records are made over their domain followed by the genesis identity
 /// (`n333_msg::bound`), so a record of one network never checks on another.
 pub const REC_ADDR: &[u8] = b"333.v2.rec.addr";
+/// A signed where record: an identity's new address while its address record
+/// otherwise stands, apart from the address record's domain so neither can pass
+/// for the other.
+pub const REC_WHERE: &[u8] = b"333.v2.rec.where";
 /// The hash of the one file, `333.txt`.
 pub const FILE: &[u8] = b"333.v2.file";
 /// A routing identifier in the 333 DHT: the hash of the node's masked IP address

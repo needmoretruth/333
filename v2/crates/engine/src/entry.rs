@@ -163,13 +163,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// The own signed address record of local identity 0 if others can dial it at
     /// its own address (what a node leaves at a meeting point; a door's address is
-    /// not the one the visit comes from).
+    /// not the one the visit comes from). After a move stated in a where record
+    /// (`crate::moved`) none, until the next address record: the record names the
+    /// address it was signed at.
     #[must_use]
     pub fn own_address_record(&self) -> Option<alloc::vec::Vec<u8>> {
         let id = self.locals.first()?.id;
         let (_, e) = self.watch.find(&id)?;
-        self.own_addr.get(&id)?.as_ref().filter(|a| self.cfg.listen.as_ref() == Some(*a))?;
-        self.journal.read(crate::journal::Log::Address, e.address_at)
+        let bytes = self.journal.read(crate::journal::Log::Address, e.address_at)?;
+        let stated = n333_msg::open_signed::<n333_msg::Address>(&bytes).ok()?.body.addr;
+        (stated.is_some() && stated == self.cfg.listen).then_some(bytes)
     }
 
     /// Whether the node should consult its entry sources now: it knows the genesis,

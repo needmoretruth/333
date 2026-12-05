@@ -44,6 +44,7 @@ pub(crate) fn compute(b: &Block) -> Out {
         "signature" => signature(b),
         "inception" => inception(b),
         "address" => network::address(b),
+        "where" => network::where_record(b),
         "equivocation" => network::equivocation(b),
         "backup" => crate::rotation::backup(b),
         "rotation" => crate::rotation::rotation(b),

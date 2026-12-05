@@ -13,6 +13,7 @@
 use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
+use crate::policy::{Candidate, oldest};
 use alloc::collections::BTreeSet;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -68,17 +69,23 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Nodes that could hold this node's door: identities with an address of their
-    /// own (not a door, not an onion) and the key their record names, neighbours
-    /// first. The runtime tries them in this order.
+    /// own (not a door, not an onion) and the key their record names. The runtime
+    /// tries them in this order: first the door this node's record states, so a
+    /// restart opens the same door and signs no new record (every node that
+    /// samples this one takes each new record, 30 KB); then the oldest, as the
+    /// neighbour choice ranks them (`policy::oldest`), which are the likeliest to
+    /// stay up. Before 2026-12-05 the neighbours came first, and a restart drew new
+    /// neighbours, so a new door and a new record.
     #[must_use]
     pub fn door_candidates(&self) -> Vec<(String, Option<[u8; 32]>)> {
-        let direct = |id: &Identity| !self.is_local(id) && !self.doors.through.contains(id);
-        let usable = |a: &String| n333_dht::socket(a).is_some();
-        let first = self.nb.chosen.iter().filter(|id| direct(id));
-        let rest = self.reachable.keys().filter(|id| direct(id) && !self.nb.chosen.contains(id));
+        let cands: Vec<Candidate> = self.neighbour_candidates().into_iter().filter(|c| c.ip.is_some() && !self.doors.through.contains(&c.id)).collect();
+        let mut order = Vec::new();
+        oldest(&cands, &self.nb.secrets.last().copied().unwrap_or_default(), cands.len(), &mut order);
+        let stated = self.stated_address().filter(|_| self.cfg.listen.is_none());
+        let (now, rest): (Vec<Identity>, Vec<Identity>) = order.into_iter().partition(|id| stated.is_some() && self.reachable.get(id) == stated.as_ref());
         let mut out: Vec<(String, Option<[u8; 32]>)> = Vec::new();
-        for id in first.chain(rest) {
-            if let Some(a) = self.reachable.get(id).filter(|a| usable(a) && !out.iter().any(|(o, _)| o == *a)) {
+        for id in now.iter().chain(&rest) {
+            if let Some(a) = self.reachable.get(id).filter(|a| !out.iter().any(|(o, _)| o == *a)) {
                 out.push((a.clone(), self.keys.get(id).copied()));
             }
             if out.len() == CANDIDATES {

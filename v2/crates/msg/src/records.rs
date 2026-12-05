@@ -81,6 +81,32 @@ impl Address {
     }
 }
 
+/// Where an identity can be reached now, when only its address (or its door's)
+/// changed since its address record (signed by the identity under
+/// `333.v2.rec.where`, bound to the genesis).
+///
+/// FROZEN layout. The address record's item id is the identity's sample key
+/// (spec/sample.md), so a new address record moves the identity to other nodes'
+/// samples, and every node that samples it there takes the 30 KB record. A move
+/// changes only where to dial it, which a node needs only when it dials: a where
+/// record keeps the key, goes to the identity's neighbours and holders, and is
+/// fetched by a node whose dial failed. The address record's static key, mode
+/// and offers stay as they are.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Where {
+    /// The rule number this record was made under.
+    pub rule: u16,
+    /// The epoch of the statement; a newer one replaces an older one.
+    pub epoch: u64,
+    /// The identity, who signs.
+    pub identity: Identity,
+    /// The sample key (item id) of the address record whose address it replaces:
+    /// it counts only while that record is the identity's newest.
+    pub follows: u64,
+    /// `host:port`, as in the address record.
+    pub addr: String,
+}
+
 /// The domain a record of `domain` is signed under on the network of `genesis`:
 /// the domain followed by the genesis identity. A record of another network never
 /// verifies here, so two networks cannot mix records.

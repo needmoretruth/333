@@ -225,6 +225,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.send_hello(conn);
         if let Some(t) = purpose.expected() {
             self.ask_pinned_record(conn, t);
+            self.ask_where(conn, t);
         }
         self.run_errand(conn, &purpose);
     }
