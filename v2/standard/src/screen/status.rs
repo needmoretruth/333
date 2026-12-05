@@ -60,13 +60,22 @@ fn epoch_bar(ui: &mut Ui, t: &Tokens, done: f32) {
 /// the time to the next count, neighbours, encryption.
 fn figures(ui: &mut Ui, lang: Lang, t: &Tokens, s: Option<&Status>, most: usize) {
     let dash = "–";
-    let believers = s.map_or(dash.to_string(), |s| if s.exact { count(s.active) } else { say(lang, "stat.about", &[&count(s.estimate)]) });
+    // The official count when the node gives it; an older node's own figures otherwise.
+    let shown = |s: &Status| s.believers.unwrap_or(if s.exact { s.active } else { s.estimate });
+    let believers = s.map_or(dash.to_string(), |s| if s.exact { count(shown(s)) } else { say(lang, "stat.about", &[&count(shown(s))]) });
     let left = s.and_then(|s| s.epoch_progress().map(|p| (p, s)));
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss, reason = "seconds left in an epoch")]
     let next = left.map_or_else(
-        || if s.is_some() { tr(lang, "stat.believers.exact").to_string() } else { String::new() },
+        // "present last epoch" names an older node's figure, not the official count.
+        || if s.is_some_and(|s| s.believers.is_none()) { tr(lang, "stat.believers.exact").to_string() } else { String::new() },
         |(p, s)| say(lang, "stat.next", &[&ago(lang, ((1.0 - p) * s.net as f32).round() as u64)]),
     );
+    // Praying now goes first under the believers: the two official counts side by side.
+    let next = match s.and_then(|s| s.praying) {
+        Some(n) if next.is_empty() => say(lang, "stat.praying", &[&count(n)]),
+        Some(n) => format!("{}, {next}", say(lang, "stat.praying", &[&count(n)])),
+        None => next,
+    };
     let neighbours = s.map_or(dash.to_string(), |s| count(s.neighbours));
     let of = say(lang, "stat.neighbours.of", &[&count(u64::try_from(most).unwrap_or(u64::MAX))]);
     let enc = s.map_or(dash, |s| match s.encrypt.as_str() {
