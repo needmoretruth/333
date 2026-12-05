@@ -13,17 +13,16 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default)]
 pub struct Identity(pub Digest);
 
-/// What the first twelve bits of an identity say (SPEC 4.2, 4.3).
+/// What the first twelve bits of an identity say (spec/stable.md 4).
 ///
 /// The rule is on the hash bits, not on any text form, so the text form can be
-/// chosen for people and could change without touching the rule.
+/// chosen for people and could change without touching the rule. Only `333`
+/// is taken; no other prefix means anything to the protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Prefix {
     /// The hash starts with the hex digits `333`: an identity the network takes.
     Faithful,
-    /// The hash starts with `666` or `111`: refused, with the curse (SPEC 4.3).
-    Heresy,
-    /// Anything else: refused without ceremony.
+    /// Anything else: not an identity of the network.
     Plain,
 }
 
@@ -77,7 +76,6 @@ impl Identity {
     pub fn prefix(&self) -> Prefix {
         match self.head() {
             0x333 => Prefix::Faithful,
-            0x666 | 0x111 => Prefix::Heresy,
             _ => Prefix::Plain,
         }
     }
@@ -131,14 +129,13 @@ mod tests {
         id.0[0] = 0x33;
         id.0[1] = 0x3f;
         assert_eq!(id.prefix(), Prefix::Faithful);
-        id.0[0] = 0x66;
-        id.0[1] = 0x60;
-        assert_eq!(id.prefix(), Prefix::Heresy);
-        id.0[0] = 0x11;
-        id.0[1] = 0x1a;
-        assert_eq!(id.prefix(), Prefix::Heresy);
-        id.0[0] = 0x12;
-        assert_eq!(id.prefix(), Prefix::Plain);
+        id.0[1] = 0x2f;
+        assert_eq!(id.prefix(), Prefix::Plain, "the twelfth bit counts");
+        // No other prefix is special: 666 and 111 are as plain as any.
+        for (a, b) in [(0x66, 0x60), (0x11, 0x1a), (0x12, 0x00)] {
+            (id.0[0], id.0[1]) = (a, b);
+            assert_eq!(id.prefix(), Prefix::Plain);
+        }
     }
 
     #[test]

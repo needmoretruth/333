@@ -143,7 +143,6 @@ fn inception(b: &Block) -> Out {
     let id = inc.identity();
     let prefix = match id.prefix() {
         Prefix::Faithful => "faithful",
-        Prefix::Heresy => "heresy",
         Prefix::Plain => "plain",
     };
     let text = id.text();
