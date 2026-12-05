@@ -29,6 +29,10 @@ jobs:
   signed:
     name: Take and check the signed release
     runs-on: ubuntu-24.04
+    # A draft release is visible only to a token that may write the repository's
+    # contents; with the default read token `gh release download` finds no release.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
         with:
