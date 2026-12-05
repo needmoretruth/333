@@ -37,6 +37,10 @@ fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
         return;
     };
     let mut lines: Vec<String> = m.problems.clone();
+    // While it starts, what it says of its progress tells why it is not ready yet.
+    if !m.ready {
+        lines.extend(m.notices.iter().filter(|n| !lines.contains(n)).cloned().collect::<Vec<_>>());
+    }
     if m.restarts > 0 {
         lines.push(say(lang, "mod.restarts", &[&crate::catalog::count(u64::from(m.restarts))]));
     }
