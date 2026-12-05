@@ -29,7 +29,6 @@ cp -a %{_tree}/usr %{buildroot}/
 %license /usr/share/doc/333-standard/LICENSE.*
 /usr/bin/333-standard
 /usr/bin/333-nano
-/usr/bin/333-mod-esp32
 /usr/lib/udev/rules.d/70-333-boards.rules
 /usr/lib/333
 /usr/share/applications/333-standard.desktop

@@ -12,7 +12,7 @@ use n333_modkit::manifest::{self, Manifest};
 use n333_modkit::{Registry, os};
 use n333_run_std::{Home, Settings};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::Output;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -64,6 +64,8 @@ pub struct Snapshot {
     pub has_identity: bool,
     /// The last thing that went wrong, for the user.
     pub problem: Option<String>,
+    /// The longer commands asked for, the last of each kind.
+    pub jobs: Vec<crate::jobs::Done>,
 }
 
 /// What the user asked for.
@@ -77,6 +79,10 @@ pub enum Order {
     Apply(Box<Settings>, String),
     /// Give a Tor module these bridge lines and switch it on.
     Bridges(String, Vec<String>),
+    /// Give module `.0` the setting `.1` with these values.
+    Set(String, String, Vec<String>),
+    /// Run a longer command on a thread of its own ([`crate::jobs`]).
+    Job(crate::jobs::Job),
 }
 
 /// The handle the window holds.
@@ -155,6 +161,10 @@ impl Worker {
                 Ok(Order::Switch(name, on)) => self.switch(&name, on),
                 Ok(Order::Apply(settings, contacts)) => self.apply(&settings, &contacts),
                 Ok(Order::Bridges(name, lines)) => self.bridges(&name, &lines),
+                Ok(Order::Set(name, key, values)) => {
+                    self.set(&name, &key, &values);
+                }
+                Ok(Order::Job(job)) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -170,18 +180,9 @@ impl Worker {
         r
     }
 
-    /// Runs `333-nano --home HOME <words>` without a console window.
-    ///
-    /// Its words come back through files in the home, not pipes: on Windows the
-    /// node that `start` leaves running inherits the nano's pipe handles, so a
-    /// pipe would stay open, and the window wait, until that node ends.
+    /// Runs `333-nano --home HOME <words>` without a console window ([`crate::jobs::nano`]).
     fn nano(&self, words: &[&str]) -> std::io::Result<Output> {
-        let (out, err) = (self.home.dir.join("standard-out"), self.home.dir.join("standard-err"));
-        let mut cmd = Command::new(&self.nano);
-        cmd.arg("--home").arg(&self.home.dir).args(words).stdin(Stdio::null());
-        cmd.stdout(std::fs::File::create(&out)?).stderr(std::fs::File::create(&err)?);
-        let status = os::no_window(&mut cmd).status()?;
-        Ok(Output { status, stdout: std::fs::read(&out)?, stderr: std::fs::read(&err)? })
+        crate::jobs::nano(&self.nano, &self.home.dir, words, &[], "standard")
     }
 
     /// The nano's answer as a problem for the user, or `None` when it did it.
@@ -263,21 +264,28 @@ impl Worker {
         self.refresh();
     }
 
-    /// Points each Tor module at the bridge programs the app carries beside its
-    /// modules (`lyrebird` for obfs4, webtunnel and meek; `snowflake-client`),
-    /// unless the user set programs of their own.
+    /// Points each module at what the app carries beside its modules, unless the
+    /// user set their own: each Tor module at the bridge programs (`lyrebird` for
+    /// obfs4, webtunnel and meek; `snowflake-client`), the ESP32 module at the
+    /// board's firmware images (the folder `esp32`).
     fn wire_transports(&mut self, dir: &Path) {
         let Some(base) = dir.parent().map(os::resolved) else { return };
         let settings = self.home.settings().unwrap_or_default();
         let installed = Registry::of_home(&self.home.dir).modules().unwrap_or_default();
-        for m in installed.iter().filter(|m| n333_modkit::TRANSPORTS.contains(&m.name.as_str())) {
-            for (key, program) in [("lyrebird", "lyrebird"), ("snowflake", "snowflake-client")] {
-                let path = base.join(os::program_name(program));
-                let set = settings.modules.iter().any(|(k, _)| *k == format!("mod.{}.{key}", m.name));
-                if path.is_file() && !set {
-                    let problem = self.problem(self.nano(&["module", "set", &m.name, key, &path.display().to_string()]));
-                    self.with(|s| s.problem = problem.or(s.problem.take()));
-                }
+        let mut wanted: Vec<(String, &str, PathBuf)> = Vec::new();
+        for m in &installed {
+            if n333_modkit::TRANSPORTS.contains(&m.name.as_str()) {
+                wanted.push((m.name.clone(), "lyrebird", base.join(os::program_name("lyrebird"))));
+                wanted.push((m.name.clone(), "snowflake", base.join(os::program_name("snowflake-client"))));
+            } else if m.name == "esp32" {
+                wanted.push((m.name.clone(), "images", base.join("esp32")));
+            }
+        }
+        for (name, key, path) in wanted {
+            let set = settings.modules.iter().any(|(k, _)| *k == format!("mod.{name}.{key}"));
+            if path.exists() && !set {
+                let problem = self.problem(self.nano(&["module", "set", &name, key, &path.display().to_string()]));
+                self.with(|s| s.problem = problem.or(s.problem.take()));
             }
         }
     }
@@ -292,9 +300,17 @@ impl Worker {
         if new.is_empty() {
             return;
         }
+        let settings = self.home.settings().unwrap_or_default();
         for name in &new {
             if !crate::modules::default_on(name) && !off.contains(name) {
                 self.switch(name, false);
+            }
+            // A setting the module cannot start without, chosen for the user
+            // (the archive's half mode: what this node is tied to, design 6.6).
+            if let Some((key, value)) = crate::modules::of(name).and_then(|k| k.first_setting)
+                && !settings.modules.iter().any(|(k, _)| *k == format!("mod.{name}.{key}"))
+            {
+                self.set(name, key, &[value.to_string()]);
             }
         }
         let all: String = seen.iter().chain(&new).map(|n| format!("{n}\n")).collect();
@@ -325,13 +341,19 @@ impl Worker {
     /// Sets the module's bridges (`333-nano module set NAME bridge LINE...`),
     /// then switches it on.
     fn bridges(&mut self, name: &str, lines: &[String]) {
-        let mut words = vec!["module", "set", name, "bridge"];
-        words.extend(lines.iter().map(String::as_str));
-        if let Some(p) = self.problem(self.nano(&words)) {
-            self.with(|s| s.problem = Some(p));
-            return;
+        if self.set(name, "bridge", lines) {
+            self.switch(name, true);
         }
-        self.switch(name, true);
+    }
+
+    /// `333-nano module set NAME KEY VALUE...`; whether it was done.
+    fn set(&mut self, name: &str, key: &str, values: &[String]) -> bool {
+        let mut words = vec!["module", "set", name, key];
+        words.extend(values.iter().map(String::as_str));
+        let problem = self.problem(self.nano(&words));
+        let done = problem.is_none();
+        self.with(|s| s.problem = problem);
+        done
     }
 
     /// Stops the node, saves, and starts it again.

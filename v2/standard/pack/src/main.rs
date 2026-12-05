@@ -23,18 +23,21 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
       (n333-sign) with the source key's seed SEED
   transports GOOS GOARCH OUT
       lyrebird and snowflake-client from source at pinned release tags (git, go)
-  tree BIN MODULES TRANSPORTS OUT
-      the files every Linux package installs (TRANSPORTS: a folder, or - for none)
+  tree BIN MODULES TRANSPORTS BOARD OUT
+      the files every Linux package installs (TRANSPORTS: a folder, or - for
+      none; BOARD: the folder of the board firmware images zero-*.bin, or -)
   deb TREE VERSION FILE        the Ubuntu and Debian package (dpkg-deb)
   rpm TREE VERSION OUT         the Fedora package (rpmbuild)
   arch TREE VERSION OUT        the Arch package (makepkg, on Arch)
-  windows BIN MODULES TRANSPORTS VERSION OUT ISCC...
+  windows BIN MODULES TRANSPORTS BOARD VERSION OUT ISCC...
       the Windows installer; ISCC is the compiler's command (iscc, or wine ISCC.exe)
-  macos BIN MODULES TRANSPORTS VERSION OUT
+  macos BIN MODULES TRANSPORTS BOARD VERSION OUT
       the macOS app (sips, iconutil and codesign, on a Mac)
-  fonts SITE NOTO OUT
+  fonts SITE NOTO NOTO_KR OUT
       the window's fonts: Atkinson and Fraunces from the site's font folder SITE,
-      the Korean face from the variable Noto Sans CJK collection NOTO";
+      the Korean face from the variable Noto Sans CJK collection NOTO
+      (NotoSansCJK-VF.otf.ttc) and the static NotoSansKR-Regular.otf NOTO_KR
+      of the same release";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -44,15 +47,17 @@ fn main() -> ExitCode {
     let done = match a.as_slice() {
         ["modules", bin, target, version, seed, sign, out] => other::modules(p(bin), target, version, p(seed), p(sign), p(out)),
         ["transports", goos, goarch, out] => other::transports(goos, goarch, p(out)),
-        ["tree", bin, modules, transports, out] => linux::tree(p(bin), p(modules), some(transports).as_deref(), p(out)),
+        ["tree", bin, modules, transports, board, out] => linux::tree(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), p(out)),
         ["deb", tree, version, file] => linux::deb(p(tree), version, p(file)),
         ["rpm", tree, version, out] => linux::rpm(p(tree), version, p(out)),
         ["arch", tree, version, out] => linux::arch(p(tree), version, p(out)),
-        ["windows", bin, modules, transports, version, out, iscc @ ..] if !iscc.is_empty() => {
-            other::windows(p(bin), p(modules), some(transports).as_deref(), version, p(out), iscc)
+        ["windows", bin, modules, transports, board, version, out, iscc @ ..] if !iscc.is_empty() => {
+            other::windows(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), version, p(out), iscc)
         }
-        ["macos", bin, modules, transports, version, out] => other::macos(p(bin), p(modules), some(transports).as_deref(), version, p(out)),
-        ["fonts", site, noto, out] => fonts::make(p(site), p(noto), p(out)),
+        ["macos", bin, modules, transports, board, version, out] => {
+            other::macos(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), version, p(out))
+        }
+        ["fonts", site, noto, noto_kr, out] => fonts::make(p(site), p(noto), p(noto_kr), p(out)),
         _ => Err(USAGE.to_string()),
     };
     match done {

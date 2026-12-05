@@ -33,6 +33,12 @@
 //!   board on this machine's USB (`PORT`, default the Espressif board in `/dev/serial/by-id`) with the
 //!   module `333-mod-esp32` and lets it join a lab network over its cable, one
 //!   node holding COUNT identities (default 300) for it to watch (`crate::board`).
+//! - `n333-lab board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE]` runs the same with
+//!   the board on Wi-Fi, reaching the lab through a door on this machine's LAN
+//!   address; run it on this machine's network, not inside `unshare`: it
+//!   isolates the lab itself (`crate::boardwifi`). WIFI-FILE defaults to
+//!   `~/.config/333/board-wifi` (name, then password). `n333-lab door-in DIR
+//!   PORT ADDR` is a door's inner half there.
 //! - `n333-lab sample N K EPOCHS [R [MOVES [MODE]]]` compares the sampling rules
 //!   on a simulated population of N identities for a node watching K, over EPOCHS
 //!   epochs, the identities re-signing every R epochs (0 or left out: never)
@@ -60,6 +66,8 @@
 mod archive;
 mod attacks;
 mod board;
+mod boardwifi;
+mod door;
 mod eclipse;
 mod fakes3;
 mod faketor;
@@ -239,10 +247,7 @@ fn main() -> ExitCode {
             Ok(n) => archive::archive_run(bin, module, std::path::Path::new(dir), n),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
         },
-        ["board", bin, module, dir, rest @ ..] => {
-            let count = rest.first().and_then(|c| c.parse().ok()).unwrap_or(300);
-            board::board_run(bin, module, std::path::Path::new(dir), count, rest.get(1).copied())
-        }
+        [cmd @ ("board" | "board-wifi" | "board-wifi-in" | "door-in"), rest @ ..] => boardwifi::command(cmd, rest),
         ["many", bin, dir, count, rest @ ..] => match count.parse() {
             Ok(n) => {
                 let encrypt = rest.iter().copied().find(|w| *w == "on" || *w == "off").unwrap_or("on");
@@ -256,7 +261,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | board BIN MODULE DIR [COUNT] [PORT] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

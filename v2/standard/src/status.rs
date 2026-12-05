@@ -30,6 +30,18 @@ pub struct ModuleState {
     pub restarts: u32,
     /// What it reports as wrong.
     pub problems: Vec<String>,
+    /// What it says of its progress (Tor's "stuck at 0%: offline").
+    pub notices: Vec<String>,
+    /// Its other values (the ESP32 module's `board`), key and value.
+    pub values: Vec<(String, String)>,
+}
+
+impl ModuleState {
+    /// The value it reports under `key`.
+    #[must_use]
+    pub fn value(&self, key: &str) -> Option<&str> {
+        self.values.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+    }
 }
 
 /// What one `status` answer says.
@@ -111,11 +123,20 @@ impl Status {
                 "joining" => s.joining = rest.trim() == "1",
                 "served" => s.served = field(rest, "bytes").and_then(|b| b.parse().ok()).unwrap_or(0),
                 "module" => s.modules.push(module(rest)),
-                "module-problem" => {
+                "module-problem" | "module-notice" => {
                     if let Some((name, what)) = rest.split_once(' ')
                         && let Some(m) = s.modules.iter_mut().find(|m| m.name == name)
                     {
-                        m.problems.push(what.to_string());
+                        let list = if key == "module-problem" { &mut m.problems } else { &mut m.notices };
+                        list.push(what.to_string());
+                    }
+                }
+                "module-value" => {
+                    let mut parts = rest.splitn(3, ' ');
+                    if let (Some(name), Some(k), Some(v)) = (parts.next(), parts.next(), parts.next())
+                        && let Some(m) = s.modules.iter_mut().find(|m| m.name == name)
+                    {
+                        m.values.push((k.to_string(), v.to_string()));
                     }
                 }
                 _ => {}
@@ -165,6 +186,8 @@ fn module(rest: &str) -> ModuleState {
         ready: field(rest, "ready") == Some("1"),
         restarts: field(rest, "restarts").and_then(|r| r.parse().ok()).unwrap_or(0),
         problems: Vec::new(),
+        notices: Vec::new(),
+        values: Vec::new(),
     }
 }
 
@@ -175,7 +198,7 @@ mod tests {
     const ANSWER: &str = "now 1000\nepoch 50\nnet 20\nactive 3\nwatched 4\nlimit 3000\nestimate 3\nexact 1\nneighbours 2\n\
         contact-age 4\nreached-age -\naddress 10.33.0.10:3333\nencrypt on\nsealed-in 2\nsealed-out 3\nplain-in 0\nplain-out 1\n\
         module archive version=0.1.0 state=off ready=0 restarts=0\nmodule meet version=0.1.0 state=running ready=1 restarts=2\n\
-        module-problem meet cannot listen\nsomething-new 1\n";
+        module-problem meet cannot listen\nmodule-notice meet listening\nmodule-value meet listening 10.0.0.1:3330\nsomething-new 1\n";
 
     #[test]
     fn an_answer_reads_into_its_parts() {
@@ -185,8 +208,9 @@ mod tests {
         assert_eq!(s.address.as_deref(), Some("10.33.0.10:3333"));
         assert_eq!(s.touch(), Touch::Dialled(4));
         assert_eq!(s.epoch_progress(), Some(0.0));
-        let meet = s.module("meet").map(|m| (m.state.as_str(), m.ready, m.restarts, m.problems.len()));
-        assert_eq!(meet, Some(("running", true, 2, 1)));
+        let meet = s.module("meet").map(|m| (m.state.as_str(), m.ready, m.restarts, m.problems.len(), m.notices.len()));
+        assert_eq!(meet, Some(("running", true, 2, 1, 1)));
+        assert_eq!(s.module("meet").and_then(|m| m.value("listening")), Some("10.0.0.1:3330"));
         assert_eq!(s.module("archive").map(|m| m.state.as_str()), Some("off"));
     }
 

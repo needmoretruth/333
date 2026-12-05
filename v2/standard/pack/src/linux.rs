@@ -3,9 +3,9 @@
 //!
 //! - `usr/bin/333-standard`, `333-nano`: the window and the node, side by side
 //!   (the window drives the nano beside it);
-//! - `usr/bin/333-mod-esp32`: the ESP32 board module, a command of the nano
-//!   (`333-nano esp32 ...`), found beside it;
-//! - `usr/lib/333/modules/`: the signed official modules;
+//! - `usr/lib/333/modules/`: the signed official modules, the ESP32 board
+//!   module among them (`333-nano esp32 ...` once the window installed it);
+//! - `usr/lib/333/esp32/`: the board firmware images that module writes;
 //! - `usr/lib/333/lyrebird`, `snowflake-client`: the Tor bridge programs;
 //! - `usr/lib/udev/rules.d/70-333-boards.rules`: lets the person at the
 //!   computer reach a board;
@@ -24,12 +24,13 @@ const ABOUT: &str = "333 Standard, a 333 node with its window
 ///
 /// # Errors
 /// When a program, module or bridge program is missing.
-pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, out: &Path) -> Result {
+pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, board: Option<&Path>, out: &Path) -> Result {
     let out = fresh(out)?;
     let usr = out.join("usr");
-    for p in ["333-standard", "333-nano", "333-mod-esp32"] {
+    for p in ["333-standard", "333-nano"] {
         install(&bin.join(p), &usr.join("bin").join(p), 0o755)?;
     }
+    crate::other::board_images(board, &usr.join("lib/333/esp32"))?;
     put(&usr.join("lib/udev/rules.d/70-333-boards.rules"), files::BOARD_RULES.as_bytes(), 0o644)?;
     for m in starting(modules, "333-")? {
         if let Some(name) = m.file_name() {
@@ -110,19 +111,21 @@ pub(crate) fn rpm(tree: &Path, version: &str, out: &Path) -> Result {
     put(&spec, files::SPEC.as_bytes(), 0o644)?;
     std::fs::create_dir_all(out).map_err(at(out))?;
     let define = |k: &str, v: &Path| format!("{k} {}", v.display());
-    let built = run(Command::new("rpmbuild").args(["-bb", "--quiet"]).args([
-        "--define",
-        &define("_topdir", &w),
-        "--define",
-        &define("_tree", &absolute(tree)?),
-        "--define",
-        &format!("_version {version}"),
-        "--define",
-        &define("_rpmdir", &absolute(out)?),
-        "--define",
-        "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm",
-    ])
-    .arg(&spec));
+    let built = run(Command::new("rpmbuild")
+        .args(["-bb", "--quiet"])
+        .args([
+            "--define",
+            &define("_topdir", &w),
+            "--define",
+            &define("_tree", &absolute(tree)?),
+            "--define",
+            &format!("_version {version}"),
+            "--define",
+            &define("_rpmdir", &absolute(out)?),
+            "--define",
+            "_build_name_fmt %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm",
+        ])
+        .arg(&spec));
     let _ = std::fs::remove_dir_all(&w);
     built
 }
@@ -135,7 +138,8 @@ pub(crate) fn arch(tree: &Path, version: &str, out: &Path) -> Result {
     let w = work("arch")?;
     put(&w.join("PKGBUILD"), files::PKGBUILD.as_bytes(), 0o644)?;
     std::fs::create_dir_all(out).map_err(at(out))?;
-    let built = run(Command::new("makepkg").arg("-f").current_dir(&w).env("N333_TREE", absolute(tree)?).env("N333_VERSION", version).env("PKGDEST", absolute(out)?));
+    let built =
+        run(Command::new("makepkg").arg("-f").current_dir(&w).env("N333_TREE", absolute(tree)?).env("N333_VERSION", version).env("PKGDEST", absolute(out)?));
     let _ = std::fs::remove_dir_all(&w);
     built
 }

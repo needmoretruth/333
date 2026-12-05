@@ -197,12 +197,15 @@ mod tests {
         let hangul = |c: char| ('\u{AC00}'..='\u{D7A3}').contains(&c);
         let after = |text: &str| -> Vec<&str> {
             text.match_indices("{}")
-                .filter_map(|(at, _)| PARTICLES.into_iter().find(|p| text[at + 2..].strip_prefix(p).is_some_and(|rest| !rest.chars().next().is_some_and(hangul))))
+                .filter_map(|(at, _)| {
+                    PARTICLES.into_iter().find(|p| text[at + 2..].strip_prefix(p).is_some_and(|rest| !rest.chars().next().is_some_and(hangul)))
+                })
                 .collect()
         };
         assert_eq!(after("{}로 메일"), ["로"]);
         assert!(after("{}에서 {} 주소로 {}입니다").is_empty());
-        let wrong: Vec<String> = keys(Lang::Ko).into_iter().filter(|k| !after(tr(Lang::Ko, k)).is_empty()).map(|k| format!("{k}: {}", tr(Lang::Ko, k))).collect();
+        let wrong: Vec<String> =
+            keys(Lang::Ko).into_iter().filter(|k| !after(tr(Lang::Ko, k)).is_empty()).map(|k| format!("{k}: {}", tr(Lang::Ko, k))).collect();
         assert!(wrong.is_empty(), "particles that change with the value:\n{}", wrong.join("\n"));
     }
 
@@ -212,7 +215,9 @@ mod tests {
     #[test]
     fn korean_lines_read_as_people_write() {
         const ENDINGS: [&str; 16] = ["지만", "고", "며", "는데", "은데", "ㄴ데", "면서", "어서", "아서", "니까", "으나", "거나", "든지", "도록", "과", "와"];
-        let machine = |text: &str| ENDINGS.iter().any(|e| text.contains(&format!("{e},"))) || text.contains(['\u{2014}', '\u{2013}', '\u{b7}', '\u{30fb}']) || text.contains(" - ");
+        let machine = |text: &str| {
+            ENDINGS.iter().any(|e| text.contains(&format!("{e},"))) || text.contains(['\u{2014}', '\u{2013}', '\u{b7}', '\u{30fb}']) || text.contains(" - ")
+        };
         assert!(machine("환영하지만, 지금") && machine("막혀 있고, 쓰는") && machine("노드 \u{2014} 연결") && machine("A \u{b7} B"));
         assert!(!machine("암호화 {}, 평문 {}") && !machine("333-nano begin, join, enter"));
         let wrong: Vec<String> = keys(Lang::Ko).into_iter().filter(|k| machine(tr(Lang::Ko, k))).map(|k| format!("{k}: {}", tr(Lang::Ko, k))).collect();

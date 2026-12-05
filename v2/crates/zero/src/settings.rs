@@ -12,6 +12,9 @@
 use crate::views::{Language, View};
 use alloc::string::String;
 use alloc::vec::Vec;
+use n333_crypto::{SecretKey, Seed};
+use n333_engine::Local;
+use n333_wire::Inception;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
@@ -65,18 +68,27 @@ pub struct Network {
     pub watch: u16,
 }
 
-/// The Wi-Fi to join.
+/// The Wi-Fi to join, and where the clock comes from on it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Wifi {
     /// Its name.
     pub ssid: String,
     /// Its password (empty for an open one).
     pub password: String,
+    /// SNTP servers (`host:port`), asked in turn: a board that starts on
+    /// Wi-Fi alone has no computer to tell it the time, and its chip keeps no
+    /// clock through a power cut. A name is looked up only by a build that may
+    /// dial beyond the local network ([`crate::lab`]).
+    pub time: Vec<String>,
 }
+
+/// The time servers the computer puts in when it is not told others: the NTP
+/// pool, as most computers' clocks use.
+pub const TIME: &str = "pool.ntp.org:123";
 
 impl core::fmt::Debug for Wifi {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "Wifi({} bytes of name, {} of password)", self.ssid.len(), self.password.len())
+        write!(f, "Wifi({} bytes of name, {} of password, time from {:?})", self.ssid.len(), self.password.len(), self.time)
     }
 }
 
@@ -126,8 +138,30 @@ pub struct Screen {
 #[derive(Deserialize)]
 struct Before {
     network: Option<Network>,
-    wifi: Option<Wifi>,
+    wifi: Option<WifiBefore>,
     identity: Option<Secret>,
+}
+
+/// The settings as firmware before the Wi-Fi named its time servers.
+#[derive(Deserialize)]
+struct BeforeTime {
+    network: Option<Network>,
+    wifi: Option<WifiBefore>,
+    identity: Option<Secret>,
+    screen: Screen,
+}
+
+/// A Wi-Fi as those firmware kept it.
+#[derive(Deserialize)]
+struct WifiBefore {
+    ssid: String,
+    password: String,
+}
+
+impl From<WifiBefore> for Wifi {
+    fn from(w: WifiBefore) -> Self {
+        Self { ssid: w.ssid, password: w.password, time: alloc::vec![String::from(TIME)] }
+    }
 }
 
 /// The cable names of the three parts.
@@ -178,8 +212,18 @@ impl Settings {
         if Sha256::digest(body).get(..8)? != slot.get(12..20)? {
             return None;
         }
-        let old = || postcard::from_bytes(body).map(|b: Before| Self { network: b.network, wifi: b.wifi, identity: b.identity, screen: Screen::default() });
-        Some((counter, postcard::from_bytes(body).or_else(|_| old()).ok()?))
+        let timeless = || {
+            postcard::from_bytes(body).map(|b: BeforeTime| Self { network: b.network, wifi: b.wifi.map(Wifi::from), identity: b.identity, screen: b.screen })
+        };
+        let old = || {
+            postcard::from_bytes(body).map(|b: Before| Self {
+                network: b.network,
+                wifi: b.wifi.map(Wifi::from),
+                identity: b.identity,
+                screen: Screen::default(),
+            })
+        };
+        Some((counter, postcard::from_bytes(body).or_else(|_| timeless()).or_else(|_| old()).ok()?))
     }
 
     /// The newer of two slots that read.
@@ -190,6 +234,16 @@ impl Settings {
             (x, y) => x.or(y),
         }
     }
+}
+
+/// The identity the computer put in, checked; `Err` says which part does not fit.
+///
+/// # Errors
+/// When the identity's parts do not belong together.
+pub fn identity(secret: &Secret) -> Result<Local, &'static str> {
+    let inception = Inception::from_bytes(&secret.inception).ok_or("identity document")?;
+    let key = SecretKey::from_bytes(&secret.key).ok_or("signing key")?;
+    Local::with_key(Seed::from_bytes(secret.seed), inception, key).ok_or("key of another identity")
 }
 
 #[cfg(test)]
@@ -204,7 +258,7 @@ mod tests {
             Network { net: 60, genesis: [1; 32], contacts: vec![Contact { addr: "10.33.0.2:3333".into(), id: [2; 32] }], via: Via::Cable, watch: WATCH };
         Settings {
             network: Some(network),
-            wifi: Some(Wifi { ssid: "home".into(), password: "secret-pass".into() }),
+            wifi: Some(Wifi { ssid: "home".into(), password: "secret-pass".into(), time: vec![TIME.into()] }),
             identity: Some(Secret { seed: [3; 32], key: vec![4; 128], inception: vec![5; 146] }),
             screen: Screen { view: View::Detail, language: Language::Pack },
         }
@@ -213,16 +267,35 @@ mod tests {
     #[test]
     fn a_slot_of_firmware_before_the_screen_still_reads() {
         #[derive(Serialize)]
-        struct Old<'a>(&'a Option<Network>, &'a Option<Wifi>, &'a Option<Secret>);
+        struct Old<'a>(&'a Option<Network>, Option<(&'a str, &'a str)>, &'a Option<Secret>);
         let s = sample();
-        let mut slot = s.to_slot(7).unwrap();
-        let body = postcard::to_allocvec(&Old(&s.network, &s.wifi, &s.identity)).unwrap();
-        slot.truncate(SLOT_HEAD);
-        slot[8..12].copy_from_slice(&u32::try_from(body.len()).unwrap().to_le_bytes());
-        slot[12..20].copy_from_slice(&Sha256::digest(&body)[..8]);
-        slot.extend_from_slice(&body);
-        let read = Settings::from_slot(&slot).unwrap().1;
+        let w = s.wifi.as_ref().map(|w| (w.ssid.as_str(), w.password.as_str()));
+        let read = Settings::from_slot(&old_slot(&Old(&s.network, w, &s.identity))).unwrap().1;
         assert_eq!(read, Settings { screen: Screen::default(), ..s });
+    }
+
+    /// A board whose Wi-Fi was put in before it named time servers asks the
+    /// pool, the default the computer puts in.
+    #[test]
+    fn a_slot_of_firmware_before_the_time_servers_still_reads() {
+        #[derive(Serialize)]
+        struct Old<'a>(&'a Option<Network>, Option<(&'a str, &'a str)>, &'a Option<Secret>, Screen);
+        let s = sample();
+        let w = s.wifi.as_ref().map(|w| (w.ssid.as_str(), w.password.as_str()));
+        let read = Settings::from_slot(&old_slot(&Old(&s.network, w, &s.identity, s.screen))).unwrap().1;
+        assert_eq!(read, s);
+    }
+
+    /// A slot holding `body` as an older firmware wrote it.
+    fn old_slot(body: &impl Serialize) -> Vec<u8> {
+        let body = postcard::to_allocvec(body).unwrap();
+        let mut slot = Vec::new();
+        slot.extend_from_slice(&MAGIC);
+        slot.extend_from_slice(&7u32.to_le_bytes());
+        slot.extend_from_slice(&u32::try_from(body.len()).unwrap().to_le_bytes());
+        slot.extend_from_slice(&Sha256::digest(&body)[..8]);
+        slot.extend_from_slice(&body);
+        slot
     }
 
     #[test]

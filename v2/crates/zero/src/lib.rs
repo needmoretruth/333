@@ -5,8 +5,11 @@
 //! differ, and the edges that are not the chip's registers live here:
 //!
 //! - [`cable`]: the lines on the USB cable. The computer's `333-nano esp32`
-//!   puts settings and an identity in over them, and in the lab it carries the
-//!   board's connections, since the lab has no route to the board's Wi-Fi.
+//!   puts settings and an identity in over them, and a board set to dial over
+//!   the cable has its connections carried there too.
+//! - [`link`]: one dialled connection's bytes, plain or sealed (a board on
+//!   Wi-Fi dials over its owner's home line, and seals as `333-nano` does).
+//! - [`ahead`]: the address records the computer signs ahead for a board.
 //! - [`frames`]: frames read a piece at a time, and a frame of many records
 //!   split into single records, so a 2 MB frame never sits whole in the board's
 //!   300 KB of memory (design 6.2: records are taken one at a time).
@@ -27,6 +30,7 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+pub mod ahead;
 pub mod board;
 pub mod cable;
 pub mod flash;
@@ -35,6 +39,7 @@ pub mod hangul;
 pub mod journal;
 pub mod lab;
 pub mod lang;
+pub mod link;
 pub mod panel;
 pub mod settings;
 pub mod views;

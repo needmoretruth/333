@@ -835,6 +835,7 @@ dependencies = [
  "n333-msg",
  "n333-rules",
  "n333-run-std",
+ "n333-seal",
  "n333-wire",
  "png",
  "postcard",

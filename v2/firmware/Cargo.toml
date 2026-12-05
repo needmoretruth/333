@@ -55,12 +55,21 @@ n333-engine = { path = "../crates/engine" }
 n333-msg = { path = "../crates/msg" }
 n333-presence = { path = "../crates/presence" }
 n333-rules = { path = "../crates/rules" }
+n333-seal = { path = "../crates/seal" }
 n333-wire = { path = "../crates/wire" }
 n333-zero = { path = "../crates/zero" }
 sha2 = { version = "0.11", default-features = false }
 
 esp-hal = { version = "~1.2.2", features = ["esp32s3", "log-04", "unstable"] }
-esp-rtos = { version = "0.4.0", features = ["embassy", "esp-alloc", "esp32s3", "log-04"] }
+esp-rtos = { version = "0.4.0", features = ["embassy", "esp-alloc", "esp-radio", "esp32s3", "log-04"] }
+# Wi-Fi: the board joins the network the computer put in and dials other nodes
+# over TCP itself (net.rs), as OfflineCoin's firmware for the same board does.
+esp-radio = { version = "1.0.0-beta.1", features = ["esp-alloc", "esp32s3", "log-04", "unstable", "wifi"] }
+embassy-net = { version = "0.9.1", features = ["dhcpv4", "dns", "medium-ethernet", "proto-ipv4", "tcp", "udp"] }
+embassy-sync = "0.8"
+# The clock without a computer: SNTP from the time servers the computer put in.
+sntpc = { version = "0.11", default-features = false }
+sntpc-net-embassy = { version = "0.11", default-features = false }
 esp-bootloader-esp-idf = { version = "0.6.0", features = ["esp32s3", "log-04"] }
 esp-alloc = { version = "0.11.0", features = ["esp32s3", "internal-heap-stats"] }
 esp-backtrace = { version = "0.20.0", features = ["esp32s3", "panic-handler", "println"] }

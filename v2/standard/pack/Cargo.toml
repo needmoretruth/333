@@ -11,8 +11,6 @@ publish = false
 [dependencies]
 # Fonts: reads WOFF2, makes a static instance of a variable font, subsets (Apache-2.0).
 allsorts = { version = "0.17", default-features = false, features = ["flate2_rust"] }
-# The Korean national character set, to pick the common Hangul syllables (MIT or Apache-2.0).
-encoding_rs = "0.8"
 
 [lints]
 workspace = true

@@ -62,6 +62,7 @@ fn head(lines: &str, out: &mut String) {
         let ready = t.split(' ').any(|w| w == "ready=1");
         line(if ready { say("status.tor_ready", &[name, value("address")]) } else { say("status.tor_wait", &[name]) });
     }
+    reach(lines, &mut line);
     if let Some(old) = lines.lines().find_map(|l| l.strip_prefix("stated-address ")) {
         let (now, epoch) = (value("now").parse::<u64>().unwrap_or(0), value("epoch").parse::<u64>().unwrap_or(0));
         let left = (epoch + 1).saturating_mul(net).saturating_sub(now);
@@ -86,6 +87,28 @@ fn head(lines: &str, out: &mut String) {
     let first: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("first-contacts ")).collect();
     if !first.is_empty() {
         line(say("status.first", &[&first.join(", ")]));
+    }
+}
+
+/// How others reach this node when it has no address of its own: the address its
+/// router sends here (`mapped`), else the node holding its door (`door`), and the
+/// doors it holds for others. Nothing when the node listens on an address it was
+/// given or runs through Tor (it then sends no such lines, or only dashes).
+fn reach(lines: &str, line: &mut impl FnMut(String)) {
+    let value = |k: &str| lines.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' ')));
+    let (Some(mapped), Some(door)) = (value("mapped"), value("door")) else { return };
+    if value("transport").is_some() {
+        return;
+    }
+    let held = value("doors-held").unwrap_or("0");
+    match (mapped, door) {
+        _ if value("listens") == Some("1") => line(say("status.listens", &[value("address").unwrap_or("-")])),
+        ("-", "-") => line(say("status.reach_none", &[])),
+        ("-", d) => line(say("status.door", &[d])),
+        (m, _) => line(say("status.mapped", &[m])),
+    }
+    if held != "0" {
+        line(say("status.doors_held", &[held]));
     }
 }
 
@@ -217,6 +240,20 @@ mod tests {
         let none = show("now 1798\nepoch 89\nnet 20\naddress abc.onion:3333\nstated-address -\n");
         assert!(none.contains("still names no address."), "{none}");
         assert!(!show("now 1\naddress abc.onion:3333\n").contains("still names"));
+    }
+
+    #[test]
+    fn the_router_mapping_and_the_door_are_shown() {
+        let mapped = show("net 20\nmapped 203.0.113.7:3333\ndoor -\ndoors-held 2\n");
+        assert!(mapped.contains("Reachable: the router sends 203.0.113.7:3333 to this node."), "{mapped}");
+        assert!(mapped.contains("Doors this node holds for nodes behind routers: 2."), "{mapped}");
+        let door = show("net 20\nmapped -\ndoor 198.51.100.4:3333\ndoors-held 0\n");
+        assert!(door.contains("Reachable through a door: the node at 198.51.100.4:3333 holds"), "{door}");
+        assert!(!door.contains("Doors this node holds"), "{door}");
+        assert!(show("net 20\nmapped -\ndoor -\ndoors-held 0\n").contains("No port from the router and no door yet."));
+        let listens = show("net 20\naddress 10.33.0.10:3333\nlistens 1\nmapped -\ndoor -\ndoors-held 1\n");
+        assert!(listens.contains("Reachable at its own address 10.33.0.10:3333."), "{listens}");
+        assert!(!show("net 20\nmapped -\ndoor -\ntransport tor ready=1\n").contains("door"), "through Tor neither applies");
     }
 
     #[test]
