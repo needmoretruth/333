@@ -262,6 +262,7 @@ fn module_scene(cmd: &str, bin: &str, module: &str, dir: &std::path::Path, nums:
     }
 }
 
+#[allow(clippy::too_many_lines, reason = "one match arm per lab scene; splitting the dispatch would only scatter the scenes")]
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
