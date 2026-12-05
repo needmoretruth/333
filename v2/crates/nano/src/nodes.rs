@@ -1,0 +1,109 @@
+//! One identity, many nodes (spec/stable.md 4.2): `node add` makes another node
+//! of the home's identity in this process, `node copy FILE` writes what another
+//! computer needs to run nodes of it, and `--node FILE` with `join` or `enter`
+//! makes such a node there.
+//!
+//! Each node is a believer of its own: its own document and chain, its own leaf
+//! each epoch. They sign with the identity's one key, which is what tells every
+//! other node they are one identity's, and they commit to its one backup, which
+//! rotates or retires them all.
+
+use crate::catalog::say;
+use crate::{io_error, life, recover};
+use n333_engine::{Journal, Local, Platform};
+use n333_rules::epoch_at;
+use n333_run_std::{Home, OsPlatform, Stored, read_identity, unix_now, write_identity};
+use n333_store_fs::FsJournal;
+use std::path::Path;
+
+/// `node ...`.
+pub(crate) fn command(home: &Home, rest: &[&str]) -> Result<String, String> {
+    match rest {
+        ["add"] => add(home, 1),
+        ["add", n] => add(home, n.parse().ok().filter(|n| (1..=MOST_AT_ONCE).contains(n)).ok_or_else(|| say("node.bad_count", &[&MOST_AT_ONCE.to_string()]))?),
+        ["copy", file] => copy(home, Path::new(file)),
+        _ => Err(say("usage", &[])),
+    }
+}
+
+/// The most nodes one `node add` makes (each costs a chain, about a second at
+/// the default height, and a file).
+const MOST_AT_ONCE: u32 = 100;
+
+/// The home's identity to make nodes of: its first identity file, unless retired.
+fn identity(home: &Home) -> Result<Stored, String> {
+    let first = home.stored().map_err(|e| io_error(&home.dir, &e))?.into_iter().next().ok_or_else(|| say("no_identity", &[]))?;
+    if recover::retired(&first) {
+        return Err(say("retire.already", &[&first.inception.identity().text()]));
+    }
+    Ok(first)
+}
+
+/// A node number for a new node: random, so that nodes made on different
+/// computers from one copy do not meet (0 is the identity's first node).
+fn number() -> u32 {
+    let r = OsPlatform::default().random();
+    u32::from_be_bytes([r[0], r[1], r[2], r[3]]).max(1)
+}
+
+/// Makes `n` nodes of the identity in `from`, each with its document and first
+/// chain: the slow part, which needs nothing of the running node.
+fn build(home: &Home, from: &Stored, n: u32) -> Result<Vec<(Local, Vec<u8>)>, String> {
+    let s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
+    let epoch = epoch_at(unix_now(), s.net);
+    (0..n).map(|_| Local::create_node(from.seed.clone(), from.inception.next, epoch, s.height, number()).ok_or_else(|| say("no_identity", &[]))).collect()
+}
+
+/// Stores nodes `build` made in `home` (no node running there): their files,
+/// and their chains in the journal.
+fn store(home: &Home, made: &[(Local, Vec<u8>)]) -> Result<Vec<String>, String> {
+    let mut journal = FsJournal::open(&home.journal()).map_err(|e| io_error(&home.dir, &e))?;
+    let mut ids = Vec::new();
+    for (local, marks) in made {
+        home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
+        journal.put(&Local::chain_key(&local.id, 0), marks);
+        ids.push(local.id.text());
+    }
+    Ok(ids)
+}
+
+/// Makes a node of the identity in `from` in `home` and stores it; returns its
+/// identity text.
+pub(crate) fn make(home: &Home, from: &Stored) -> Result<String, String> {
+    Ok(store(home, &build(home, from, 1)?)?.concat())
+}
+
+/// `node add [N]`: N more nodes of the home's identity, run by this process. A
+/// running node keeps running while they are made and stops only for the
+/// moment they are stored.
+fn add(home: &Home, n: u32) -> Result<String, String> {
+    let first = identity(home)?;
+    let made = build(home, &first, n)?;
+    life::paused(home, || {
+        let ids = store(home, &made)?;
+        let all = home.stored().map_err(|e| io_error(&home.dir, &e))?.len();
+        Ok(say("node.added", &[&first.inception.identity().text(), &ids.join("\n"), &all.to_string()]))
+    })
+}
+
+/// `node copy FILE`: what another computer needs to run nodes of the home's
+/// identity: its seed, its first document and newest rotation (never the
+/// backup), readable by the user only.
+fn copy(home: &Home, file: &Path) -> Result<String, String> {
+    let first = identity(home)?;
+    if file.exists() {
+        return Err(say("node.exists", &[&file.display().to_string()]));
+    }
+    let record = first.rotation.clone().unwrap_or_default();
+    write_identity(file, &first.seed, &first.inception, &record).map_err(|e| io_error(file, &e))?;
+    Ok(say("node.copied", &[&file.display().to_string()]))
+}
+
+/// The identity in a file `node copy` wrote, for `--node FILE`.
+pub(crate) fn read(file: &Path) -> Result<Stored, String> {
+    let s = read_identity(file).map_err(|e| io_error(file, &e))?;
+    if recover::retired(&s) {
+        return Err(say("retire.already", &[&s.inception.identity().text()]));
+    }
+    Ok(s)
+}

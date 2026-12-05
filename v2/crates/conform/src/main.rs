@@ -8,8 +8,9 @@
 //! the network (`spec/entry.md`), `write-modules` those of modules
 //! (`spec/modules.md`), `write-sample` those of judging the network from a
 //! sample (`spec/sample.md`), `write-archive` those of archives and serving
-//! recent records (`spec/archive.md`), `write-tags` those of tags and their
-//! lists (`spec/stable.md` 11).
+//! recent records (`spec/archive.md`), `write-nodes` those of one identity's
+//! many nodes and the official counts (`spec/stable.md` 4.2 and 8),
+//! `write-tags` those of tags and their lists (`spec/stable.md` 11).
 
 #![forbid(unsafe_code)]
 
@@ -18,6 +19,7 @@ mod compute;
 mod entry;
 mod modules;
 mod network;
+mod nodes;
 mod rotation;
 mod sample;
 mod seal;
@@ -67,6 +69,11 @@ Format: blocks separated by blank lines; `key: value`; hex for bytes.\n\
 Inputs come before the line `out:`, expected outputs after it.\n\
 Check an implementation with: n333-conform check <this file>";
 
+const NODES_HEADER: &str = "333 v2 test vectors of one identity's nodes and the official counts (spec/stable.md 4.2, 8; counts version 1).\n\
+Format: blocks separated by blank lines; `key: value`; hex for bytes.\n\
+Inputs come before the line `out:`, expected outputs after it.\n\
+Check an implementation with: n333-conform check <this file>";
+
 const ARCHIVE_HEADER: &str = "333 v2 test vectors of archives and serving recent records (spec/archive.md).\n\
 Format: blocks separated by blank lines; `key: value`; hex for bytes.\n\
 Inputs come before the line `out:`, expected outputs after it.\n\
@@ -94,8 +101,9 @@ fn main() -> ExitCode {
         (Some("write-modules"), Some(p)) => write(p, MODULES_HEADER, modules::samples()).map(|n| format!("{n} vectors written")),
         (Some("write-sample"), Some(p)) => write(p, SAMPLE_HEADER, sample::samples()).map(|n| format!("{n} vectors written")),
         (Some("write-archive"), Some(p)) => write(p, ARCHIVE_HEADER, archive::samples()).map(|n| format!("{n} vectors written")),
+        (Some("write-nodes"), Some(p)) => write(p, NODES_HEADER, nodes::samples()).map(|n| format!("{n} vectors written")),
         (Some("write-tags"), Some(p)) => write(p, TAGS_HEADER, tags::samples()).map(|n| format!("{n} vectors written")),
-        _ => Err("usage: n333-conform check|write|write-entry|write-modules|write-sample|write-archive|write-tags <vector file>".into()),
+        _ => Err("usage: n333-conform check|write|write-entry|write-modules|write-sample|write-archive|write-nodes|write-tags <vector file>".into()),
     };
     match result {
         Ok(msg) => {

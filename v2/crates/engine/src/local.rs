@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 use n333_crypto::{Backup, Digest, PublicKey, SecretKey, Seed};
 use n333_msg::{Head, Rotation};
-use n333_presence::{Checkpoints, Tweak, Value, batch_seed};
+use n333_presence::{Checkpoints, Tweak, Value, batch_seed, chain_seed, node_number};
 use n333_wire::{Identity, Inception, Prefix};
 
 /// A local identity: its seed and signing key in memory, everything else on disk.
@@ -40,7 +40,7 @@ impl Local {
     /// store.
     #[must_use]
     pub fn create_from(backup: &Backup, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
-        Self::make(backup.seed(0), backup.recovery().public().commitment(), epoch, height)
+        Self::make(backup.seed(0), backup.recovery().public().commitment(), epoch, height, 0)
     }
 
     /// Makes a new identity from a bare seed, without a backup (tests, labs and
@@ -50,16 +50,36 @@ impl Local {
     #[must_use]
     pub fn create(seed: Seed, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
         let next = SecretKey::derive(&seed, 1).public().commitment();
-        Self::make(seed, next, epoch, height)
+        Self::make(seed, next, epoch, height, 0)
     }
 
-    fn make(seed: Seed, next: Digest, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
+    /// Makes node number `node` (1 or more) of the identity that signs with
+    /// `seed` now and whose document commits to `next` (spec/stable.md 4.2): a
+    /// document of its own, with the identity's key and commitment and a chain of
+    /// its own, its number in the upper half of the nonce. Every node is a
+    /// believer of its own; the shared key says they are one identity's, and the
+    /// shared commitment lets the identity's backup rotate or retire them all.
+    #[must_use]
+    pub fn create_node(seed: Seed, next: Digest, epoch: u64, height: u8, node: u32) -> Option<(Self, Vec<u8>)> {
+        (node > 0).then(|| Self::make(seed, next, epoch, height, node)).flatten()
+    }
+
+    fn make(seed: Seed, next: Digest, epoch: u64, height: u8, node: u32) -> Option<(Self, Vec<u8>)> {
         let key = SecretKey::derive(&seed, 0);
         let public = key.public();
-        let (anchor, marks) = Checkpoints::build(&batch_seed(&seed, 0), &Tweak::new(&public, 0), u32::from(height))?;
+        let from = u64::from(node) << 32;
+        let (anchor, marks) = Checkpoints::build(&batch_seed(&chain_seed(&seed, from), 0), &Tweak::new(&public, 0), u32::from(height))?;
         let mut inception = Inception { created: epoch, height, key: public, anchor, next, nonce: 0 };
-        inception.nonce = inception.search(0, 1, u64::MAX, |id| id.prefix() == Prefix::Faithful)?;
+        // The search stays within the node's number: a prefix turns up in about
+        // 4,096 tries, far below 2^32.
+        inception.nonce = inception.search(from, 1, u64::from(u32::MAX), |id| id.prefix() == Prefix::Faithful)?;
         Some((Self { id: inception.identity(), inception, seed, key, public }, marks.to_bytes()))
+    }
+
+    /// The node number of this document (0 for an identity's first node).
+    #[must_use]
+    pub const fn node(&self) -> u32 {
+        node_number(self.inception.nonce)
     }
 
     /// The identity of `inception` moved to `seed` by a rotation made in
@@ -70,7 +90,8 @@ impl Local {
         let key = SecretKey::derive(&seed, 0);
         let public = key.public();
         let batch = inception.leaf_at(epoch)?.batch;
-        let (anchor, marks) = Checkpoints::build(&batch_seed(&seed, batch), &Tweak::new(&public, batch), u32::from(inception.height))?;
+        let chain = chain_seed(&seed, inception.nonce);
+        let (anchor, marks) = Checkpoints::build(&batch_seed(&chain, batch), &Tweak::new(&public, batch), u32::from(inception.height))?;
         Some((Self { id: inception.identity(), inception, seed, key, public }, anchor, marks.to_bytes()))
     }
 
@@ -79,7 +100,8 @@ impl Local {
     /// before the batch begins).
     #[must_use]
     pub fn build_batch(&self, batch: u32) -> Option<(Value, Checkpoints)> {
-        Checkpoints::build(&batch_seed(&self.seed, batch), &Tweak::new(&self.public, batch), u32::from(self.inception.height))
+        let chain = chain_seed(&self.seed, self.inception.nonce);
+        Checkpoints::build(&batch_seed(&chain, batch), &Tweak::new(&self.public, batch), u32::from(self.inception.height))
     }
 
     /// Opens an identity from its seed and document; `None` if the seed's key is not

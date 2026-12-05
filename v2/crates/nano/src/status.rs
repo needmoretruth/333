@@ -72,10 +72,7 @@ fn head(lines: &str, out: &mut String) {
     }
     line(say("status.head", &[value("epoch"), value("net")]));
     line(say("status.took", &[value("took-leaf"), value("took-leaf-before")]));
-    line(say("status.believers", &[value("watched"), value("active"), value("limit")]));
-    if value("exact") == "0" {
-        line(say("status.estimate", &[value("held"), value("estimate")]));
-    }
+    counts(lines, &mut line);
     // Serving recent records is on by default: say what it cost once it cost anything.
     if let Some(sv) = lines.lines().find_map(|l| l.strip_prefix("served ")) {
         let n = |k: &str| field(sv, k).parse::<u64>().unwrap_or(0);
@@ -121,6 +118,22 @@ fn tags(lines: &str, line: &mut impl FnMut(String)) {
             let row = say("status.tag_row", &[&say(key, &[]), &tag_name(kind, code), field(l, "count"), field(l, "share"), field(l, "weight")]);
             line(format!("  {row}"));
         }
+    }
+}
+
+/// The official counts (spec/stable.md 8), by this node's sample or counted
+/// when it watches everybody it heard of; what it watches; how many nodes of
+/// its identity this program runs, when more than one.
+fn counts(lines: &str, line: &mut impl FnMut(String)) {
+    let value = |k: &str| lines.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' '))).unwrap_or("-");
+    if value("counts") != "-" {
+        line(say("status.believers", &[value("believers"), value("praying")]));
+        line(if value("exact") == "0" { say("status.estimate", &[value("held")]) } else { say("status.counted", &[]) });
+    }
+    line(say("status.watched", &[value("watched"), value("limit")]));
+    let here = lines.lines().filter(|l| l.starts_with("identity ") && l.contains(" local=1 ")).count();
+    if here > 1 {
+        line(say("status.your_nodes", &[&here.to_string()]));
     }
 }
 
@@ -190,14 +203,27 @@ pub(crate) fn show(lines: &str) -> String {
         out.push_str(&say("status.retired", &[n]));
         out.push('\n');
     }
-    let rows: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("identity ")).collect();
+    table(lines, &mut out);
+    out
+}
+
+/// The identity table: one row a watched node, the nodes of one identity
+/// together.
+fn table(lines: &str, out: &mut String) {
+    let mut rows: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("identity ")).collect();
+    // The nodes of one identity (one owner) stand together, the first one seen
+    // naming the group.
+    let owners: Vec<&str> = rows.iter().map(|l| field(l, "owner")).collect();
+    let first_of = |o: &str| owners.iter().position(|x| *x == o).unwrap_or(0);
+    rows.sort_by_key(|l| first_of(field(l, "owner")));
+    let name = |o: &str| rows.iter().find(|l| field(l, "owner") == o).and_then(|l| l.split(' ').next()).unwrap_or("-");
     let id_width = rows.iter().map(|l| l.split(' ').next().unwrap_or("-").len()).max().unwrap_or(8).max(8);
     let columns = say("status.columns", &[]);
     let mut names = columns.split('|');
     let first = names.next().unwrap_or_default();
     let rest: Vec<&str> = names.collect();
     out.push_str(&row(first, id_width, &rest, ""));
-    for l in rows {
+    for l in rows.iter().copied() {
         let id = l.split(' ').next().unwrap_or("-");
         let dialable = if field(l, "reachable") == "1" { "yes" } else { "no" };
         let mut tail = Vec::new();
@@ -210,10 +236,13 @@ pub(crate) fn show(lines: &str) -> String {
         if let Some(e) = Some(field(l, "rotated")).filter(|e| !e.is_empty() && *e != "-") {
             tail.push(say("status.rotated", &[e]));
         }
+        let owner = field(l, "owner");
+        if owner != "-" && name(owner) != id {
+            tail.push(say("status.same", &[name(owner)]));
+        }
         out.push('\n');
         out.push_str(&row(id, id_width, &[field(l, "seen"), field(l, "present"), field(l, "absent"), dialable], &tail.join(", ")));
     }
-    out
 }
 
 #[cfg(test)]
@@ -223,10 +252,13 @@ mod tests {
 
     #[test]
     fn an_identity_line_becomes_a_row() {
-        let lines = "now 1\nepoch 9\nnet 20\ngenesis 3331g\nactive 3\nwatched 4\nlimit 3000\nfile 1\njoining 0\nidentity 3331abc local=1 seen=4 present=5 absent=0 standing=1 now=1 reachable=1 duplicity=0\n";
+        let lines = "now 1\nepoch 9\nnet 20\ngenesis 3331g\nactive 3\nwatched 4\nlimit 3000\nfile 1\njoining 0\nexact 1\ncounts 1\nbelievers 4\npraying 2\nidentity 3331abc local=1 seen=4 present=5 absent=0 standing=1 now=1 reachable=1 duplicity=0\n";
         let t = show(lines);
         assert!(t.starts_with("Not connected"), "{t}");
-        assert!(t.contains("Believers seen: 4 (present last epoch: 3, up to 3000)."), "{t}");
+        assert!(
+            t.contains("Believers in the network: 4. Praying now: 2.\nCounted from every node this node heard of.\nNodes this node watches: 4 (up to 3000)."),
+            "{t}"
+        );
         let rows: Vec<&str> = t.lines().collect();
         let header = rows.iter().position(|r| r.starts_with("IDENTITY")).unwrap();
         assert_eq!(rows[header].find("SEEN").map(|i| i + 4), rows[header + 1].find(" 4 ").map(|i| i + 2), "columns line up: {t}");
@@ -303,6 +335,22 @@ mod tests {
         assert!(t.contains("  Place China: 5") && t.contains("  Message Truth: 7 (17.5%"), "{t}");
         let quiet = show("tag affiliation=- message=-\ntags counted=40 tagged=0 estimate=40 places=1 words=1\n");
         assert!(!quiet.contains("tag"), "nothing tagged, nothing said: {quiet}");
+    }
+
+    #[test]
+    fn the_nodes_of_one_identity_stand_together() {
+        let lines = "watched 4\nlimit 3000\nexact 0\nheld 4\ncounts 1\nbelievers 812\npraying 790\n\
+            identity 3331aa local=1 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0a\n\
+            identity 3331bb local=0 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0b\n\
+            identity 3331cc local=1 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0a\n";
+        let t = show(lines);
+        assert!(t.contains("Believers in the network: 812. Praying now: 790.\nEstimated from the 4 nearest nodes"), "{t}");
+        assert!(t.contains("Nodes of your identity in this program: 2."), "{t}");
+        let rows: Vec<&str> = t.lines().filter(|l| l.starts_with("3331")).collect();
+        assert_eq!(rows.len(), 3, "{t}");
+        assert!(rows[0].starts_with("3331aa") && rows[1].starts_with("3331cc") && rows[2].starts_with("3331bb"), "{t}");
+        assert!(rows[1].ends_with("you, same identity as 3331aa"), "{t}");
+        assert!(!rows[0].contains("same identity") && !rows[2].contains("same identity"), "{t}");
     }
 
     #[test]

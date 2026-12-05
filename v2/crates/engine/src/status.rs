@@ -37,6 +37,9 @@ pub struct IdentityStatus {
     pub duplicity: bool,
     /// The epoch its recovery key moved it to a new key in, if it did.
     pub rotated: Option<u64>,
+    /// The first eight bytes of the key it signs with: nodes with the same
+    /// owner are one identity's (spec/stable.md 4.2).
+    pub owner: u64,
 }
 
 /// The state of a node.
@@ -87,9 +90,13 @@ pub struct Status {
     /// it differs from the one this node states now (one record an epoch: the
     /// new address takes over at the next epoch).
     pub stated_before: Option<Option<String>>,
-    /// How many identities were present in the epoch before, by this node's
+    /// How many nodes were present in the epoch before, by this node's
     /// sample (spec/sample.md); a count while it watches everybody it heard of.
     pub estimate: Estimate,
+    /// The official counts (spec/stable.md 8) by this node's sample: the
+    /// network's believers (`believers`) and the nodes praying now, whose leaf
+    /// of this epoch came (`present`).
+    pub counts: Estimate,
     /// Identities this node knows to be retired for good (no longer watched).
     pub retired: usize,
 }
@@ -115,6 +122,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                     reachable: self.reachable.contains_key(&e.id),
                     duplicity: self.duplicity.contains_key(&e.id),
                     rotated: self.rotated(&e.id),
+                    owner: e.owner,
                 }
             })
             .collect();
@@ -141,6 +149,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             last_reached: self.entry.last_reached,
             stated_before: self.stated_before(),
             estimate: self.watch.estimate(epoch.saturating_sub(1)),
+            counts: self.watch.estimate(epoch),
             retired: self.retired(),
         }
     }

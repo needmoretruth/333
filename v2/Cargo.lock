@@ -744,6 +744,7 @@ dependencies = [
  "n333-msg",
  "n333-rules",
  "n333-run-std",
+ "n333-store-fs",
  "n333-tags",
  "n333-wire",
  "tokio",

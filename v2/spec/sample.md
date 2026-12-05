@@ -168,6 +168,13 @@ simulation). Integer arithmetic, one rounding. Vectors: kinds `sample_fresh`,
 C1, C2 and C3 are unchanged: a node marks present or absent only the identities it
 watches.
 
+The sample is of nodes: each identity document is one entry, so each node of an
+identity (stable.md 4.2) is sampled, and counted, on its own. The same
+estimator gives the official counts (stable.md 8, counts version 1) with
+`present` replaced by the number of held nodes standing (C3) for the believers,
+and by those counted present in the current epoch for the nodes praying now.
+Vectors: kind `counts`.
+
 ## 5. Reaching the nodes that sample an identity (protocol and default)
 
 - **Frame 18 Range** `{centre: u64, reach: u64}`, capability 3. A node whose reach
@@ -226,8 +233,10 @@ watches.
 
 ## 6. Status (default)
 
-The local API's `status` answer carries `estimate`, `held` and `exact`
-(stable.md 10). `333-nano status` shows the estimate when it is not a count.
+The local API's `status` answer carries `estimate`, `held` and `exact`, and the
+official counts `believers` and `praying` (stable.md 10). `333-nano status`
+shows the two counts, and says whether they are estimated from its sample or
+counted.
 
 ## 7. Measured (n333-lab, 2026-11-30)
 

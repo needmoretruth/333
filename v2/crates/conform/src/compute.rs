@@ -48,6 +48,8 @@ pub(crate) fn compute(b: &Block) -> Out {
         "equivocation" => network::equivocation(b),
         "backup" => crate::rotation::backup(b),
         "rotation" => crate::rotation::rotation(b),
+        "node" => crate::nodes::node(b),
+        "counts" => crate::nodes::counts(b),
         "hello" => network::hello(b),
         "leaf" => network::leaf(b),
         "pull" => network::pull(b),
@@ -70,6 +72,18 @@ pub(crate) fn compute(b: &Block) -> Out {
         "sample_alive" => crate::sample::alive(b),
         "sample_estimate" => crate::sample::estimate(b),
         "sample_admit" => crate::sample::admit(b),
+        k if k.starts_with("archive_") || k.starts_with("serve_") => archive(b),
+        "frame" => {
+            let f = Frame { kind: num(b, "kind_number")?, body: bytes(b, "body")? };
+            Ok(vec![pair("wire", hex(&f.to_bytes()))])
+        }
+        other => Err(format!("unknown vector kind {other}")),
+    }
+}
+
+/// The outputs of a vector of recent records (spec/archive.md).
+fn archive(b: &Block) -> Out {
+    match b.kind.as_str() {
         "archive_recent" => crate::archive::recent(b),
         "archive_observed" => crate::archive::observed(b),
         "archive_runs" => crate::archive::runs_of(b),
@@ -81,10 +95,6 @@ pub(crate) fn compute(b: &Block) -> Out {
         "archive_head" => crate::archive::head(b),
         "archive_window" => crate::archive::window(b),
         "archive_manifest" => crate::archive::manifest(b),
-        "frame" => {
-            let f = Frame { kind: num(b, "kind_number")?, body: bytes(b, "body")? };
-            Ok(vec![pair("wire", hex(&f.to_bytes()))])
-        }
         other => Err(format!("unknown vector kind {other}")),
     }
 }

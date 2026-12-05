@@ -29,5 +29,5 @@ extern crate alloc;
 mod chain;
 mod checkpoints;
 
-pub use chain::{DEFAULT_HEIGHT, MAX_HEIGHT, MIN_HEIGHT, Tweak, Value, batch_seed, position, reaches};
+pub use chain::{DEFAULT_HEIGHT, MAX_HEIGHT, MIN_HEIGHT, Tweak, Value, batch_seed, chain_seed, node_number, position, reaches};
 pub use checkpoints::{Checkpoints, SPACING_LOG};

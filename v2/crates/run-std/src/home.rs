@@ -283,15 +283,7 @@ impl Home {
     /// # Errors
     /// When the file cannot be written.
     pub fn replace_identity(&self, file: &Path, seed: &Seed, inception: &Inception, record: &[u8]) -> io::Result<()> {
-        let next = file.with_extension("new");
-        let _ = fs::remove_file(&next);
-        let mut f = n333_modkit::os::create_private(&next)?;
-        let mut bytes = seed.as_bytes().to_vec();
-        bytes.extend_from_slice(&inception.to_bytes());
-        bytes.extend_from_slice(record);
-        f.write_all(&bytes)?;
-        f.sync_all()?;
-        fs::rename(&next, file)
+        write_identity(file, seed, inception, record)
     }
 
     /// Every stored identity, in the order made.
@@ -306,17 +298,39 @@ impl Home {
             Err(e) => return Err(e),
         };
         names.sort_unstable();
-        let mut out = Vec::new();
-        for n in names {
-            let file = dir.join(n.to_string());
-            let bytes = fs::read(&file)?;
-            let (seed, doc) = bytes.split_at_checked(32).ok_or(io::ErrorKind::InvalidData)?;
-            let seed: [u8; 32] = seed.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
-            let (doc, rest) = doc.split_at_checked(INCEPTION_LEN).ok_or(io::ErrorKind::InvalidData)?;
-            let inception = Inception::from_bytes(doc).ok_or(io::ErrorKind::InvalidData)?;
-            let rotation = (!rest.is_empty()).then(|| rest.to_vec());
-            out.push(Stored { seed: Seed::from_bytes(seed), inception, rotation, file });
-        }
-        Ok(out)
+        names.into_iter().map(|n| read_identity(&dir.join(n.to_string()))).collect()
     }
+}
+
+/// Reads an identity file: the seed, the identity document and the newest
+/// rotation record, if any (the files under `identities/`, and the file
+/// `333-nano node copy` writes for another computer).
+///
+/// # Errors
+/// When the file cannot be read or is damaged.
+pub fn read_identity(file: &Path) -> io::Result<Stored> {
+    let bytes = fs::read(file)?;
+    let (seed, doc) = bytes.split_at_checked(32).ok_or(io::ErrorKind::InvalidData)?;
+    let seed: [u8; 32] = seed.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
+    let (doc, rest) = doc.split_at_checked(INCEPTION_LEN).ok_or(io::ErrorKind::InvalidData)?;
+    let inception = Inception::from_bytes(doc).ok_or(io::ErrorKind::InvalidData)?;
+    let rotation = (!rest.is_empty()).then(|| rest.to_vec());
+    Ok(Stored { seed: Seed::from_bytes(seed), inception, rotation, file: file.to_path_buf() })
+}
+
+/// Writes an identity file readable by its owner only, whole or not at all
+/// (written beside it and renamed over it).
+///
+/// # Errors
+/// When the file cannot be written.
+pub fn write_identity(file: &Path, seed: &Seed, inception: &Inception, record: &[u8]) -> io::Result<()> {
+    let next = file.with_extension("new");
+    let _ = fs::remove_file(&next);
+    let mut f = n333_modkit::os::create_private(&next)?;
+    let mut bytes = seed.as_bytes().to_vec();
+    bytes.extend_from_slice(&inception.to_bytes());
+    bytes.extend_from_slice(record);
+    f.write_all(&bytes)?;
+    f.sync_all()?;
+    fs::rename(&next, file)
 }

@@ -39,6 +39,9 @@ pub const SIGNATURE: &[u8] = b"333.v2.sig";
 pub const REC_BATCH: &[u8] = b"333.v2.rec.batch";
 /// The seed of one presence-chain batch, derived from the identity seed.
 pub const BATCH_SEED: &[u8] = b"333.v2.batch";
+/// The chain seed of a further node of an identity: each node has a chain of its
+/// own, made from the identity's seed and the node's number.
+pub const NODE_CHAIN: &[u8] = b"333.v2.node.chain";
 /// A signed address record: an identity on a network, and where it can be reached.
 /// Signed records are made over their domain followed by the genesis identity
 /// (`n333_msg::bound`), so a record of one network never checks on another.

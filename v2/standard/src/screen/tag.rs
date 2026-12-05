@@ -84,7 +84,7 @@ fn matches<'a>(list: &'a List, search: &str) -> Vec<&'a n333_tags::Entry> {
     let s = search.trim().to_lowercase();
     let rank = |e: &n333_tags::Entry| {
         let names = [e.code, e.en, e.ko].map(str::to_lowercase);
-        if names.iter().any(|n| *n == s) {
+        if names.contains(&s) {
             Some(0)
         } else if names.iter().any(|n| n.starts_with(&s)) {
             Some(1)
