@@ -14,9 +14,9 @@ js-state-awake = このサイトのノードは起きています
 js-state-not-running = このサイトのノードは動いていません
 js-in-hours = { $h } 時間 { $m } 分後
 js-in-minutes = { $m } 分後
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = この系譜の { $n } 番目のエポック
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = ネットワークの { $n } 番目のエポック
 
 ## The network
 

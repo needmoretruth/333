@@ -7,6 +7,7 @@
 //! visitor marks on their own device.
 
 mod map;
+mod names;
 mod tags;
 
 use std::time::{Duration, UNIX_EPOCH};
@@ -214,6 +215,8 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
             )
             .unwrap_or_default(),
     );
+    // Each cell carries its column's name, which a phone shows above the value.
+    let label = |column: &str| html_escaped(&words.word(&format!("js-network-col-{column}")));
     let country = node.get("country").and_then(Value::as_str).map_or_else(
         || UNKNOWN.to_owned(),
         |c| {
@@ -223,11 +226,26 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
     );
     format!(
         "<tr data-id=\"{id}\"><td><button class=\"name\" type=\"button\" data-pick=\"{id}\">{short}</button>{marks}</td>\
-         <td><span class=\"state\"><i class=\"k {state}\"></i>{}</span></td><td>{created}</td><td>{prayed}</td>\
-         <td>{}</td><td>{country}</td></tr>",
+         <td><span class=\"state\"><i class=\"k {state}\"></i>{}</span></td><td data-l=\"{}\">{created}</td>\
+         <td data-l=\"{}\">{prayed}</td><td data-l=\"{}\">{}</td><td data-l=\"{}\">{country}</td></tr>",
         html_escaped(&words.word(state_key(state))),
+        label("created"),
+        label("prayed"),
+        label("reach"),
         html_escaped(&words.word(reach_key(text("reach")))),
+        label("country"),
     )
+}
+
+/// When the chart begins: its day, and its hour too where the chart spans under two
+/// days, as the axis under it shows.
+fn since(first: u64, epoch: u64, net: u64) -> String {
+    let (date, time) = chart::began(first, net);
+    if chart::hourly(epoch.saturating_sub(first), net) {
+        format!("{date} {time}")
+    } else {
+        date
+    }
 }
 
 /// The growth chart: believers and nodes praying as the history wrote them down,
@@ -299,8 +317,7 @@ fn growth(
         .say(
             "network-growth-summary",
             &[
-                ("first", Arg::Text(first.to_string())),
-                ("from", Arg::Text(chart::day(first, net))),
+                ("from", Arg::Text(since(first, epoch, net))),
                 ("nodes", Arg::Count(created.len() as u64)),
                 (
                     "believers",

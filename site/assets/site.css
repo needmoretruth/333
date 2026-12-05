@@ -265,9 +265,9 @@ details.more > div { padding: 0 16px 6px; }
 .chart figcaption { margin-top: .6em; color: var(--dim); font-size: .9375rem; }
 .chart-key { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 8px; padding: 0; list-style: none; color: var(--dim); font-size: .9375rem; }
 .chart-key li { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
-.chart-key .k { width: 22px; height: 0; border-top: 2px solid var(--ink); }
-.chart-key .k.believers { border-top: 2px dashed var(--faint); }
-.chart-key .k.joined { border-top: 2px dotted var(--dim); }
+.chart-key .line { width: 22px; height: 0; border-top: 2px solid var(--ink); }
+.chart-key .line.believers { border-top: 2px dashed var(--faint); }
+.chart-key .line.joined { border-top: 2px dotted var(--dim); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }

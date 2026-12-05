@@ -371,14 +371,17 @@ mod tests {
             "{network}"
         );
         assert!(network.contains(r#"<dd data-figure="praying">2</dd>"#));
-        assert!(network.contains(r#"<span data-c="CA">CA</span></td><td class="n">2</td>"#));
-        assert!(
-            network.contains(r#"<tr class="apart"><td>Through Tor</td><td class="n">1</td></tr>"#)
-        );
+        assert!(network.contains(r#"<span data-c="CA">CA</span></span><span class="n">2</span>"#));
         assert!(network.contains(
-            r#"<tr class="apart"><td>Through another node</td><td class="n">1</td></tr>"#
+            r#"<li class="apart"><span>Through Tor</span><span class="n">1</span></li>"#
         ));
-        assert!(network.contains(r#"<tr class="sum"><td>All nodes</td><td class="n">4</td></tr>"#));
+        assert!(network.contains(
+            r#"<li class="apart"><span>Through another node</span><span class="n">1</span></li>"#
+        ));
+        assert!(
+            network
+                .contains(r#"<li class="sum"><span>All nodes</span><span class="n">4</span></li>"#)
+        );
         assert!(
             network
                 .contains(r#"<circle class="dot" cx="416" cy="180" r="6"><title>2 nodes</title>"#)

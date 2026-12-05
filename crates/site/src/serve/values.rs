@@ -13,7 +13,7 @@
 //! | `site_dot` | `ok` when the node is running, otherwise `bad` |
 //! | `site_state` | `js-state-awake` or `js-state-not-running`, in the page's language |
 //! | `lang`, `base` | the page's language tag, and its path prefix (`/ko`; empty for English) |
-//! | `html:line_epoch` | which epoch of this line it is, as a `<span class="line-epoch">` (empty when no node has been admitted) |
+//! | `html:line_epoch` | which epoch of the network it is, as a `<span class="line-epoch">` (empty when no node has been admitted) |
 //! | `json:network` | the observation as written by `observe` |
 //! | `json:board` | the same list `/api/board` gives |
 //!
@@ -287,19 +287,19 @@ mod tests {
         let said = |epoch| line_epoch(Some(&observed), epoch, &english);
         assert_eq!(
             said(100),
-            "<span class=\"line-epoch\">this line&#39;s 1st epoch</span>"
+            "<span class=\"line-epoch\">the network&#39;s 1st epoch</span>"
         );
         assert_eq!(
             said(102),
-            "<span class=\"line-epoch\">this line&#39;s 3rd epoch</span>"
+            "<span class=\"line-epoch\">the network&#39;s 3rd epoch</span>"
         );
         assert_eq!(
             said(110),
-            "<span class=\"line-epoch\">this line&#39;s 11th epoch</span>"
+            "<span class=\"line-epoch\">the network&#39;s 11th epoch</span>"
         );
         assert_eq!(
             said(121),
-            "<span class=\"line-epoch\">this line&#39;s 22nd epoch</span>"
+            "<span class=\"line-epoch\">the network&#39;s 22nd epoch</span>"
         );
         let nobody = serde_json::json!({ "nodes": [{ "id": "a" }] });
         assert_eq!(

@@ -5,7 +5,7 @@ network-meta-title = 네트워크 | 333
 network-meta-description = 이 사이트의 노드가 보는 333 네트워크입니다. 신자, 지금 기도 중인 노드, 성장 기록, 가장 오래된 노드를 중심으로 한 모든 노드와 노드가 있는 곳을 보여 줍니다.
 
 network-heading = 네트워크
-network-lede = 이 사이트의 노드가 지켜보는 모든 노드가 가장 오래된 노드를 둘러쌉니다. 선은 한 노드와 그 노드의 기도를 맡아 둔 노드를 잇습니다.
+network-lede = 이 사이트의 노드가 지켜보는 모든 노드가 가장 오래된 노드를 둘러쌉니다. 선은 한 노드와 그 노드의 기도를 맡아 둔 노드 하나를 잇습니다. 노드를 고르면 모두 보입니다.
 network-counts-exact = 이 사이트의 노드가 아는 모든 노드를 하나씩 확인한 수입니다.
 network-counts-estimate = 이 사이트의 노드가 노드 { $held }개를 표본으로 추정한 수입니다.
 network-graph-label = 노드 그래프
@@ -22,26 +22,24 @@ network-legend-keepers = 기도를 맡음
 network-legend-identity = 같은 신원
 network-needs-script = 그래프는 JavaScript가 있어야 그려집니다. 모든 노드는 아래 표에 있습니다.
 network-growth-title = 성장
-network-growth-joined = 생성 시점별 노드
+network-growth-joined = 그때까지 생긴 노드
 network-growth-nodes = 노드
 network-growth-new = 최근 30일 새 노드
-# Under the growth chart, the same numbers as text. $from is a date (YYYY-MM-DD, UTC);
+# Under the growth chart, the same numbers as text. $from is a date (YYYY-MM-DD, UTC),
+# with the hour (HH:MM UTC) when the chart spans under two days;
 # $believers and $praying are numbers or a dash.
-network-growth-summary = 에포크 { $first }({ $from })부터. 지금 노드 { $nodes }개, 마지막 기록에서 신자 { $believers }, 지금 기도 중 { $praying }.
+network-growth-summary = { $from }부터. 지금 노드 { $nodes }개, 마지막 기록에서 신자 { $believers }, 지금 기도 중 { $praying }.
 network-growth-too-few = 에포크 두 개가 기록되면 그래프가 나옵니다.
 network-map-title = 노드가 있는 곳
 network-map-label = 노드 지도
 network-map-note = 점 하나는 위도와 경도 1도 안에 있는 노드입니다. 노드가 밝힌 주소로 자리를 찾고, 그보다 자세히 찍지 않습니다. Tor 뒤의 노드는 양파 옆, 이름으로 정해지는 자리에 찍힙니다.
 network-map-credit = IP 위치 정보: <a href="https://db-ip.com">DB-IP</a>
-network-map-col-where = 위치
-network-map-col-nodes = 노드
 network-tags-title = 노드가 밝힌 것
-network-tags-note = 지난 에포크에 있던 노드 { $counted }개 가운데 { $tagged }개가 무언가를 밝혔습니다. 비율 뒤의 수는 그 비율을 네트워크 전체 약 { $estimate }개에 적용한 것입니다.
+network-tags-note = 지난 에포크에 있던 노드 { $counted }개 가운데 { $tagged }개가 무언가를 밝혔습니다. 「전체」는 각 비율을 네트워크 전체 약 { $estimate }개에 적용한 수입니다.
 network-tags-affiliation = 소속
-network-tags-place = 장소
 network-tags-message = 메시지
 network-tags-none = 밝히지 않음
-network-tags-figures = 노드 { $count }개, 전체 약 { $weight }개
+network-tags-figures = 노드 { $count }개, { $share }%, 전체 약 { $weight }개
 network-all-title = 모든 노드
 network-join-title = 이 사이트의 노드로 참여하기
 network-join-then = 그다음 <code>333-nano status</code>가 내 노드의 이름을 보여 줍니다. 그 이름으로 위에서 찾으세요.

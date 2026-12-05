@@ -1,8 +1,14 @@
-//! The spread of what nodes say (spec/stable.md 11): each affiliation, place and
-//! message, its count among the nodes the site node counted, its share and its
+//! The spread of what nodes say (spec/stable.md 11): affiliations and messages, each
+//! by its name, its count among the nodes the site node counted, its share and its
 //! weight in the whole network, most first. Nothing is picked: every entry the node
 //! gave is shown in its rank, `none` included (D-122). When the node gives no tags,
 //! the page shows nothing about them.
+//!
+//! An affiliation is a place, a number or both (`China 3`). The node ranks the
+//! affiliations and, apart, their places with the numbers taken together; shown as two
+//! lists they read the same whenever few nodes give a number. So the page shows one
+//! list: each place with all its nodes, and under it the affiliations of that place
+//! when any of them has a number; a number given alone stands as its own entry.
 //!
 //! Bars are SVG rectangles sized by attribute: the content security policy allows
 //! no `style` attribute.
@@ -14,21 +20,20 @@ use serde_json::Value;
 use super::super::template::html_escaped;
 use crate::words::{Arg, Speaker};
 
-/// The rankings, in the order the page shows them, with the words naming each.
-const RANKINGS: [(&str, &str); 3] = [
-    ("affiliation", "network-tags-affiliation"),
-    ("place", "network-tags-place"),
-    ("message", "network-tags-message"),
-];
-
 /// The section, or nothing when the node gave no tags.
 pub(super) fn html(tags: Option<&Value>, words: &Speaker<'_>) -> String {
     let Some(tags) = tags.filter(|t| t.is_object()) else {
         return String::new();
     };
     let number = |k: &str| tags.get(k).and_then(Value::as_u64).unwrap_or(0);
+    let ranking = |k: &str| {
+        tags.get(k)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
     let mut out = format!(
-        r#"<section class="band wide" id="tags" aria-labelledby="tags-title"><h2 id="tags-title">{}</h2><p class="center dim narrow">{}</p><div class="ranks">"#,
+        r#"<section class="band wide" id="tags" aria-labelledby="tags-title"><h2 id="tags-title">{}</h2><p class="dim narrow">{}</p><div class="ranks">"#,
         html_escaped(&words.word("network-tags-title")),
         html_escaped(
             &words
@@ -43,32 +48,89 @@ pub(super) fn html(tags: Option<&Value>, words: &Speaker<'_>) -> String {
                 .unwrap_or_default()
         )
     );
-    for (name, key) in RANKINGS {
-        let entries = tags
-            .get(name)
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        let _ = write!(
-            out,
-            r#"<section class="rank"><h3>{}</h3><ol>"#,
-            html_escaped(&words.word(key))
-        );
-        for entry in &entries {
-            out.push_str(&entry_line(entry, words));
+    let affiliations = ranking("affiliation");
+    let mut lines = String::new();
+    for (entry, under) in affiliation_list(&ranking("place"), &affiliations) {
+        let mut sub = String::new();
+        if under.iter().any(|a| code(a).contains('-')) {
+            sub.push_str(r#"<ol class="sub">"#);
+            for a in under {
+                sub.push_str(&entry_line("affiliation", a, words, ""));
+            }
+            sub.push_str("</ol>");
         }
-        out.push_str("</ol></section>");
+        lines.push_str(&entry_line("place", entry, words, &sub));
     }
+    if let Some(none) = affiliations.iter().find(|a| code(a) == "none") {
+        lines.push_str(&entry_line("affiliation", none, words, ""));
+    }
+    rank(&mut out, &words.word("network-tags-affiliation"), &lines);
+    let mut lines = String::new();
+    for entry in &ranking("message") {
+        lines.push_str(&entry_line("message", entry, words, ""));
+    }
+    rank(&mut out, &words.word("network-tags-message"), &lines);
     out.push_str("</div></section>");
     out
 }
 
-/// One entry: its name, a bar as long as its share, the share and the weight.
-fn entry_line(entry: &Value, words: &Speaker<'_>) -> String {
-    let code = entry
+/// One ranking's card.
+fn rank(out: &mut String, title: &str, lines: &str) {
+    let _ = write!(
+        out,
+        r#"<section class="rank"><h3>{}</h3><ol>{lines}</ol></section>"#,
+        html_escaped(title)
+    );
+}
+
+/// An entry's code, empty when it has none.
+fn code(entry: &Value) -> &str {
+    entry
         .get("code")
         .and_then(Value::as_str)
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// The affiliation list, most first: each place of the place ranking with the
+/// affiliations of that place, and each number given without a place as its own entry
+/// with nothing under it. `none` is left to the caller, to stand last.
+fn affiliation_list<'a>(
+    places: &'a [Value],
+    affiliations: &'a [Value],
+) -> Vec<(&'a Value, Vec<&'a Value>)> {
+    let count = |e: &Value| e.get("count").and_then(Value::as_u64).unwrap_or(0);
+    let mut list: Vec<(&Value, Vec<&Value>)> = places
+        .iter()
+        .filter(|p| code(p) != "none")
+        .map(|p| {
+            let place = code(p);
+            let under = affiliations
+                .iter()
+                .filter(|a| {
+                    let a = code(a);
+                    a == place
+                        || a.strip_prefix(place)
+                            .is_some_and(|rest| rest.starts_with('-'))
+                })
+                .collect();
+            (p, under)
+        })
+        .collect();
+    list.extend(
+        affiliations
+            .iter()
+            .filter(|a| !code(a).is_empty() && code(a).bytes().all(|b| b.is_ascii_digit()))
+            .map(|a| (a, Vec::new())),
+    );
+    // Stable, so entries of one count keep the node's order.
+    list.sort_by_key(|(e, _)| std::cmp::Reverse(count(e)));
+    list
+}
+
+/// One entry of a ranking: its name in the page's language, a bar as long as its
+/// share, the share and the weight, then `under` (the entries it holds, or nothing).
+fn entry_line(ranking: &str, entry: &Value, words: &Speaker<'_>, under: &str) -> String {
+    let code = code(entry);
     let count = entry.get("count").and_then(Value::as_u64).unwrap_or(0);
     let share = entry
         .get("share")
@@ -81,7 +143,11 @@ fn entry_line(entry: &Value, words: &Speaker<'_>) -> String {
     } else {
         (
             "",
-            format!(r#"<span data-tag="{0}">{0}</span>"#, html_escaped(code)),
+            html_escaped(&super::names::named(
+                ranking,
+                code,
+                words.language.tag == "ko",
+            )),
         )
     };
     let figures = words
@@ -95,7 +161,42 @@ fn entry_line(entry: &Value, words: &Speaker<'_>) -> String {
         )
         .unwrap_or_default();
     format!(
-        r#"<li class="entry{class}"><span class="what">{name}</span><svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="whole" width="100" height="4"></rect><rect class="part" width="{share:.1}" height="4"></rect></svg><span class="numbers">{}</span></li>"#,
+        r#"<li class="entry{class}"><span class="what">{name}</span><svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="whole" width="100" height="4"></rect><rect class="part" width="{share:.1}" height="4"></rect></svg><span class="numbers">{}</span>{under}</li>"#,
         html_escaped(&figures)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(code: &str, count: u64) -> Value {
+        serde_json::json!({ "code": code, "count": count, "share": 0.0, "weight": count })
+    }
+
+    #[test]
+    fn a_place_carries_its_numbered_affiliations_and_a_lone_number_stands_apart() {
+        let places = [entry("CN", 5), entry("DE", 2), entry("none", 9)];
+        let affiliations = [
+            entry("CN-3", 3),
+            entry("7", 3),
+            entry("DE", 2),
+            entry("CN", 2),
+            entry("CNX", 1),
+            entry("none", 7),
+        ];
+        let list = affiliation_list(&places, &affiliations);
+        let shown: Vec<(&str, Vec<&str>)> = list
+            .iter()
+            .map(|(e, under)| (code(e), under.iter().map(|a| code(a)).collect()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("CN", vec!["CN-3", "CN"]),
+                ("7", vec![]),
+                ("DE", vec!["DE"]),
+            ]
+        );
+    }
 }

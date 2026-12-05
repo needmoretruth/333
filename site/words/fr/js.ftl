@@ -14,9 +14,9 @@ js-state-awake = Le nœud de ce site est éveillé
 js-state-not-running = Le nœud de ce site ne tourne pas
 js-in-hours = dans { $h } h { $m } min
 js-in-minutes = dans { $m } min
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = époque n° { $n } de cette lignée
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = époque n° { $n } du réseau
 
 ## The network
 

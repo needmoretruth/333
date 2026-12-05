@@ -14,9 +14,9 @@ js-state-awake = 이 사이트의 노드가 깨어 있습니다
 js-state-not-running = 이 사이트의 노드가 꺼져 있습니다
 js-in-hours = { $h }시간 { $m }분 뒤
 js-in-minutes = { $m }분 뒤
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = 이 계보의 { $n }번째 에포크
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = 네트워크의 { $n }번째 에포크
 
 ## The network
 

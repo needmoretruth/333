@@ -24,8 +24,8 @@ pub struct Drawn {
     pub created: Option<u64>,
     /// Its sample key (spec/sample.md 2): where it sits in the DHT.
     pub key: u64,
-    /// Where it is dialled: the address its newest record (or where record)
-    /// states, if any.
+    /// Where it runs: the address this node dials it at, else the address its
+    /// newest address record states (an onion address this node cannot dial), if any.
     pub address: Option<String>,
     /// That address is a door another node holds open for it (offer 7).
     pub door: bool,
@@ -45,10 +45,19 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 id: e.id,
                 created: self.inception_of(&e.id).map(|d| d.created),
                 key: e.key,
-                address: self.reachable.get(&e.id).cloned(),
+                address: self.reachable.get(&e.id).cloned().or_else(|| self.recorded_address(&e.id)),
                 door: self.doors.through.contains(&e.id),
                 holders: self.holders(&key_target(e.key), self.cfg.holders).into_iter().filter(|h| *h != e.id).collect(),
             })
             .collect()
+    }
+
+    /// The address the newest address record of `id` states, for a node this one
+    /// does not dial there (an onion address without a Tor module): where it runs
+    /// is still what it states.
+    fn recorded_address(&self, id: &Identity) -> Option<String> {
+        let (_, m) = self.watch.find(id)?;
+        let bytes = self.journal.read(crate::journal::Log::Address, m.address_at)?;
+        n333_msg::open_signed::<n333_msg::Address>(&bytes).ok()?.body.addr
     }
 }

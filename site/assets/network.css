@@ -98,38 +98,45 @@
 .state .k { margin-right: 2px; }
 
 /* Growth */
-.growth .figures.two { grid-template-columns: repeat(2, 1fr); max-width: 36rem; margin: 0 auto 28px; }
-.growth .chart { max-width: 56rem; margin-inline: auto; }
+.growth .figures.two { grid-template-columns: repeat(2, 1fr); max-width: 36rem; margin: 0 0 28px; }
 
 /* The map */
-.narrow { max-width: 40rem; margin-inline: auto; }
+.narrow { max-width: 40rem; }
 .map { margin: 28px auto 8px; }
 .map svg { display: block; width: 100%; height: auto; }
 .land { fill: var(--land); }
 .map .ring { fill: none; stroke: var(--ink); stroke-opacity: .22; stroke-width: 1.5; }
 .map .dot { fill: var(--ink); }
 .map .onion { fill: none; stroke: var(--faint); stroke-width: 2; }
-table.where { width: min(100%, 30rem); margin: 20px auto 0; border-collapse: collapse; font-size: .9375rem; }
-.where th, .where td { text-align: left; padding: 11px 6px; border-bottom: 1px solid var(--edge); }
-.where th { color: var(--faint); font-size: var(--small); font-weight: 600; }
-.where .n { text-align: right; font-family: var(--mono); }
-.where tr.apart td { color: var(--dim); }
-.where tr.sum td { font-weight: 600; border-bottom: 0; }
-.credit { margin: 16px 0 0; text-align: center; font-size: var(--small); color: var(--faint); }
+/* The map shrinks to a quarter on a phone; its marks shrink less, to stay visible. */
+.map .places circle, .map .onion .mark { transform-box: fill-box; transform-origin: center; }
+@media (max-width: 960px) { .map .places circle, .map .onion .mark { transform: scale(1.6); } }
+@media (max-width: 600px) { .map .places circle, .map .onion .mark { transform: scale(2.4); } }
+/* Countries most first, then the nodes placed nowhere, then all: in columns, so the
+   whole spread reads at once. */
+.where { list-style: none; margin: 24px 0 0; padding: 0; columns: 3 10rem; column-gap: 40px; font-size: .9375rem; }
+.where li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--edge); break-inside: avoid; }
+.where .n { font-family: var(--mono); }
+.where .apart { color: var(--dim); }
+.where .sum { font-weight: 600; }
+.credit { margin: 16px 0 0; font-size: var(--small); color: var(--faint); }
 
 /* What nodes say: every entry, most first, as a bar of its share. */
-.ranks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
+.ranks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
 .rank { background: var(--surface-flat); border: 1px solid var(--edge); border-radius: var(--r-l); padding: 18px 20px; }
 .rank h3 { margin: 0 0 12px; font-size: 1.125rem; }
 .rank ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
 .entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
-.entry .what { font: 500 .9375rem var(--mono); }
-.entry.none .what { font-family: var(--sans); color: var(--dim); }
+.entry .what { font-weight: 500; }
+.entry.none .what { font-weight: 400; color: var(--dim); }
 .entry .numbers { grid-column: 1 / -1; order: 3; font-size: var(--small); color: var(--faint); }
 .entry .bar { grid-column: 1 / -1; width: 100%; height: 4px; }
 .entry .bar .whole { fill: var(--edge-strong); }
 .entry .bar .part { fill: var(--ink); }
 .entry.none .bar .part { fill: var(--faint); }
+/* A place's numbered affiliations, under it. */
+.rank ol.sub { grid-column: 1 / -1; order: 4; margin: 6px 0 2px 2px; padding-left: 14px; border-left: 1px solid var(--edge-strong); gap: 10px; }
+.sub .entry .what { font-weight: 400; font-size: .9375rem; }
 
 /* Every node */
 .table-wrap { overflow-x: auto; border: 1px solid var(--edge); border-radius: var(--r-l); background: var(--surface-flat); margin-top: 28px; }
@@ -141,8 +148,22 @@ table.nodes { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 .nodes td:first-child { font-family: var(--mono); }
 .nodes button.name { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; min-height: 32px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--edge-strong); }
 .nodes .tag { font-family: var(--sans); font-size: var(--small); color: var(--faint); margin-left: 10px; }
+/* A phone has no room for six columns: each node becomes a block, its name and state
+   on top and the four facts below in two columns, each under its column's name. */
+@media (max-width: 600px) {
+  .table-wrap { overflow: visible; }
+  table.nodes, .nodes tbody { display: block; }
+  .nodes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .nodes tr { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 14px 16px; border-bottom: 1px solid var(--edge); }
+  .nodes tr:last-child { border-bottom: 0; }
+  .nodes tr.mine { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .nodes th, .nodes td, .nodes tr.mine td { padding: 0; border: 0; background: none; white-space: normal; }
+  .nodes td:nth-child(2) { justify-self: end; align-self: center; }
+  .nodes td[data-l] { font-size: var(--small); color: var(--dim); }
+  .nodes td[data-l]::before { content: attr(data-l); display: block; color: var(--faint); margin-bottom: 2px; }
+}
 
-@media (max-width: 1100px) { .ranks { grid-template-columns: 1fr; max-width: 40rem; margin-inline: auto; } }
+@media (max-width: 860px) { .ranks { grid-template-columns: 1fr; } }
 @media (max-width: 960px) {
   .net-head { grid-template-columns: 1fr; }
   .counts { justify-items: start; text-align: left; }
@@ -159,5 +180,4 @@ table.nodes { width: 100%; border-collapse: collapse; font-size: .9375rem; }
   .sky { gap: 12px; }
   .card dl { grid-template-columns: 1fr; gap: 2px; }
   .card dd { margin-bottom: 10px; }
-  .growth .figures.two { grid-template-columns: repeat(2, 1fr); }
-}
+  }

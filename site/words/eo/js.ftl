@@ -14,9 +14,9 @@ js-state-awake = La nodo de ĉi tiu retejo estas maldorma
 js-state-not-running = La nodo de ĉi tiu retejo ne ruliĝas
 js-in-hours = post { $h } h { $m } min
 js-in-minutes = post { $m } min
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = la { $n }-a epoko de ĉi tiu linio
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = la { $n }-a epoko de la reto
 
 ## The network
 

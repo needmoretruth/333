@@ -1,10 +1,10 @@
-//! The map's dots, its onion corner and its table, written into the page.
+//! The map's dots, its onion corner and its list of countries, written into the page.
 //!
 //! A place is whole degrees (D-54), added up by the observer, so a dot is all the
 //! nodes at one degree. A node behind Tor is placed nowhere: it gets a dot in the
 //! onion's corner at a spot its name decides (D-83). A node that reaches the
 //! network through another node's door, states no address, or whose address the
-//! database has no place for is not drawn and is counted in the table apart.
+//! database has no place for is not drawn and is counted in the list apart.
 //!
 //! A country is written as its ISO code (`data-c` holds it too). The page's script
 //! names it in the reader's language from the browser's own list
@@ -70,7 +70,7 @@ pub(super) fn fill(
     let row = |out: &mut String, cell: String, n: usize, class: &str| {
         let _ = write!(
             out,
-            r#"<tr{class}><td>{cell}</td><td class="n">{n}</td></tr>"#
+            r#"<li{class}><span>{cell}</span><span class="n">{n}</span></li>"#
         );
     };
     for country in observed
@@ -104,11 +104,7 @@ pub(super) fn fill(
         }
     }
     if nodes.is_empty() {
-        let _ = write!(
-            rows,
-            r#"<tr><td class="dim" colspan="2">{}</td></tr>"#,
-            word("js-map-nobody")
-        );
+        let _ = write!(rows, r#"<li class="dim">{}</li>"#, word("js-map-nobody"));
     } else {
         row(
             &mut rows,

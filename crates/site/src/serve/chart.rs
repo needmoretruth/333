@@ -77,7 +77,7 @@ pub(crate) fn html(
         .iter()
         .map(|s| {
             format!(
-                r#"<li><i class="k {}"></i>{}</li>"#,
+                r#"<li><i class="line {}"></i>{}</li>"#,
                 s.class,
                 html_escaped(&s.name)
             )
@@ -111,8 +111,9 @@ impl Scale {
     }
 }
 
-/// The zero line and the top line with their counts, and the first, middle and last
-/// epochs with the day each began.
+/// The zero line and the top line with their counts, and the day the first, middle and
+/// last epochs began, with the hour where the whole chart spans less than two days:
+/// an epoch's number tells a reader nothing.
 fn axes(svg: &mut String, scale: &Scale, net: u64) {
     for count in [0, scale.high] {
         let y = scale.y(count);
@@ -125,19 +126,28 @@ fn axes(svg: &mut String, scale: &Scale, net: u64) {
     }
     let last = scale.first + scale.span;
     let mut ticks = vec![(scale.first, "start")];
-    if scale.span >= 2 {
+    // A middle label only where it lands near the middle: over a short span the
+    // epoch rounds down far enough to run into the first label.
+    if scale.span >= 4 {
         ticks.push((scale.first + scale.span / 2, "middle"));
     }
     ticks.push((last, "end"));
+    let clock = hourly(scale.span, net);
     for (epoch, anchor) in ticks {
         let x = scale.x(epoch);
+        let (date, time) = began(epoch, net);
         let _ = write!(
             svg,
-            r#"<text class="tick" x="{x}" y="{}" text-anchor="{anchor}">{epoch}</text><text class="tick" x="{x}" y="{}" text-anchor="{anchor}">{}</text>"#,
-            BOTTOM + 22,
-            BOTTOM + 44,
-            day(epoch, net)
+            r#"<text class="tick" x="{x}" y="{}" text-anchor="{anchor}">{date}</text>"#,
+            BOTTOM + 22
         );
+        if clock {
+            let _ = write!(
+                svg,
+                r#"<text class="tick" x="{x}" y="{}" text-anchor="{anchor}">{time}</text>"#,
+                BOTTOM + 44
+            );
+        }
     }
 }
 
@@ -181,10 +191,23 @@ fn path(svg: &mut String, scale: &Scale, points: &[Point], at: usize, class: &st
 
 /// The day an epoch began on a network of `net`-second epochs, `YYYY-MM-DD`, UTC.
 pub(crate) fn day(epoch: u64, net: u64) -> String {
-    let began = UNIX_EPOCH + Duration::from_secs(epoch.saturating_mul(net.max(1)));
-    let mut at = humantime::format_rfc3339_seconds(began).to_string();
-    at.truncate(10);
-    at
+    began(epoch, net).0
+}
+
+/// When an epoch began: the day, `YYYY-MM-DD`, and the hour, `HH:MM UTC`.
+pub(crate) fn began(epoch: u64, net: u64) -> (String, String) {
+    let at = UNIX_EPOCH + Duration::from_secs(epoch.saturating_mul(net.max(1)));
+    let at = humantime::format_rfc3339_seconds(at).to_string();
+    (
+        at.get(..10).unwrap_or_default().to_owned(),
+        format!("{} UTC", at.get(11..16).unwrap_or_default()),
+    )
+}
+
+/// Whether `span` epochs of `net` seconds are short enough that the hour says more
+/// than the day: under two days.
+pub(crate) fn hourly(span: u64, net: u64) -> bool {
+    span.saturating_mul(net) < 2 * 86_400
 }
 
 #[cfg(test)]
@@ -212,5 +235,8 @@ mod tests {
         assert_eq!(drawn.matches(r#"<circle class="point a""#).count(), 1);
         assert!(drawn.contains("Said &lt;so&gt;</figcaption>"));
         assert_eq!(day(0, 19_980), "1970-01-01");
+        assert_eq!(began(3, 20), ("1970-01-01".to_owned(), "00:01 UTC".to_owned()));
+        assert!(drawn.contains(">1970-01-01</text>") && !drawn.contains(">1</text>"));
+        assert!(!hourly(2, 86_400) && hourly(47, 20));
     }
 }

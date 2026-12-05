@@ -208,7 +208,7 @@ learned.
 
 There is a cost to the arrangement beyond the operator learning who asked: the meeting
 point also records the country and a whole-degree position of each node that publishes a
-non-onion address, and serves it publicly at `the333.dev/map/`. Onion addresses are
+non-onion address, and serves it publicly at `the333.dev/network#map`. Onion addresses are
 counted as Tor and placed nowhere.
 
 **Fulfilled when.** A node started with `--no-meet`, holding one address it was given by

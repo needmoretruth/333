@@ -83,7 +83,6 @@ pub(crate) const SAID_BY_SERVER: &[&str] = &[
     "network-tags-title",
     "network-tags-note",
     "network-tags-affiliation",
-    "network-tags-place",
     "network-tags-message",
     "network-tags-none",
     "network-tags-figures",

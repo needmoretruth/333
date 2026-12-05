@@ -14,9 +14,9 @@ js-state-awake = Der Knoten dieser Seite ist wach
 js-state-not-running = Der Knoten dieser Seite läuft nicht
 js-in-hours = in { $h } h { $m } min
 js-in-minutes = in { $m } min
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = Epoche Nr. { $n } dieser Linie
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = Epoche Nr. { $n } des Netzes
 
 ## The network
 

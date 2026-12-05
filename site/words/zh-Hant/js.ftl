@@ -14,9 +14,9 @@ js-state-awake = 本站節點醒著
 js-state-not-running = 本站節點沒有執行
 js-in-hours = { $h } 小時 { $m } 分鐘後
 js-in-minutes = { $m } 分鐘後
-# Beside the epoch number: which epoch of this line it is, counted from the epoch the
-# line's founder first handed the file on, which is the first.
-js-line-epoch = 本譜系第 { $n } 個紀元
+# Beside the epoch number: which epoch of the network it is, counted from the epoch
+# its oldest node was created in, which is the first.
+js-line-epoch = 網路第 { $n } 個紀元
 
 ## The network
 

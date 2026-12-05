@@ -1,10 +1,15 @@
 // The network page's graph, card and table. The oldest node sits fixed at the centre and
 // every other node settles at a distance that grows with how new it is. A thin line joins
-// a node to each node that keeps its prayers (the nodes nearest its key in the DHT, the
-// ones its leaves go to first); a thick one joins the nodes of one identity. Everything
-// drawn comes from the site node's observation; nothing here guesses.
+// a node to the nearest of the nodes that keep its prayers (the nodes nearest its key in
+// the DHT, the ones its leaves go to first); the chosen or pointed node shows a line to
+// each of them. Lines to all keepers of every node would cover the graph in grey long
+// before it holds hundreds of nodes. A thick line joins the nodes of one identity.
+// Everything drawn comes from the site node's observation; nothing here guesses.
 
-const { start, say, lang } = await import(`./live.js${new URL(import.meta.url).search}`);
+const version = new URL(import.meta.url).search;
+const { start, say, lang } = await import(`./live.js${version}`);
+const paint = await import(`./network-draw.js${version}`);
+const { NEAR, short, radiusOf, reach, scaled: scaledIn, toScreen: toScreenIn } = paint;
 
 const d3 = window.d3;
 const canvas = document.querySelector(".sky-canvas");
@@ -16,10 +21,7 @@ const range = document.querySelector('[data-zoom="range"]');
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const ctx = canvas.getContext("2d");
 
-const NEAR = 70;
-const FAR = 330;
 const MY_KEY = "333-my-node";
-const SHORT = 12;
 
 let net = null;
 let nodes = [];
@@ -59,7 +61,6 @@ function tokens() {
   return { ink: v("--ink"), dim: v("--dim"), faint: v("--faint"), edge: v("--edge-strong"), ground: v("--surface-flat") };
 }
 
-const short = (id) => id.slice(0, SHORT);
 const esc = (v) => String(v).replace(/[&<>"']/g, (m) => `&#${m.charCodeAt(0)};`);
 
 /** A country's name in the page's language, or its code where the browser has none. */
@@ -95,12 +96,6 @@ const REACH_WORDS = {
   none: say("js-network-reach-none"),
 };
 
-function radiusOf(n) {
-  if (n.oldest) return 9;
-  if (n.state === "new") return 3.2;
-  return n.site ? 6 : 5;
-}
-
 /** Turn an observation into simulation nodes and links, keeping positions already settled. */
 function build(next) {
   net = next;
@@ -110,7 +105,8 @@ function build(next) {
   const created = list.map((d) => d.created).filter((c) => typeof c === "number");
   const first = created.length ? Math.min(...created) : null;
   const last = created.length ? Math.max(...created) : null;
-  const oldest = list.find((d) => d.created === first) || list.find((d) => d.site) || list[0];
+  // The genesis node where the observation names it; two nodes may share the first epoch.
+  const oldest = list.find((d) => d.id === next.genesis) || list.find((d) => d.created === first) || list[0];
   nodes = list.map((data, i) => {
     const n = old.get(data.id) || { id: data.id };
     n.data = data;
@@ -144,7 +140,8 @@ function build(next) {
     for (const h of n.data.holders || []) {
       const to = byId.get(h);
       if (!to || to === n) continue;
-      links.push({ source: n, target: to, kind: "keeps" });
+      // The holders come nearest first; the nearest one's line is always drawn.
+      links.push({ source: n, target: to, kind: "keeps", main: n.keepers.length === 0 });
       n.keepers.push(to);
       to.keeps.push(n);
     }
@@ -162,14 +159,17 @@ function build(next) {
 
 function restart() {
   if (!sim) sim = d3.forceSimulation().on("tick", schedule);
+  // Only the lines drawn pull; the rings widen with the count so many nodes still have room.
+  const far = reach(nodes.length);
+  const pulling = links.filter((l) => l.kind === "identity" || l.main);
   sim
     .nodes(nodes)
-    .force("link", d3.forceLink(links)
-      .distance((l) => (l.kind === "identity" ? 24 : 110))
-      .strength((l) => (l.kind === "identity" ? 0.7 : 0.6 / Math.max(4, l.source.keepers.length + l.target.keeps.length))))
-    .force("charge", d3.forceManyBody().strength(-70).distanceMax(420))
+    .force("link", d3.forceLink(pulling)
+      .distance((l) => (l.kind === "identity" ? 24 : 90))
+      .strength((l) => (l.kind === "identity" ? 0.7 : 0.08)))
+    .force("charge", d3.forceManyBody().strength(-Math.max(18, 70 * Math.sqrt(30 / Math.max(30, nodes.length)))).distanceMax(far))
     .force("collide", d3.forceCollide((n) => radiusOf(n) + 5))
-    .force("age", d3.forceRadial((n) => NEAR + n.age * (FAR - NEAR), 0, 0).strength((n) => (n.oldest ? 0 : 0.12)));
+    .force("age", d3.forceRadial((n) => NEAR + n.age * (far - NEAR), 0, 0).strength((n) => (n.oldest ? 0 : 0.3)));
   if (reduced.matches) {
     sim.stop();
     for (let i = 0; i < 300; i++) sim.tick();
@@ -223,11 +223,14 @@ function resize() {
   schedule();
 }
 
-const toScreen = (n) => [size.w / 2 + view.x + n.x * view.k, size.h / 2 + view.y + n.y * view.k];
-const scaled = (n) => radiusOf(n) * Math.max(0.75, Math.min(1.5, view.k));
+/** What the drawing reads. */
+const scene = () => ({ nodes, links, size, view, hover, selected, mine, colours, reduced: reduced.matches, say });
+const toScreen = (n) => toScreenIn({ size, view }, n);
+const scaled = (n) => scaledIn({ view }, n);
 
-function neighbours(n) {
-  return new Set([n, ...n.keepers, ...n.keeps, ...n.kin]);
+function draw(t) {
+  follow();
+  paint.draw(ctx, scene(), t);
 }
 
 function farthest() {
@@ -244,141 +247,6 @@ function follow() {
   view.x = 0;
   view.y = 0;
   range.value = String(Math.round(view.k * 100));
-}
-
-function draw(t) {
-  follow();
-  const { w, h } = size;
-  const c = colours;
-  ctx.clearRect(0, 0, w, h);
-  const focus = hover || selected;
-  const near = focus ? neighbours(focus) : null;
-  // Faint rings at the near and far distance, so outwards reads as newer.
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = c.edge;
-  ctx.setLineDash([2, 7]);
-  for (const r of [NEAR, (NEAR + FAR) / 2, FAR]) {
-    ctx.globalAlpha = 0.4;
-    ctx.beginPath();
-    ctx.arc(w / 2 + view.x, h / 2 + view.y, r * view.k, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  const quiet = nodes.length > 120 ? 0.07 : 0.13;
-  for (const l of links) {
-    const [x1, y1] = toScreen(l.source);
-    const [x2, y2] = toScreen(l.target);
-    const lit = focus && (l.source === focus || l.target === focus);
-    if (l.kind === "identity") {
-      ctx.globalAlpha = near && !lit ? 0.12 : 0.7;
-      ctx.strokeStyle = c.ink;
-      ctx.lineWidth = 3;
-    } else {
-      ctx.globalAlpha = lit ? 0.6 : near ? quiet / 2 : quiet;
-      ctx.strokeStyle = lit ? c.ink : c.dim;
-      ctx.lineWidth = lit ? 1.4 : 1;
-    }
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-  }
-  if (selected && !reduced.matches) flow(selected, t, c);
-  const labels = [];
-  for (const n of nodes) {
-    const [x, y] = toScreen(n);
-    if (x < -40 || y < -40 || x > w + 40 || y > h + 40) continue;
-    const dim = near && !near.has(n);
-    ctx.globalAlpha = dim ? 0.22 : 1;
-    disc(n, x, y, scaled(n), c, t);
-    const named = n.oldest || n.site || n.id === mine || n === focus || (near && near.has(n) && nodes.length <= 300) || view.k >= 1.8;
-    if (named && !dim) labels.push([n, x, y]);
-  }
-  ctx.globalAlpha = 1;
-  // Names only where they do not cover one another, the important ones first.
-  const rank = (n) => (n === focus ? 0 : n.id === mine ? 1 : n.oldest ? 2 : n.site ? 3 : 4);
-  labels.sort((a, b) => rank(a[0]) - rank(b[0]));
-  const taken = [];
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  for (const [n, x, y] of labels) {
-    const text = n.id === mine ? say("js-network-yours-label", { name: short(n.id) }) : short(n.id);
-    const strong = n === focus || n.id === mine || n.oldest;
-    ctx.font = `${strong ? 600 : 500} 12px "JetBrains Mono", monospace`;
-    const wide = ctx.measureText(text).width;
-    const top = y + scaled(n) + (n.id === mine || n === selected || n.oldest ? 12 : 6);
-    const box = [x - wide / 2 - 3, top - 2, x + wide / 2 + 3, top + 16];
-    if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
-    taken.push(box);
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = c.ground;
-    ctx.fillRect(box[0], box[1], box[2] - box[0], box[3] - box[1]);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = strong ? c.ink : c.dim;
-    ctx.fillText(text, x, top);
-  }
-}
-
-/** Small lights travelling from the chosen node to each node keeping its prayers. */
-function flow(n, t, c) {
-  const [x1, y1] = toScreen(n);
-  ctx.fillStyle = c.ink;
-  for (const [i, to] of n.keepers.entries()) {
-    const [x2, y2] = toScreen(to);
-    const p = ((t / 2400) + i / Math.max(1, n.keepers.length)) % 1;
-    ctx.globalAlpha = Math.sin(p * Math.PI) * 0.9;
-    ctx.beginPath();
-    ctx.arc(x1 + (x2 - x1) * p, y1 + (y2 - y1) * p, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
-
-function disc(n, x, y, r, c, t) {
-  const alpha = ctx.globalAlpha;
-  if (n.oldest) {
-    ctx.fillStyle = c.ink;
-    ctx.globalAlpha = alpha * 0.14;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = alpha;
-  }
-  if (n.state === "praying") {
-    // Breathing, each node at its own phase, so the praying read as alive.
-    const phase = reduced.matches ? 0.5 : (Math.sin(t / 1300 + (n.index || 0) * 1.7) + 1) / 2;
-    ctx.fillStyle = c.ink;
-    ctx.globalAlpha = alpha * (0.1 + 0.12 * phase);
-    ctx.beginPath();
-    ctx.arc(x, y, r + 3 + 3 * phase, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (n.state === "believer") {
-    ctx.beginPath();
-    ctx.arc(x, y, r - 0.75, 0, Math.PI * 2);
-    ctx.fillStyle = c.ground;
-    ctx.fill();
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = c.ink;
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = c.faint;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (n.id === mine || n === selected) {
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = c.ink;
-    ctx.setLineDash(n.id === mine && n !== selected ? [3, 3] : []);
-    ctx.beginPath();
-    ctx.arc(x, y, r + 7, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
 }
 
 // Moving around ------------------------------------------------------------------------------
@@ -637,6 +505,9 @@ card.addEventListener("click", (e) => {
 
 // The table ---------------------------------------------------------------------------------
 
+// A cell carries its column's name, which a phone shows above the value.
+const cell = (column, inner) => `<td data-l="${esc(say(`js-network-col-${column}`))}">${inner}</td>`;
+
 function renderTable() {
   const body = document.querySelector(".nodes tbody");
   body.innerHTML = nodes.map((n) => {
@@ -645,10 +516,10 @@ function renderTable() {
     return `<tr data-id="${esc(n.id)}"${n.id === mine ? ' class="mine"' : ""}>`
       + `<td><button class="name" type="button" data-pick="${esc(n.id)}">${esc(short(n.id))}</button>${tags.length ? `<span class="tag">${esc(tags.join(", "))}</span>` : ""}</td>`
       + `<td>${stateLine(n)}</td>`
-      + `<td>${typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: String(d.created) })) : "—"}</td>`
-      + `<td>${prayed(d)}</td>`
-      + `<td>${esc(REACH_WORDS[d.reach] || REACH_WORDS.none)}</td>`
-      + `<td>${d.country ? `<span data-c="${esc(d.country)}">${esc(countryName(d.country))}</span>` : "—"}</td></tr>`;
+      + cell("created", typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: String(d.created) })) : "—")
+      + cell("prayed", prayed(d))
+      + cell("reach", esc(REACH_WORDS[d.reach] || REACH_WORDS.none))
+      + cell("country", d.country ? `<span data-c="${esc(d.country)}">${esc(countryName(d.country))}</span>` : "—") + "</tr>";
   }).join("");
 }
 
