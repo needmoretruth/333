@@ -1,8 +1,10 @@
 //! The modules card: each module the node carries, with a switch that starts or
-//! stops its process, and what the node says of it. A module the node does not
-//! carry is not listed: the window promises nothing that is not there.
+//! stops its process, and what the node says of it; under the archive its mode,
+//! under the ESP32 module the board; at the end, adding an experimental module.
+//! A module the node does not carry is not listed: the window promises nothing
+//! that is not there.
 
-use super::{Cx, setting, tor};
+use super::{Cx, board, extra, setting, tor};
 use crate::catalog::{say, tr};
 use crate::link::{Node, Order};
 use crate::modules::{self, KNOWN};
@@ -65,16 +67,19 @@ fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, t: &Tokens, name: &str) {
         cx.orders.push(Order::Switch(name.to_string(), !on));
     }
     tor::panel(ui, cx, name);
+    match name {
+        "archive" => extra::archive_mode(ui, cx),
+        "esp32" => board::panel(ui, cx, on),
+        _ => {}
+    }
 }
 
 /// The names to list: the carried modules the window has words for in its
-/// order, then any others, these and the expert ones only in expert mode.
+/// order (the expert ones in expert mode only), then those the user added.
 fn listed(cx: &Cx<'_>) -> Vec<String> {
     let carried = |n: &str| cx.snap.installed.iter().any(|(i, _)| i == n);
     let mut names: Vec<String> = KNOWN.iter().filter(|k| carried(k.name) && (*cx.expert || !k.expert)).map(|k| k.name.to_string()).collect();
-    if *cx.expert {
-        names.extend(cx.snap.installed.iter().filter(|(n, _)| modules::of(n).is_none()).map(|(n, _)| n.clone()));
-    }
+    names.extend(cx.snap.installed.iter().filter(|(n, _)| modules::of(n).is_none()).map(|(n, _)| n.clone()));
     names
 }
 
@@ -100,5 +105,7 @@ pub(super) fn list(ui: &mut Ui, cx: &mut Cx<'_>) {
             }
             module_row(ui, cx, &t, name);
         }
+        divider(ui, &t);
+        extra::install(ui, cx);
     });
 }

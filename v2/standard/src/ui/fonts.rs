@@ -39,3 +39,26 @@ pub fn definitions() -> FontDefinitions {
     fonts.families.insert(FontFamily::Monospace, family(&["text", "hangul"]));
     fonts
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use skrifa::{FontRef, MetadataProvider};
+
+    fn lacks(font: &[u8], text: &str) -> Vec<char> {
+        let charmap = FontRef::new(font).map(|f| f.charmap()).ok();
+        let mut out: Vec<char> = text.chars().filter(|c| ('\u{AC00}'..='\u{D7A3}').contains(c)).filter(|c| charmap.as_ref().and_then(|m| m.map(*c)).is_none()).collect();
+        out.dedup();
+        out
+    }
+
+    /// The semibold face keeps only the syllables of the window's words (a
+    /// smaller package), so a new Korean word needs `n333-pack fonts` again:
+    /// else it shows in the regular weight where the rest is semibold.
+    #[test]
+    fn the_korean_faces_draw_every_word_of_the_window() {
+        let catalog = include_str!("../../catalog.txt");
+        assert!(lacks(HANGUL, "가힣똠").is_empty(), "the regular face keeps every syllable");
+        assert_eq!(lacks(HANGUL_STRONG, catalog), Vec::<char>::new(), "run n333-pack fonts again");
+    }
+}

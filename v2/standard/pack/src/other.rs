@@ -5,12 +5,30 @@ use crate::util::{Result, absolute, at, files, fresh, install, output, put, run,
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The official modules every package carries: update, archive, meet, and arti
-/// (Tor built in). Standard installs arti switched off: a node with a Tor
-/// module on connects only through it, so turning it on is the user's choice,
-/// made after the warning where Tor is blocked. 333-mod-tor needs a tor
-/// program and stays for those who install one.
-const MODULES: [&str; 4] = ["update", "archive", "meet", "arti"];
+/// The official modules every package carries: update, archive, meet, arti
+/// (Tor built in) and esp32 (a board on the USB cable). Standard installs all
+/// but the update notifier switched off: a node with a Tor module on connects
+/// only through it, so turning it on is the user's choice, made after the
+/// warning where Tor is blocked. 333-mod-tor needs a tor program and stays for
+/// those who install one.
+const MODULES: [&str; 5] = ["update", "archive", "meet", "arti", "esp32"];
+
+/// The board firmware images the ESP32 module writes: headless and with the
+/// screen, each whole and as the app alone.
+const BOARD_IMAGES: [&str; 4] = ["zero-full.bin", "zero-app.bin", "zero-screen-full.bin", "zero-screen-app.bin"];
+
+/// Copies the board images from `board` (when given) into `dest`, the folder
+/// `esp32` beside the modules folder, where Standard points the module at them.
+///
+/// # Errors
+/// When an image is missing.
+pub(crate) fn board_images(board: Option<&Path>, dest: &Path) -> Result {
+    let Some(board) = board else { return Ok(()) };
+    for i in BOARD_IMAGES {
+        install(&board.join(i), &dest.join(i), 0o644)?;
+    }
+    Ok(())
+}
 
 /// The bridge programs, each at a release tag and the commit it must be.
 const TRANSPORTS: [(&str, &str, &str); 2] = [("lyrebird", "0.10.0", "59ac7e400c38"), ("snowflake", "v2.15.4", "1c644981fb56")];
@@ -91,12 +109,13 @@ fn for_compiler(path: &Path, wine: bool) -> Result<String> {
 ///
 /// # Errors
 /// When a program is missing or the compiler fails.
-pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, version: &str, out: &Path, iscc: &[&str]) -> Result {
+pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, board: Option<&Path>, version: &str, out: &Path, iscc: &[&str]) -> Result {
     let w = work("windows")?;
     let source = w.join("source");
-    for p in ["333-standard", "333-nano", "333-mod-esp32"] {
+    for p in ["333-standard", "333-nano"] {
         install(&bin.join(format!("{p}.exe")), &source.join(format!("{p}.exe")), 0o755)?;
     }
+    board_images(board, &source.join("esp32"))?;
     for m in starting(modules, "333-")? {
         if let Some(name) = m.file_name() {
             install(&m, &source.join("modules").join(name), 0o644)?;
@@ -138,13 +157,14 @@ pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, ver
 ///
 /// # Errors
 /// When a program is missing or Apple's tools fail.
-pub(crate) fn macos(bin: &Path, modules: &Path, transports: Option<&Path>, version: &str, out: &Path) -> Result {
+pub(crate) fn macos(bin: &Path, modules: &Path, transports: Option<&Path>, board: Option<&Path>, version: &str, out: &Path) -> Result {
     std::fs::create_dir_all(out).map_err(at(out))?;
     let app = fresh(&out.join("333 Standard.app"))?;
     let (programs, resources) = (app.join("Contents/MacOS"), app.join("Contents/Resources"));
-    for p in ["333-standard", "333-nano", "333-mod-esp32"] {
+    for p in ["333-standard", "333-nano"] {
         install(&bin.join(p), &programs.join(p), 0o755)?;
     }
+    board_images(board, &resources.join("esp32"))?;
     for m in starting(modules, "333-")? {
         if let Some(name) = m.file_name() {
             install(&m, &resources.join("modules").join(name), 0o644)?;

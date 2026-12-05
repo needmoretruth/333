@@ -34,6 +34,11 @@ n333-modkit = { path = "../crates/modkit" }
 n333-run-std = { path = "../crates/run-std" }
 n333-engine = { path = "../crates/engine" }
 
+[dev-dependencies]
+# Reads the carried fonts' character maps in a test (already in the build through
+# egui's text; MIT or Apache-2.0).
+skrifa = "0.44"
+
 [lints]
 workspace = true
 

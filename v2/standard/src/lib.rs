@@ -7,6 +7,7 @@
 pub mod app;
 pub mod catalog;
 pub mod country;
+pub mod jobs;
 pub mod link;
 pub mod modules;
 pub mod prefs;

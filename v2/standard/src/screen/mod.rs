@@ -2,8 +2,10 @@
 //! the expert switch the node's settings. Switches and state only; each
 //! explanation opens from its "i".
 
+mod board;
 pub mod draft;
 mod expert;
+mod extra;
 mod modules;
 mod status;
 mod tor;
