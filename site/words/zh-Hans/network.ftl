@@ -14,12 +14,7 @@ network-zoom-out = 缩小
 network-zoom-percent = 缩放比例（%）
 network-zoom-in = 放大
 network-zoom-fit = 适应
-network-legend-founder = 创始者
-network-legend-handed = 交出了文件
-network-legend-testimony = 见证
 network-needs-script = 这张图需要 JavaScript。同样的数据在 <a href="/api/network">/api/network</a>。
 network-all-title = 所有节点
-network-report-title = 这个节点报告的一切
-network-report-note = 本站节点上 <code>333 status --json</code> 的输出，时间为 { $asof }。
 network-join-title = 从本站节点接收文件
 network-join-then = 然后 <code>333 name</code> 会显示你的节点的名字，用它在上面查找。

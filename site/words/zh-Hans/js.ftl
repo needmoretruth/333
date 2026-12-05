@@ -20,11 +20,6 @@ js-line-epoch = 本谱系第 { $n } 个纪元
 
 ## The network
 
-js-network-state-founder = 不在任何名册上
-js-network-state-ok = 本纪元应答
-js-network-state-quiet = 本纪元沉默
-js-network-state-later = 从之后的纪元起计数
-js-network-state-seen = 见过，不在名册上
 js-network-awake = 醒着
 js-network-not-running = 没有运行
 # Under a node in the graph, once its owner has marked it.
@@ -34,58 +29,28 @@ js-network-find-none = 本站节点没见过叫这个名字的节点。
 js-network-find-many = 有 { $count } 个节点以此开头。请多输入一些名字。
 js-network-find-marked = 已在此设备上标记为你的。
 js-network-select = 选择一个节点，查看本站节点对它的了解。
-js-network-role-founder = 本谱系的创始者
 js-network-role-site = 本站节点
 js-network-role-yours = 你的，在此设备上
 js-network-role-none = 网络上的一个节点
 js-network-col-name = 名字
 js-network-col-state = 本纪元
-js-network-col-given = 收到文件
-js-network-col-counted = 计数起点
-js-network-col-answered = 上次应答
-js-network-col-said = 已说
-js-network-col-reached = 到达方式
-js-network-row-said = 本纪元已说
-js-network-row-handed = 把文件交给了
-js-network-row-testimony = 见证
-js-network-given-by = 纪元 { $epoch }，来自 { $sponsor }
-js-network-given-founder = 无人交给。它开始了这条谱系。
-js-network-given-none = 不在名册上
 js-network-epoch = 纪元 { $epoch }
-js-network-epoch-now = { $epoch }（本纪元）
-js-network-epoch-ago = { $epoch }（{ $ago }前）
 js-network-more = 另有 { $count } 个在下表中
-js-network-nothing = 无
 js-network-reach-direct = 直接
 js-network-reach-tor = 经由 Tor
-js-network-reach-tor-short = Tor
-js-network-reach-unknown = 未知
-js-network-testimony = 被问 { $asked } 次，问了 { $asking } 次（最近 3 个纪元）
 js-network-copy-name = 复制名字
 js-network-select-name = 选中上面的名字
 js-network-mine = 这是我的节点
-js-network-tag-founder = 创始者
 js-network-tag-site = 本站
 js-network-tag-yours = 你的
 js-network-empty = 本站节点还没见过其他节点。
-js-network-this-node = 这个节点
-js-network-yes = 是
-js-network-no = 否
-js-network-none = 无
 
 ## Where we are
 
-js-map-watch = 实时查看
-js-map-stop = 停止查看
-js-map-read-at = 读取于 { $read_at } UTC。
-js-map-unreadable = 刚才无法读取公告板。
-js-map-tor = Tor
-js-map-nowhere = 无法定位的地方
 js-map-nobody = 没有人说自己在哪里。
 js-map-all = 所有说明位置的
 # Nodes this site's node knows of, on the roll or its founder, that left no statement on
 # the board; with the row above, the count the network page shows.
-js-map-unsaid = 在网络上，但没说在哪里
 js-map-dot = { $count } 个节点
 
 ## The board

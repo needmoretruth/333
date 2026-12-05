@@ -20,11 +20,6 @@ js-line-epoch = época n.º { $n } de esta línea
 
 ## The network
 
-js-network-state-founder = En ningún padrón
-js-network-state-ok = Responde en esta época
-js-network-state-quiet = En silencio esta época
-js-network-state-later = Cuenta desde una época posterior
-js-network-state-seen = Visto, no está en el padrón
 js-network-awake = Despierto
 js-network-not-running = No está en marcha
 # Under a node in the graph, once its owner has marked it.
@@ -34,58 +29,28 @@ js-network-find-none = El nodo de este sitio no ha visto ningún nodo con ese no
 js-network-find-many = { $count } nodos empiezan así. Escribe más del nombre.
 js-network-find-marked = Marcado como tuyo en este dispositivo.
 js-network-select = Elige un nodo para ver lo que el nodo de este sitio sabe de él.
-js-network-role-founder = Fundador de esta línea
 js-network-role-site = El nodo de este sitio
 js-network-role-yours = Tuyo, en este dispositivo
 js-network-role-none = Un nodo de la red
 js-network-col-name = Nombre
 js-network-col-state = Esta época
-js-network-col-given = Recibió el archivo
-js-network-col-counted = Cuenta desde
-js-network-col-answered = Última respuesta
-js-network-col-said = Dijo
-js-network-col-reached = Alcanzado
-js-network-row-said = Dijo en esta época
-js-network-row-handed = Entregó el archivo a
-js-network-row-testimony = Testimonio
-js-network-given-by = época { $epoch }, de { $sponsor }
-js-network-given-founder = De nadie. Empezó esta línea.
-js-network-given-none = No está en el padrón
 js-network-epoch = época { $epoch }
-js-network-epoch-now = { $epoch } (esta época)
-js-network-epoch-ago = { $epoch } (hace { $ago })
 js-network-more = y { $count } más en la tabla de abajo
-js-network-nothing = Nada
 js-network-reach-direct = Directamente
 js-network-reach-tor = Por Tor
-js-network-reach-tor-short = Tor
-js-network-reach-unknown = No se sabe
-js-network-testimony = preguntado por { $asked }, preguntó a { $asking } (3 últimas épocas)
 js-network-copy-name = Copiar nombre
 js-network-select-name = Selecciona el nombre de arriba
 js-network-mine = Este es mi nodo
-js-network-tag-founder = fundador
 js-network-tag-site = este sitio
 js-network-tag-yours = tuyo
 js-network-empty = El nodo de este sitio aún no ha visto ningún otro nodo.
-js-network-this-node = Este nodo
-js-network-yes = Sí
-js-network-no = No
-js-network-none = Ninguno
 
 ## Where we are
 
-js-map-watch = Verlo en directo
-js-map-stop = Dejar de verlo
-js-map-read-at = Leído a las { $read_at } UTC.
-js-map-unreadable = No se ha podido leer el tablón ahora mismo.
-js-map-tor = Tor
-js-map-nowhere = En ningún sitio que el borde pudiera situar
 js-map-nobody = Nadie dice dónde está.
 js-map-all = Todos los que lo dicen
 # Nodes this site's node knows of, on the roll or its founder, that left no statement on
 # the board; with the row above, the count the network page shows.
-js-map-unsaid = En la red, sin decir dónde
 js-map-dot = { $count ->
     [one] { $count } nodo
    *[other] { $count } nodos

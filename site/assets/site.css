@@ -245,6 +245,30 @@ details.more > div { padding: 0 16px 6px; }
 .note b { color: var(--ink); display: block; margin-bottom: .6em; }
 .note p:last-child { margin-bottom: 0; }
 
+/* Charts the server draws as inline SVG (status, network): every look they have comes
+   from here, since the pages' policy allows no inline style. Believers are the quieter,
+   dashed line, praying now the brighter, solid one, nodes a fine dotted line, so they
+   are told apart without colour. */
+.chart { margin: 0 0 1.6em; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .grid { stroke: var(--edge-strong); stroke-width: 1; }
+.chart .tick { fill: var(--faint); font-family: var(--mono); font-size: 13px; }
+/* The drawing scales with the column; on a phone its numbers would shrink below
+   legible, so they are drawn larger there. */
+@media (max-width: 600px) { .chart .tick { font-size: 20px; } }
+.chart .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .series.believers { stroke: var(--faint); stroke-dasharray: 6 5; }
+.chart .series.praying { stroke: var(--ink); }
+.chart .series.joined { stroke: var(--dim); stroke-width: 1.5; stroke-dasharray: 1 4; }
+.chart .point.believers { fill: var(--faint); }
+.chart .point.praying, .chart .point.joined { fill: var(--ink); }
+.chart figcaption { margin-top: .6em; color: var(--dim); font-size: .9375rem; }
+.chart-key { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 8px; padding: 0; list-style: none; color: var(--dim); font-size: .9375rem; }
+.chart-key li { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.chart-key .k { width: 22px; height: 0; border-top: 2px solid var(--ink); }
+.chart-key .k.believers { border-top: 2px dashed var(--faint); }
+.chart-key .k.joined { border-top: 2px dotted var(--dim); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }

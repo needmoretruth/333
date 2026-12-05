@@ -18,9 +18,8 @@ use n333_core::epoch::unix_now_millis;
 use super::respond::{self, NO_CACHE, Reply};
 use super::state::State;
 use super::status_view::{self, Status};
-use super::{
-    board_view, counted, head, map_view, network_view, prose, sitemap, statics, template, values,
-};
+use super::{board_view, counted, head, network_view, prose, sitemap, statics, template, values};
+use crate::history;
 use crate::site::{self, ENGLISH, Language};
 
 /// The board's route after a language's segment.
@@ -34,6 +33,9 @@ pub(crate) fn any(state: &State, request_path: &str) -> Reply {
     let rest = request_path.strip_prefix('/').unwrap_or(request_path);
     let (segment, tail) = rest.split_once('/').unwrap_or((rest, ""));
     let Some(language) = site::language_at(segment) else {
+        if let Some(moved) = moved(&ENGLISH, request_path) {
+            return moved;
+        }
         return file(state, &ENGLISH, request_path);
     };
     if !state.words.is_published(language) {
@@ -43,7 +45,17 @@ pub(crate) fn any(state: &State, request_path: &str) -> Reply {
     if tail == BOARD_ROUTE {
         return board_page(state, language);
     }
+    if let Some(moved) = moved(language, &tail) {
+        return moved;
+    }
     file(state, language, &tail)
+}
+
+/// The map has its own section of the network page now; its old address leads
+/// there, in the same language, so links and bookmarks keep working.
+pub(crate) fn moved(language: &Language, tail: &str) -> Option<Reply> {
+    matches!(tail, "/map" | "/map/")
+        .then(|| respond::moved(&format!("{}/network#map", language.base())))
 }
 
 /// A file under the site directory in `language`, or the not-found page.
@@ -174,14 +186,11 @@ fn render(state: &State, language: &'static Language, path: &Path, page: &str) -
         if page.contains("{{html:board_") {
             board_view::fill(&mut filled, &board, observed.as_ref(), now, &words);
         }
-        if page.contains("{{html:map_") {
-            let found = counted::count(&board, observed.as_ref(), now);
-            map_view::fill(&mut filled, &found, &words);
-        }
         filled
     };
     if page.contains("{{html:network_") {
-        network_view::fill(&mut filled, observed.as_ref(), &written, &words);
+        let samples = history::read(&state.history);
+        network_view::fill(&mut filled, observed.as_ref(), &samples, &words);
     }
     if page.contains("{{html:status_") {
         status_view::fill(&mut filled, &status(state, &written, now), &words);

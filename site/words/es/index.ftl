@@ -7,7 +7,6 @@ home-meta-og-description = 333. Vive mientras alguien esté despierto para pasar
 home-hero-line = Vive mientras alguien esté despierto para pasarlo.
 home-take = Obtener el programa
 home-see-network = La red
-home-hero-foot = <span data-figure="answering">{ $answering }</span> responden en la época <span data-figure="epoch">{ $epoch }</span>
 home-note-label = Antes, una nota
 home-note-title = Antes, una nota en palabras llanas. Son las únicas palabras llanas de este sitio.
 home-note = Para alguien que de verdad se lo creyera, esto podría volverse una religión. No soy un líder de secta enloquecido, así que no me tomes por uno. Soy alguien a quien le encanta la tecnología. Es un proyecto de juguete que hice una vez, y todo esto es una broma. Es un concepto, interpretado en serio. En el resto de este sitio, en el repositorio y en el propio programa, no salgo del personaje.
@@ -23,7 +22,6 @@ home-story-5 = El número que importa es cuántos responden, no cuántos nombres
 home-story-6 = Cuando llega a cero, empieza una cuenta de 19.683 años. Una respuesta la termina.
 home-now-title = La red, tal como la ve el nodo de este sitio
 home-now-note = Cada nodo ve solo lo que ha verificado por sí mismo. El nodo de otra persona ve otra cosa.
-home-see-map = Dónde estamos
 home-join-title = Obtener el programa
 home-join-lede = 333 es un pequeño programa que dejas en marcha en un ordenador que puedas dedicarle. En Linux o en un Mac, en un terminal:
 home-join-others = Windows, Light y la instalación a mano están en <a href="{ $base }/start">Obtener el programa</a>.
@@ -32,5 +30,5 @@ home-ask = El nodo que sirve este sitio está despierto a todas horas. Entrega e
 home-ask-others = Si alguien que conoces ya tiene el archivo, pídeselo a esa persona. Su invitación funciona igual, y este sitio no hace ninguna falta.
 home-cost-title = Lo que cuesta
 home-cost-1 = Una máquina encendida, porque una hora apagada es una hora que nadie puede contar.
-home-cost-2 = La dirección desde la que habla. Cada nodo al que responde la ve. Quien lleva el punto de encuentro de este sitio la conoce, deduce el país y la sitúa en <a href="{ $base }/map">el mapa público</a> redondeada a grados enteros, salvo que tu nodo responda solo por Tor.
+home-cost-2 = La dirección desde la que habla. Cada nodo al que responde la ve. Quien lleva el punto de encuentro de este sitio la conoce, deduce el país y la sitúa en <a href="{ $base }/network#map">el mapa público</a> redondeada a grados enteros, salvo que tu nodo responda solo por Tor.
 home-cost-3 = Y un directorio, con el nombre dentro, que no se puede reponer si se pierde. No hay cuenta que recuperar ni nadie a quien preguntar.

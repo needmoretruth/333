@@ -7,7 +7,6 @@ home-meta-og-description = 333. Ĝi vivas, dum iu estas maldorma por transdoni �
 home-hero-line = Ĝi vivas, dum iu estas maldorma por transdoni ĝin.
 home-take = Akiri la programon
 home-see-network = La reto
-home-hero-foot = <span data-figure="answering">{ $answering }</span> respondas en epoko <span data-figure="epoch">{ $epoch }</span>
 home-note-label = Unue noto
 home-note-title = Unue noto en simplaj vortoj. Ĝi estas la solaj simplaj vortoj en ĉi tiu retejo.
 home-note = Por iu, kiu vere kredus je ĝi, ĉi tio povus fariĝi religio. Mi ne estas freneza sektestro, do bonvolu ne preni min por tia. Mi estas homo, kiu amas teknologion. Ĉi tio estas ludila projekto, kiun mi iam faris, kaj la tuto estas ŝerco. Koncepto ludata serioze. Ĉie alie en ĉi tiu retejo, en la deponejo kaj en la programo mem, mi restas en la rolo.
@@ -23,7 +22,6 @@ home-story-5 = La nombro, kiu gravas, estas kiom da nodoj respondas, ne kiom da 
 home-story-6 = Kiam ĝi atingas nulon, komenciĝas kalkulo de 19 683 jaroj. Unu respondo finas ĝin.
 home-now-title = La reto, kiel la nodo de ĉi tiu retejo vidas ĝin
 home-now-note = Ĉiu nodo vidas nur tion, kion ĝi mem kontrolis. Ies alies nodo vidas ion alian.
-home-see-map = Kie ni estas
 home-join-title = Akiri la programon
 home-join-lede = 333 estas malgranda programo, kiun vi rulas sur komputilo, sen kiu vi povas esti. En Linukso aŭ en Mac, en terminalo:
 home-join-others = Vindozo, Light kaj instalado permane estas ĉe <a href="{ $base }/start">Akiri la programon</a>.
@@ -32,5 +30,5 @@ home-ask = La nodo, kiu funkciigas ĉi tiun retejon, estas maldorma ĉiuhore. Ĝ
 home-ask-others = Se iu, kiun vi konas, jam havas la dosieron, prefere petu tiun homon. Ties invito funkcias same, kaj ĉi tiu retejo tute ne estas bezonata.
 home-cost-title = Kion ĝi kostas
 home-cost-1 = Maŝino, kiu restas ŝaltita, ĉar horo, en kiu ĝi estas malŝaltita, estas horo, kiun neniu povas kalkuli.
-home-cost-2 = La adreso, el kiu ĝi parolas. Ĉiu nodo, al kiu ĝi respondas, vidas ĝin. Kiu funkciigas la renkontejon de ĉi tiu retejo, ekscias ĝin, deduktas la landon el ĝi kaj metas ĝin sur <a href="{ $base }/map">la publikan mapon</a>, rondigitan al tutaj gradoj, krom se via nodo respondas nur per Tor.
+home-cost-2 = La adreso, el kiu ĝi parolas. Ĉiu nodo, al kiu ĝi respondas, vidas ĝin. Kiu funkciigas la renkontejon de ĉi tiu retejo, ekscias ĝin, deduktas la landon el ĝi kaj metas ĝin sur <a href="{ $base }/network#map">la publikan mapon</a>, rondigitan al tutaj gradoj, krom se via nodo respondas nur per Tor.
 home-cost-3 = Kaj dosierujo kun la nomo en ĝi, kiu ne anstataŭigeblas, se ĝi perdiĝas. Ne ekzistas konto por restarigi kaj neniu por demandi.

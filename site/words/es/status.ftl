@@ -5,7 +5,6 @@ status-meta-description = Cómo está la red de 333 ahora y cómo ha estado, ép
 status-heading = Estado
 status-lede = El nodo de este sitio mira la red cada 15 segundos y anota las cifras una vez por época.
 status-now-title = Ahora
-status-roll = En el padrón, fundador incluido
 status-saying = Dicen dónde están
 status-tor = De ellos, por Tor
 status-site-node = El nodo de este sitio
@@ -15,7 +14,6 @@ status-chart-recent-title = Las últimas 333 épocas
 status-chart-all-title = Todo lo anotado
 # Under each chart, the same numbers as text. Every $variable is a number or a date
 # (YYYY-MM-DD, UTC), or a dash when there is none.
-status-chart-summary = Épocas { $first } a { $last }, del { $from } al { $to }. En el padrón: mínimo { $roll_low }, máximo { $roll_high }, último { $roll_latest }. Responden: mínimo { $answering_low }, máximo { $answering_high }, último { $answering_latest }.
 status-chart-too-few = Hay menos de dos épocas anotadas en este tramo, así que aún no hay línea que dibujar.
 status-machine-title = La máquina de este sitio
 status-release = Versión
@@ -35,5 +33,5 @@ status-uptime-value = { $days ->
     [one] 1 hora
    *[other] { $hours } horas
 }
-status-elsewhere = Todos los nodos están en <a href="{ $base }/network">la página de la red</a>, y dónde están, en <a href="{ $base }/map">el mapa</a>.
+status-elsewhere = Todos los nodos están en <a href="{ $base }/network">la página de la red</a>, y dónde están, en <a href="{ $base }/network#map">el mapa</a>.
 status-json = Las mismas cifras para un programa: <a href="/api/status">/api/status</a>.

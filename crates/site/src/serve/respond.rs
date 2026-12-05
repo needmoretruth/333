@@ -41,6 +41,20 @@ pub(crate) fn with(
     reply
 }
 
+/// A page that has moved for good to `to`, a path on this site.
+pub(crate) fn moved(to: &str) -> Reply {
+    let mut reply = with(
+        StatusCode::MOVED_PERMANENTLY,
+        "text/plain; charset=utf-8",
+        NO_CACHE,
+        format!("Moved to {to}\n"),
+    );
+    if let Ok(location) = HeaderValue::from_str(to) {
+        reply.headers_mut().insert(header::LOCATION, location);
+    }
+    reply
+}
+
 /// An answer in words, as the Worker gave them.
 ///
 /// `retry_after` is for the answers that mean "not yet": the seconds until the rule that

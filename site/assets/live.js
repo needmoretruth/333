@@ -99,10 +99,10 @@ export function follow(apply) {
 
 /** The parts of an observation every page shows. */
 export function figures(net) {
-  const status = (net && net.status) || {};
+  const counts = (net && net.counts) || {};
   return {
-    answering: num(status.answering),
-    roll: num(status.roll),
+    believers: num(counts.believers),
+    praying: num(counts.praying),
     epoch: num(net && net.epoch),
     ends: net && typeof net.epoch_ends === "number" ? net.epoch_ends : null,
     running: !!(net && net.running),
@@ -137,12 +137,12 @@ function header(net) {
   word.textContent = f.running ? say("js-state-awake") : say("js-state-not-running");
 }
 
-/** Which epoch of this line it is: counted from the first epoch any node was admitted in. */
+/** Which epoch of this network it is: counted from the epoch its oldest node was created in. */
 export function lineEpoch(net) {
   const epoch = net && typeof net.epoch === "number" ? net.epoch : null;
   let first = null;
   for (const node of (net && net.nodes) || []) {
-    if (typeof node.admitted === "number" && (first === null || node.admitted < first)) first = node.admitted;
+    if (typeof node.created === "number" && (first === null || node.created < first)) first = node.created;
   }
   return epoch === null || first === null || first > epoch ? null : epoch - first + 1;
 }
@@ -154,6 +154,14 @@ function epochs(net) {
   for (const el of document.querySelectorAll("[data-epoch]")) el.textContent = shown(f.epoch);
   const n = lineEpoch(net);
   for (const el of document.querySelectorAll(".line-epoch")) el.textContent = n === null ? "" : say("js-line-epoch", { n });
+}
+
+/** The official counts, wherever the page shows them. */
+function counts(net) {
+  const f = figures(net);
+  for (const name of ["believers", "praying"]) {
+    for (const el of document.querySelectorAll(`[data-figure="${name}"]`)) el.textContent = shown(f[name]);
+  }
 }
 
 function countdowns(ends) {
@@ -197,6 +205,7 @@ export function start(more) {
   countdowns(null);
   follow((net) => {
     header(net);
+    counts(net);
     // A stale observation's epoch and end time are from when it was made; the server
     // wrote the ones the clock gives now, so those stay.
     if (!net.stale) {

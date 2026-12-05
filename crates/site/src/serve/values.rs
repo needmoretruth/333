@@ -6,9 +6,9 @@
 //! | `epoch` | the current epoch number |
 //! | `epoch_ends_utc` | when it ends, ISO 8601 UTC to the second |
 //! | `saying` | how many statements the board holds now |
-//! | `answering`, `roll` | the site node's `status.answering` and `status.roll` |
-//! | `site_node`, `site_node_short` | the site node's name, whole and its first 12 digits |
-//! | `invitation` | `333:host:port` from the site node's own statement, empty if unknown |
+//! | `believers`, `praying` | the official counts the site node reads (`counts`) |
+//! | `site_node`, `site_node_short` | the site node's name, whole and its first 12 characters |
+//! | `invitation` | what `333-nano join` takes, from the site node, empty if unknown |
 //! | `node_running` | `true` or `false` |
 //! | `site_dot` | `ok` when the node is running, otherwise `bad` |
 //! | `site_state` | `js-state-awake` or `js-state-not-running`, in the page's language |
@@ -29,7 +29,6 @@
 use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
-use n333_core::Epoch;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -123,26 +122,36 @@ pub(crate) fn for_page(
     words: &Speaker<'_>,
 ) -> Values {
     let mut values = Values::default();
-    let epoch = Epoch::at_unix_seconds(now_ms / 1000);
-    let ends = UNIX_EPOCH + Duration::from_secs(Epoch(epoch.0 + 1).starts_at_unix_seconds());
+    let net = net_of(observed);
+    let epoch = now_ms / 1000 / net;
+    let ends = UNIX_EPOCH + Duration::from_secs((epoch + 1).saturating_mul(net));
     values.text("version", version);
     values.text("lang", words.language.tag);
     values.text("base", words.language.base());
-    values.text("epoch", epoch.0.to_string());
+    values.text("epoch", epoch.to_string());
     values.text(
         "epoch_ends_utc",
         humantime::format_rfc3339_seconds(ends).to_string(),
     );
     values.text("saying", board.alive(now_ms).count().to_string());
     values.json("board", board_json(board, now_ms));
-    values.html("line_epoch", line_epoch(observed, epoch.0, words));
+    values.html("line_epoch", line_epoch(observed, epoch, words));
     from_observation(&mut values, observed, words);
     values
 }
 
-/// Which epoch of this line `epoch` is: counted from the first epoch any node was
-/// admitted in, the line's first signed act, which is its first. Empty, but there for
-/// a script to fill, when no node has been admitted yet.
+/// The epoch length of the network the observation is of: the main network's
+/// (333 minutes) unless it says otherwise.
+pub(crate) fn net_of(observed: Option<&Value>) -> u64 {
+    observed
+        .and_then(|observed| observed.get("net"))
+        .and_then(Value::as_u64)
+        .unwrap_or(n333_core::epoch::EPOCH_SECONDS)
+        .max(1)
+}
+
+/// Which epoch of this network `epoch` is: counted from the epoch its oldest node
+/// was created in. Empty, but there for a script to fill, when that is not known.
 pub(crate) fn line_epoch(observed: Option<&Value>, epoch: u64, words: &Speaker<'_>) -> String {
     let said = line_number(observed, epoch)
         .and_then(|n| words.say("js-line-epoch", &[("n", Arg::Count(n))]));
@@ -152,15 +161,15 @@ pub(crate) fn line_epoch(observed: Option<&Value>, epoch: u64, words: &Speaker<'
     )
 }
 
-/// Which epoch of this line `epoch` is, counting its first as 1, as [`line_epoch`]
-/// counts; `None` before any node has been admitted.
+/// Which epoch of this network `epoch` is, counting its first as 1, as
+/// [`line_epoch`] counts; `None` while no node's created epoch is known.
 pub(crate) fn line_number(observed: Option<&Value>, epoch: u64) -> Option<u64> {
     observed
         .and_then(|observed| observed.get("nodes"))
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(|node| node.get("admitted").and_then(Value::as_u64))
+        .filter_map(|node| node.get("created").and_then(Value::as_u64))
         .min()
         .filter(|first| *first <= epoch)
         .map(|first| epoch - first + 1)
@@ -170,8 +179,8 @@ pub(crate) fn line_number(observed: Option<&Value>, epoch: u64) -> Option<u64> {
 fn from_observation(values: &mut Values, observed: Option<&Value>, words: &Speaker<'_>) {
     let Some(observed) = observed else {
         for name in [
-            "answering",
-            "roll",
+            "believers",
+            "praying",
             "site_node",
             "site_node_short",
             "invitation",
@@ -189,8 +198,8 @@ fn from_observation(values: &mut Values, observed: Option<&Value>, words: &Speak
             .and_then(Value::as_u64)
             .map_or_else(|| UNKNOWN.to_owned(), |count| count.to_string())
     };
-    values.text("answering", number("/status/answering"));
-    values.text("roll", number("/status/roll"));
+    values.text("believers", number("/counts/believers"));
+    values.text("praying", number("/counts/praying"));
     let node = observed.get("site_node").and_then(Value::as_str);
     values.text("site_node", node.unwrap_or(UNKNOWN));
     values.text(
@@ -267,13 +276,13 @@ mod tests {
     }
 
     #[test]
-    fn the_line_counts_its_epochs_from_the_first_admission() {
+    fn the_network_numbers_its_epochs_from_its_oldest_node() {
         let words = Words::repository();
         let english = words.speaker(&ENGLISH);
         let observed = serde_json::json!({ "nodes": [
-            { "id": "a", "admitted": null },
-            { "id": "b", "admitted": 100 },
-            { "id": "c", "admitted": 140 },
+            { "id": "a", "created": null },
+            { "id": "b", "created": 100 },
+            { "id": "c", "created": 140 },
         ] });
         let said = |epoch| line_epoch(Some(&observed), epoch, &english);
         assert_eq!(

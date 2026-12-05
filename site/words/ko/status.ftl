@@ -1,11 +1,10 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = 상태 | 333
-status-meta-description = 333 네트워크의 지금과 에포크별 지난 기록입니다. 명부에 오른 노드, 응답하는 노드, 게시판의 글, 그리고 이 사이트의 노드와 서버가 계속 돌았는지 보여 줍니다.
+status-meta-description = 333 네트워크의 지금과 에포크별 지난 기록입니다. 신자, 지금 기도 중인 노드, 게시판의 글, 그리고 이 사이트의 노드와 서버가 계속 돌았는지 보여 줍니다.
 status-heading = 상태
 status-lede = 이 사이트의 노드가 15초마다 네트워크를 보고 에포크마다 한 번 숫자를 적어 둡니다.
 status-now-title = 지금
-status-roll = 명부, 창시자 포함
 status-saying = 위치를 말하는 노드
 status-tor = 그중 Tor로
 status-site-node = 이 사이트의 노드
@@ -15,7 +14,7 @@ status-chart-recent-title = 최근 333 에포크
 status-chart-all-title = 적어 둔 전체
 # Under each chart, the same numbers as text. Every $variable is a number or a date
 # (YYYY-MM-DD, UTC), or a dash when there is none.
-status-chart-summary = 에포크 { $first }부터 { $last }까지, { $from }부터 { $to }까지. 명부: 최저 { $roll_low }, 최고 { $roll_high }, 최근 { $roll_latest }. 응답: 최저 { $answering_low }, 최고 { $answering_high }, 최근 { $answering_latest }.
+status-chart-summary = 에포크 { $first }부터 { $last }까지, { $from }부터 { $to }까지. 신자: 최저 { $believers_low }, 최고 { $believers_high }, 최근 { $believers_latest }. 지금 기도 중: 최저 { $praying_low }, 최고 { $praying_high }, 최근 { $praying_latest }.
 status-chart-too-few = 이 기간에 적어 둔 에포크가 둘보다 적어서 아직 그릴 선이 없습니다.
 status-machine-title = 이 사이트의 서버
 status-release = 릴리스
@@ -26,5 +25,5 @@ status-observed-running = 돌고 있었습니다.
 status-observed-not-running = 돌고 있지 않았습니다.
 status-uptime = 서버 가동 시간
 status-uptime-value = { $days }일 { $hours }시간
-status-elsewhere = 모든 노드는 <a href="{ $base }/network">네트워크 페이지</a>에, 노드가 있는 곳은 <a href="{ $base }/map">지도</a>에 있습니다.
+status-elsewhere = 모든 노드와 <a href="{ $base }/network#map">노드가 있는 곳의 지도</a>는 <a href="{ $base }/network">네트워크 페이지</a>에 있습니다.
 status-json = 프로그램용 같은 숫자: <a href="/api/status">/api/status</a>.

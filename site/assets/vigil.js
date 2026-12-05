@@ -141,8 +141,8 @@ function nodeLights(net, mat) {
   });
   const points = cloud(
     positions.subarray(0, n * 3),
-    (i) => (nodes[i].founder ? 30 : 18),
-    (i) => (nodes[i].answered_now || nodes[i].founder ? 1 : 0.45),
+    (i) => (i === 0 ? 30 : 18),
+    (i) => (nodes[i].praying || i === 0 ? 1 : 0.45),
     mat,
   );
   points.userData.count = n;

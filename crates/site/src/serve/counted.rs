@@ -12,7 +12,7 @@ use crate::place::Place;
 
 /// Where the onion's corner of the map is, in the map's own units: its left edge, its
 /// top, its width and its height. Bottom left, in the empty South Pacific, beside the
-/// onion drawn at (56, 556) in `map.html`.
+/// onion drawn at (56, 556) in `network.html`.
 const TOR_CORNER: [u32; 4] = [92, 526, 84, 66];
 
 /// What the map shows.

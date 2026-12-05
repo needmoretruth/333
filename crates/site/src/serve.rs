@@ -5,10 +5,10 @@
 //! of it in memory and never the address.
 
 mod board_view;
+mod chart;
 mod counted;
 mod head;
 mod machine;
-mod map_view;
 mod meeting;
 mod network_view;
 mod pages;
@@ -57,25 +57,40 @@ pub(crate) const SAID_BY_SERVER: &[&str] = &[
     "js-board-said",
     "js-board-site",
     "js-board-tor",
-    "js-map-read-at",
-    "js-map-tor",
-    "js-map-nowhere",
+    "js-map-unknown",
     "js-map-nobody",
     "js-map-all",
-    "js-map-unsaid",
     "js-map-dot",
     "js-network-awake",
     "js-network-not-running",
     "js-network-empty",
     "js-network-epoch",
+    "js-network-prayed",
+    "js-network-state-praying",
+    "js-network-state-believer",
+    "js-network-state-new",
     "js-network-reach-direct",
-    "js-network-reach-tor-short",
-    "js-network-tag-founder",
+    "js-network-reach-door",
+    "js-network-reach-tor",
+    "js-network-reach-none",
     "js-network-tag-site",
-    "js-network-this-node",
-    "js-network-yes",
-    "js-network-no",
-    "js-network-none",
+    "js-network-tag-group",
+    "network-counts-exact",
+    "network-counts-estimate",
+    "network-growth-summary",
+    "network-growth-too-few",
+    "network-growth-joined",
+    "network-tags-title",
+    "network-tags-note",
+    "network-tags-affiliation",
+    "network-tags-place",
+    "network-tags-message",
+    "network-tags-none",
+    "network-tags-figures",
+    "network-join-title",
+    "network-join-then",
+    "figure-believers",
+    "figure-praying",
     "status-chart-summary",
     "status-chart-too-few",
     "status-age",

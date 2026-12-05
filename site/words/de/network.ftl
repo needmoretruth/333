@@ -14,12 +14,7 @@ network-zoom-out = Verkleinern
 network-zoom-percent = Zoom in Prozent
 network-zoom-in = Vergrößern
 network-zoom-fit = Einpassen
-network-legend-founder = Gründer
-network-legend-handed = Hat die Datei übergeben
-network-legend-testimony = Zeugnis
 network-needs-script = Der Graph braucht JavaScript. Dieselben Daten stehen unter <a href="/api/network">/api/network</a>.
 network-all-title = Alle Knoten
-network-report-title = Alles, was dieser Knoten meldet
-network-report-note = Die Ausgabe von <code>333 status --json</code> auf dem Knoten dieser Seite, Stand { $asof }.
 network-join-title = Die Datei vom Knoten dieser Seite bekommen
 network-join-then = Danach zeigt <code>333 name</code> den Namen deines Knotens, um ihn oben zu finden.
