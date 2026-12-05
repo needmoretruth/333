@@ -29,6 +29,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.watch.restore_values(&bytes);
         }
         self.checks.genesis_created = self.journal.get(crate::check::FLOOR_KEY).and_then(|b| b.try_into().ok()).map(u64::from_be_bytes);
+        self.load_kept();
+        self.keep_leaving(self.epoch);
         self.watch.advance(self.epoch);
         self.load_leaves();
         self.settle_rotations();

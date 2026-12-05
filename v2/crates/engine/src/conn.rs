@@ -256,6 +256,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Recent) => frame.read().is_ok_and(|r| self.on_recent(conn, &r)),
             Some(Kind::Prove) => frame.read().is_ok_and(|p| self.on_prove(conn, &p)),
             Some(Kind::Take) => frame.read().is_ok_and(|t| self.on_take(conn, &t)),
+            Some(Kind::History) => frame.read().is_ok_and(|h| self.on_history(conn, &h)),
             Some(Kind::Bye) => {
                 self.close(conn);
                 true

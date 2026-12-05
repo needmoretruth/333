@@ -46,6 +46,13 @@ pub const CAP_SNAPSHOT: u16 = 6;
 /// drops it, as it would any address that does not answer.
 pub const CAP_DOOR: u16 = 7;
 
+/// FROZEN number: the node keeps the windows of what it observed that have left
+/// its attendance window, and answers History with them (spec/archive.md), so an
+/// archive that started late or was off for longer than a window fills them from
+/// ordinary nodes. Stated in the address record with how many epochs before the
+/// window it keeps; never in a Hello.
+pub const CAP_HISTORY: u16 = 8;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);

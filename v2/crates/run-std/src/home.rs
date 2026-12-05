@@ -75,6 +75,10 @@ pub struct Settings {
     pub encrypt: crate::seal::Encrypt,
     /// Whether the node serves what it observed to archives (spec/archive.md).
     pub serve: bool,
+    /// Windows of what the node observed it keeps after they leave its
+    /// attendance window, and serves (`history N`; the nano keeps none, 333
+    /// Standard [`n333_engine::HISTORY_STANDARD`]).
+    pub history: u32,
 }
 
 impl Default for Settings {
@@ -99,6 +103,7 @@ impl Default for Settings {
             modules: Vec::new(),
             encrypt: crate::seal::Encrypt::default(),
             serve: true,
+            history: 0,
         }
     }
 }
@@ -198,6 +203,7 @@ impl Home {
                 "contacts" => s.contacts = Some(v.to_string()),
                 "encrypt" => s.encrypt = crate::seal::Encrypt::parse(v).ok_or(io::ErrorKind::InvalidData)?,
                 "serve" => s.serve = v != "0",
+                "history" => s.history = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
                 _ => {}
             }
@@ -214,7 +220,7 @@ impl Home {
         let mut out = format!("net {}\nheight {}\nwatch {}\ninherit-age {}\n", s.net, s.height, s.watch, u8::from(s.inherit_age));
         out.push_str(&format!("neighbours {}\nnearby {}\n", s.neighbours, u8::from(s.nearby)));
         out.push_str(&format!("default-sources {}\nmainline-dht {}\nserve {}\n", u8::from(s.default_sources), u8::from(s.mainline_dht), u8::from(s.serve)));
-        out.push_str(&format!("encrypt {}\n", s.encrypt.word()));
+        out.push_str(&format!("encrypt {}\nhistory {}\n", s.encrypt.word(), s.history));
         let one = [("genesis", &s.genesis), ("listen", &s.listen), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {
             if let Some(v) = v {

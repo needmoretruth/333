@@ -78,6 +78,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.inherit_age = s.inherit_age;
     cfg.neighbours = s.neighbours;
     cfg.serve = s.serve;
+    cfg.history = s.history;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     let identities = home.stored()?;
     // A node states the key it answers sealed connections with (spec/stable.md 5.1).
