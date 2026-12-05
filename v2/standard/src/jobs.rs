@@ -60,7 +60,13 @@ pub fn nano(nano: &Path, home: &Path, words: &[&str], env: &[(String, String)], 
     cmd.arg("--home").arg(home).args(words).stdin(Stdio::null()).envs(env.iter().map(|(k, v)| (k, v)));
     cmd.stdout(std::fs::File::create(&out)?).stderr(std::fs::File::create(&err)?);
     let status = os::no_window(&mut cmd).status()?;
-    Ok(Output { status, stdout: std::fs::read(&out)?, stderr: std::fs::read(&err)? })
+    let done = Output { status, stdout: std::fs::read(&out)?, stderr: std::fs::read(&err)? };
+    // Not left in the home: what `enter` and `join` print holds the backup, which
+    // must stay off this computer. (On Windows a node that `start` left running
+    // still holds the files open; they go with the next run.)
+    let _ = std::fs::remove_file(&out);
+    let _ = std::fs::remove_file(&err);
+    Ok(done)
 }
 
 /// What a nano run said: its output when it succeeded, else its errors.
