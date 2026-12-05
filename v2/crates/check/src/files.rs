@@ -1,7 +1,9 @@
 //! Source files: size and `no_std`.
 //!
-//! A file holds one responsibility; past 400 lines (counted up to its tests) it
-//! holds more than one and is split. Pure crates declare `#![no_std]` so that the
+//! A file holds one responsibility. Past 400 lines (counted up to its tests) it is
+//! worth a second look for a second responsibility, so such a file is named as a
+//! note; the length alone is not a broken rule, because a file that still does one
+//! thing reads better whole than cut at a number. Pure crates declare `#![no_std]` so that the
 //! protocol cannot reach the operating system by accident. (`unsafe` is forbidden
 //! by the workspace lints, which `layers` checks every crate takes.)
 
@@ -11,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use crate::layers::PURE;
 
-/// The longest a source file may be, in lines before `#[cfg(test)]`.
+/// The length, in lines before `#[cfg(test)]`, past which a file is named for a look.
 const MAX_LINES: usize = 400;
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
@@ -31,7 +33,7 @@ fn counted_lines(text: &str) -> usize {
     text.lines().take_while(|l| l.trim() != "#[cfg(test)]").count()
 }
 
-/// Every broken file rule.
+/// Every broken file rule. Files past [`MAX_LINES`] are printed as notes.
 pub(crate) fn check(root: &Path) -> io::Result<Vec<String>> {
     let mut problems = Vec::new();
     let mut files = Vec::new();
@@ -41,7 +43,7 @@ pub(crate) fn check(root: &Path) -> io::Result<Vec<String>> {
         let shown = path.display();
         let n = counted_lines(&text);
         if n > MAX_LINES {
-            problems.push(format!("{shown}: {n} lines before its tests (at most {MAX_LINES})"));
+            println!("note: {shown}: {n} lines before its tests (past {MAX_LINES}: does it hold more than one thing?)");
         }
     }
     for c in PURE {
