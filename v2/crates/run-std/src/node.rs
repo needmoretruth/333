@@ -21,10 +21,13 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 
-/// The genesis of the main network, once it opens. Until then a program joins the
-/// network its contact names, or makes its own with `begin`. Owner's choice; FROZEN
-/// once set: a program for one genesis refuses every other.
-pub const PINNED_GENESIS: Option<Identity> = None;
+/// The genesis of the main network: the founder's identity
+/// `3331xvcph2vz6h4n2mag6dxs7weu2l3xch5aqwf4437uuy0y5syvj7fqq3se5r`. FROZEN: a
+/// program for one genesis refuses every other, so another value is another network.
+pub const PINNED_GENESIS: Option<Identity> = Some(Identity([
+    0x33, 0x30, 0x1b, 0xa9, 0x82, 0xd5, 0xeb, 0x35, 0x6f, 0xa8, 0xd3, 0x4d, 0x0f, 0x3b, 0x3c, 0x57, 0xe2, 0x6c, 0x5e, 0x9d, 0x03, 0x93, 0x5a, 0xc7, 0xdc, 0xe1,
+    0x1e, 0x4a, 0x40, 0x8c, 0x97, 0x92,
+]));
 
 /// A node over files.
 pub type Node = Engine<FsJournal, OsPlatform>;
