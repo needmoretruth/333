@@ -29,6 +29,10 @@
 //! - `n333-lab archive BIN MODULE DIR COUNT` runs the archive module beside real
 //!   nodes with a stand-in S3 bucket (`n333-lab fake-s3 ...`) and askers of
 //!   recent records (`n333-lab ask ...`): fill, flood, upload, snapshot taken.
+//! - `n333-lab keep BIN MODULE DIR COUNT EPOCH EPOCHS` runs nodes that keep
+//!   their past windows and ones that do not, on EPOCH-second epochs, a node and
+//!   its archive off for a day, and after EPOCHS epochs a new node whose archive
+//!   fills the epochs before it joined from ordinary nodes (`crate::keep`).
 //! - `n333-lab board BIN MODULE DIR [COUNT] [PORT]` sets up a 333 nano zero
 //!   board on this machine's USB (`PORT`, default the Espressif board in `/dev/serial/by-id`) with the
 //!   module `333-mod-esp32` and lets it join a lab network over its cable, one
@@ -76,6 +80,7 @@ mod flood;
 mod gateway;
 mod holes;
 mod invite;
+mod keep;
 mod mainline;
 mod many;
 mod mixed;
@@ -243,6 +248,10 @@ fn main() -> ExitCode {
         ["ask", rest @ ..] => flood::run(rest),
         ["relay", listen, target] => flood::relay(listen, target),
         ["greedy", rest @ ..] => flood::greedy(rest),
+        ["keep", bin, module, dir, count, epoch, epochs] => match (count.parse(), epoch.parse(), epochs.parse()) {
+            (Ok(n), Ok(e), Ok(k)) => keep::keep_run(bin, module, std::path::Path::new(dir), n, e, k),
+            _ => Err(std::io::Error::other("COUNT, EPOCH and EPOCHS are numbers")),
+        },
         ["archive", bin, module, dir, count] => match count.parse() {
             Ok(n) => archive::archive_run(bin, module, std::path::Path::new(dir), n),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
