@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! <home>/settings          key value lines (see `Settings`)
-//! <home>/identities/<n>    32-byte seed (mode 0600) followed by the 146-byte document
+//! <home>/identities/<n>    32-byte seed (mode 0600), the 146-byte document, then
+//!                          the newest rotation or retirement record, if any
 //! <home>/journal/          the journal (n333-store-fs)
 //! <home>/control.sock      the local API while the node runs
 //! <home>/log               the log of a node started in the background
@@ -12,7 +13,20 @@ use n333_crypto::Seed;
 use n333_wire::{INCEPTION_LEN, Inception};
 use std::fs;
 use std::io::{self, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// One identity as its file holds it.
+#[derive(Debug)]
+pub struct Stored {
+    /// The seed the node runs on: the first one, or the newest rotation's.
+    pub seed: Seed,
+    /// The identity document.
+    pub inception: Inception,
+    /// The newest rotation or retirement record its owner made, if any.
+    pub rotation: Option<Vec<u8>>,
+    /// The file.
+    pub file: PathBuf,
+}
 
 /// The user's settings. Program defaults apply to what the file does not say.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -233,11 +247,37 @@ impl Home {
         f.write_all(&bytes)
     }
 
-    /// Every stored identity, in the order made.
+    /// Every stored identity's seed and document, in the order made.
     ///
     /// # Errors
     /// When the directory cannot be read or a file is damaged.
     pub fn identities(&self) -> io::Result<Vec<(Seed, Inception)>> {
+        Ok(self.stored()?.into_iter().map(|s| (s.seed, s.inception)).collect())
+    }
+
+    /// Replaces an identity's file after a rotation or retirement: the seed the
+    /// node runs on from now on and the record. Written beside it and renamed
+    /// over it, so a crash leaves the old file or the new one, whole.
+    ///
+    /// # Errors
+    /// When the file cannot be written.
+    pub fn replace_identity(&self, file: &Path, seed: &Seed, inception: &Inception, record: &[u8]) -> io::Result<()> {
+        let next = file.with_extension("new");
+        let _ = fs::remove_file(&next);
+        let mut f = n333_modkit::os::create_private(&next)?;
+        let mut bytes = seed.as_bytes().to_vec();
+        bytes.extend_from_slice(&inception.to_bytes());
+        bytes.extend_from_slice(record);
+        f.write_all(&bytes)?;
+        f.sync_all()?;
+        fs::rename(&next, file)
+    }
+
+    /// Every stored identity, in the order made.
+    ///
+    /// # Errors
+    /// When the directory cannot be read or a file is damaged.
+    pub fn stored(&self) -> io::Result<Vec<Stored>> {
         let dir = self.dir.join("identities");
         let mut names: Vec<u32> = match fs::read_dir(&dir) {
             Ok(r) => r.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()).collect(),
@@ -247,11 +287,14 @@ impl Home {
         names.sort_unstable();
         let mut out = Vec::new();
         for n in names {
-            let bytes = fs::read(dir.join(n.to_string()))?;
+            let file = dir.join(n.to_string());
+            let bytes = fs::read(&file)?;
             let (seed, doc) = bytes.split_at_checked(32).ok_or(io::ErrorKind::InvalidData)?;
             let seed: [u8; 32] = seed.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
-            let inc = Inception::from_bytes(doc.get(..INCEPTION_LEN).ok_or(io::ErrorKind::InvalidData)?).ok_or(io::ErrorKind::InvalidData)?;
-            out.push((Seed::from_bytes(seed), inc));
+            let (doc, rest) = doc.split_at_checked(INCEPTION_LEN).ok_or(io::ErrorKind::InvalidData)?;
+            let inception = Inception::from_bytes(doc).ok_or(io::ErrorKind::InvalidData)?;
+            let rotation = (!rest.is_empty()).then(|| rest.to_vec());
+            out.push(Stored { seed: Seed::from_bytes(seed), inception, rotation, file });
         }
         Ok(out)
     }

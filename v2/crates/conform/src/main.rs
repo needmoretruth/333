@@ -17,6 +17,7 @@ mod compute;
 mod entry;
 mod modules;
 mod network;
+mod rotation;
 mod sample;
 mod seal;
 mod text;

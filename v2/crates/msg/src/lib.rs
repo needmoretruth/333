@@ -1,7 +1,8 @@
 //! What 333 v2 nodes say to each other: the bodies of frames and of records.
 //!
 //! Records are what the network remembers (addresses with the identity document
-//! inside, batches, and proofs that an identity signed two contradicting records).
+//! inside, batches, rotations and retirements, and proofs that an identity signed
+//! two contradicting records).
 //! Each is self-verifying: a signed record carries or names its signer's identity
 //! document, whose hash is the signer, and is signed over a domain bound to the
 //! genesis identity, so it checks on its own network only. So any node, or an
@@ -25,6 +26,7 @@ mod file;
 mod item;
 mod recent;
 mod records;
+mod rotation;
 mod session;
 
 pub use duplicity::{Duplicity, Equivocation};
@@ -36,4 +38,5 @@ pub use recent::{
     SERVED, Seen, Take, WINDOW, epochs_of, prove_body, runs,
 };
 pub use records::{Address, Batch, Offer, Opened, bound, open_canonical, open_signed, seal};
+pub use rotation::{Head, Rotation, rotation_rank};
 pub use session::{Age, Ages, Answer, Ask, Bye, Difference, File, Hello, Items, Leaf, Leaves, Pull, Range, Show, Symbol, Symbols, VERSION};

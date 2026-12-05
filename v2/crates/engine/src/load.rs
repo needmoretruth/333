@@ -5,6 +5,7 @@ use crate::journal::{Journal, Log};
 use crate::platform::Platform;
 use crate::schedule::{VALUES_KEY, WATCH_KEY};
 use alloc::vec::Vec;
+use n333_crypto::domain;
 use n333_msg::{Address, Batch, Equivocation, Leaf, item_id, open_signed};
 use n333_roll::Entry;
 use n333_wire::{Identity, Inception, Kind, decode};
@@ -30,6 +31,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.checks.genesis_created = self.journal.get(crate::check::FLOOR_KEY).and_then(|b| b.try_into().ok()).map(u64::from_be_bytes);
         self.watch.advance(self.epoch);
         self.load_leaves();
+        self.settle_rotations();
     }
 
     fn load_ages(&mut self) {
@@ -70,21 +72,32 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
+    /// The records kept. Of a rotated identity only those its newest key signed
+    /// count, of a retired one none (`crate::rotate`).
     fn load_records(&mut self) {
+        self.load_rotations();
         for at in self.journal.positions(Log::Batch) {
-            let Some(b) = self.journal.read(Log::Batch, at) else {
+            let Some(o) = self.journal.read(Log::Batch, at).and_then(|b| Some((item_id(Kind::Batch.number(), &b), open_signed::<Batch>(&b).ok()?))) else {
                 continue;
             };
-            if let Ok(o) = open_signed::<Batch>(&b) {
-                self.batches.insert((o.body.identity, o.body.batch), (o.body.anchor, at, item_id(Kind::Batch.number(), &b)));
+            let (item, o) = o;
+            let first = self.turns.get(&o.body.identity).and_then(|t| t.head).map_or(0, |h| h.1);
+            if o.body.batch > first && self.still_signed(&o.body.identity, domain::REC_BATCH, &o.signed) {
+                self.batches.insert((o.body.identity, o.body.batch), (o.body.anchor, at, item));
             }
         }
         for at in self.journal.positions(Log::Address) {
             let Some(b) = self.journal.read(Log::Address, at) else {
                 continue;
             };
-            if let Ok(o) = open_signed::<Address>(&b) {
+            let Some((o, id)) = open_signed::<Address>(&b).ok().and_then(|o| o.body.identity().map(|id| (o, id))) else {
+                continue;
+            };
+            if self.still_signed(&id, domain::REC_ADDR, &o.signed) {
                 self.set_address(&o, at, item_id(Kind::Address.number(), &b));
+            } else if let Some(t) = self.turns.get_mut(&id).filter(|t| t.head.is_none()) {
+                // The sample key a retirement is offered by: its newest address's.
+                t.key = item_id(Kind::Address.number(), &b);
             }
         }
         for at in self.journal.positions(Log::Equivocation) {

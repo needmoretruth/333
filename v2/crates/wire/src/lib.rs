@@ -16,6 +16,7 @@
 
 extern crate alloc;
 
+mod backup;
 mod bech32;
 mod caps;
 mod codec;
@@ -24,6 +25,7 @@ mod identity;
 mod inception;
 mod kind;
 
+pub use backup::{BACKUP_HRP, backup_text, parse_backup};
 pub use caps::{CAP_BUNDLE, CAP_DOOR, CAP_RANGE, CAP_RECENT, CAP_RECONCILE, CAP_SHOW, CAP_SNAPSHOT, Caps, grease, is_grease};
 pub use codec::{DecodeError, decode, encode};
 pub use frame::{Frame, LENGTH_LEN, MAX_FRAME, Signed, frame_length};

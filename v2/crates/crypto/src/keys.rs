@@ -49,10 +49,12 @@ pub struct PublicKey(pub [u8; PUBLIC_KEY_LEN]);
 impl PublicKey {
     /// The pre-rotation commitment to this key.
     ///
-    /// An identity document carries the commitment of the *next* generation. When the
-    /// identity rotates, it reveals the key and anybody checks it hashes to the
-    /// commitment (KERI pre-rotation). If a key is stolen, the thief cannot rotate,
-    /// because the next key was never shown.
+    /// An identity document carries the commitment of its recovery key
+    /// ([`crate::Backup::recovery`]), which no node holds. A rotation or retirement
+    /// reveals the key and anybody checks it hashes to the commitment (KERI
+    /// pre-rotation). A thief with a node's seed cannot sign either: the recovery
+    /// key comes from the backup, never from a seed. (A document made before
+    /// backups committed to generation 1 of its own seed, which protects nothing.)
     #[must_use]
     pub fn commitment(&self) -> Digest {
         hash_parts(domain::NEXT_KEYS, &[&self.0])

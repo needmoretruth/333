@@ -112,6 +112,40 @@ Text form: bech32m with the human-readable part `333`, 62 characters. The HRP is
 inside the checksum, so a 333 identity cannot be mistaken for another bech32m
 string. The rule above is on the hash bits, not on the text.
 
+### 4.1 The backup: rotation and retirement
+
+Anyone who copies a node's files can run its identity; nothing can stop that.
+What the owner can do is make the copy worthless: move the identity to a key the
+copy does not hold (a rotation), or end the identity for good (a retirement).
+Both need a key no node holds.
+
+**The backup** is 32 random bytes from the operating system, made with the
+identity and shown to the user once, as bech32m text with the human-readable part
+`333backup` (68 characters; shown in groups of four, spaces and case are ignored
+when it is typed back). Everything else comes out of it one way (FROZEN for
+document version 1):
+
+- the seed of the rotation made in epoch `e`: `H("333.v2.backup.seed", backup,
+  e as 8 bytes BE)`; the identity is made with the seed of `e = 0`;
+- the recovery key: generation 0 (section 2) of the seed
+  `H("333.v2.backup.recover", backup)`. The document's commitment to the next key
+  is `H("333.v2.next", recovery public key)`.
+
+A node stores only the seed it runs on (and the identity's document and newest
+rotation record), never the backup or the recovery key, so its files give a thief
+neither. The user keeps one secret: losing it changes nothing in daily use and
+only takes rotation and retirement away. Vectors: kind `backup`.
+
+An identity made before backups (document version 1 with the commitment to
+generation 1 of its own seed) has no backup: whoever holds its seed holds its
+recovery key too. It can be retired, by its owner or by a thief, and should not
+be rotated (a thief could rotate it back), so `333-nano` offers only `retire` for
+it, after the user types the identity.
+
+The method is versioned by the record's rule number (section 7): a later rule can
+bring another derivation or another kind of recovery (several keys, a threshold)
+for new documents, and nodes keep checking the old one for old identities.
+
 ## 5. Frames
 
 On a TCP connection, each frame is
@@ -147,6 +181,7 @@ wherever they travel. FROZEN numbers:
 | 102 | Address record |
 | 105 | Batch record |
 | 107 | Equivocation proof |
+| 108 | Rotation record: a rotation or a retirement (section 7.5) |
 
 Numbers 4, 5, 100, 101, 103, 104 and 106 belonged to designs withdrawn before
 release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `pull`, `leaves`.
@@ -384,6 +419,8 @@ the file itself.
   wins); a contradicting second one becomes this proof, which spreads like any
   record. It changes no count. Vectors: kind `equivocation`.
 
+- Rotation (108): section 7.5.
+
 Records of a kind with a sequence number merge by "newest wins, a contradiction
 becomes a proof"; every other set is a union. Both commute, so nodes that hear
 records in different orders end with the same records.
@@ -405,6 +442,58 @@ false, so it counts against nobody. Nothing switches on by counting who is ready
 **Randomness.** No value shared between nodes decides anything. Each node uses
 only its operating system's generator for what it chooses (which peers to dial,
 signature randomizers).
+
+### 7.5 Rotation records
+
+Body (postcard, kind 108): `rule` (u16), `inception` (the 146-byte document),
+`epoch` (u64, the epoch it was made in), `recovery` (the 64-byte recovery public
+key), `to` (optional: `key`, the new 64-byte signing key, and `anchor`, the anchor
+of the new key's chain of the batch `epoch` falls in). No `to` is a retirement.
+Signed by the recovery key under `bound("333.v2.rec.rotate", genesis)`, with the
+randomizer set to the recovery key's `PK.seed`, so the same backup in the same
+epoch makes the same bytes on any machine. The new seed is the backup's seed of
+`epoch` (section 4.1); its key is generation 0 of it, and its chains are made as
+in section 3 with that key and seed.
+
+**Taking one.** A node takes a rotation record when its rule is known, `epoch`
+is no earlier than the document's creation and no later than the node's epoch
+plus one, the identity passes the prefix and age checks of any document,
+`H("333.v2.next", recovery) = ` the document's commitment, `key` is 64 bytes,
+and the signature verifies. It needs nothing else: the document is in the
+record. A node takes one only for an identity it watches (or is told of by an
+address record it holds): the address comes first.
+
+**Which one counts.** Of an identity's records the highest counts: a retirement
+above any rotation, then the later `epoch`, then the greater item id (the hash
+of the bytes). That order is total, so nodes that hear the records in any order
+keep the same one. A node keeps only that one in memory; its log keeps those it
+took before it (one record an epoch at most, only by the backup's holder).
+
+**What changes.** After an identity's rotation of epoch `r` (key `k'`, anchor of
+batch `b`):
+
+- its address and batch records count only signed by `k'`; an address held
+  that is signed by the old key stops counting (the identity is not dialled
+  until a new one comes);
+- leaves of epochs before `r` are refused; leaves of `r` and later are checked
+  against the chain under `k'` from the anchor in the record, and later batches
+  only by batch records signed by `k'` for batches after `b`;
+- epochs already counted stay counted.
+
+After a retirement the identity is no longer watched and none of its records or
+leaves are taken again; the record is kept for good and offered in
+reconciliation and in Find answers, so it reaches the nodes that still watch it.
+
+A node that holds the identity's seed stops signing and revealing as soon as it
+holds a newer record than its seed: a thief's node falls silent once it hears
+of the rotation, and the owner's node pushes the record first, before its
+address, while it is fresh (its epoch or the next). Tested in
+`crates/engine/tests/rotation.rs`; vectors: kind `rotation`. Measured in the
+lab: `n333-lab rotate`.
+
+**Limits.** A thief who copied the seed can keep the old key alive only at nodes
+that never hear of the rotation. A thief who also has the backup can rotate as
+well; the owner then retires, and a retirement wins.
 
 **Answers (default).** A connection that came in proves nothing about who
 opened it (the dialler's identity is a claim), so what a node answers on such
@@ -436,6 +525,9 @@ anybody's absence, and no node's count is read by another.
   node did not run through are not marked either way.
 - **C3 standing.** Present in at least two thirds of the marked epochs of the last
   333. A display; no rule reads it.
+- **C4 rotated, retired.** From the epoch of an identity's rotation only leaves
+  of its new chain are present; a retired identity is no longer watched, so it
+  is neither present nor absent from then on (section 7.5).
 
 **Watching.** A node watches at most K identities (program default 3,000 on a
 PC, 300 on a small board), plus the identities its user pins and its own, which
@@ -473,7 +565,7 @@ its connections of an epoch by errand (`connections of epoch`).
 ## 9. Storage (n333-store-fs)
 
 Records live in append-only logs: `inception.log`, `address.log`, `batch.log`,
-`equivocation.log` and one `leaves-<epoch>.log` per epoch, dropped once the epoch
+`equivocation.log`, `rotation.log` and one `leaves-<epoch>.log` per epoch, dropped once the epoch
 has closed. Each entry is a 4-byte BE length and the record bytes. The node keeps
 only offsets in memory (8 bytes a record). A torn last entry from a crash is cut
 off when the log is opened. Single values (the genesis and its creation epoch,
@@ -493,7 +585,7 @@ reads until the node closes the connection. The answer starts with the line
 
 | request | answer lines |
 |---|---|
-| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`. `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). `mapped` (the outside address a home router forwards to this node over UPnP, PCP or NAT-PMP, or `-`), `door` (the door this node holds open and states, or `-`), `doors-held` (doors other nodes hold open at this one). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
+| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`, `rotated` (the epoch of its newest rotation, or `-`), and `retired` (how many retired identities this node knows). `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). `mapped` (the outside address a home router forwards to this node over UPnP, PCP or NAT-PMP, or `-`), `door` (the door this node holds open and states, or `-`), `doors-held` (doors other nodes hold open at this one). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, and any `module-problem <name> <text>` and `module-notice <name> <text>` it reports (`modules.md`) |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `servers` | `net`, `genesis`, `epoch`, then `server <identity> <address> <epochs>` per watched identity whose address record offers serving recent records (spec/archive.md) |
 | `stop` | `stopping`; the node then exits |

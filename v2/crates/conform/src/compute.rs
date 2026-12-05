@@ -45,6 +45,8 @@ pub(crate) fn compute(b: &Block) -> Out {
         "inception" => inception(b),
         "address" => network::address(b),
         "equivocation" => network::equivocation(b),
+        "backup" => crate::rotation::backup(b),
+        "rotation" => crate::rotation::rotation(b),
         "hello" => network::hello(b),
         "leaf" => network::leaf(b),
         "pull" => network::pull(b),
@@ -162,6 +164,7 @@ pub(crate) fn samples() -> Vec<Block> {
     }
     out.push(sample_inception(&seed));
     out.extend(network::samples(&seed));
+    out.extend(crate::rotation::samples());
     out.extend(crate::seal::samples());
     out
 }

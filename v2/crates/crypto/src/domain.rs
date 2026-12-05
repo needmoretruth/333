@@ -19,6 +19,15 @@ pub const IDENTITY: &[u8] = b"333.v2.ident";
 pub const NEXT_KEYS: &[u8] = b"333.v2.next";
 /// Deriving the SLH-DSA key of one key generation from the identity seed.
 pub const KEY_SLH: &[u8] = b"333.v2.key.slh";
+/// The node's seed of one rotation, from the backup the user keeps: one way, so a
+/// node that leaks its seed leaks neither the backup nor the recovery key.
+pub const BACKUP_SEED: &[u8] = b"333.v2.backup.seed";
+/// The seed of the recovery key, from the backup: apart from every node seed, so
+/// no seed a node ever holds signs a rotation.
+pub const BACKUP_RECOVER: &[u8] = b"333.v2.backup.recover";
+/// A signed rotation record: the recovery key moves an identity to a new key and
+/// presence chain, or retires it.
+pub const REC_ROTATE: &[u8] = b"333.v2.rec.rotate";
 /// The short id of an element in set reconciliation.
 pub const ITEM: &[u8] = b"333.v2.item";
 /// The checksum and the index sequence of an element in set reconciliation.

@@ -41,6 +41,28 @@ pub(crate) fn ns(name: &str, args: &[&str]) -> io::Result<String> {
     sh(&all)
 }
 
+/// Runs a command in namespace `ns` with `input` on its standard input.
+///
+/// # Errors
+/// When it cannot start or exits with failure.
+pub(crate) fn ns_input(name: &str, args: &[&str], input: &str) -> io::Result<String> {
+    use std::io::Write;
+    let mut child = Command::new("ip")
+        .args(["netns", "exec", name])
+        .args(args)
+        .env(LOG_WIRE.0, LOG_WIRE.1)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(input.as_bytes())?;
+    }
+    let out = child.wait_with_output()?;
+    let text = String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr);
+    if out.status.success() { Ok(text) } else { Err(io::Error::other(text.trim().to_string())) }
+}
+
 /// Starts a long-running program in namespace `ns` with its output in `log`.
 ///
 /// # Errors

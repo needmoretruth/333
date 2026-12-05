@@ -1,8 +1,8 @@
 //! Set reconciliation on a connection.
 //!
 //! The side that opened the connection streams coded symbols of every record it
-//! holds (addresses, which carry the identity documents, batch records and
-//! equivocation proofs; leaves travel by push and pull, not here); the other side
+//! holds (addresses, which carry the identity documents, batch records,
+//! equivocation proofs, rotations and retirements; leaves travel by push and pull, not here); the other side
 //! decodes the difference, sends what the opener lacks and names what it lacks
 //! itself. One exchange, both sides end with the union.
 //!
@@ -100,6 +100,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         for (id, (at, item)) in &self.duplicity {
             if let Some(key) = keys.get(id) {
                 out.push(Entry { id: *item, kind: Kind::Equivocation.number(), log: Log::Equivocation, at: *at, key: *key });
+            }
+        }
+        // A retired identity left the table: its retirement goes by the sample
+        // key it had, to every node whose sample holds it.
+        for (id, t) in &self.turns {
+            let retired = t.head.is_none() && (inside(range, t.key) || locals && self.is_local(id));
+            if let Some(key) = keys.get(id).copied().or_else(|| retired.then_some(t.key)) {
+                out.push(Entry { id: t.item, kind: Kind::Rotation.number(), log: Log::Rotation, at: t.at, key });
             }
         }
         out

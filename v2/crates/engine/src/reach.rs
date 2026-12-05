@@ -122,6 +122,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.batches.retain(|(id, _), _| *id != e.id);
         self.duplicity.remove(&e.id);
         self.nb.chosen.retain(|n| *n != e.id);
+        // A retirement is kept for good; a rotation comes again with the address.
+        if self.turns.get(&e.id).is_some_and(|t| t.head.is_some()) {
+            self.turns.remove(&e.id);
+        }
     }
 
     /// Where to dial `id`: the address a watched identity stated, or the one the

@@ -18,7 +18,7 @@ use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
 use alloc::collections::BTreeMap;
-use n333_presence::{Value, position};
+use n333_presence::{Tweak, Value, position};
 use n333_rules::{FIRST_DAY, epoch_at};
 use n333_wire::Identity;
 
@@ -135,25 +135,27 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// Checks that `value` is `id`'s chain value of `epoch`: it hashes down to the
     /// newest value held of the same batch, or else to the batch's anchor (or a
-    /// newer value held hashes down to it). `Err(Pending)` while the identity or
-    /// the batch's anchor is unknown, or the check waits for budget.
+    /// newer value held hashes down to it), under the identity's newest key and
+    /// chain (`crate::rotate`). `Err(Pending)` while the identity or the batch's
+    /// anchor is unknown, or the check waits for budget.
     pub(crate) fn check_value(&mut self, payer: Payer, id: &Identity, epoch: u64, value: &Value) -> Result<(), Outcome> {
         let inc = self.inception_of(id).ok_or(Outcome::Pending)?;
         if inc.created < self.floor() {
             return Err(Outcome::Refused("identity older than the network"));
         }
         let at = inc.leaf_at(epoch).ok_or(Outcome::Refused("epoch before the identity"))?;
+        let (key, first, anchor) = self.chain_start(id, &inc, epoch)?;
         let held = self.watch.find(id).and_then(|(_, e)| e.held()).and_then(|(he, hv)| Some((inc.leaf_at(he)?, hv)));
         let (base, base_at) = match held {
             Some((h, hv)) if h.batch == at.batch => (hv, position(h.index)),
-            _ if at.batch == 0 => (inc.anchor, 0),
+            _ if at.batch == first => (anchor, 0),
             _ => (self.batches.get(&(*id, at.batch)).ok_or(Outcome::Pending)?.0, 0),
         };
         let p = position(at.index);
         if !self.checks.draw(self.epoch, payer, p.abs_diff(base_at), epoch_steps(self.cfg.watch)) {
             return Err(Outcome::Pending);
         }
-        let tweak = inc.tweak(at.batch);
+        let tweak = Tweak::new(&key, at.batch);
         let ok = if p >= base_at { tweak.walk(*value, p, base_at) == base } else { tweak.walk(base, base_at, p) == *value };
         if ok { Ok(()) } else { Err(Outcome::Refused("chain value does not reach the one held")) }
     }
