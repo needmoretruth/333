@@ -1,10 +1,19 @@
-# The three official 333 nodes: node-1 (founder, public on 3333), node-2 (public on 3334 and through Tor), node-3
-# (Tor only, no port). Each keeps its own data volume; all three run the release binary on the bin volume that the
-# update job keeps (update.sh). node-1's observer writes what the site shows (site.yaml) every 15 seconds.
-# Peer discovery on the local network (mDNS) stays off (--no-mdns). A node refuses a data folder
-# others can reach, and any folder above it that others can write; a volume's root is open to all (local-path), so
-# each node keeps its data in node/ of its volume, made and closed to 0700 by the node's user (the init container
-# home), and sees only that folder, at /data.
+# The three official 333 v2 nodes, all nodes of the founder's one identity: node-1 (the founder's own home, public
+# on 3333, with the meeting point module on 3330 and the observer the site reads), node-2 (public on 3334) and
+# node-3 (Tor only through 333-mod-arti, no port; a v2 node with a Tor module never connects directly). All three
+# run the 333-nano of the latest release from the bin volume, which the update job keeps (update.sh); their modules
+# come from the official source, signed with the release key the nano carries.
+#
+# Their homes start from the secret v2-founder, made on release day where the founder identity is made (the
+# runbook): founder.tgz is node-1's home as `333-nano begin` left it, node-2 and node-3 are what `333-nano node
+# copy` wrote for them, each in base64 (host-secret takes a value on stdin and drops its trailing newlines, which
+# would cut a binary file). A home that exists is never touched again; the secret is read only while it does not.
+#
+# A node states the server's address ($ADDRESS) and binds the pod's own (`bind` in its settings): the Service
+# forwards the server's port to the pod. A node refuses a data folder others can reach and any folder above it
+# that others can write; a volume's root is open to all (local-path), so each node keeps its home in node/ of its
+# volume, made and closed to 0700 by the node's user, and sees only that folder, at /data. The volumes are new
+# (v2-*): the v1 volumes stay as they are, for a rollback.
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: node-1}
@@ -19,7 +28,7 @@ spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
       initContainers:
-        - name: home
+        - name: folder
           image: registry.host:5000/the333/runtime
           command: [sh, -c, 'mkdir -p /vol/node && chmod 700 /vol/node']
           resources:
@@ -27,26 +36,51 @@ spec:
             limits: {memory: 64Mi}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts: [{name: data, mountPath: /vol}]
+        - name: home
+          image: registry.host:5000/the333/runtime
+          command:
+            - sh
+            - -euc
+            - |
+              n="/bin333/333-nano --home /data"
+              [ -e /data/settings ] || base64 -d /founder/founder.tgz | tar -xz -C /data
+              grep -q '^bind ' /data/settings || printf '\nbind [::]:3333\n' >> /data/settings
+              if [ -x /data/modules/333-mod-meet ] || $n module add meet; then
+                $n module set meet listen '[::]:3330'
+              else
+                echo "the meeting point module could not be added; the node starts without it and tries at its next start"
+              fi
+              $n module update || echo "module update failed; the node starts with the modules it has"
+          envFrom: [{configMapRef: {name: public}}]
+          resources:
+            requests: {memory: 32Mi}
+            limits: {memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: bin, mountPath: /bin333, readOnly: true}
+            - {name: data, mountPath: /data, subPath: node}
+            - {name: founder, mountPath: /founder, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
       containers:
         - name: node
           image: registry.host:5000/the333/runtime
-          command: [sh, -c, 'exec /bin333/333 --data-dir /data serve --plain --bind "[::]:3333" --no-mdns --no-router --announce "$ADDRESS:3333"']
-          envFrom: [{configMapRef: {name: public}}]
-          ports: [{containerPort: 3333}]
+          command: [/bin333/333-nano, --home, /data, run]
+          ports: [{containerPort: 3333}, {containerPort: 3330}]
           readinessProbe:
             tcpSocket: {port: 3333}
             periodSeconds: 5
           resources:
-            requests: {memory: 128Mi}
-            limits: {memory: 1Gi}
+            requests: {memory: 64Mi}
+            limits: {memory: 512Mi}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts:
             - {name: bin, mountPath: /bin333, readOnly: true}
             - {name: data, mountPath: /data, subPath: node}
             - {name: tmp, mountPath: /tmp}
-        # The site node written down for the public pages: reads the node's files read-only and asks it for its
-        # status on its control socket, then replaces network.json (crates/site/src/observe.rs). The observer is
-        # the site's own 333-site of the running release, so it is always the site's commit.
+        # What the site shows, written down from the node every 15 seconds: reads the node's home read-only and
+        # asks it on its local socket, then replaces network.json, which the site serves (site.yaml). The observer
+        # is the site's own program of the running site release (the site's deploy job), so it is always the site's
+        # commit: `333-site observe --node DIR --out FILE` is the contract between this file and the site.
         - name: observe
           image: registry.host:5000/the333/runtime
           command: [sh, -c, 'while :; do /releases/current/333-site observe --node /data --out /observation/network.json || true; sleep 15; done']
@@ -59,8 +93,9 @@ spec:
             - {name: releases, mountPath: /releases, readOnly: true}
             - {name: observation, mountPath: /observation}
       volumes:
-        - {name: bin, persistentVolumeClaim: {claimName: bin}}
-        - {name: data, persistentVolumeClaim: {claimName: node-1}}
+        - {name: bin, persistentVolumeClaim: {claimName: v2-bin}}
+        - {name: data, persistentVolumeClaim: {claimName: v2-node-1}}
+        - {name: founder, secret: {secretName: v2-founder, defaultMode: 0440}}
         - {name: releases, persistentVolumeClaim: {claimName: releases}}
         - {name: observation, persistentVolumeClaim: {claimName: observation}}
         - {name: tmp, emptyDir: {}}
@@ -79,7 +114,7 @@ spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
       initContainers:
-        - name: home
+        - name: folder
           image: registry.host:5000/the333/runtime
           command: [sh, -c, 'mkdir -p /vol/node && chmod 700 /vol/node']
           resources:
@@ -87,28 +122,50 @@ spec:
             limits: {memory: 64Mi}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts: [{name: data, mountPath: /vol}]
+        - name: home
+          image: registry.host:5000/the333/runtime
+          command:
+            - sh
+            - -euc
+            - |
+              n="/bin333/333-nano --home /data"
+              if [ ! -e /data/settings ]; then
+                (umask 077 && base64 -d /founder/node-2 > /tmp/node)
+                $n --listen "$ADDRESS:3334" --no-nearby --node /tmp/node enter
+                rm -f /tmp/node
+              fi
+              grep -q '^bind ' /data/settings || printf '\nbind [::]:3334\n' >> /data/settings
+              $n module update || echo "module update failed; the node starts with the modules it has"
+          envFrom: [{configMapRef: {name: public}}]
+          resources:
+            requests: {memory: 32Mi}
+            limits: {memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: bin, mountPath: /bin333, readOnly: true}
+            - {name: data, mountPath: /data, subPath: node}
+            - {name: founder, mountPath: /founder, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
       containers:
         - name: node
           image: registry.host:5000/the333/runtime
-          # A node that exits with an error drops Tor's guard and timeout state before it is started again (the
-          # old unit's ExecStopPost).
-          command: [sh, -c, '/bin333/333 --data-dir /data serve --plain --tor --bind "[::]:3334" --no-mdns --no-router --announce "$ADDRESS:3334"; rc=$?; for f in guards.json circuit_timeouts.json; do [ -f /data/tor/state/state/$f ] && mv -f /data/tor/state/state/$f /data/tor/state/state/$f.dropped; done; exit $rc']
-          envFrom: [{configMapRef: {name: public}}]
+          command: [/bin333/333-nano, --home, /data, run]
           ports: [{containerPort: 3334}]
           readinessProbe:
             tcpSocket: {port: 3334}
             periodSeconds: 5
           resources:
-            requests: {memory: 128Mi}
-            limits: {memory: 1Gi}
+            requests: {memory: 64Mi}
+            limits: {memory: 512Mi}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts:
             - {name: bin, mountPath: /bin333, readOnly: true}
             - {name: data, mountPath: /data, subPath: node}
             - {name: tmp, mountPath: /tmp}
       volumes:
-        - {name: bin, persistentVolumeClaim: {claimName: bin}}
-        - {name: data, persistentVolumeClaim: {claimName: node-2}}
+        - {name: bin, persistentVolumeClaim: {claimName: v2-bin}}
+        - {name: data, persistentVolumeClaim: {claimName: v2-node-2}}
+        - {name: founder, secret: {secretName: v2-founder, defaultMode: 0440}}
         - {name: tmp, emptyDir: {}}
 ---
 apiVersion: apps/v1
@@ -125,7 +182,7 @@ spec:
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
       initContainers:
-        - name: home
+        - name: folder
           image: registry.host:5000/the333/runtime
           command: [sh, -c, 'mkdir -p /vol/node && chmod 700 /vol/node']
           resources:
@@ -133,10 +190,34 @@ spec:
             limits: {memory: 64Mi}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts: [{name: data, mountPath: /vol}]
+        # --with arti adds the Tor module before the node's first address record, which then names only its onion
+        # address (it never states the server's).
+        - name: home
+          image: registry.host:5000/the333/runtime
+          command:
+            - sh
+            - -euc
+            - |
+              n="/bin333/333-nano --home /data"
+              if [ ! -e /data/settings ]; then
+                (umask 077 && base64 -d /founder/node-3 > /tmp/node)
+                $n --no-nearby --with arti --node /tmp/node enter
+                rm -f /tmp/node
+              fi
+              $n module update || echo "module update failed; the node starts with the modules it has"
+          resources:
+            requests: {memory: 32Mi}
+            limits: {memory: 256Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: bin, mountPath: /bin333, readOnly: true}
+            - {name: data, mountPath: /data, subPath: node}
+            - {name: founder, mountPath: /founder, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
       containers:
         - name: node
           image: registry.host:5000/the333/runtime
-          command: [sh, -c, '/bin333/333 --data-dir /data serve --plain --tor --no-direct --no-mdns --no-router; rc=$?; for f in guards.json circuit_timeouts.json; do [ -f /data/tor/state/state/$f ] && mv -f /data/tor/state/state/$f /data/tor/state/state/$f.dropped; done; exit $rc']
+          command: [/bin333/333-nano, --home, /data, run]
           resources:
             requests: {memory: 128Mi}
             limits: {memory: 1Gi}
@@ -146,11 +227,13 @@ spec:
             - {name: data, mountPath: /data, subPath: node}
             - {name: tmp, mountPath: /tmp}
       volumes:
-        - {name: bin, persistentVolumeClaim: {claimName: bin}}
-        - {name: data, persistentVolumeClaim: {claimName: node-3}}
+        - {name: bin, persistentVolumeClaim: {claimName: v2-bin}}
+        - {name: data, persistentVolumeClaim: {claimName: v2-node-3}}
+        - {name: founder, secret: {secretName: v2-founder, defaultMode: 0440}}
         - {name: tmp, emptyDir: {}}
 ---
-# Public on the server's own address; Local keeps each peer's real address (a node judges its peers by it).
+# Public on the server's own address; Local keeps each peer's real address (a node judges its peers by it, and the
+# meeting point tells each visitor the address it came from).
 apiVersion: v1
 kind: Service
 metadata: {name: node-1}
@@ -158,7 +241,7 @@ spec:
   type: LoadBalancer
   externalTrafficPolicy: Local
   selector: {app: node-1}
-  ports: [{port: 3333, protocol: TCP}]
+  ports: [{name: node, port: 3333, protocol: TCP}, {name: meet, port: 3330, protocol: TCP}]
 ---
 apiVersion: v1
 kind: Service
@@ -177,7 +260,7 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from: [{ipBlock: {cidr: 0.0.0.0/0}}, {ipBlock: {cidr: "::/0"}}]
-      ports: [{port: 3333}, {port: 3334}]
+      ports: [{port: 3333}, {port: 3334}, {port: 3330}]
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -204,6 +287,7 @@ spec:
             - name: update
               image: registry.host:5000/the333/runtime
               command: [sh, /app/update.sh]
+              envFrom: [{configMapRef: {name: public}}]
               resources:
                 requests: {memory: 32Mi}
                 limits: {memory: 256Mi}
@@ -214,14 +298,14 @@ spec:
                 - {name: tmp, mountPath: /tmp}
           volumes:
             - {name: app, configMap: {name: update}}
-            - {name: bin, persistentVolumeClaim: {claimName: bin}}
+            - {name: bin, persistentVolumeClaim: {claimName: v2-bin}}
             - {name: tmp, emptyDir: {}}
 ---
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: update}
 ---
-# The update rolls the three nodes onto a new binary and waits for each: nothing else (as restart-site, site.yaml).
+# The update rolls the three nodes onto a new 333-nano and waits for each: nothing else (as restart-site, site.yaml).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata: {name: restart-nodes}
@@ -245,7 +329,7 @@ subjects: [{kind: ServiceAccount, name: update}]
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: {name: bin}
+metadata: {name: v2-bin}
 spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
 ---
 apiVersion: v1
@@ -255,15 +339,15 @@ spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {r
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: {name: node-1}
-spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
+metadata: {name: v2-node-1}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 2Gi}}}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: {name: node-2}
-spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
+metadata: {name: v2-node-2}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 2Gi}}}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
-metadata: {name: node-3}
-spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 1Gi}}}
+metadata: {name: v2-node-3}
+spec: {accessModes: [ReadWriteOnce], storageClassName: host-local, resources: {requests: {storage: 2Gi}}}
