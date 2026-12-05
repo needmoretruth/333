@@ -1,12 +1,10 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = Status · 333
-status-meta-description = How the 333 network is doing now and how it has been, epoch by epoch: believers, nodes praying now, statements on the board, and whether the site's own node and machine kept running.
+status-meta-description = How the 333 network is doing now and how it has been, epoch by epoch: believers, nodes praying now, and whether the site's own node and machine kept running.
 status-heading = Status
 status-lede = This site's node looks at the network every 15 seconds and writes the numbers down once an epoch.
 status-now-title = Now
-status-saying = Saying where they are
-status-tor = Of those, through Tor
 status-site-node = This site's node
 status-time-title = Over time
 status-time-lede = One sample per epoch: the last numbers this site's node gave before the epoch ended. A gap in a line is an epoch nobody wrote down.

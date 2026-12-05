@@ -12,7 +12,6 @@ nav-about = 关于
 nav-start = 获取程序
 foot-network = 网络
 foot-status = 状态
-foot-board = 公告板
 foot-law = 律法
 foot-about = 这是什么
 foot-start = 获取程序

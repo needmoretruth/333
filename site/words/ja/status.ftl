@@ -1,12 +1,10 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = 状態 · 333
-status-meta-description = 333 ネットワークの今と、エポックごとのこれまでです。名簿のノード、応答しているノード、掲示板の言明、そしてこのサイトのノードとマシンが動き続けたかどうか。
+status-meta-description = 333ネットワークが今どうなっていて、エポックごとにどうだったか。信者、今祈っているノード、そしてこのサイトのノードとマシンが動き続けたか。
 status-heading = 状態
 status-lede = このサイトのノードが 15 秒ごとにネットワークを見て、エポックごとに一度数字を書き留めます。
 status-now-title = 現在
-status-saying = 居場所を告げている
-status-tor = そのうち Tor 経由
 status-site-node = このサイトのノード
 status-time-title = これまで
 status-time-lede = エポックごとに一つ、エポックが終わる前にこのサイトのノードが最後に出した数字です。線が途切れたところは、誰も書き留めなかったエポックです。

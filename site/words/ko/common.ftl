@@ -12,7 +12,6 @@ nav-about = 소개
 nav-start = 프로그램 받기
 foot-network = 네트워크
 foot-status = 상태
-foot-board = 게시판
 foot-law = 율법
 foot-about = 333이란
 foot-start = 프로그램 받기

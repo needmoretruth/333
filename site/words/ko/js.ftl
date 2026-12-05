@@ -73,31 +73,3 @@ js-map-dot = 노드 { $count }개
 js-board-said = { $node }, 에포크 { $epoch }에 말함
 js-board-site = 이 사이트의 노드
 js-board-tor = Tor로
-
-## Take the program
-
-js-start-machine-linux-x86_64 = x86-64 Linux
-js-start-machine-linux-aarch64 = 64비트 ARM Linux
-js-start-machine-linux-armv6 = 32비트 ARM Linux
-js-start-machine-macos-aarch64 = Apple 실리콘 Mac
-js-start-machine-macos-x86_64 = Intel 칩 Mac
-js-start-machine-windows-x86_64 = Windows
-js-start-phone = 휴대폰이나 태블릿으로 보입니다. 이 프로그램은 켜 두는 컴퓨터용입니다. 그 컴퓨터를 여기서 고르세요.
-js-start-unknown = 브라우저가 어떤 컴퓨터인지 알려 주지 않습니다. 여기서 컴퓨터를 고르세요.
-js-start-sure = 브라우저가 알려 준 컴퓨터는 { $machine }입니다. 그것으로 골라 두었습니다.
-js-start-mac = 브라우저가 Mac이라는 것만 알려 주고 칩 종류는 알려 주지 않아서 Apple 실리콘으로 골라 두었습니다. 설치 프로그램은 컴퓨터에 직접 확인합니다.
-js-start-linux = 브라우저가 Linux라는 것만 알려 주고 프로세서 종류는 알려 주지 않아서 x86-64로 골라 두었습니다. 설치 프로그램은 컴퓨터에 직접 확인합니다.
-js-start-chosen = 위에서 고른 것
-
-## The story on the home page, drawn
-
-js-story-file = 333.txt, 3바이트
-js-story-gave = 당신에게 건넸습니다
-js-story-received = 당신에게서 받았습니다
-js-story-signed = 서명함
-js-story-minutes = 333분
-js-story-epochs = 333 에포크
-js-story-now = 지금
-js-story-answering = 응답 중
-js-story-roll = 명부
-js-story-years = { $years }년

@@ -46,113 +46,49 @@
   <div class="column">
     <h1>{{t:start-heading}}</h1>
     <p class="lede">{{t:start-lede}}</p>
-  <div class="panel pick" id="pick" hidden>
-    <p id="guessed"></p>
-    <p aria-live="polite">{{t:start-pick-file}}</p>
-    <label for="machine">{{t:start-machine}}</label>
-    <select id="machine">
-      <option value="linux-x86_64">{{t:start-pick-linux-x86_64}}</option>
-      <option value="linux-aarch64">{{t:start-pick-linux-aarch64}}</option>
-      <option value="linux-armv6">{{t:start-pick-linux-armv6}}</option>
-      <option value="macos-aarch64">{{t:start-pick-macos-aarch64}}</option>
-      <option value="macos-x86_64">{{t:start-pick-macos-x86_64}}</option>
-      <option value="windows-x86_64">{{t:start-pick-windows}}</option>
-    </select>
-    <label for="form">{{t:start-form}}</label>
-    <select id="form">
-      <option value="standard">{{t:start-standard}}</option>
-      <option value="light">{{t:start-light}}</option>
-    </select>
-  </div>
 
-  <div data-for="unix">
-    <h2 id="unix">{{t:start-unix-title}}</h2>
-    <p>{{t:start-unix-installer}}</p>
-<pre class="block">curl -fsSL https://the333.dev/install.sh | <span data-sh>sh</span></pre>
-    <p class="dim" data-hint-light>{{t:start-unix-light}}</p>
-    <details class="more">
-      <summary>{{t:start-by-hand}}</summary>
-      <p>{{t:start-unix-by-hand}}</p>
-<pre class="block">cd "$(mktemp -d)"
-base=https://github.com/needmoretruth/333/releases/latest/download
-curl -fLO "$base/<span data-name="unix">333-x86_64-linux</span>"
-curl -fLO "$base/SHA256SUMS"
-grep -E ' \*?<span data-name="unix">333-x86_64-linux</span>$' SHA256SUMS | <span data-sum>sha256sum</span> -c - &amp;&amp;
-  chmod +x <span data-name="unix">333-x86_64-linux</span> &amp;&amp;
-  mkdir -p ~/.local/bin &amp;&amp; mv <span data-name="unix">333-x86_64-linux</span> ~/.local/bin/333</pre>
-      <p class="dim" data-hint-mac>{{t:start-unix-mac}}</p>
-    </details>
-  </div>
-
-  <div data-for="windows">
-    <h2 id="windows">{{t:start-windows-title}}</h2>
-    <p>{{t:start-windows-installer}}</p>
-<pre class="block"><span data-ps>irm https://the333.dev/install.ps1 | iex</span></pre>
-    <div data-hint-light>
-      <p class="dim">{{t:start-windows-light}}</p>
-<pre class="block">&amp; ([scriptblock]::Create((irm https://the333.dev/install.ps1))) -Light</pre>
-    </div>
-    <details class="more">
-      <summary>{{t:start-by-hand}}</summary>
-      <p>{{t:start-windows-by-hand}}</p>
-<pre class="block">$base = "https://github.com/needmoretruth/333/releases/latest/download"
-$file = "<span data-name="windows">333-x86_64-windows.exe</span>"
-$dir = "$env:LOCALAPPDATA\Programs\333"
-Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS" -OutFile "$env:TEMP\SHA256SUMS"
-Invoke-WebRequest -UseBasicParsing "$base/$file" -OutFile "$env:TEMP\$file"
-$want = (Select-String "[ *]$file`$" "$env:TEMP\SHA256SUMS").Line.Split(" ")[0]
-if ((Get-FileHash "$env:TEMP\$file").Hash -eq $want) { New-Item -ItemType Directory -Force $dir | Out-Null; Move-Item -Force "$env:TEMP\$file" "$dir\333.exe"; "OK: $dir\333.exe" } else { "It does not match SHA256SUMS. Nothing was installed." }</pre>
-    </details>
-  </div>
-
-  <h2 id="files">{{t:start-files-title}}</h2>
-
-  <p class="dim">{{t:start-files-intro}}</p>
+  <h2 id="standard">{{t:start-standard-title}}</h2>
+  <p>{{t:start-standard-p}}</p>
 
   <table>
     <thead>
-      <tr><th scope="col">{{t:start-files-machine}}</th><th scope="col">{{t:start-files-forms}}</th></tr>
+      <tr><th scope="col">{{t:start-files-machine}}</th><th scope="col">{{t:start-files-file}}</th></tr>
     </thead>
     <tbody>
-      <tr data-row="linux-x86_64"><th scope="row">{{t:start-row-linux-x86_64}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-x86_64-linux"><span class="form">{{t:start-standard}}</span> 333-<wbr>x86_64-<wbr>linux</a>
-          <a href="https://github.com/needmoretruth/333/releases/latest/download/333-light-x86_64-linux"><span class="form">{{t:start-light}}</span> 333-<wbr>light-<wbr>x86_64-<wbr>linux</a></td></tr>
-      <tr data-row="linux-aarch64"><th scope="row">{{t:start-row-linux-aarch64}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-aarch64-linux"><span class="form">{{t:start-standard}}</span> 333-<wbr>aarch64-<wbr>linux</a>
-          <a href="https://github.com/needmoretruth/333/releases/latest/download/333-light-aarch64-linux"><span class="form">{{t:start-light}}</span> 333-<wbr>light-<wbr>aarch64-<wbr>linux</a></td></tr>
-      <tr data-row="linux-armv6"><th scope="row">{{t:start-row-linux-armv6}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-armv6-linux"><span class="form">{{t:start-standard}}</span> 333-<wbr>armv6-<wbr>linux</a>
-          <a href="https://github.com/needmoretruth/333/releases/latest/download/333-light-armv6-linux"><span class="form">{{t:start-light}}</span> 333-<wbr>light-<wbr>armv6-<wbr>linux</a></td></tr>
-      <tr data-row="macos-aarch64"><th scope="row">{{t:start-row-macos-aarch64}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-aarch64-macos"><span class="form">{{t:start-standard}}</span> 333-<wbr>aarch64-<wbr>macos</a>
-          <a href="https://github.com/needmoretruth/333/releases/latest/download/333-light-aarch64-macos"><span class="form">{{t:start-light}}</span> 333-<wbr>light-<wbr>aarch64-<wbr>macos</a></td></tr>
-      <tr data-row="macos-x86_64"><th scope="row">{{t:start-row-macos-x86_64}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-x86_64-macos"><span class="form">{{t:start-standard}}</span> 333-<wbr>x86_64-<wbr>macos</a>
-          <a href="https://github.com/needmoretruth/333/releases/latest/download/333-light-x86_64-macos"><span class="form">{{t:start-light}}</span> 333-<wbr>light-<wbr>x86_64-<wbr>macos</a></td></tr>
-      <tr data-row="windows-x86_64"><th scope="row">{{t:start-row-windows}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-x86_64-windows.exe"><span class="form">{{t:start-standard}}</span> 333-<wbr>x86_64-<wbr>windows<wbr>.exe</a>
-          <a href="https://github.com/needmoretruth/333/releases/latest/download/333-light-x86_64-windows.exe"><span class="form">{{t:start-light}}</span> 333-<wbr>light-<wbr>x86_64-<wbr>windows<wbr>.exe</a></td></tr>
+      <tr><th scope="row">{{t:start-row-windows}}</th>
+        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-Standard-windows-x86_64-setup.exe">333-<wbr>Standard-<wbr>windows-<wbr>x86_64-<wbr>setup<wbr>.exe</a></td></tr>
+      <tr><th scope="row">{{t:start-row-macos-aarch64}}</th>
+        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-Standard-macos-aarch64.dmg">333-<wbr>Standard-<wbr>macos-<wbr>aarch64<wbr>.dmg</a></td></tr>
+      <tr><th scope="row">{{t:start-row-macos-x86_64}}</th>
+        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-Standard-macos-x86_64.dmg">333-<wbr>Standard-<wbr>macos-<wbr>x86_64<wbr>.dmg</a></td></tr>
+      <tr><th scope="row">{{t:start-row-ubuntu}}</th>
+        <td><a href="https://github.com/needmoretruth/333/releases/latest">333-<wbr>standard_<wbr>…_amd64<wbr>.deb</a></td></tr>
+      <tr><th scope="row">{{t:start-row-fedora}}</th>
+        <td><a href="https://github.com/needmoretruth/333/releases/latest">333-<wbr>standard-<wbr>…-1<wbr>.x86_64<wbr>.rpm</a></td></tr>
+      <tr><th scope="row">{{t:start-row-arch}}</th>
+        <td><a href="https://github.com/needmoretruth/333/releases/latest">333-<wbr>standard-<wbr>…-1-<wbr>x86_64<wbr>.pkg<wbr>.tar<wbr>.zst</a></td></tr>
     </tbody>
   </table>
 
-  <p class="dim">{{t:start-files-after}}</p>
+  <p class="dim">{{t:start-standard-after}}</p>
 
-  <h2 id="then">{{t:start-then-title}}</h2>
+  <h2 id="nano">{{t:start-nano-title}}</h2>
+  <p>{{t:start-nano-p}}</p>
+  <div class="command"><code>curl -fsSL https://the333.dev/install.sh | sh</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+  <p class="dim">{{t:start-nano-installer}}</p>
+  <p>{{t:start-nano-then}}</p>
+  <div class="command"><code>333-nano enter</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+  <div class="command"><code>333-nano start</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+  <p>{{t:start-nano-after}}</p>
+  <p class="dim">{{t:start-nano-invite}}</p>
+  <div class="command"><code>333-nano join {{invitation}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+  <p class="dim">{{t:start-nano-windows}}</p>
 
-  <ol class="steps">
-    <li>{{t:start-step-1}}
-    <div class="command"><code>333 join {{invitation}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-    {{t:start-step-1-after}}</li>
-    <li>{{t:start-step-2}}
-    <div class="command"><code>333 start</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-    {{t:start-step-2-after}}</li>
-    <li>{{t:start-step-3}}</li>
-    <li>{{t:start-step-4}}</li>
-  </ol>
+  <h2 id="zero">{{t:start-zero-title}}</h2>
+  <p>{{t:start-zero-p}}</p>
 
-  <p class="dim">{{t:start-watch}}</p>
-
-  <p class="dim">{{t:start-begin}}</p>
+  <h2 id="check">{{t:start-check-title}}</h2>
+  <p class="dim">{{t:start-check-p}}</p>
 
   <div class="rule">
     <p>{{t:start-rule}}</p>
@@ -167,7 +103,6 @@ if ((Get-FileHash "$env:TEMP\$file").Hash -eq $want) { New-Item -ItemType Direct
     <a class="logo" href="{{base}}/" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
     <a href="{{base}}/network">{{t:foot-network}}</a>
     <a href="{{base}}/status">{{t:foot-status}}</a>
-    <a href="{{base}}/333">{{t:foot-board}}</a>
     <a href="{{base}}/law">{{t:foot-law}}</a>
     <a href="{{base}}/about">{{t:foot-about}}</a>
     <a href="{{base}}/start">{{t:foot-start}}</a>
@@ -178,6 +113,5 @@ if ((Get-FileHash "$env:TEMP\$file").Hash -eq $want) { New-Item -ItemType Direct
 </footer>
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/page.js?v={{version}}"></script>
-<script type="module" src="/assets/start.js?v={{version}}"></script>
 </body>
 </html>

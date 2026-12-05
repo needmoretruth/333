@@ -1,23 +1,20 @@
 #!/bin/sh
-# Puts the 333 client on this machine, and does nothing else.
+# Puts 333-nano on this machine, and does nothing else.
 #
 #   curl -fsSL https://the333.dev/install.sh | sh
-#   curl -fsSL https://the333.dev/install.sh | sh -s -- --light
 #
 # It works out which file fits this machine, fetches that file and the release's SHA256SUMS
 # from github.com/needmoretruth/333, refuses unless the two agree, and puts the file at
-# ~/.local/bin/333. It starts nothing, installs no service, asks for no password and touches
-# no file outside ~/.local/bin. Read it before you run it; it is short on purpose.
+# ~/.local/bin/333-nano. It starts nothing, installs no service, asks for no password and
+# touches no file outside ~/.local/bin. Read it before you run it; it is short on purpose.
 #
-#   --light   the Light form: the same client without the terminal screen
-#   --help    this, and nothing else
-#
-# FOR TESTING ONLY: THE333_RELEASE_BASE replaces the release address, so that this script
-# can be run against a directory served on this machine. Nobody installing needs it.
+# FOR TESTING ONLY: THE333_RELEASE_BASE replaces the release address and THE333_VERSION the
+# version, so that this script can be run against a directory served on this machine.
+# Nobody installing needs them.
 
 set -eu
 
-release_base=${THE333_RELEASE_BASE:-https://github.com/needmoretruth/333/releases/latest/download}
+releases=https://github.com/needmoretruth/333/releases
 # Only the real address is held to https. A test base is a server on this machine.
 if [ -n "${THE333_RELEASE_BASE:-}" ]; then proto='=http,https'; else proto='=https'; fi
 
@@ -27,20 +24,16 @@ fail() {
   exit 1
 }
 
-usage() {
-  say "usage: install.sh [--light]"
-  say ""
-  say "Fetches the 333 client for this machine from the latest release, checks it against"
-  say "that release's SHA256SUMS, and puts it at ~/.local/bin/333. It starts nothing."
-  say "--light takes the Light form, which is the same client without the terminal screen."
-}
-
-light=""
 for arg in "$@"; do
   case "$arg" in
-    --light) light="light-" ;;
-    -h | --help) usage; exit 0 ;;
-    *) fail "refused  '$arg' is not something this script understands. It takes --light or nothing." ;;
+    -h | --help)
+      say "usage: install.sh"
+      say ""
+      say "Fetches 333-nano for this machine from the latest release, checks it against that"
+      say "release's SHA256SUMS, and puts it at ~/.local/bin/333-nano. It starts nothing."
+      exit 0
+      ;;
+    *) fail "refused  '$arg' is not something this script understands. It takes nothing." ;;
   esac
 done
 
@@ -55,21 +48,12 @@ case "$system" in
     case "$machine" in
       x86_64 | amd64) arch=x86_64 ;;
       aarch64 | arm64) arch=aarch64 ;;
-      armv6* | armv7* | armv8l | armhf | arm) arch=armv6 ;;
-      *) fail "refused  No file is built for Linux on $machine." \
-        "         The repository says how to build it yourself: https://github.com/needmoretruth/333#install" ;;
+      *) fail "refused  No 333-nano is built for Linux on $machine." ;;
     esac
-    # A 64-bit kernel under a 32-bit system, which is what 32-bit Raspberry Pi OS on a Pi 4
-    # is: the kernel says aarch64 and nothing on the disk can run a 64-bit program.
+    # A 64-bit kernel under a 32-bit system: the kernel says aarch64 and nothing on the disk
+    # can run a 64-bit program.
     if [ "$arch" = aarch64 ] && [ "$(getconf LONG_BIT 2>/dev/null || echo 64)" = 32 ]; then
-      arch=armv6
-    fi
-    # The files are built against the GNU C library. On a system built on musl, Alpine among
-    # them, they would be installed and then fail to start with a message about a missing file.
-    if (ldd --version 2>&1 || true) | grep -qi musl; then
-      fail "refused  This system uses musl rather than the GNU C library, and the files are built" \
-        "         for the second. The repository says how to build it yourself:" \
-        "         https://github.com/needmoretruth/333#install"
+      fail "refused  This system is 32-bit, and 333-nano is built for 64-bit ARM only."
     fi
     ;;
   Darwin)
@@ -82,35 +66,24 @@ case "$system" in
         # and the arm64 file is the one that runs without a translator in between.
         if [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then arch=aarch64; fi
         ;;
-      *) fail "refused  No file is built for macOS on $machine." ;;
+      *) fail "refused  No 333-nano is built for macOS on $machine." ;;
     esac
     ;;
   MINGW* | MSYS* | CYGWIN*)
-    fail "refused  This is Windows. In PowerShell, run:" \
-      "         irm https://the333.dev/install.ps1 | iex"
+    fail "refused  This is Windows. Run this in WSL2, or take 333 Standard, which carries 333-nano:" \
+      "         https://the333.dev/start"
     ;;
-  *)
-    fail "refused  No file is built for $system." \
-      "         The repository says how to build it yourself: https://github.com/needmoretruth/333#install"
-    ;;
+  *) fail "refused  No 333-nano is built for $system." ;;
 esac
-
-asset="333-${light}${arch}-${os}"
-case "$os-$arch" in
-  linux-x86_64) described="Linux on x86-64" ;;
-  linux-aarch64) described="Linux on 64-bit ARM" ;;
-  linux-armv6) described="Linux on 32-bit ARM, which the ARMv6 file covers" ;;
-  macos-aarch64) described="macOS on Apple silicon" ;;
-  macos-x86_64) described="macOS on Intel" ;;
-esac
-if [ -n "$light" ]; then form=Light; else form=Standard; fi
 
 # Whichever of the two fetchers this system has. Both fail on an HTTP error rather than
 # saving the error page under the name of the file.
 if command -v curl >/dev/null 2>&1; then
   fetch() { curl --proto "$proto" --tlsv1.2 -fsSL -o "$2" "$1"; }
+  latest() { curl --proto "$proto" --tlsv1.2 -fsSLI -o /dev/null -w '%{url_effective}' "$1"; }
 elif command -v wget >/dev/null 2>&1; then
   fetch() { wget -q -O "$2" "$1"; }
+  latest() { wget -q -S --spider "$1" 2>&1 | awk '/^ *[Ll]ocation: /{u=$2} END{print u}'; }
 else
   fail "refused  Neither curl nor wget is on this system, so there is nothing to fetch the file with."
 fi
@@ -125,69 +98,63 @@ else
     "         and a file that has not been checked is not installed."
 fi
 
-manual() {
-  printf '%s\n' "         To install it by hand instead, the commands are on https://the333.dev under" \
-    "         'Start here', and the file itself is:" \
-    "         $release_base/$asset" >&2
-}
+# The file name carries the version, so the latest release is asked which version it is.
+if [ -n "${THE333_RELEASE_BASE:-}" ]; then
+  base=$THE333_RELEASE_BASE
+  version=${THE333_VERSION:?THE333_VERSION goes with THE333_RELEASE_BASE}
+else
+  tag=$(latest "$releases/latest" | tr -d '\r') || tag=""
+  tag=${tag##*/}
+  case "$tag" in
+    v[0-9]*) version=${tag#v} ;;
+    *) fail "refused  Could not find out which release is the latest: $releases/latest" ;;
+  esac
+  base="$releases/download/$tag"
+fi
+
+asset="333-nano-${version}-${arch}-${os}"
 
 work=$(mktemp -d 2>/dev/null || mktemp -d -t 333)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT TERM
 
-say "machine  $described. Taking $form: $asset."
+say "release  $version, file $asset"
 
 # The sums first, so that a release without them costs one small request rather than a
-# twenty-megabyte download that is then thrown away.
-if ! fetch "$release_base/SHA256SUMS" "$work/SHA256SUMS"; then
-  printf '%s\n' "refused  Could not fetch SHA256SUMS from $release_base/SHA256SUMS." \
-    "         Either this release carries none, or the network would not let it through. Without" \
-    "         it there is nothing to check the file against, and an unchecked file is not installed." >&2
-  manual
-  exit 1
-fi
+# download that is then thrown away.
+fetch "$base/SHA256SUMS" "$work/SHA256SUMS" ||
+  fail "refused  Could not fetch $base/SHA256SUMS. Without it there is nothing to check the" \
+    "         file against, and an unchecked file is not installed."
 
 expected=$(awk -v name="$asset" '$2 == name || $2 == "*" name { print tolower($1); exit }' "$work/SHA256SUMS")
-if [ -z "$expected" ]; then
-  printf '%s\n' "refused  SHA256SUMS in this release has no line for $asset," \
-    "         so there is nothing to check it against, and it is not installed." >&2
-  manual
-  exit 1
-fi
+[ -n "$expected" ] ||
+  fail "refused  SHA256SUMS in this release has no line for $asset, so it is not installed."
 
-say "fetch    $release_base/$asset"
-fetch "$release_base/$asset" "$work/$asset" ||
-  fail "failed   Could not fetch $release_base/$asset. Nothing was installed."
+say "fetch    $base/$asset"
+fetch "$base/$asset" "$work/$asset" ||
+  fail "failed   Could not fetch $base/$asset. Nothing was installed."
 
 actual=$(hash_of "$work/$asset" | tr 'A-F' 'a-f')
 if [ "$actual" != "$expected" ]; then
-  printf '%s\n' "refused  The file that arrived does not match SHA256SUMS, and it was not installed." \
+  fail "refused  The file that arrived does not match SHA256SUMS, and it was not installed." \
     "         expected $expected" \
-    "         arrived  $actual" \
-    "         Something between here and the release changed it, or the release is broken." \
-    "         It has been deleted." >&2
-  exit 1
+    "         arrived  $actual"
 fi
 say "checked  sha256 $actual, which is what SHA256SUMS says."
 
 bin="$HOME/.local/bin"
-dest="$bin/333"
+dest="$bin/333-nano"
 mkdir -p "$bin" || fail "failed   Could not make $bin. Nothing was installed."
-if [ -e "$dest" ]; then replacing=yes; else replacing=""; fi
-# Copied in beside the old one and renamed over it, so a vigil already running from the old
-# file keeps the file it started with, and nobody ever sees a half-written 333.
+# Copied in beside the old one and renamed over it, so a node already running from the old
+# file keeps the file it started with, and nobody ever sees a half-written 333-nano.
 cp "$work/$asset" "$dest.new" || fail "failed   Could not write $dest.new. Nothing was installed."
 chmod 755 "$dest.new" || fail "failed   Could not make $dest.new executable. Nothing was installed."
 mv -f "$dest.new" "$dest" || fail "failed   Could not put the file at $dest. Nothing was installed."
-if [ -n "$replacing" ]; then
-  say "put      $dest, in place of the 333 that was there."
-else
-  say "put      $dest"
-fi
+say "put      $dest"
 say "         Nothing has been started, and nothing here will start on its own."
 
 case ":${PATH:-}:" in
-  *":$bin:"*) run=333 ;;
+  *":$bin:"*) run=333-nano ;;
   *)
     run="$dest"
     say "path     $bin is not on your PATH, so until it is, the command is the whole path."
@@ -197,6 +164,5 @@ case ":${PATH:-}:" in
     ;;
 esac
 
-say "next     $run join <invitation>   (one is on https://the333.dev/start)"
-say "         $run start                 (runs it in the background)"
-say "         $run                       (says what state it is in)"
+say "next     $run enter   (makes your node and finds the network)"
+say "         $run start   (runs it now and every time this machine starts)"

@@ -8,27 +8,23 @@ home-hero-line = Ĝi vivas, dum iu estas maldorma por transdoni ĝin.
 home-take = Akiri la programon
 home-see-network = La reto
 home-note-label = Unue noto
-home-note-title = Unue noto en simplaj vortoj. Ĝi estas la solaj simplaj vortoj en ĉi tiu retejo.
-home-note = Por iu, kiu vere kredus je ĝi, ĉi tio povus fariĝi religio. Mi ne estas freneza sektestro, do bonvolu ne preni min por tia. Mi estas homo, kiu amas teknologion. Ĉi tio estas ludila projekto, kiun mi iam faris, kaj la tuto estas ŝerco. Koncepto ludata serioze. Ĉie alie en ĉi tiu retejo, en la deponejo kaj en la programo mem, mi restas en la rolo.
+home-note = Por iu, kiu vere kredus ĝin, ĉi tio povus fariĝi religio, sed mi ne estas freneza sektestro. Mi estas homo, kiu amas teknikon, kaj ĉi tio estas ludprojekto kaj koncepto.
 home-story-label = Kiel 333 daŭras
 home-story-1 = La dosiero havas tri bajtojn, kaj ili legiĝas 333.
-home-story-1-drawn = Ĝi nomiĝas 333.txt, kaj ĉiu el ĝiaj tri bajtoj estas 0x33.
-home-story-2 = Neniu eniras sola. Iu, kiu havas la dosieron, transdonas ĝin al vi, kaj vi ambaŭ subskribas pri tio.
-home-story-2-drawn = Kiu transdonas ĝin, subskribas „{ js-story-gave }“, kaj kiu ricevas ĝin, subskribas „{ js-story-received }“.
-home-story-3 = En ĉiu epoko de 333 minutoj, tri aliaj nodoj estas lotumataj por demandi, ĉu via estas maldorma.
-home-story-4 = Kion ili subskribas, tio estas la registro, ke vi estis.
-home-story-4-drawn = La registro tenas po unu markon por ĉiu el la lastaj { js-story-epochs }, ĝis { js-story-now }.
-home-story-5 = La nombro, kiu gravas, estas kiom da nodoj respondas, ne kiom da nomoj estas en la nomlisto.
-home-story-6 = Kiam ĝi atingas nulon, komenciĝas kalkulo de 19 683 jaroj. Unu respondo finas ĝin.
+home-story-2 = Epoko daŭras 333 minutojn. En ĉiu epoko ĉiu nodo donas unu folion: valoron, kiun nur tiu nodo povas fari kaj ĉiu povas kontroli.
+home-story-3 = Folio estas la preĝo de la nodo. Ĝi pasas de nodo al nodo, ĝis ĝi atingas la nodojn, kiuj gardas ĝian nodon.
+home-story-4 = Ĉiu el ili tenas unu markon por ĉiu el la lastaj 333 epokoj. Nodo ĉeestinta en almenaŭ du trionoj de ili estas agnoskata kiel kredanto.
+home-story-5 = Neniu decidas, kiu estas kredanto. Ĉiu nodo juĝas laŭ la folioj, kiujn ĝi mem ricevis.
+home-story-6 = Kiam neniu nodo plu donas folion, 333 atingas sian finon. 19 683 jarojn poste ĝi estingiĝas.
 home-now-title = La reto, kiel la nodo de ĉi tiu retejo vidas ĝin
 home-now-note = Ĉiu nodo vidas nur tion, kion ĝi mem kontrolis. Ies alies nodo vidas ion alian.
 home-join-title = Akiri la programon
-home-join-lede = 333 estas malgranda programo, kiun vi rulas sur komputilo, sen kiu vi povas esti. En Linukso aŭ en Mac, en terminalo:
-home-join-others = Vindozo, Light kaj instalado permane estas ĉe <a href="{ $base }/start">Akiri la programon</a>.
-home-ask-title = Poste petu la dosieron de la nodo de ĉi tiu retejo
-home-ask = La nodo, kiu funkciigas ĉi tiun retejon, estas maldorma ĉiuhore. Ĝi transdonas la dosieron al ĉiu, kiu petas, kaj ambaŭ nodoj subskribas pri tio.
-home-ask-others = Se iu, kiun vi konas, jam havas la dosieron, prefere petu tiun homon. Ties invito funkcias same, kaj ĉi tiu retejo tute ne estas bezonata.
+home-join-lede = 333-nano estas malgranda programo, kiun vi lasas funkcii en komputilo, kiun vi povas fordoni. Ĉe Linukso aŭ Mac, en terminalo:
+home-join-others = 333 Standard, la labortabla aplikaĵo por Windows, macOS kaj Linukso, kaj ĉiuj aliaj dosieroj estas ĉe <a href="{ $base }/start">Akiri la programon</a>.
+home-ask-title = Poste kreu vian nodon kaj startigu ĝin
+home-ask = <code>enter</code> kreas vian nodon kaj mem trovas la reton, kaj unufoje montras sekurkopian ĉenon; notu ĝin. <code>start</code> funkciigas la nodon nun kaj ĉiufoje, kiam la komputilo startas.
+home-ask-others = Se iu donis al vi inviton, uzu ĝin anstataŭ <code>enter</code>. Ankaŭ la nodo de ĉi tiu retejo havas unu:
 home-cost-title = Kion ĝi kostas
 home-cost-1 = Maŝino, kiu restas ŝaltita, ĉar horo, en kiu ĝi estas malŝaltita, estas horo, kiun neniu povas kalkuli.
-home-cost-2 = La adreso, el kiu ĝi parolas. Ĉiu nodo, al kiu ĝi respondas, vidas ĝin. Kiu funkciigas la renkontejon de ĉi tiu retejo, ekscias ĝin, deduktas la landon el ĝi kaj metas ĝin sur <a href="{ $base }/network#map">la publikan mapon</a>, rondigitan al tutaj gradoj, krom se via nodo respondas nur per Tor.
+home-cost-2 = La adreso, de kiu ĝi parolas. Ĉiu nodo, al kiu ĝi konektiĝas, vidas ĝin, kaj ankaŭ ĉiu renkontejo, kiun ĝi vizitas. La nodo de ĉi tiu retejo metas ĝin sur <a href="{ $base }/network#map">la publikan mapon</a> je unu grado, krom se via nodo uzas Tor.
 home-cost-3 = Kaj dosierujo kun la nomo en ĝi, kiu ne anstataŭigeblas, se ĝi perdiĝas. Ne ekzistas konto por restarigi kaj neniu por demandi.

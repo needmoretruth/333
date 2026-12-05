@@ -12,7 +12,6 @@ nav-about = À propos
 nav-start = Prendre le programme
 foot-network = Réseau
 foot-status = État
-foot-board = Le tableau
 foot-law = La Loi
 foot-about = Ce que c’est
 foot-start = Prendre le programme

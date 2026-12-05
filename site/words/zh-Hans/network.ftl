@@ -17,4 +17,4 @@ network-zoom-fit = 适应
 network-needs-script = 这张图需要 JavaScript。同样的数据在 <a href="/api/network">/api/network</a>。
 network-all-title = 所有节点
 network-join-title = 从本站节点接收文件
-network-join-then = 然后 <code>333 name</code> 会显示你的节点的名字，用它在上面查找。
+network-join-then = 然后 <code>333-nano status</code> 会显示你的节点的名字，用它在上面查找。

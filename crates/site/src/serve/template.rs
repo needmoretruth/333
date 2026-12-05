@@ -239,8 +239,9 @@ mod tests {
                     {{t:home-hero-foot|praying|epoch}}{{t:no-such-key}}";
         assert_eq!(
             render(page, &values, &english),
-            "<b title=\"This site&#39;s node is awake\">Windows, Light, and installing by \
-             hand are on <a href=\"/start\">Take the program</a>.</b>\
+            "<b title=\"This site&#39;s node is awake\">333 Standard, the desktop app for \
+             Windows, macOS and Linux, and every other file are on \
+             <a href=\"/start\">Take the program</a>.</b>\
              <span data-figure=\"praying\">&lt;3&gt;</span> praying in epoch \
              <span data-figure=\"epoch\">9</span>{{t:no-such-key}}"
         );

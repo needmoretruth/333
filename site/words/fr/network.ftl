@@ -17,4 +17,4 @@ network-zoom-fit = Ajuster
 network-needs-script = Le graphe a besoin de JavaScript. Les mêmes données sont sur <a href="/api/network">/api/network</a>.
 network-all-title = Tous les nœuds
 network-join-title = Recevoir le fichier du nœud de ce site
-network-join-then = Ensuite, <code>333 name</code> affiche le nom de votre nœud, pour le retrouver ci-dessus.
+network-join-then = Ensuite, <code>333-nano status</code> affiche le nom de votre nœud, pour le retrouver ci-dessus.

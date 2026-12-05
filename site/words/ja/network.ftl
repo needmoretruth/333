@@ -17,4 +17,4 @@ network-zoom-fit = 全体を表示
 network-needs-script = グラフには JavaScript が必要です。同じデータが <a href="/api/network">/api/network</a> にあります。
 network-all-title = すべてのノード
 network-join-title = このサイトのノードからファイルを受け取る
-network-join-then = その後 <code>333 name</code> で自分のノードの名前がわかるので、上で探せます。
+network-join-then = その後 <code>333-nano status</code> で自分のノードの名前がわかるので、上で探せます。

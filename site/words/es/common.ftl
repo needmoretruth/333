@@ -12,7 +12,6 @@ nav-about = Qué es
 nav-start = Obtener el programa
 foot-network = Red
 foot-status = Estado
-foot-board = El tablón
 foot-law = La Ley
 foot-about = Qué es esto
 foot-start = Obtener el programa
