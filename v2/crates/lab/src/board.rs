@@ -85,11 +85,7 @@ fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>, wifi: Op
     let home = run.home(a).to_string_lossy().into_owned();
     let port: Vec<&str> = port.map(|p| vec!["--port", p]).unwrap_or_default();
     let module = [&[module, "--home", &home][..], &port].concat();
-    let watch = count.to_string();
-    let via = if wifi.is_some() { "wifi" } else { "cable" };
-    let made = netns::ns("z", &[&module[..], &["setup", "--watch", &watch, "--via", via]].concat())?;
-    println!("$ z 333-mod-esp32 setup --via {via}\n{}", made.trim_end());
-    let id = made.split_whitespace().find(|w| w.starts_with("333") && w.len() > 40).unwrap_or_default().trim_end_matches('.').to_string();
+    let id = set_up(&module, count, wifi.is_some())?;
     pause(3);
     let log = run.dir.join("board.log");
     if let Some(w) = wifi {
@@ -106,7 +102,56 @@ fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>, wifi: Op
         pause(EPOCH);
         rows(run, &[a, b], &id);
     }
-    report(run, &[a, b], &id, &log, count)
+    report(run, &[a, b], &id, &log, count)?;
+    if wifi.is_some() {
+        reconnect(run, &module, &[a, b], &id)?;
+    }
+    Ok(())
+}
+
+/// Over Wi-Fi: the board leaves its Wi-Fi for a minute (`leave-wifi`); the run
+/// shows when it is back, and what the nodes and the board say after.
+fn reconnect(run: &mut Run, module: &[&str], nodes: &[usize; 2], id: &str) -> io::Result<()> {
+    // The port has one reader: stop the log, ask, and read on into another.
+    if let Some(mut log) = run.helpers.pop() {
+        let _ = log.kill();
+        let _ = log.wait();
+    }
+    let said = netns::ns("z", &[module, &["leave-wifi"]].concat())?;
+    println!(
+        "$ z 333-mod-esp32 leave-wifi
+{}",
+        said.trim_end()
+    );
+    let after = run.dir.join("board-after.log");
+    run.helpers.push(netns::spawn("z", &[module, &["log"]].concat(), &after)?);
+    let t = Instant::now();
+    let mut back = None;
+    while back.is_none() && t.elapsed() < Duration::from_secs(300) {
+        pause(5);
+        let text = std::fs::read_to_string(&after).unwrap_or_default();
+        back = text.contains("joined Wi-Fi").then(|| t.elapsed().as_secs());
+    }
+    println!("BOARD back on Wi-Fi after {back:?} s (asked to stay away 60 s)");
+    pause(2 * EPOCH);
+    rows(run, nodes, id);
+    let text = std::fs::read_to_string(&after)?;
+    let sealed = text.lines().filter(|l| l.contains(": sealed")).count();
+    println!("BOARD after the drop: {sealed} connections sealed");
+    for line in text.lines().filter(|l| l.contains("zero: epoch") || l.contains("Wi-Fi")) {
+        println!("  {line}");
+    }
+    Ok(())
+}
+
+/// Puts `a`'s network and a new identity into the board, to watch `count` and
+/// to connect over Wi-Fi or the cable; returns the board's identity.
+fn set_up(module: &[&str], count: usize, wifi: bool) -> io::Result<String> {
+    let watch = count.to_string();
+    let via = if wifi { "wifi" } else { "cable" };
+    let made = netns::ns("z", &[module, &["setup", "--watch", &watch, "--via", via]].concat())?;
+    println!("$ z 333-mod-esp32 setup --via {via}\n{}", made.trim_end());
+    Ok(made.split_whitespace().find(|w| w.starts_with("333") && w.len() > 40).unwrap_or_default().trim_end_matches('.').to_string())
 }
 
 /// Puts the Wi-Fi and the lab's time server into the board set up (it restarts

@@ -42,7 +42,7 @@ const APP: u32 = 0x1_0000;
 /// day-long epochs.
 const RECORDS: u64 = 20;
 /// The commands that talk to a board over its port.
-const USES_BOARD: [&str; 11] = ["flash", "update", "add", "remove", "setup", "records", "wifi", "bridge", "log", "status", "bench"];
+const USES_BOARD: [&str; 12] = ["flash", "update", "add", "remove", "setup", "records", "wifi", "leave-wifi", "bridge", "log", "status", "bench"];
 
 const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
   (the port defaults to the Espressif board in /dev/serial/by-id, or
@@ -60,6 +60,7 @@ const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
                        put in the Wi-Fi (FILE: its name on line 1, its password on
                        line 2; else N333_WIFI_SSID and N333_WIFI_PASSWORD) and where
                        the board takes the time from (pool.ntp.org:123 when not named)
+  leave-wifi           the board leaves its Wi-Fi for a minute, then joins again
   bridge [--every S]   carry the board's connections through this computer
   log                  show what the board prints, sending it nothing
   status               what the board says of itself
@@ -203,7 +204,7 @@ fn run(a: &Args) -> Result<String, String> {
                 }
             }
         }
-        Some(word @ ("status" | "bench")) => {
+        Some(word @ ("status" | "bench" | "leave-wifi")) => {
             let mut cable = Cable::open(port).map_err(e)?;
             let lines = cable.ask(word).map_err(e)?;
             Ok(lines.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join("\n"))
