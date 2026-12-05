@@ -78,6 +78,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.inherit_age = s.inherit_age;
     cfg.neighbours = s.neighbours;
     cfg.serve = s.serve;
+    cfg.tag = s.tag();
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     let identities = home.stored()?;
     // A node states the key it answers sealed connections with (spec/stable.md 5.1).
@@ -197,12 +198,17 @@ fn onion_file(home: &Home, transport: &str) -> std::path::PathBuf {
 }
 
 impl Running {
-    /// Rereads the module settings. A transport added or removed changes how the
-    /// node listens and dials: that takes a restart, which the caller does.
+    /// Rereads the tag and the module settings. A transport added or removed
+    /// changes how the node listens and dials: that takes a restart, which the
+    /// caller does.
     async fn reload(&mut self, reply: oneshot::Sender<String>) {
+        let settings = self.home.settings().ok();
+        if let Some(s) = &settings {
+            self.engine.set_tag(s.tag());
+        }
         let transport = Registry::of_home(&self.home.dir).transport().ok().flatten();
         let answer = if transport == self.transport {
-            self.modules.reload(self.home.settings().map(|s| s.modules).unwrap_or_default()).await;
+            self.modules.reload(settings.map(|s| s.modules).unwrap_or_default()).await;
             "reloaded\n"
         } else {
             "restart\n"
@@ -293,6 +299,7 @@ impl Running {
                 (out, false)
             }
             "servers" => (crate::serving::servers_lines(&self.engine), false),
+            "tags" => (crate::tags::tag_lines(&self.engine, usize::MAX), false),
             "invite" => (invite(&self.engine, self.engine.listen()).map_or("invite -\n".into(), |i| format!("invite {i}\n")), false),
             "stop" => ("stopping\n".into(), true),
             _ => ("error unknown request\n".into(), false),

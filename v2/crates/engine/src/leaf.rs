@@ -15,7 +15,7 @@ use crate::platform::Platform;
 use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use core::net::SocketAddr;
-use n333_msg::{Answer, Leaf, Leaves, Pull};
+use n333_msg::{Answer, Leaf, Leaves, Pull, Told};
 use n333_presence::{Tweak, Value, position};
 use n333_roll::{Entry, NONE};
 use n333_rules::{epoch_start, received_in_time};
@@ -68,6 +68,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(e) = self.watch.find_mut(id) {
             e.hold(epoch, value);
         }
+        self.check_tags(id, epoch, &value);
         self.watch.count(id, epoch, self.epoch)
     }
 
@@ -96,7 +97,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// Local identity `local`'s chain value of `epoch`, from the stored
     /// checkpoints of its batch.
-    fn own_value(&self, local: usize, epoch: u64) -> Option<Value> {
+    pub(crate) fn own_value(&self, local: usize, epoch: u64) -> Option<Value> {
         let l = self.locals.get(local)?;
         let at = l.inception.leaf_at(epoch)?;
         let stored = self.journal.get(&crate::local::Local::chain_key(&l.id, at.batch))?;
@@ -114,6 +115,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             };
             self.keep(&id, epoch, value);
         }
+        self.own_tags();
     }
 
     /// Pushes the local identities' leaves of the current epoch, each made when
@@ -126,8 +128,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// The frames that push local identity `id`: its rotation or retirement, its
     /// address record and its where record if they were made this epoch or the last (the node
     /// pushed to samples the new key and may not have it yet; one read per
-    /// re-sign), then its leaf of the epoch.
-    pub(crate) fn own_frames(&self, id: &Identity) -> Vec<Vec<u8>> {
+    /// re-sign), then its leaf of the epoch and its tag (to a peer on `conn` that
+    /// takes tags).
+    pub(crate) fn own_frames(&self, conn: ConnId, id: &Identity) -> Vec<Vec<u8>> {
         let epoch = self.epoch;
         let mut out = Vec::new();
         let items = |item| Frame::of(Kind::Items.number(), &n333_msg::Items { items: alloc::vec![item] }).to_bytes();
@@ -146,6 +149,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         if let Some(value) = self.value_of(e, epoch) {
             out.push(Frame::of(Kind::Leaf.number(), &Leaf { identity: *id, epoch, value }).to_bytes());
+            out.extend(self.own_tag_frame(conn, id));
         }
         out
     }
@@ -256,6 +260,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let room = self.answer_room(conn);
         let most = usize::try_from(room.saturating_sub(LEAVES_HEAD) / ANSWER_BYTES).unwrap_or(usize::MAX);
         let (mut answers, mut found, mut sent) = (Vec::new(), Vec::new(), 0usize);
+        // The tags of what it names, for a peer that takes them (spec/stable.md 11).
+        let (tags, mut told) = (self.tags_to(conn), Vec::new());
         for (at, reference) in (0u32..).zip(&p.want) {
             if sent + answers.len() >= most {
                 self.refuse_answer();
@@ -268,12 +274,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                     self.took_leaf(conn);
                 }
                 answers.push(Answer { at, value });
+                if tags {
+                    told.extend(self.tags_of(&id, p.epoch).into_iter().map(|said| Told { at, said }));
+                }
             }
             if answers.len() * 40 > MAX_FRAME / 2 {
                 sent += answers.len();
                 self.send_leaves(conn, &Leaves { epoch: p.epoch, answers: core::mem::take(&mut answers) });
             }
         }
+        // The tags go before the last frame, so the asker has them when it is done.
+        self.send_tags(conn, p.epoch, told);
         // Always one frame at the end, empty when this node holds none: the asker
         // then knows the pull is done and may ask again elsewhere at once.
         self.send_leaves(conn, &Leaves { epoch: p.epoch, answers });

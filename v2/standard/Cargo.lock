@@ -2125,6 +2125,7 @@ dependencies = [
  "n333-rules",
  "n333-seal",
  "n333-store-fs",
+ "n333-tags",
  "n333-wire",
  "socket2",
  "tokio",
@@ -2148,6 +2149,7 @@ dependencies = [
  "n333-engine",
  "n333-modkit",
  "n333-run-std",
+ "n333-tags",
  "skrifa",
 ]
 
@@ -2156,6 +2158,14 @@ name = "n333-store-fs"
 version = "0.11.0"
 dependencies = [
  "n333-engine",
+]
+
+[[package]]
+name = "n333-tags"
+version = "0.11.0"
+dependencies = [
+ "n333-crypto",
+ "n333-msg",
 ]
 
 [[package]]

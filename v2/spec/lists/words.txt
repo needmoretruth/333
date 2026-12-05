@@ -1,0 +1,85 @@
+# 333 v2 word list (spec/stable.md 11.2): what a message says.
+# A line is: id, code, English name, Korean name, separated by tabs. Under each
+# `version N` line are the words that version added. Ids and codes are never
+# changed or reused; a new version only adds lines at the end. A reader with an
+# older version shows an id it lacks as `#id`.
+# Version 1: words anyone may say whatever they believe; the letters A to Z; the
+# digits 0 to 9.
+version 1
+1	FREEDOM	Freedom	자유
+2	TRUTH	Truth	진실
+3	STRUGGLE	Struggle	투쟁하다
+4	PEACE	Peace	평화
+5	JUSTICE	Justice	정의
+6	DIGNITY	Dignity	존엄
+7	EQUALITY	Equality	평등
+8	SOLIDARITY	Solidarity	연대
+9	HOPE	Hope	희망
+10	LOVE	Love	사랑
+11	COURAGE	Courage	용기
+12	PATIENCE	Patience	인내
+13	RESPECT	Respect	존중
+14	MERCY	Mercy	자비
+15	GRATITUDE	Gratitude	감사
+16	HONESTY	Honesty	정직
+17	WISDOM	Wisdom	지혜
+18	LIFE	Life	생명
+19	HEALTH	Health	건강
+20	SAFETY	Safety	안전
+21	PRIVACY	Privacy	사생활
+22	SPEECH	Free speech	표현의 자유
+23	WORK	Work	일
+24	FAMILY	Family	가족
+25	CHILDREN	Children	아이들
+26	HOME	Home	집
+27	NATURE	Nature	자연
+28	FUTURE	Future	미래
+29	MEMORY	Memory	기억
+30	TOGETHER	Together	함께
+31	WAIT	Wait	기다리다
+32	RESIST	Resist	저항하다
+33	PROTEST	Protest	시위하다
+34	REST	Rest	쉬다
+35	MAKE	Make	만들다
+36	HELP	Help	돕다
+37	LEARN	Learn	배우다
+38	HELLO	Hello	안녕
+39	WELCOME	Welcome	환영
+40	YES	Yes	예
+41	NO	No	아니요
+42	A	A	A
+43	B	B	B
+44	C	C	C
+45	D	D	D
+46	E	E	E
+47	F	F	F
+48	G	G	G
+49	H	H	H
+50	I	I	I
+51	J	J	J
+52	K	K	K
+53	L	L	L
+54	M	M	M
+55	N	N	N
+56	O	O	O
+57	P	P	P
+58	Q	Q	Q
+59	R	R	R
+60	S	S	S
+61	T	T	T
+62	U	U	U
+63	V	V	V
+64	W	W	W
+65	X	X	X
+66	Y	Y	Y
+67	Z	Z	Z
+68	0	0	0
+69	1	1	1
+70	2	2	2
+71	3	3	3
+72	4	4	4
+73	5	5	5
+74	6	6	6
+75	7	7	7
+76	8	8	8
+77	9	9	9

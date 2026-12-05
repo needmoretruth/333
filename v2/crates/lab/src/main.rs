@@ -13,6 +13,8 @@
 //! - `n333-lab rotate BIN DIR` runs a thief with a copy of a node's files, the
 //!   owner's `333-nano rotate` and `retire`, and times how the others stop
 //!   counting the thief and then the identity (`crate::rotate`).
+//! - `n333-lab tags BIN DIR` has nodes set and change their tags and times how
+//!   long until others show them, with the bytes the tags cost (`crate::tags`).
 //! - `n333-lab nodes BIN DIR` runs one identity's three nodes, two in one
 //!   process and one on another host, and shows what observers see of them and
 //!   their official counts; `n333-lab nodes-memory BIN DIR [COUNT]` measures one
@@ -97,6 +99,7 @@ mod routing;
 mod run;
 mod scene;
 mod sealing;
+mod tags;
 mod tap;
 mod traffic;
 mod trial;
@@ -227,6 +230,7 @@ fn node_scene(cmd: &str, bin: &str, dir: &std::path::Path) -> std::io::Result<()
         "entry" => scene::entry_run(bin, dir),
         "first" => first::first_run(bin, dir),
         "invite" => invite::invite_run(bin, dir),
+        "tags" => tags::tags_run(bin, dir),
         "nodes" => nodes::nodes_run(bin, dir),
         _ => rotate::rotate_run(bin, dir),
     }
@@ -240,7 +244,7 @@ fn main() -> ExitCode {
             costs();
             Ok(())
         }
-        [cmd @ ("entry" | "first" | "invite" | "rotate" | "nodes"), bin, dir] => node_scene(cmd, bin, std::path::Path::new(dir)),
+        [cmd @ ("entry" | "first" | "invite" | "rotate" | "nodes" | "tags"), bin, dir] => node_scene(cmd, bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["tap", listen, target, dir] => tap::run(listen, target, dir),
@@ -272,7 +276,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

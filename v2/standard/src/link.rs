@@ -81,6 +81,9 @@ pub enum Order {
     Bridges(String, Vec<String>),
     /// Give module `.0` the setting `.1` with these values.
     Set(String, String, Vec<String>),
+    /// Say this affiliation and message (list codes, empty for none) from now
+    /// on: saved and given to the running node without a restart.
+    Tag(String, String),
     /// Run a longer command on a thread of its own ([`crate::jobs`]).
     Job(crate::jobs::Job),
 }
@@ -164,6 +167,7 @@ impl Worker {
                 Ok(Order::Set(name, key, values)) => {
                     self.set(&name, &key, &values);
                 }
+                Ok(Order::Tag(affiliation, message)) => self.tag(&affiliation, &message),
                 Ok(Order::Job(job)) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -356,6 +360,16 @@ impl Worker {
         let done = problem.is_none();
         self.with(|s| s.problem = problem);
         done
+    }
+
+    /// Sets the tag through the nano, which saves it and tells the node.
+    fn tag(&mut self, affiliation: &str, message: &str) {
+        let none = |c: &str| if c.is_empty() { "none".to_string() } else { c.to_string() };
+        let mut problem = self.problem(self.nano(&["affiliation", &none(affiliation)]));
+        if problem.is_none() {
+            problem = self.problem(self.nano(&["message", &none(message)]));
+        }
+        self.with(|s| s.problem = problem);
     }
 
     /// Stops the node, saves, and starts it again.

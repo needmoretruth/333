@@ -12,7 +12,7 @@ use std::path::Path;
 
 /// The pure crates, each allowed to depend only on those before it (and each
 /// `no_std`, which `files` checks).
-pub(crate) const PURE: [&str; 10] = ["crypto", "presence", "wire", "seal", "dht", "msg", "meet", "rules", "roll", "engine"];
+pub(crate) const PURE: [&str; 11] = ["crypto", "presence", "wire", "seal", "dht", "msg", "tags", "meet", "rules", "roll", "engine"];
 /// The platform crates.
 const PLATFORM: [&str; 4] = ["store-fs", "modkit", "run-std", "zero"];
 /// The assembly crates.
