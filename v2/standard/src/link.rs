@@ -324,9 +324,27 @@ impl Worker {
         self.refresh();
     }
 
+    /// Gives the node room for its past windows once (D-116): 333 Standard keeps
+    /// [`n333_engine::HISTORY_STANDARD`] of them where the bare nano keeps none.
+    /// Only when the settings file names no `history` yet, so a user's own
+    /// number, 0 included, stays.
+    fn keep_history(&mut self) {
+        let Ok(text) = std::fs::read_to_string(self.home.dir.join("settings")) else {
+            return;
+        };
+        if text.lines().any(|l| l.split_whitespace().next() == Some("history")) {
+            return;
+        }
+        if let Ok(mut s) = self.home.settings() {
+            s.history = n333_engine::HISTORY_STANDARD;
+            let _ = self.home.save_settings(&s);
+        }
+    }
+
     /// `333-nano start`: the node runs and is registered to start with the
     /// machine (or, with no service manager, runs until the next boot).
     fn start(&mut self) {
+        self.keep_history();
         self.with(|s| (s.node, s.problem) = (Node::Starting, None));
         let done = self.nano(&["start"]);
         match self.problem(done) {

@@ -79,6 +79,10 @@ pub struct Settings {
     pub encrypt: crate::seal::Encrypt,
     /// Whether the node serves what it observed to archives (spec/archive.md).
     pub serve: bool,
+    /// Windows of what the node observed it keeps after they leave its
+    /// attendance window, and serves (`history N`; the nano keeps none, 333
+    /// Standard [`n333_engine::HISTORY_STANDARD`]).
+    pub history: u32,
     /// The affiliation this node's identities say, as the place list's code and
     /// a number (`CN-3`, `EARTH`, `7`), empty for none (spec/stable.md 11).
     pub affiliation: String,
@@ -109,6 +113,7 @@ impl Default for Settings {
             modules: Vec::new(),
             encrypt: crate::seal::Encrypt::default(),
             serve: true,
+            history: 0,
             affiliation: String::new(),
             message: String::new(),
         }
@@ -218,6 +223,7 @@ impl Home {
                 "contacts" => s.contacts = Some(v.to_string()),
                 "encrypt" => s.encrypt = crate::seal::Encrypt::parse(v).ok_or(io::ErrorKind::InvalidData)?,
                 "serve" => s.serve = v != "0",
+                "history" => s.history = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "affiliation" => s.affiliation = v.to_string(),
                 "message" => s.message = v.to_string(),
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
@@ -242,6 +248,7 @@ impl Home {
                 out.push_str(&format!("{k} {v}\n"));
             }
         }
+        out.push_str(&format!("history {}\n", s.history));
         let one = [("genesis", &s.genesis), ("listen", &s.listen), ("bind", &s.bind), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {
             if let Some(v) = v {

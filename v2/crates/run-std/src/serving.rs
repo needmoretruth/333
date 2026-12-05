@@ -2,7 +2,7 @@
 //! each asker's network address, and the local API's list of servers.
 
 use crate::node::Node;
-use n333_wire::{CAP_RECENT, CAP_SNAPSHOT};
+use n333_wire::{CAP_HISTORY, CAP_RECENT, CAP_SNAPSHOT};
 use std::fmt::Write;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::IpAddr;
@@ -39,12 +39,13 @@ pub fn source_of(addr: IpAddr) -> u64 {
 
 /// The answer to `servers` in the local API: the network, then one line per
 /// watched node that offers serving, `server <identity> <address> <epochs>`,
-/// and one per node that offers a snapshot, `snapshot <identity> <address> <epochs>`.
+/// one per node that offers a snapshot, `snapshot <identity> <address> <epochs>`,
+/// and one per node that keeps past windows, `history <identity> <address> <epochs>`.
 #[must_use]
 pub fn servers_lines(engine: &Node) -> String {
     let s = engine.status();
     let mut out = format!("net {}\ngenesis {}\nepoch {}\n", s.net, s.genesis.map_or("-".into(), |g| g.text()), s.epoch);
-    for (word, cap) in [("server", CAP_RECENT), ("snapshot", CAP_SNAPSHOT)] {
+    for (word, cap) in [("server", CAP_RECENT), ("snapshot", CAP_SNAPSHOT), ("history", CAP_HISTORY)] {
         for (id, addr, epochs) in engine.servers(cap) {
             let _ = writeln!(out, "{word} {} {addr} {epochs}", id.text());
         }

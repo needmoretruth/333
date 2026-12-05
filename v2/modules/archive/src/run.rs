@@ -54,16 +54,16 @@ pub(crate) struct Opts {
 
 /// A running archive.
 pub(crate) struct Runner {
-    opts: Opts,
+    pub(crate) opts: Opts,
     pub archive: Archive,
-    signer: Signer,
+    pub(crate) signer: Signer,
     bucket: Option<Bucket>,
     last_epoch: u64,
     next_round: u64,
     /// The epoch of the last upload tried.
     uploaded: Option<u64>,
     /// Addresses of nodes left out, until the round of this epoch.
-    left_out: HashMap<String, u64>,
+    pub(crate) left_out: HashMap<String, u64>,
     /// The epoch from which a new snapshot may be offered over 333.
     publish_at: u64,
 }
@@ -140,6 +140,7 @@ impl Runner {
 
     async fn round(&mut self, st: &Status) -> Result<(), String> {
         let me = Me { net: self.archive.net, genesis: self.archive.genesis, identity: self.signer.0.id, epoch: st.epoch };
+        let limit = self.fill_history(st, me).await;
         let mut servers: Vec<Server> = node::servers(&self.opts.node, "server").await;
         // Only nodes that hold every epoch still to fill: one that ran for less
         // would count an identity absent where it simply was not looking. None
@@ -155,7 +156,7 @@ impl Runner {
             }
             let archive = &self.archive;
             let known = |id: &Identity| archive.has_document(id);
-            match fetch(&s.addr, st.via, me, &self.signer, &known).await {
+            match fetch(&s.addr, st.via, me, &self.signer, &known, None).await {
                 Ok((id, f)) => {
                     for x in &f.seen {
                         *seen.entry(prefix(&x.identity)).or_default() += 1;
@@ -174,11 +175,12 @@ impl Runner {
         if answered == 0 {
             return Err(format!("no server answered of {} that hold the last {need} epochs ({offered} serve)", servers.len()));
         }
-        self.seal_and_write(closed, answered, st.epoch)
+        self.seal_and_write(closed.min(limit), answered, st.epoch)
     }
 
     fn seal_and_write(&mut self, closed: u64, answered: usize, epoch: u64) -> Result<(), String> {
         let dir = self.opts.dir.clone();
+        let before = self.archive.heads.len();
         for (w, rows) in self.archive.seal(closed, &self.signer) {
             self.archive.write_closed(&dir, w, &rows).map_err(|e| e.to_string())?;
         }
@@ -186,7 +188,16 @@ impl Runner {
         self.prune(epoch);
         let mode = if self.archive.mode == Mode::Full { "full" } else { "half" };
         let sealed = self.archive.sealed().map_or_else(|| "-".into(), |s| s.to_string());
-        eprintln!("archive {mode}: {} identities, {answered} servers, complete through epoch {sealed}", self.archive.ids.len());
+        let first = self.archive.heads.first().map_or_else(|| "-".into(), |h| h.epoch.to_string());
+        // An epoch sealed with nobody present is one no node could speak to:
+        // the user should know the record has a hole there.
+        let new = self.archive.heads.get(before..).unwrap_or_default();
+        let blank = new.iter().filter(|h| h.column == crate::seal::column_hash(h.epoch, h.ids, None).0).count();
+        eprintln!(
+            "archive {mode}: {} identities, {answered} servers, complete from epoch {first} through epoch {sealed}; {} epochs sealed now, {blank} with nobody present",
+            self.archive.ids.len(),
+            new.len()
+        );
         if self.archive.mode == Mode::Full {
             let manifest = write_manifest(&dir, &self.archive, &self.signer)?;
             if epoch >= self.publish_at {
@@ -248,6 +259,7 @@ pub(crate) fn refusal(code: u8) -> &'static str {
         n333_msg::REFUSED_OFF => "it does not serve",
         n333_msg::REFUSED_NO_IDENTITY => "no identity shown",
         n333_msg::REFUSED_NO_FILE => "it has no such file now",
+        n333_msg::REFUSED_NO_WINDOW => "it does not keep that window",
         _ => "unknown reason",
     }
 }
@@ -273,7 +285,7 @@ fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>) -> Result<Arc
 }
 
 /// A random order, so no node is always asked first.
-fn shuffle<T>(v: &mut [T]) {
+pub(crate) fn shuffle<T>(v: &mut [T]) {
     for i in (1..v.len()).rev() {
         let mut b = [0u8; 8];
         let _ = getrandom::fill(&mut b);

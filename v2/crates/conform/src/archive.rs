@@ -1,6 +1,6 @@
 //! Vectors of archives (spec `archive.md`): serving recent records (the request,
 //! the answer, runs of epochs, the offer in an address record, the proof of an
-//! asker's identity, snapshot parts over 333) and an archive's
+//! asker's identity, snapshot parts over 333, a kept window asked for) and an archive's
 //! formats (a window file, whole and half, the record chain's column and head,
 //! the snapshot manifest). The archive formats are written here from the spec
 //! alone, apart from the archive module, which checks the same vectors.
@@ -8,8 +8,8 @@
 use crate::compute::{Out, b32, block, need, num, pair, sample_document};
 use crate::text::{Block, hex};
 use n333_crypto::{Seed, domain, hash, hash_parts};
-use n333_msg::{Address, Observed, Offer, Part, Prove, Recent, Seen, Take, bound, epochs_of, prove_body, runs, seal};
-use n333_wire::{CAP_RECENT, CAP_SNAPSHOT, Frame, Identity, Kind, encode};
+use n333_msg::{Address, History, Observed, Offer, Part, Prove, Recent, Seen, Take, bound, epochs_of, prove_body, runs, seal};
+use n333_wire::{CAP_HISTORY, CAP_RECENT, CAP_SNAPSHOT, Frame, Identity, Kind, encode};
 use serde::Serialize;
 
 /// Numbers from a comma list (`-` for none).
@@ -36,6 +36,16 @@ pub(crate) fn recent(b: &Block) -> Out {
     };
     let r = Recent { after, most: num(b, "most")?, documents: need(b, "documents")? == "1" };
     Ok(vec![pair("wire", hex(&Frame::of(Kind::Recent.number(), &r).to_bytes()))])
+}
+
+/// A History frame: one kept window (spec `archive.md` section 1.1).
+pub(crate) fn history(b: &Block) -> Out {
+    let after = match need(b, "after")? {
+        "-" => None,
+        _ => Some(Identity(b32(b, "after")?)),
+    };
+    let h = History { window: num(b, "window")?, after, most: num(b, "most")?, documents: need(b, "documents")? == "1" };
+    Ok(vec![pair("wire", hex(&Frame::of(Kind::History.number(), &h).to_bytes()))])
 }
 
 /// An Observed frame with one identity seen.
@@ -76,6 +86,9 @@ pub(crate) fn offer(b: &Block) -> Out {
     let mut offers = vec![Offer { cap: CAP_RECENT, epochs: num(b, "epochs")? }];
     if let Some(s) = b.input("snapshot") {
         offers.push(Offer { cap: CAP_SNAPSHOT, epochs: s.parse().map_err(|_| "snapshot is not a number")? });
+    }
+    if let Some(s) = b.input("history") {
+        offers.push(Offer { cap: CAP_HISTORY, epochs: s.parse().map_err(|_| "history is not a number")? });
     }
     let a = Address {
         rule: 1,
@@ -212,6 +225,7 @@ pub(crate) fn manifest(b: &Block) -> Out {
 /// The inputs of the archive reference vectors: serving, then the formats.
 pub(crate) fn samples() -> Vec<Block> {
     let mut out = serving_samples();
+    out.extend(history_samples());
     out.extend(format_samples());
     out
 }
@@ -267,6 +281,44 @@ fn serving_samples() -> Vec<Block> {
     out.push(block("serve_part", &[("refused", "0".into()), ("total", "70000".into()), ("bytes", "33333301".into())]));
     out.push(block("serve_part", &[("refused", "6".into()), ("total", "0".into()), ("bytes", "-".into())]));
     out
+}
+
+/// Keeping past windows: a kept window's answer, History, and the offer.
+fn history_samples() -> Vec<Block> {
+    let (id, genesis, seed, r) = (hex(&[0x44; 32]), hex(&[0x51; 32]), hex(&[0x33; 32]), hex(&[7u8; 32]));
+    // A kept window's answer (History): closed is the window's last epoch, no value.
+    vec![
+        block(
+            "archive_observed",
+            &[
+                ("refused", "0".into()),
+                ("closed", "28125179".into()),
+                ("ran", "0,333".into()),
+                ("identity", id.clone()),
+                ("first_seen", "28124900".into()),
+                ("since", "28124901".into()),
+                ("rule", "1".into()),
+                ("present", "0,200,13,120".into()),
+                ("value_epoch", "-".into()),
+                ("value", hex(&[0x22; 32])),
+                ("more", "0".into()),
+            ],
+        ),
+        block("serve_history", &[("window", "84459".into()), ("after", "-".into()), ("most", "256".into()), ("documents", "0".into())]),
+        block("serve_history", &[("window", "84459".into()), ("after", id), ("most", "100".into()), ("documents", "1".into())]),
+        block(
+            "archive_offer",
+            &[
+                ("seed", seed),
+                ("epoch", "28125001".into()),
+                ("addr", "192.0.2.1:3333".into()),
+                ("genesis", genesis),
+                ("epochs", "333".into()),
+                ("history", "1332".into()),
+                ("randomness", r),
+            ],
+        ),
+    ]
 }
 
 /// The record chain, a window file and a manifest.

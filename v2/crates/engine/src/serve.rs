@@ -18,7 +18,7 @@ use alloc::vec::Vec;
 use n333_msg::{Address, Observed, Offer, RECENT_PAGE, REFUSED_NO_IDENTITY, REFUSED_OFF, Recent, SERVED, Seen, WINDOW, open_signed, runs};
 use n333_roll::{Entry, NONE};
 use n333_rules::{BASE_RULE, closes};
-use n333_wire::{CAP_RECENT, CAP_SNAPSHOT, Frame, Identity, Kind};
+use n333_wire::{CAP_HISTORY, CAP_RECENT, CAP_SNAPSHOT, Frame, Identity, Kind};
 
 /// The most bytes of observations one page carries.
 const PAGE_BYTES: usize = 60 << 10;
@@ -63,6 +63,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(span) = self.serving.snapshot {
             out.push(Offer { cap: CAP_SNAPSHOT, epochs: span });
         }
+        if self.cfg.history > 0 {
+            out.push(Offer { cap: CAP_HISTORY, epochs: self.kept_epochs() });
+        }
         out
     }
 
@@ -97,6 +100,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 // What it held when it signed, and every epoch since: a node
                 // that restarted says so in the `ran` of its answers. Recent
                 // records reach back one window at most; a snapshot grows on.
+                // Kept windows grow by an epoch an epoch too, up to what the
+                // node keeps, which the record does not say.
                 let since = u32::try_from(self.epoch.saturating_sub(a.body.epoch)).unwrap_or(u32::MAX);
                 let most = if cap == CAP_RECENT { u32::try_from(WINDOW).unwrap_or(u32::MAX) } else { u32::MAX };
                 out.push((e.id, addr, o.epochs.saturating_add(since).min(most)));
