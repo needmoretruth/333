@@ -15,7 +15,8 @@
 #             workspace) and the computer that sets it up share.
 #   assembly  n333-nano (the `333-nano` binary) and its modules (n333-mod-*,
 #             for example n333-mod-esp32: a node on an ESP32-S3 board).
-#   tools     n333-check (the boundary and budget check), n333-lab (the
+#   tools     n333-check (the boundary and budget check), n333-notices
+#             (THIRD-PARTY.md), n333-sign (release signing), n333-lab (the
 #             network-namespace test bed and the measurements).
 #
 # `n333-check` enforces the direction; see crates/check/src/layers.rs.
@@ -25,7 +26,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.11.0"
 edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"

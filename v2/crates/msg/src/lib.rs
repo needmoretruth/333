@@ -35,8 +35,8 @@ pub use entry::{BEACON_MAGIC, Beacon, Find, Found, MEET_MAX, Meet, Met, Peer, Pu
 pub use file::{FILE_HASH, is_the_file};
 pub use item::{Item, item_id};
 pub use recent::{
-    Observed, PART_BYTES, Part, Prove, RECENT_PAGE, REFUSED_NO_FILE, REFUSED_NO_IDENTITY, REFUSED_NODE, REFUSED_OFF, REFUSED_PEER, REFUSED_SOURCE, Recent,
-    SERVED, Seen, Take, WINDOW, epochs_of, prove_body, runs,
+    History, Observed, PART_BYTES, Part, Prove, RECENT_PAGE, REFUSED_NO_FILE, REFUSED_NO_IDENTITY, REFUSED_NO_WINDOW, REFUSED_NODE, REFUSED_OFF, REFUSED_PEER,
+    REFUSED_SOURCE, Recent, SERVED, Seen, Take, WINDOW, epochs_of, prove_body, runs, window_end,
 };
 pub use records::{Address, Batch, Offer, Opened, Where, bound, open_canonical, open_signed, seal};
 pub use rotation::{Head, Rotation, rotation_rank};

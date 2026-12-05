@@ -90,6 +90,7 @@ fn archive(b: &Block) -> Out {
         "archive_offer" => crate::archive::offer(b),
         "serve_prove" => crate::archive::prove(b),
         "serve_take" => crate::archive::take(b),
+        "serve_history" => crate::archive::history(b),
         "serve_part" => crate::archive::part(b),
         "archive_column" => crate::archive::column(b),
         "archive_head" => crate::archive::head(b),

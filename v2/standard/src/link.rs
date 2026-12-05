@@ -243,7 +243,9 @@ impl Worker {
         let mut done: Vec<String> = std::fs::read_to_string(&done_file).unwrap_or_default().lines().map(str::to_string).collect();
         let reg = Registry::of_home(&self.home.dir);
         let here = n333_modkit::target_here();
-        for e in m.files.iter().filter(|e| e.target == here) {
+        // The manifest of a release lists every system's files; the package carries this
+        // system's modules, not all of them (no 333-mod-tor, which needs a tor program).
+        for e in m.files.iter().filter(|e| e.target == here && dir.join(e.file_name()).is_file()) {
             let Some(name) = e.name.strip_prefix(n333_modkit::PROGRAM_PREFIX) else { continue };
             let have = installed.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
             let wanted = match have {
@@ -322,9 +324,27 @@ impl Worker {
         self.refresh();
     }
 
+    /// Gives the node room for its past windows once (D-116): 333 Standard keeps
+    /// [`n333_engine::HISTORY_STANDARD`] of them where the bare nano keeps none.
+    /// Only when the settings file names no `history` yet, so a user's own
+    /// number, 0 included, stays.
+    fn keep_history(&mut self) {
+        let Ok(text) = std::fs::read_to_string(self.home.dir.join("settings")) else {
+            return;
+        };
+        if text.lines().any(|l| l.split_whitespace().next() == Some("history")) {
+            return;
+        }
+        if let Ok(mut s) = self.home.settings() {
+            s.history = n333_engine::HISTORY_STANDARD;
+            let _ = self.home.save_settings(&s);
+        }
+    }
+
     /// `333-nano start`: the node runs and is registered to start with the
     /// machine (or, with no service manager, runs until the next boot).
     fn start(&mut self) {
+        self.keep_history();
         self.with(|s| (s.node, s.problem) = (Node::Starting, None));
         let done = self.nano(&["start"]);
         match self.problem(done) {

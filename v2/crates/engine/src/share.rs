@@ -63,6 +63,9 @@ pub(crate) struct Serving {
     pub rules: BTreeMap<Identity, u16>,
     /// The epochs the snapshot beside this node covers, when there is one.
     pub snapshot: Option<u32>,
+    /// The oldest window this node keeps past its attendance window
+    /// (`crate::keep`), when it keeps one.
+    pub kept_from: Option<u64>,
     /// Identities that proved themselves, with the epoch their proof names
     /// (only established ones are checked, so at most the watch table's size).
     pub proven: BTreeMap<Identity, u64>,

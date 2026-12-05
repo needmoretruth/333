@@ -275,6 +275,10 @@ pub(crate) fn command(home: &Home, words: &[&str]) -> Result<String, String> {
         ["on", n] => switch(home, n, true),
         ["off", n] => switch(home, n, false),
         ["source", "add", url, key] => add_source(home, url, key),
+        ["source", "official", on @ ("on" | "off")] => {
+            Registry::of_home(&home.dir).set_official(*on == "on").map_err(|e| e.to_string())?;
+            Ok(say(if *on == "on" { "module.official_on" } else { "module.official_off" }, &[]))
+        }
         ["source", "list"] | ["source"] => {
             let all = source::all(&Registry::of_home(&home.dir));
             Ok(if all.is_empty() {

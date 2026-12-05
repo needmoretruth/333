@@ -1,0 +1,74 @@
+# The checks of 333 v2 (the `v2` directory): its three computer workspaces on
+# Linux, macOS and Windows, and the layer rules and the third-party notices.
+name: check-v2
+
+on:
+  push:
+    branches: [main]
+    paths: ["v2/**", ".github/workflows/check-v2.yml"]
+  pull_request:
+    paths: ["v2/**", ".github/workflows/check-v2.yml"]
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  linux:
+    name: Linux, the rules, clippy and tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev
+      - name: The layer and budget rules
+        working-directory: v2
+        run: cargo run -q --locked -p n333-check
+      - name: No licence the tree has not carried before
+        working-directory: v2
+        run: cargo run -q --locked -p n333-notices -- --licences
+      - name: The third-party notices still match the dependencies
+        working-directory: v2
+        run: cargo run -q --locked -p n333-notices -- --check
+      - name: v2
+        working-directory: v2
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+      - name: v2/modules
+        working-directory: v2/modules
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+      - name: v2/standard
+        working-directory: v2/standard
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+
+  other:
+    name: ${{ matrix.os }}, clippy and tests
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - working-directory: v2
+        shell: bash
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+      - working-directory: v2/modules
+        shell: bash
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+      - working-directory: v2/standard
+        shell: bash
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked

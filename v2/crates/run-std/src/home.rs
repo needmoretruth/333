@@ -35,6 +35,10 @@ pub struct Settings {
     pub net: u32,
     /// The address others dial, or none behind a router.
     pub listen: Option<String>,
+    /// The local address the listening socket binds, when the address others dial
+    /// is not one of this machine's own (a container behind its host's port, a
+    /// 1:1 NAT): `listen` stays what others are told. None binds `listen`.
+    pub bind: Option<String>,
     /// Presence batch height for new identities.
     pub height: u8,
     /// An invitation still to be used (`<pin>@<host:port>`).
@@ -75,6 +79,10 @@ pub struct Settings {
     pub encrypt: crate::seal::Encrypt,
     /// Whether the node serves what it observed to archives (spec/archive.md).
     pub serve: bool,
+    /// Windows of what the node observed it keeps after they leave its
+    /// attendance window, and serves (`history N`; the nano keeps none, 333
+    /// Standard [`n333_engine::HISTORY_STANDARD`]).
+    pub history: u32,
     /// The affiliation this node's identities say, as the place list's code and
     /// a number (`CN-3`, `EARTH`, `7`), empty for none (spec/stable.md 11).
     pub affiliation: String,
@@ -87,6 +95,7 @@ impl Default for Settings {
         Self {
             net: n333_rules::MAIN_EPOCH_SECONDS,
             listen: None,
+            bind: None,
             height: u8::try_from(n333_presence::DEFAULT_HEIGHT).unwrap_or(20),
             join: None,
             pinned: Vec::new(),
@@ -104,6 +113,7 @@ impl Default for Settings {
             modules: Vec::new(),
             encrypt: crate::seal::Encrypt::default(),
             serve: true,
+            history: 0,
             affiliation: String::new(),
             message: String::new(),
         }
@@ -196,6 +206,7 @@ impl Home {
             match k {
                 "net" => s.net = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "listen" => s.listen = Some(v.to_string()),
+                "bind" => s.bind = Some(v.to_string()),
                 "height" => s.height = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "join" => s.join = Some(v.to_string()),
                 "pin" => s.pinned.push(v.to_string()),
@@ -212,6 +223,7 @@ impl Home {
                 "contacts" => s.contacts = Some(v.to_string()),
                 "encrypt" => s.encrypt = crate::seal::Encrypt::parse(v).ok_or(io::ErrorKind::InvalidData)?,
                 "serve" => s.serve = v != "0",
+                "history" => s.history = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "affiliation" => s.affiliation = v.to_string(),
                 "message" => s.message = v.to_string(),
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
@@ -236,7 +248,8 @@ impl Home {
                 out.push_str(&format!("{k} {v}\n"));
             }
         }
-        let one = [("genesis", &s.genesis), ("listen", &s.listen), ("join", &s.join), ("contacts", &s.contacts)];
+        out.push_str(&format!("history {}\n", s.history));
+        let one = [("genesis", &s.genesis), ("listen", &s.listen), ("bind", &s.bind), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {
             if let Some(v) = v {
                 out.push_str(&format!("{k} {v}\n"));
@@ -333,4 +346,19 @@ pub fn write_identity(file: &Path, seed: &Seed, inception: &Inception, record: &
     f.write_all(&bytes)?;
     f.sync_all()?;
     fs::rename(&next, file)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bound_address_is_kept_apart_from_the_stated_one() {
+        let home = Home::new(std::env::temp_dir().join(format!("n333-home-bind-{}", std::process::id())));
+        let s = Settings { listen: Some("203.0.113.7:3333".into()), bind: Some("[::]:3333".into()), ..Settings::default() };
+        home.save_settings(&s).unwrap();
+        assert_eq!(home.settings().unwrap(), s);
+        let _ = fs::remove_dir_all(&home.dir);
+    }
 }

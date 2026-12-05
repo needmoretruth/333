@@ -1,19 +1,20 @@
-# What a person downloads instead of installing a compiler.
+# The programs of a 333 release, built where people can see them built.
 #
-# Push a tag that starts with v and this builds the client for every system it can
-# reach and attaches the results to the release of that tag. Nothing here builds on
-# an ordinary push: a release is a thing somebody meant to do.
+# Push a tag v<version> and this builds 333-nano and its modules for every system,
+# and the nano zero board images, into a draft release of that tag. Every file
+# carries a provenance attestation from this workflow.
 #
-# Both forms are built for every system. Both carry Tor, because the machines most
-# likely to run the small one are behind a router and cannot be reached without it;
-# what separates them is the screen. Tor wants a TLS and an SQLite, and where the
-# system has neither, or where this is a cross build and the ones it has are for the
-# wrong architecture, `--features bundled` compiles both into the binary instead.
+# This workflow never holds the release key. A node installs or updates a program
+# only when it is listed in a manifest signed with that key, so the files built
+# here are signed afterwards, on the machine that holds the key:
 #
-# Every file is started on the machine that built it before it is attached, and what
-# it printed is written into the summary of that build, so that "it builds" is never
-# the only thing anybody knows about it. Every file attached carries a provenance
-# attestation from this workflow, and the last job lists the SHA-256 of all of them.
+#     n333-sign release v<version> SEEDFILE DIR
+#
+# downloads them, checks each one's attestation (built here, from this tag), signs
+# the manifest, attaches it, and starts packages.yml, which builds 333 Standard
+# around the signed files and publishes the release. Someone who takes over this
+# repository can change what is downloaded, but cannot make an installed node
+# accept it.
 name: release
 
 on:
@@ -22,62 +23,60 @@ on:
 
 env:
   CARGO_TERM_COLOR: never
+  # The Linux programs are static (musl): one file runs on any distribution. ring's
+  # C and assembly parts are compiled by musl-tools' compiler.
+  CC_x86_64_unknown_linux_musl: musl-gcc
+  CC_aarch64_unknown_linux_musl: musl-gcc
 
 jobs:
-  announce:
-    runs-on: ubuntu-latest
+  open:
+    name: Check the tag and open a draft release
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
       id-token: write
       attestations: write
     steps:
       - uses: actions/checkout@v5
-      # What a person reads before they download anything. It says how to check the
-      # file they took, because a file nobody can check is a file they are asked to
-      # trust, and it asks for the one report nobody thinks to send.
-      - name: Open the release the builds will attach themselves to
+      # A release whose programs say another version, or that would trust no key or
+      # no network, is never built.
+      - name: The tag is the version every program says, and the release is pinned
+        shell: bash
+        run: |
+          set -euo pipefail
+          want="${GITHUB_REF_NAME#v}"
+          for f in v2/Cargo.toml v2/modules/Cargo.toml v2/standard/Cargo.toml v2/standard/pack/Cargo.toml v2/firmware/Cargo.toml; do
+            have="$(sed -n -E '/^\[(workspace\.)?package\]/,/^\[/{s/^version = "(.*)"/\1/p}' "$f")"
+            [ "$have" = "$want" ] || { echo "$f says $have, the tag says $want"; exit 1; }
+          done
+          grep -q '^pub const OFFICIAL_KEY: Option<&str> = Some(' v2/crates/modkit/src/lib.rs || { echo "no official key"; exit 1; }
+          grep -q '^pub const PINNED_GENESIS: Option<Identity> = Some(' v2/crates/run-std/src/node.rs || { echo "no pinned genesis"; exit 1; }
+      - name: Open the draft
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           cat > notes.md <<'NOTES'
-          Download the one that matches your machine, make it executable, and run `333`; it says what to do next. Standard has the screen and carries Tor. Light is the smallest thing that still runs a node, for a machine that is struggling or a system nothing else has been built for. What each command does, and how to build it yourself instead, is in the README.
+          **333 Standard** is the app: the node, its window and its modules in one install. Take the file for your system: `.exe` for Windows, `.dmg` for a Mac, `.deb` for Ubuntu and Debian, `.rpm` for Fedora, `.pkg.tar.zst` for Arch.
 
-          **Checking the file you took.** Download `SHA256SUMS` into the same directory and run
+          **333-nano** is the node alone, for a server or a small machine: `333-nano-<version>-<arch>-<os>`. On Windows run the Linux one in WSL2. Make it executable and run `333-nano help`. Modules (`333-mod-*`) are added with `333-nano module add NAME`, which downloads them from here and checks each against `333-manifest.txt` and its signature.
 
-          ```sh
-          sha256sum -c SHA256SUMS --ignore-missing
-          ```
+          **nano zero** is the node on an ESP32-S3 board (16 MB flash, 8 MB PSRAM): `zero-*.bin`, written by `333-nano esp32 flash` or by 333 Standard.
 
-          It says `OK` beside your file if it is, byte for byte, the file attached here. On a Mac `shasum -a 256 <file>` prints the number, and on Windows `certutil -hashfile <file> SHA256` does; it should be the one on that file's line. With the GitHub command line installed,
+          **Checking a file.** `sha256sum -c SHA256SUMS --ignore-missing` says `OK` beside each file that is byte for byte the one attached here. `gh attestation verify FILE --repo needmoretruth/333` says this repository's workflows built it, and from which commit. 333-nano and its modules check the signed manifest themselves before they install or update anything.
 
-          ```sh
-          gh attestation verify <file> --repo needmoretruth/333
-          ```
-
-          says more: that this repository's release workflow built that file, and from which commit. Neither says the code does what it should. That is what the source is for.
-
-          Each file was started on the machine that built it before it was attached: asked its version, given a name, and, where that machine could run it natively, made to run a node on 127.0.0.1 and answer a knock. What it printed is in the summary of each build:
+          The notices of the other people's code these programs carry are in `THIRD-PARTY.md`.
           NOTES
-          printf '%s\n' "$RUN_URL" >> notes.md
-          cat >> notes.md <<'NOTES'
-
-          A report is the only way anybody learns that one of these files works on a machine like yours. If you run a node on one, say what happened, including that it worked: https://github.com/needmoretruth/333/issues/new?template=kept-a-vigil.yml
-          NOTES
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
-      # The binaries below are statically linked and carry other people's packages,
-      # whose licences ask that their notices travel with the copies. This is the only
-      # place a person who downloaded a binary and never saw the repository can find them.
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: THIRD-PARTY.md
+          subject-path: v2/THIRD-PARTY.md
       - name: Attach the third-party notices
-        run: gh release upload "$GITHUB_REF_NAME" THIRD-PARTY.md --clobber
+        run: gh release upload "$GITHUB_REF_NAME" v2/THIRD-PARTY.md --clobber
         env:
           GH_TOKEN: ${{ github.token }}
 
   build:
-    needs: announce
+    needs: open
     permissions:
       contents: write
       id-token: write
@@ -85,287 +84,151 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `runs` is how the file is started once it is built: `native` on the machine
-        # itself, `rosetta` for an Intel Mac file on an Apple silicon machine, and
-        # `qemu-<arch>` for an ARM file, emulated one program at a time against the
-        # C library the cross compiler brought (`sysroot`).
+        # `name` is the system as manifests name it. `runs` is how a built file is
+        # started before it is attached: on the machine itself, or under Rosetta for
+        # an Intel Mac file built on Apple silicon.
         include:
-          - name: Standard, Linux on x86-64
-            os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            features: ""
-            packages: "pkg-config libssl-dev libsqlite3-dev"
-            binary: "333"
-            asset: 333-x86_64-linux
+          - name: x86_64-linux
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            tor: "-p n333-mod-tor"
             runs: native
-          - name: Light, Linux on x86-64
-            os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            features: --no-default-features --features tor
-            packages: pkg-config libssl-dev libsqlite3-dev
-            binary: "333"
-            asset: 333-light-x86_64-linux
+          - name: aarch64-linux
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            tor: "-p n333-mod-tor"
             runs: native
-          - name: Standard, Linux on 64-bit ARM
-            os: ubuntu-latest
-            target: aarch64-unknown-linux-gnu
-            features: --features bundled
-            packages: "gcc-aarch64-linux-gnu qemu-user"
-            binary: "333"
-            asset: 333-aarch64-linux
-            runs: qemu-aarch64
-            sysroot: /usr/aarch64-linux-gnu
-          - name: Light, Linux on 64-bit ARM
-            os: ubuntu-latest
-            target: aarch64-unknown-linux-gnu
-            features: --no-default-features --features bundled
-            packages: "gcc-aarch64-linux-gnu qemu-user"
-            binary: "333"
-            asset: 333-light-aarch64-linux
-            runs: qemu-aarch64
-            sysroot: /usr/aarch64-linux-gnu
-          - name: Standard, Linux on ARMv6, which is a Raspberry Pi Zero
-            os: ubuntu-latest
-            target: arm-unknown-linux-gnueabihf
-            features: --features bundled
-            packages: "gcc-arm-linux-gnueabihf qemu-user"
-            binary: "333"
-            asset: 333-armv6-linux
-            runs: qemu-arm
-            sysroot: /usr/arm-linux-gnueabihf
-          - name: Light, Linux on ARMv6, which is a Raspberry Pi Zero
-            os: ubuntu-latest
-            target: arm-unknown-linux-gnueabihf
-            features: --no-default-features --features bundled
-            packages: "gcc-arm-linux-gnueabihf qemu-user"
-            binary: "333"
-            asset: 333-light-armv6-linux
-            runs: qemu-arm
-            sysroot: /usr/arm-linux-gnueabihf
-          - name: Standard, macOS on Apple silicon
-            os: macos-latest
+          - name: aarch64-macos
+            os: macos-15
             target: aarch64-apple-darwin
-            features: ""
-            packages: ""
-            binary: "333"
-            asset: 333-aarch64-macos
+            tor: "-p n333-mod-tor"
             runs: native
-          - name: Light, macOS on Apple silicon
-            os: macos-latest
-            target: aarch64-apple-darwin
-            features: --no-default-features --features tor
-            packages: ""
-            binary: "333"
-            asset: 333-light-aarch64-macos
-            runs: native
-          - name: Standard, macOS on Intel
-            os: macos-latest
+          - name: x86_64-macos
+            os: macos-15
             target: x86_64-apple-darwin
-            features: ""
-            packages: ""
-            binary: "333"
-            asset: 333-x86_64-macos
+            tor: "-p n333-mod-tor"
             runs: rosetta
-          - name: Light, macOS on Intel
-            os: macos-latest
-            target: x86_64-apple-darwin
-            features: --no-default-features --features tor
-            packages: ""
-            binary: "333"
-            asset: 333-light-x86_64-macos
-            runs: rosetta
-          - name: Standard, Windows on x86-64
-            os: windows-latest
+          # The Windows files are what 333 Standard's installer carries. 333-mod-tor
+          # needs Unix; Standard uses 333-mod-arti, which has Tor built in.
+          - name: x86_64-windows
+            os: windows-2025
             target: x86_64-pc-windows-msvc
-            features: --features bundled
-            packages: ""
-            binary: "333.exe"
-            asset: 333-x86_64-windows.exe
-            runs: native
-          - name: Light, Windows on x86-64
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-            features: --no-default-features --features bundled
-            packages: ""
-            binary: "333.exe"
-            asset: 333-light-x86_64-windows.exe
+            tor: ""
             runs: native
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
-      - if: matrix.packages != ''
-        run: sudo apt-get update
-      - if: matrix.packages != ''
-        run: sudo apt-get install -y ${{ matrix.packages }}
-      - run: rustup target add ${{ matrix.target }}
-      - run: cargo build --release --locked --target ${{ matrix.target }} ${{ matrix.features }}
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
-          AR_aarch64_unknown_linux_gnu: aarch64-linux-gnu-ar
-          CARGO_TARGET_ARM_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-          CC_arm_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
-          AR_arm_unknown_linux_gnueabihf: arm-linux-gnueabihf-ar
-      - shell: bash
-        run: cp target/${{ matrix.target }}/release/${{ matrix.binary }} ${{ matrix.asset }}
-      # Before it is attached, not after: a file that cannot say its own version on the
-      # machine that built it is not attached at all. Everything run, and everything it
-      # printed, goes into the summary of this build, which the release notes link to.
-      #
-      # Nothing here reaches past this machine. The vigil listens on 127.0.0.1 and is
-      # told not to use the meeting point, not to announce itself, and not to ask a
-      # router for anything.
-      - name: Run it on the machine that built it
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      # v2/rust-toolchain.toml names the compiler; this adds the target to it.
+      - working-directory: v2
+        run: rustup target add ${{ matrix.target }}
+      - name: Build the node and the modules that live beside it
+        working-directory: v2
+        run: cargo build --release --locked --target ${{ matrix.target }} -p n333-nano -p n333-mod-meet -p n333-mod-esp32 ${{ matrix.tor }}
+      - name: Build the heavier modules (archive, arti, update)
+        working-directory: v2/modules
+        run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Name each file as the manifest will
         shell: bash
-        timeout-minutes: 15
         env:
-          NAME: ${{ matrix.name }}
-          ASSET: ${{ matrix.asset }}
-          RUNS: ${{ matrix.runs }}
-          SYSROOT: ${{ matrix.sysroot }}
+          TARGET: ${{ matrix.target }}
+          SYSTEM: ${{ matrix.name }}
         run: |
           set -euo pipefail
-          ran="$(mktemp)"
-          start=()
-          native=yes
-          case "$RUNS" in
-            native) ;;
-            rosetta)
-              if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
-                {
-                  echo "### $NAME: \`$ASSET\`"
-                  echo
-                  echo "Not run: this machine cannot run x86-64 code, so nothing here has started this file."
-                } >> "$GITHUB_STEP_SUMMARY"
-                exit 0
-              fi
-              start=(arch -x86_64)
-              ;;
-            qemu-*)
-              emulator="$(command -v "$RUNS" || command -v "$RUNS-static")"
-              start=("$emulator" -L "$SYSROOT")
-              native=no
-              ;;
-          esac
-          # Every command goes into the record exactly as typed, then what it printed.
-          say() {
-            {
-              printf '$ 333 %s\n' "$*"
-              ${start[@]+"${start[@]}"} "./$ASSET" "$@" 2>&1
-              printf '\n'
-            } >> "$ran"
-          }
-          record() {
-            {
-              echo "### $NAME: \`$ASSET\`"
-              echo
-              case "$RUNS" in
-                native) echo "Run natively on \`$RUNNER_OS\` \`$RUNNER_ARCH\`, the machine that built it." ;;
-                rosetta) echo "Run under Rosetta on \`$RUNNER_OS\` \`$RUNNER_ARCH\`, the machine that built it." ;;
-                *) echo "Run under \`$RUNS\` user emulation on \`$RUNNER_OS\` \`$RUNNER_ARCH\`, against the C library in \`$SYSROOT\`. That shows the file starts on an ARM Linux; it does not show it starts on a particular board." ;;
-              esac
-              echo
-              echo '```'
-              cat "$ran"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          }
-          trap record EXIT
-
-          home="$(mktemp -d)"
-          chmod 700 "$home"
-          say --version
-          say --data-dir "$home" id
-
-          if [ "$RUNS" = qemu-arm ]; then
-            # The Pi Zero is ARMv6. Whether everything linked into this file stays within
-            # ARMv6 is written in its build attributes, and this is what they say.
-            {
-              printf '$ arm-linux-gnueabihf-readelf -A %s\n' "$ASSET"
-              arm-linux-gnueabihf-readelf -A "$ASSET" | grep -E 'Tag_CPU_arch|Tag_FP_arch|Tag_THUMB_ISA_use' || true
-              printf '\n'
-            } >> "$ran"
-          fi
-          [ "$native" = yes ] || exit 0
-
-          # A vigil on this machine, knocked on once from a second directory. Whatever
-          # happens, what the vigil said goes into the record after everything else, and
-          # it is not left running.
-          vigil="$(mktemp -d)"
-          chmod 700 "$vigil"
-          log="$(mktemp)"
-          ${start[@]+"${start[@]}"} "./$ASSET" --data-dir "$vigil" serve --plain --no-meet --no-mdns --no-upnp --bind 127.0.0.1:33333 > "$log" 2>&1 &
-          pid=$!
-          served() {
-            kill "$pid" 2>/dev/null || true
-            {
-              printf '$ 333 --data-dir %s serve --plain --no-meet --no-mdns --no-upnp --bind 127.0.0.1:33333\n' "$vigil"
-              cat "$log"
-            } >> "$ran"
-            record
-          }
-          trap served EXIT
-          for _ in $(seq 120); do
-            grep -q 'answer   127.0.0.1:33333' "$log" && break
-            kill -0 "$pid" 2>/dev/null || break
-            sleep 0.5
+          version="${GITHUB_REF_NAME#v}"
+          exe=""
+          [ "$RUNNER_OS" = Windows ] && exe=".exe"
+          mkdir out
+          # The same list n333-sign release expects: seven programs, no Tor module on Windows.
+          programs="333-nano 333-mod-meet 333-mod-esp32 333-mod-archive 333-mod-arti 333-mod-update"
+          [ "$RUNNER_OS" = Windows ] || programs="$programs 333-mod-tor"
+          for name in $programs; do
+            f="v2/target/$TARGET/release/$name$exe"
+            [ -f "$f" ] || f="v2/modules/target/$TARGET/release/$name$exe"
+            cp "$f" "out/$name-$version-$SYSTEM"
           done
-          grep -q 'answer   127.0.0.1:33333' "$log"
-          say --data-dir "$home" --timeout 30 ping 333:127.0.0.1:33333
-          grep -q 'witness  ' "$ran"
-          if [ "$RUNNER_OS" = Windows ]; then
-            # Windows has no Ctrl-C to send to one process from outside it.
-            kill "$pid" 2>/dev/null || taskkill //F //PID "$(cat "/proc/$pid/winpid")"
-            wait "$pid" || true
-          else
-            # What a person at the terminal does, and the vigil has to end cleanly on it.
-            kill -INT "$pid"
-            wait "$pid"
+          ls -l out
+      - name: Start each file on the machine that built it
+        shell: bash
+        env:
+          RUNS: ${{ matrix.runs }}
+        run: |
+          set -euo pipefail
+          start=()
+          if [ "$RUNS" = rosetta ]; then
+            if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+              echo "Not run: this machine cannot run x86-64 code." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            start=(arch -x86_64)
           fi
+          cd out
+          nano="$(ls 333-nano-*)"
+          if [ "$RUNNER_OS" = Windows ]; then cp "$nano" try.exe; nano=try.exe; fi
+          {
+            echo "### ${{ matrix.name }}"
+            echo '```'
+            ${start[@]+"${start[@]}"} "./$nano" version
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          rm -f try.exe
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: ${{ matrix.asset }}
+          subject-path: out/333-*
       - shell: bash
-        run: gh release upload "$GITHUB_REF_NAME" "${{ matrix.asset }}" --clobber
+        run: gh release upload "$GITHUB_REF_NAME" out/333-* --clobber
         env:
           GH_TOKEN: ${{ github.token }}
 
-  # One list of every file the release carries, made from what is actually attached
-  # rather than from what was meant to be. Run even if one of the builds failed, so that
-  # the files that did make it can still be checked.
-  sums:
-    name: The SHA-256 of every file attached
-    needs: build
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
+  # The nano zero firmware, with Espressif's Rust compiler for the Xtensa chip,
+  # at the versions the firmware was made with.
+  board:
+    name: nano zero board images
+    needs: open
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
       id-token: write
       attestations: write
+    env:
+      ESPUP: "0.19.0"
+      ESPFLASH: "4.7.0"
+      ESP_RUST: "1.97.0.0"
     steps:
-      - name: Take every file attached to the release
-        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir attached
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - name: List their SHA-256
+      - uses: actions/checkout@v5
+      - name: Install espup, the esp toolchain and espflash
+        shell: bash
         run: |
           set -euo pipefail
-          # Left over from an earlier run of this job for the same tag, and not a file
-          # that can list itself.
-          rm -f attached/SHA256SUMS
-          (cd attached && sha256sum -- *) > SHA256SUMS
-          {
-            echo '### SHA256SUMS'
-            echo
-            echo '```'
-            cat SHA256SUMS
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o "$HOME/.local/bin/espup" "https://github.com/esp-rs/espup/releases/download/v$ESPUP/espup-x86_64-unknown-linux-gnu"
+          chmod +x "$HOME/.local/bin/espup"
+          curl -fsSL -o espflash.zip "https://github.com/esp-rs/espflash/releases/download/v$ESPFLASH/espflash-x86_64-unknown-linux-gnu.zip"
+          unzip -o espflash.zip -d "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/espup" install --targets esp32s3 --toolchain-version "$ESP_RUST" --export-file "$HOME/export-esp.sh"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Build the firmware, without and with the screen
+        working-directory: v2/firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          . "$HOME/export-esp.sh"
+          elf=target/xtensa-esp32s3-none-elf/release/333-nano-zero
+          mkdir -p ../../board
+          for kind in plain screen; do
+            if [ "$kind" = screen ]; then features=(--features screen); prefix=zero-screen; else features=(); prefix=zero; fi
+            cargo build --release --locked ${features[@]+"${features[@]}"}
+            espflash save-image --chip esp32s3 --flash-size 16mb --partition-table partitions.csv --merge --skip-padding "$elf" "../../board/$prefix-full.bin"
+            espflash save-image --chip esp32s3 --flash-size 16mb "$elf" "../../board/$prefix-app.bin"
+          done
+          ls -l ../../board
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: SHA256SUMS
-      - name: Attach the list
-        run: gh release upload "$GITHUB_REF_NAME" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+          subject-path: board/zero-*.bin
+      - run: gh release upload "$GITHUB_REF_NAME" board/zero-*.bin --clobber
         env:
           GH_TOKEN: ${{ github.token }}

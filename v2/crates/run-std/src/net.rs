@@ -322,13 +322,14 @@ pub(crate) async fn bind(
     let transport = n333_modkit::Registry::of_home(&home.dir).transport()?;
     if transport.is_none() {
         if let Some(l) = &settings.listen {
-            listen(l.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone(), doors.clone()).await?;
+            let local = settings.bind.as_ref().unwrap_or(l);
+            listen(local.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone(), doors.clone()).await?;
         }
         return Ok((None, None));
     }
     // Nothing of this run sees the machine's address: no beacons, no BitTorrent
     // DHT, no --listen, no router asked for a port, no door.
-    (settings.nearby, settings.mainline_dht, settings.listen) = (false, false, None);
+    (settings.nearby, settings.mainline_dht, settings.listen, settings.bind) = (false, false, None, None);
     let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone(), doors.clone()).await?;
     Ok((transport, Some(forward)))
 }

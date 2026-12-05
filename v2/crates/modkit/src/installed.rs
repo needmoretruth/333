@@ -202,16 +202,39 @@ impl Registry {
         let mut all = self.sources()?;
         all.retain(|(u, _)| u != url);
         all.push((url.to_string(), key));
+        self.write_sources(&all, self.official_off())
+    }
+
+    /// Whether the user stopped trusting the official source (`official off` in
+    /// the sources file): a user may take programs only from sources they chose.
+    #[must_use]
+    pub fn official_off(&self) -> bool {
+        read_lines(&self.dir.join("sources")).unwrap_or_default().iter().any(|w| matches!(w.as_slice(), [a, b] if a == "official" && b == "off"))
+    }
+
+    /// Trusts the official source again, or stops trusting it.
+    ///
+    /// # Errors
+    /// When the file cannot be read or written.
+    pub fn set_official(&self, on: bool) -> io::Result<()> {
+        self.write_sources(&self.sources()?, !on)
+    }
+
+    fn write_sources(&self, all: &[(String, SourceKey)], official_off: bool) -> io::Result<()> {
         fs::create_dir_all(&self.dir)?;
-        let text: String = all.iter().map(|(u, k)| format!("source {u} {}\n", k.text())).collect();
+        let mut text: String = all.iter().map(|(u, k)| format!("source {u} {}\n", k.text())).collect();
+        if official_off {
+            text.push_str("official off\n");
+        }
         replace(&self.dir.join("sources"), text.as_bytes())
     }
 
-    /// The sources to ask, in order: the user's, then the official one.
+    /// The sources to ask, in order: the user's, then the official one unless
+    /// the user turned it off.
     #[must_use]
     pub fn trusted_sources(&self) -> Vec<(String, SourceKey)> {
         let mut out = self.sources().unwrap_or_default();
-        if let Some(key) = crate::OFFICIAL_KEY.and_then(SourceKey::parse) {
+        if let Some(key) = crate::OFFICIAL_KEY.and_then(SourceKey::parse).filter(|_| !self.official_off()) {
             out.push((crate::OFFICIAL_URL.into(), key));
         }
         out
