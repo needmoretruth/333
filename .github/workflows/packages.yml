@@ -1,7 +1,7 @@
 # 333 Standard's packages, made around the signed files of a release.
 #
 # Started by `n333-sign release` once the manifest is signed and attached (or by
-# hand: gh workflow run packages.yml --ref v<version> -f tag=v<version>). It takes
+# hand: gh workflow run packages.yml --ref main -f tag=v<version>). It takes
 # the draft release's 333-nano, modules, manifest and board images, checks the
 # manifest against the official key built into the code, and packs them with the
 # window into the Windows installer, the macOS disk image and the deb, rpm and

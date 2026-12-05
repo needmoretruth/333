@@ -103,7 +103,10 @@ pub(crate) fn release(tag: &str, seed: &str, dir: &str) -> Result<String, String
     let (text, sig) = (folder.join(TEXT_NAME).display().to_string(), folder.join(SIG_NAME).display().to_string());
     gh(&["release", "upload", tag, &text, &sig, "--repo", REPO])?;
     said.push(format!("{TEXT_NAME} and {SIG_NAME} are on the release"));
-    gh(&["workflow", "run", PACKAGES, "--repo", REPO, "--ref", tag, "-f", &format!("tag={tag}")])?;
+    // The workflow is taken from main and the code from the tag it is given: a fix to the
+    // workflow made after the tag then still applies to this release (v0.11.0's first run
+    // could not see its own draft).
+    gh(&["workflow", "run", PACKAGES, "--repo", REPO, "--ref", "main", "-f", &format!("tag={tag}")])?;
     said.push(format!("{PACKAGES} started on {tag}: it builds 333 Standard; the release stays a draft until gh release edit {tag} --draft=false --latest"));
     Ok(said.join("\n"))
 }
