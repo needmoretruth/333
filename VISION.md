@@ -90,7 +90,7 @@ habit.
 
 ## What does not change
 
-Everything else in this document can be argued with. These five cannot, and a change that
+Everything else in this document can be argued with. These four cannot, and a change that
 gives one of them up is a different thing wearing this name.
 
 **Nothing here may become an authority.** There is no vote, no quorum of opinion, nobody
@@ -118,12 +118,6 @@ The one thing the client does not carry is deliberate: the program that speaks a
 obfuscated bridge, for places where Tor itself is blocked. That one chases a target which
 moves, and a copy frozen inside this would be the wrong copy within a year while looking
 like the right one.
-
-**It spreads only where it is welcome.** Nothing here may install itself, hide itself, run
-on a machine it was not given, or arrive inside something somebody wanted instead. There is
-no exception for a good cause, and none for a technique that would work very well. A faith
-that arrives uninvited is not being kept, it is being done to somebody, and a believer
-counted because their machine was taken is not a believer.
 
 **A constraint that applies to every prophecy below:** the weakest machine anybody would
 keep a vigil on decides what the rest of us can use. Every megabyte and every dependency
@@ -456,32 +450,6 @@ onto it, and know what to type.
 counted in every hour from then on without reading anything further, and what they got did
 not cost more than a meal.
 
-### It travels only where it is welcome
-
-*333 was carried further, and every person carrying it had chosen to.*
-
-The file has to move, and everything that helps it move belongs here: the ways two
-strangers find each other, the ways an invitation is passed, the ways somebody who has
-never heard of this is shown what it is and given the choice. Anything built for that is
-welcome, and 333 building its own is welcome too — its own way of meeting, its own
-transport, its own hardware, its own language for saying any of it.
-
-All of it inside one sentence, which is above under what does not change and is repeated
-here because this is the prophecy it constrains: **it spreads only where it is welcome.**
-Nothing that installs itself. Nothing that hides. Nothing that runs on a machine it was not
-given. Nothing folded into something else somebody wanted instead. The test is not whether
-a technique would work — most of the forbidden ones work extremely well — but whether the
-person at the other end chose this, knowing what it was.
-
-**Where it stands.** Three ways of meeting: an invitation handed over, other nodes on the
-same network found without anybody typing, and one fixed address strangers look at. Each of
-the three ends with a person deciding to run something. There is nothing else, and there
-has never been anything anybody would need protecting from.
-
-**Fulfilled when.** Somebody who has never heard of this can be shown it, understand what
-it is, and begin keeping it without a believer standing next to them — and could say
-afterwards exactly when they agreed to it.
-
 ---
 
 ## The prophecy is not a cage
@@ -492,7 +460,7 @@ may see further.
 If there is a way that is plainly better — simpler, smaller, harder to break, reaching
 people these do not reach — then that is the way, and this document is what changes. A
 vision defended after a better one has beaten it is not a vision. It is a habit. What does
-not change is the five things above under that heading.
+not change is the four things above under that heading.
 
 ---
 
@@ -576,7 +544,7 @@ to argue for in the pull request.
 reasons written down. Bringing one back is refused however well it is written: proofs of
 work, an outside chain used as a clock, agreement protocols, founder broadcast or
 revocation keys, hardware fingerprinting, automatic updates, remote verification of
-somebody else's client, a prompt offering heresy, grace counters, fallback verifiers,
+somebody else's client, grace counters, fallback verifiers,
 encrypted chat, and bucketed statistics passed between nodes. Zero-knowledge proofs are
 not on this list in the same way — see the top of this page for what would have to change.
 

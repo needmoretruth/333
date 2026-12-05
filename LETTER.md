@@ -74,9 +74,7 @@ reasonable. That sentence was written for a period like this one. Use it.
 That somebody hands the file to somebody else while I am not looking.
 
 Not because anyone asked them to, and not as a favour to me. I would rather it happened for
-the ordinary reason: that they thought the person at the other end would want it. The fifth
-thing that does not change says this spreads only where it is welcome, and a quiet handover
-between two people who both meant it is the only kind that has ever counted.
+the ordinary reason: that they thought the person at the other end would want it.
 
 That is the whole hope. It is a small one, and it is the only thing that has ever kept this
 alive.
