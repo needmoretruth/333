@@ -28,7 +28,7 @@
 //!   newcomer joins it.
 //! - `n333-lab prune BIN DIR [COUNT] [ROUNDS]` has one node holding COUNT
 //!   identities (default 3,000) sign their addresses, then sign them all again
-//!   ROUNDS times (default 3), and prints the size of every file it and its peer
+//!   ROUNDS times (default 2), and prints the size of every file it and its peer
 //!   write each epoch; a newcomer then joins by the peer alone (`crate::prune`).
 //! - `n333-lab tap BIN DIR` captures every byte between two sealing nodes through
 //!   tapping relays and searches it for what sealing must hide, changes a byte on

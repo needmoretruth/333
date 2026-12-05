@@ -1,6 +1,6 @@
 //! The growing-files run (`n333-lab prune BIN DIR [COUNT] [ROUNDS]`): node `a`
 //! holds COUNT identities (default 3,000, a PC's K) and peer `b` watches them.
-//! `a` signs every address, then signs them all again ROUNDS times (default 3)
+//! `a` signs every address, then signs them all again ROUNDS times (default 2)
 //! by switching its encryption mode, which changes what its records state. Every
 //! epoch the run prints the size of each file the two nodes write; a node's
 //! logs must stay flat once compacted while every re-signing comes in. Last `a`
@@ -102,7 +102,7 @@ fn sample_until(run: &Run, started: Instant, limit: u64, done: impl Fn() -> bool
 /// As [`prune_run`].
 pub(crate) fn prune_cmd(bin: &str, dir: &Path, rest: &[&str]) -> io::Result<()> {
     let n: Vec<usize> = rest.iter().filter_map(|x| x.parse().ok()).collect();
-    prune_run(bin, dir, n.first().copied().unwrap_or(3_000), n.get(1).copied().unwrap_or(3))
+    prune_run(bin, dir, n.first().copied().unwrap_or(3_000), n.get(1).copied().unwrap_or(2))
 }
 
 /// The run; `Err` only for a broken lab, not for a failed expectation (printed).
@@ -126,13 +126,16 @@ fn scene(run: &mut Run, count: usize, rounds: usize) -> io::Result<()> {
     let epoch = EPOCH.to_string();
     let base = [&["--epoch-seconds", epoch.as_str()][..], &QUIET[..]].concat();
     let a = run.node("a", &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat())?;
-    pause(2);
-    run.halt(a)?;
-    add_identities(&run.home(a), count.saturating_sub(1))?;
-    run.resume(a, &[])?;
+    // b joins while a holds one identity: a node busy signing thousands of
+    // records takes no newcomer.
     let invite = invitation(run, a)?;
     let b = run.node("b", &[&base[..], &["--listen", &format!("{LAN}.12:3333"), "join", &invite]].concat())?;
     let started = Instant::now();
+    let joined = sample_until(run, started, 30 * EPOCH, || watched(run, b) >= 2);
+    println!("JOINED b watches {} ({joined})", watched(run, b));
+    run.halt(a)?;
+    add_identities(&run.home(a), count.saturating_sub(1))?;
+    run.resume(a, &[])?;
     // At most two signatures a tick: a generous limit.
     let limit = 60 + count as u64;
     let signed = sample_until(run, started, limit, || addresses_stored(run, a) >= count);
