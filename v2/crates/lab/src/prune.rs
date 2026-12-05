@@ -148,13 +148,15 @@ fn scene(run: &mut Run, count: usize, rounds: usize) -> io::Result<()> {
     for round in 1..=rounds {
         // Another mode states another key: every address is signed again.
         let mode = if round % 2 == 1 { "off" } else { "on" };
+        // a's log counts every record it ever stored: this round's come on top.
+        let before = addresses_stored(run, a);
         run.halt(a)?;
         run.resume(a, &["--encrypt", mode])?;
         let t = Instant::now();
-        let signed = sample_until(run, started, limit, || addresses_stored(run, a) >= count);
+        let signed = sample_until(run, started, limit, || addresses_stored(run, a) >= before + count);
         println!(
             "ROUND {round} a signed {} addresses again ({signed}) in {:.0} s; b stored {} addresses so far",
-            addresses_stored(run, a),
+            addresses_stored(run, a).saturating_sub(before),
             t.elapsed().as_secs_f64(),
             addresses_stored(run, b)
         );
