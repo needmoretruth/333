@@ -15,5 +15,5 @@ options=('!strip' '!debug')
 package() {
   cp -a "${N333_TREE:?set N333_TREE to the n333-pack tree folder}/usr" "$pkgdir/"
   install -D -m 644 "$pkgdir/usr/share/doc/333-standard/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  for l in "$pkgdir"/usr/share/doc/333-standard/LICENSE.*; do install -m 644 "$l" "$pkgdir/usr/share/licenses/$pkgname/"; done
+  for l in "$pkgdir"/usr/share/doc/333-standard/{LICENSE.*,NOTICES.*,THIRD-PARTY.md}; do install -m 644 "$l" "$pkgdir/usr/share/licenses/$pkgname/"; done
 }

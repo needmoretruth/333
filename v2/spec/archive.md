@@ -113,10 +113,69 @@ that does not answer within 15 seconds is left out for three rounds.
 lines, then `server <identity> <address> <epochs>` per watched identity whose
 newest address record offers capability 5 and states an address (never the
 node's own), with `epochs` counted on to the current epoch as above, and
-`snapshot <identity> <address> <epochs>` likewise for capability 6.
+`snapshot <identity> <address> <epochs>` likewise for capability 6, and
+`history <identity> <address> <epochs>` for capability 9 (below).
 `status` adds `served bytes=<n> refused=<n> bytes-before=<n>
 refused-before=<n>`: what serving gave and refused in this epoch and the one
 before.
+
+### 1.1 Keeping past windows (protocol; capability 9, version 1)
+
+A node counts by its window and forgets each epoch as it leaves. So that a new
+node, an archive that started late, or one that was off for longer than a
+window can still fill what it missed from ordinary nodes, a node may keep what
+it observed after it leaves the window, and serve it.
+
+**What is kept.** Windows are aligned: window `w` is the epochs `333 w ..= 333 w
++ 332`. As each epoch leaves the node's window, the node writes its marks into
+the file of the epoch's window: whether its watch ran then, and for each
+identity it watched then or counted present then, whether it counted it
+present. A row holds the identity, `first_seen` and `since` (u32 each), the
+rule number of its newest address record when the row was made (u16) and the
+window's 333 bits; the file is the window number (u64), the `ran` bits and the
+rows sorted by identity: 56 bytes and 90 bytes per identity (a choice of this
+program; only the answers below are protocol). The node keeps at most `history`
+windows (choice; default 0 in the nano, 333 in 333 Standard, so about 70 years
+of the main network and at most about 90 MB at K = 3,000) and drops the oldest
+past that. The files are on disk only: one is read while an epoch leaves or a
+History is answered. They hold no network address.
+
+**Offer.** Capability 9 (FROZEN) in `offers`, `(9, n)` with `n` the epochs
+from the first epoch of the oldest window the node keeps (or, while none has
+left its window yet, of the window it first ran in) to the record's epoch. An
+asker adds the epochs since the record's own, without the 333 bound, as for 6.
+When the node drops its oldest window `n` is an epoch-count too high until the
+next record; the asker learns it from refusal 7.
+
+**Request.** History (kind 30, FROZEN): `window` (u64), `after` (an identity or
+none), `most` (u16), `documents` (bool), the identities the node kept in that
+window, in ascending byte order, strictly after `after`.
+
+**Answer.** Observed (kind 21) as for Recent, with `closed = 333 window + 332`,
+so the runs cover exactly the window; `ran` and each `present` from the file;
+`value` none (a chain value of today proves the past ones, and Recent carries
+it); `document` only when asked and the node still holds it. Refusal 7
+(FROZEN): the node keeps no such window (it ran in none of it, dropped it, or
+the window has not left its attendance window yet). Pages and shares as for
+Recent: History and Recent draw on the same shares.
+
+**Asking** (default). An archive whose first epoch to fill lies before the
+oldest epoch a Recent answer covers (`current - 334`) asks, window by window
+from the oldest it lacks, nodes that offer 9 and reach back into that window,
+in random order, until three answered for it. A new archive starts as far back
+as three such nodes reach (as far as all of them reach when fewer offer). When
+some node keeps a window but none gave it this round (its share was used, or it
+did not answer), the archive seals only up to the window before and asks again
+next round; a window nobody keeps is sealed as it is, its epochs with nobody
+present.
+
+**Local API.** `servers` lists `history <identity> <address> <epochs>` per
+watched identity whose newest address record offers 9 and states an address.
+The setting `history N` (and `333-nano --history N` with a new identity) sets
+how many windows the node keeps.
+
+Vectors: `serve_history` (the request and an answer of a kept window) and an
+`archive_offer` with capability 9.
 
 ## 2. The archive module (default)
 

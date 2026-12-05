@@ -1,0 +1,83 @@
+//! What the programs carry that is not a Rust package: the fonts, and the Tor bridge
+//! programs 333 Standard puts beside the node. No dependency graph names them, so they
+//! are listed here, each with the licence text kept in the repository, which the
+//! generated file reproduces.
+
+use anyhow::{Context, Result};
+use std::path::Path;
+
+/// One work carried as it is.
+pub(crate) struct Extra {
+    /// Its name.
+    pub(crate) name: &'static str,
+    /// The version or the release it was taken at.
+    pub(crate) version: &'static str,
+    /// Its SPDX licence.
+    pub(crate) licence: &'static str,
+    /// Which program carries it, and how.
+    pub(crate) carried: &'static str,
+    /// Its licence text, from the `v2` directory.
+    pub(crate) text: &'static str,
+}
+
+/// Every work of [`Extra`], in the order the file lists them.
+pub(crate) const EXTRAS: [Extra; 6] = [
+    Extra {
+        name: "Galmuri",
+        version: "glyphs at 13 rows",
+        licence: "OFL-1.1",
+        carried: "nano zero's Korean pack: the glyphs of the letters the board's screen says",
+        text: "crates/zero/fonts/Galmuri-OFL.txt",
+    },
+    Extra {
+        name: "Atkinson Hyperlegible Next",
+        version: "regular, semibold",
+        licence: "OFL-1.1",
+        carried: "333 Standard: the window's text face, cut to the letters it uses",
+        text: "standard/fonts/LICENSE-Atkinson.txt",
+    },
+    Extra {
+        name: "Fraunces",
+        version: "digits at weight 560",
+        licence: "OFL-1.1",
+        carried: "333 Standard: the 333 mark",
+        text: "standard/fonts/LICENSE-Fraunces.txt",
+    },
+    Extra {
+        name: "Noto Sans KR",
+        version: "regular, semibold",
+        licence: "OFL-1.1",
+        carried: "333 Standard: the window's Korean face",
+        text: "standard/fonts/LICENSE-NotoSansKR.txt",
+    },
+    Extra {
+        name: "lyrebird",
+        version: "0.10.0 (59ac7e400c38)",
+        licence: "BSD-2-Clause AND BSD-3-Clause",
+        carried: "333 Standard: Tor bridges (obfs4, webtunnel, meek), a program of its own beside the node",
+        text: "standard/packaging/LICENSE-lyrebird.txt",
+    },
+    Extra {
+        name: "snowflake-client",
+        version: "v2.15.4 (1c644981fb56)",
+        licence: "BSD-3-Clause",
+        carried: "333 Standard: Tor's Snowflake bridge, a program of its own beside the node",
+        text: "standard/packaging/LICENSE-snowflake.txt",
+    },
+];
+
+/// Each work with its licence text, read from `root` (the `v2` directory).
+///
+/// # Errors
+/// When a licence text is missing: then the file would carry a name without the
+/// terms it was given under.
+pub(crate) fn read(root: &Path) -> Result<Vec<(&'static Extra, String)>> {
+    EXTRAS
+        .iter()
+        .map(|e| {
+            let path = root.join(e.text);
+            let body = std::fs::read_to_string(&path).with_context(|| format!("the licence text of {} is missing: {}", e.name, path.display()))?;
+            Ok((e, body.replace("\r\n", "\n")))
+        })
+        .collect()
+}

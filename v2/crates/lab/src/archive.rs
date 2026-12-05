@@ -68,7 +68,7 @@ pub(crate) fn lines_of(log: &Path, start: &str) -> Vec<String> {
 }
 
 /// Starts the archive module beside node `home` in namespace `ns`.
-fn start(run: &Run, module: &str, ns: &str, name: &'static str, home: &Path, more: &[&str]) -> io::Result<Module> {
+pub(crate) fn start(run: &Run, module: &str, ns: &str, name: &'static str, home: &Path, more: &[&str]) -> io::Result<Module> {
     let dir = run.dir.join(name);
     std::fs::create_dir_all(&dir)?;
     std::fs::write(dir.join("s3-key"), format!("{KEY}\n{SECRET}\n"))?;

@@ -13,6 +13,11 @@ pub const WATCH_PC: usize = 3_000;
 /// How many identities a small device (ESP32, browser worker) watches by default.
 pub const WATCH_SMALL: usize = 300;
 
+/// The windows 333 Standard keeps of what it observed (D-116): 70 years of the
+/// main network, at most about 90 MB on disk at K = 3,000 (90 bytes per
+/// identity per window), within the room its user gives it (B155).
+pub const HISTORY_STANDARD: u32 = 333;
+
 /// How a node is set up. The user's choices and the program's defaults live here;
 /// the protocol's rules do not.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +71,11 @@ pub struct Config {
     /// Serve what this node observed to archives that ask, under per-epoch caps
     /// (program default on; spec/archive.md).
     pub serve: bool,
+    /// Windows of 333 epochs of what this node observed that it keeps on disk
+    /// after they leave its attendance window, and serves to archives (program
+    /// default 0: the nano keeps only the window it counts by; 333 Standard
+    /// keeps [`HISTORY_STANDARD`]; spec/archive.md).
+    pub history: u32,
     /// Record bytes per Items frame this node sends (program default
     /// [`FRAME_BYTES`]; a longer record goes alone). Two such frames are in memory
     /// per connection while they are written, so a board with 200 KB of heap
@@ -118,6 +128,7 @@ impl Config {
             plain: true,
             onion: false,
             serve: true,
+            history: 0,
             frame_bytes: FRAME_BYTES,
             pending_bytes: PENDING_BYTES,
             tag: n333_msg::Tag::NONE,

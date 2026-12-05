@@ -21,6 +21,9 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
       the official modules from the folder BIN, for TARGET (x86_64-linux,
       x86_64-windows, aarch64-macos), with a manifest signed by the program SIGN
       (n333-sign) with the source key's seed SEED
+  modules RELEASE TARGET VERSION OUT
+      the same from the folder RELEASE of a signed release (its program files,
+      333-manifest.txt and 333-manifest.sig), for a release build: no seed
   transports GOOS GOARCH OUT
       lyrebird and snowflake-client from source at pinned release tags (git, go)
   tree BIN MODULES TRANSPORTS BOARD OUT
@@ -46,6 +49,7 @@ fn main() -> ExitCode {
     let some = |t: &str| (t != "-").then(|| Path::new(t).to_path_buf());
     let done = match a.as_slice() {
         ["modules", bin, target, version, seed, sign, out] => other::modules(p(bin), target, version, p(seed), p(sign), p(out)),
+        ["modules", release, target, version, out] => other::signed_modules(p(release), target, version, p(out)),
         ["transports", goos, goarch, out] => other::transports(goos, goarch, p(out)),
         ["tree", bin, modules, transports, board, out] => linux::tree(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), p(out)),
         ["deb", tree, version, file] => linux::deb(p(tree), version, p(file)),

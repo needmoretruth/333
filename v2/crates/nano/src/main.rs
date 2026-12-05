@@ -45,6 +45,8 @@ struct Args {
 struct Choices {
     genesis: Option<String>,
     neighbours: Option<usize>,
+    /// Windows of what the node saw it keeps past its count (`--history N`).
+    history: Option<u32>,
     no_nearby: bool,
     seeds: Vec<String>,
     meets: Vec<String>,
@@ -72,6 +74,7 @@ fn parse() -> Result<Args, String> {
             "--epoch-seconds" => a.net = Some(it.next().and_then(|n| n.parse().ok()).ok_or_else(usage)?),
             "--genesis" => c.genesis = Some(it.next().ok_or_else(usage)?),
             "--neighbours" => c.neighbours = Some(it.next().and_then(|n| n.parse().ok()).ok_or_else(usage)?),
+            "--history" => c.history = Some(it.next().and_then(|n| n.parse().ok()).ok_or_else(usage)?),
             "--no-nearby" => c.no_nearby = true,
             "--seed" => c.seeds.push(it.next().ok_or_else(usage)?),
             "--meet" => c.meets.push(it.next().ok_or_else(usage)?),
@@ -107,6 +110,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     let c = &args.choices;
     s = Settings { net: args.net.unwrap_or(s.net), listen: args.listen.clone().or(s.listen), join, genesis: c.genesis.clone().or(s.genesis), ..s };
     s.neighbours = c.neighbours.unwrap_or(s.neighbours);
+    s.history = c.history.unwrap_or(s.history);
     s.nearby = s.nearby && !c.no_nearby;
     s.seeds.extend(c.seeds.iter().cloned());
     s.meets.extend(c.meets.iter().cloned());

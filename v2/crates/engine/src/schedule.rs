@@ -71,6 +71,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.log(ended.event(self.epoch));
         }
         self.epoch = epoch;
+        self.keep_leaving(epoch);
         self.watch.advance(epoch);
         if let Some(c) = closes(epoch).filter(|c| continuous && *c >= self.ran_from) {
             self.watch.ran(c);
