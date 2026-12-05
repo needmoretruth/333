@@ -78,7 +78,12 @@ fn registry(tag: &str) -> Registry {
     let dir = std::env::temp_dir().join(format!("n333-mod-update-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    Registry { dir }
+    let reg = Registry { dir };
+    // The official source is the real release on GitHub. Since v0.11.0 put a signed
+    // list there, a look would also stage the real 333-nano; these tests serve their
+    // own mirrors, so their registries leave it out.
+    reg.set_official(false).unwrap();
+    reg
 }
 
 #[test]
