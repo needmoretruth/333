@@ -208,6 +208,12 @@ pub(crate) fn drawn(
     })
 }
 
+/// A date as one unbreakable word: its hyphens become non-breaking hyphens, so a
+/// caption never wraps a day in two (`2026-` / `12-05`).
+pub(super) fn unbroken(date: &str) -> String {
+    date.replace('-', "\u{2011}")
+}
+
 /// The chart's numbers in one sentence: the epochs and days it covers, and each
 /// count's lowest, highest and latest.
 fn summary(samples: &[Sample], net: u64, words: &Speaker<'_>) -> String {
@@ -216,8 +222,8 @@ fn summary(samples: &[Sample], net: u64, words: &Speaker<'_>) -> String {
     let mut args = vec![
         ("first", Arg::Text(first.to_string())),
         ("last", Arg::Text(last.to_string())),
-        ("from", Arg::Text(chart::day(first, net))),
-        ("to", Arg::Text(chart::day(last, net))),
+        ("from", Arg::Text(unbroken(&chart::day(first, net)))),
+        ("to", Arg::Text(unbroken(&chart::day(last, net)))),
     ];
     type Read = fn(&Sample) -> u64;
     let series: [(&str, &str, &str, Read); 2] = [

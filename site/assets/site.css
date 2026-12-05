@@ -28,6 +28,8 @@ body {
 }
 /* Korean breaks lines between words, as Korean is written; a word longer than the line still wraps. */
 :lang(ko) { word-break: keep-all; }
+/* Japanese has no spaces; the browser breaks it between phrases where it can. */
+:lang(ja) { word-break: auto-phrase; }
 img, svg, canvas { display: block; max-width: 100%; }
 a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--rule-strong); }
 a:hover { text-decoration-color: currentColor; }

@@ -299,7 +299,10 @@ fn growth(
         .say(
             "network-growth-summary",
             &[
-                ("from", Arg::Text(since(first, epoch, net))),
+                (
+                    "from",
+                    Arg::Text(super::status_view::unbroken(&since(first, epoch, net))),
+                ),
                 ("nodes", Arg::Count(created.len() as u64)),
                 (
                     "believers",
