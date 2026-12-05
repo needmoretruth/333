@@ -168,9 +168,9 @@ pub(crate) fn memory_run(bin: &str, dir: &Path, count: usize) -> io::Result<()> 
     result
 }
 
-/// Resident memory (KiB) of node `i`'s process now.
-fn rss(run: &Run, i: usize) -> u64 {
-    run.nodes.get(i).and_then(|n| n.pid).and_then(netns::memory).map_or(0, |m| m.0)
+/// Resident memory and its peak (KiB) of node `i`'s process now.
+fn rss(run: &Run, i: usize) -> (u64, u64) {
+    run.nodes.get(i).and_then(|n| n.pid).and_then(netns::memory).map_or((0, 0), |m| (m.0, m.1))
 }
 
 fn memory_scene(run: &mut Run, count: usize) -> io::Result<()> {
@@ -215,10 +215,12 @@ fn grow(run: &mut Run, p: usize, count: usize) -> io::Result<usize> {
     let mut have = 1;
     for want in [1usize, 2, 5, 20] {
         if want > have {
-            let answer = run.nano(Some("p"), &run.home(p), &["node", "add", &(want - have).to_string()])?;
-            // `node add` stops the process and starts it again.
+            run.nano(Some("p"), &run.home(p), &["node", "add", &(want - have).to_string()])?;
+            // `node add` stops the process and starts it again (and does not
+            // say its number).
+            let home = run.home(p);
             if let Some(n) = run.nodes.get_mut(p) {
-                n.pid = crate::run::started_pid(&answer);
+                n.pid = running(&home);
             }
             have = want;
         }
@@ -230,9 +232,10 @@ fn grow(run: &mut Run, p: usize, count: usize) -> io::Result<usize> {
         pause(2 * EPOCH);
         let lines = api(run, p);
         println!(
-            "MEMNODES p nodes={have} watched={} rss_kib={} believers={} praying={} exact={}",
+            "MEMNODES p nodes={have} watched={} rss_kib={} peak_kib={} believers={} praying={} exact={}",
             value(&lines, "watched"),
-            rss(run, p),
+            rss(run, p).0,
+            rss(run, p).1,
             value(&lines, "believers"),
             value(&lines, "praying"),
             value(&lines, "exact")
@@ -240,4 +243,15 @@ fn grow(run: &mut Run, p: usize, count: usize) -> io::Result<usize> {
         run.memory();
     }
     Ok(have)
+}
+
+/// The process running the node at `home`: the one whose command line is
+/// `... --home HOME run`.
+fn running(home: &Path) -> Option<u32> {
+    let want = format!("--home\0{}\0run\0", home.display());
+    std::fs::read_dir("/proc").ok()?.flatten().find_map(|e| {
+        let pid: u32 = e.file_name().to_str()?.parse().ok()?;
+        let line = std::fs::read(e.path().join("cmdline")).ok()?;
+        String::from_utf8_lossy(&line).contains(&want).then_some(pid)
+    })
 }

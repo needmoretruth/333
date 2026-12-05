@@ -12,7 +12,8 @@ use crate::catalog::say;
 use crate::{io_error, life, recover};
 use n333_engine::{Journal, Local, Platform};
 use n333_rules::epoch_at;
-use n333_run_std::{Home, OsPlatform, Stored, open, read_identity, unix_now, write_identity};
+use n333_run_std::{Home, OsPlatform, Stored, read_identity, unix_now, write_identity};
+use n333_store_fs::FsJournal;
 use std::path::Path;
 
 /// `node ...`.
@@ -25,8 +26,8 @@ pub(crate) fn command(home: &Home, rest: &[&str]) -> Result<String, String> {
     }
 }
 
-/// The most nodes one `node add` makes (each costs a chain, about a tenth of a
-/// second, and a file).
+/// The most nodes one `node add` makes (each costs a chain, about a second at
+/// the default height, and a file).
 const MOST_AT_ONCE: u32 = 100;
 
 /// The home's identity to make nodes of: its first identity file, unless retired.
@@ -45,27 +46,43 @@ fn number() -> u32 {
     u32::from_be_bytes([r[0], r[1], r[2], r[3]]).max(1)
 }
 
-/// Makes a node of the identity in `from` in `home` and stores it with its
-/// chain; returns its identity text.
-pub(crate) fn make(home: &Home, from: &Stored) -> Result<String, String> {
+/// Makes `n` nodes of the identity in `from`, each with its document and first
+/// chain: the slow part, which needs nothing of the running node.
+fn build(home: &Home, from: &Stored, n: u32) -> Result<Vec<(Local, Vec<u8>)>, String> {
     let s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
     let epoch = epoch_at(unix_now(), s.net);
-    let (local, marks) = Local::create_node(from.seed.clone(), from.inception.next, epoch, s.height, number()).ok_or_else(|| say("no_identity", &[]))?;
-    home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
-    let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
-    engine.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
-    Ok(local.id.text())
+    (0..n).map(|_| Local::create_node(from.seed.clone(), from.inception.next, epoch, s.height, number()).ok_or_else(|| say("no_identity", &[]))).collect()
 }
 
-/// `node add [N]`: N more nodes of the home's identity, run by this process
-/// (stopped and started again if it runs).
+/// Stores nodes `build` made in `home` (no node running there): their files,
+/// and their chains in the journal.
+fn store(home: &Home, made: &[(Local, Vec<u8>)]) -> Result<Vec<String>, String> {
+    let mut journal = FsJournal::open(&home.journal()).map_err(|e| io_error(&home.dir, &e))?;
+    let mut ids = Vec::new();
+    for (local, marks) in made {
+        home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
+        journal.put(&Local::chain_key(&local.id, 0), marks);
+        ids.push(local.id.text());
+    }
+    Ok(ids)
+}
+
+/// Makes a node of the identity in `from` in `home` and stores it; returns its
+/// identity text.
+pub(crate) fn make(home: &Home, from: &Stored) -> Result<String, String> {
+    Ok(store(home, &build(home, from, 1)?)?.concat())
+}
+
+/// `node add [N]`: N more nodes of the home's identity, run by this process. A
+/// running node keeps running while they are made and stops only for the
+/// moment they are stored.
 fn add(home: &Home, n: u32) -> Result<String, String> {
     let first = identity(home)?;
+    let made = build(home, &first, n)?;
     life::paused(home, || {
-        let made: Result<Vec<String>, String> = (0..n).map(|_| make(home, &first)).collect();
-        let made = made?;
+        let ids = store(home, &made)?;
         let all = home.stored().map_err(|e| io_error(&home.dir, &e))?.len();
-        Ok(say("node.added", &[&first.inception.identity().text(), &made.join("\n"), &all.to_string()]))
+        Ok(say("node.added", &[&first.inception.identity().text(), &ids.join("\n"), &all.to_string()]))
     })
 }
 
