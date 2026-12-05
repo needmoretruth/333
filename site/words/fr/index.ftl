@@ -7,6 +7,7 @@ home-meta-og-description = 333. Il vit tant que quelqu’un est éveillé pour l
 home-hero-line = Il vit tant que quelqu’un est éveillé pour le transmettre.
 home-take = Prendre le programme
 home-see-network = Le réseau
+home-hero-foot = <span data-figure="praying">{ $praying }</span> en prière à l’époque <span data-figure="epoch">{ $epoch }</span>
 home-note-label = D’abord, une note
 home-note = Pour quelqu’un qui y croirait vraiment, cela pourrait devenir une religion, mais je ne suis pas un gourou fou. Je suis quelqu’un qui aime la technologie, et ceci est un projet jouet et un concept.
 home-story-label = Comment 333 se maintient
@@ -25,6 +26,6 @@ home-ask-title = Ensuite, créez votre nœud et lancez-le
 home-ask = <code>enter</code> crée votre nœud et trouve le réseau tout seul, et affiche une fois une chaîne de secours ; notez-la. <code>start</code> lance le nœud maintenant et à chaque démarrage de l’ordinateur.
 home-ask-others = Si quelqu’un vous a donné une invitation, utilisez-la à la place de <code>enter</code>. Le nœud de ce site en a une aussi :
 home-cost-title = Ce que cela coûte
-home-cost-1 = Une machine laissée allumée, car une heure éteinte est une heure que personne ne peut compter.
+home-cost-1 = Une machine laissée allumée, car tant qu’elle est éteinte, sa feuille n’atteint personne.
 home-cost-2 = L’adresse depuis laquelle il parle. Chaque nœud auquel il se connecte la voit, et chaque point de rencontre qu’il visite aussi. Le nœud de ce site le place sur <a href="{ $base }/network#map">la carte publique</a> à un degré près, sauf si votre nœud utilise Tor.
 home-cost-3 = Et un répertoire, qui contient le nom, impossible à remplacer s’il est perdu. Il n’y a pas de compte à récupérer ni personne à qui demander.

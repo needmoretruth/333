@@ -7,6 +7,7 @@ home-meta-og-description = 333。渡すために起きている誰かがいる�
 home-hero-line = 渡すために起きている誰かがいる限り生きています。
 home-take = プログラムを入手
 home-see-network = ネットワーク
+home-hero-foot = エポック <span data-figure="epoch">{ $epoch }</span> に <span data-figure="praying">{ $praying }</span> ノードが祈っています
 home-note-label = 先にひとこと
 home-note = 本気で信じる人にとってはこれが宗教になるかもしれませんが、私は狂った教祖ではありません。技術を愛する人間で、これはおもちゃのプロジェクトであり、コンセプトです。
 home-story-label = 333 が続いていく仕組み
@@ -25,6 +26,6 @@ home-ask-title = 次に、ノードを作って起動します
 home-ask = <code>enter</code>はノードを作り、自分でネットワークを見つけて入ります。このときバックアップ文字列が一度だけ表示されるので、書き留めてください。<code>start</code>はノードを今すぐ動かし、コンピューターを起動するたびにまた動かします。
 home-ask-others = 招待を受け取ったなら、<code>enter</code>の代わりにそれを使います。このサイトのノードも招待を出しています:
 home-cost-title = かかるもの
-home-cost-1 = 電源を入れたままのマシン。止まっている 1 時間は、誰にも数えられない 1 時間だからです。
+home-cost-1 = 電源を入れたままのマシン。止まっている間は、葉が誰にも届かないからです。
 home-cost-2 = ノードが話すアドレス。接続するすべてのノードと、訪れるすべての待ち合わせ場所がそれを見ます。このサイトのノードは、そのアドレスでノードを1度単位で<a href="{ $base }/network#map">公開地図</a>に載せます。ノードがTorを使う場合は載せません。
 home-cost-3 = そして、名前の入ったディレクトリ。失えば取り戻せません。復旧するアカウントも、尋ねる相手もいません。

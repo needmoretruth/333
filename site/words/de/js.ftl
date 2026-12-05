@@ -20,36 +20,50 @@ js-line-epoch = Epoche Nr. { $n } des Netzes
 
 ## The network
 
-js-network-awake = Wach
-js-network-not-running = Läuft nicht
+js-network-state-praying = Betet gerade
+js-network-state-believer = Gläubiger
+js-network-state-new = Noch kein Gläubiger
 # Under a node in the graph, once its owner has marked it.
-js-network-yours-label = { $name } · deiner
-js-network-find-bad = Der Name eines Knotens ist hexadezimal; tippe mindestens die ersten 6 Zeichen.
-js-network-find-none = Der Knoten dieser Seite hat keinen Knoten mit diesem Namen gesehen.
+js-network-yours-label = { $name } (deiner)
+js-network-find-bad = Der Name eines Knotens beginnt mit 3331. Tippe mindestens die ersten 6 Zeichen.
+js-network-find-none = Der Knoten dieser Seite beobachtet keinen Knoten mit diesem Namen.
 js-network-find-many = { $count } Knoten beginnen so. Tippe mehr vom Namen.
 js-network-find-marked = Auf diesem Gerät als deiner markiert.
+js-network-close = Schließen
+js-network-role-oldest = Der älteste Knoten
 js-network-role-site = Der Knoten dieser Seite
 js-network-role-yours = Deiner, auf diesem Gerät
-js-network-role-none = Ein Knoten im Netzwerk
+js-network-role-none = Ein Knoten des Netzwerks
 js-network-col-name = Name
-js-network-col-state = Diese Epoche
+js-network-col-state = Jetzt
+js-network-col-created = Erstellt
+js-network-col-prayed = Gebetet
+js-network-col-reach = Erreicht
+js-network-col-country = Land
+js-network-row-keepers = Bewahren seine Gebete
+js-network-row-keeps-for = Bewahrt Gebete von
+js-network-row-identity = Dieselbe Identität
 js-network-epoch = Epoche { $epoch }
-js-network-more = und { $count } weitere in der Tabelle unten
+# Epochs this node was present in, of those this site's node marked it in.
+js-network-prayed = { $present } von { $marked } Epochen
+js-network-more = und { $count } weitere
 js-network-reach-direct = Direkt
+js-network-reach-door = Über einen anderen Knoten
 js-network-reach-tor = Über Tor
+js-network-reach-none = Keine Adresse angegeben
 js-network-copy-name = Namen kopieren
 js-network-select-name = Wähle den Namen oben aus
 js-network-mine = Das ist mein Knoten
 js-network-tag-site = diese Seite
+js-network-tag-group = teilt eine Identität
 js-network-tag-yours = deiner
-js-network-empty = Der Knoten dieser Seite hat noch keinen anderen Knoten gesehen.
+js-network-empty = Der Knoten dieser Seite beobachtet noch keinen anderen Knoten.
 
-## Where we are
+## The map
 
-js-map-nobody = Niemand sagt, wo er ist.
-js-map-all = Alle, die es sagen
-# Nodes this site's node knows of, on the roll or its founder, that left no statement on
-# the board; with the row above, the count the network page shows.
+js-map-unknown = Adresse nicht verortet
+js-map-nobody = Der Knoten dieser Seite beobachtet noch keinen Knoten.
+js-map-all = Alle Knoten
 js-map-dot = { $count ->
     [one] { $count } Knoten
    *[other] { $count } Knoten

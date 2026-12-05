@@ -114,9 +114,6 @@ pub(super) fn fill(
         );
     }
     values.html("network_map_rows", rows);
-    let apart = count("door") + count("none") + unknown;
-    values.text("network_unplaced", apart.to_string());
-    values.text("network_tor", count("tor").to_string());
 }
 
 /// A ring and a dot at `(x, y)` for `many` nodes, titled with how many.

@@ -5,17 +5,13 @@
 //! | `version` | what `--version` or `--version-file` said (`dev` without either) |
 //! | `epoch` | the current epoch number |
 //! | `epoch_ends_utc` | when it ends, ISO 8601 UTC to the second |
-//! | `saying` | how many statements the board holds now |
 //! | `believers`, `praying` | the official counts the site node reads (`counts`) |
-//! | `site_node`, `site_node_short` | the site node's name, whole and its first 12 characters |
 //! | `invitation` | what `333-nano join` takes, from the site node, empty if unknown |
-//! | `node_running` | `true` or `false` |
 //! | `site_dot` | `ok` when the node is running, otherwise `bad` |
 //! | `site_state` | `js-state-awake` or `js-state-not-running`, in the page's language |
 //! | `lang`, `base` | the page's language tag, and its path prefix (`/ko`; empty for English) |
 //! | `html:line_epoch` | which epoch of the network it is, as a `<span class="line-epoch">` (empty when no node has been admitted) |
 //! | `json:network` | the observation as written by `observe` |
-//! | `json:board` | the same list `/api/board` gives |
 //!
 //! AN OBSERVATION THAT CANNOT BE READ DOES NOT BREAK A PAGE. Every value taken from it
 //! becomes an em dash and `json:network` becomes `null`, except `site_dot` and
@@ -39,9 +35,6 @@ use crate::words::{Arg, Speaker};
 
 /// What stands in for a value nobody can produce.
 const UNKNOWN: &str = "\u{2014}";
-
-/// How many digits of a name are enough to tell nodes apart on a page.
-const SHORT: usize = 12;
 
 /// How old an observation may be, in milliseconds, before it no longer shows the node
 /// running: six of the observer's 15-second runs.
@@ -117,7 +110,6 @@ pub(crate) fn board_json(board: &Board, now_ms: u64) -> String {
 pub(crate) fn for_page(
     version: &str,
     observed: Option<&Value>,
-    board: &Board,
     now_ms: u64,
     words: &Speaker<'_>,
 ) -> Values {
@@ -133,8 +125,6 @@ pub(crate) fn for_page(
         "epoch_ends_utc",
         humantime::format_rfc3339_seconds(ends).to_string(),
     );
-    values.text("saying", board.alive(now_ms).count().to_string());
-    values.json("board", board_json(board, now_ms));
     values.html("line_epoch", line_epoch(observed, epoch, words));
     from_observation(&mut values, observed, words);
     values
@@ -184,14 +174,7 @@ pub(crate) fn line_number(observed: Option<&Value>, epoch: u64) -> Option<u64> {
 /// The values that come from the observation.
 fn from_observation(values: &mut Values, observed: Option<&Value>, words: &Speaker<'_>) {
     let Some(observed) = observed else {
-        for name in [
-            "believers",
-            "praying",
-            "site_node",
-            "site_node_short",
-            "invitation",
-            "node_running",
-        ] {
+        for name in ["believers", "praying", "invitation"] {
             values.text(name, UNKNOWN);
         }
         running(values, false, words);
@@ -206,19 +189,9 @@ fn from_observation(values: &mut Values, observed: Option<&Value>, words: &Speak
     };
     values.text("believers", number("/counts/believers"));
     values.text("praying", number("/counts/praying"));
-    let node = observed.get("site_node").and_then(Value::as_str);
-    values.text("site_node", node.unwrap_or(UNKNOWN));
-    values.text(
-        "site_node_short",
-        node.map_or(UNKNOWN, |name| name.get(..SHORT).unwrap_or(name)),
-    );
     let invitation = observed.get("invitation").and_then(Value::as_str);
     values.text("invitation", invitation.unwrap_or_default());
     let is_running = observed.get("running").and_then(Value::as_bool);
-    values.text(
-        "node_running",
-        is_running.map_or(UNKNOWN, |yes| if yes { "true" } else { "false" }),
-    );
     running(values, is_running == Some(true), words);
     values.json("network", observed.to_string());
 }
@@ -247,9 +220,9 @@ mod tests {
     fn an_observation_that_cannot_be_read_leaves_dashes_and_null() {
         let words = Words::repository();
         let english = words.speaker(&ENGLISH);
-        let values = for_page("abc1234", None, &Board::default(), 0, &english);
+        let values = for_page("abc1234", None, 0, &english);
         let page = render(
-            "{{site_node}}|{{node_running}}|{{site_dot}}|{{json:network}}|{{epoch_ends_utc}}",
+            "{{believers}}|{{invitation}}|{{site_dot}}|{{json:network}}|{{epoch_ends_utc}}",
             &values,
             &english,
         );
@@ -264,20 +237,20 @@ mod tests {
         let read = |now_ms: u64| {
             let mut observed = written.clone();
             mark_if_stale(&mut observed, now_ms);
-            let values = for_page("v", Some(&observed), &Board::default(), now_ms, &english);
+            let values = for_page("v", Some(&observed), now_ms, &english);
             render(
-                "{{node_running}} {{site_dot}} {{site_state}}",
+                "{{site_dot}} {{site_state}}",
                 &values,
                 &english,
             )
         };
         assert_eq!(
             read(1_000_000 + STALE_AFTER_MS),
-            "true ok This site&#39;s node is awake"
+            "ok This site&#39;s node is awake"
         );
         assert_eq!(
             read(1_000_001 + STALE_AFTER_MS),
-            "false bad This site&#39;s node is not running"
+            "bad This site&#39;s node is not running"
         );
     }
 

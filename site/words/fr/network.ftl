@@ -1,20 +1,53 @@
-# The network: what this site's node has seen, as a graph, a table and its own report.
+# The network: what this site's node sees of it, as counts, a graph, growth, a map
+# and a table.
 
 network-meta-title = Le réseau · 333
-network-meta-description = Tous les nœuds de 333 que le nœud du site a vus, les remises et témoignages signés entre eux, et tout ce que ce nœud rapporte sur le réseau, mis à jour toutes les 15 secondes.
+network-meta-description = Le réseau 333 tel que le voit le nœud de ce site : croyants, nœuds en prière, sa croissance, tous les nœuds autour du plus ancien, et où ils sont.
 
 network-heading = Le réseau
-network-lede = Tous les nœuds que le nœud de ce site a vus, et les registres signés entre eux. Un autre nœud voit autre chose.
+network-lede = Tous les nœuds sur lesquels veille le nœud de ce site, autour du plus ancien. Une ligne relie un nœud à chaque nœud qui garde ses prières. Choisissez un nœud pour voir ses propres lignes.
+network-counts-exact = Le nœud de ce site a vérifié chaque nœud qu’il connaît.
+network-counts-estimate = Estimé par le nœud de ce site à partir d’un échantillon de { $held } nœuds.
 network-graph-label = Graphe des nœuds
 network-find = Trouver votre nœud
-network-find-placeholder = Le nom de votre nœud
+network-find-placeholder = Le nom de votre nœud, 3331…
 network-find-button = Trouver
 network-zoom = Zoom
 network-zoom-out = Dézoomer
 network-zoom-percent = Zoom, en pour cent
 network-zoom-in = Zoomer
 network-zoom-fit = Ajuster
-network-needs-script = Le graphe a besoin de JavaScript. Les mêmes données sont sur <a href="/api/network">/api/network</a>.
+network-legend-oldest = Nœud le plus ancien
+network-legend-keepers = Garde ses prières
+network-legend-identity = Une identité
+network-needs-script = Le graphe a besoin de JavaScript. Tous les nœuds sont dans le tableau ci-dessous.
+network-growth-title = Croissance
+network-growth-joined = Nœuds créés à cette date
+network-growth-nodes = Nœuds
+network-growth-new = Nouveaux sur 30 jours
+# Under the growth chart, the same numbers as text. $from is a date (YYYY-MM-DD, UTC),
+# with the hour (HH:MM UTC) when the chart spans under two days;
+# $believers and $praying are numbers or a dash.
+network-growth-summary = Depuis le { $from }. { $nodes ->
+    [one] 1 nœud
+   *[other] { $nodes } nœuds
+  } aujourd’hui ; au dernier relevé, { $believers } croyants et { $praying } en prière.
+network-growth-too-few = Le graphique apparaît dès que deux époques sont notées.
+network-map-title = Où sont les nœuds
+network-map-label = Carte des nœuds
+network-map-note = Un point représente les nœuds situés dans un même degré, placés d’après l’adresse que chacun déclare, jamais plus précisément. Les nœuds derrière Tor se trouvent près de l’oignon, à un endroit que fixe leur nom.
+network-map-credit = Géolocalisation IP par <a href="https://db-ip.com">DB-IP</a>
+network-tags-title = Ce que disent les nœuds
+network-tags-note = Sur { $counted } nœuds présents à la dernière époque, { $tagged } ont dit quelque chose. « Au total » rapporte chaque part au réseau entier, environ { $estimate } nœuds.
+network-tags-affiliation = Appartenance
+network-tags-message = Message
+network-tags-affiliation-about = Ce à quoi chaque nœud dit appartenir : un pays, un numéro, ou les deux. Son adresse peut se trouver dans un autre pays.
+network-tags-message-about = Le mot que chaque nœud a choisi de montrer.
+network-tags-none = Rien de dit
+network-tags-figures = { $count ->
+    [one] 1 nœud
+   *[other] { $count } nœuds
+  }, { $share } %, environ { $weight } au total
 network-all-title = Tous les nœuds
-network-join-title = Recevoir le fichier du nœud de ce site
+network-join-title = Rejoindre par le nœud de ce site
 network-join-then = Ensuite, <code>333-nano status</code> affiche le nom de votre nœud, pour le retrouver ci-dessus.

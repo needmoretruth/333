@@ -22,3 +22,5 @@ languages = Sprachen
 # The name of this language, written in this language. The list at the foot of every
 # page names each language this way.
 language-name = Deutsch
+figure-believers = Gläubige
+figure-praying = Beten gerade

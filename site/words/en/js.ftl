@@ -28,8 +28,6 @@ js-line-epoch = the network's { NUMBER($n, type: "ordinal") ->
 js-network-state-praying = Praying now
 js-network-state-believer = Believer
 js-network-state-new = Not yet a believer
-js-network-awake = Running
-js-network-not-running = Not running
 # Under a node in the graph, once its owner has marked it.
 js-network-yours-label = { $name } (yours)
 js-network-find-bad = A node's name begins with 3331. Type at least its first 6 characters.

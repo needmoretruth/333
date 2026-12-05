@@ -12,6 +12,7 @@ status-chart-recent-title = Las últimas 333 épocas
 status-chart-all-title = Todo lo anotado
 # Under each chart, the same numbers as text. Every $variable is a number or a date
 # (YYYY-MM-DD, UTC), or a dash when there is none.
+status-chart-summary = Épocas { $first } a { $last }, del { $from } al { $to }. Creyentes: mínimo { $believers_low }, máximo { $believers_high }, último { $believers_latest }. Orando ahora: mínimo { $praying_low }, máximo { $praying_high }, último { $praying_latest }.
 status-chart-too-few = Hay menos de dos épocas anotadas en este tramo, así que aún no hay línea que dibujar.
 status-machine-title = La máquina de este sitio
 status-release = Versión

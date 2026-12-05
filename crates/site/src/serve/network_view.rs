@@ -10,7 +10,6 @@ mod map;
 mod names;
 mod tags;
 
-use std::time::{Duration, UNIX_EPOCH};
 
 use serde_json::Value;
 
@@ -32,7 +31,7 @@ const POINTS: u64 = 240;
 /// "New" means created in the last this many seconds: 30 days.
 const NEW_SECONDS: u64 = 30 * 86_400;
 
-/// Every `{{html:network_…}}`, `{{network_…}}` and `{{html:asof}}`, from the
+/// Every `{{html:network_…}}` and `{{network_…}}`, from the
 /// observation and the history.
 pub(crate) fn fill(
     values: &mut Values,
@@ -85,22 +84,6 @@ pub(crate) fn fill(
     values.html(
         "network_join",
         invitation.map(|i| join(i, words)).unwrap_or_default(),
-    );
-    let as_of = observed
-        .and_then(|o| o.get("as_of"))
-        .and_then(Value::as_u64)
-        .map(|ms| {
-            humantime::format_rfc3339_seconds(UNIX_EPOCH + Duration::from_millis(ms)).to_string()
-        });
-    values.html(
-        "asof",
-        as_of.map_or_else(
-            || format!("<time data-asof>{UNKNOWN}</time>"),
-            |at| {
-                let shown = at.replace('T', " ").replace('Z', " UTC");
-                format!(r#"<time data-asof datetime="{at}">{shown}</time>"#)
-            },
-        ),
     );
 }
 

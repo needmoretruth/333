@@ -23,8 +23,6 @@ js-line-epoch = 네트워크의 { $n }번째 에포크
 js-network-state-praying = 지금 기도 중
 js-network-state-believer = 신자
 js-network-state-new = 아직 신자 아님
-js-network-awake = 실행 중
-js-network-not-running = 꺼져 있음
 # Under a node in the graph, once its owner has marked it.
 js-network-yours-label = { $name } (내 노드)
 js-network-find-bad = 노드 이름은 3331로 시작합니다. 앞 6자 이상을 입력하세요.

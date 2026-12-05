@@ -140,6 +140,37 @@ fn every_english_message_is_used_and_every_key_used_is_in_english() {
     }
 }
 
+/// A key [`crate::serve::SAID_BY_SERVER`] lists must be named in the server's code, or
+/// it would count as used long after the code stopped saying it. `-about` keys are made
+/// from the key they explain, which is the one named.
+#[test]
+fn every_key_the_server_is_listed_as_saying_is_named_in_its_code() {
+    let mut code = String::new();
+    let mut stack = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|found| found == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                let (before, after) = text
+                    .split_once("SAID_BY_SERVER: &[&str] = &[")
+                    .unwrap_or((&text, ""));
+                code.push_str(before);
+                code.push_str(after.split_once("];").map_or("", |(_, rest)| rest));
+            }
+        }
+    }
+    for key in crate::serve::SAID_BY_SERVER {
+        let named = key.strip_suffix("-about").unwrap_or(key);
+        assert!(
+            code.contains(&format!("\"{named}\"")),
+            "{key} is listed as said by the server and its code never names it"
+        );
+    }
+}
+
 #[test]
 fn a_translation_has_only_english_keys_with_english_variables() {
     let english = messages(ENGLISH.tag);
@@ -179,6 +210,21 @@ fn every_script_message_can_be_said_by_a_script() {
     assert_eq!(json["js-line-epoch"]["two"], "the network's {$n}nd epoch");
     assert_eq!(json["js-line-epoch"]["type"], "ordinal");
     assert_eq!(json["js-copy"], "Copy");
+}
+
+/// The site speaks every language it has a catalog for: an English message added without
+/// its translations would quietly take a whole language off the site.
+#[test]
+fn every_language_in_the_repository_is_published() {
+    let words = Words::repository();
+    for language in &LANGUAGES {
+        assert!(
+            words.is_published(language),
+            "{} is not published: {}",
+            language.tag,
+            words.why_not_published(language)
+        );
+    }
 }
 
 #[test]
