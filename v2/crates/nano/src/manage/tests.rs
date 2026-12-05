@@ -61,6 +61,8 @@ fn home(tag: &str) -> Home {
     let dir = std::env::temp_dir().join(format!("n333-nano-manage-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // Tests serve their own sources; the built-in official one would reach the network.
+    Registry::of_home(&dir).set_official(false).unwrap();
     Home::new(dir)
 }
 
@@ -80,6 +82,7 @@ fn a_module_installs_updates_and_refuses_every_changed_byte() {
     let key = SourceKey::of_seed(&seed).text();
     let v1: &[u8] = b"meet program 1";
     publish(&files, &seed, 100, &[(entry("333-mod-meet", "0.1.0", v1), v1)]);
+    // home() turned the built-in official source off, so a fresh home has none.
     assert!(command(&h, &["add", "meet"]).unwrap_err().contains("no module source"), "no source yet");
     command(&h, &["source", "add", &url, &key]).unwrap();
     let out = command(&h, &["add", "meet"]).unwrap();
