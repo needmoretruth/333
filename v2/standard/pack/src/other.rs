@@ -55,6 +55,25 @@ pub(crate) fn modules(bin: &Path, target: &str, version: &str, seed: &Path, sign
     output(Command::new(sign).arg("manifest").arg(seed).arg(&out)).map(|_| ())
 }
 
+/// The same folder taken from a release that is already signed (`n333-sign
+/// release` signed it where the key is; the workflow that packages never holds
+/// it): this target's modules and the release's manifest and signature, which
+/// list every system's files and so also these.
+///
+/// # Errors
+/// When the release folder lacks a module or the manifest.
+pub(crate) fn signed_modules(release: &Path, target: &str, version: &str, out: &Path) -> Result {
+    let out = fresh(out)?;
+    for m in MODULES {
+        let name = format!("333-mod-{m}-{version}-{target}");
+        install(&release.join(&name), &out.join(&name), 0o644)?;
+    }
+    for name in ["333-manifest.txt", "333-manifest.sig"] {
+        install(&release.join(name), &out.join(name), 0o644)?;
+    }
+    Ok(())
+}
+
 /// Builds lyrebird (obfs4, webtunnel, meek) and snowflake-client from source
 /// at their pinned tags, checking each tag is the commit named here. Both are
 /// BSD licensed; their licence texts go beside them into every package.
@@ -98,8 +117,72 @@ fn build_transports(goos: &str, goarch: &str, out: &Path, w: &Path) -> Result {
             .env("GOOS", goos)
             .env("GOARCH", goarch))?;
         install(&src.join("LICENSE"), &out.join(format!("LICENSE.{name}")), 0o644)?;
+        let notices = go_notices(&out.join(format!("{program}{suffix}")), &format!("{program} {tag}"))?;
+        put(&out.join(format!("NOTICES.{name}")), notices.as_bytes(), 0o644)?;
     }
     Ok(())
+}
+
+/// The notices of what Go compiled into `binary`: the standard library and every
+/// module, as `go version -m` lists them from the binary itself, each followed by
+/// the licence files the module ships (from the module cache the build filled).
+fn go_notices(binary: &Path, what: &str) -> Result<String> {
+    let listed = output(Command::new("go").args(["version", "-m"]).arg(binary))?;
+    let cache = PathBuf::from(output(Command::new("go").args(["env", "GOMODCACHE"]))?.trim());
+    let root = PathBuf::from(output(Command::new("go").args(["env", "GOROOT"]))?.trim());
+    let go = listed.lines().next().and_then(|l| l.rsplit(' ').next()).unwrap_or("go").to_string();
+    let mut out = format!("{what} is built with {go} and the Go modules below. Each line names one, and the licence text it ships follows it.\n");
+    out.push_str(&format!("\n== Go standard library {go} ==\n\n{}", licence_files(&root)));
+    for (path, version) in go_modules(&listed) {
+        let dir = cache.join(format!("{}@{version}", escape(&path)));
+        out.push_str(&format!("\n== {path} {version} ==\n\n{}", licence_files(&dir)));
+    }
+    Ok(out)
+}
+
+/// The modules in `go version -m` output: each `dep` line, or the `=>` line that
+/// replaces it.
+fn go_modules(listed: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for line in listed.lines() {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        match words.as_slice() {
+            ["dep", path, version, ..] => out.push(((*path).to_string(), (*version).to_string())),
+            ["=>", path, version, ..] => {
+                if let Some(last) = out.last_mut() {
+                    *last = ((*path).to_string(), (*version).to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A module path as the module cache spells it: each capital letter as `!` and the
+/// letter in lower case.
+fn escape(path: &str) -> String {
+    path.chars().map(|c| if c.is_ascii_uppercase() { format!("!{}", c.to_ascii_lowercase()) } else { c.to_string() }).collect()
+}
+
+/// The licence, notice and patent files at the top of `dir`, one after another.
+fn licence_files(dir: &Path) -> String {
+    let mut names: Vec<PathBuf> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .filter(|p| {
+            let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            ["license", "licence", "copying", "notice", "patents"].iter().any(|s| n.starts_with(s))
+        })
+        .collect();
+    names.sort();
+    if names.is_empty() {
+        return "(this module ships no licence file)\n".to_string();
+    }
+    names.iter().filter_map(|p| std::fs::read_to_string(p).ok()).map(|t| t.replace("\r\n", "\n") + "\n").collect()
 }
 
 /// A path as Inno Setup's compiler reads it: as it is on Windows, through
@@ -128,12 +211,13 @@ pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, boa
         for p in ["lyrebird.exe", "snowflake-client.exe"] {
             install(&t.join(p), &source.join(p), 0o755)?;
         }
-        for l in starting(t, "LICENSE.")? {
+        for l in starting(t, "LICENSE.")?.into_iter().chain(starting(t, "NOTICES.")?) {
             if let Some(name) = l.file_name() {
                 install(&l, &source.join("licenses").join(name), 0o644)?;
             }
         }
     }
+    put(&source.join("licenses").join("THIRD-PARTY.md"), files::THIRD_PARTY.as_bytes(), 0o644)?;
     let (icon, iss) = (w.join("333-standard.ico"), w.join("333-standard.iss"));
     put(&icon, files::ICO, 0o644)?;
     put(&iss, files::ISS.as_bytes(), 0o644)?;
@@ -177,12 +261,13 @@ pub(crate) fn macos(bin: &Path, modules: &Path, transports: Option<&Path>, board
         for p in ["lyrebird", "snowflake-client"] {
             install(&t.join(p), &resources.join(p), 0o755)?;
         }
-        for l in starting(t, "LICENSE.")? {
+        for l in starting(t, "LICENSE.")?.into_iter().chain(starting(t, "NOTICES.")?) {
             if let Some(name) = l.file_name() {
                 install(&l, &resources.join(name), 0o644)?;
             }
         }
     }
+    put(&resources.join("THIRD-PARTY.md"), files::THIRD_PARTY.as_bytes(), 0o644)?;
     put(&app.join("Contents/Info.plist"), files::INFO_PLIST.replace("@VERSION@", version).as_bytes(), 0o644)?;
     let w = work("macos")?;
     let set: PathBuf = w.join("333-standard.iconset");
@@ -200,4 +285,17 @@ pub(crate) fn macos(bin: &Path, modules: &Path, transports: Option<&Path>, board
     run(Command::new("iconutil").args(["-c", "icns"]).arg(&set).arg("-o").arg(resources.join("333-standard.icns")))?;
     let _ = std::fs::remove_dir_all(&w);
     run(Command::new("codesign").args(["--force", "--deep", "--sign", "-"]).arg(&app))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_modules_of_a_go_binary_are_read_with_their_replacements() {
+        let listed = "/x/lyrebird: go1.25.1\n\tpath\tgitlab.torproject.org/lyrebird/cmd/lyrebird\n\tmod\tgitlab.torproject.org/lyrebird\t(devel)\t\n\tdep\tfilippo.io/edwards25519\tv1.1.0\th1:abc=\n\tdep\tgithub.com/Foo/bar\tv0.1.0\n\t=>\tgithub.com/Fork/bar\tv0.1.1\th1:def=\n\tbuild\t-trimpath=true\n";
+        let m = go_modules(listed);
+        assert_eq!(m, vec![("filippo.io/edwards25519".to_string(), "v1.1.0".to_string()), ("github.com/Fork/bar".to_string(), "v0.1.1".to_string())]);
+        assert_eq!(escape("github.com/Fork/bar"), "github.com/!fork/bar");
+    }
 }

@@ -42,7 +42,7 @@ pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, board:
         for p in ["lyrebird", "snowflake-client"] {
             install(&t.join(p), &usr.join("lib/333").join(p), 0o755)?;
         }
-        for l in starting(t, "LICENSE.")? {
+        for l in starting(t, "LICENSE.")?.into_iter().chain(starting(t, "NOTICES.")?) {
             if let Some(name) = l.file_name() {
                 install(&l, &doc.join(name), 0o644)?;
             }
@@ -53,6 +53,7 @@ pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, board:
         put(&usr.join(format!("share/icons/hicolor/{size}x{size}/apps/333-standard.png")), png, 0o644)?;
     }
     put(&doc.join("copyright"), files::LICENSE.as_bytes(), 0o644)?;
+    put(&doc.join("THIRD-PARTY.md"), files::THIRD_PARTY.as_bytes(), 0o644)?;
     dirs_mode(&out, 0o755)
 }
 
@@ -130,7 +131,9 @@ pub(crate) fn rpm(tree: &Path, version: &str, out: &Path) -> Result {
     built
 }
 
-/// The Arch package, by makepkg from `PKGBUILD` (run as a user, on Arch).
+/// The Arch package, by makepkg from `PKGBUILD` (run as a user, on Arch). The
+/// window's libraries are not needed to package built files (`--nodeps`); pacman
+/// installs them with the package.
 ///
 /// # Errors
 /// When makepkg fails.
@@ -138,8 +141,12 @@ pub(crate) fn arch(tree: &Path, version: &str, out: &Path) -> Result {
     let w = work("arch")?;
     put(&w.join("PKGBUILD"), files::PKGBUILD.as_bytes(), 0o644)?;
     std::fs::create_dir_all(out).map_err(at(out))?;
-    let built =
-        run(Command::new("makepkg").arg("-f").current_dir(&w).env("N333_TREE", absolute(tree)?).env("N333_VERSION", version).env("PKGDEST", absolute(out)?));
+    let built = run(Command::new("makepkg")
+        .args(["-f", "--nodeps"])
+        .current_dir(&w)
+        .env("N333_TREE", absolute(tree)?)
+        .env("N333_VERSION", version)
+        .env("PKGDEST", absolute(out)?));
     let _ = std::fs::remove_dir_all(&w);
     built
 }

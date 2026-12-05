@@ -239,7 +239,9 @@ impl Worker {
         let mut done: Vec<String> = std::fs::read_to_string(&done_file).unwrap_or_default().lines().map(str::to_string).collect();
         let reg = Registry::of_home(&self.home.dir);
         let here = n333_modkit::target_here();
-        for e in m.files.iter().filter(|e| e.target == here) {
+        // The manifest of a release lists every system's files; the package carries this
+        // system's modules, not all of them (no 333-mod-tor, which needs a tor program).
+        for e in m.files.iter().filter(|e| e.target == here && dir.join(e.file_name()).is_file()) {
             let Some(name) = e.name.strip_prefix(n333_modkit::PROGRAM_PREFIX) else { continue };
             let have = installed.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
             let wanted = match have {
