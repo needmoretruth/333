@@ -2,7 +2,7 @@
 //! named pipe named after the home (`n333_modkit::os::control_path`).
 //!
 //! A client connects, writes one request line and reads the answer until the node
-//! closes the connection. Requests: `status`, `invite`, `servers`, `nodes`, `stop`.
+//! closes the connection. Requests: `status`, `invite`, `servers`, `nodes`, `tags`, `stop`.
 //! Answers are lines of
 //! `key value` (see `spec/stable.md`, section 8), so that any program can drive
 //! a node without linking this code. Only the user who owns the home can reach the

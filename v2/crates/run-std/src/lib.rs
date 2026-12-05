@@ -23,6 +23,7 @@ pub mod seal;
 pub mod serving;
 pub mod socks;
 mod status;
+pub mod tags;
 mod tickets;
 mod upnp;
 mod wire_log;

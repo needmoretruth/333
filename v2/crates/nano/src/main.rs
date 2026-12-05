@@ -9,6 +9,7 @@ mod nodes;
 mod recover;
 mod service;
 mod status;
+mod tag;
 
 use catalog::say;
 use n333_crypto::Backup;
@@ -235,6 +236,8 @@ fn command(args: &Args) -> Result<String, String> {
             new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added)
         }
         ["module", rest @ ..] => manage::command(&args.home(), rest),
+        ["affiliation", rest @ ..] => tag::command(&args.home(), tag::Which::Affiliation, rest),
+        ["message", rest @ ..] => tag::command(&args.home(), tag::Which::Message, rest),
         ["node", rest @ ..] => nodes::command(&args.home(), rest),
         ["rotate"] => recover::turn(&args.home(), false),
         ["retire"] => recover::turn(&args.home(), true),

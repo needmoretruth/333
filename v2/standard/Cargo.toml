@@ -33,6 +33,7 @@ egui = { version = "0.37", default-features = false }
 n333-modkit = { path = "../crates/modkit" }
 n333-run-std = { path = "../crates/run-std" }
 n333-engine = { path = "../crates/engine" }
+n333-tags = { path = "../crates/tags" }
 
 [dev-dependencies]
 # Reads the carried fonts' character maps in a test (already in the build through

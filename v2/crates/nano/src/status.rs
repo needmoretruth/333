@@ -1,6 +1,7 @@
 //! `333-nano status`: the local API's status lines as a table.
 
 use crate::catalog::say;
+use n333_tags::{Lang, affiliation_name, parse_affiliation, parse_word, places, word_name, words};
 
 /// The value of `key=` in an identity line.
 fn field<'a>(line: &'a str, key: &str) -> &'a str {
@@ -84,6 +85,39 @@ fn head(lines: &str, out: &mut String) {
     let first: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("first-contacts ")).collect();
     if !first.is_empty() {
         line(say("status.first", &[&first.join(", ")]));
+    }
+    tags(lines, &mut line);
+}
+
+/// The name of a code of the API's tag lines (`CN-3`, `TRUTH`, `none`).
+fn tag_name(kind: &str, code: &str) -> String {
+    let name = if kind == "tag-message" {
+        parse_word(code, &words()).map(|w| word_name(w, &words(), Lang::En)).unwrap_or_default()
+    } else {
+        parse_affiliation(code, &places()).map(|(p, n)| affiliation_name(p, n, &places(), Lang::En)).unwrap_or_default()
+    };
+    if name.is_empty() { say("tag.none", &[]) } else { name }
+}
+
+/// This node's tag and those its sample shows (spec/stable.md 11), when there
+/// is any: each ranking as the API lists it, with the share and the weight.
+fn tags(lines: &str, line: &mut impl FnMut(String)) {
+    let Some(own) = lines.lines().find_map(|l| l.strip_prefix("tag ")) else { return };
+    let (affiliation, message) = (field(own, "affiliation"), field(own, "message"));
+    if (affiliation, message) != ("-", "-") {
+        line(say("status.tag_own", &[&tag_name("tag-affiliation", affiliation), &tag_name("tag-message", message)]));
+    }
+    let counts = lines.lines().find_map(|l| l.strip_prefix("tags ")).unwrap_or("");
+    if field(counts, "tagged").parse::<u64>().unwrap_or(0) == 0 {
+        return;
+    }
+    line(say("status.tags", &[field(counts, "counted"), field(counts, "tagged")]));
+    for (kind, key) in [("tag-affiliation", "status.tag_affiliation"), ("tag-place", "status.tag_place"), ("tag-message", "status.tag_message")] {
+        for l in lines.lines().filter_map(|l| l.strip_prefix(kind).and_then(|r| r.strip_prefix(' '))) {
+            let code = l.split(' ').next().unwrap_or("-");
+            let row = say("status.tag_row", &[&say(key, &[]), &tag_name(kind, code), field(l, "count"), field(l, "share"), field(l, "weight")]);
+            line(format!("  {row}"));
+        }
     }
 }
 
@@ -286,6 +320,21 @@ mod tests {
         let listens = show("net 20\naddress 10.33.0.10:3333\nlistens 1\nmapped -\ndoor -\ndoors-held 1\n");
         assert!(listens.contains("Reachable at its own address 10.33.0.10:3333."), "{listens}");
         assert!(!show("net 20\nmapped -\ndoor -\ntransport tor ready=1\n").contains("door"), "through Tor neither applies");
+    }
+
+    #[test]
+    fn the_tags_of_the_sample_are_ranked_by_name() {
+        let lines = "tag affiliation=CN-3 message=-\ntags counted=40 tagged=12 estimate=4000 places=1 words=1\n\
+            tag-affiliation CN-3 count=5 share=12.5 weight=500\ntag-affiliation none count=28 share=70.0 weight=2800\n\
+            tag-place CN count=5 share=12.5 weight=500\ntag-message TRUTH count=7 share=17.5 weight=700\n";
+        let t = show(lines);
+        assert!(t.contains("Your tag: affiliation China 3, message none."), "{t}");
+        assert!(t.contains("Tags of the 40 identities present last epoch in this node's sample: 12 tagged."), "{t}");
+        assert!(t.contains("  Affiliation China 3: 5 (12.5%, about 500 in the network)"), "{t}");
+        assert!(t.contains("  Affiliation none: 28 (70.0%, about 2800 in the network)"), "{t}");
+        assert!(t.contains("  Place China: 5") && t.contains("  Message Truth: 7 (17.5%"), "{t}");
+        let quiet = show("tag affiliation=- message=-\ntags counted=40 tagged=0 estimate=40 places=1 words=1\n");
+        assert!(!quiet.contains("tag"), "nothing tagged, nothing said: {quiet}");
     }
 
     #[test]

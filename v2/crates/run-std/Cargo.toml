@@ -17,6 +17,7 @@ n333-store-fs.workspace = true
 tokio.workspace = true
 getrandom.workspace = true
 n333-msg.workspace = true
+n333-tags.workspace = true
 n333-dht.workspace = true
 n333-modkit.workspace = true
 n333-seal.workspace = true

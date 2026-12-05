@@ -92,6 +92,8 @@ pub struct Engine<J: Journal, P: Platform> {
     /// This node's door and the identities reached through doors.
     pub(crate) doors: crate::door::Doors,
     pub(crate) moved: crate::moved::Moved,
+    /// The tags taken, checked and shown, and this node's own.
+    pub(crate) tags: crate::tag::TagBook,
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -143,6 +145,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             turns: BTreeMap::new(),
             doors: crate::door::Doors::default(),
             moved: crate::moved::Moved::default(),
+            tags: crate::tag::TagBook::default(),
         };
         e.load();
         e

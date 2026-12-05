@@ -8,6 +8,7 @@ mod expert;
 mod extra;
 mod modules;
 mod status;
+mod tag;
 mod tor;
 
 use crate::catalog::{Lang, tr};
@@ -143,6 +144,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                 header(ui, cx);
                 status::card(ui, cx);
                 modules::list(ui, cx);
+                tag::show(ui, cx);
                 ui.add_space(tokens::GAP_CARD);
                 expert_switch(ui, cx);
                 if *cx.expert {

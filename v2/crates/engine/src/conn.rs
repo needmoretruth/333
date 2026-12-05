@@ -10,7 +10,7 @@ use crate::recon::Recon;
 use alloc::vec::Vec;
 use core::net::SocketAddr;
 use n333_msg::{Bye, Hello, Show, VERSION};
-use n333_wire::{CAP_SHOW, Caps, Frame, Identity, Kind};
+use n333_wire::{CAP_SHOW, CAP_TAGS, Caps, Frame, Identity, Kind};
 
 /// Why a connection exists.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -131,14 +131,11 @@ impl Conn {
 impl<J: Journal, P: Platform> Engine<J, P> {
     fn hello(&self, local: usize) -> Hello {
         let salt = u8::try_from(self.epoch % 16).unwrap_or(0);
-        Hello {
-            net: self.cfg.net,
-            genesis: self.genesis,
-            version: VERSION,
-            caps: Caps::ours(salt),
-            identity: self.locals.get(local).map(|l| l.id),
-            epoch: self.epoch,
+        let mut caps = Caps::ours(salt);
+        if self.cfg.tags {
+            caps.0.push(CAP_TAGS);
         }
+        Hello { net: self.cfg.net, genesis: self.genesis, version: VERSION, caps, identity: self.locals.get(local).map(|l| l.id), epoch: self.epoch }
     }
 
     pub(crate) fn send_hello(&mut self, conn: ConnId) {
@@ -243,6 +240,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Leaf) => frame.read().is_ok_and(|l| self.on_leaf(conn, l)),
             Some(Kind::Pull) => frame.read().is_ok_and(|p| self.on_pull(conn, &p)),
             Some(Kind::Leaves) => frame.read().is_ok_and(|l| self.on_leaves(conn, l)),
+            Some(Kind::Tag) => frame.read().is_ok_and(|t| self.on_tagged(conn, &t)),
+            Some(Kind::Tags) => frame.read().is_ok_and(|t| self.on_tags(conn, t)),
             Some(Kind::Ask) => frame.read().is_ok_and(|a| self.on_ask(conn, a)),
             Some(Kind::Ages) => frame.read().is_ok_and(|a| self.on_ages(conn, &a)),
             Some(Kind::File) => frame.read().is_ok_and(|f| self.on_file(&f)),

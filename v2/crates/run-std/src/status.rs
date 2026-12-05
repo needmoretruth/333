@@ -56,6 +56,7 @@ pub fn status_lines(engine: &Node) -> String {
         ));
     }
     out.push_str(&format!("retired {}\n", s.retired));
+    out.push_str(&crate::tags::tag_lines(engine, STATUS_TAGS));
     out
 }
 
@@ -79,3 +80,6 @@ pub fn nodes_lines(engine: &Node) -> String {
     }
     out
 }
+
+/// How many entries of each tag ranking `status` lists; `tags` lists all.
+const STATUS_TAGS: usize = 5;

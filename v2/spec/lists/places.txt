@@ -1,0 +1,365 @@
+# 333 v2 place list (spec/stable.md 11.2): what an affiliation names.
+# A line is: id, code, English name, Korean name, separated by tabs. Under each
+# `version N` line are the places that version added. Ids and codes are never
+# changed or reused; a new version only adds lines at the end. A reader with an
+# older version shows an id it lacks as `#id`.
+# Version 1: the countries and territories of ISO 3166-1 by their alpha-2 codes,
+# and Kosovo (XK); the Sun, planets, moons and stars; the letters A to Z; the
+# Greek letters; the world, continents, oceans and directions; colours.
+version 1
+1	AD	Andorra	안도라
+2	AE	United Arab Emirates	아랍에미리트
+3	AF	Afghanistan	아프가니스탄
+4	AG	Antigua and Barbuda	앤티가 바부다
+5	AI	Anguilla	앵귈라
+6	AL	Albania	알바니아
+7	AM	Armenia	아르메니아
+8	AO	Angola	앙골라
+9	AQ	Antarctica	남극
+10	AR	Argentina	아르헨티나
+11	AS	American Samoa	아메리칸사모아
+12	AT	Austria	오스트리아
+13	AU	Australia	호주
+14	AW	Aruba	아루바
+15	AX	Åland Islands	올란드 제도
+16	AZ	Azerbaijan	아제르바이잔
+17	BA	Bosnia and Herzegovina	보스니아 헤르체고비나
+18	BB	Barbados	바베이도스
+19	BD	Bangladesh	방글라데시
+20	BE	Belgium	벨기에
+21	BF	Burkina Faso	부르키나파소
+22	BG	Bulgaria	불가리아
+23	BH	Bahrain	바레인
+24	BI	Burundi	부룬디
+25	BJ	Benin	베냉
+26	BL	Saint Barthélemy	생바르텔레미
+27	BM	Bermuda	버뮤다
+28	BN	Brunei	브루나이
+29	BO	Bolivia	볼리비아
+30	BQ	Caribbean Netherlands	카리브 네덜란드
+31	BR	Brazil	브라질
+32	BS	Bahamas	바하마
+33	BT	Bhutan	부탄
+34	BV	Bouvet Island	부베 섬
+35	BW	Botswana	보츠와나
+36	BY	Belarus	벨라루스
+37	BZ	Belize	벨리즈
+38	CA	Canada	캐나다
+39	CC	Cocos Islands	코코스 제도
+40	CD	DR Congo	콩고민주공화국
+41	CF	Central African Republic	중앙아프리카 공화국
+42	CG	Congo	콩고
+43	CH	Switzerland	스위스
+44	CI	Côte d'Ivoire	코트디부아르
+45	CK	Cook Islands	쿡 제도
+46	CL	Chile	칠레
+47	CM	Cameroon	카메룬
+48	CN	China	중국
+49	CO	Colombia	콜롬비아
+50	CR	Costa Rica	코스타리카
+51	CU	Cuba	쿠바
+52	CV	Cabo Verde	카보베르데
+53	CW	Curaçao	퀴라소
+54	CX	Christmas Island	크리스마스 섬
+55	CY	Cyprus	키프로스
+56	CZ	Czechia	체코
+57	DE	Germany	독일
+58	DJ	Djibouti	지부티
+59	DK	Denmark	덴마크
+60	DM	Dominica	도미니카 연방
+61	DO	Dominican Republic	도미니카 공화국
+62	DZ	Algeria	알제리
+63	EC	Ecuador	에콰도르
+64	EE	Estonia	에스토니아
+65	EG	Egypt	이집트
+66	EH	Western Sahara	서사하라
+67	ER	Eritrea	에리트레아
+68	ES	Spain	스페인
+69	ET	Ethiopia	에티오피아
+70	FI	Finland	핀란드
+71	FJ	Fiji	피지
+72	FK	Falkland Islands	포클랜드 제도
+73	FM	Micronesia	미크로네시아
+74	FO	Faroe Islands	페로 제도
+75	FR	France	프랑스
+76	GA	Gabon	가봉
+77	GB	United Kingdom	영국
+78	GD	Grenada	그레나다
+79	GE	Georgia	조지아
+80	GF	French Guiana	프랑스령 기아나
+81	GG	Guernsey	건지 섬
+82	GH	Ghana	가나
+83	GI	Gibraltar	지브롤터
+84	GL	Greenland	그린란드
+85	GM	Gambia	감비아
+86	GN	Guinea	기니
+87	GP	Guadeloupe	과들루프
+88	GQ	Equatorial Guinea	적도 기니
+89	GR	Greece	그리스
+90	GS	South Georgia and the South Sandwich Islands	사우스조지아 사우스샌드위치 제도
+91	GT	Guatemala	과테말라
+92	GU	Guam	괌
+93	GW	Guinea-Bissau	기니비사우
+94	GY	Guyana	가이아나
+95	HK	Hong Kong	홍콩
+96	HM	Heard Island and McDonald Islands	허드 맥도널드 제도
+97	HN	Honduras	온두라스
+98	HR	Croatia	크로아티아
+99	HT	Haiti	아이티
+100	HU	Hungary	헝가리
+101	ID	Indonesia	인도네시아
+102	IE	Ireland	아일랜드
+103	IL	Israel	이스라엘
+104	IM	Isle of Man	맨 섬
+105	IN	India	인도
+106	IO	British Indian Ocean Territory	영국령 인도양 지역
+107	IQ	Iraq	이라크
+108	IR	Iran	이란
+109	IS	Iceland	아이슬란드
+110	IT	Italy	이탈리아
+111	JE	Jersey	저지 섬
+112	JM	Jamaica	자메이카
+113	JO	Jordan	요르단
+114	JP	Japan	일본
+115	KE	Kenya	케냐
+116	KG	Kyrgyzstan	키르기스스탄
+117	KH	Cambodia	캄보디아
+118	KI	Kiribati	키리바시
+119	KM	Comoros	코모로
+120	KN	Saint Kitts and Nevis	세인트키츠 네비스
+121	KP	North Korea	북한
+122	KR	South Korea	대한민국
+123	KW	Kuwait	쿠웨이트
+124	KY	Cayman Islands	케이맨 제도
+125	KZ	Kazakhstan	카자흐스탄
+126	LA	Laos	라오스
+127	LB	Lebanon	레바논
+128	LC	Saint Lucia	세인트루시아
+129	LI	Liechtenstein	리히텐슈타인
+130	LK	Sri Lanka	스리랑카
+131	LR	Liberia	라이베리아
+132	LS	Lesotho	레소토
+133	LT	Lithuania	리투아니아
+134	LU	Luxembourg	룩셈부르크
+135	LV	Latvia	라트비아
+136	LY	Libya	리비아
+137	MA	Morocco	모로코
+138	MC	Monaco	모나코
+139	MD	Moldova	몰도바
+140	ME	Montenegro	몬테네그로
+141	MF	Saint Martin	생마르탱
+142	MG	Madagascar	마다가스카르
+143	MH	Marshall Islands	마셜 제도
+144	MK	North Macedonia	북마케도니아
+145	ML	Mali	말리
+146	MM	Myanmar	미얀마
+147	MN	Mongolia	몽골
+148	MO	Macao	마카오
+149	MP	Northern Mariana Islands	북마리아나 제도
+150	MQ	Martinique	마르티니크
+151	MR	Mauritania	모리타니
+152	MS	Montserrat	몬트세랫
+153	MT	Malta	몰타
+154	MU	Mauritius	모리셔스
+155	MV	Maldives	몰디브
+156	MW	Malawi	말라위
+157	MX	Mexico	멕시코
+158	MY	Malaysia	말레이시아
+159	MZ	Mozambique	모잠비크
+160	NA	Namibia	나미비아
+161	NC	New Caledonia	누벨칼레도니
+162	NE	Niger	니제르
+163	NF	Norfolk Island	노퍽 섬
+164	NG	Nigeria	나이지리아
+165	NI	Nicaragua	니카라과
+166	NL	Netherlands	네덜란드
+167	NO	Norway	노르웨이
+168	NP	Nepal	네팔
+169	NR	Nauru	나우루
+170	NU	Niue	니우에
+171	NZ	New Zealand	뉴질랜드
+172	OM	Oman	오만
+173	PA	Panama	파나마
+174	PE	Peru	페루
+175	PF	French Polynesia	프랑스령 폴리네시아
+176	PG	Papua New Guinea	파푸아뉴기니
+177	PH	Philippines	필리핀
+178	PK	Pakistan	파키스탄
+179	PL	Poland	폴란드
+180	PM	Saint Pierre and Miquelon	생피에르 미클롱
+181	PN	Pitcairn	핏케언 제도
+182	PR	Puerto Rico	푸에르토리코
+183	PS	Palestine	팔레스타인
+184	PT	Portugal	포르투갈
+185	PW	Palau	팔라우
+186	PY	Paraguay	파라과이
+187	QA	Qatar	카타르
+188	RE	Réunion	레위니옹
+189	RO	Romania	루마니아
+190	RS	Serbia	세르비아
+191	RU	Russia	러시아
+192	RW	Rwanda	르완다
+193	SA	Saudi Arabia	사우디아라비아
+194	SB	Solomon Islands	솔로몬 제도
+195	SC	Seychelles	세이셸
+196	SD	Sudan	수단
+197	SE	Sweden	스웨덴
+198	SG	Singapore	싱가포르
+199	SH	Saint Helena	세인트헬레나
+200	SI	Slovenia	슬로베니아
+201	SJ	Svalbard and Jan Mayen	스발바르 얀마옌 제도
+202	SK	Slovakia	슬로바키아
+203	SL	Sierra Leone	시에라리온
+204	SM	San Marino	산마리노
+205	SN	Senegal	세네갈
+206	SO	Somalia	소말리아
+207	SR	Suriname	수리남
+208	SS	South Sudan	남수단
+209	ST	Sao Tome and Principe	상투메 프린시페
+210	SV	El Salvador	엘살바도르
+211	SX	Sint Maarten	신트마르턴
+212	SY	Syria	시리아
+213	SZ	Eswatini	에스와티니
+214	TC	Turks and Caicos Islands	터크스 케이커스 제도
+215	TD	Chad	차드
+216	TF	French Southern Territories	프랑스령 남방 지역
+217	TG	Togo	토고
+218	TH	Thailand	태국
+219	TJ	Tajikistan	타지키스탄
+220	TK	Tokelau	토켈라우
+221	TL	Timor-Leste	동티모르
+222	TM	Turkmenistan	투르크메니스탄
+223	TN	Tunisia	튀니지
+224	TO	Tonga	통가
+225	TR	Türkiye	튀르키예
+226	TT	Trinidad and Tobago	트리니다드 토바고
+227	TV	Tuvalu	투발루
+228	TW	Taiwan	대만
+229	TZ	Tanzania	탄자니아
+230	UA	Ukraine	우크라이나
+231	UG	Uganda	우간다
+232	UM	U.S. Minor Outlying Islands	미국령 군소 제도
+233	US	United States	미국
+234	UY	Uruguay	우루과이
+235	UZ	Uzbekistan	우즈베키스탄
+236	VA	Vatican City	바티칸
+237	VC	Saint Vincent and the Grenadines	세인트빈센트 그레나딘
+238	VE	Venezuela	베네수엘라
+239	VG	British Virgin Islands	영국령 버진아일랜드
+240	VI	U.S. Virgin Islands	미국령 버진아일랜드
+241	VN	Vietnam	베트남
+242	VU	Vanuatu	바누아투
+243	WF	Wallis and Futuna	왈리스 퓌튀나
+244	WS	Samoa	사모아
+245	XK	Kosovo	코소보
+246	YE	Yemen	예멘
+247	YT	Mayotte	마요트
+248	ZA	South Africa	남아프리카 공화국
+249	ZM	Zambia	잠비아
+250	ZW	Zimbabwe	짐바브웨
+251	SUN	Sun	태양
+252	MERCURY	Mercury	수성
+253	VENUS	Venus	금성
+254	EARTH	Earth	지구
+255	MOON	Moon	달
+256	MARS	Mars	화성
+257	JUPITER	Jupiter	목성
+258	SATURN	Saturn	토성
+259	URANUS	Uranus	천왕성
+260	NEPTUNE	Neptune	해왕성
+261	PLUTO	Pluto	명왕성
+262	CERES	Ceres	세레스
+263	ERIS	Eris	에리스
+264	PHOBOS	Phobos	포보스
+265	DEIMOS	Deimos	데이모스
+266	EUROPA	Europa	유로파
+267	GANYMEDE	Ganymede	가니메데
+268	CALLISTO	Callisto	칼리스토
+269	TITAN	Titan	타이탄
+270	ENCELADUS	Enceladus	엔셀라두스
+271	TRITON	Triton	트리톤
+272	CHARON	Charon	카론
+273	POLARIS	Polaris	북극성
+274	SIRIUS	Sirius	시리우스
+275	ORION	Orion	오리온
+276	PLEIADES	Pleiades	플레이아데스
+277	MILKYWAY	Milky Way	은하수
+278	ANDROMEDA	Andromeda	안드로메다
+279	A	A	A
+280	B	B	B
+281	C	C	C
+282	D	D	D
+283	E	E	E
+284	F	F	F
+285	G	G	G
+286	H	H	H
+287	I	I	I
+288	J	J	J
+289	K	K	K
+290	L	L	L
+291	M	M	M
+292	N	N	N
+293	O	O	O
+294	P	P	P
+295	Q	Q	Q
+296	R	R	R
+297	S	S	S
+298	T	T	T
+299	U	U	U
+300	V	V	V
+301	W	W	W
+302	X	X	X
+303	Y	Y	Y
+304	Z	Z	Z
+305	ALPHA	Alpha	알파
+306	BETA	Beta	베타
+307	GAMMA	Gamma	감마
+308	DELTA	Delta	델타
+309	EPSILON	Epsilon	엡실론
+310	ZETA	Zeta	제타
+311	ETA	Eta	에타
+312	THETA	Theta	세타
+313	IOTA	Iota	이오타
+314	KAPPA	Kappa	카파
+315	LAMBDA	Lambda	람다
+316	GREEKMU	Mu	뮤
+317	GREEKNU	Nu	뉴
+318	GREEKXI	Xi	크시
+319	OMICRON	Omicron	오미크론
+320	GREEKPI	Pi	파이
+321	RHO	Rho	로
+322	SIGMA	Sigma	시그마
+323	TAU	Tau	타우
+324	UPSILON	Upsilon	입실론
+325	PHI	Phi	피
+326	CHI	Chi	카이
+327	PSI	Psi	프사이
+328	OMEGA	Omega	오메가
+329	WORLD	World	세계
+330	AFRICA	Africa	아프리카
+331	ASIA	Asia	아시아
+332	EUROPE	Europe	유럽
+333	NORTHAMERICA	North America	북아메리카
+334	SOUTHAMERICA	South America	남아메리카
+335	OCEANIA	Oceania	오세아니아
+336	PACIFIC	Pacific Ocean	태평양
+337	ATLANTIC	Atlantic Ocean	대서양
+338	INDIAN	Indian Ocean	인도양
+339	ARCTIC	Arctic Ocean	북극해
+340	SOUTHERN	Southern Ocean	남극해
+341	NORTH	North	북쪽
+342	SOUTH	South	남쪽
+343	EAST	East	동쪽
+344	WEST	West	서쪽
+345	RED	Red	빨강
+346	ORANGE	Orange	주황
+347	YELLOW	Yellow	노랑
+348	GREEN	Green	초록
+349	BLUE	Blue	파랑
+350	INDIGO	Indigo	남색
+351	VIOLET	Violet	보라
+352	BLACK	Black	검정
+353	WHITE	White	하양
+354	GRAY	Gray	회색
+355	GOLD	Gold	금색
+356	SILVER	Silver	은색

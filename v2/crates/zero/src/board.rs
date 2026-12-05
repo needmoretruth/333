@@ -115,6 +115,10 @@ impl<F: Flash, P: Platform, R: Rng> Board<F, P, R> {
         cfg.genesis = Some(Identity(network.genesis));
         (cfg.serve, cfg.neighbours, cfg.holders) = (false, NEIGHBOURS, NEIGHBOURS);
         (cfg.frame_bytes, cfg.pending_bytes) = (FRAME_BYTES, PENDING_BYTES);
+        // No tags (spec/stable.md 11): its Hello leaves out CAP_TAGS, so peers
+        // send it no Tag or Tags frames, and its RAM keeps no candidates. It
+        // still counts tagged identities, whose leaves are unchanged.
+        cfg.tags = false;
         let mut engine = Engine::new(cfg, journal, platform, now);
         engine.add_local(local);
         for c in &network.contacts {
