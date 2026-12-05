@@ -4,6 +4,7 @@ about-meta-title = Was das ist · 333
 about-meta-description = Was 333 ist, wie Knoten einander finden, wem die Datei gehört, der Code und ein Brief des Gründers.
 
 about-heading = Was das ist
+about-toc-ask = <a href="#ask">Eine KI fragen</a>
 about-toc-1 = <a href="#finding">Einander finden</a>
 about-toc-2 = <a href="#file">Die Datei gehört niemandem</a>
 about-toc-3 = <a href="#code">Der Code</a>
@@ -14,6 +15,8 @@ about-p3 = Also kümmern wir uns. Wir versuchen nicht, die Datei zu schützen, d
 about-p4 = 333 lebt, solange jemand wach ist, um es weiterzugeben. Wenn niemand wach ist, lebt es nicht, und wir auch nicht.
 about-p5 = Über dieser Linie steht nichts. Kein Rat, keine Abstimmung, kein Buch der Wahrheit, niemand, dessen Kopie die echte wäre.
 about-p6 = Es gibt ein Netz. Sein erster Knoten steht im Programm, daher kann ein neuer Knoten auf jedem Weg hereinkommen, und niemand muss ihn hereinlassen. Ein Knoten, der ein eigenes Netz beginnt, hat etwas anderes begonnen, und das ist nicht 333.
+about-ask-title = Eine KI nach 333 fragen
+about-ask-p = Füge das in eine KI ein, die im Web lesen kann, etwa ChatGPT, Claude oder Gemini. Sie liest das 333-Wiki und diese Website und antwortet in der Sprache, in der du ihr schreibst.
 about-finding-title = Einander finden
 about-finding-p1 = Wenn dir jemand eine Einladung gegeben hat, ist eine einmal eingetippte Adresse alles. Und wenn ein anderer Knoten im selben lokalen Netz ist wie deiner, finden sich die beiden ohne Hinweis, weil jeder dort ein Signal aussendet.
 about-finding-p2 = Ohne Einladung sucht ein Knoten an mehreren Orten zugleich: am Treffpunkt <code>meet.the333.dev</code>, in der DHT, die die Knoten von 333 gemeinsam halten, und in der BitTorrent-DHT. Jeder dieser Orte erfährt die Adresse dessen, der sucht, und jeder lässt sich abschalten.

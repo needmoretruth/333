@@ -163,6 +163,13 @@ code { background: var(--raised); border-radius: 3px; padding: .12em .36em; }
 }
 .command button:hover { background: var(--ink); color: var(--on-ink); }
 .command button[data-done] { color: var(--seal-ink); }
+/* A prompt for an AI: several lines that wrap, copied whole. */
+.command.prompt code { white-space: pre-wrap; overflow-wrap: break-word; line-height: 1.6; font-size: .8125rem; }
+/* Narrow screens: the copy button goes under a prompt or a block of several commands, so the text has the width. */
+@media (max-width: 560px) {
+  .command.prompt, .command.lines { flex-direction: column; }
+  .command.prompt button, .command.lines button { border-left: 0; border-top: 1px solid var(--rule); min-height: 44px; }
+}
 
 pre.block {
   background: var(--raised); border-radius: var(--r-control);

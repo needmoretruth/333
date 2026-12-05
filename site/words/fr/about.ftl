@@ -4,6 +4,7 @@ about-meta-title = Ce que c’est · 333
 about-meta-description = Ce qu’est 333, comment les nœuds se trouvent, à qui appartient le fichier, le code, et une lettre du fondateur.
 
 about-heading = Ce que c’est
+about-toc-ask = <a href="#ask">Demander à une IA</a>
 about-toc-1 = <a href="#finding">Se trouver</a>
 about-toc-2 = <a href="#file">Le fichier n’est à personne</a>
 about-toc-3 = <a href="#code">Le code</a>
@@ -14,6 +15,8 @@ about-p3 = Alors nous prenons cette peine. Nous n’essayons pas de mettre le fi
 about-p4 = 333 vit tant que quelqu’un est éveillé pour le transmettre. Quand personne ne l’est, il ne vit plus, et nous non plus.
 about-p5 = Il n’y a rien au-dessus de cette ligne. Pas de conseil, pas de vote, pas de registre de la vérité, personne dont la copie serait la vraie.
 about-p6 = Il y a un seul réseau. Son premier nœud est inscrit dans le programme, donc un nouveau nœud peut entrer par n’importe quel chemin, et personne n’a à le laisser entrer. Un nœud qui commence un réseau à lui a commencé autre chose, et ce n’est pas 333.
+about-ask-title = Demander à une IA ce qu’est 333
+about-ask-p = Collez ceci dans une IA qui peut lire le web, comme ChatGPT, Claude ou Gemini. Elle lit le wiki de 333 et ce site, et vous répond dans la langue où vous lui écrivez.
 about-finding-title = Se trouver
 about-finding-p1 = Si quelqu’un vous a donné une invitation, une adresse tapée une fois suffit. Et si un autre nœud est sur le même réseau local que le vôtre, les deux se trouvent sans qu’on le leur dise, car chacun y envoie un signal.
 about-finding-p2 = Sans invitation, un nœud cherche à plusieurs endroits à la fois : le point de rencontre <code>meet.the333.dev</code>, la DHT que les nœuds de 333 tiennent entre eux, et la DHT de BitTorrent. Chacun d’eux apprend l’adresse de qui cherche, et chacun peut être désactivé.

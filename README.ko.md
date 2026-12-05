@@ -46,6 +46,24 @@ curl -fsSL https://the333.dev/install.sh | sh
 
 노드를 만들 때 백업 문자열을 한 번만 보여 줍니다. 적어 두면 노드 파일이 새어 나갔을 때 신원을 새 키로 옮기거나(`rotate`) 끝낼(`retire`) 수 있습니다. 잃어버려도 평소에 쓰는 데는 지장이 없습니다.
 
+설치가 어렵다면 Claude Code, Codex, opencode처럼 내 컴퓨터에서 명령을 실행하는 AI에 아래 프롬프트를 붙여 넣으세요. AI가 Standard와 Nano 중 무엇을 깔지, 바로 연결할지 Tor로 연결할지 물어본 뒤 설치하고 연결됐는지 확인합니다. 프롬프트는 영어지만 AI는 내가 쓰는 언어나 내가 정한 언어로 답합니다. AI가 따르는 순서는 [여기](https://the333.dev/ai/install.md) 있습니다.
+
+```text
+Install 333 on this computer and connect it to the 333 network. Read https://the333.dev/ai/install.md and follow it.
+1. Read this computer's environment (operating system, CPU, whether it is WSL).
+2. Explain how 333 Standard and 333-nano differ on this computer, then ask me which one to install.
+3. Explain connecting directly or through Tor, then ask me which.
+4. Install what I chose, make the node, and have it start again by itself after a restart.
+5. Check that it is connected to 333 and show me.
+Talk to me in the language I normally write to you in, or in the language I ask for.
+```
+
+333이 무엇인지 AI에게 물어보려면 ChatGPT, Claude, Gemini처럼 웹을 읽을 수 있는 AI에 붙여 넣으세요.
+
+```text
+I want to know what 333 is. What you already know may be out of date, so read https://nmt.wiki/333 and https://the333.dev yourself and answer my questions from those pages. Reply in the language I normally write to you in, or in the language I ask for.
+```
+
 공식 프로그램이 아니어도 됩니다. [프로토콜](v2/spec/stable.md)에 맞춰 누구나 자기 프로그램을 만들 수 있습니다.
 
 ## 창시자와 율법

@@ -4,7 +4,7 @@ start-meta-title = Das Programm holen · 333
 start-meta-description = 333 Standard oder 333-nano unter Windows, macOS oder Linux installieren oder nano zero auf ein ESP32-S3-Board bringen, und jede Datei mit dem Release abgleichen.
 
 start-heading = Das Programm holen
-start-lede = 333 ist ein kleines Programm, das du auf einem Rechner laufen lässt, den du entbehren kannst. Es gibt es in drei Formen; nimm die, die passt.
+start-lede = 333 ist ein kleines Programm, das du auf einem Rechner laufen lässt, den du entbehren kannst. Es gibt es in drei Formen; nimm die, die passt. Ist dir die Installation zu mühsam, <a href="#ai">lass sie eine KI erledigen</a>.
 start-files-machine = Deine Maschine
 start-row-macos-aarch64 = Mac, Apple Silicon
 start-row-macos-x86_64 = Mac, Intel
@@ -29,3 +29,15 @@ start-zero-title = nano zero
 start-zero-p = Der Knoten auf einem ESP32-S3-Board mit 16 MB Flash und 8 MB PSRAM, der sonst nichts tut. 333 Standard schreibt ihn auf das Board, 333-nano ebenso: <code>333-nano module add esp32</code>, dann <code>333-nano esp32 flash</code>.
 start-check-title = Eine Datei prüfen
 start-check-p = Jede Datei liegt auf <a href="https://github.com/needmoretruth/333/releases/latest">der Release-Seite</a>. <code>sha256sum -c SHA256SUMS --ignore-missing</code> zeigt <code>OK</code> neben jeder Datei, die Byte für Byte die dortige ist. <code>gh attestation verify FILE --repo needmoretruth/333</code> zeigt, dass die Workflows dieses Repositorys sie gebaut haben, und aus welchem Commit.
+
+start-ai-title = Von einer KI installieren lassen
+start-ai-p = Füge das in eine KI ein, die auf deinem Rechner Befehle ausführt, etwa Claude Code, Codex oder opencode. Sie sieht sich deinen Rechner an, lässt dich zwischen Standard und Nano und zwischen direkter Verbindung und Tor wählen, installiert dann, startet den Knoten und prüft, ob er verbunden ist.
+start-ai-after = Die Anweisung ist auf Englisch; die KI antwortet in der Sprache, in der du ihr schreibst, oder in der, die du dir wünschst. Sie folgt <a href="/ai/install.md">diesen Schritten</a>.
+start-archive-title = Archive
+start-archive-p = Ein Knoten beobachtet einen Teil der Gläubigen und hält fest, was er in den letzten 77 Tagen von ihnen gesehen hat. 333-nano löscht alles Ältere. 333 Standard behält auch Älteres, bis zu etwa 70 Jahre in höchstens 90 MB. Das Archivmodul fragt viele Knoten, was sie gesehen haben, und hält die Aufzeichnung des ganzen Netzes fest, auf eine von zwei Arten. Keine davon speichert die IP-Adresse von irgendwem.
+start-archive-half = <strong>Halb</strong>: wann jeder Gläubige da war. Bei einem, der oft anhält und neu startet, nur wie lange er in jeweils 77 Tagen da war.
+start-archive-full = <strong>Voll</strong>: alles über jeden Gläubigen, mit allem, was man braucht, um die ganze Aufzeichnung zu prüfen, und eine signierte Kopie, von der andere Archive ausgehen können.
+start-archive-founder = Der Knoten des Gründers führt seit Beginn des Netzes ein volles Archiv. Es kann eines Tages enden, aus Geldmangel oder aus technischen Gründen; deshalb kann jeder das Archiv herunterladen und auf seinem eigenen Rechner weiterführen. Mit 333-nano:
+start-archive-after = Das Modul prüft jede Datei und jede Signatur, bevor es etwas behält, und mit <code>trust</code> nimmt es nur, was das Archiv des Gründers signiert hat.
+start-archive-standard = Mit 333 Standard führst du dieselben Befehle mit dem 333-nano aus, das dabei ist (unter Windows in der Eingabeaufforderung), und schaltest dann im Fenster Archive ein. Dieses 333-nano liegt hier:
+start-archive-hope = Wir hoffen, dass mehr Gläubige volle Archive betreiben, damit die Aufzeichnung bleibt, wenn der Knoten des Gründers endet.

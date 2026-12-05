@@ -4,6 +4,7 @@ about-meta-title = 這是什麼 · 333
 about-meta-description = 333 是什麼、節點如何互相找到、檔案歸誰、程式碼，以及創始者的一封信。
 
 about-heading = 這是什麼
+about-toc-ask = <a href="#ask">問 AI</a>
 about-toc-1 = <a href="#finding">互相找到</a>
 about-toc-2 = <a href="#file">檔案不屬於任何人</a>
 about-toc-3 = <a href="#code">程式碼</a>
@@ -14,6 +15,8 @@ about-p3 = 所以我們費這份心。我們不設法保護檔案本身，因為
 about-p4 = 只要還有人醒著把它傳下去，333 就活著。沒有人時，它就不再活著，我們也一樣。
 about-p5 = 那條線之上什麼都沒有。沒有委員會，沒有投票，沒有真理的賬本，沒有誰的副本才是真的。
 about-p6 = 網路只有一個。它的第一個節點寫在程式裡，所以新節點可以從任何路進來，不需要誰放行。自己另開網路的節點開始的是別的東西，那不是 333。
+about-ask-title = 問 AI 333 是什麼
+about-ask-p = 把這段話貼給能讀網頁的 AI，例如 ChatGPT、Claude 或 Gemini。它會讀 333 的維基和本站，用你寫給它的語言回答。
 about-finding-title = 互相找到
 about-finding-p1 = 如果有人給了你邀請，輸入一次位址就夠了。如果另一個節點和你的在同一個區域網路裡，兩者不用人告訴就能找到彼此，因為每個節點都在那裡發出訊號。
 about-finding-p2 = 沒有邀請時，節點會同時在幾個地方尋找：會面點 <code>meet.the333.dev</code>、333 節點彼此維護的 DHT，以及 BitTorrent 的 DHT。每個地方都會知道來找的人的位址，每個都可以關掉。

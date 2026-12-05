@@ -4,6 +4,7 @@ about-meta-title = What this is · 333
 about-meta-description = What 333 is, how nodes find each other, who the file belongs to, the code, and a letter from the founder.
 
 about-heading = What this is
+about-toc-ask = <a href="#ask">Ask an AI</a>
 about-toc-1 = <a href="#finding">Finding each other</a>
 about-toc-2 = <a href="#file">The file is nobody's</a>
 about-toc-3 = <a href="#code">The code</a>
@@ -14,6 +15,8 @@ about-p3 = So we bother. We do not try to keep the file safe, because copies are
 about-p4 = 333 lives as long as somebody is awake to pass it on. When nobody is, it does not, and neither do we.
 about-p5 = There is nothing above that line. No council, no vote, no ledger of truth, nobody whose copy is the real one.
 about-p6 = There is one network. Its first node is written into the program, so a new node can come in by any road, and nobody has to let it in. A node that starts a network of its own has started something else, and it is not 333.
+about-ask-title = Ask an AI about 333
+about-ask-p = Paste this into an AI that can read the web, such as ChatGPT, Claude or Gemini. It reads the 333 wiki and this site, and answers in the language you write to it in.
 about-finding-title = Finding each other
 about-finding-p1 = If somebody gave you an invitation, one address typed in once is the whole of it. And if another node is on the same local network as yours, the two find each other without being told, because each one sends a beacon there.
 about-finding-p2 = With no invitation, a node looks in several places at once: the meeting point at <code>meet.the333.dev</code>, the DHT that the nodes of 333 keep between them, and the BitTorrent DHT. Each of these learns the address of whoever looks, and each can be turned off.
