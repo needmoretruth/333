@@ -337,6 +337,11 @@ impl Zero {
                 reply("restart", "-");
                 esp_hal::system::software_reset();
             }
+            "leave-wifi" => {
+                let left = self.net.as_ref().map(Net::leave);
+                reply("leave-wifi", if left.is_some() { "for 60 s" } else { "no Wi-Fi" });
+                reply("end", "");
+            }
             "forget" => {
                 let ok = self.store.forget();
                 reply("forgot", if ok { "all" } else { "failed" });

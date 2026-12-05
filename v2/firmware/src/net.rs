@@ -19,7 +19,7 @@ use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::net::{Ipv4Addr, SocketAddrV4};
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either, select};
+use embassy_futures::select::{Either, Either3, select, select3};
 use embassy_net::tcp::TcpSocket;
 use embassy_net::{Runner, Stack, StackResources};
 use embassy_sync::blocking_mutex::raw::NoopRawMutex;
@@ -48,6 +48,8 @@ const BACKLOG: usize = 64;
 /// The first wait before joining again, and the longest.
 const RETRY: Duration = Duration::from_secs(3);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
+/// How long `leave-wifi` keeps the board off the Wi-Fi.
+const AWAY: Duration = Duration::from_secs(60);
 /// TCP sockets, and one each for DNS and SNTP.
 const SOCKETS: usize = SLOTS + 4;
 
@@ -78,6 +80,10 @@ struct Slot {
 #[derive(Default)]
 pub struct Hub {
     slots: [Slot; SLOTS],
+    /// Connections asked for while every slot was busy, in order: each takes
+    /// the next slot that frees (failing them at once had the node dial
+    /// again and again, hundreds of times an epoch).
+    waiting: VecDeque<(ConnId, SocketAddrV4)>,
     events: VecDeque<Event>,
     /// The address DHCP gave, once joined.
     pub address: Option<Ipv4Addr>,
@@ -104,6 +110,8 @@ pub struct Net {
     hub: Shared,
     pokes: Vec<Poke>,
     wake: Poke,
+    /// Asks the Wi-Fi to leave for [`AWAY`] (`leave-wifi` on the cable).
+    away: Poke,
 }
 
 impl Net {
@@ -112,17 +120,26 @@ impl Net {
         self.wake.clone()
     }
 
+    /// Leaves the Wi-Fi for [`AWAY`], then joins again: to see the node
+    /// come back after a drop.
+    pub fn leave(&self) {
+        self.away.signal(());
+    }
+
     /// The shared state, for status lines.
     pub fn hub(&self) -> core::cell::Ref<'_, Hub> {
         self.hub.borrow()
     }
 
-    /// Dials `addr` for connection `conn`; false when it cannot be (not an
-    /// IPv4 `ip:port`, or every slot is taken).
+    /// Dials `addr` for connection `conn`, at once or when a slot frees;
+    /// false when it cannot be (not an IPv4 `ip:port`).
     pub fn open(&self, conn: ConnId, addr: &str) -> bool {
         let Ok(to) = addr.parse::<SocketAddrV4>() else { return false };
         let mut hub = self.hub.borrow_mut();
-        let Some(i) = hub.slots.iter().position(|s| s.conn.is_none()) else { return false };
+        let Some(i) = hub.slots.iter().position(|s| s.conn.is_none()) else {
+            hub.waiting.push_back((conn, to));
+            return true;
+        };
         if let Some(s) = hub.slots.get_mut(i) {
             *s = Slot { conn: Some((conn, to)), ..Slot::default() };
         }
@@ -142,6 +159,7 @@ impl Net {
 
     /// Ends `conn`; nothing more is said of it.
     pub fn close(&self, conn: ConnId) {
+        self.hub.borrow_mut().waiting.retain(|(c, _)| *c != conn);
         if let Some(i) = self.slot_of(conn) {
             if let Some(s) = self.hub.borrow_mut().slots.get_mut(i) {
                 s.closing = true;
@@ -193,7 +211,8 @@ pub fn start(spawner: Spawner, device: WIFI<'static>, wifi: &Wifi, seed: u64) ->
     let (stack, runner) = embassy_net::new(Interface::station(), embassy_net::Config::dhcpv4(Default::default()), resources, seed);
     let (hub, wake) = (Shared::default(), Poke::default());
     spawner.spawn(run_stack(runner).ok()?);
-    spawner.spawn(stay_joined(controller, stack, hub.clone()).ok()?);
+    let away = Poke::default();
+    spawner.spawn(stay_joined(controller, stack, hub.clone(), away.clone()).ok()?);
     spawner.spawn(crate::time::keep_time(stack, wifi.time.clone(), hub.clone(), wake.clone()).ok()?);
     let mut pokes = Vec::new();
     for i in 0..SLOTS {
@@ -201,7 +220,7 @@ pub fn start(spawner: Spawner, device: WIFI<'static>, wifi: &Wifi, seed: u64) ->
         spawner.spawn(connection(stack, hub.clone(), i, poke.clone(), wake.clone()).ok()?);
         pokes.push(poke);
     }
-    Some(Net { hub, pokes, wake })
+    Some(Net { hub, pokes, wake, away })
 }
 
 #[embassy_executor::task]
@@ -212,7 +231,7 @@ async fn run_stack(mut runner: Runner<'static, Interface>) {
 /// Keeps the board on the network: joins, says the address DHCP gave, notes
 /// the signal, and joins again after a drop, waiting longer each time it fails.
 #[embassy_executor::task]
-async fn stay_joined(mut controller: WifiController<'static>, stack: Stack<'static>, hub: Shared) {
+async fn stay_joined(mut controller: WifiController<'static>, stack: Stack<'static>, hub: Shared, away: Poke) {
     let mut wait = RETRY;
     loop {
         match controller.connect_async().await {
@@ -228,9 +247,16 @@ async fn stay_joined(mut controller: WifiController<'static>, stack: Stack<'stat
                 }
                 loop {
                     hub.borrow_mut().rssi = controller.rssi().ok();
-                    match select(controller.wait_for_disconnect_async(), Timer::after(Duration::from_secs(30))).await {
-                        Either::First(_) => break,
-                        Either::Second(()) => {}
+                    let ended = select3(controller.wait_for_disconnect_async(), Timer::after(Duration::from_secs(30)), away.wait());
+                    match ended.await {
+                        Either3::First(_) => break,
+                        Either3::Second(()) => {}
+                        Either3::Third(()) => {
+                            println!("zero: leaving Wi-Fi for {} s, as asked", AWAY.as_secs());
+                            let _ = controller.disconnect_async().await;
+                            Timer::after(AWAY).await;
+                            break;
+                        }
                     }
                 }
                 hub.borrow_mut().address = None;
@@ -258,10 +284,13 @@ async fn connection(stack: Stack<'static>, hub: Shared, i: usize, poke: Poke, wa
     let tx: &'static mut [u8] = Box::leak(vec![0u8; BUFFER].into_boxed_slice());
     let mut buf = vec![0u8; 1460];
     loop {
-        poke.wait().await;
         let order = hub.borrow().slots.get(i).and_then(|s| s.conn.filter(|_| !s.closing));
         let Some((conn, to)) = order else {
+            // A slot closed before it dialled frees, and may take one waiting.
             free(&hub, i);
+            if hub.borrow().slots.get(i).is_none_or(|s| s.conn.is_none()) {
+                poke.wait().await;
+            }
             continue;
         };
         let mut socket = TcpSocket::new(stack, &mut *rx, &mut *tx);
@@ -286,9 +315,12 @@ async fn connection(stack: Stack<'static>, hub: Shared, i: usize, poke: Poke, wa
     }
 }
 
+/// Frees slot `i` for the next connection waiting, if any.
 fn free(hub: &Shared, i: usize) {
-    if let Some(s) = hub.borrow_mut().slots.get_mut(i) {
-        *s = Slot::default();
+    let mut h = hub.borrow_mut();
+    let next = if i < SLOTS { h.waiting.pop_front() } else { None };
+    if let Some(s) = h.slots.get_mut(i) {
+        *s = Slot { conn: next, ..Slot::default() };
     }
 }
 
@@ -339,9 +371,10 @@ pub fn status(net: Option<&Net>) -> String {
     let address = h.address.map_or_else(|| String::from("-"), |a| alloc::format!("{a}"));
     let rssi = h.rssi.map_or_else(|| String::from("-"), |r| alloc::format!("{r}"));
     alloc::format!(
-        "joined={} address={address} rssi={rssi} joins={} connections={open} in={} out={}",
+        "joined={} address={address} rssi={rssi} joins={} connections={open} waiting={} in={} out={}",
         u8::from(h.address.is_some()),
         h.joins,
+        h.waiting.len(),
         h.bytes.0,
         h.bytes.1
     )
