@@ -1,6 +1,9 @@
 //! An S3-compatible bucket (R2, AWS S3, B2, MinIO): SigV4 presigned requests
 //! (rusty-s3) over HTTPS (ureq on rustls). The archive puts, gets and lists; it
-//! has no way to delete, so nothing it uploaded can be lost by its hand.
+//! has no way to delete, so nothing it uploaded can be lost by its hand. A
+//! bucket's public address (R2's r2.dev or a domain of its own) is read with
+//! plain GETs and no keys, so anyone can take what the founder's archive put
+//! there without loading any node.
 
 use rusty_s3::actions::ListObjectsV2;
 use rusty_s3::{Credentials, S3Action, UrlStyle};
@@ -38,13 +41,58 @@ impl Bucket {
     pub(crate) fn new(endpoint: &str, name: &str, region: &str, key: &str, secret: &str) -> Result<Self, String> {
         let url: url::Url = endpoint.parse().map_err(|e| format!("{endpoint}: {e}"))?;
         let bucket = rusty_s3::Bucket::new(url, UrlStyle::Path, name.to_string(), region.to_string()).map_err(|e| format!("{endpoint}: {e}"))?;
-        let agent = ureq::Agent::config_builder().timeout_global(Some(REQUEST)).http_status_as_error(false).build().into();
-        Ok(Self { bucket, creds: Credentials::new(key, secret), agent })
+        Ok(Self { bucket, creds: Credentials::new(key, secret), agent: agent() })
     }
 }
 
 fn status_error(what: &str, code: u16) -> String {
     format!("{what}: HTTP {code}")
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(Some(REQUEST)).http_status_as_error(false).build().into()
+}
+
+/// GETs object `key` at `url`: `None` when there is none.
+fn read_object(agent: &ureq::Agent, url: &str, key: &str) -> Result<Option<Vec<u8>>, String> {
+    let mut r = agent.get(url).call().map_err(|e| format!("{key}: {e}"))?;
+    match r.status().as_u16() {
+        404 => Ok(None),
+        s if (200..300).contains(&s) => r.body_mut().with_config().limit(MAX_OBJECT).read_to_vec().map(Some).map_err(|e| format!("{key}: {e}")),
+        s => Err(status_error(key, s)),
+    }
+}
+
+/// A bucket read at its public address: no keys, no listing, no writing.
+pub(crate) struct Public {
+    base: String,
+    agent: ureq::Agent,
+}
+
+impl Public {
+    /// The bucket whose objects are at `base`/KEY (`https://...`; `http://`
+    /// only for a stand-in in a test network).
+    pub(crate) fn new(base: &str) -> Result<Self, String> {
+        let url: url::Url = base.parse().map_err(|e| format!("{base}: {e}"))?;
+        if !matches!(url.scheme(), "https" | "http") || url.host_str().is_none() {
+            return Err(format!("{base}: not a web address"));
+        }
+        Ok(Self { base: base.trim_end_matches('/').to_string(), agent: agent() })
+    }
+}
+
+impl Store for Public {
+    fn put(&self, key: &str, _: &[u8]) -> Result<(), String> {
+        Err(format!("{key}: a public address is read only"))
+    }
+
+    fn list(&self, prefix: &str) -> Result<Vec<(String, u64)>, String> {
+        Err(format!("list {prefix}: a public address cannot be listed"))
+    }
+
+    fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
+        read_object(&self.agent, &format!("{}/{key}", self.base), key)
+    }
 }
 
 impl Store for Bucket {
@@ -79,13 +127,7 @@ impl Store for Bucket {
     }
 
     fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
-        let url = self.bucket.get_object(Some(&self.creds), key).sign(SIGNED_FOR);
-        let mut r = self.agent.get(url.as_str()).call().map_err(|e| format!("{key}: {e}"))?;
-        match r.status().as_u16() {
-            404 => Ok(None),
-            s if (200..300).contains(&s) => r.body_mut().with_config().limit(MAX_OBJECT).read_to_vec().map(Some).map_err(|e| format!("{key}: {e}")),
-            s => Err(status_error(key, s)),
-        }
+        read_object(&self.agent, self.bucket.get_object(Some(&self.creds), key).sign(SIGNED_FOR).as_str(), key)
     }
 }
 

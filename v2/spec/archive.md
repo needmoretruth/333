@@ -183,7 +183,7 @@ Vectors: `serve_history` (the request and an answer of a kept window) and an
 stays what it is; the standard client carries it switched off.
 
     333-mod-archive --half|--full --node-home DIR [--dir DIR] [--keep 2y|400d]
-                    [--every EPOCHS] [--from DIR|bucket|network] [--trust IDENTITY]
+                    [--every EPOCHS] [--from DIR|bucket|network|URL] [--trust IDENTITY]
                     [--bucket ENDPOINT NAME REGION] [--upload]
 
 It reads the node's `status` and `servers`, asks servers (section 1) every
@@ -318,10 +318,21 @@ HTTPS. A full archive with `--upload` (the founder's) writes, at most once every
   `rolling/<epoch>/manifest` last, so a snapshot is whole when its manifest is
   there.
 
-Before sending anything it lists the bucket and adds what the upload brings
-(less what it replaces); above 20 GB it refuses and says so. Each object is
-tried once and retried at most 3 times. The program has no way to delete: the
-operator sets a lifecycle rule on the bucket that drops `rolling/` objects after
-14 days. Files are not encrypted: the record is public and anyone may check it.
+It uploads a snapshot only once an epoch is sealed, right after the round that
+wrote it. Before sending anything it lists the bucket: a snapshot whose manifest
+the bucket holds is not sent again, nor is an object the bucket holds with the
+same length (an upload cut short goes on with what is missing), so no object is
+ever rewritten and a bucket lock that refuses rewrites does not get in the way.
+It then adds what the upload brings; above 20 GB it refuses and says so. Each
+object is tried once and retried at most 3 times. The program has no way to
+delete: the operator sets a lifecycle rule on the bucket that drops `rolling/`
+objects after 14 days. Files are not encrypted: the record is public and anyone
+may check it.
+
 A taker reads the newest `rolling/<epoch>/manifest` and the files it lists,
-closed windows from `history/`.
+closed windows from `history/`. With the bucket's keys it lists `rolling/`
+(`--from bucket`). At the bucket's public address (`--from https://...`) it
+needs no keys and cannot list, so it asks for the manifest of each epoch from
+its node's epoch back, 64 epochs at most (a little more than the 14 days
+`rolling/` is kept), and takes the newest it finds. Either way every file is
+checked as in section 5 before anything is kept.

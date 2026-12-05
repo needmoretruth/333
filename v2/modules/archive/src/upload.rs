@@ -5,8 +5,10 @@
 //! total after the upload is computed: above [`LIMIT`] the upload is refused and
 //! said so. Closed windows go under `history/` once and are never written again
 //! (the archive cannot delete at all); everything else goes under
-//! `rolling/<epoch>/`, which the bucket's lifecycle rule clears after 14 days. No
-//! file is encrypted: the record is public.
+//! `rolling/<epoch>/`, which the bucket's lifecycle rule clears after 14 days. An
+//! object the bucket already holds is never sent again: the bucket's lock refuses
+//! a rewrite for 7 days, and a snapshot is named by its epoch, so the same name
+//! and length is the same file. No file is encrypted: the record is public.
 
 use crate::s3::Store;
 use crate::snapshot::{MANIFEST, Manifest, Source};
@@ -21,6 +23,9 @@ pub(crate) const EVERY: u64 = 4;
 pub(crate) const RETRIES: u32 = 3;
 /// The most bytes the bucket may hold after an upload (20 GB).
 pub(crate) const LIMIT: u64 = 20_000_000_000;
+/// Epochs back a taker looks for a manifest at a public address, which cannot
+/// be listed: a little more than the 14 days the bucket keeps `rolling/`.
+pub(crate) const LOOK_BACK: u64 = 64;
 
 /// What an upload did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +34,8 @@ pub(crate) enum Outcome {
     Waiting { next: u64 },
     /// Sent: files, their bytes, and the bucket's total after.
     Uploaded { files: usize, bytes: u64, total: u64 },
+    /// Not sent: the bucket already holds the snapshot of this epoch.
+    Held { epoch: u64 },
     /// Not sent: the bucket would hold this much.
     Refused { total: u64 },
     /// A file did not go through after its retries.
@@ -62,8 +69,13 @@ pub(crate) fn upload(store: &dyn Store, dir: &Path, epoch: u64, last: Option<u64
         Ok(l) => l.into_iter().collect(),
         Err(e) => return Outcome::Failed(e),
     };
+    if have.contains_key(&key_of(m.epoch, MANIFEST)) {
+        return Outcome::Held { epoch: m.epoch };
+    }
+    // What an upload of this snapshot cut short already sent stays as it is.
+    let held = |name: &str| have.get(&key_of(m.epoch, name)).is_some_and(|bytes| is_history(name) || *bytes == file_bytes(&m, name));
     let mut plan: Vec<(String, Vec<u8>)> = Vec::new();
-    for f in m.files.iter().filter(|f| !(is_history(&f.name) && have.contains_key(&key_of(m.epoch, &f.name)))) {
+    for f in m.files.iter().filter(|f| !held(&f.name)) {
         match std::fs::read(dir.join(&f.name)) {
             Ok(b) => plan.push((key_of(m.epoch, &f.name), b)),
             Err(e) => return Outcome::Failed(format!("{}: {e}", f.name)),
@@ -83,6 +95,10 @@ pub(crate) fn upload(store: &dyn Store, dir: &Path, epoch: u64, last: Option<u64
         }
     }
     Outcome::Uploaded { files: plan.len(), bytes, total }
+}
+
+fn file_bytes(m: &Manifest, name: &str) -> u64 {
+    m.files.iter().find(|f| f.name == name).map_or(u64::MAX, |f| f.bytes)
 }
 
 fn put_retrying(store: &dyn Store, key: &str, body: &[u8], pause: Duration) -> Result<(), String> {
@@ -106,6 +122,18 @@ pub(crate) fn newest(store: &dyn Store) -> Result<u64, String> {
         .filter_map(|(k, _)| k.strip_prefix("rolling/")?.strip_suffix(&format!("/{MANIFEST}"))?.parse::<u64>().ok())
         .max()
         .ok_or_else(|| "the bucket holds no snapshot".into())
+}
+
+/// The epoch of the newest snapshot at a public address, which cannot be
+/// listed: the manifest of each epoch from `epoch` back [`LOOK_BACK`] epochs.
+pub(crate) fn newest_at(store: &dyn Store, epoch: u64) -> Result<u64, String> {
+    let oldest = epoch.saturating_sub(LOOK_BACK).max(1);
+    for e in (oldest..=epoch).rev() {
+        if store.get(&key_of(e, MANIFEST))?.is_some() {
+            return Ok(e);
+        }
+    }
+    Err(format!("no snapshot there from epoch {oldest} to epoch {epoch}"))
 }
 
 /// A snapshot in a bucket.

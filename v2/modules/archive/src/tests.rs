@@ -9,7 +9,7 @@ use crate::seal::Signer;
 use crate::snapshot::{DirSource, MANIFEST, check_head_signatures, import, open_manifest, write_manifest};
 use crate::store::{Archive, Fetched, Mode, WINDOW};
 use crate::take::{hold, publish};
-use crate::upload::{EVERY, LIMIT, Outcome, RETRIES, upload};
+use crate::upload::{EVERY, LIMIT, LOOK_BACK, Outcome, RETRIES, key_of, newest_at, upload};
 use n333_crypto::Seed;
 use n333_engine::Local;
 use n333_msg::{Seen, runs};
@@ -258,12 +258,13 @@ fn uploads_keep_the_interval_the_retries_the_limit_and_history() {
     }
     assert_eq!(upload(&store, &dir, 10 + EVERY - 1, Some(10), none), Outcome::Waiting { next: 10 + EVERY });
     store.puts.borrow_mut().clear();
-    assert!(matches!(upload(&store, &dir, 10 + EVERY, Some(10), none), Outcome::Uploaded { .. }));
-    assert!(!store.puts.borrow().iter().any(|k| k.starts_with("history/")), "a closed window is never written twice");
-    store.puts.borrow_mut().clear();
+    // The bucket's lock refuses a rewrite: a snapshot it holds is not sent again.
+    assert_eq!(upload(&store, &dir, 10 + EVERY, Some(10), none), Outcome::Held { epoch: 9 });
+    assert!(store.puts.borrow().is_empty(), "nothing the bucket holds is written twice");
+    let store = Fake::default();
     store.fail.set(RETRIES);
     assert!(matches!(upload(&store, &dir, 30, None, none), Outcome::Uploaded { .. }), "three retries are enough");
-    store.puts.borrow_mut().clear();
+    let store = Fake::default();
     store.fail.set(RETRIES + 1);
     assert!(matches!(upload(&store, &dir, 40, None, none), Outcome::Failed(_)));
     assert_eq!(store.puts.borrow().len(), 1 + RETRIES as usize, "one try and three retries, no more");
@@ -271,4 +272,32 @@ fn uploads_keep_the_interval_the_retries_the_limit_and_history() {
     assert!(matches!(upload(&full, &dir, 50, None, none), Outcome::Refused { total } if total > LIMIT));
     assert!(full.puts.borrow().is_empty(), "refused before anything is sent");
     let _ = m;
+}
+
+#[test]
+fn an_upload_cut_short_goes_on_with_what_is_missing() {
+    let (dir, _) = snapshot("upload-cut");
+    let store = Fake::default();
+    let none = Duration::ZERO;
+    assert!(matches!(upload(&store, &dir, 10, None, none), Outcome::Uploaded { .. }));
+    let sent: Vec<String> = store.puts.borrow().clone();
+    // Lose the manifest and one file, as an upload stopped before its end leaves it.
+    let lost = sent.first().unwrap().clone();
+    store.objects.borrow_mut().remove(&lost);
+    store.objects.borrow_mut().remove(&key_of(9, MANIFEST));
+    store.puts.borrow_mut().clear();
+    assert!(matches!(upload(&store, &dir, 20, Some(10), none), Outcome::Uploaded { files: 2, .. }));
+    assert_eq!(*store.puts.borrow(), vec![lost, key_of(9, MANIFEST)], "only what is missing, the manifest last");
+}
+
+#[test]
+fn a_public_address_finds_the_newest_manifest_it_holds() {
+    let (dir, _) = snapshot("public");
+    let store = Fake::default();
+    assert!(matches!(upload(&store, &dir, 10, None, Duration::ZERO), Outcome::Uploaded { .. }));
+    assert_eq!(newest_at(&store, 9 + LOOK_BACK), Ok(9));
+    assert_eq!(newest_at(&store, 9), Ok(9));
+    assert!(newest_at(&store, 10 + LOOK_BACK).is_err(), "older than the bucket keeps is not looked for");
+    assert!(newest_at(&store, 8).is_err());
+    assert!(crate::s3::Public::new("ftp://example.org").is_err() && crate::s3::Public::new("https://pub-x.r2.dev/").is_ok());
 }

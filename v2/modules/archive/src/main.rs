@@ -10,8 +10,9 @@
 //! it, which offers the snapshot to other archives within its serving shares.
 //!
 //! Beside a node: `333-mod-archive --half|--full --node-home DIR [--dir DIR]
-//! [--keep 2y] [--every N] [--from DIR|bucket|network] [--trust IDENTITY]
-//! [--bucket ENDPOINT NAME REGION] [--upload]`. Bucket keys come from
+//! [--keep 2y] [--every N] [--from DIR|bucket|network|URL] [--trust IDENTITY]
+//! [--bucket ENDPOINT NAME REGION] [--upload]`; `--from` a bucket's public
+//! address (`https://...`) takes its newest snapshot with no keys. Bucket keys come from
 //! `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`, or from the file `s3-key`
 //! in the archive's directory (key, then secret, one per line). As a module
 //! started by its node, the same choices come as settings
@@ -54,7 +55,7 @@ const EVERY: u64 = 111;
 const LOOK: Duration = Duration::from_secs(2);
 
 const USAGE: &str = "usage: 333-mod-archive --half|--full --node-home DIR [--dir DIR] [--keep 2y|400d] [--every EPOCHS]\n\
-                     \x20      [--from DIR|bucket|network] [--trust IDENTITY] [--bucket ENDPOINT NAME REGION] [--upload]";
+                     \x20      [--from DIR|bucket|network|URL] [--trust IDENTITY] [--bucket ENDPOINT NAME REGION] [--upload]";
 
 /// A keep period: `<n>d` days, `<n>y` years; in seconds.
 fn keep(text: &str) -> Option<u64> {

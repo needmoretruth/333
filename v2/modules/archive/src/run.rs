@@ -5,12 +5,12 @@
 use crate::fetch::{Failure, Me, fetch};
 use crate::format::names;
 use crate::node::{self, Server, Status};
-use crate::s3::{Bucket, Store};
+use crate::s3::{Bucket, Public, Store};
 use crate::seal::Signer;
 use crate::snapshot::{DirSource, MANIFEST, Source, import, open_manifest, write_manifest};
 use crate::store::{Archive, Mode, Stat, WINDOW, prefix};
 use crate::take::{hold, publish};
-use crate::upload::{BucketSource, Outcome, newest, upload};
+use crate::upload::{BucketSource, Outcome, newest, newest_at, upload};
 use n333_wire::Identity;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -43,7 +43,8 @@ pub(crate) struct Opts {
     pub node: PathBuf,
     pub dir: PathBuf,
     /// A snapshot to start from: a directory, `bucket` for the bucket's newest,
-    /// or `network` to take one over 333 from archives that offer one.
+    /// a bucket's public address (`https://...`) for its newest, or `network`
+    /// to take one over 333 from archives that offer one.
     pub from: Option<String>,
     /// The archive whose snapshots are taken (identity text).
     pub trust: Option<Identity>,
@@ -90,7 +91,7 @@ impl Runner {
         let archive = match Archive::load(&opts.dir).map_err(|e| e.to_string())? {
             Some(a) => a,
             None => match opts.from.as_deref() {
-                Some(from) => take_snapshot(from, &opts, bucket.as_ref())?,
+                Some(from) => take_snapshot(from, &opts, bucket.as_ref(), st.epoch)?,
                 None => Archive::new(opts.mode, st.net, genesis, st.epoch),
             },
         };
@@ -108,16 +109,17 @@ impl Runner {
             self.archive.count(st.epoch.saturating_sub(1), Stat { estimate: st.estimate, leaves: st.active });
             self.last_epoch = st.epoch;
         }
-        // At the start of a look, so the epoch counted is the node's now and not
-        // the one a long round began in: uploads stay 4 epochs apart in time.
-        if self.opts.upload && self.archive.mode == Mode::Full && self.opts.dir.join(MANIFEST).is_file() {
-            self.upload(st.epoch);
-        }
         if st.epoch >= self.next_round {
             self.next_round = st.epoch + self.opts.every.max(1);
             if let Err(e) = self.round(st).await {
                 eprintln!("{}: {e}", self.unfilled(st.epoch));
             }
+        }
+        // After the round, so an upload carries the snapshot the round just
+        // wrote; and only once an epoch is sealed, as a snapshot of nothing
+        // sealed says nothing a taker could use.
+        if self.opts.upload && self.archive.mode == Mode::Full && self.archive.sealed().is_some() && self.opts.dir.join(MANIFEST).is_file() {
+            self.upload(st.epoch);
         }
     }
 
@@ -231,6 +233,7 @@ impl Runner {
         match &outcome {
             Outcome::Waiting { .. } => return,
             Outcome::Uploaded { files, bytes, total } => eprintln!("upload: {files} files, {}; the bucket holds {}", mb(*bytes), mb(*total)),
+            Outcome::Held { epoch } => eprintln!("upload: the bucket already holds the snapshot of epoch {epoch}"),
             Outcome::Refused { total } => eprintln!("upload refused: the bucket would hold {:.2} GB, more than 20 GB", *total as f64 / 1e9),
             Outcome::Failed(e) => eprintln!("upload failed: {e}"),
         }
@@ -264,16 +267,23 @@ pub(crate) fn refusal(code: u8) -> &'static str {
     }
 }
 
-/// Takes the snapshot `from` (a directory, or `bucket`) into the archive's directory.
-fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>) -> Result<Archive, String> {
+/// Takes the snapshot `from` (a directory, `bucket`, or a bucket's public
+/// address) into the archive's directory; the node is at `epoch`.
+fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>, epoch: u64) -> Result<Archive, String> {
     let dir_src;
     let bucket_src;
+    let public;
     if from == "network" {
         return Err("the snapshot over 333 is not taken yet".into());
     }
     let src: &dyn Source = if from == "bucket" {
         let b: &dyn Store = bucket.ok_or("no bucket set")?;
         bucket_src = BucketSource { store: b, epoch: newest(b)? };
+        &bucket_src
+    } else if from.starts_with("https://") || from.starts_with("http://") {
+        public = Public::new(from)?;
+        let at = newest_at(&public, epoch).map_err(|e| format!("{from}: {e}"))?;
+        bucket_src = BucketSource { store: &public, epoch: at };
         &bucket_src
     } else {
         dir_src = DirSource(PathBuf::from(from));
