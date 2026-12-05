@@ -16,6 +16,9 @@
 //! - `log`: shows what the board prints, sending it nothing;
 //! - `status`: what the board says of itself;
 //! - `add screen|ko`, `remove screen|ko`: the board's modules ([`parts`]).
+//!
+//! Started by the node with no command, it runs as a module: it looks for a
+//! board and carries its connections while it is switched on ([`watch`]).
 
 #![forbid(unsafe_code)]
 
@@ -24,6 +27,7 @@ mod cable;
 mod parts;
 mod rom;
 mod setup;
+mod watch;
 
 use cable::Cable;
 use n333_wire::Identity;
@@ -37,9 +41,14 @@ const APP: u32 = 0x1_0000;
 /// Address records put in by `setup`: 90 epochs apart, 20 cover a year of
 /// day-long epochs.
 const RECORDS: u64 = 20;
+/// The commands that talk to a board over its port.
+const USES_BOARD: [&str; 11] = ["flash", "update", "add", "remove", "setup", "records", "wifi", "bridge", "log", "status", "bench"];
 
 const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
-  (the port defaults to the Espressif board in /dev/serial/by-id)
+  (the port defaults to the Espressif board in /dev/serial/by-id, or
+  /dev/cu.usbmodem... on macOS; on Windows name it: --port COM5)
+  (with no command and started by 333-nano: look for the board and carry its
+  connections while the module is on)
   flash [IMAGE]        write the whole firmware (zero-full.bin, zero-screen-full.bin with the screen)
   update [IMAGE]       write a new app, keeping identity and journal (zero-app.bin)
   add screen|ko        add the screen (OLED and BOOT button), or a language for it
@@ -77,22 +86,30 @@ fn args() -> Args {
     a
 }
 
-/// The board's serial port when none is named: its name by USB identity, which
-/// stays the same when the board comes back from a restart as another
-/// `ttyACM` number.
+/// The board's serial port when none is named: the board that is plugged in
+/// ([`found_port`]).
 fn board_port() -> Result<PathBuf, String> {
-    let by_id = Path::new("/dev/serial/by-id");
-    let found = std::fs::read_dir(by_id).ok().and_then(|d| d.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().contains("Espressif")));
-    found.ok_or_else(|| {
+    found_port().ok_or_else(|| {
         String::from("No board is attached: no Espressif USB device is plugged in. Plug the board into this computer with its USB port (not UART), or name the port with --port.")
     })
 }
 
+/// The port of a board that is plugged in. On Linux its name by USB identity,
+/// which stays the same when the board comes back from a restart as another
+/// `ttyACM` number; on macOS the chip's own USB port, `cu.usbmodem...`.
+/// Windows gives its ports COM numbers that say nothing of the device: there
+/// the port is named (`--port COM5`).
+pub(crate) fn found_port() -> Option<PathBuf> {
+    let first = |dir: &str, has: &str| std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().contains(has));
+    first("/dev/serial/by-id", "Espressif").or_else(|| first("/dev", "cu.usbmodem"))
+}
+
 impl Args {
-    /// The board's port, checked to be there.
+    /// The board's port, checked to be there. A Windows port (`COM5`) is no
+    /// file, so only a `/dev` path is checked.
     fn port(&self) -> Result<&Path, String> {
         let p = self.port.as_deref().map_err(Clone::clone)?;
-        if p.exists() { Ok(p) } else { Err(format!("No board is attached at {}.", p.display())) }
+        if p.starts_with("/dev") && !p.exists() { Err(format!("No board is attached at {}.", p.display())) } else { Ok(p) }
     }
 }
 
@@ -111,10 +128,17 @@ fn opt<'a>(rest: &'a [String], name: &str) -> Option<&'a str> {
     rest.iter().position(|x| x == name).and_then(|i| rest.get(i + 1)).map(String::as_str)
 }
 
-/// An image beside this program when none is named.
-fn image(named: Option<&String>, default: &str) -> PathBuf {
-    named
-        .map_or_else(|| std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(default))).unwrap_or_else(|| PathBuf::from(default)), PathBuf::from)
+/// The image to write: the one named, else `default` beside this program, else
+/// in the folder of the module setting `images` (an app that carries the images
+/// sets it: `333-nano module set esp32 images DIR`).
+fn image(home: &Path, named: Option<&String>, default: &str) -> PathBuf {
+    if let Some(n) = named {
+        return PathBuf::from(n);
+    }
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(default))).filter(|p| p.is_file());
+    let settings = n333_run_std::Home::new(home.to_path_buf()).settings().unwrap_or_default();
+    let set = settings.modules.iter().find(|(k, _)| k == "mod.esp32.images").map(|(_, dir)| Path::new(dir).join(default));
+    beside.or(set).unwrap_or_else(|| PathBuf::from(default))
 }
 
 /// Writes `image` at `offset` and waits for the new firmware's Hello.
@@ -141,16 +165,13 @@ fn write(port: &Path, file: &Path, offset: u32) -> Result<String, String> {
 fn run(a: &Args) -> Result<String, String> {
     let e = |e: std::io::Error| e.to_string();
     let rest = &a.rest;
-    if !matches!(
-        rest.first().map(String::as_str),
-        Some("flash" | "update" | "add" | "remove" | "setup" | "records" | "wifi" | "bridge" | "log" | "status" | "bench")
-    ) {
+    if !rest.first().is_some_and(|c| USES_BOARD.contains(&c.as_str())) {
         return Err(USAGE.into());
     }
     let port = a.port()?;
     match rest.first().map(String::as_str) {
-        Some("flash") => write(port, &image(rest.get(1), parts::images(&keep(&a.home)).0), 0),
-        Some("update") => write(port, &image(rest.get(1), parts::images(&keep(&a.home)).1), APP),
+        Some("flash") => write(port, &image(&a.home, rest.get(1), parts::images(&keep(&a.home)).0), 0),
+        Some("update") => write(port, &image(&a.home, rest.get(1), parts::images(&keep(&a.home)).1), APP),
         Some(verb @ ("add" | "remove")) => module(a, verb == "add", rest.get(1).map_or("", String::as_str)),
         Some("setup") => set_up(a),
         Some("records") => {
@@ -225,7 +246,7 @@ fn module(a: &Args, on: bool, part: &str) -> Result<String, String> {
         if !on {
             parts::note(&dir, "ko", false).map_err(e)?;
         }
-        let said = write(a.port()?, &image(None, parts::images(&dir).1), APP)?;
+        let said = write(a.port()?, &image(&a.home, None, parts::images(&dir).1), APP)?;
         return Ok(format!("{said}\nThe screen is {}.", if on { "in: it shows the node in English" } else { "out" }));
     }
     let mut cable = Cable::open(a.port()?).map_err(e)?;
@@ -241,7 +262,19 @@ fn keep(home: &Path) -> PathBuf {
 }
 
 fn main() -> ExitCode {
-    match run(&args()) {
+    let a = args();
+    // Started by the node: no command, and pipes instead of a terminal.
+    if a.rest.is_empty() && !std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build();
+        return match rt.map(|rt| rt.block_on(watch::run())) {
+            Ok(Ok(())) => ExitCode::SUCCESS,
+            Ok(Err(e)) | Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match run(&a) {
         Ok(s) => {
             if !s.is_empty() {
                 println!("{s}");

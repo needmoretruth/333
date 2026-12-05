@@ -130,7 +130,8 @@ fn main() -> ExitCode {
 /// As OfflineCoin's app does.
 fn show_error(title: &str, text: &str) {
     if cfg!(windows) {
-        let script = "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show($env:N333_TEXT, $env:N333_TITLE, 'OK', 'Error') | Out-Null";
+        let script =
+            "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show($env:N333_TEXT, $env:N333_TITLE, 'OK', 'Error') | Out-Null";
         let mut cmd = std::process::Command::new("powershell");
         cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]).env("N333_TITLE", title).env("N333_TEXT", text);
         let _ = n333_modkit::os::no_window(&mut cmd).status();

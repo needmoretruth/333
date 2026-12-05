@@ -135,7 +135,8 @@ impl Reach {
             Door::Open(a, _) => a.as_str(),
             _ => "-",
         };
-        format!("mapped {}\ndoor {door}\ndoors-held {}\n", self.mapped.as_deref().unwrap_or("-"), self.doors.count())
+        let listens = u8::from(self.listens);
+        format!("listens {listens}\nmapped {}\ndoor {door}\ndoors-held {}\n", self.mapped.as_deref().unwrap_or("-"), self.doors.count())
     }
 
     /// Gives the router's port back when the node stops.

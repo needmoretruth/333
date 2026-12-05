@@ -2,9 +2,17 @@
 //! site. Atkinson Hyperlegible Next (regular and semibold) is the text face:
 //! letters that cannot be mistaken for one another, which matters in addresses
 //! and identities. Fraunces, cut to the digits at weight 560, draws the 333 mark
-//! as the site does. Noto Sans KR is the Korean face (regular keeps every Hangul
-//! syllable, semibold the 2,350 of KS X 1001), cut from the variable Noto Sans
-//! CJK collection.
+//! as the site does. Noto Sans KR is the Korean face: the regular keeps every
+//! Hangul syllable and is cut from the static Noto Sans KR Regular of the same
+//! Noto CJK release, the semibold keeps the syllables of the window's own
+//! words and is an instance of the variable collection at weight 600 (there is
+//! no static 600).
+//!
+//! Why: allsorts writes an instance with every subroutine inlined into each
+//! glyph (a subroutine of a variable font may hold blends), which made the
+//! regular three times larger (1.7 to 5.0 MB) and the semibold of KS X 1001's
+//! 2,350 syllables 0.85 MB. Its subsetter keeps the subroutines a static font
+//! already has, and the semibold only ever draws the window's words.
 
 use crate::util::{Result, at, put};
 use allsorts::binary::read::ReadScope;
@@ -52,26 +60,26 @@ fn cut(font: &[u8], wanted: impl Iterator<Item = char>) -> Result<Vec<u8>> {
     subset(&f.font_table_provider, &glyphs, &SubsetProfile::Minimal, CmapTarget::Unicode).map_err(|e| e.to_string())
 }
 
-/// The Hangul syllables of KS X 1001, the common 2,350.
-fn ks_x_1001() -> Vec<char> {
-    let mut out = Vec::new();
-    for lead in 0xB0u8..0xC9 {
-        for trail in 0xA1u8..0xFF {
-            let pair = [lead, trail];
-            let (text, _, bad) = encoding_rs::EUC_KR.decode(&pair);
-            if !bad {
-                out.extend(text.chars().filter(|c| ('\u{AC00}'..='\u{D7A3}').contains(c)));
-            }
-        }
-    }
-    out
+/// The window's words.
+const CATALOG: &str = include_str!("../../catalog.txt");
+
+/// The Hangul syllables of the window's own words. The semibold face draws only
+/// those (names, the state line, buttons); a syllable it lacks falls back to the
+/// regular face, and the window's test of its fonts fails on any word of the
+/// catalogue the semibold cannot draw, so a new word means running this again.
+fn catalog_syllables() -> Vec<char> {
+    let mut s: Vec<char> = CATALOG.chars().filter(|c| ('\u{AC00}'..='\u{D7A3}').contains(c)).collect();
+    s.sort_unstable();
+    s.dedup();
+    s
 }
 
-/// Makes every font into `out`.
+/// Makes every font into `out`: `noto` is the variable Noto Sans CJK collection,
+/// `noto_kr` the static Noto Sans KR Regular of the same release.
 ///
 /// # Errors
 /// When a source font is missing or cannot be read.
-pub(crate) fn make(site: &Path, noto: &Path, out: &Path) -> Result {
+pub(crate) fn make(site: &Path, noto: &Path, noto_kr: &Path, out: &Path) -> Result {
     for weight in ["400", "600"] {
         let data = read(&site.join(format!("atkinson-{weight}.woff2")))?;
         let p = provider(&data, 0)?;
@@ -81,13 +89,11 @@ pub(crate) fn make(site: &Path, noto: &Path, out: &Path) -> Result {
     let data = read(&site.join("fraunces.woff2"))?;
     let fixed = instance(&provider(&data, 0)?, &[(b"wght", 560.0), (b"opsz", 24.0), (b"SOFT", 0.0), (b"WONK", 0.0)])?;
     put(&out.join("Fraunces-Mark.ttf"), &cut(&fixed, '0'..='9')?, 0o644)?;
-    let data = read(noto)?;
     let marks: Vec<char> = ('\u{3000}'..'\u{3040}').chain('\u{3131}'..'\u{3190}').chain(['\u{2026}', '\u{b7}', '\u{203b}']).collect();
-    for (name, weight, syllables) in [("Regular", 400.0, ('\u{AC00}'..='\u{D7A3}').collect()), ("SemiBold", 600.0, ks_x_1001())] {
-        let fixed = instance(&provider(&data, NOTO_KR)?, &[(b"wght", weight)])?;
-        put(&out.join(format!("NotoSansKR-{name}.otf")), &cut(&fixed, syllables.iter().chain(&marks).copied())?, 0o644)?;
-    }
-    Ok(())
+    let regular = read(noto_kr)?;
+    put(&out.join("NotoSansKR-Regular.otf"), &cut(&regular, ('\u{AC00}'..='\u{D7A3}').chain(marks.iter().copied()))?, 0o644)?;
+    let semibold = instance(&provider(&read(noto)?, NOTO_KR)?, &[(b"wght", 600.0)])?;
+    put(&out.join("NotoSansKR-SemiBold.otf"), &cut(&semibold, catalog_syllables().into_iter().chain(marks))?, 0o644)
 }
 
 #[cfg(test)]
@@ -95,9 +101,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ks_x_1001_has_its_2350_syllables() {
-        let s = ks_x_1001();
-        assert_eq!(s.len(), 2350);
-        assert!(s.contains(&'한') && s.contains(&'글') && !s.contains(&'똠'));
+    fn the_catalogue_syllables_are_each_once() {
+        let s = catalog_syllables();
+        assert!(s.contains(&'연') && s.contains(&'결') && !s.contains(&'a'));
+        assert!(s.windows(2).all(|w| w.first() < w.get(1)));
     }
 }

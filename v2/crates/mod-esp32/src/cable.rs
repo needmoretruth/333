@@ -97,8 +97,16 @@ impl Cable {
     /// # Errors
     /// When the board does not answer.
     pub(crate) fn hello(&mut self) -> io::Result<(String, Option<String>)> {
+        self.hello_within(HELLO)
+    }
+
+    /// The board's Hello, waiting at most `wait`.
+    ///
+    /// # Errors
+    /// When the board does not answer in time.
+    pub(crate) fn hello_within(&mut self, wait: Duration) -> io::Result<(String, Option<String>)> {
         // A board that is still starting misses what is sent: ask again.
-        let until = Instant::now() + HELLO;
+        let until = Instant::now() + wait;
         while Instant::now() < until {
             self.send(&Line::Do("hello".into()))?;
             let asked = Instant::now() + Duration::from_secs(2);

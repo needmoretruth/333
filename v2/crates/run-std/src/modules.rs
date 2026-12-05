@@ -266,6 +266,11 @@ impl Modules {
             for p in st.into_iter().flat_map(|m| m.all("notice")) {
                 out.push_str(&format!("module-notice {name} {p}\n"));
             }
+            // The module's other values (a Tor module's address, the board the
+            // ESP32 module found), for an app that shows them in its own words.
+            for (k, v) in st.into_iter().flat_map(|m| &m.lines).filter(|(k, _)| !["ready", "problem", "notice"].contains(&k.as_str())) {
+                out.push_str(&format!("module-value {name} {k} {v}\n"));
+            }
         }
         out
     }
