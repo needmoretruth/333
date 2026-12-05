@@ -2,33 +2,33 @@
 //! clock and transport.
 //!
 //! The firmware only moves bytes and time; everything that decides lives here so
-//! that the computer tests it: which connections may open (a board does not
-//! seal, and the lab build dials only local addresses), how a connection's bytes
-//! become frames and single records ([`crate::frames`]), and when an address
-//! record the computer signed in advance is taken. A board never signs (deriving
-//! and signing take it minutes and seconds in software, design 3), so the
-//! computer that made its identity signs its address records for epochs ahead,
-//! [`AHEAD`] epochs apart, and the board takes each when its epoch comes.
+//! that the computer tests it: which connections may open (the lab build dials
+//! only local addresses), how they seal ([`crate::link`]), how a connection's
+//! bytes become frames and single records ([`crate::frames`]), and when an
+//! address record the computer signed in advance is taken ([`crate::ahead`]).
+//!
+//! Connection numbers are the engine's, but a node that names no key and does not
+//! seal is dialled again in plain under a new number, so nothing late from the
+//! first connection reaches the second.
 
+use crate::ahead::take_due;
 use crate::flash::Flash;
-use crate::frames::{Piece, Reader};
+use crate::frames::Piece;
 use crate::journal::FlashJournal;
-use crate::settings::{Network, Secret};
+use crate::link::{End, Link, Progress, Tickets};
+use crate::settings::Network;
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use n333_crypto::{SecretKey, Seed};
-use n333_engine::{Command, Config, ConnId, Engine, Event, Journal, Local, Platform, Seal, Source};
-use n333_msg::Address;
-use n333_wire::{Identity, Inception, Kind, Signed, decode};
+use n333_engine::{Command, Config, ConnId, Engine, Event, Local, Platform, Seal, Source};
+use n333_seal::Rng;
+use n333_wire::{Identity, Kind};
 
-/// Epochs between two address records the computer signs ahead: under the age
-/// at which others take a record as stale (`n333_rules::RESIGN_AGE`, 99).
-pub const AHEAD: u64 = 90;
+pub use crate::ahead::{AHEAD, keep, signed_ahead};
+pub use crate::settings::identity;
 
-/// Record bytes per Items frame a board sends: one signed record alone, or a
-/// few hundred leaves.
+/// Record bytes per Items frame a board sends: one signed record, or some leaves.
 pub const FRAME_BYTES: usize = 16 * 1024;
 
 /// Records a board holds while their signer's record is missing: two.
@@ -39,8 +39,9 @@ pub const PENDING_BYTES: usize = 64 * 1024;
 /// board's 8 MB of PSRAM holds many times over (design 6.2, D-123).
 pub const NEIGHBOURS: usize = 8;
 
-/// The journal value listing the epochs of address records still to take.
-const SIGNED: &str = "signed";
+/// Where the numbers of connections dialled again in plain start: far above
+/// any the engine gives.
+const REDIAL: ConnId = 1 << 48;
 
 /// What the firmware is to do.
 #[derive(Debug, PartialEq, Eq)]
@@ -83,18 +84,31 @@ pub struct Glance {
     pub into_epoch: (u64, u64),
 }
 
-/// The node.
-pub struct Board<F: Flash, P: Platform> {
+/// A connection the transport carries.
+struct Wire<R: Rng> {
+    /// The engine's number for it.
+    conn: ConnId,
+    link: Link<R>,
+    /// The engine sent on it since the transport last said all was written.
+    unflushed: bool,
+}
+
+/// The node; `R` is the randomness its handshakes draw.
+pub struct Board<F: Flash, P: Platform, R: Rng> {
     engine: Engine<FlashJournal<F>, P>,
-    readers: BTreeMap<ConnId, Reader>,
+    wires: BTreeMap<ConnId, Wire<R>>,
+    tickets: Tickets,
     out: VecDeque<Out>,
     pieces: Vec<Piece>,
     net: u32,
+    now: u64,
+    redials: ConnId,
+    /// Connections that became ready sealed, and plain.
+    opened: [u64; 2],
 }
 
-impl<F: Flash, P: Platform> Board<F, P> {
-    /// The node of identity `local` ([`identity`]) on `network`, at Unix
-    /// time `now`.
+impl<F: Flash, P: Platform, R: Rng> Board<F, P, R> {
+    /// The node of identity `local` ([`identity`]) on `network`, at Unix time `now`.
     pub fn new(network: &Network, local: Local, journal: FlashJournal<F>, platform: P, now: u64) -> Self {
         let mut cfg = Config::new(network.net, None, local.inception.height);
         cfg.watch = usize::from(network.watch);
@@ -108,7 +122,17 @@ impl<F: Flash, P: Platform> Board<F, P> {
                 engine.offer(Source::File, addr, Some(Identity(c.id)));
             }
         }
-        let mut board = Self { engine, readers: BTreeMap::new(), out: VecDeque::new(), pieces: Vec::new(), net: network.net };
+        let mut board = Self {
+            engine,
+            wires: BTreeMap::new(),
+            tickets: Tickets::default(),
+            out: VecDeque::new(),
+            pieces: Vec::new(),
+            net: network.net,
+            now,
+            redials: REDIAL,
+            opened: [0; 2],
+        };
         board.take_signed(now);
         board.collect();
         board
@@ -116,34 +140,50 @@ impl<F: Flash, P: Platform> Board<F, P> {
 
     /// The clock moved on: Unix time `now`.
     pub fn tick(&mut self, now: u64) {
-        // After the engine's tick: a record of the epoch that begins now is
-        // from the future until the engine is in that epoch.
+        // Ticks come each half second; a longer gap is the board away.
+        let away = now.saturating_sub(self.now).saturating_sub(1);
+        self.wires.values_mut().for_each(|w| w.link.excuse(away));
+        self.now = now;
+        // After the engine's tick: before it, a record of a new epoch is early.
         self.engine.tick(now);
         self.take_signed(now);
+        let stuck: Vec<ConnId> = self.wires.iter().filter(|(_, w)| w.link.stuck(now)).map(|(id, _)| *id).collect();
+        for id in stuck {
+            self.end(id, End::Broken, "the handshake took too long");
+        }
         self.collect();
     }
 
     /// The connection [`Out::Open`] asked for is open.
-    pub fn opened(&mut self, conn: ConnId) {
-        self.readers.insert(conn, Reader::default());
-        self.engine.shown(conn, None);
-        self.engine.connected(conn);
+    pub fn opened(&mut self, id: ConnId) {
+        let Some(w) = self.wires.get_mut(&id) else { return };
+        match w.link.opened(&mut self.tickets, self.now) {
+            Ok(p) => self.progress(id, p),
+            Err(e) => self.end(id, e, "the handshake did not start"),
+        }
         self.collect();
     }
 
     /// The connection could not open, or closed from the other side.
-    pub fn failed(&mut self, conn: ConnId) {
-        self.readers.remove(&conn);
-        self.engine.closed(conn);
+    pub fn failed(&mut self, id: ConnId) {
+        if let Some(w) = self.wires.get(&id) {
+            if w.link.unanswered() {
+                self.end(id, End::NotSealed, "closed before it answered");
+            } else if let Some(w) = self.wires.remove(&id) {
+                self.engine.closed(w.conn);
+            }
+        }
         self.collect();
     }
 
-    /// Bytes arrived on `conn`.
-    pub fn data(&mut self, conn: ConnId, bytes: &[u8]) {
-        let Some(reader) = self.readers.get_mut(&conn) else {
-            return;
-        };
-        let refused = reader.push(bytes, &mut self.pieces).is_err();
+    /// Bytes arrived on connection `id`.
+    pub fn data(&mut self, id: ConnId, bytes: &[u8]) {
+        let Some(w) = self.wires.get_mut(&id) else { return };
+        let conn = w.conn;
+        let result = w.link.data(bytes, &mut self.pieces, &mut self.tickets);
+        // Ready before the frames that came with the last handshake message:
+        // the engine takes frames only on a connection it knows is open.
+        let result = result.map(|p| self.progress(id, p));
         for piece in core::mem::take(&mut self.pieces) {
             match piece {
                 Piece::Frame(f) => self.engine.received(conn, &f),
@@ -152,16 +192,18 @@ impl<F: Flash, P: Platform> Board<F, P> {
                 }
             }
         }
-        if refused {
-            self.out.push_back(Out::Log(format!("conn {conn}: a frame too big for the board")));
-            self.close(conn);
+        if let Err(e) = result {
+            self.end(id, e, "it sent what the board does not take");
         }
         self.collect();
     }
 
-    /// Everything sent on `conn` so far is written.
-    pub fn written(&mut self, conn: ConnId) {
-        if self.readers.contains_key(&conn) {
+    /// Everything sent on connection `id` so far is written.
+    pub fn written(&mut self, id: ConnId) {
+        if let Some(w) = self.wires.get_mut(&id)
+            && core::mem::take(&mut w.unflushed)
+        {
+            let conn = w.conn;
             self.engine.flushed(conn);
             self.collect();
         }
@@ -200,13 +242,17 @@ impl<F: Flash, P: Platform> Board<F, P> {
     #[must_use]
     pub fn status_lines(&self) -> Vec<String> {
         let s = self.engine.status();
+        let [sealed, plain] = self.opened;
         let mut out = alloc::vec![
             format!("epoch {}", s.epoch),
             format!("watched {} of {}", s.watched, s.limit),
             format!("file {}", u8::from(s.file)),
             format!("neighbours {}", s.neighbours.len()),
             format!("took-leaf {}", s.took_leaf),
-            format!("signed-ahead {}", signed_list(self.engine.journal()).len()),
+            format!("signed-ahead {}", signed_ahead(self.engine.journal()).len()),
+            format!("sealed-out {sealed}"),
+            format!("plain-out {plain}"),
+            format!("tickets {}", self.tickets.len()),
         ];
         for m in &s.identities {
             out.push(format!(
@@ -230,11 +276,58 @@ impl<F: Flash, P: Platform> Board<F, P> {
         self.engine.journal_mut()
     }
 
-    fn close(&mut self, conn: ConnId) {
-        if self.readers.remove(&conn).is_some() {
-            self.out.push_back(Out::Close(conn));
-            self.engine.closed(conn);
+    /// What a handshake step came to.
+    fn progress(&mut self, id: ConnId, p: Progress) {
+        match p.ready {
+            Some(key) => self.ready(id, key, p.send),
+            None if !p.send.is_empty() => self.out.push_back(Out::Send { conn: id, bytes: p.send }),
+            None => {}
         }
+    }
+
+    /// Connection `id` is ready for frames, sealed with node key `key` or
+    /// plain; `send` is a last handshake message to go first.
+    fn ready(&mut self, id: ConnId, key: Option<[u8; 32]>, send: Vec<u8>) {
+        let Some(w) = self.wires.get(&id) else { return };
+        let conn = w.conn;
+        if !send.is_empty() {
+            self.out.push_back(Out::Send { conn: id, bytes: send });
+        }
+        if let (Some(slot), Some(w)) = (self.opened.get_mut(usize::from(key.is_none())), self.wires.get(&id)) {
+            *slot += 1;
+            let how = if key.is_none() {
+                "plain"
+            } else if w.link.resumed {
+                "sealed, resumed"
+            } else {
+                "sealed"
+            };
+            self.out.push_back(Out::Log(format!("conn {id} to {}: {how}", w.link.addr)));
+        }
+        self.engine.shown(conn, key);
+        self.engine.connected(conn);
+    }
+
+    /// Ends connection `id` for `why`; a node that names no key and does not
+    /// seal is dialled again in plain.
+    fn end(&mut self, id: ConnId, e: End, why: &str) {
+        let Some(w) = self.wires.remove(&id) else { return };
+        self.out.push_back(Out::Close(id));
+        if e == End::NotSealed && w.link.seal == Seal::Unknown {
+            self.redials += 1;
+            let again = self.redials;
+            self.out.push_back(Out::Log(format!("conn {id} to {}: it does not seal; dialling it in plain as conn {again}", w.link.addr)));
+            self.out.push_back(Out::Open { conn: again, addr: w.link.addr.clone() });
+            self.wires.insert(again, Wire { conn: w.conn, link: Link::new(w.link.addr, Seal::Plain), unflushed: false });
+            return;
+        }
+        self.out.push_back(Out::Log(format!("conn {id} to {}: {why}", w.link.addr)));
+        self.engine.closed(w.conn);
+    }
+
+    /// The transport's number for engine connection `conn`.
+    fn wire_of(&self, conn: ConnId) -> Option<ConnId> {
+        self.wires.iter().find(|(_, w)| w.conn == conn).map(|(id, _)| *id)
     }
 
     /// Turns the engine's commands into the firmware's.
@@ -254,7 +347,6 @@ impl<F: Flash, P: Platform> Board<F, P> {
         match c {
             Command::Connect { conn, addr, seal, door } => {
                 let why = match seal {
-                    Seal::Key(_) => Some("it seals and a board does not"),
                     _ if door.is_some() => Some("it waits behind a door and a board does not punch"),
                     _ if !crate::lab::allowed(&addr) => Some("not an address this build dials"),
                     _ => None,
@@ -263,11 +355,26 @@ impl<F: Flash, P: Platform> Board<F, P> {
                     self.out.push_back(Out::Log(format!("not dialling {addr}: {why}")));
                     self.engine.closed(conn);
                 } else {
-                    self.out.push_back(Out::Open { conn, addr });
+                    self.out.push_back(Out::Open { conn, addr: addr.clone() });
+                    self.wires.insert(conn, Wire { conn, link: Link::new(addr, seal), unflushed: false });
                 }
             }
-            Command::Send { conn, bytes, .. } => self.out.push_back(Out::Send { conn, bytes }),
-            Command::Close { conn } => self.close(conn),
+            Command::Send { conn, bytes, .. } => {
+                let Some(id) = self.wire_of(conn) else { return };
+                let Some(w) = self.wires.get_mut(&id) else { return };
+                w.unflushed = true;
+                match w.link.wrap(bytes) {
+                    Ok(bytes) => self.out.push_back(Out::Send { conn: id, bytes }),
+                    Err(e) => self.end(id, e, "sealing failed"),
+                }
+            }
+            Command::Close { conn } => {
+                if let Some(id) = self.wire_of(conn) {
+                    self.wires.remove(&id);
+                    self.out.push_back(Out::Close(id));
+                    self.engine.closed(conn);
+                }
+            }
             Command::Log(e) => {
                 if let Event::Epoch { epoch, .. } = e {
                     self.out.push_back(Out::Log(format!("epoch {epoch} began")));
@@ -280,70 +387,11 @@ impl<F: Flash, P: Platform> Board<F, P> {
     /// Takes the newest address record signed ahead whose epoch has come.
     fn take_signed(&mut self, now: u64) {
         let epoch = n333_rules::epoch_at(now, self.net);
-        let journal = self.engine.journal_mut();
-        let mut list = signed_list(journal);
-        let Some(due) = list.iter().copied().filter(|e| *e <= epoch).max() else {
-            return;
-        };
-        let record = journal.get(&signed_key(due));
-        for e in list.iter().filter(|e| **e <= due) {
-            journal.remove(&signed_key(*e));
-        }
-        list.retain(|e| *e > due);
-        journal.put(SIGNED, &postcard::to_allocvec(&list).unwrap_or_default());
-        if let Some(bytes) = record {
+        if let Some((due, Some(bytes))) = take_due(self.engine.journal_mut(), epoch) {
             let stored = self.engine.take_record(Kind::Address.number(), bytes);
             self.out.push_back(Out::Log(format!("address record of epoch {due} taken: {}", if stored { "stored" } else { "refused" })));
         }
     }
-}
-
-/// The identity the computer put in, checked; `Err` says which part does
-/// not fit.
-///
-/// # Errors
-/// When the identity's parts do not belong together.
-pub fn identity(secret: &Secret) -> Result<Local, &'static str> {
-    let inception = Inception::from_bytes(&secret.inception).ok_or("identity document")?;
-    let key = SecretKey::from_bytes(&secret.key).ok_or("signing key")?;
-    Local::with_key(Seed::from_bytes(secret.seed), inception, key).ok_or("key of another identity")
-}
-
-fn signed_key(epoch: u64) -> String {
-    format!("signed-{epoch}")
-}
-
-fn signed_list(journal: &impl Journal) -> Vec<u64> {
-    journal.get(SIGNED).and_then(|b| postcard::from_bytes(&b).ok()).unwrap_or_default()
-}
-
-/// Keeps an item the computer put into the journal: a presence chain's
-/// checkpoints (`chain-…`, under its own name) or an address record signed ahead
-/// (`signed`, under its epoch). Returns what it was, or `None` if neither.
-pub fn keep(journal: &mut impl Journal, name: &str, bytes: &[u8]) -> Option<String> {
-    if name.starts_with("chain-") {
-        journal.put(name, bytes);
-        return Some(format!("{name} kept"));
-    }
-    if name != SIGNED {
-        return None;
-    }
-    let signed: Signed = decode(bytes).ok()?;
-    let address: Address = decode(&signed.body).ok()?;
-    let mut list = signed_list(journal);
-    if !list.contains(&address.epoch) {
-        list.push(address.epoch);
-        list.sort_unstable();
-    }
-    journal.put(&signed_key(address.epoch), bytes);
-    journal.put(SIGNED, &postcard::to_allocvec(&list).ok()?);
-    Some(format!("address record of epoch {} kept", address.epoch))
-}
-
-/// The epochs of the address records signed ahead that the board still holds.
-#[must_use]
-pub fn signed_ahead(journal: &impl Journal) -> Vec<u64> {
-    signed_list(journal)
 }
 
 #[cfg(test)]

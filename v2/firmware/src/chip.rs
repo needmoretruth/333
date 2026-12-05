@@ -5,6 +5,7 @@ use esp_hal::rng::Rng;
 use esp_hal::time::Instant;
 use n333_crypto::SecretKey;
 use n333_engine::Platform;
+use n333_seal::rand_core::{self, CryptoRng, RngCore};
 
 /// The engine's platform on the chip.
 ///
@@ -28,7 +29,48 @@ impl Platform for Chip {
     }
 }
 
-/// Unix time from the computer's `#t` line and the chip's timer since.
+/// The randomness a sealed connection's handshake draws (n333-seal): the
+/// chip's true generator, which the firmware keeps fed with the ADC's noise
+/// for the whole run (main); its plain generator only if that ever stopped.
+#[derive(Clone, Copy, Default)]
+pub struct Noise;
+
+impl Noise {
+    fn fill(dest: &mut [u8]) {
+        match esp_hal::rng::Trng::try_new() {
+            Ok(t) => t.read(dest),
+            Err(_) => Rng::new().read(dest),
+        }
+    }
+}
+
+impl RngCore for Noise {
+    fn next_u32(&mut self) -> u32 {
+        let mut b = [0; 4];
+        Self::fill(&mut b);
+        u32::from_le_bytes(b)
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        let mut b = [0; 8];
+        Self::fill(&mut b);
+        u64::from_le_bytes(b)
+    }
+
+    fn fill_bytes(&mut self, dest: &mut [u8]) {
+        Self::fill(dest);
+    }
+
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core::Error> {
+        Self::fill(dest);
+        Ok(())
+    }
+}
+
+impl CryptoRng for Noise {}
+
+/// Unix time from the computer's `#t` line or a time server, and the chip's
+/// timer since.
 #[derive(Clone, Copy)]
 pub struct Clock {
     unix: u64,

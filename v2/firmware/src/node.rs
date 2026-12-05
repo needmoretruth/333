@@ -1,11 +1,15 @@
-//! The firmware's state between the cable and the node: the settings, the
-//! journal (or the running node that holds it), the clock, and the counts the
-//! board reports.
+//! The firmware's state between the cable, the network and the node: the
+//! settings, the journal (or the running node that holds it), the clock, and
+//! the counts the board reports (`report.rs`).
 //!
 //! Everything that decides is n333-zero's (tested on the computer); this file
-//! only routes lines to it and its answers back to the cable.
+//! only routes lines and bytes to it and its answers back: a board set to dial
+//! over Wi-Fi (`via wifi`) carries its connections over [`Net`], one set to
+//! dial over the cable asks the computer to carry them.
 
-use crate::chip::{Chip, Clock, us};
+use crate::chip::{Chip, Clock, Noise, us};
+use crate::net::{Event, Net};
+use crate::report::{Counts, heap, reply};
 use crate::store::{Region, Store};
 use alloc::collections::BTreeMap;
 use alloc::format;
@@ -16,8 +20,11 @@ use esp_println::println;
 use n333_engine::ConnId;
 use n333_zero::board::{Board, Out, identity, keep};
 use n333_zero::cable::{CHUNK, Inbox, Line};
-use n333_zero::settings::IDENTITY;
+use n333_zero::settings::{IDENTITY, Via};
 use n333_zero::{FlashJournal, Settings};
+
+/// The node on this chip.
+type Node = Board<Region, Chip, Noise>;
 
 /// The cable name of a language pack for the screen (`n333_zero::lang`).
 const LANG: &str = "lang";
@@ -33,54 +40,27 @@ const BUILD: &str = match option_env!("N333_BUILD") {
 /// How long the computer has to open a connection the board asked for.
 const OPEN_WAIT: Duration = Duration::from_secs(10);
 
-/// What the board counts for its status and its line at each epoch.
-#[derive(Default)]
-struct Counts {
-    epoch: u64,
-    /// Microseconds inside the node this epoch (the engine's work).
-    node_us: u64,
-    /// Microseconds handling the cable and the clock this epoch, the node's
-    /// part included.
-    busy_us: u64,
-    /// Connection bytes from and to the network this epoch (the payload the
-    /// cable carried, before its hex).
-    cable_in: u64,
-    cable_out: u64,
-    boot_free: usize,
-    /// Free PSRAM at the start (its size, less what the start took).
-    boot_psram: usize,
-}
-
 /// The firmware's state.
 pub struct Zero {
     store: Store,
-    settings: Settings,
+    pub(crate) settings: Settings,
     journal: Option<FlashJournal<Region>>,
-    board: Option<Board<Region, Chip>>,
-    clock: Option<Clock>,
+    pub(crate) board: Option<Node>,
+    pub(crate) clock: Option<Clock>,
+    /// Who set the clock last: `cable`, or a time server.
+    pub(crate) time_from: Option<String>,
+    /// Wi-Fi, when the settings name one.
+    pub(crate) net: Option<Net>,
     inbox: Inbox,
     rng: Rng,
     /// Connections asked of the computer and not answered yet.
     asked: BTreeMap<ConnId, Instant>,
-    counts: Counts,
+    pub(crate) counts: Counts,
     /// The screen module, when built in.
     #[cfg(feature = "screen")]
-    screen: crate::screen::Screen,
+    pub(crate) screen: crate::screen::Screen,
     /// The identity as text, once set.
     id: Option<String>,
-}
-
-/// One answer line on the cable.
-fn reply(key: &str, value: &str) {
-    println!("{}", Line::Reply { key: key.into(), value: value.into() }.text());
-}
-
-/// Free internal memory and free PSRAM now, and the least free memory (both
-/// together) since the start.
-fn heap() -> (usize, usize, usize) {
-    let s = esp_alloc::HEAP.stats();
-    let free = |c: esp_alloc::MemoryCapability| esp_alloc::HEAP.free_caps(c.into());
-    (free(esp_alloc::MemoryCapability::Internal), free(esp_alloc::MemoryCapability::External), s.size.saturating_sub(s.max_usage))
 }
 
 fn id_of(settings: &Settings) -> Option<String> {
@@ -98,8 +78,57 @@ impl Zero {
         let id = id_of(&settings);
         let (inbox, asked) = (Inbox::default(), BTreeMap::new());
         #[rustfmt::skip]
-        let zero = Self { store, settings, journal, board: None, clock: None, inbox, rng, asked, counts, #[cfg(feature = "screen")] screen, id };
+        let zero = Self { store, settings, journal, board: None, clock: None, time_from: None, net: None, inbox, rng, asked, counts, #[cfg(feature = "screen")] screen, id };
         zero
+    }
+
+    /// The settings, to start Wi-Fi from.
+    pub const fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// Wi-Fi started: connections go over it when the settings say so, and
+    /// the clock comes from its time servers.
+    pub fn set_net(&mut self, net: Net) {
+        self.net = Some(net);
+    }
+
+    /// Whether the node's connections go over Wi-Fi.
+    fn over_wifi(&self) -> bool {
+        self.net.is_some() && self.settings.network.as_ref().is_some_and(|n| n.via == Via::Wifi)
+    }
+
+    /// Takes what happened on the network.
+    pub fn network(&mut self) {
+        let t = Instant::now();
+        while let Some(e) = self.net.as_ref().and_then(Net::next) {
+            match e {
+                Event::Opened(conn) => self.node(|b| b.opened(conn)),
+                Event::Failed(conn) => self.node(|b| b.failed(conn)),
+                Event::Data(conn, bytes) => {
+                    self.counts.net_in += bytes.len() as u64;
+                    self.node(|b| b.data(conn, &bytes));
+                }
+                Event::Written(conn) => self.node(|b| b.written(conn)),
+                Event::Time(unix, from) => self.set_clock(unix, from),
+            }
+            self.flush();
+        }
+        self.counts.busy_us += us(t);
+    }
+
+    /// Sets the clock to `unix`, as `from` said, and starts the node if it
+    /// waited for the time.
+    fn set_clock(&mut self, unix: u64, from: String) {
+        let drift = self.clock.map(|c| c.now().abs_diff(unix));
+        self.clock = Some(Clock::set(unix));
+        match drift {
+            None => println!("zero: clock set from {from}: {unix}"),
+            Some(d) if d > 1 => println!("zero: clock set again from {from}: {unix}, it was {d} s off"),
+            Some(_) => {}
+        }
+        self.time_from = Some(from);
+        self.start();
     }
 
     /// The next press or release of the BOOT button (`true`: down); never
@@ -193,7 +222,7 @@ impl Zero {
     }
 
     /// Runs `f` on the node, if it runs, and counts its time.
-    fn node(&mut self, f: impl FnOnce(&mut Board<Region, Chip>)) {
+    fn node(&mut self, f: impl FnOnce(&mut Node)) {
         if let Some(b) = self.board.as_mut() {
             let t = Instant::now();
             f(b);
@@ -203,10 +232,7 @@ impl Zero {
 
     fn take(&mut self, line: Line) {
         match line {
-            Line::Time(t) => {
-                self.clock = Some(Clock::set(t));
-                self.start();
-            }
+            Line::Time(t) => self.set_clock(t, String::from("cable")),
             Line::Do(what) => self.command(&what),
             Line::Part { name, at, bytes } => {
                 if !self.inbox.part(&name, at, &bytes) {
@@ -223,7 +249,7 @@ impl Zero {
                 self.node(|b| b.failed(conn));
             }
             Line::Data { conn, bytes } => {
-                self.counts.cable_in += bytes.len() as u64;
+                self.counts.net_in += bytes.len() as u64;
                 self.node(|b| b.data(conn, &bytes));
             }
             Line::Hello { .. } | Line::Open { .. } | Line::Reply { .. } => {}
@@ -297,6 +323,8 @@ impl Zero {
         let Some(journal) = self.journal.take() else { return };
         println!("zero: node {} starts, watching up to {}", local.id.text(), network.watch);
         let t = Instant::now();
+        let way = if network.via == Via::Wifi { if self.net.is_some() { "Wi-Fi" } else { "Wi-Fi, which is not set: nothing" } } else { "the cable" };
+        println!("zero: connections go over {way}");
         self.board = Some(Board::new(network, local, journal, Chip(self.rng), clock.now()));
         self.counts.node_us += us(t);
     }
@@ -318,72 +346,34 @@ impl Zero {
         }
     }
 
-    fn status(&self) {
-        let (free, psram, low) = heap();
-        let c = &self.counts;
-        reply("heap", &format!("free={free} psram={psram} low={low} boot={} boot-psram={}", c.boot_free, c.boot_psram));
-        #[cfg(feature = "screen")]
-        reply("screen", &format!("panel={} language={:?} pack={}", u8::from(self.screen.is_there()), self.settings.screen.language, self.screen.pack_code()));
-        reply("uptime", &format!("{}", Instant::now().duration_since_epoch().as_secs()));
-        reply(
-            "settings",
-            &format!("network={} wifi={} identity={}", self.settings.network.is_some(), self.settings.wifi.is_some(), self.settings.identity.is_some()),
-        );
-        reply("clock", &self.clock.map_or_else(|| String::from("-"), |c| format!("{}", c.now())));
-        if let Some(b) = &self.board {
-            let (used, all) = b.engine().journal().usage();
-            reply("journal", &format!("blocks={used} of={all}"));
-            for line in b.status_lines() {
-                let (key, value) = line.split_once(' ').unwrap_or((line.as_str(), ""));
-                reply(key, value);
-            }
-        }
-        reply("end", "");
-    }
-
-    /// At an epoch's end, one line of what it cost: time inside the node, time
-    /// on the cable and clock in all, and the heap.
-    fn end_of_epoch(&mut self, now: u64) {
-        let Some(net) = self.settings.network.as_ref().map(|n| u64::from(n.net.max(1))) else { return };
-        let epoch = now / net;
-        if epoch == self.counts.epoch {
-            return;
-        }
-        if self.counts.epoch != 0 && self.board.is_some() {
-            let (free, psram, low) = heap();
-            let c = &self.counts;
-            println!(
-                "zero: epoch {} node {} ms, busy {} ms, cable in {} out {} bytes, heap free {free} psram {psram} low {low}",
-                c.epoch,
-                c.node_us / 1000,
-                c.busy_us / 1000,
-                c.cable_in,
-                c.cable_out
-            );
-        }
-        let c = &mut self.counts;
-        (c.epoch, c.node_us, c.busy_us, c.cable_in, c.cable_out) = (epoch, 0, 0, 0, 0);
-    }
-
     /// Carries out what the node asked for.
     fn flush(&mut self) {
         let now = self.clock.map_or(0, |c| c.now());
         loop {
             let Some(out) = self.board.as_mut().and_then(Board::next_out) else { return };
-            match out {
-                Out::Open { conn, addr } => {
+            if let Out::Send { bytes, .. } = &out {
+                self.counts.net_out += bytes.len() as u64;
+            }
+            match (out, self.net.as_ref().filter(|_| self.over_wifi())) {
+                (Out::Log(line), _) => println!("{now} {line}"),
+                (Out::Open { conn, addr }, Some(net)) => {
+                    if !net.open(conn, &addr) {
+                        self.node(|b| b.failed(conn));
+                    }
+                }
+                (Out::Send { conn, bytes }, Some(net)) => net.send(conn, bytes),
+                (Out::Close(conn), Some(net)) => net.close(conn),
+                (Out::Open { conn, addr }, None) => {
                     self.asked.insert(conn, Instant::now());
                     println!("{}", Line::Open { conn, addr }.text());
                 }
-                Out::Send { conn, bytes } => {
-                    self.counts.cable_out += bytes.len() as u64;
+                (Out::Send { conn, bytes }, None) => {
                     for chunk in bytes.chunks(CHUNK) {
                         println!("{}", Line::Data { conn, bytes: chunk.into() }.text());
                     }
                     self.node(|b| b.written(conn));
                 }
-                Out::Close(conn) => println!("{}", Line::Close(conn).text()),
-                Out::Log(line) => println!("{now} {line}"),
+                (Out::Close(conn), None) => println!("{}", Line::Close(conn).text()),
             }
         }
     }

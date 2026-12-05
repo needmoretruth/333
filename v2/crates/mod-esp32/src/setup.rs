@@ -14,7 +14,7 @@ use n333_msg::{Address, bound, seal};
 use n333_rules::{BASE_RULE, epoch_at};
 use n333_wire::{Identity, Inception, encode};
 use n333_zero::board::AHEAD;
-use n333_zero::settings::{Contact, IDENTITY, NETWORK, Network, Secret, Via, WATCH, WIFI, Wifi};
+use n333_zero::settings::{Contact, IDENTITY, NETWORK, Network, Secret, TIME, Via, WATCH, WIFI, Wifi};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -132,6 +132,31 @@ pub(crate) fn put_records(cable: &mut Cable, local: &Local, genesis: &Identity, 
         say(cable.put("signed", &r)?);
     }
     Ok(())
+}
+
+/// The Wi-Fi to put in: from `file` (its name on the first line, its password
+/// on the second, nothing for an open one), else from `N333_WIFI_SSID` and
+/// `N333_WIFI_PASSWORD`; with the time servers `time` (the NTP pool when none).
+///
+/// # Errors
+/// When neither names a Wi-Fi, or the file cannot be read.
+pub(crate) fn wifi_given(file: Option<&Path>, time: &[String]) -> Result<Wifi, String> {
+    let (ssid, password) = match file {
+        Some(f) => {
+            let text = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
+            let mut lines = text.lines();
+            (lines.next().unwrap_or_default().to_string(), lines.next().unwrap_or_default().to_string())
+        }
+        None => {
+            let get = |k: &str| std::env::var(k).unwrap_or_default();
+            (get("N333_WIFI_SSID"), get("N333_WIFI_PASSWORD"))
+        }
+    };
+    if ssid.is_empty() {
+        return Err("no Wi-Fi named: give --from FILE (name, then password) or set N333_WIFI_SSID".into());
+    }
+    let time = if time.is_empty() { vec![TIME.to_string()] } else { time.to_vec() };
+    Ok(Wifi { ssid, password, time })
 }
 
 /// Puts the Wi-Fi in.

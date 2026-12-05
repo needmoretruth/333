@@ -18,6 +18,7 @@ n333-crypto.workspace = true
 n333-engine.workspace = true
 n333-msg.workspace = true
 n333-rules.workspace = true
+n333-seal.workspace = true
 n333-wire.workspace = true
 postcard.workspace = true
 serde.workspace = true

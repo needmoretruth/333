@@ -73,7 +73,8 @@ impl Cable {
             }
             match self.port.read(&mut buf) {
                 Ok(n) => self.read.extend_from_slice(buf.get(..n).unwrap_or_default()),
-                Err(e) if e.kind() == io::ErrorKind::TimedOut => {}
+                // A busy port can say "try again" (EAGAIN) too.
+                Err(e) if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted) => {}
                 Err(e) => return Err(e),
             }
         }

@@ -166,6 +166,37 @@ pub(crate) fn open_host(name: &str, last: u8) -> io::Result<String> {
     Ok(ip)
 }
 
+/// Gives open hosts a face on this machine's LAN address `lan`, one port each,
+/// so their records name an address a board on the home Wi-Fi reaches through
+/// a door (`crate::door`), while their packets stay on the lab's bridge.
+///
+/// Each node in `faces` (name, last byte of its lab address, port) holds `lan`
+/// on its loopback, looked up after the policy rules; every host in `all`
+/// sends a connection to `lan:port` to that port's node over the bridge, and
+/// takes answers from `lan` (no reverse path check, as `lan` has no route
+/// back). Nothing gets a route out: `lan` is reached only inside the lab.
+///
+/// # Errors
+/// When a command fails.
+pub(crate) fn lan_faces(lan: &str, faces: &[(&str, u8, u16)], all: &[&str]) -> io::Result<()> {
+    for host in all {
+        ns(host, &["sysctl", "-qw", &format!("net.ipv4.conf.v{host}.rp_filter=0")])?;
+        for (_, last, port) in faces.iter().filter(|(n, _, _)| n != host) {
+            let (port, via) = (port.to_string(), format!("{LAN}.{last}"));
+            ns(host, &["ip", "rule", "add", "to", lan, "ipproto", "tcp", "dport", &port, "lookup", &port, "priority", "200"])?;
+            ns(host, &["ip", "route", "add", lan, "via", &via, "dev", &format!("v{host}"), "table", &port])?;
+        }
+    }
+    for (name, _, _) in faces {
+        // Its own address, but only after the rules that send the other
+        // faces' ports over the bridge.
+        ns(name, &["ip", "addr", "add", &format!("{lan}/32"), "dev", "lo"])?;
+        ns(name, &["ip", "rule", "add", "priority", "300", "lookup", "local"])?;
+        ns(name, &["ip", "rule", "del", "priority", "0"])?;
+    }
+    Ok(())
+}
+
 /// A host alone behind the router's NAT on `192.168.<segment>.2`.
 ///
 /// # Errors

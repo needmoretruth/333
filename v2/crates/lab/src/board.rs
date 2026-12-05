@@ -1,10 +1,14 @@
 //! The board run: a 333 nano zero board (an ESP32-S3 on this machine's USB)
 //! joins a lab network of real `333-nano` nodes.
 //!
-//! The board has no way into the lab's namespaces but its cable: the module
-//! `333-mod-esp32` runs in a lab host and carries the connections the board asks
-//! for (`bridge`), opening only lab addresses. So the board reaches nothing
-//! outside the lab, and the lab nothing outside the machine (`netns::router`).
+//! Over the cable (`board`), the module `333-mod-esp32` runs in a lab host and
+//! carries the connections the board asks for (`bridge`), opening only lab
+//! addresses. Over Wi-Fi (`board-wifi`, [`crate::boardwifi`]) the board dials
+//! the lab itself: the lab nodes face this machine's LAN address
+//! ([`netns::lan_faces`]) and a door on that address lets the board in
+//! ([`crate::door`]); the cable then only powers the board and shows its log.
+//! Either way the board reaches nothing outside the lab, and the lab nothing
+//! outside the machine (`netns::router`).
 //!
 //! Node `a` holds COUNT identities, so the board watches K = COUNT of them (its
 //! default is 300); node `b` is an ordinary peer. The module puts `a`'s network
@@ -25,31 +29,48 @@ use std::time::{Duration, Instant};
 /// take the leaves of 300 identities over its cable and check them each epoch.
 const EPOCH: u64 = 60;
 
-/// What the nodes pass so that no entry source runs, and nothing is sealed: the
-/// board does not seal its connections yet.
-const QUIET: [&str; 5] = ["--no-default-sources", "--no-mainline", "--no-nearby", "--encrypt", "off"];
+/// What the nodes pass so that no entry source runs. They seal as `333-nano`
+/// does by default, and so does the board.
+const QUIET: [&str; 3] = ["--no-default-sources", "--no-mainline", "--no-nearby"];
+
+/// A board run over Wi-Fi: this machine's LAN address, the file naming the
+/// Wi-Fi (name, then password), and the lab program for the door's inner half.
+pub(crate) struct Wifi<'a> {
+    pub lan: &'a str,
+    pub file: &'a str,
+    pub lab: &'a str,
+}
+
+/// The ports the lab nodes face the LAN on, and the time's.
+pub(crate) const PORTS: [u16; 2] = [3401, 3402];
+pub(crate) const TIME_PORT: u16 = 3123;
 
 /// The run; `Err` only for a broken lab, not for a failed expectation (printed).
 ///
 /// # Errors
 /// When the namespaces or the processes cannot be set up.
-pub(crate) fn board_run(bin: &str, module: &str, dir: &Path, count: usize, port: Option<&str>) -> io::Result<()> {
+pub(crate) fn board_run(bin: &str, module: &str, dir: &Path, count: usize, port: Option<&str>, wifi: Option<&Wifi<'_>>) -> io::Result<()> {
     let mut run = Run::new(bin, dir)?;
-    let result = scene(&mut run, module, count, port);
+    let result = scene(&mut run, module, count, port, wifi);
     run.stop();
     result
 }
 
-fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>) -> io::Result<()> {
+fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>, wifi: Option<&Wifi<'_>>) -> io::Result<()> {
     netns::router(&run.dir)?;
     open_host("a", 11)?;
     open_host("b", 12)?;
     open_host("z", 20)?;
+    let [pa, pb] = PORTS;
+    if let Some(w) = wifi {
+        netns::lan_faces(w.lan, &[("a", 11, pa), ("b", 12, pb)], &["a", "b", "z"])?;
+    }
+    let listen = |last: u8, port: u16| wifi.map_or_else(|| format!("{LAN}.{last}:3333"), |w| format!("{}:{port}", w.lan));
     let file = run.dir.join("333.txt");
     std::fs::write(&file, b"333")?;
     let epoch = EPOCH.to_string();
     let base = [&["--epoch-seconds", epoch.as_str()][..], &QUIET[..]].concat();
-    let a = run.node("a", &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat())?;
+    let a = run.node("a", &[&base[..], &["--listen", &listen(11, pa), "begin", &file.to_string_lossy()]].concat())?;
     pause(2);
     run.halt(a)?;
     add_identities(&run.home(a), count.saturating_sub(1))?;
@@ -60,23 +81,49 @@ fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>) -> io::R
     }
     println!("SIGNED {} of {count} identities of a after {:.0} s", watched(run, a), t.elapsed().as_secs_f64());
     let invite = run.nano(None, &run.home(a), &["invite"])?.trim().to_string();
-    let b = run.node("b", &[&base[..], &["--listen", &format!("{LAN}.12:3333"), "join", &invite]].concat())?;
+    let b = run.node("b", &[&base[..], &["--listen", &listen(12, pb), "join", &invite]].concat())?;
     let home = run.home(a).to_string_lossy().into_owned();
     let port: Vec<&str> = port.map(|p| vec!["--port", p]).unwrap_or_default();
     let module = [&[module, "--home", &home][..], &port].concat();
-    let made = netns::ns("z", &[&module[..], &["setup"]].concat())?;
-    println!("$ z 333-mod-esp32 setup\n{}", made.trim_end());
+    let watch = count.to_string();
+    let via = if wifi.is_some() { "wifi" } else { "cable" };
+    let made = netns::ns("z", &[&module[..], &["setup", "--watch", &watch, "--via", via]].concat())?;
+    println!("$ z 333-mod-esp32 setup --via {via}\n{}", made.trim_end());
     let id = made.split_whitespace().find(|w| w.starts_with("333") && w.len() > 40).unwrap_or_default().trim_end_matches('.').to_string();
     pause(3);
     let log = run.dir.join("board.log");
-    run.helpers.push(netns::spawn("z", &[&module[..], &["bridge", "--every", &epoch]].concat(), &log)?);
+    if let Some(w) = wifi {
+        on_wifi(run, &module, w, &log)?;
+    } else {
+        run.helpers.push(netns::spawn("z", &[&module[..], &["bridge", "--every", &epoch]].concat(), &log)?);
+    }
     let seen = run.seen_by_all(&[a, b], &id, 10 * EPOCH);
     println!("BOARD {id} counted present by a and b after {seen:?} s");
+    if seen.is_none() {
+        return tail(&log, 40).map(drop);
+    }
     for _ in 0..3 {
         pause(EPOCH);
         rows(run, &[a, b], &id);
     }
     report(run, &[a, b], &id, &log, count)
+}
+
+/// Puts the Wi-Fi and the lab's time server into the board set up (it restarts
+/// and dials the lab over Wi-Fi), opens the doors' inner halves, and reads the
+/// board's log off the cable, sending it nothing.
+fn on_wifi(run: &mut Run, module: &[&str], w: &Wifi<'_>, log: &Path) -> io::Result<()> {
+    let time = format!("{}:{TIME_PORT}", w.lan);
+    let put = netns::ns("z", &[module, &["wifi", "--from", w.file, "--time", &time]].concat())?;
+    println!("$ z 333-mod-esp32 wifi --from FILE --time {time}\n{}", put.trim_end());
+    let sockets = run.dir.to_string_lossy().into_owned();
+    for p in PORTS {
+        let (port, to) = (p.to_string(), format!("{}:{p}", w.lan));
+        let door = run.dir.join(format!("door-{p}.log"));
+        run.helpers.push(netns::spawn("z", &[w.lab, "door-in", &sockets, &port, &to], &door)?);
+    }
+    run.helpers.push(netns::spawn("z", &[module, &["log"]].concat(), log)?);
+    Ok(())
 }
 
 /// After the board joined: wait until it watches all it may, then print three
@@ -91,14 +138,21 @@ fn report(run: &Run, nodes: &[usize; 2], id: &str, log: &Path, count: usize) -> 
     for line in text.lines().filter(|l| l.contains("zero: epoch")).rev().take(4).collect::<Vec<_>>().into_iter().rev() {
         println!("  {line}");
     }
-    println!("BOARD LOG (last 60 lines of {}):", log.display());
-    for line in text.lines().rev().take(60).collect::<Vec<_>>().into_iter().rev() {
-        println!("  {line}");
-    }
+    tail(log, 60)?;
     let (ida, idb) = (run.id(a), run.id(b));
     let knows = |who: &str| text.lines().rev().find(|l| l.contains(&format!("identity {who}"))).unwrap_or("(none)").to_string();
     println!("BOARD SEES a: {}\nBOARD SEES b: {}", knows(&ida), knows(&idb));
     Ok(())
+}
+
+/// Prints the last `n` lines of the board's log, and returns it whole.
+fn tail(log: &Path, n: usize) -> io::Result<String> {
+    let text = std::fs::read_to_string(log)?;
+    println!("BOARD LOG (last {n} lines of {}):", log.display());
+    for line in text.lines().rev().take(n).collect::<Vec<_>>().into_iter().rev() {
+        println!("  {line}");
+    }
+    Ok(text)
 }
 
 /// Seconds until the board's status says it watches `count` identities or as
@@ -107,7 +161,10 @@ fn full_watch(log: &Path, count: usize) -> Option<u64> {
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(30 * EPOCH) {
         let text = std::fs::read_to_string(log).unwrap_or_default();
-        let last = text.lines().rev().find_map(|l| l.split_once("status watched ").map(|(_, w)| w.to_string())).unwrap_or_default();
+        // `status watched X of Y` from the bridge, `watched X of Y,` in the
+        // board's line at each epoch.
+        let last =
+            text.lines().rev().find_map(|l| l.split_once("watched ").map(|(_, w)| w.split(',').next().unwrap_or_default().to_string())).unwrap_or_default();
         let mut n = last.split(" of ").map(|w| w.trim().parse::<usize>().unwrap_or(0));
         if let (Some(have), Some(most)) = (n.next(), n.next())
             && have > 0

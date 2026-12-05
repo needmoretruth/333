@@ -1,0 +1,71 @@
+//! Address records the computer signed ahead for a board, kept in its journal.
+//!
+//! A board never signs (deriving and signing take it minutes and seconds in
+//! software, design 3), so the computer that made its identity signs its address
+//! records for epochs ahead, [`AHEAD`] epochs apart, and the board takes each
+//! when its epoch comes ([`crate::board::Board`]).
+
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
+use n333_engine::Journal;
+use n333_msg::Address;
+use n333_wire::{Signed, decode};
+
+/// Epochs between two address records the computer signs ahead: under the age
+/// at which others take a record as stale (`n333_rules::RESIGN_AGE`, 99).
+pub const AHEAD: u64 = 90;
+
+/// The journal value listing the epochs of address records still to take.
+pub(crate) const SIGNED: &str = "signed";
+
+fn signed_key(epoch: u64) -> String {
+    format!("signed-{epoch}")
+}
+
+fn signed_list(journal: &impl Journal) -> Vec<u64> {
+    journal.get(SIGNED).and_then(|b| postcard::from_bytes(&b).ok()).unwrap_or_default()
+}
+
+/// Keeps an item the computer put into the journal: a presence chain's
+/// checkpoints (`chain-…`, under its own name) or an address record signed ahead
+/// (`signed`, under its epoch). Returns what it was, or `None` if neither.
+pub fn keep(journal: &mut impl Journal, name: &str, bytes: &[u8]) -> Option<String> {
+    if name.starts_with("chain-") {
+        journal.put(name, bytes);
+        return Some(format!("{name} kept"));
+    }
+    if name != SIGNED {
+        return None;
+    }
+    let signed: Signed = decode(bytes).ok()?;
+    let address: Address = decode(&signed.body).ok()?;
+    let mut list = signed_list(journal);
+    if !list.contains(&address.epoch) {
+        list.push(address.epoch);
+        list.sort_unstable();
+    }
+    journal.put(&signed_key(address.epoch), bytes);
+    journal.put(SIGNED, &postcard::to_allocvec(&list).ok()?);
+    Some(format!("address record of epoch {} kept", address.epoch))
+}
+
+/// The epochs of the address records signed ahead that the board still holds.
+#[must_use]
+pub fn signed_ahead(journal: &impl Journal) -> Vec<u64> {
+    signed_list(journal)
+}
+
+/// Takes out the newest record whose epoch has come by `epoch`, dropping it and
+/// every older one: its epoch, and the record if the journal still held it.
+pub(crate) fn take_due(journal: &mut impl Journal, epoch: u64) -> Option<(u64, Option<Vec<u8>>)> {
+    let mut list = signed_list(journal);
+    let due = list.iter().copied().filter(|e| *e <= epoch).max()?;
+    let record = journal.get(&signed_key(due));
+    for e in list.iter().filter(|e| **e <= due) {
+        journal.remove(&signed_key(*e));
+    }
+    list.retain(|e| *e > due);
+    journal.put(SIGNED, &postcard::to_allocvec(&list).unwrap_or_default());
+    Some((due, record))
+}
