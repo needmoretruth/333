@@ -140,7 +140,9 @@ fn follow(run: &mut Run, w: &Wifi<'_>, nodes: [usize; 2], id: &str, log: &Path) 
     let after = text.get(start..).unwrap_or_default();
     let wheres = after.lines().filter(|l| l.contains("kind 109") || l.contains("Stored { kind: 109")).count();
     let (to_old, to_new) = (after.matches(&format!("to {from}:")).count(), after.matches(&format!("to {to}:")).count());
-    println!("MOVE board connected to b's new address after {followed:?} s; since the move: {to_old} connections to the old address, {to_new} to the new, {wheres} where lines");
+    println!(
+        "MOVE board connected to b's new address after {followed:?} s; since the move: {to_old} connections to the old address, {to_new} to the new, {wheres} where lines"
+    );
     for line in after.lines().filter(|l| l.contains(&from) || l.contains(&to) || l.contains("109") || l.contains("Where")).take(30) {
         println!("  {line}");
     }

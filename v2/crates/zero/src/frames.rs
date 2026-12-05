@@ -61,11 +61,24 @@ enum Want {
 
 #[derive(Debug)]
 enum Body {
-    Whole { kind: u16, left: usize, bytes: Vec<u8> },
+    Whole {
+        kind: u16,
+        left: usize,
+        bytes: Vec<u8>,
+    },
     /// A big Found's target and nodes, until they are whole.
-    FoundHead { left: usize, acc: Vec<u8> },
+    FoundHead {
+        left: usize,
+        acc: Vec<u8>,
+    },
     /// The records of an Items frame, or of a big Found (`head` its target and nodes).
-    Items { left: usize, records: u64, want: Want, acc: Vec<u8>, head: Option<(Digest, Vec<Peer>)> },
+    Items {
+        left: usize,
+        records: u64,
+        want: Want,
+        acc: Vec<u8>,
+        head: Option<(Digest, Vec<Peer>)>,
+    },
 }
 
 /// The end of a Found's target and nodes at the start of `b`, once whole.

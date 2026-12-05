@@ -83,7 +83,7 @@ mod tests {
         let lock = "[[package]]\nname = \"n333-nano\"\ndependencies = [\n \"a\",\n]\n\n[[package]]\nname = \"a\"\ndependencies = [\n \"tor-rtcompat 0.1.0\",\n \"rustls\",\n]\n\n[[package]]\nname = \"tor-rtcompat\"\n\n[[package]]\nname = \"rustls\"\n\n[[package]]\nname = \"other\"\ndependencies = [\n \"openssl-sys\",\n]\n\n[[package]]\nname = \"openssl-sys\"\n";
         let got = found(lock, "n333-nano");
         assert_eq!(got.len(), 1, "{got:?}");
-        assert!(got[0].contains("tor-rtcompat"));
+        assert!(got.first().is_some_and(|g| g.contains("tor-rtcompat")));
         assert!(denied("openssl-sys").is_some() && denied("eframe").is_some() && denied("rustls").is_none() && denied("ring").is_none());
     }
 }
