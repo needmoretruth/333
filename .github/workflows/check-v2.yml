@@ -33,19 +33,19 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+          cargo test --workspace --locked --no-fail-fast
       - name: v2/modules
         working-directory: v2/modules
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+          cargo test --workspace --locked --no-fail-fast
       - name: v2/standard
         working-directory: v2/standard
         run: |
           cargo fmt --all --check
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+          cargo test --workspace --locked --no-fail-fast
 
   other:
     name: ${{ matrix.os }}, clippy and tests
@@ -61,14 +61,14 @@ jobs:
         shell: bash
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+          cargo test --workspace --locked --no-fail-fast
       - working-directory: v2/modules
         shell: bash
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+          cargo test --workspace --locked --no-fail-fast
       - working-directory: v2/standard
         shell: bash
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
-          cargo test --workspace --locked
+          cargo test --workspace --locked --no-fail-fast
