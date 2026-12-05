@@ -6,6 +6,7 @@ mod board;
 pub mod draft;
 mod expert;
 mod extra;
+mod first;
 mod modules;
 mod status;
 mod tag;
@@ -149,13 +150,19 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 header(ui, cx);
-                status::card(ui, cx);
-                modules::list(ui, cx);
-                tag::show(ui, cx);
-                ui.add_space(tokens::GAP_CARD);
-                expert_switch(ui, cx);
-                if *cx.expert {
-                    expert::settings(ui, cx);
+                // A home without an identity makes one here first.
+                if first::wanted(cx) {
+                    first::show(ui, cx);
+                } else {
+                    first::backup(ui, cx);
+                    status::card(ui, cx);
+                    modules::list(ui, cx);
+                    tag::show(ui, cx);
+                    ui.add_space(tokens::GAP_CARD);
+                    expert_switch(ui, cx);
+                    if *cx.expert {
+                        expert::settings(ui, cx);
+                    }
                 }
                 ui.add_space(tokens::GAP_CARD + 8.0);
             });
