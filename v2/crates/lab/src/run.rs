@@ -45,7 +45,7 @@ fn backup_in(answer: &str) -> String {
 }
 
 /// The process number in the answer of `333-nano start`.
-fn started_pid(answer: &str) -> Option<u32> {
+pub(crate) fn started_pid(answer: &str) -> Option<u32> {
     answer.split("process ").nth(1).and_then(|r| r.split(')').next()).and_then(|p| p.parse().ok())
 }
 
