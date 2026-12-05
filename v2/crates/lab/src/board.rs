@@ -18,7 +18,7 @@
 //! own status lines and log (with its heap and time per epoch), then, once the
 //! board watches all it may, its time and traffic in three whole epochs.
 
-use crate::many::{add_identities, watched};
+use crate::many::holder;
 use crate::netns::{self, LAN, open_host};
 use crate::run::{Run, pause};
 use std::io;
@@ -71,16 +71,7 @@ fn scene(run: &mut Run, module: &str, count: usize, port: Option<&str>, wifi: Op
     std::fs::write(&file, b"333")?;
     let epoch = EPOCH.to_string();
     let base = [&["--epoch-seconds", epoch.as_str()][..], &QUIET[..]].concat();
-    let a = run.node("a", &[&base[..], &["--listen", &listen(11, pa), "begin", &file.to_string_lossy()]].concat())?;
-    pause(2);
-    run.halt(a)?;
-    add_identities(&run.home(a), count.saturating_sub(1))?;
-    run.resume(a, &[])?;
-    let t = Instant::now();
-    while watched(run, a) < count && t.elapsed() < Duration::from_secs(1200) {
-        pause(5);
-    }
-    println!("SIGNED {} of {count} identities of a after {:.0} s", watched(run, a), t.elapsed().as_secs_f64());
+    let a = holder(run, "a", &[&base[..], &["--listen", &listen(11, pa), "begin", &file.to_string_lossy()]].concat(), count, Duration::from_secs(1200))?;
     let invite = run.nano(None, &run.home(a), &["invite"])?.trim().to_string();
     let b = run.node("b", &[&base[..], &["--listen", &listen(12, pb), "join", &invite]].concat())?;
     let home = run.home(a).to_string_lossy().into_owned();

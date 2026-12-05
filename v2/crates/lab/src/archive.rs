@@ -93,16 +93,13 @@ fn scene(run: &mut Run, module: &str, count: usize, modules: &mut Vec<Module>) -
     std::fs::write(&file, b"333")?;
     let epoch = EPOCH.to_string();
     let base = [&["--epoch-seconds", epoch.as_str()][..], &QUIET[..]].concat();
-    let a = run.node("a", &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat())?;
-    pause(2);
-    run.halt(a)?;
-    crate::many::add_identities(&run.home(a), count.saturating_sub(1))?;
-    run.resume(a, &[])?;
-    let t = Instant::now();
-    while crate::many::watched(run, a) < count && t.elapsed().as_secs() < 1200 {
-        pause(5);
-    }
-    println!("SIGNED {} of {count} after {:.0} s", crate::many::watched(run, a), t.elapsed().as_secs_f64());
+    let a = crate::many::holder(
+        run,
+        "a",
+        &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat(),
+        count,
+        std::time::Duration::from_secs(1200),
+    )?;
     let (invite, genesis) = (run.nano(None, &run.home(a), &["invite"])?.trim().to_string(), run.id(a));
     watchers(run, &base, &invite, count)?;
     run.helpers.push(netns::spawn("t", &[&me, "relay", crate::pass::RELAY, "127.0.0.1:3333"], &run.dir.join("relay.log"))?);

@@ -6,7 +6,7 @@
 //! its watch was full, per identity, per epoch while filling (where the shares
 //! cap it), and per epoch once full. Same isolation as the other scenes.
 
-use crate::many::{add_identities, watched};
+use crate::many::{holder, watched};
 use crate::netns::{self, LAN, open_host};
 use crate::run::{Run, pause};
 use n333_run_std::{Home, Settings};
@@ -41,16 +41,8 @@ fn scene(run: &mut Run, count: usize) -> io::Result<()> {
     std::fs::write(&file, b"333")?;
     let epoch = EPOCH.to_string();
     let base = [&["--epoch-seconds", epoch.as_str()][..], &QUIET[..]].concat();
-    let a = run.node("a", &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat())?;
-    pause(2);
-    run.halt(a)?;
-    add_identities(&run.home(a), count.saturating_sub(1))?;
-    run.resume(a, &[])?;
-    let t = Instant::now();
-    while watched(run, a) < count && t.elapsed() < Duration::from_secs(3600) {
-        pause(10);
-    }
-    println!("SIGNED {} of {count} after {:.0} s", watched(run, a), t.elapsed().as_secs_f64());
+    let a =
+        holder(run, "a", &[&base[..], &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat(), count, Duration::from_secs(3600))?;
     let invite = run.nano(None, &run.home(a), &["invite"])?.trim().to_string();
     for (name, last, watch) in [("b", 12u8, 3000usize), ("c", 13, 300)] {
         // The newcomer's K, set before it joins (join keeps the settings it finds).
