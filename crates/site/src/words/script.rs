@@ -20,7 +20,8 @@ use serde_json::{Map, Value};
 
 use super::{Catalog, SCRIPT_PREFIX};
 
-/// Every script message `spoken` has, English's where it has none, as one JSON object.
+/// Every script message `spoken` has, English's where it has none, as one JSON object,
+/// with how the language writes numbers under `$number`.
 pub(super) fn json(spoken: &Catalog, english: Option<&Catalog>) -> String {
     let mut out = Map::new();
     let keys: BTreeSet<&String> = spoken
@@ -38,6 +39,11 @@ pub(super) fn json(spoken: &Catalog, english: Option<&Catalog>) -> String {
             out.insert(key.clone(), shaped);
         }
     }
+    let marks = spoken.language.numbers;
+    out.insert(
+        "$number".to_owned(),
+        serde_json::json!({ "group": marks.group, "decimal": marks.decimal, "from": marks.group_from }),
+    );
     Value::Object(out).to_string()
 }
 

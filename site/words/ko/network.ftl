@@ -32,10 +32,10 @@ network-growth-summary = { $from }부터. 지금 노드 { $nodes }개, 마지막
 network-growth-too-few = 에포크 두 개가 기록되면 그래프가 나옵니다.
 network-map-title = 노드가 있는 곳
 network-map-label = 노드 지도
-network-map-note = 점 하나는 위도와 경도 1도 안에 있는 노드입니다. 노드가 밝힌 주소로 자리를 찾고, 그보다 자세히 찍지 않습니다. Tor 뒤의 노드는 양파 옆, 이름으로 정해지는 자리에 찍힙니다.
+network-map-note = 점 하나는 위도와 경도 1도 안에 있는 노드들입니다. 노드마다 밝힌 주소로 자리를 정하고, 그보다 자세히 찍지 않습니다. Tor 뒤의 노드는 양파 옆에 하나씩 따로 찍힙니다.
 network-map-credit = IP 위치 정보: <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = 노드가 밝힌 것
-network-tags-note = 지난 에포크에 있던 노드 { $counted }개 가운데 { $tagged }개가 무언가를 밝혔습니다. 「전체」는 각 비율을 네트워크 전체 약 { $estimate }개에 적용한 수입니다.
+network-tags-note = 지난 에포크에 있던 노드 { $counted }개 가운데 { $tagged }개가 무언가를 밝혔습니다. 「전체」는 이 비율로 네트워크 전체 약 { $estimate }개를 어림한 수입니다.
 network-tags-affiliation = 소속
 network-tags-message = 메시지
 network-tags-affiliation-about = 노드가 스스로 밝힌 소속입니다. 나라, 번호, 또는 둘 다이고, 노드의 주소는 다른 나라에 있을 수 있습니다.
@@ -45,3 +45,4 @@ network-tags-figures = 노드 { $count }개, { $share }%, 전체 약 { $weight }
 network-all-title = 모든 노드
 network-join-title = 이 사이트의 노드로 참여하기
 network-join-then = 그다음 <code>333-nano status</code>가 내 노드의 이름을 보여 줍니다. 그 이름으로 위에서 찾으세요.
+network-tags-alone = 번호 없음

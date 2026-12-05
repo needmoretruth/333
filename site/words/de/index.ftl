@@ -23,7 +23,7 @@ home-join-title = Das Programm holen
 home-join-lede = 333-nano ist ein kleines Programm, das du auf einem Rechner laufen lässt, den du entbehren kannst. Unter Linux oder auf einem Mac, im Terminal:
 home-join-others = 333 Standard, die Desktop-App für Windows, macOS und Linux, und alle anderen Dateien findest du unter <a href="{ $base }/start">Das Programm holen</a>.
 home-ask-title = Dann deinen Knoten anlegen und starten
-home-ask = <code>enter</code> legt deinen Knoten an und findet das Netz von selbst. Dabei wird einmal eine Sicherungszeichenkette angezeigt; schreib sie auf. <code>start</code> lässt den Knoten jetzt laufen und bei jedem Start des Rechners.
+home-ask = <code>enter</code> legt deinen Knoten an und findet das Netz von selbst. Dabei wird einmal ein Sicherungscode angezeigt; schreib ihn auf. <code>start</code> lässt den Knoten jetzt laufen und bei jedem Start des Rechners.
 home-ask-others = Wenn dir jemand eine Einladung gegeben hat, nimm sie statt <code>enter</code>. Der Knoten dieser Seite hat auch eine:
 home-cost-title = Was es kostet
 home-cost-1 = Eine Maschine, die an bleibt, denn solange sie aus ist, erreicht ihr Blatt niemanden.

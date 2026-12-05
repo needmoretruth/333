@@ -32,10 +32,10 @@ network-growth-summary = { $from } から。いまノード { $nodes } 個、最
 network-growth-too-few = エポックが 2 つ書き留められると、グラフが表示されます。
 network-map-title = ノードのある場所
 network-map-label = ノードの地図
-network-map-note = 点ひとつは、緯度経度 1 度の範囲にあるノードです。各ノードが示したアドレスから位置を決め、それより細かくは置きません。Tor の向こうのノードは、玉ねぎのそばの、名前で決まる場所に置かれます。
+network-map-note = 点ひとつは、緯度と経度 1 度の範囲にあるノードです。各ノードが示したアドレスから位置を決め、それより細かくは置きません。Tor の向こうのノードは、玉ねぎのそばにひとつずつ置かれます。
 network-map-credit = IP 位置情報: <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = ノードが示したこと
-network-tags-note = 前のエポックにいたノード { $counted } 個のうち、{ $tagged } 個が何かを示しました。「全体」は、それぞれの割合をネットワーク全体の約 { $estimate } 個に当てはめた数です。
+network-tags-note = 前のエポックにいたノード { $counted } 個のうち、{ $tagged } 個が何かを示しました。「全体」は、それぞれの割合からネットワーク全体の約 { $estimate } 個を見積もった数です。
 network-tags-affiliation = 所属
 network-tags-message = メッセージ
 network-tags-affiliation-about = 各ノードが自分で示した所属です。国、番号、またはその両方で、ノードのアドレスは別の国にあることもあります。
@@ -45,3 +45,4 @@ network-tags-figures = ノード { $count } 個、{ $share }%、全体で約 { $
 network-all-title = すべてのノード
 network-join-title = このサイトのノードから参加する
 network-join-then = その後 <code>333-nano status</code> で自分のノードの名前がわかるので、上で探せます。
+network-tags-alone = 番号なし

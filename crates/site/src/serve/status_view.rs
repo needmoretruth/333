@@ -140,7 +140,7 @@ impl Status {
 /// `{{html:status_…}}` the page asks for.
 pub(crate) fn fill(values: &mut Values, status: &Status, words: &Speaker<'_>) {
     let now = &status.now;
-    let shown = |n: Option<u64>| n.map_or_else(|| UNKNOWN.to_owned(), |n| n.to_string());
+    let shown = |n: Option<u64>| n.map_or_else(|| UNKNOWN.to_owned(), |n| words.language.number(n));
     values.text("status_believers", shown(now.believers));
     values.text("status_praying", shown(now.praying));
     let recent: Vec<Sample> = status
@@ -237,7 +237,7 @@ fn summary(samples: &[Sample], net: u64, words: &Speaker<'_>) -> String {
     for (low, high, latest, value) in series {
         let counts: Vec<u64> = samples.iter().map(value).collect();
         let shown = |count: Option<&u64>| {
-            Arg::Text(count.map_or_else(|| UNKNOWN.to_owned(), u64::to_string))
+            Arg::Text(count.map_or_else(|| UNKNOWN.to_owned(), |n| words.language.number(*n)))
         };
         args.push((low, shown(counts.iter().min())));
         args.push((high, shown(counts.iter().max())));
@@ -256,18 +256,24 @@ fn machine_rows(values: &mut Values, machine: &Machine, words: &Speaker<'_>) {
             |commit| format!(r#"<a href="{COMMITS}{commit}"><code>{version}</code></a>"#),
         ),
     );
-    values.html("status_deployed", time(machine.deployed_at));
+    values.html("status_deployed", time(machine.deployed_at, words));
     let observed = machine.observation_age.map_or_else(
         || UNKNOWN.to_owned(),
         |seconds| {
+            let (unit, n) = age(seconds);
             let age = words
-                .say("status-age", &[("seconds", Arg::Count(seconds))])
+                .say(
+                    "status-age",
+                    &[("unit", Arg::Text(unit.to_owned())), ("n", Arg::Count(n))],
+                )
                 .unwrap_or_default();
             let said = match machine.observed_running {
                 Some(true) => words.word("status-observed-running"),
                 _ => words.word("status-observed-not-running"),
             };
-            format!("{} {}", html_escaped(&age), html_escaped(&said))
+            // Chinese and Japanese end a sentence with 。 and put no space after it.
+            let between = if age.ends_with('。') { "" } else { " " };
+            format!("{}{between}{}", html_escaped(&age), html_escaped(&said))
         },
     );
     values.html("status_observed", observed);
@@ -292,15 +298,29 @@ fn machine_rows(values: &mut Values, machine: &Machine, words: &Speaker<'_>) {
     values.html("status_uptime", uptime);
 }
 
-/// A moment as `<time>`, ISO 8601 UTC to the second, or a dash.
-fn time(ms: Option<u64>) -> String {
+/// A moment as `<time>`, said in the page's language, or a dash.
+fn time(ms: Option<u64>, words: &Speaker<'_>) -> String {
     ms.map_or_else(
         || UNKNOWN.to_owned(),
         |ms| {
             let at = humantime::format_rfc3339_seconds(UNIX_EPOCH + Duration::from_millis(ms));
-            format!(r#"<time datetime="{at}">{at}</time>"#)
+            format!(
+                r#"<time datetime="{at}">{}</time>"#,
+                html_escaped(&values::moment(ms, words))
+            )
         },
     )
+}
+
+/// How long ago, in the unit a person would say it in: seconds under a minute and a
+/// half, then minutes, hours, and days from a day and a half.
+fn age(seconds: u64) -> (&'static str, u64) {
+    match seconds {
+        0..90 => ("seconds", seconds),
+        90..5_400 => ("minutes", (seconds + 30) / 60),
+        5_400..129_600 => ("hours", (seconds + 1_800) / 3_600),
+        _ => ("days", (seconds + 43_200) / 86_400),
+    }
 }
 
 #[cfg(test)]

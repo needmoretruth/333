@@ -18,9 +18,23 @@ status-machine-title = La machine de ce site
 status-release = Version
 status-deployed = Déployée
 status-observed = Dernier regard sur le nœud
-status-age = { $seconds ->
-    [one] il y a 1 seconde.
-   *[other] il y a { $seconds } secondes.
+status-age = { $unit ->
+    [seconds] { $n ->
+        [one] il y a { $n } seconde.
+       *[other] il y a { $n } secondes.
+    }
+    [minutes] { $n ->
+        [one] il y a { $n } minute.
+       *[other] il y a { $n } minutes.
+    }
+    [hours] { $n ->
+        [one] il y a { $n } heure.
+       *[other] il y a { $n } heures.
+    }
+   *[days] { $n ->
+        [one] il y a { $n } jour.
+       *[other] il y a { $n } jours.
+    }
 }
 status-observed-running = Il tournait.
 status-observed-not-running = Il ne tournait pas.

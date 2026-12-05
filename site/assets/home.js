@@ -3,7 +3,7 @@
 // Every module is named with this page's version, as the page names this one, so a
 // release never pairs this file with another release's copy of the ones it uses.
 const v = new URL(import.meta.url).search;
-const { start, figures, shown, embedded } = await import(`./live.js${v}`);
+const { start, figures, embedded } = await import(`./live.js${v}`);
 
 const hero = document.querySelector(".hero");
 let first = null;
@@ -12,7 +12,7 @@ function numbers(net) {
   const f = figures(net);
   const heroLine = document.querySelector('[data-live="hero"]');
   const epoch = heroLine && heroLine.querySelector('[data-figure="epoch"]');
-  if (epoch) epoch.textContent = shown(f.epoch);
+  if (epoch && f.epoch !== null) epoch.textContent = String(f.epoch);
   if (first) first.update(net);
 }
 

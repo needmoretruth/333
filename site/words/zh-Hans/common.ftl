@@ -24,3 +24,4 @@ languages = 语言
 language-name = 简体中文
 figure-believers = 信徒
 figure-praying = 正在祈祷
+moment = { $year }年{ $month }月{ $day }日 { $hour }:{ $minute } UTC

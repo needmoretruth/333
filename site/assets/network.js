@@ -5,7 +5,7 @@
 // Everything drawn comes from the site node's observation; nothing here guesses.
 
 const version = new URL(import.meta.url).search;
-const { start, say, lang } = await import(`./live.js${version}`);
+const { start, say, lang, intlLang } = await import(`./live.js${version}`);
 const paint = await import(`./network-draw.js${version}`);
 const look = await import(`./look.js${version}`);
 const layout = await import(`./network-layout.js${version}`);
@@ -67,7 +67,7 @@ const esc = (v) => String(v).replace(/[&<>"']/g, (m) => `&#${m.charCodeAt(0)};`)
 /** A country's name in the page's language, or its code where the browser has none. */
 const countryNames = (() => {
   try {
-    return new Intl.DisplayNames([lang], { type: "region" });
+    return new Intl.DisplayNames([intlLang(Intl.DisplayNames)], { type: "region" });
   } catch {
     return null;
   }

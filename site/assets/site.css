@@ -207,6 +207,8 @@ details.more > div { padding: 0 0 8px; }
 .reading .rule h3 { margin-top: 0; }
 .reading .rule p:last-child { margin-bottom: 0; }
 .reading ol { padding-left: 1.4em; }
+/* The law's numbered lists run past 100, so all of them leave room for three digits. */
+.reading ol[start] { padding-left: 2.2em; }
 .reading li { margin-bottom: .5em; }
 .toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 1.6em 0 0; padding: 0; list-style: none; }
 .toc a {
@@ -271,6 +273,16 @@ details.more > div { padding: 0 0 8px; }
 .reading th, .reading td { text-align: left; vertical-align: top; padding: 12px 10px 12px 0; border-bottom: 1px solid var(--rule); }
 .reading thead th { color: var(--dim); font-size: var(--small); font-weight: 600; }
 .reading td a { display: block; margin-bottom: 6px; font-family: var(--mono); font-size: .8125rem; }
+/* A phone: each file under its machine, so its whole name fits on one line. */
+@media (max-width: 600px) {
+  .reading table.files thead { display: none; }
+  .reading table.files tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+  .reading table.files th, .reading table.files td { display: block; padding: 0; border: 0; }
+  .reading table.files td a { margin: 4px 0 0; }
+}
+/* Words that are one thing (a command, a file name, a name with its particle) never break inside. */
+.w { white-space: nowrap; }
+.text-note { color: var(--dim); font-size: var(--small); margin: 0 0 1.6em; }
 .reading td .form { font-family: var(--sans); color: var(--dim); margin-right: 6px; }
 .reading .guess { display: block; margin-top: 4px; font-size: var(--small); color: var(--seal-ink); font-weight: 600; }
 .pick { margin: 1.4em 0 2em; }

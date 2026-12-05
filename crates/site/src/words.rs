@@ -168,6 +168,22 @@ impl Words {
     }
 }
 
+/// A number in a message as `LANGUAGES[L]` writes it (`12,345`, `23,3`). Fluent's
+/// own way is digits alone, and its formatter is a plain function, so there is one per
+/// language.
+fn number_in<const L: usize, M>(value: &FluentValue<'_>, _: &M) -> Option<String> {
+    let FluentValue::Number(number) = value else {
+        return None;
+    };
+    let language = LANGUAGES.get(L)?;
+    let shortest = number.value.to_string();
+    let places = shortest
+        .split_once('.')
+        .map_or(0, |(_, part)| part.len())
+        .max(number.options.minimum_fraction_digits.unwrap_or(0));
+    Some(language.decimal(number.value, places))
+}
+
 /// Read one language's folder.
 fn read(language: &'static Language, dir: &Path) -> Catalog {
     let tag = language.tag.parse().unwrap_or_default();
@@ -175,6 +191,19 @@ fn read(language: &'static Language, dir: &Path) -> Catalog {
     // Fluent wraps every argument in invisible direction marks by default. Inside HTML
     // they are characters in an attribute, a link's text and a copied command.
     bundle.set_use_isolating(false);
+    let formatter: fn(&FluentValue<'_>, &_) -> Option<String> =
+        match LANGUAGES.iter().position(|one| one == language) {
+            Some(1) => number_in::<1, _>,
+            Some(2) => number_in::<2, _>,
+            Some(3) => number_in::<3, _>,
+            Some(4) => number_in::<4, _>,
+            Some(5) => number_in::<5, _>,
+            Some(6) => number_in::<6, _>,
+            Some(7) => number_in::<7, _>,
+            Some(8) => number_in::<8, _>,
+            _ => number_in::<0, _>,
+        };
+    bundle.set_formatter(Some(formatter));
     let mut readable = bundle.add_builtins().is_ok();
     let mut keys = BTreeSet::new();
     for (name, text) in files(dir, &mut readable) {

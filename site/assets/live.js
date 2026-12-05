@@ -19,19 +19,38 @@ const WORDS = (() => {
   }
 })();
 
+/**
+ * The language the browser's own lists (plurals, country names) are asked in: the page's
+ * where the browser has it, else English. Asked for one it lacks (Esperanto, often), a
+ * browser answers in the language of the visitor's system, which is never the page's.
+ */
+export function intlLang(Kind) {
+  try {
+    return Kind.supportedLocalesOf([lang]).length ? lang : "en";
+  } catch {
+    return "en";
+  }
+}
+
 const rules = {};
 function category(n, type) {
   try {
-    rules[type] = rules[type] || new Intl.PluralRules(lang, { type });
+    rules[type] = rules[type] || new Intl.PluralRules(intlLang(Intl.PluralRules), { type });
     return rules[type].select(n);
   } catch {
     return "other";
   }
 }
 
+/** How this page's language writes numbers, as the server writes them too. */
+const MARKS = WORDS.$number || { group: ",", decimal: ".", from: 4 };
+
 /** A number as people read it in this page's language; anything else as it is. */
 export function number(value) {
-  return typeof value === "number" ? value.toLocaleString(lang) : String(value);
+  if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
+  const [whole, part] = String(Math.abs(value)).split(".");
+  const grouped = whole.length >= MARKS.from ? whole.replace(/\B(?=(\d{3})+$)/g, MARKS.group) : whole;
+  return (value < 0 ? "-" : "") + grouped + (part ? MARKS.decimal + part : "");
 }
 
 /**
@@ -115,7 +134,7 @@ function num(value) {
 
 /** A number as people read it, or a dash for one nobody can produce. */
 export function shown(value) {
-  return value === null ? "—" : value.toLocaleString(lang);
+  return value === null ? "—" : number(value);
 }
 
 /** Hours and minutes left, written short. */
@@ -156,7 +175,8 @@ export function lineEpoch(net) {
 function epochs(net) {
   const f = figures(net);
   if (f.epoch === null) return;
-  for (const el of document.querySelectorAll("[data-epoch]")) el.textContent = shown(f.epoch);
+  // An epoch is a name as much as a number: written whole, as the server writes it.
+  for (const el of document.querySelectorAll("[data-epoch]")) el.textContent = String(f.epoch);
   const n = lineEpoch(net);
   for (const el of document.querySelectorAll(".line-epoch")) el.textContent = n === null ? "" : say("js-line-epoch", { n });
 }

@@ -7,7 +7,7 @@ home-meta-og-description = 333. 건네줄 누군가가 깨어 있는 동안 살�
 home-hero-line = 건네줄 누군가가 깨어 있는 동안 살아 있습니다.
 home-take = 프로그램 받기
 home-see-network = 네트워크
-home-hero-foot = 에포크 <span data-figure="epoch">{ $epoch }</span>에 <span data-figure="praying">{ $praying }</span>명 기도 중
+home-hero-foot = 에포크 <span data-figure="epoch">{ $epoch }</span>에 노드 <span data-figure="praying">{ $praying }</span>개 기도 중
 home-note-label = 먼저 알려 둘 것
 home-note = 진심으로 믿으면 종교가 될 수 있겠지만 저는 미치광이 교주가 아니고 기술을 사랑하는 사람이며 이것은 토이 프로젝트이자 컨셉입니다.
 home-story-label = 333이 이어지는 방법

@@ -55,7 +55,13 @@ pub(super) fn html(tags: Option<&Value>, words: &Speaker<'_>) -> String {
         if under.iter().any(|a| code(a).contains('-')) {
             sub.push_str(r#"<ol class="sub">"#);
             for a in under {
-                sub.push_str(&entry_line("affiliation", a, words, ""));
+                // Under its place, a place given alone is the nodes that gave no number.
+                let ranking = if code(a) == code(entry) {
+                    "alone"
+                } else {
+                    "affiliation"
+                };
+                sub.push_str(&entry_line(ranking, a, words, ""));
             }
             sub.push_str("</ol>");
         }
@@ -129,7 +135,8 @@ fn affiliation_list<'a>(
     list
 }
 
-/// One entry of a ranking: its name in the page's language, a bar as long as its
+/// One entry of a ranking (`alone`: a place given without a number, under that place):
+/// its name in the page's language, a bar as long as its
 /// share, the share and the weight, then `under` (the entries it holds, or nothing).
 fn entry_line(ranking: &str, entry: &Value, words: &Speaker<'_>, under: &str) -> String {
     let code = code(entry);
@@ -143,6 +150,8 @@ fn entry_line(ranking: &str, entry: &Value, words: &Speaker<'_>, under: &str) ->
     let korean = words.language.tag == "ko";
     let (class, name) = if code == "none" {
         (" none", html_escaped(&words.word("network-tags-none")))
+    } else if ranking == "alone" {
+        ("", html_escaped(&words.word("network-tags-alone")))
     } else {
         ("", entry_name(ranking, code, korean))
     };
@@ -151,7 +160,7 @@ fn entry_line(ranking: &str, entry: &Value, words: &Speaker<'_>, under: &str) ->
             "network-tags-figures",
             &[
                 ("count", Arg::Count(count)),
-                ("share", Arg::Text(format!("{share:.1}"))),
+                ("share", Arg::Text(words.language.decimal(share, 1))),
                 ("weight", Arg::Count(weight)),
             ],
         )

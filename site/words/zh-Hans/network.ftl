@@ -32,10 +32,10 @@ network-growth-summary = 自 { $from } 起。现在共 { $nodes } 个节点；�
 network-growth-too-few = 记下两个纪元后，图表就会出现。
 network-map-title = 节点在哪里
 network-map-label = 节点地图
-network-map-note = 一个点代表一度范围内的节点，按每个节点自己声明的地址定位，从不更精确。Tor 后面的节点放在洋葱旁边，位置由它的名字决定。
+network-map-note = 每个点代表经纬度一度范围内的节点，按每个节点给出的地址定位，不会更精确。Tor 后面的节点显示在洋葱旁边，各占一个位置。
 network-map-credit = IP 地理位置来自 <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = 节点说了什么
-network-tags-note = 上个纪元在场的 { $counted } 个节点中，有 { $tagged } 个说了些什么。“全部”是把每个比例套用到整个网络，约 { $estimate } 个节点。
+network-tags-note = 上个纪元在场的 { $counted } 个节点中，有 { $tagged } 个说了些什么。“全部”是按各个比例推算到整个网络（约 { $estimate } 个节点）的数。
 network-tags-affiliation = 归属
 network-tags-message = 留言
 network-tags-affiliation-about = 每个节点自称的归属：一个国家、一个编号，或两者都有。它的地址可能在另一个国家。
@@ -45,3 +45,4 @@ network-tags-figures = { $count } 个节点，{ $share }%，全部约 { $weight 
 network-all-title = 所有节点
 network-join-title = 通过本站节点加入
 network-join-then = 然后 <code>333-nano status</code> 会显示你的节点的名字，用它在上面查找。
+network-tags-alone = 无编号

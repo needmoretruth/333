@@ -24,3 +24,17 @@ languages = Lingvoj
 language-name = Esperanto
 figure-believers = Kredantoj
 figure-praying = Preĝas nun
+moment = la { $day }-a de { $month ->
+    [1] januaro
+    [2] februaro
+    [3] marto
+    [4] aprilo
+    [5] majo
+    [6] junio
+    [7] julio
+    [8] aŭgusto
+    [9] septembro
+    [10] oktobro
+    [11] novembro
+   *[12] decembro
+  } { $year }, { $hour }:{ $minute } UTC

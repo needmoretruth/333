@@ -12,8 +12,9 @@ use crate::place::Place;
 
 /// Where the onion's corner of the map is, in the map's own units: its left edge, its
 /// top, its width and its height. Bottom left, in the empty South Pacific, beside the
-/// onion drawn around (40, 556) in `network.html`.
-const TOR_CORNER: [u32; 4] = [92, 526, 84, 66];
+/// onion drawn around (40, 556) in `network.html`, and far enough above the map's foot
+/// (600) that a dot's ring, drawn larger on a phone, is never cut.
+const TOR_CORNER: [u32; 4] = [92, 462, 280, 100];
 
 /// What the map shows.
 #[derive(Debug, Serialize)]
@@ -60,6 +61,7 @@ pub(crate) fn count(board: &Board, observed: Option<&Value>, now: u64) -> Where 
         tor_dots: Vec::new(),
         unsaid: None,
     };
+    let mut onions = Vec::new();
     for line in board.alive(now) {
         found.saying += 1;
         if let Some(statement) = line.said() {
@@ -68,7 +70,7 @@ pub(crate) fn count(board: &Board, observed: Option<&Value>, now: u64) -> Where 
         match line.place() {
             Some(Place::Tor) => {
                 found.tor += 1;
-                found.tor_dots.push(onion_spot(&line_name(line)));
+                onions.push(line_name(line));
             }
             None => found.unplaced += 1,
             Some(Place::At { country, y, x }) => {
@@ -77,6 +79,7 @@ pub(crate) fn count(board: &Board, observed: Option<&Value>, now: u64) -> Where 
             }
         }
     }
+    found.tor_dots = onion_spots(&onions);
     found.countries = counted.into_iter().map(|(c, n)| Country { c, n }).collect();
     found
         .countries
@@ -92,14 +95,45 @@ fn line_name(line: &crate::board::Line) -> String {
         .unwrap_or_default()
 }
 
-/// Where in the onion's corner a node's dot goes: the first bytes of a hash of its name,
-/// so the same node is always in the same spot and nothing about it is told by where.
-pub(crate) fn onion_spot(node: &str) -> [u32; 2] {
-    let digest = Sha256::digest(node.as_bytes());
+/// Where in the onion's corner each of these nodes' dots goes, in the order given. A grid
+/// of about square cells is laid over the corner, one cell a node; each name's hash picks
+/// its cell and where in the middle of it the dot sits. So every dot can be seen, the same
+/// nodes always land in the same spots, and nothing about a node is told by where.
+pub(crate) fn onion_spots(names: &[String]) -> Vec<[u32; 2]> {
     let [left, top, wide, high] = TOR_CORNER;
-    let across = digest.first().copied().map_or(0, u32::from);
-    let down = digest.get(1).copied().map_or(0, u32::from);
-    [left + across * wide / 256, top + down * high / 256]
+    let many = u32::try_from(names.len()).unwrap_or(u32::MAX);
+    let rows_for = |columns: u32| (columns * high).div_ceil(wide).max(1);
+    let mut columns: u32 = 1;
+    while columns.saturating_mul(rows_for(columns)) < many && columns < wide {
+        columns += 1;
+    }
+    let (cell_wide, cell_high) = (wide / columns, high / rows_for(columns));
+    let mut hashed: Vec<(Vec<u8>, usize)> = names
+        .iter()
+        .enumerate()
+        .map(|(at, name)| (Sha256::digest(name.as_bytes()).to_vec(), at))
+        .collect();
+    hashed.sort();
+    // Inside the middle half of its cell, so neighbours keep apart.
+    let inside = |byte: Option<&u8>, size: u32| {
+        size / 4 + byte.copied().map_or(0, u32::from) * (size / 2) / 256
+    };
+    let mut spots: Vec<(usize, [u32; 2])> = hashed
+        .iter()
+        .zip(0..)
+        .map(|((digest, at), slot)| {
+            let (column, row) = (slot % columns, slot / columns);
+            (
+                *at,
+                [
+                    left + column * cell_wide + inside(digest.first(), cell_wide),
+                    top + row * cell_high + inside(digest.get(1), cell_high),
+                ],
+            )
+        })
+        .collect();
+    spots.sort_unstable_by_key(|(at, _)| *at);
+    spots.into_iter().map(|(_, spot)| spot).collect()
 }
 
 /// How many of the observed founders and roll members said nothing on the board.
@@ -126,14 +160,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_onion_spot_is_inside_the_corner_and_always_the_same() {
-        let one = onion_spot(&"3".repeat(64));
-        assert_eq!(one, onion_spot(&"3".repeat(64)));
-        assert_ne!(one, onion_spot(&"4".repeat(64)));
-        for name in ["", "a", "333abc", &"f".repeat(64)] {
-            let [x, y] = onion_spot(name);
-            assert!((92..176).contains(&x) && (526..592).contains(&y), "{x} {y}");
+    fn onion_spots_stay_in_the_corner_apart_and_the_same() {
+        let names: Vec<String> = (0..10).map(|i| format!("3331{i}")).collect();
+        let spots = onion_spots(&names);
+        assert_eq!(spots, onion_spots(&names));
+        let [left, top, wide, high] = TOR_CORNER;
+        for (i, [x, y]) in spots.iter().enumerate() {
+            assert!(
+                (left..left + wide).contains(x) && (top..top + high).contains(y),
+                "{x} {y}"
+            );
+            for [x2, y2] in spots.iter().skip(i + 1) {
+                assert!(
+                    x.abs_diff(*x2).max(y.abs_diff(*y2)) >= 24,
+                    "{x},{y} by {x2},{y2}"
+                );
+            }
         }
+        assert!(onion_spots(&[]).is_empty());
     }
 
     #[test]

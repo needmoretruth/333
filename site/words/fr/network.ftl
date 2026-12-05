@@ -35,19 +35,20 @@ network-growth-summary = Depuis le { $from }. { $nodes ->
 network-growth-too-few = Le graphique apparaît dès que deux époques sont notées.
 network-map-title = Où sont les nœuds
 network-map-label = Carte des nœuds
-network-map-note = Un point représente les nœuds situés dans un même degré, placés d’après l’adresse que chacun déclare, jamais plus précisément. Les nœuds derrière Tor se trouvent près de l’oignon, à un endroit que fixe leur nom.
+network-map-note = Chaque point représente les nœuds situés dans un même degré de latitude et de longitude, placés d’après l’adresse que donne chaque nœud, jamais plus précisément. Les nœuds derrière Tor sont montrés près de l’oignon, chacun à sa propre place.
 network-map-credit = Géolocalisation IP par <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Ce que disent les nœuds
-network-tags-note = Sur { $counted } nœuds présents à la dernière époque, { $tagged } ont dit quelque chose. « Au total » rapporte chaque part au réseau entier, environ { $estimate } nœuds.
+network-tags-note = Sur { $counted } nœuds présents à la dernière époque, { $tagged } ont indiqué quelque chose. « Au total » étend chaque part à tout le réseau, soit environ { $estimate } nœuds.
 network-tags-affiliation = Appartenance
 network-tags-message = Message
 network-tags-affiliation-about = Ce à quoi chaque nœud dit appartenir : un pays, un numéro, ou les deux. Son adresse peut se trouver dans un autre pays.
 network-tags-message-about = Le mot que chaque nœud a choisi de montrer.
-network-tags-none = Rien de dit
+network-tags-none = Non indiqué
 network-tags-figures = { $count ->
     [one] 1 nœud
    *[other] { $count } nœuds
-  }, { $share } %, environ { $weight } au total
+  }, { $share } %, environ { $weight } au total
 network-all-title = Tous les nœuds
 network-join-title = Rejoindre par le nœud de ce site
 network-join-then = Ensuite, <code>333-nano status</code> affiche le nom de votre nœud, pour le retrouver ci-dessus.
+network-tags-alone = Sans numéro

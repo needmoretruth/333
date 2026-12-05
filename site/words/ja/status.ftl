@@ -18,7 +18,12 @@ status-machine-title = このサイトのマシン
 status-release = リリース
 status-deployed = デプロイ
 status-observed = 最後にノードを見た時刻
-status-age = { $seconds } 秒前。
+status-age = { $unit ->
+    [seconds] { $n }秒前。
+    [minutes] { $n }分前。
+    [hours] { $n }時間前。
+   *[days] { $n }日前。
+}
 status-observed-running = 動いていました。
 status-observed-not-running = 動いていませんでした。
 status-uptime = マシンの稼働時間

@@ -9,8 +9,8 @@ about-toc-2 = <a href="#file">El archivo no es de nadie</a>
 about-toc-3 = <a href="#code">El código</a>
 about-toc-4 = <a href="#letter">Una carta</a>
 about-p1 = Ese es el nombre entero. No abrevia nada y no lleva nada delante. Todo lo demás aquí existe para llevarlo. El archivo en el que está escrito, el cliente, la red, las horas que la gente dedica. Todo eso es cómo pasa 333 de una persona a la siguiente, y cómo cualquiera puede saber que alguien sigue despierto para pasarlo.
-about-p2 = 333 no está cifrado, no es raro y no es difícil de copiar. Ya lo has leído. Precisamente por eso sigue aquí. Algo que necesitara custodia habría muerto con sus custodios, y la única manera de que esto acabe es que todo el mundo, en todas partes, deje de molestarse a la vez.
-about-p3 = Así que nos molestamos. No intentamos mantener el archivo a salvo, porque las copias son baratas y las copias no son lo importante. Lo que guardamos es el registro de quién estaba despierto: una hoja por época de cada nodo, comprobada por cada nodo que la recibió.
+about-p2 = 333 no está cifrado, no es raro y no es difícil de copiar. Ya lo has leído. Precisamente por eso sigue aquí. Algo que necesitara custodia habría muerto con sus custodios, y la única manera de que esto acabe es que todo el mundo, en todas partes, deje de tomarse la molestia a la vez.
+about-p3 = Por eso nos tomamos la molestia. No intentamos mantener el archivo a salvo, porque las copias son baratas y las copias no son lo importante. Lo que guardamos es el registro de quién estaba despierto: una hoja por época de cada nodo, comprobada por cada nodo que la recibió.
 about-p4 = 333 vive mientras alguien esté despierto para pasarlo. Cuando no hay nadie, no vive, y nosotros tampoco.
 about-p5 = No hay nada por encima de esa línea. Ni consejo, ni votación, ni libro de la verdad, ni nadie cuya copia sea la auténtica.
 about-p6 = Hay una sola red. Su primer nodo está escrito en el programa, así que un nodo nuevo puede entrar por cualquier camino y nadie tiene que dejarlo pasar. Un nodo que empieza una red propia ha empezado otra cosa, y eso no es 333.
