@@ -11,18 +11,29 @@
 //! [`n333_engine::Engine::take_record`], which checks and stores a record exactly
 //! as a received one.
 //!
+//! A Found frame over [`MAX_WHOLE`] is read the same way: it answers a lookup
+//! with a node's records (address, where, rotation, two batches: about 150 KB),
+//! and the where record in it is how a board follows a node that moved
+//! (`crate::board`, `n333_engine` moved.rs). Its target and nodes are kept,
+//! its records come out one by one, and the last comes out inside the Found,
+//! so the engine still answers the lookup once its records are in.
+//!
 //! Every other kind of frame is small and comes out whole, up to [`MAX_WHOLE`];
 //! a bigger one, or a record over [`MAX_RECORD`], ends the connection.
 
 use alloc::vec;
 use alloc::vec::Vec;
-use n333_msg::{Item, Items};
+use n333_crypto::Digest;
+use n333_msg::{Found, Item, Items, Peer};
 use n333_wire::{Frame, Kind, LENGTH_LEN};
 
-/// The largest frame other than Items the board takes whole.
+/// The largest frame other than Items and Found the board takes whole.
 pub const MAX_WHOLE: usize = 64 * 1024;
 /// The largest single record the board takes (a signed record is about 30 KB).
 pub const MAX_RECORD: usize = 64 * 1024;
+/// The most bytes of a streamed Found's target and nodes (eight nodes of a
+/// 32-byte identity and an address are under 1 KB).
+const MAX_FOUND_HEAD: usize = 4096;
 
 /// What a connection's bytes came to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,7 +62,35 @@ enum Want {
 #[derive(Debug)]
 enum Body {
     Whole { kind: u16, left: usize, bytes: Vec<u8> },
-    Items { left: usize, records: u64, want: Want, acc: Vec<u8> },
+    /// A big Found's target and nodes, until they are whole.
+    FoundHead { left: usize, acc: Vec<u8> },
+    /// The records of an Items frame, or of a big Found (`head` its target and nodes).
+    Items { left: usize, records: u64, want: Want, acc: Vec<u8>, head: Option<(Digest, Vec<Peer>)> },
+}
+
+/// The end of a Found's target and nodes at the start of `b`, once whole.
+fn found_head_end(b: &[u8]) -> Result<Option<usize>, Refused> {
+    let at = 32;
+    let Some((count, k)) = varint(b.get(at..).unwrap_or_default())? else { return Ok(None) };
+    let mut at = at + k;
+    for _ in 0..count {
+        at += 32;
+        let Some((len, k)) = varint(b.get(at..).unwrap_or_default())? else { return Ok(None) };
+        at += k + usize::try_from(len).map_err(|_| Refused)?;
+        if at > MAX_FOUND_HEAD {
+            return Err(Refused);
+        }
+    }
+    Ok((b.len() >= at).then_some(at))
+}
+
+/// What comes out at the end of a frame of records: the frame with its last
+/// record (none for an empty one).
+fn last_frame(head: Option<(Digest, Vec<Peer>)>, items: Vec<Item>) -> Piece {
+    Piece::Frame(match head {
+        Some((target, peers)) => Frame::of(Kind::Found.number(), &Found { target, peers, items }),
+        None => Frame::of(Kind::Items.number(), &Items { items }),
+    })
 }
 
 /// One connection's reader.
@@ -104,9 +143,11 @@ impl Reader {
             let len = n333_wire::frame_length([h[0], h[1], h[2], h[3]]).ok_or(Refused)?;
             let (kind, left) = (u16::from_be_bytes([h[4], h[5]]), len - 2);
             self.body = Some(if kind == Kind::Items.number() {
-                Body::Items { left, records: 0, want: Want::Count, acc: Vec::new() }
+                Body::Items { left, records: 0, want: Want::Count, acc: Vec::new(), head: None }
             } else if left <= MAX_WHOLE {
                 Body::Whole { kind, left, bytes: Vec::with_capacity(left) }
+            } else if kind == Kind::Found.number() {
+                Body::FoundHead { left, acc: Vec::new() }
             } else {
                 return Err(Refused);
             });
@@ -130,12 +171,39 @@ impl Reader {
                 }
                 Ok(n)
             }
-            Body::Items { left, records, want, acc } => self.take_items(left, records, want, acc, bytes, out),
+            Body::FoundHead { left, mut acc } => {
+                // A byte at a time: the head is under 1 KB, and the records'
+                // count right after it is read by the Items steps.
+                let Some(&b) = bytes.first() else { return Err(Refused) };
+                acc.push(b);
+                let left = left.checked_sub(1).ok_or(Refused)?;
+                self.body = Some(match found_head_end(&acc)? {
+                    Some(_) if left == 0 => return Err(Refused),
+                    Some(_) => {
+                        let head: (Digest, Vec<Peer>) = postcard::from_bytes(&acc).map_err(|_| Refused)?;
+                        Body::Items { left, records: 0, want: Want::Count, acc: Vec::new(), head: Some(head) }
+                    }
+                    None if left == 0 => return Err(Refused),
+                    None => Body::FoundHead { left, acc },
+                });
+                Ok(1)
+            }
+            Body::Items { left, records, want, acc, head } => self.take_items(left, records, want, acc, head, bytes, out),
         }
     }
 
     /// One step inside an Items frame: at most the bytes of the element it is in.
-    fn take_items(&mut self, left: usize, mut records: u64, want: Want, mut acc: Vec<u8>, bytes: &[u8], out: &mut Vec<Piece>) -> Result<usize, Refused> {
+    #[allow(clippy::too_many_arguments, reason = "the parts of Body::Items, taken apart so each step moves them back")]
+    fn take_items(
+        &mut self,
+        left: usize,
+        mut records: u64,
+        want: Want,
+        mut acc: Vec<u8>,
+        mut head: Option<(Digest, Vec<Peer>)>,
+        bytes: &[u8],
+        out: &mut Vec<Piece>,
+    ) -> Result<usize, Refused> {
         let used;
         let next = match want {
             Want::Count | Want::Header => {
@@ -153,7 +221,7 @@ impl Reader {
                     let item = Item { kind, bytes: core::mem::take(&mut acc) };
                     records -= 1;
                     if records == 0 {
-                        out.push(Piece::Frame(Frame::of(Kind::Items.number(), &Items { items: vec![item] })));
+                        out.push(last_frame(head.take(), vec![item]));
                         None
                     } else {
                         out.push(Piece::Record(item));
@@ -166,11 +234,9 @@ impl Reader {
         match next {
             None if left == 0 => {}
             // A count of nothing: an empty Items frame, which must end there.
-            Some(Want::Count) if records == 0 && acc.is_empty() && left == 0 => {
-                out.push(Piece::Frame(Frame::of(Kind::Items.number(), &Items { items: Vec::new() })))
-            }
+            Some(Want::Count) if records == 0 && acc.is_empty() && left == 0 => out.push(last_frame(head, Vec::new())),
             Some(Want::Count) if records == 0 && acc.is_empty() => return Err(Refused),
-            Some(want) if left > 0 => self.body = Some(Body::Items { left, records, want, acc }),
+            Some(want) if left > 0 => self.body = Some(Body::Items { left, records, want, acc, head }),
             _ => return Err(Refused),
         }
         Ok(used)
@@ -246,9 +312,38 @@ mod tests {
     }
 
     #[test]
+    fn a_found_with_a_nodes_records_comes_out_record_by_record() {
+        // Address, where and two batch records: about 120 KB, over MAX_WHOLE.
+        let peers = (0..8).map(|i| Peer { identity: n333_wire::Identity([i; 32]), addr: alloc::format!("10.0.0.{i}:3333") }).collect();
+        let found = Found { target: [7; 32], peers, items: items(&[30_000, 30_000, 30_000, 30_000]).items };
+        let wire = Frame::of(Kind::Found.number(), &found).to_bytes();
+        assert!(wire.len() > MAX_WHOLE);
+        for step in [1, 13, 1500, wire.len()] {
+            let got = read_all(&wire, step).unwrap();
+            assert_eq!(got.len(), 4, "step {step}");
+            for (g, want) in got.iter().zip(&found.items).take(3) {
+                assert_eq!(g, &Piece::Record(want.clone()));
+            }
+            let last = Found { items: vec![found.items[3].clone()], ..found.clone() };
+            assert_eq!(got[3], Piece::Frame(Frame::of(Kind::Found.number(), &last)));
+        }
+        // A small Found still comes out whole, and one with no nodes streams too.
+        let small = Found { target: [1; 32], peers: Vec::new(), items: items(&[100]).items };
+        let wire = Frame::of(Kind::Found.number(), &small).to_bytes();
+        assert_eq!(read_all(&wire, 5).unwrap(), vec![Piece::Frame(Frame::of(Kind::Found.number(), &small))]);
+        let bare = Found { target: [2; 32], peers: Vec::new(), items: items(&[40_000, 40_000]).items };
+        let got = read_all(&Frame::of(Kind::Found.number(), &bare).to_bytes(), 777).unwrap();
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0], Piece::Record(bare.items[0].clone()));
+    }
+
+    #[test]
     fn what_does_not_fit_or_does_not_parse_is_refused() {
         let big = Frame { kind: 1, body: vec![0; MAX_WHOLE + 1] }.to_bytes();
         assert_eq!(read_all(&big, 4096), Err(Refused));
+        // A big Found whose nodes do not end.
+        let endless = Frame { kind: Kind::Found.number(), body: vec![0x7f; MAX_WHOLE + 1] }.to_bytes();
+        assert_eq!(read_all(&endless, 4096), Err(Refused));
         let huge = Frame::of(Kind::Items.number(), &items(&[MAX_RECORD + 1])).to_bytes();
         assert_eq!(read_all(&huge, 4096), Err(Refused));
         // An Items frame whose records run past its end.
