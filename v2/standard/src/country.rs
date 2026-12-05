@@ -184,11 +184,23 @@ mod tests {
                 assert_ne!(tr(lang, &key), key, "{key} missing");
             }
             assert!(!l.bridges.is_empty());
-            // Where this machine has the zone files, every IANA name is one.
+            // Every IANA name is a zone or a link of the database this machine has.
+            // tzdata.zi lists both, including the old names (Asia/Chungking) that
+            // some systems install only as files of an extra package.
             let base = Path::new("/usr/share/zoneinfo");
-            if base.is_dir() {
-                for z in l.zones {
-                    assert!(base.join(z).is_file(), "{z} is not a time zone");
+            let listed = std::fs::read_to_string(base.join("tzdata.zi")).ok().map(|t| {
+                t.lines()
+                    .filter_map(|line| match line.split_whitespace().collect::<Vec<_>>().as_slice() {
+                        ["Z", name, ..] | ["L", _, name] => Some((*name).to_string()),
+                        _ => None,
+                    })
+                    .collect::<std::collections::BTreeSet<_>>()
+            });
+            for z in l.zones {
+                match &listed {
+                    Some(names) => assert!(names.contains(*z), "{z} is not a time zone"),
+                    None if base.is_dir() => assert!(base.join(z).is_file(), "{z} is not a time zone"),
+                    None => {}
                 }
             }
         }
