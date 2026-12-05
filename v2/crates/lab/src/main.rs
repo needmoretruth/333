@@ -26,6 +26,10 @@
 //!   the node does not serve recent records (asked or not). Last, 400 greedy
 //!   strangers (`n333-lab greedy ADDR NET GENESIS COUNT`) flood the peer while a
 //!   newcomer joins it.
+//! - `n333-lab prune BIN DIR [COUNT] [ROUNDS]` has one node holding COUNT
+//!   identities (default 3,000) sign their addresses, then sign them all again
+//!   ROUNDS times (default 3), and prints the size of every file it and its peer
+//!   write each epoch; a newcomer then joins by the peer alone (`crate::prune`).
 //! - `n333-lab tap BIN DIR` captures every byte between two sealing nodes through
 //!   tapping relays and searches it for what sealing must hide, changes a byte on
 //!   the way, and runs the same with sealing off as the control
@@ -93,6 +97,7 @@ mod nodes;
 mod observers;
 mod pass;
 mod population;
+mod prune;
 mod rotate;
 mod route;
 mod routing;
@@ -263,6 +268,7 @@ fn main() -> ExitCode {
             Ok(n) => nodes::memory_run(bin, std::path::Path::new(dir), n),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
         },
+        ["prune", bin, dir, rest @ ..] => prune::prune_cmd(bin, std::path::Path::new(dir), rest),
         ["many", bin, dir, count, rest @ ..] => match count.parse() {
             Ok(n) => {
                 let encrypt = rest.iter().copied().find(|w| *w == "on" || *w == "off").unwrap_or("on");
@@ -276,7 +282,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | archive BIN MODULE DIR COUNT | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | archive BIN MODULE DIR COUNT | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {
