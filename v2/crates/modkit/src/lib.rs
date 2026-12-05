@@ -52,10 +52,16 @@ pub const TRANSPORTS: [&str; 2] = ["tor", "arti"];
 /// The official source (program default): the files of the latest release.
 pub const OFFICIAL_URL: &str = "https://github.com/needmoretruth/333/releases/latest/download";
 
-/// The official source key, `333key:1:<hex>`. Owner's choice; none until the
-/// release key is made (it is made and kept offline by the owner, never in CI).
-/// Until then only sources the user added can install anything.
-pub const OFFICIAL_KEY: Option<&str> = None;
+/// The official source key, `333key:1:<hex>`: the key the manifest of every
+/// release is signed with. Its seed never reaches GitHub: the release workflow
+/// builds the files, and the manifest listing them is signed afterwards on the
+/// maintainer's machine, so taking over the repository or a workflow can replace
+/// a download but cannot sign an update that an installed node accepts. A build
+/// that sets this to `None` trusts only the sources its user adds.
+pub const OFFICIAL_KEY: Option<&str> = Some(
+    // secret-scan: allow a public key, printed in every copy of the program
+    "333key:1:f4a30820f153915d91a12269a8de9d8361f1d201c5cb1d339ccbf3d7437de5e1b4bba240a632c3d14c4c8add2c0e06cedfcf01c0388b03701b8ecac3ea1e68c4",
+);
 
 /// Whether `name` can be a module name: 1 to 32 of `a-z`, `0-9` and `-`, so it is
 /// safe in a file name, a frame key and a URL.
@@ -80,5 +86,12 @@ mod tests {
         assert!(valid_name("tor") && valid_name("mod-2"));
         assert!(!valid_name("") && !valid_name("Tor") && !valid_name("../x") && !valid_name("-x") && !valid_name(&"a".repeat(33)));
         assert!(target_here().contains('-'));
+    }
+
+    #[test]
+    fn the_official_key_reads() {
+        let key = OFFICIAL_KEY.and_then(SourceKey::parse).expect("the official key is a source key");
+        assert_eq!(key.scheme, 1);
+        assert_eq!(key.short(), "f4a30820f153915d");
     }
 }

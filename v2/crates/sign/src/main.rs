@@ -4,14 +4,18 @@
 //! n333-sign keygen SEEDFILE        make a new source key; prints its text
 //! n333-sign key SEEDFILE           print the key of a seed
 //! n333-sign manifest SEEDFILE DIR  list and sign every program file in DIR
-//! n333-sign verify DIR KEY         check DIR's manifest and files as a node would
+//! n333-sign verify DIR [KEY]       check DIR's manifest and files as a node would
+//!                                  (KEY: the official key when left out)
+//! n333-sign release TAG SEED DIR   sign a release the release workflow built
 //! ```
 //!
 //! A program file is named `<program>-<version>-<arch>-<os>`, for example
 //! `333-mod-tor-0.1.0-x86_64-linux`. The seed file is 32 bytes; whoever holds it
-//! can ship code to every node that trusts its key, so it stays offline.
+//! can ship code to every node that trusts its key, so it stays off GitHub.
 
 #![forbid(unsafe_code)]
+
+mod release;
 
 use n333_crypto::Seed;
 use n333_modkit::key::{SourceKey, sign};
@@ -94,7 +98,9 @@ fn main() -> ExitCode {
         ["key", path] => read_seed(path).map(|s| SourceKey::of_seed(&s).text()),
         ["manifest", seed, dir] => manifest(seed, dir),
         ["verify", dir, key] => verify(dir, key),
-        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | manifest SEEDFILE DIR | verify DIR KEY".into()),
+        ["verify", dir] => n333_modkit::OFFICIAL_KEY.ok_or_else(|| "this build has no official key".to_string()).and_then(|key| verify(dir, key)),
+        ["release", tag, seed, dir] => release::release(tag, seed, dir),
+        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | manifest SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR".into()),
     };
     match result {
         Ok(text) => {
