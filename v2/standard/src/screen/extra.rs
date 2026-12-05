@@ -63,7 +63,12 @@ pub(super) fn install(ui: &mut Ui, cx: &mut Cx<'_>) {
         let busy = job.as_ref().is_some_and(|j| j.running);
         let ready = !what.is_empty() && url.is_empty() == key.is_empty();
         ui.add_space(4.0);
-        if button(ui, &t, tr(lang, "mod.install.go"), true, ready && !busy).clicked() {
+        let go = button(ui, &t, tr(lang, "mod.install.go"), true, ready && !busy);
+        if pressed {
+            // The fields open below the fold: bring all of them into view.
+            go.scroll_to_me(Some(egui::Align::BOTTOM));
+        }
+        if go.clicked() {
             cx.orders.push(Order::Job(install_job(&what, &url, &key)));
         }
         for (id, text) in ids.into_iter().zip(texts) {

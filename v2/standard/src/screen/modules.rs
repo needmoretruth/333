@@ -41,8 +41,9 @@ fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
         lines.push(say(lang, "mod.restarts", &[&crate::catalog::count(u64::from(m.restarts))]));
     }
     let any = !lines.is_empty();
+    // Whole, wrapped: a cut problem does not tell the user why the module waits.
     for l in lines {
-        widgets::line(ui, RichText::new(l).size(tokens::META).color(t.quiet));
+        ui.add(egui::Label::new(RichText::new(l).size(tokens::META).color(t.quiet)).wrap());
     }
     if any {
         ui.add_space(8.0);
