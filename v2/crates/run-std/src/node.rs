@@ -293,6 +293,7 @@ impl Running {
                 (out, false)
             }
             "servers" => (crate::serving::servers_lines(&self.engine), false),
+            "nodes" => (crate::status::nodes_lines(&self.engine), false),
             "invite" => (invite(&self.engine, self.engine.listen()).map_or("invite -\n".into(), |i| format!("invite {i}\n")), false),
             "stop" => ("stopping\n".into(), true),
             _ => ("error unknown request\n".into(), false),
