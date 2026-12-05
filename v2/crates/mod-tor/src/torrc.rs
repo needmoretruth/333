@@ -96,9 +96,13 @@ mod tests {
     #[test]
     fn without_bridges_tor_gets_a_socks_port_and_the_onion_service() {
         let t = config(&[], Programs::default()).text().unwrap();
-        assert!(t.contains("DataDirectory \"/h/modules/tor/tor\"\n"));
+        // Joined as the module joins them, so the test holds where the separator is `\`.
+        let (data, onion) = (Path::new("/h/modules/tor").join("tor"), Path::new("/h/modules/tor").join("onion"));
+        assert!(t.contains(&format!("DataDirectory {}\n", quoted(&data))));
         assert!(t.contains("SocksPort 127.0.0.1:40001 IsolateSOCKSAuth\n"));
-        assert!(t.contains("HiddenServiceDir \"/h/modules/tor/onion\"\nHiddenServicePort 3333 127.0.0.1:40002\n"));
+        assert!(t.contains(&format!("HiddenServiceDir {}\nHiddenServicePort 3333 127.0.0.1:40002\n", quoted(&onion))));
+        #[cfg(unix)]
+        assert!(t.contains("DataDirectory \"/h/modules/tor/tor\"\n"));
         assert!(t.contains("__OwningControllerProcess 77\n"));
         assert!(!t.contains("UseBridges"));
     }
