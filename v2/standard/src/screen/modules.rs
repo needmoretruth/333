@@ -24,6 +24,9 @@ fn state(cx: &Cx<'_>, name: &str) -> (bool, String, Color32) {
         (false, _, _) => (tr(lang, "mod.off"), t.faint),
         (true, false, _) => (tr(lang, "mod.with_node"), t.faint),
         (true, true, Some(m)) if m.state == "running" && m.ready => (tr(lang, "mod.running"), t.seal),
+        // Not ready and saying why (it cannot start, or will not run here):
+        // not a module still on its way.
+        (true, true, Some(m)) if !m.ready && !m.problems.is_empty() => (tr(lang, "mod.failed"), t.bad),
         (true, true, Some(m)) if m.state == "waiting" && m.restarts > 0 => (tr(lang, "mod.waiting"), t.quiet),
         (true, true, _) => (tr(lang, "mod.starting"), t.quiet),
     };

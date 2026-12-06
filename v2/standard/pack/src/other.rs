@@ -284,7 +284,21 @@ pub(crate) fn macos(bin: &Path, modules: &Path, transports: Option<&Path>, board
     }
     run(Command::new("iconutil").args(["-c", "icns"]).arg(&set).arg("-o").arg(resources.join("333-standard.icns")))?;
     let _ = std::fs::remove_dir_all(&w);
-    run(Command::new("codesign").args(["--force", "--deep", "--sign", "-"]).arg(&app))
+    run(Command::new("codesign").args(["--force", "--deep", "--sign", "-"]).arg(&app))?;
+    applications_link(out)
+}
+
+/// A link to the Applications folder beside the app, so the disk image made of
+/// `out` shows where to drag it, as Mac apps do.
+fn applications_link(out: &Path) -> Result {
+    let link = out.join("Applications");
+    if link.symlink_metadata().is_ok() {
+        std::fs::remove_file(&link).map_err(at(&link))?;
+    }
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink("/Applications", &link).map_err(at(&link));
+    #[cfg(not(unix))]
+    Err(format!("{}: the macOS app is made on a Mac", link.display()))
 }
 
 #[cfg(test)]
@@ -297,5 +311,17 @@ mod tests {
         let m = go_modules(listed);
         assert_eq!(m, vec![("filippo.io/edwards25519".to_string(), "v1.1.0".to_string()), ("github.com/Fork/bar".to_string(), "v0.1.1".to_string())]);
         assert_eq!(escape("github.com/Fork/bar"), "github.com/!fork/bar");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[allow(clippy::unwrap_used, reason = "a test")]
+    fn the_disk_image_shows_where_to_drag_the_app() {
+        let out = std::env::temp_dir().join(format!("n333-pack-dmg-{}", std::process::id()));
+        std::fs::create_dir_all(&out).unwrap();
+        applications_link(&out).unwrap();
+        applications_link(&out).unwrap();
+        assert_eq!(std::fs::read_link(out.join("Applications")).unwrap(), Path::new("/Applications"), "made again over the old one");
+        let _ = std::fs::remove_dir_all(&out);
     }
 }

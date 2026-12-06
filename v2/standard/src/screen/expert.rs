@@ -64,8 +64,9 @@ fn node_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
     let s = cx.snap.status.as_ref();
     let epoch = s.map_or("–".to_string(), |s| count(s.epoch));
     let watching = s.map_or("–".to_string(), |s| say(lang, "set.watching.value", &[&count(s.watched), &count(s.limit)]));
+    let connections = s.map_or("–".to_string(), |s| say(lang, "stat.encrypt.count", &[&count(s.sealed), &count(s.plain)]));
     card(ui, &t, |ui| {
-        for (key, value) in [("set.epoch", epoch), ("set.watching", watching)] {
+        for (key, value) in [("set.epoch", epoch), ("set.watching", watching), ("set.connections", connections)] {
             setting(ui, cx, key, tr(lang, key), about_of(lang, key), |ui| {
                 ui.add(egui::Label::new(RichText::new(value).size(tokens::TEXT).color(t.dim)).selectable(false));
             });

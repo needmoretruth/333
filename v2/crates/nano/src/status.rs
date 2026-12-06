@@ -68,7 +68,7 @@ fn head(lines: &str, out: &mut String) {
         let (now, epoch) = (value("now").parse::<u64>().unwrap_or(0), value("epoch").parse::<u64>().unwrap_or(0));
         let left = (epoch + 1).saturating_mul(net).saturating_sub(now);
         let old = if old == "-" { say("status.no_address", &[]) } else { old.to_string() };
-        line(say("status.address_next", &[&old, value("address"), &ago(left)]));
+        line(next_address(lines, &old, &ago(left)));
     }
     line(say("status.head", &[value("epoch"), value("net")]));
     line(say("status.took", &[value("took-leaf"), value("took-leaf-before")]));
@@ -134,6 +134,18 @@ fn counts(lines: &str, line: &mut impl FnMut(String)) {
     let here = lines.lines().filter(|l| l.starts_with("identity ") && l.contains(" local=1 ")).count();
     if here > 1 {
         line(say("status.your_nodes", &[&here.to_string()]));
+    }
+}
+
+/// What the record of the next epoch states instead of `old`, in `left`: the
+/// node's address, else the address its router sends here, else its door, else
+/// nothing yet (a `-` is never shown as an address).
+fn next_address(lines: &str, old: &str, left: &str) -> String {
+    let value = |k: &str| lines.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' '))).filter(|v| *v != "-");
+    match (value("address"), value("mapped"), value("door")) {
+        (Some(a), _, _) | (None, Some(a), _) => say("status.address_next", &[old, a, left]),
+        (None, None, Some(d)) => say("status.door_next", &[old, d, left]),
+        (None, None, None) => say("status.address_none_next", &[old, left]),
     }
 }
 
@@ -305,6 +317,12 @@ mod tests {
         assert!(t.contains("still names 10.0.0.1:3333. The address abc.onion:3333 takes over when the next epoch begins, in 2 seconds."), "{t}");
         let none = show("now 1798\nepoch 89\nnet 20\naddress abc.onion:3333\nstated-address -\n");
         assert!(none.contains("still names no address."), "{none}");
+        // Behind a router: no address of its own, so never "the address -".
+        let door = show("now 1798\nepoch 89\nnet 20\naddress -\nmapped -\ndoor 1.2.3.4:3333\nstated-address 1.2.3.4:3333\n");
+        assert!(door.contains("The door at 1.2.3.4:3333 takes over"), "{door}");
+        let nothing = show("now 1798\nepoch 89\nnet 20\naddress -\nmapped -\ndoor -\nstated-address 1.2.3.4:3333\n");
+        assert!(nothing.contains("names no address until the router opens a port or a door opens."), "{nothing}");
+        assert!(!door.contains("address -") && !nothing.contains("address -"), "{door}{nothing}");
         assert!(!show("now 1\naddress abc.onion:3333\n").contains("still names"));
     }
 

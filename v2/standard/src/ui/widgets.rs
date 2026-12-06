@@ -144,6 +144,37 @@ pub fn choice(ui: &mut Ui, t: &Tokens, name: &str, second: &str, picked: bool) -
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// One of a few ways to pick from, as a box across the width: a round mark, the
+/// name, and under it one line of what picking it means. Picked, the mark is
+/// filled in the seal's colour and the edge drawn in ink. Clicked picks it.
+pub fn option(ui: &mut Ui, t: &Tokens, name: &str, about: &str, picked: bool) -> Response {
+    let (pad, dot, gap) = (12.0, 16.0, 10.0);
+    let width = ui.available_width();
+    let wrap = (width - 2.0 * pad - dot - gap).max(40.0);
+    let name_g = ui.painter().layout(name.into(), FontId::new(tokens::TEXT, strong()), t.ink, wrap);
+    let about_g = ui.painter().layout(about.into(), FontId::new(tokens::META, FontFamily::Proportional), t.dim, wrap);
+    let name_h = name_g.size().y;
+    let (rect, response) = ui.allocate_exact_size(vec2(width, pad + name_h + 4.0 + about_g.size().y + pad), Sense::click());
+    let p = ui.painter();
+    let round = CornerRadius::same(tokens::RADIUS_CONTROL);
+    if response.hovered() && !picked {
+        p.rect_filled(rect, round, t.raised);
+    }
+    let edge = if picked { Stroke::new(1.5, t.ink) } else { Stroke::new(1.0, t.edge_strong) };
+    p.rect_stroke(rect, round, edge, StrokeKind::Inside);
+    let centre = pos2(rect.left() + pad + dot / 2.0, rect.top() + pad + name_h / 2.0);
+    p.circle_stroke(centre, dot / 2.0 - 0.75, Stroke::new(1.5, if picked { t.seal } else { t.faint }));
+    if picked {
+        p.circle_filled(centre, dot / 2.0 - 4.0, t.seal);
+    }
+    let x = rect.left() + pad + dot + gap;
+    p.galley(pos2(x, rect.top() + pad), name_g, t.ink);
+    p.galley(pos2(x, rect.top() + pad + name_h + 4.0), about_g, t.dim);
+    focus_ring(ui, rect, &response, t, tokens::RADIUS_CONTROL);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, picked, name));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Choices side by side in one tray. Returns the one clicked.
 /// Laid out by hand, left to right, so the order holds inside a row that fills
 /// from the right.

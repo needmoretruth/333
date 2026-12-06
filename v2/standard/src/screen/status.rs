@@ -1,7 +1,9 @@
 //! The node's state, the top of the window as the graph is the top of the
-//! site's network page: whether the node is in touch and how, then three figures
-//! (believers and the time to their next count, neighbours, encryption). The
-//! epoch's own number means nothing to a person and lives in expert mode.
+//! site's network page: whether the node is in touch and how, what happens next
+//! in a sentence for someone who just made their node, then three figures (its
+//! own leaf, the network's believers, its neighbours) over the epoch's ruler.
+//! The epoch's own number and the connection counts mean nothing to a newcomer
+//! and live in expert mode.
 
 use super::Cx;
 use crate::catalog::{Lang, ago, count, say, tr};
@@ -12,15 +14,56 @@ use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, light, row, rule};
 use egui::{Color32, RichText, Ui, vec2};
 
+/// How a node that goes through Tor stands with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum TorWay {
+    /// No Tor, or Tor is ready.
+    Clear,
+    /// Tor is connecting.
+    Waiting,
+    /// Tor has been connecting longer than a first connection takes.
+    Slow,
+    /// The Tor module cannot run, for this reason.
+    Failed(String),
+}
+
+/// Seconds of connecting after which Tor is slow, not just starting.
+const TOR_SLOW: f64 = 300.0;
+
+/// How the node stands with Tor, `waited` seconds after the window first saw
+/// it connecting.
+fn tor_way(s: &Status, waited: f64) -> TorWay {
+    let Some((name, false)) = s.transport.as_ref().map(|(n, ready)| (n.as_str(), *ready)) else { return TorWay::Clear };
+    if let Some(why) = s.module(name).and_then(|m| m.problems.first()) {
+        return TorWay::Failed(why.clone());
+    }
+    if waited >= TOR_SLOW { TorWay::Slow } else { TorWay::Waiting }
+}
+
+/// How long the window has seen Tor connecting, in seconds (none while it is
+/// not), kept between frames.
+fn tor_waited(ui: &Ui, s: &Status) -> f64 {
+    let id = egui::Id::unique("tor-waiting-since");
+    let now = ui.input(|i| i.time);
+    if s.transport.as_ref().is_none_or(|(_, ready)| *ready) {
+        ui.data_mut(|d| d.remove::<f64>(id));
+        return 0.0;
+    }
+    let since = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
+    now - since
+}
+
 /// The state line, its colour, and the line under it.
-fn headline(cx: &Cx<'_>) -> (String, Color32, String) {
+fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
     let (lang, t, snap) = (cx.lang, cx.t, cx.snap);
     let text = |k: &str| tr(lang, k).to_string();
     match (&snap.node, &snap.status) {
         (Node::Running, Some(s)) => match s.touch() {
             Touch::Dialled(a) => (text("node.connected"), t.seal, say(lang, "touch.dialled", &[&ago(lang, a)])),
             Touch::Reached(a) => (text("node.connected"), t.seal, say(lang, "touch.reached", &[&ago(lang, a)])),
+            Touch::Alone | Touch::Lost(_) if matches!(way, TorWay::Failed(_)) => (text("node.tor.failed"), t.bad, String::new()),
             Touch::Lost(a) => (text("node.lost"), t.bad, say(lang, "touch.lost", &[&ago(lang, a)])),
+            Touch::Alone if *way != TorWay::Clear => (text("node.tor"), t.quiet, String::new()),
             Touch::Alone => (text("node.alone"), t.quiet, text("touch.alone")),
         },
         (Node::Starting | Node::Unknown | Node::Running, _) => (text("node.starting"), t.quiet, String::new()),
@@ -28,6 +71,29 @@ fn headline(cx: &Cx<'_>) -> (String, Color32, String) {
         (Node::Failed(why), _) => (text("node.stopped"), t.bad, say(lang, "node.failed", &[why])),
         (Node::Stopped, _) if !snap.has_identity => (text("node.no_home"), t.faint, text("node.no_home_about")),
         (Node::Stopped, _) => (text("node.stopped"), t.faint, String::new()),
+    }
+}
+
+/// What happens next, as the catalogue says it, while the node runs: Tor
+/// connecting, slow, or unable to start (a folder others can change, or
+/// another reason), nodes being found, the first leaf on its way, or a believer.
+fn next(s: &Status, way: &TorWay) -> &'static str {
+    match (s.touch(), way) {
+        (Touch::Alone | Touch::Lost(_), TorWay::Failed(why)) if why.to_lowercase().contains("permission") => "next.tor.folder",
+        (Touch::Alone | Touch::Lost(_), TorWay::Failed(_)) => "next.tor.failed",
+        (Touch::Alone, TorWay::Slow) => "next.tor.slow",
+        (Touch::Alone, TorWay::Waiting) => "next.tor",
+        (touch, _) => next_on_the_network(s, touch),
+    }
+}
+
+/// What happens next once Tor is out of the way.
+fn next_on_the_network(s: &Status, touch: Touch) -> &'static str {
+    match touch {
+        Touch::Alone | Touch::Lost(_) => "next.alone",
+        // A believer by its own record, and other nodes have its leaves.
+        Touch::Dialled(_) | Touch::Reached(_) if s.own_standing && s.took_leaf.0 + s.took_leaf.1 > 0 => "next.believer",
+        Touch::Dialled(_) | Touch::Reached(_) => "next.new",
     }
 }
 
@@ -65,60 +131,65 @@ fn epoch_ruler(ui: &mut Ui, t: &Tokens, done: f32) {
     p.rect_filled(egui::Rect::from_min_max(egui::pos2(x - 1.0, rect.top()), egui::pos2(x + 2.0, rect.bottom())), 0.0, t.seal);
 }
 
-/// The three figures, a dash while the node does not answer: believers with
-/// the time to the next count, neighbours, encryption.
+/// The three figures, a dash while the node does not answer: the nodes that
+/// took this node's leaf, the believers with those praying now, the neighbours;
+/// then the time to the next epoch over its ruler.
 fn figures(ui: &mut Ui, lang: Lang, t: &Tokens, s: Option<&Status>, most: usize) {
     let dash = "–";
+    let took = s.map_or(dash.to_string(), |s| count(s.took_leaf.0));
     // The official count when the node gives it; an older node's own figures otherwise.
     let shown = |s: &Status| s.believers.unwrap_or(if s.exact { s.active } else { s.estimate });
     let believers = s.map_or(dash.to_string(), |s| if s.exact { count(shown(s)) } else { say(lang, "stat.about", &[&count(shown(s))]) });
-    let left = s.and_then(|s| s.epoch_progress().map(|p| (p, s)));
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss, reason = "seconds left in an epoch")]
-    let next = left.map_or_else(
-        // "present last epoch" names an older node's figure, not the official count.
-        || if s.is_some_and(|s| s.believers.is_none()) { tr(lang, "stat.believers.exact").to_string() } else { String::new() },
-        |(p, s)| say(lang, "stat.next", &[&ago(lang, ((1.0 - p) * s.net as f32).round() as u64)]),
-    );
-    // Praying now goes first under the believers: the two official counts side by side.
-    let next = match s.and_then(|s| s.praying) {
-        Some(n) if next.is_empty() => say(lang, "stat.praying", &[&count(n)]),
-        Some(n) => format!("{}, {next}", say(lang, "stat.praying", &[&count(n)])),
-        None => next,
-    };
+    let praying = s.and_then(|s| s.praying).map_or(String::new(), |n| say(lang, "stat.praying", &[&count(n)]));
     let neighbours = s.map_or(dash.to_string(), |s| count(s.neighbours));
-    let of = say(lang, "stat.neighbours.of", &[&count(u64::try_from(most).unwrap_or(u64::MAX))]);
-    let enc = s.map_or(dash, |s| match s.encrypt.as_str() {
-        "only" => tr(lang, "enc.only"),
-        "off" => tr(lang, "enc.off"),
-        _ => tr(lang, "enc.on"),
-    });
-    let enc_under = s.map_or(String::new(), |s| say(lang, "stat.encrypt.count", &[&count(s.sealed), &count(s.plain)]));
+    let of = s.map_or(String::new(), |_| say(lang, "stat.neighbours.of", &[&count(u64::try_from(most).unwrap_or(u64::MAX))]));
     ui.columns(3, |cols| {
         let mut it = cols.iter_mut();
         if let Some(c) = it.next() {
-            figure(c, t, tr(lang, "stat.believers"), &believers, &next);
+            figure(c, t, tr(lang, "stat.leaf"), &took, if s.is_some() { tr(lang, "stat.leaf.took") } else { "" });
         }
         if let Some(c) = it.next() {
-            figure(c, t, tr(lang, "stat.neighbours"), &neighbours, if s.is_some() { &of } else { "" });
+            figure(c, t, tr(lang, "stat.believers"), &believers, &praying);
         }
         if let Some(c) = it.next() {
-            figure(c, t, tr(lang, "stat.encrypt"), enc, &enc_under);
+            figure(c, t, tr(lang, "stat.neighbours"), &neighbours, &of);
         }
     });
-    if let Some((p, _)) = left {
+    if let Some((p, s)) = s.and_then(|s| s.epoch_progress().map(|p| (p, s))) {
         ui.add_space(18.0);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss, reason = "seconds left in an epoch")]
+        let left = ((1.0 - p) * s.net as f32).round() as u64;
+        widgets::line(ui, RichText::new(say(lang, "stat.next", &[&ago(lang, left)])).size(tokens::META).color(t.faint));
+        ui.add_space(4.0);
         epoch_ruler(ui, t, p);
     }
 }
 
-/// The state: the light and the state line, the line under it, then the
-/// figures over an ink rule. Flat on the ground, no card around it.
+/// What happens next, in a sentence; when Tor cannot start, a
+/// button to try again (whether it was pressed).
+fn guidance(ui: &mut Ui, cx: &Cx<'_>, s: &Status, way: &TorWay) -> bool {
+    let (lang, t) = (cx.lang, cx.t);
+    let key = next(s, way);
+    let text = if key == "next.tor.folder" { say(lang, key, &[&cx.home.display().to_string()]) } else { tr(lang, key).to_string() };
+    ui.add(egui::Label::new(RichText::new(text).size(tokens::TEXT).color(t.ink)).wrap().selectable(false));
+    // What Tor said stays under its row in Modules, a few lines below.
+    if !matches!(way, TorWay::Failed(_)) {
+        return false;
+    }
+    ui.add_space(10.0);
+    button(ui, &t, tr(lang, "button.retry"), true, true).clicked()
+}
+
+/// The state: the light and the state line, the line under it, what happens
+/// next, then the figures over an ink rule. Flat on the ground, no card around it.
 pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let (title, colour, under) = headline(cx);
+    let status = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running);
+    let way = status.map_or(TorWay::Clear, |s| tor_way(s, tor_waited(ui, s)));
+    let (title, colour, under) = headline(cx, &way);
     let can_start = matches!(cx.snap.node, Node::Stopped | Node::Failed(_)) && cx.snap.has_identity;
     let ring = cx.ring;
-    let mut start = false;
+    let (mut start, mut retry) = (false, false);
     ui.add_space(20.0);
     row(
         ui,
@@ -140,6 +211,13 @@ pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
             widgets::line(ui, RichText::new(&under).size(tokens::TEXT).color(t.dim));
         });
     }
+    if let Some(s) = status {
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            ui.add_space(28.0);
+            ui.vertical(|ui| retry = guidance(ui, cx, s, &way));
+        });
+    }
     ui.add_space(24.0);
     rule(ui, &t);
     ui.add_space(14.0);
@@ -147,5 +225,42 @@ pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add_space(4.0);
     if start {
         cx.orders.push(crate::link::Order::Start);
+    }
+    if retry {
+        cx.orders.push(crate::link::Order::Restart);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::status::ModuleState;
+
+    #[test]
+    fn what_comes_next_follows_the_node() {
+        let base = Status { net: 19_980, ..Status::default() };
+        let tor = Status { transport: Some(("arti".into(), false)), ..base.clone() };
+        let at = |s: &Status, waited: f64| next(s, &tor_way(s, waited));
+        assert_eq!(at(&tor, 10.0), "next.tor");
+        assert_eq!(at(&tor, 600.0), "next.tor.slow", "never connecting forever");
+        assert_eq!(at(&base, 600.0), "next.alone");
+        let touched = Status { contact_age: Some(5), ..base };
+        assert_eq!(at(&touched, 0.0), "next.new");
+        assert_eq!(at(&Status { own_standing: true, ..touched.clone() }, 0.0), "next.new", "no node took its leaf yet");
+        assert_eq!(at(&Status { own_standing: true, took_leaf: (0, 2), ..touched }, 0.0), "next.believer");
+    }
+
+    #[test]
+    fn a_tor_module_that_cannot_start_says_so() {
+        let failing = |why: &str| {
+            let module = ModuleState { name: "arti".into(), state: "running".into(), problems: vec![why.into()], ..ModuleState::default() };
+            Status { net: 19_980, transport: Some(("arti".into(), false)), modules: vec![module], ..Status::default() }
+        };
+        let why = "tor: problem with filesystem permissions: Error while trying to access persistent state";
+        let folder = failing(why);
+        assert_eq!(tor_way(&folder, 0.0), TorWay::Failed(why.into()));
+        assert_eq!(next(&folder, &tor_way(&folder, 0.0)), "next.tor.folder");
+        let other = failing("module set arti lyrebird PATH");
+        assert_eq!(next(&other, &tor_way(&other, 0.0)), "next.tor.failed");
     }
 }

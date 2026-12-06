@@ -1,31 +1,23 @@
 //! The first run: a home with no identity gets one from the window, so nobody
-//! needs a terminal. One button enters the network through the built-in
-//! genesis (`333-nano enter`), or an invitation joins it (`333-nano join
-//! INVITE`); then the node starts (`333-nano start`, as the program's own
-//! words say, so it runs after restarts). The backup `enter` and `join` print
-//! is shown once, with why to keep it and a copy button, until the user says it
-//! is written down; the window keeps it in memory only.
+//! needs a terminal. The user picks once how the node connects (directly, the
+//! default, or through the Tor module the app carries), each with what other
+//! nodes then see, and one button enters the network through the built-in
+//! genesis; or an invitation joins it ([`crate::entry`]). Tor where it is
+//! blocked opens the warning first, and its buttons enter. Then the node starts
+//! (`333-nano start`, as the program's own words say, so it runs after
+//! restarts). The backup `enter` and `join` print is shown once, with why to
+//! keep it and a copy button, until the user says it is written down; the
+//! window keeps it in memory only.
 
-use super::Cx;
+use super::{Cx, tor};
 use crate::catalog::tr;
-use crate::jobs::{Done, Job, Step};
-use crate::link::Node;
+use crate::entry::{Entry, KIND};
+use crate::jobs::Done;
+use crate::link::{Node, Order};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, field, para, row, section};
+use crate::ui::widgets::{self, button, field, option, para, row, section};
 use egui::{Id, Label, RichText, Ui};
-
-/// The kind of the job that makes the identity.
-const KIND: &str = "enter";
-
-/// The job that makes it: `enter`, or `join INVITE`.
-fn job(invite: Option<&str>) -> Job {
-    let words: Vec<String> = match invite {
-        Some(i) => vec!["join".into(), i.trim().into()],
-        None => vec!["enter".into()],
-    };
-    Job { kind: KIND.into(), steps: vec![Step::Nano(words)], after: Vec::new(), env: Vec::new() }
-}
 
 /// The backup in what the nano said: from `333backup1` to the end of its line
 /// (groups of four), whatever language the rest is in.
@@ -47,7 +39,31 @@ pub(super) fn wanted(cx: &Cx<'_>) -> bool {
     !cx.snap.has_identity && cx.snap.node == Node::Stopped
 }
 
-/// The step itself: what it does, the button, and joining by an invitation.
+/// The two ways to connect; returns whether Tor is picked. Without a carried Tor
+/// module there is nothing to pick and the node connects directly.
+fn way(ui: &mut Ui, cx: &Cx<'_>) -> bool {
+    if !cx.snap.can_tor {
+        return false;
+    }
+    let (lang, t) = (cx.lang, cx.t);
+    let id = Id::unique("first-way-tor");
+    let mut tor_on = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    section(ui, &t, tr(lang, "first.way"));
+    ui.add_space(14.0);
+    if option(ui, &t, tr(lang, "first.direct"), tr(lang, "first.direct.about"), !tor_on).clicked() {
+        tor_on = false;
+        tor::close_first(ui);
+    }
+    ui.add_space(tokens::GAP);
+    if option(ui, &t, tr(lang, "first.tor"), tr(lang, "first.tor.about"), tor_on).clicked() {
+        tor_on = true;
+    }
+    ui.data_mut(|d| d.insert_temp(id, tor_on));
+    tor_on
+}
+
+/// The step itself: what it does, the way to connect, the button (or the Tor
+/// warning in its place), and joining by an invitation.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let running = cx.snap.jobs.iter().any(|j| j.kind == KIND && j.running);
@@ -55,10 +71,19 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add(Label::new(RichText::new(tr(lang, "first.title")).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
     ui.add_space(10.0);
     ui.add(Label::new(RichText::new(tr(lang, "first.about")).size(tokens::TEXT).color(t.dim)).wrap().selectable(false));
+    let tor_on = way(ui, cx);
     ui.add_space(22.0);
-    let label = tr(lang, if running { "first.entering" } else { "first.enter" });
-    if button(ui, &t, label, true, !running).clicked() {
-        cx.orders.push(crate::link::Order::Job(job(None)));
+    let mut entry = None;
+    if running {
+        button(ui, &t, tr(lang, "first.entering"), true, false);
+    } else if tor_on && tor::warned(cx) {
+        match tor::first(ui, cx) {
+            Some(tor::Go::On) => entry = Some(Entry { tor: true, ..Entry::default() }),
+            Some(tor::Go::Bridges(bridges)) => entry = Some(Entry { tor: true, bridges, ..Entry::default() }),
+            None => {}
+        }
+    } else if button(ui, &t, tr(lang, "first.enter"), true, true).clicked() {
+        entry = Some(Entry { tor: tor_on, ..Entry::default() });
     }
     if let Some(d) = ended(cx).filter(|d| !d.ok) {
         ui.add_space(12.0);
@@ -79,10 +104,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         |ui| button(ui, &t, tr(lang, "first.join"), false, !running && typed).clicked(),
     );
     if join {
-        cx.orders.push(crate::link::Order::Job(job(Some(&text))));
+        entry = Some(Entry { tor: tor_on, invite: Some(text.clone()), ..Entry::default() });
     }
     ui.data_mut(|d| d.insert_temp(id, text));
     para(ui, &t, tr(lang, "first.invite.about"));
+    if let Some(e) = entry {
+        cx.orders.push(Order::Enter(e));
+    }
 }
 
 /// After the identity is made: starts the node once, and shows the backup
@@ -93,7 +121,7 @@ pub(super) fn backup(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
     let (started, kept, copied) = (Id::unique("first-started"), Id::unique("first-kept"), Id::unique("first-copied"));
     if !ui.data(|d| d.get_temp::<bool>(started)).unwrap_or(false) {
         ui.data_mut(|d| d.insert_temp(started, true));
-        cx.orders.push(crate::link::Order::Start);
+        cx.orders.push(Order::Start);
     }
     if ui.data(|d| d.get_temp::<bool>(kept)).unwrap_or(false) {
         return false;
@@ -133,11 +161,5 @@ mod tests {
         assert_eq!(backup_in(said).as_deref(), Some("333backup1 qqqq wwww eeee rrrr"));
         assert_eq!(backup_in("백업: 333backup1 qqqq wwww eeee rrrr\n적어 두세요."), Some("333backup1 qqqq wwww eeee rrrr".into()));
         assert_eq!(backup_in("no backup here"), None);
-    }
-
-    #[test]
-    fn an_invitation_joins_and_none_enters() {
-        assert_eq!(job(Some(" 3331ab@1.2.3.4:3333 ")).steps, vec![Step::Nano(vec!["join".into(), "3331ab@1.2.3.4:3333".into()])]);
-        assert_eq!(job(None).steps, vec![Step::Nano(vec!["enter".into()])]);
     }
 }
