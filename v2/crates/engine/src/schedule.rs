@@ -180,6 +180,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         if unwatched && signed > 0 {
             self.own_leaves();
+            // The epoch's pushes were planned (and the neighbours' maybe made)
+            // while there was no record to push: a node behind a router holds its
+            // record until its door is open. Plan them again now there is one, or
+            // its leaf waits for the next epoch's pushes.
+            self.plan_pushes();
         }
     }
 
