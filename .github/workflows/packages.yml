@@ -127,6 +127,17 @@ jobs:
             chown -R builder /w/packages
             su builder -c "cd /w && ./packages-tool arch tree ${TAG#v} packages"'
           sudo chown -R "$USER" packages
+      # The site links each file directly (releases/latest/download/NAME), so the
+      # names carry no version.
+      - name: Names without the version
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd packages
+          mv 333-standard_*_amd64.deb 333-standard_amd64.deb
+          mv 333-standard-*.x86_64.rpm 333-standard-x86_64.rpm
+          mv 333-standard-*-x86_64.pkg.tar.zst 333-standard-x86_64.pkg.tar.zst
+          ls -l
       # Installed on a clean system of each kind, where its 333-nano adds a module the package carries:
       # that checks the bundled manifest's signature with the key built into the nano.
       - name: Each package installs and its node adds a bundled module
