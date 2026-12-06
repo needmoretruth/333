@@ -46,13 +46,17 @@ struct Slot {
     restarts: u32,
     /// Switched off by the user (`modules/off`): installed, never started.
     off: bool,
+    /// Why its program could not be started the last time it was tried, until
+    /// it starts: said in `status` as a problem, so an app does not show a module
+    /// that never runs as one still starting.
+    failed: Option<String>,
 }
 
 impl Slot {
     fn new(installed: Installed, off: bool) -> Self {
         let now = Instant::now();
         let backoff = Duration::from_secs(1);
-        Self { installed, child: None, to: None, run: 0, hello: None, state: None, started: now, next_start: now, backoff, restarts: 0, off }
+        Self { installed, child: None, to: None, run: 0, hello: None, state: None, started: now, next_start: now, backoff, restarts: 0, off, failed: None }
     }
 }
 
@@ -149,9 +153,13 @@ impl Modules {
             if s.child.is_none() && now >= s.next_start {
                 self.runs += 1;
                 let run = self.runs;
-                if let Err(e) = self.spawn(&name, run) {
+                let spawned = self.spawn(&name, run);
+                if let Err(e) = &spawned {
                     println!("{} module {name} cannot start: {e}", crate::node::unix_now());
-                    if let Some(s) = self.slots.get_mut(&name) {
+                }
+                if let Some(s) = self.slots.get_mut(&name) {
+                    s.failed = spawned.err().map(|e| format!("cannot start: {e}"));
+                    if s.failed.is_some() {
                         s.next_start = now + s.backoff;
                         s.backoff = (s.backoff * 2).min(MAX_BACKOFF);
                     }
@@ -257,7 +265,7 @@ impl Modules {
             };
             let ready = st.and_then(|m| m.get("ready")).unwrap_or("0");
             out.push_str(&format!("module {name} version={} state={phase} ready={ready} restarts={}\n", s.installed.version, s.restarts));
-            for p in st.into_iter().flat_map(|m| m.all("problem")) {
+            for p in s.failed.iter().map(String::as_str).chain(st.into_iter().flat_map(|m| m.all("problem"))) {
                 out.push_str(&format!("module-problem {name} {p}\n"));
             }
             for p in st.into_iter().flat_map(|m| m.all("notice")) {
@@ -305,5 +313,26 @@ async fn stop_slots(slots: &mut [&mut Slot]) {
     }
     for s in slots.iter_mut() {
         kill_slot(s);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[allow(clippy::unwrap_used, reason = "a test")]
+    fn a_module_that_cannot_start_says_why() {
+        let home = std::env::temp_dir().join(format!("n333-run-std-failed-{}", std::process::id()));
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let key = n333_modkit::SourceKey::of_seed(&n333_crypto::Seed::from_bytes([7; 32]));
+        let installed = Installed { name: "arti".into(), version: "1".into(), sha256: [0; 32], key };
+        let slots = BTreeMap::from([("arti".to_string(), Slot::new(installed, false))]);
+        let mut m = Modules { reg: Registry::of_home(&home), home: home.clone(), settings: Vec::new(), forward: None, slots, tx, runs: 0 };
+        m.tick();
+        let lines = m.status_lines();
+        assert!(lines.contains("module arti version=1 state=waiting"), "{lines}");
+        assert!(lines.contains("module-problem arti cannot start: "), "no program, and the status says so: {lines}");
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

@@ -69,7 +69,9 @@ fn parse() -> Result<Args, String> {
     while let Some(w) = it.next() {
         let c = &mut a.choices;
         match w.as_str() {
-            "--home" => a.home = Some(Home::new(it.next().map(PathBuf::from).ok_or_else(usage)?)),
+            // Made whole: modules start in their own folders, where a home
+            // named from here would point at nothing.
+            "--home" => a.home = Some(Home::new(it.next().map(|h| std::path::absolute(&h).unwrap_or_else(|_| PathBuf::from(h))).ok_or_else(usage)?)),
             "--listen" => a.listen = Some(it.next().ok_or_else(usage)?),
             "--epoch-seconds" => a.net = Some(it.next().and_then(|n| n.parse().ok()).ok_or_else(usage)?),
             "--genesis" => c.genesis = Some(it.next().ok_or_else(usage)?),
