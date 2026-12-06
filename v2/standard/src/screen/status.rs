@@ -14,16 +14,56 @@ use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, light, row, rule};
 use egui::{Color32, RichText, Ui, vec2};
 
+/// How a node that goes through Tor stands with it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum TorWay {
+    /// No Tor, or Tor is ready.
+    Clear,
+    /// Tor is connecting.
+    Waiting,
+    /// Tor has been connecting longer than a first connection takes.
+    Slow,
+    /// The Tor module cannot run, for this reason.
+    Failed(String),
+}
+
+/// Seconds of connecting after which Tor is slow, not just starting.
+const TOR_SLOW: f64 = 300.0;
+
+/// How the node stands with Tor, `waited` seconds after the window first saw
+/// it connecting.
+fn tor_way(s: &Status, waited: f64) -> TorWay {
+    let Some((name, false)) = s.transport.as_ref().map(|(n, ready)| (n.as_str(), *ready)) else { return TorWay::Clear };
+    if let Some(why) = s.module(name).and_then(|m| m.problems.first()) {
+        return TorWay::Failed(why.clone());
+    }
+    if waited >= TOR_SLOW { TorWay::Slow } else { TorWay::Waiting }
+}
+
+/// How long the window has seen Tor connecting, in seconds (none while it is
+/// not), kept between frames.
+fn tor_waited(ui: &Ui, s: &Status) -> f64 {
+    let id = egui::Id::unique("tor-waiting-since");
+    let now = ui.input(|i| i.time);
+    if s.transport.as_ref().is_none_or(|(_, ready)| *ready) {
+        ui.data_mut(|d| d.remove::<f64>(id));
+        return 0.0;
+    }
+    let since = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || now));
+    now - since
+}
+
 /// The state line, its colour, and the line under it.
-fn headline(cx: &Cx<'_>) -> (String, Color32, String) {
+fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
     let (lang, t, snap) = (cx.lang, cx.t, cx.snap);
     let text = |k: &str| tr(lang, k).to_string();
     match (&snap.node, &snap.status) {
         (Node::Running, Some(s)) => match s.touch() {
             Touch::Dialled(a) => (text("node.connected"), t.seal, say(lang, "touch.dialled", &[&ago(lang, a)])),
             Touch::Reached(a) => (text("node.connected"), t.seal, say(lang, "touch.reached", &[&ago(lang, a)])),
+            Touch::Alone | Touch::Lost(_) if matches!(way, TorWay::Failed(_)) => (text("node.tor.failed"), t.bad, String::new()),
             Touch::Lost(a) => (text("node.lost"), t.bad, say(lang, "touch.lost", &[&ago(lang, a)])),
-            Touch::Alone if tor_waits(s) => (text("node.tor"), t.quiet, String::new()),
+            Touch::Alone if *way != TorWay::Clear => (text("node.tor"), t.quiet, String::new()),
             Touch::Alone => (text("node.alone"), t.quiet, text("touch.alone")),
         },
         (Node::Starting | Node::Unknown | Node::Running, _) => (text("node.starting"), t.quiet, String::new()),
@@ -34,16 +74,22 @@ fn headline(cx: &Cx<'_>) -> (String, Color32, String) {
     }
 }
 
-/// Whether the node goes through Tor and Tor is not ready yet.
-fn tor_waits(s: &Status) -> bool {
-    s.transport.as_ref().is_some_and(|(_, ready)| !ready)
+/// What happens next, as the catalogue says it, while the node runs: Tor
+/// connecting, slow, or unable to start (a folder others can change, or
+/// another reason), nodes being found, the first leaf on its way, or a believer.
+fn next(s: &Status, way: &TorWay) -> &'static str {
+    match (s.touch(), way) {
+        (Touch::Alone | Touch::Lost(_), TorWay::Failed(why)) if why.to_lowercase().contains("permission") => "next.tor.folder",
+        (Touch::Alone | Touch::Lost(_), TorWay::Failed(_)) => "next.tor.failed",
+        (Touch::Alone, TorWay::Slow) => "next.tor.slow",
+        (Touch::Alone, TorWay::Waiting) => "next.tor",
+        (touch, _) => next_on_the_network(s, touch),
+    }
 }
 
-/// What happens next, as the catalogue says it, while the node runs: Tor
-/// connecting, nodes being found, the first leaf on its way, or a believer.
-fn next(s: &Status) -> &'static str {
-    match s.touch() {
-        Touch::Alone if tor_waits(s) => "next.tor",
+/// What happens next once Tor is out of the way.
+fn next_on_the_network(s: &Status, touch: Touch) -> &'static str {
+    match touch {
         Touch::Alone | Touch::Lost(_) => "next.alone",
         // A believer by its own record, and other nodes have its leaves.
         Touch::Dialled(_) | Touch::Reached(_) if s.own_standing && s.took_leaf.0 + s.took_leaf.1 > 0 => "next.believer",
@@ -119,14 +165,31 @@ fn figures(ui: &mut Ui, lang: Lang, t: &Tokens, s: Option<&Status>, most: usize)
     }
 }
 
+/// What happens next, in a sentence; when Tor cannot start, a
+/// button to try again (whether it was pressed).
+fn guidance(ui: &mut Ui, cx: &Cx<'_>, s: &Status, way: &TorWay) -> bool {
+    let (lang, t) = (cx.lang, cx.t);
+    let key = next(s, way);
+    let text = if key == "next.tor.folder" { say(lang, key, &[&cx.home.display().to_string()]) } else { tr(lang, key).to_string() };
+    ui.add(egui::Label::new(RichText::new(text).size(tokens::TEXT).color(t.ink)).wrap().selectable(false));
+    // What Tor said stays under its row in Modules, a few lines below.
+    if !matches!(way, TorWay::Failed(_)) {
+        return false;
+    }
+    ui.add_space(10.0);
+    button(ui, &t, tr(lang, "button.retry"), true, true).clicked()
+}
+
 /// The state: the light and the state line, the line under it, what happens
 /// next, then the figures over an ink rule. Flat on the ground, no card around it.
 pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let (title, colour, under) = headline(cx);
+    let status = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running);
+    let way = status.map_or(TorWay::Clear, |s| tor_way(s, tor_waited(ui, s)));
+    let (title, colour, under) = headline(cx, &way);
     let can_start = matches!(cx.snap.node, Node::Stopped | Node::Failed(_)) && cx.snap.has_identity;
     let ring = cx.ring;
-    let mut start = false;
+    let (mut start, mut retry) = (false, false);
     ui.add_space(20.0);
     row(
         ui,
@@ -142,22 +205,17 @@ pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
             }
         },
     );
-    let status = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running);
-    let indented = |ui: &mut Ui, add: &dyn Fn(&mut Ui)| {
+    if !under.is_empty() {
         ui.horizontal(|ui| {
             ui.add_space(28.0);
-            ui.vertical(|ui| add(ui));
-        });
-    };
-    if !under.is_empty() {
-        indented(ui, &|ui| {
             widgets::line(ui, RichText::new(&under).size(tokens::TEXT).color(t.dim));
         });
     }
     if let Some(s) = status {
         ui.add_space(12.0);
-        indented(ui, &|ui| {
-            ui.add(egui::Label::new(RichText::new(tr(lang, next(s))).size(tokens::TEXT).color(t.ink)).wrap().selectable(false));
+        ui.horizontal(|ui| {
+            ui.add_space(28.0);
+            ui.vertical(|ui| retry = guidance(ui, cx, s, &way));
         });
     }
     ui.add_space(24.0);
@@ -168,21 +226,41 @@ pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
     if start {
         cx.orders.push(crate::link::Order::Start);
     }
+    if retry {
+        cx.orders.push(crate::link::Order::Restart);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::status::ModuleState;
 
     #[test]
     fn what_comes_next_follows_the_node() {
         let base = Status { net: 19_980, ..Status::default() };
         let tor = Status { transport: Some(("arti".into(), false)), ..base.clone() };
-        assert_eq!(next(&tor), "next.tor");
-        assert_eq!(next(&base), "next.alone");
+        let at = |s: &Status, waited: f64| next(s, &tor_way(s, waited));
+        assert_eq!(at(&tor, 10.0), "next.tor");
+        assert_eq!(at(&tor, 600.0), "next.tor.slow", "never connecting forever");
+        assert_eq!(at(&base, 600.0), "next.alone");
         let touched = Status { contact_age: Some(5), ..base };
-        assert_eq!(next(&touched), "next.new");
-        assert_eq!(next(&Status { own_standing: true, ..touched.clone() }), "next.new", "no node took its leaf yet");
-        assert_eq!(next(&Status { own_standing: true, took_leaf: (0, 2), ..touched }), "next.believer");
+        assert_eq!(at(&touched, 0.0), "next.new");
+        assert_eq!(at(&Status { own_standing: true, ..touched.clone() }, 0.0), "next.new", "no node took its leaf yet");
+        assert_eq!(at(&Status { own_standing: true, took_leaf: (0, 2), ..touched }, 0.0), "next.believer");
+    }
+
+    #[test]
+    fn a_tor_module_that_cannot_start_says_so() {
+        let failing = |why: &str| {
+            let module = ModuleState { name: "arti".into(), state: "running".into(), problems: vec![why.into()], ..ModuleState::default() };
+            Status { net: 19_980, transport: Some(("arti".into(), false)), modules: vec![module], ..Status::default() }
+        };
+        let why = "tor: problem with filesystem permissions: Error while trying to access persistent state";
+        let folder = failing(why);
+        assert_eq!(tor_way(&folder, 0.0), TorWay::Failed(why.into()));
+        assert_eq!(next(&folder, &tor_way(&folder, 0.0)), "next.tor.folder");
+        let other = failing("module set arti lyrebird PATH");
+        assert_eq!(next(&other, &tor_way(&other, 0.0)), "next.tor.failed");
     }
 }

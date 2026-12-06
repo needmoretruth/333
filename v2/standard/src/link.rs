@@ -75,6 +75,8 @@ pub struct Snapshot {
 pub enum Order {
     /// Start the node.
     Start,
+    /// Stop the node and start it again (its modules with it).
+    Restart,
     /// Switch a module on (`true`) or off.
     Switch(String, bool),
     /// Save these settings and contacts file text, and restart the node.
@@ -205,6 +207,10 @@ impl Worker {
         loop {
             match rx.recv_timeout(EVERY) {
                 Ok(Order::Start) => self.start(),
+                Ok(Order::Restart) => {
+                    self.stop();
+                    self.start();
+                }
                 Ok(Order::Switch(name, on)) => self.switch(&name, on),
                 Ok(Order::Apply(settings, contacts)) => self.apply(&settings, &contacts),
                 Ok(Order::Bridges(name, lines)) => self.bridges(&name, &lines),
@@ -454,8 +460,9 @@ impl Worker {
         self.with(|s| s.problem = problem);
     }
 
-    /// Stops the node, saves, and starts it again.
-    fn apply(&mut self, settings: &Settings, contacts: &str) {
+    /// Stops a running node and waits for it to be gone; the window shows it
+    /// restarting meanwhile.
+    fn stop(&mut self) {
         let was_running = self.with(|s| {
             let running = s.node == Node::Running;
             s.node = Node::Restarting;
@@ -468,6 +475,11 @@ impl Worker {
                 std::thread::sleep(Duration::from_millis(200));
             }
         }
+    }
+
+    /// Stops the node, saves, and starts it again.
+    fn apply(&mut self, settings: &Settings, contacts: &str) {
+        self.stop();
         let mut problem = self.home.save_settings(settings).err().map(|e| e.to_string());
         if let Some(path) = &settings.contacts {
             problem = problem.or_else(|| std::fs::write(path, contacts).err().map(|e| format!("{path}: {e}")));
