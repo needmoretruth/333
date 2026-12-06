@@ -66,6 +66,8 @@ pub struct Snapshot {
     pub problem: Option<String>,
     /// The longer commands asked for, the last of each kind.
     pub jobs: Vec<crate::jobs::Done>,
+    /// Whether the app carries the Tor module a new node can enter through.
+    pub can_tor: bool,
 }
 
 /// What the user asked for.
@@ -86,6 +88,8 @@ pub enum Order {
     Tag(String, String),
     /// Run a longer command on a thread of its own ([`crate::jobs`]).
     Job(crate::jobs::Job),
+    /// Make this home's identity the way the first run chose ([`crate::entry`]).
+    Enter(crate::entry::Entry),
 }
 
 /// The handle the window holds.
@@ -139,6 +143,44 @@ pub fn bundled_dir(nano: &Path) -> Option<PathBuf> {
     ["modules", "../lib/333/modules", "../Resources/modules"].iter().map(|p| dir.join(p)).find(|d| d.join(manifest::TEXT_NAME).is_file())
 }
 
+/// One module the app arrived with, for this system.
+struct Carried {
+    /// Its name (`arti` for `333-mod-arti`).
+    name: String,
+    /// Its version, as the signed manifest lists it.
+    version: String,
+    /// The program file.
+    file: PathBuf,
+}
+
+/// The modules of [`bundled_dir`] for this system. The manifest of a release lists
+/// every system's files; the package carries this system's modules, not all of
+/// them (no 333-mod-tor, which needs a tor program).
+fn carried(nano: &Path) -> Vec<Carried> {
+    let Some(dir) = bundled_dir(nano) else { return Vec::new() };
+    let Some(m) = std::fs::read_to_string(dir.join(manifest::TEXT_NAME)).ok().and_then(|t| Manifest::parse(&t)) else { return Vec::new() };
+    let here = n333_modkit::target_here();
+    m.files
+        .iter()
+        .filter(|e| e.target == here && dir.join(e.file_name()).is_file())
+        .filter_map(|e| {
+            let name = e.name.strip_prefix(n333_modkit::PROGRAM_PREFIX)?;
+            Some(Carried { name: name.to_string(), version: e.version.clone(), file: dir.join(e.file_name()) })
+        })
+        .collect()
+}
+
+/// Adds `name` to the list file `file` in the home unless it is there.
+fn note(home: &Path, file: &str, name: &str) {
+    let path = home.join(file);
+    let mut names: Vec<String> = std::fs::read_to_string(&path).unwrap_or_default().lines().map(str::to_string).collect();
+    if !names.iter().any(|n| n == name) {
+        names.push(name.to_string());
+        let _ = std::fs::create_dir_all(home).and_then(|()| os::make_private_dir(home));
+        let _ = std::fs::write(&path, names.iter().map(|n| format!("{n}\n")).collect::<String>());
+    }
+}
+
 struct Worker {
     home: Home,
     nano: PathBuf,
@@ -152,6 +194,8 @@ struct Worker {
 
 impl Worker {
     fn run(&mut self, rx: &Receiver<Order>, auto_start: bool) {
+        let can_tor = carried(&self.nano).iter().any(|c| c.name == crate::entry::TOR);
+        self.with(|s| s.can_tor = can_tor);
         self.refresh();
         self.install_bundled();
         self.apply_defaults();
@@ -169,6 +213,7 @@ impl Worker {
                 }
                 Ok(Order::Tag(affiliation, message)) => self.tag(&affiliation, &message),
                 Ok(Order::Job(job)) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
+                Ok(Order::Enter(entry)) => self.enter(&entry),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -238,19 +283,15 @@ impl Worker {
         }
         self.bundled_done = true;
         let Some(dir) = bundled_dir(&self.nano) else { return };
-        let Some(m) = std::fs::read_to_string(dir.join(manifest::TEXT_NAME)).ok().and_then(|t| Manifest::parse(&t)) else { return };
         let done_file = self.home.dir.join("standard-bundled");
         let mut done: Vec<String> = std::fs::read_to_string(&done_file).unwrap_or_default().lines().map(str::to_string).collect();
         let reg = Registry::of_home(&self.home.dir);
-        let here = n333_modkit::target_here();
-        // The manifest of a release lists every system's files; the package carries this
-        // system's modules, not all of them (no 333-mod-tor, which needs a tor program).
-        for e in m.files.iter().filter(|e| e.target == here && dir.join(e.file_name()).is_file()) {
-            let Some(name) = e.name.strip_prefix(n333_modkit::PROGRAM_PREFIX) else { continue };
+        for c in carried(&self.nano) {
+            let name = c.name.as_str();
             let have = installed.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
             let wanted = match have {
                 None => !done.iter().any(|d| d == name),
-                Some(v) => manifest::newer(&e.version, v),
+                Some(v) => manifest::newer(&c.version, v),
             };
             if !wanted {
                 continue;
@@ -258,8 +299,7 @@ impl Worker {
             if have.is_none() && !crate::modules::default_on(name) {
                 let _ = reg.set_off(name, true);
             }
-            let file = dir.join(e.file_name());
-            let problem = self.problem(self.nano(&["module", "add", &file.display().to_string()]));
+            let problem = self.problem(self.nano(&["module", "add", &c.file.display().to_string()]));
             if problem.is_none() && !done.iter().any(|d| d == name) {
                 done.push(name.to_string());
             }
@@ -344,6 +384,12 @@ impl Worker {
     /// `333-nano start`: the node runs and is registered to start with the
     /// machine (or, with no service manager, runs until the next boot).
     fn start(&mut self) {
+        // What the app carries is in place before the node first runs: the first
+        // run orders the start as soon as the identity exists, and a Tor node
+        // needs its bridge programs set before its module starts.
+        self.refresh();
+        self.install_bundled();
+        self.apply_defaults();
         self.keep_history();
         self.with(|s| (s.node, s.problem) = (Node::Starting, None));
         let done = self.nano(&["start"]);
@@ -351,6 +397,24 @@ impl Worker {
             None => self.started = Some(Instant::now()),
             Some(why) => self.with(|s| s.node = Node::Failed(last_words(&why))),
         }
+    }
+
+    /// Makes the identity the way the first run chose. Through Tor the module the
+    /// app carries is noted as seen and installed first, so the defaults that keep
+    /// every other module off never switch it off.
+    fn enter(&mut self, entry: &crate::entry::Entry) {
+        use crate::entry::{KIND, TOR};
+        let file = if entry.tor { carried(&self.nano).into_iter().find(|c| c.name == TOR).map(|c| c.file) } else { None };
+        let Some(job) = crate::entry::job(entry, file.as_deref()) else {
+            let said = format!("{}{TOR}: not carried", n333_modkit::PROGRAM_PREFIX);
+            self.with(|s| s.jobs.push(crate::jobs::Done { kind: KIND.into(), running: false, ok: false, said }));
+            return;
+        };
+        if entry.tor {
+            note(&self.home.dir, "standard-seen", TOR);
+            note(&self.home.dir, "standard-bundled", TOR);
+        }
+        crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared);
     }
 
     fn switch(&mut self, name: &str, on: bool) {

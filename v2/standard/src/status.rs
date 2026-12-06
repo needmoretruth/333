@@ -93,6 +93,14 @@ pub struct Status {
     pub tags: (u64, u64),
     /// The tag rankings, most first in each kind, "none" last.
     pub ranks: Vec<Rank>,
+    /// How many nodes took a leaf of this node's identities this epoch so far,
+    /// and in the epoch before: other nodes have its leaves.
+    pub took_leaf: (u64, u64),
+    /// The Tor transport, when one is installed: its name and whether it is ready.
+    pub transport: Option<(String, bool)>,
+    /// Whether this node's own identity is standing by its own record: present in
+    /// at least two thirds of its marked epochs, and in one at least.
+    pub own_standing: bool,
 }
 
 /// One entry of a tag ranking as the node lists it.
@@ -149,6 +157,16 @@ impl Status {
                     }
                 }
                 "joining" => s.joining = rest.trim() == "1",
+                "took-leaf" => s.took_leaf.0 = number().unwrap_or(0),
+                "took-leaf-before" => s.took_leaf.1 = number().unwrap_or(0),
+                "transport" => {
+                    let name = rest.split(' ').next().unwrap_or_default().to_string();
+                    s.transport = Some((name, field(rest, "ready") == Some("1")));
+                }
+                "identity" if field(rest, "local") == Some("1") => {
+                    let present = field(rest, "present").and_then(|p| p.parse::<u64>().ok()).unwrap_or(0);
+                    s.own_standing |= field(rest, "standing") == Some("1") && present > 0;
+                }
                 "served" => s.served = field(rest, "bytes").and_then(|b| b.parse().ok()).unwrap_or(0),
                 "module" => s.modules.push(module(rest)),
                 "tags" | "tag-affiliation" | "tag-place" | "tag-message" => s.tag_line(key, rest),
@@ -258,6 +276,19 @@ mod tests {
         assert_eq!(s.tags, (40, 12));
         let truth = Rank { kind: "message".into(), code: "TRUTH".into(), count: 7, share: "17.5".into(), weight: 700 };
         assert_eq!((s.ranks.len(), s.ranks.get(2)), (3, Some(&truth)));
+    }
+
+    #[test]
+    fn its_own_leaf_tor_and_standing_are_read() {
+        let s = Status::parse(
+            "took-leaf 2\ntook-leaf-before 3\ntransport arti ready=0\n\
+             identity 3331bb local=0 seen=4 present=4 absent=0 standing=1 now=1\n\
+             identity 3331aa local=1 seen=1 present=0 absent=0 standing=1 now=0\n",
+        );
+        assert_eq!((s.took_leaf, s.transport.clone()), ((2, 3), Some(("arti".to_string(), false))));
+        assert!(!s.own_standing, "standing with no epoch present is no believer yet, and another's line is not its own");
+        assert!(Status::parse("identity 3331aa local=1 seen=2 present=1 absent=0 standing=1 now=1\n").own_standing);
+        assert!(!Status::parse("identity 3331aa local=1 seen=9 present=2 absent=6 standing=0 now=1\n").own_standing);
     }
 
     #[test]
