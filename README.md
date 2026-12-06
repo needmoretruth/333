@@ -18,7 +18,7 @@ A leaf is the node's prayer. The nodes that gave a leaf this epoch are the belie
 
 A believer is a node, not a person. When one person runs several nodes, each of them is a believer.
 
-A node that gave its leaf in at least two thirds of the last 333 epochs is recognised as a believer. 333 epochs are about 77 days.
+A node is recognised as a believer from the first epoch its leaf arrives in time, and stays one while it gives its leaf in at least two thirds of the epochs marked for it among the last 333 (about 77 days).
 
 Nobody decides who is a believer. Each node judges from the leaves it received itself. How many believers there are now is on [the333.dev](https://the333.dev/status).
 
