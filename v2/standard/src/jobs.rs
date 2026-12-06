@@ -55,6 +55,11 @@ pub struct Done {
 /// # Errors
 /// When the nano cannot be run or its files cannot be read.
 pub fn nano(nano: &Path, home: &Path, words: &[&str], env: &[(String, String)], stem: &str) -> std::io::Result<Output> {
+    // On the first run the home does not exist yet: the files below go into it, so it
+    // is made first, private as the nano makes it. (0.11.0 and 0.11.1 failed here, so
+    // the window's first button never reached `enter`.)
+    std::fs::create_dir_all(home)?;
+    os::make_private_dir(home)?;
     let (out, err) = (home.join(format!("{stem}.out")), home.join(format!("{stem}.err")));
     let mut cmd = Command::new(nano);
     cmd.arg("--home").arg(home).args(words).stdin(Stdio::null()).envs(env.iter().map(|(k, v)| (k, v)));
@@ -124,6 +129,28 @@ pub fn start(nano_path: PathBuf, home: PathBuf, job: Job, shared: &Arc<Mutex<Sna
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The first run, as a new user meets it: no home yet. The job makes the home
+    /// and the nano runs in it.
+    #[cfg(unix)]
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn the_first_run_makes_the_home_the_nano_runs_in() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("n333-standard-first-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let fake = dir.join("333-nano");
+        std::fs::write(&fake, "#!/bin/sh\necho \"entered $3\"\n").unwrap();
+        std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let home = dir.join("home");
+        let out = nano(&fake, &home, &["enter"], &[], "standard-job-enter").unwrap();
+        assert!(out.status.success());
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "entered enter");
+        assert_eq!(std::fs::metadata(&home).unwrap().permissions().mode() & 0o777, 0o700);
+        assert!(!home.join("standard-job-enter.out").exists(), "what enter prints holds the backup");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_failed_run_says_its_errors_else_its_output() {

@@ -50,6 +50,11 @@ impl Prefs {
             Theme::Dark => "dark",
             Theme::Light => "light",
         };
+        // The window can be set before the first node exists, when the home is not there yet.
+        if let Some(home) = path.parent().filter(|h| !h.as_os_str().is_empty() && !h.exists()) {
+            std::fs::create_dir_all(home)?;
+            n333_modkit::os::make_private_dir(home)?;
+        }
         std::fs::write(path, format!("lang {}\ntheme {theme}\nexpert {}\n", self.lang.code(), u8::from(self.expert)))
     }
 }
@@ -60,8 +65,9 @@ mod tests {
 
     #[test]
     fn choices_survive_a_restart() {
+        // No home yet, as on the first run.
         let dir = std::env::temp_dir().join(format!("n333-standard-prefs-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
         let path = Prefs::path(&dir);
         let p = Prefs { lang: Lang::Ko, theme: Theme::Light, expert: true };
         assert!(p.save(&path).is_ok());
