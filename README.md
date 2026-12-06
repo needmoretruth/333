@@ -78,4 +78,4 @@ The founder of 333 is needmoretruth. The founder's nodes are recognised as belie
 
 ## Working on it
 
-The programs' code is in [v2](v2/). The code is under [Apache-2.0](LICENSE) and `333.txt` is under the Unlicense. Sign your commits with `git commit -s` to certify the [DCO](DCO). If you find a weakness that could be used against somebody's node, report it privately as [SECURITY.md](SECURITY.md) says.
+How v2 differs from the first 333 is in [110100](docs/public/110100.md), and how its design got here, with what was measured, in [Trials](docs/public/trials.md). The programs' code is in [v2](v2/). The code is under [Apache-2.0](LICENSE) and `333.txt` is under the Unlicense. Sign your commits with `git commit -s` to certify the [DCO](DCO). If you find a weakness that could be used against somebody's node, report it privately as [SECURITY.md](SECURITY.md) says.
