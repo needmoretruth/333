@@ -7,6 +7,7 @@ use super::super::machine::Release;
 use super::super::pages;
 use super::super::respond::Reply;
 use super::super::state::State;
+use super::super::visitor::Visitor;
 use crate::history::{self, Sample};
 
 /// A server over the repository's pages, with an observation of now and `samples` as
@@ -73,7 +74,7 @@ async fn body(reply: Reply) -> String {
 }
 
 async fn page(state: &State) -> String {
-    let reply = pages::any(state, "/status");
+    let reply = pages::any(state, "/status", &Visitor::NOBODY);
     assert_eq!(reply.status(), hyper::StatusCode::OK);
     body(reply).await
 }

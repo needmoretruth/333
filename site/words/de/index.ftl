@@ -20,11 +20,7 @@ home-story-6 = Wenn kein Knoten mehr ein Blatt gibt, kommt 333 an sein Ende. 19.
 home-now-title = Das Netzwerk, wie der Knoten dieser Seite es sieht
 home-now-note = Jeder Knoten sieht nur, was er selbst geprüft hat. Der Knoten eines anderen sieht etwas anderes.
 home-join-title = Das Programm holen
-home-join-lede = 333-nano ist ein kleines Programm, das du auf einem Rechner laufen lässt, den du entbehren kannst. Unter Linux oder auf einem Mac, im Terminal:
-home-join-others = 333 Standard, die Desktop-App für Windows, macOS und Linux, und alle anderen Dateien findest du unter <a href="{ $base }/start">Das Programm holen</a>.
-home-ask-title = Dann deinen Knoten anlegen und starten
-home-ask = <code>enter</code> legt deinen Knoten an und findet das Netz von selbst. Dabei wird einmal ein Sicherungscode angezeigt; schreib ihn auf. <code>start</code> lässt den Knoten jetzt laufen und bei jedem Start des Rechners.
-home-ask-others = Wenn dir jemand eine Einladung gegeben hat, nimm sie statt <code>enter</code>. Der Knoten dieser Seite hat auch eine:
+home-join-lede = Die meisten nehmen 333 Standard, die Desktop-App für Windows, Mac und Linux.
 home-cost-title = Was es kostet
 home-cost-1 = Eine Maschine, die an bleibt, denn solange sie aus ist, erreicht ihr Blatt niemanden.
 home-cost-2 = Die Adresse, von der er spricht. Jeder Knoten, mit dem er sich verbindet, sieht sie, und jeder Treffpunkt, den er besucht, ebenso. Der Knoten dieser Seite setzt ihn auf <a href="{ $base }/network#map">die öffentliche Karte</a>, auf ein Grad genau, außer dein Knoten nutzt Tor.

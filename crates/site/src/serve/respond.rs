@@ -55,6 +55,31 @@ pub(crate) fn moved(to: &str) -> Reply {
     reply
 }
 
+/// The way to the page in the visitor's language, which another visitor at the same
+/// address would not be sent to.
+pub(crate) fn found(to: &str) -> Reply {
+    let mut reply = with(
+        StatusCode::FOUND,
+        "text/plain; charset=utf-8",
+        NO_CACHE,
+        format!("Found at {to}\n"),
+    );
+    if let Ok(location) = HeaderValue::from_str(to) {
+        reply.headers_mut().insert(header::LOCATION, location);
+    }
+    varies_by_visitor(&mut reply);
+    reply
+}
+
+/// Mark an answer as depending on who asked: their languages, the language they picked
+/// here, and the computer their browser runs on.
+pub(crate) fn varies_by_visitor(reply: &mut Reply) {
+    reply.headers_mut().insert(
+        header::VARY,
+        HeaderValue::from_static("Accept-Language, Cookie, User-Agent, Sec-CH-UA-Platform"),
+    );
+}
+
 /// An answer in words, as the Worker gave them.
 ///
 /// `retry_after` is for the answers that mean "not yet": the seconds until the rule that

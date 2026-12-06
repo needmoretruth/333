@@ -6,8 +6,10 @@
 //! An address that begins with a published language's segment (`/ko/about`) is that
 //! page in that language; only pages are there, so `/ko/assets/…` is missing. An address
 //! that begins with a language that is not published is missing too, in English, and is
-//! never linked from anywhere. Nothing is chosen by `Accept-Language`: an address always
-//! means the same page.
+//! never linked from anywhere. An address means the same page whoever asks, with one
+//! exception: `/`, where a first visit arrives, leads a browser that prefers another
+//! published language (or a visitor who picked one here) to the home page in it. Every
+//! other page only offers the wanted language in a line under its header.
 
 use std::path::Path;
 
@@ -18,7 +20,10 @@ use n333_core::epoch::unix_now_millis;
 use super::respond::{self, NO_CACHE, Reply};
 use super::state::State;
 use super::status_view::{self, Status};
-use super::{board_view, counted, head, network_view, prose, sitemap, statics, template, values};
+use super::visitor::Visitor;
+use super::{
+    board_view, counted, get_view, head, network_view, prose, sitemap, statics, template, values,
+};
 use crate::history;
 use crate::site::{self, ENGLISH, Language};
 
@@ -29,26 +34,31 @@ const BOARD_ROUTE: &str = "/333";
 const BOARD_PAGE: &str = "board.html";
 
 /// Any `GET` that is not the meeting point's or the JSON's: a page, a file, or missing.
-pub(crate) fn any(state: &State, request_path: &str) -> Reply {
+pub(crate) fn any(state: &State, request_path: &str, visitor: &Visitor) -> Reply {
     let rest = request_path.strip_prefix('/').unwrap_or(request_path);
     let (segment, tail) = rest.split_once('/').unwrap_or((rest, ""));
     let Some(language) = site::language_at(segment) else {
+        if request_path == "/"
+            && let Some(wanted) = visitor.wanted().filter(|wanted| !wanted.is_english())
+        {
+            return respond::found(&format!("{}/", wanted.base()));
+        }
         if let Some(moved) = moved(&ENGLISH, request_path) {
             return moved;
         }
-        return file(state, &ENGLISH, request_path);
+        return file(state, &ENGLISH, request_path, visitor);
     };
     if !state.words.is_published(language) {
-        return not_found(state, &ENGLISH);
+        return not_found(state, &ENGLISH, visitor);
     }
     let tail = format!("/{tail}");
     if tail == BOARD_ROUTE {
-        return board_page(state, language);
+        return board_page(state, language, visitor);
     }
     if let Some(moved) = moved(language, &tail) {
         return moved;
     }
-    file(state, language, &tail)
+    file(state, language, &tail, visitor)
 }
 
 /// The map has its own section of the network page now; its old address leads
@@ -61,31 +71,58 @@ pub(crate) fn moved(language: &Language, tail: &str) -> Option<Reply> {
 /// A file under the site directory in `language`, or the not-found page.
 ///
 /// Outside English only pages are served; the catalogs themselves are never a file.
-fn file(state: &State, language: &'static Language, request_path: &str) -> Reply {
+fn file(
+    state: &State,
+    language: &'static Language,
+    request_path: &str,
+    visitor: &Visitor,
+) -> Reply {
     if request_path.split('/').nth(1) == Some(site::WORDS) {
-        return not_found(state, language);
+        return not_found(state, language, visitor);
     }
     let Some(path) = statics::resolve(&state.site, request_path) else {
-        return not_found(state, language);
+        return not_found(state, language, visitor);
     };
     if !language.is_english() && !statics::is_html(&path) {
-        return not_found(state, language);
+        return not_found(state, language, visitor);
     }
+    let asked = Asked {
+        language,
+        tail: request_path,
+        visitor,
+    };
     send(
         state,
-        language,
+        &asked,
         &path,
         StatusCode::OK,
         statics::cache(request_path),
     )
-    .unwrap_or_else(|| not_found(state, language))
+    .unwrap_or_else(|| not_found(state, language, visitor))
+}
+
+/// What a page is drawn for: its language, its path after the language's segment, and
+/// who asked.
+struct Asked<'a> {
+    /// The page's language.
+    language: &'static Language,
+    /// The path after the language's segment, as `/start`: the same page in another
+    /// language is that language's base and this. Empty for a missing page.
+    tail: &'a str,
+    /// Who asked.
+    visitor: &'a Visitor,
 }
 
 /// The board as a page, for a person with a browser.
-pub(crate) fn board_page(state: &State, language: &'static Language) -> Reply {
+pub(crate) fn board_page(state: &State, language: &'static Language, visitor: &Visitor) -> Reply {
     let path = state.site.join(BOARD_PAGE);
-    send(state, language, &path, StatusCode::OK, NO_CACHE)
-        .unwrap_or_else(|| not_found(state, language))
+    let asked = Asked {
+        language,
+        tail: BOARD_ROUTE,
+        visitor,
+    };
+    send(state, &asked, &path, StatusCode::OK, NO_CACHE)
+        .unwrap_or_else(|| not_found(state, language, visitor))
 }
 
 /// `GET /sitemap.xml`.
@@ -131,9 +168,15 @@ fn status(state: &State, written: &[u8], now: u64) -> Status {
 }
 
 /// `404.html` in `language` with status 404, or plain words if there is none.
-fn not_found(state: &State, language: &'static Language) -> Reply {
+fn not_found(state: &State, language: &'static Language, visitor: &Visitor) -> Reply {
     let path = state.site.join(site::NOT_FOUND.template);
-    send(state, language, &path, StatusCode::NOT_FOUND, NO_CACHE).unwrap_or_else(|| {
+    // Nothing is offered on a missing page: the address is missing in every language.
+    let asked = Asked {
+        language,
+        tail: "",
+        visitor,
+    };
+    send(state, &asked, &path, StatusCode::NOT_FOUND, NO_CACHE).unwrap_or_else(|| {
         respond::plain(
             StatusCode::NOT_FOUND,
             "Nothing is kept at this address.\n",
@@ -145,7 +188,7 @@ fn not_found(state: &State, language: &'static Language) -> Reply {
 /// One file, templated in `language` if it is HTML. `None` if it cannot be read.
 fn send(
     state: &State,
-    language: &'static Language,
+    asked: &Asked<'_>,
     path: &Path,
     status: StatusCode,
     cache: &'static str,
@@ -160,17 +203,19 @@ fn send(
         Ok(page) => page,
         Err(not_text) => return Some(respond::with(status, kind, cache, not_text.into_bytes())),
     };
-    let html = render(state, language, path, &page);
+    let html = render(state, asked, path, &page);
     let mut reply = respond::with(status, kind, NO_CACHE, html);
-    if let Ok(tag) = HeaderValue::from_str(language.tag) {
+    if let Ok(tag) = HeaderValue::from_str(asked.language.tag) {
         reply.headers_mut().insert(CONTENT_LANGUAGE, tag);
     }
+    respond::varies_by_visitor(&mut reply);
     Some(reply)
 }
 
 /// A page with its values, its words and, where it asks for them, the parts the server
 /// draws that its scripts also draw.
-fn render(state: &State, language: &'static Language, path: &Path, page: &str) -> String {
+fn render(state: &State, asked: &Asked<'_>, path: &Path, page: &str) -> String {
+    let language = asked.language;
     let now = unix_now_millis();
     let written = std::fs::read(&state.observation).unwrap_or_default();
     let observed = values::observation_in(&written, now);
@@ -218,6 +263,16 @@ fn render(state: &State, language: &'static Language, path: &Path, page: &str) -
             },
         );
     }
+    get_view::fill(&mut filled, page, asked.visitor, &words);
+    let offer = asked
+        .visitor
+        .offer(language)
+        .filter(|_| !asked.tail.is_empty())
+        .map(|offered| {
+            let path = format!("{}{}", offered.base(), asked.tail);
+            get_view::offer(offered, &path, &state.words.speaker(offered))
+        });
+    filled.html("offer", offer.unwrap_or_default());
     filled.json("words", words.script().to_owned());
     filled.html(
         "head",

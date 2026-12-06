@@ -41,90 +41,112 @@
     </div>
   </details>
 </header>
+{{html:offer}}
 
-<main id="main" class="reading">
-  <div class="column">
-    <h1>{{t:start-heading}}</h1>
-    <p class="lede">{{t:start-lede}}</p>
+<main id="main" class="start">
+  <section class="get-band" aria-labelledby="start-title">
+    <div class="wide get-grid">
+      <div class="get-main">
+        <h1 id="start-title">{{t:start-heading}}</h1>
+        <p class="lede">{{t:start-lede}}</p>
+        {{html:get}}
+      </div>
+      {{html:next}}
+    </div>
+  </section>
 
-  <h2 id="standard">{{t:start-standard-title}}</h2>
-  <p>{{t:start-standard-p}}</p>
+  <section class="band" aria-labelledby="files">
+    <div class="wide">
+      <h2 id="files">{{t:start-files-title}}</h2>
+      {{html:files}}
+      <p class="dim measure">{{t:start-check-p}}</p>
+    </div>
+  </section>
 
-  <table class="files">
-    <thead>
-      <tr><th scope="col">{{t:start-files-machine}}</th><th scope="col">{{t:start-files-file}}</th></tr>
-    </thead>
-    <tbody>
-      <tr><th scope="row">{{t:start-row-windows}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-Standard-windows-x86_64-setup.exe">333-<wbr>Standard-<wbr>windows-<wbr>x86_64-<wbr>setup<wbr>.exe</a></td></tr>
-      <tr><th scope="row">{{t:start-row-macos-aarch64}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-Standard-macos-aarch64.dmg">333-<wbr>Standard-<wbr>macos-<wbr>aarch64<wbr>.dmg</a></td></tr>
-      <tr><th scope="row">{{t:start-row-macos-x86_64}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest/download/333-Standard-macos-x86_64.dmg">333-<wbr>Standard-<wbr>macos-<wbr>x86_64<wbr>.dmg</a></td></tr>
-      <tr><th scope="row">{{t:start-row-ubuntu}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest">333-<wbr>standard_<wbr>…_amd64<wbr>.deb</a></td></tr>
-      <tr><th scope="row">{{t:start-row-fedora}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest">333-<wbr>standard-<wbr>…-1<wbr>.x86_64<wbr>.rpm</a></td></tr>
-      <tr><th scope="row">{{t:start-row-arch}}</th>
-        <td><a href="https://github.com/needmoretruth/333/releases/latest">333-<wbr>standard-<wbr>…-1-<wbr>x86_64<wbr>.pkg<wbr>.tar<wbr>.zst</a></td></tr>
-    </tbody>
-  </table>
-
-  <p class="dim">{{t:start-standard-after}}</p>
-
-  <h2 id="nano">{{t:start-nano-title}}</h2>
-  <p>{{t:start-nano-p}}</p>
-  <div class="command"><code>curl -fsSL https://the333.dev/install.sh | sh</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-  <p class="dim">{{t:start-nano-installer}}</p>
-  <p>{{t:start-nano-then}}</p>
-  <div class="command"><code>333-nano enter</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-  <div class="command"><code>333-nano start</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-  <p>{{t:start-nano-after}}</p>
-  <p class="dim">{{t:start-nano-invite}}</p>
-  <div class="command"><code>333-nano join {{invitation}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-  <p class="dim">{{t:start-nano-windows}}</p>
-
-  <h2 id="zero">{{t:start-zero-title}}</h2>
-  <p>{{t:start-zero-p}}</p>
-
-  <h2 id="ai">{{t:start-ai-title}}</h2>
-  <p>{{t:start-ai-p}}</p>
-  <div class="command prompt"><code>Install 333 on this computer and connect it to the 333 network. Read https://the333.dev/ai/install.md and follow it.
+  <section class="band" aria-labelledby="ai">
+    <div class="wide">
+      <h2 id="ai">{{t:start-ai-title}}</h2>
+      <div class="split">
+        <div>
+          <h3>{{t:start-ai-chat-title}}</h3>
+          <p>{{t:start-ai-chat-p}}</p>
+          <div class="command prompt ask"><code>{{t:start-ai-question}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+          <div class="actions left">
+            <a class="button main" href="{{ask_chatgpt}}" target="_blank" rel="noopener noreferrer">{{t:start-ai-ask-chatgpt}}</a>
+            <a class="button" href="{{ask_claude}}" target="_blank" rel="noopener noreferrer">{{t:start-ai-ask-claude}}</a>
+          </div>
+        </div>
+        <div>
+          <h3>{{t:start-ai-agent-title}}</h3>
+          <p>{{t:start-ai-p}}</p>
+          <div class="command prompt"><code>Install 333 on this computer and connect it to the 333 network. Read https://the333.dev/ai/install.md and follow it.
 1. Read this computer&#39;s environment (operating system, CPU, whether it is WSL).
 2. Explain how 333 Standard and 333-nano differ on this computer, then ask me which one to install.
 3. Explain connecting directly or through Tor, then ask me which.
 4. Install what I chose, make the node, and have it start again by itself after a restart.
 5. Check that it is connected to 333 and show me.
 Talk to me in the language I normally write to you in, or in the language I ask for.</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-  <p class="dim">{{t:start-ai-after}}</p>
+          <p class="dim">{{t:start-ai-after}}</p>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  <h2 id="check">{{t:start-check-title}}</h2>
-  <p class="dim">{{t:start-check-p}}</p>
+  <section class="band" aria-labelledby="nano">
+    <div class="wide">
+      <h2 id="nano">{{t:start-nano-title}}</h2>
+      <div class="split">
+        <div>
+          <p>{{t:start-nano-p}}</p>
+          <div class="command"><code>curl -fsSL https://the333.dev/install.sh | sh</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+          <p class="dim">{{t:start-nano-installer}}</p>
+          <p>{{t:start-nano-then}}</p>
+          <div class="command"><code>333-nano enter</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+          <div class="command"><code>333-nano start</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+          <p>{{t:start-nano-after}}</p>
+        </div>
+        <div>
+          <p class="dim">{{t:start-nano-invite}}</p>
+          <div class="command"><code>333-nano join {{invitation}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+          <p class="dim">{{t:start-nano-windows}}</p>
+          <div class="rule">
+            <p>{{t:start-rule}}</p>
+            <p class="dim">{{t:start-rule-detail}}</p>
+          </div>
+          <h3 id="zero">{{t:start-zero-title}}</h3>
+          <p>{{t:start-zero-p}}</p>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  <div class="rule">
-    <p>{{t:start-rule}}</p>
-    <p class="dim">{{t:start-rule-detail}}</p>
-  </div>
-
-  <h2 id="archive">{{t:start-archive-title}}</h2>
-  <p>{{t:start-archive-p}}</p>
-  <ul>
-    <li>{{t:start-archive-half}}</li>
-    <li>{{t:start-archive-full}}</li>
-  </ul>
-  <p>{{t:start-archive-founder}}</p>
-  <div class="command lines"><code>333-nano module add archive
+  <section class="band" aria-labelledby="archive">
+    <div class="wide">
+      <h2 id="archive">{{t:start-archive-title}}</h2>
+      <div class="split">
+        <div>
+          <p>{{t:start-archive-p}}</p>
+          <ul>
+            <li>{{t:start-archive-half}}</li>
+            <li>{{t:start-archive-full}}</li>
+          </ul>
+          <p>{{t:start-archive-hope}}</p>
+        </div>
+        <div>
+          <p>{{t:start-archive-founder}}</p>
+          <div class="command lines"><code>333-nano module add archive
 333-nano module set archive from https://pub-1b5ce4cdc06f468baf161cecdd687652.r2.dev
 333-nano module set archive trust 3331xvcph2vz6h4n2mag6dxs7weu2l3xch5aqwf4437uuy0y5syvj7fqq3se5r
 333-nano module set archive mode full</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-  <p class="dim">{{t:start-archive-after}}</p>
-  <p class="dim">{{t:start-archive-standard}}</p>
-  <pre class="block">Linux    333-nano
+          <p class="dim">{{t:start-archive-after}}</p>
+          <p class="dim">{{t:start-archive-standard}}</p>
+          <pre class="block">Linux    333-nano
 Mac      "/Applications/333 Standard.app/Contents/MacOS/333-nano"
 Windows  "%LOCALAPPDATA%\Programs\333 Standard\333-nano.exe"</pre>
-  <p>{{t:start-archive-hope}}</p>
-
-  </div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer class="foot">
@@ -142,5 +164,6 @@ Windows  "%LOCALAPPDATA%\Programs\333 Standard\333-nano.exe"</pre>
 </footer>
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/page.js?v={{version}}"></script>
+<script type="module" src="/assets/choose.js?v={{version}}"></script>
 </body>
 </html>

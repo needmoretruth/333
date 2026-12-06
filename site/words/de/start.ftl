@@ -1,23 +1,18 @@
 # Take the program: the installers, every file, and the first commands.
 
 start-meta-title = Das Programm holen · 333
-start-meta-description = 333 Standard oder 333-nano unter Windows, macOS oder Linux installieren oder nano zero auf ein ESP32-S3-Board bringen, und jede Datei mit dem Release abgleichen.
+start-meta-description = Lade 333 Standard für Windows, macOS oder Linux herunter, nutze 333-nano im Terminal oder spiele nano zero auf ein ESP32-S3-Board. Eine KI kann dich Schritt für Schritt begleiten.
 
 start-heading = Das Programm holen
-start-lede = 333 ist ein kleines Programm, das du auf einem Rechner laufen lässt, den du entbehren kannst. Es gibt es in drei Formen; nimm die, die passt. Ist dir die Installation zu mühsam, <a href="#ai">lass sie eine KI erledigen</a>.
-start-files-machine = Deine Maschine
-start-row-macos-aarch64 = Mac, Apple Silicon
-start-row-macos-x86_64 = Mac, Intel
+start-lede = 333 ist ein kleines Programm, das du auf einem Rechner laufen lässt, den du entbehren kannst. Die meisten nehmen 333 Standard, die Desktop-App.
+start-row-macos-aarch64 = Mac mit Apple Silicon
+start-row-macos-x86_64 = Mac mit Intel-Chip
 start-row-windows = Windows
 start-rule = Nichts startet, bevor du es startest.
-start-rule-detail = Das Installationsskript legt eine Datei ab und startet nichts. Dein Knoten verbindet sich erst mit irgendwem, wenn du selbst <code>333-nano start</code> oder <code>333-nano run</code> ausführst oder ihn im Fenster von 333 Standard anlegst.
-start-standard-title = 333 Standard
-start-standard-p = Die Desktop-App: der Knoten, sein Fenster und seine Module in einer Installation. Öffne sie nach der Installation und lege deinen Knoten im Fenster an. Das Fenster zeigt einmal einen Sicherungscode; schreib ihn auf.
-start-files-file = Datei
+start-rule-detail = Das Installationsskript legt eine Datei ab und startet nichts. Dein Knoten verbindet sich erst mit irgendwem, wenn du selbst <code>333-nano start</code> oder <code>333-nano run</code> ausführst oder in 333 Standard wählst, wie er sich verbindet.
 start-row-ubuntu = Ubuntu und Debian
 start-row-fedora = Fedora
 start-row-arch = Arch Linux
-start-standard-after = Die Linux-Pakete tragen die Version im Namen, deshalb öffnen diese Links die Release-Seite. Nichts hier ist mit einem Entwicklerzertifikat signiert, daher können Windows oder ein Mac das Öffnen verweigern, bis du es erlaubst.
 start-nano-title = 333-nano
 start-nano-p = Der Knoten allein, für ein Terminal, einen Server oder einen kleinen Rechner. Unter Linux oder auf einem Mac, im Terminal:
 start-nano-installer = Das Installationsskript wählt die Datei für den Rechner, auf dem es läuft, prüft sie gegen die <code>SHA256SUMS</code> des Releases und legt sie unter <code>~/.local/bin/333-nano</code> ab. Es startet nichts und braucht kein Passwort. <a href="/install.sh">Lies es vorher</a>; es ist kurz.
@@ -27,10 +22,9 @@ start-nano-invite = Wenn dir jemand eine Einladung gegeben hat, nimm sie statt <
 start-nano-windows = Unter Windows läuft 333-nano in WSL2, oder du nimmst 333 Standard, das es mitbringt.
 start-zero-title = nano zero
 start-zero-p = Der Knoten auf einem ESP32-S3-Board mit 16 MB Flash und 8 MB PSRAM, der sonst nichts tut. 333 Standard schreibt ihn auf das Board, 333-nano ebenso: <code>333-nano module add esp32</code>, dann <code>333-nano esp32 flash</code>.
-start-check-title = Eine Datei prüfen
-start-check-p = Jede Datei liegt auf <a href="https://github.com/needmoretruth/333/releases/latest">der Release-Seite</a>. <code>sha256sum -c SHA256SUMS --ignore-missing</code> zeigt <code>OK</code> neben jeder Datei, die Byte für Byte die dortige ist. <code>gh attestation verify FILE --repo needmoretruth/333</code> zeigt, dass die Workflows dieses Repositorys sie gebaut haben, und aus welchem Commit.
+start-check-p = Um eine Datei zu prüfen, lade <a href="https://github.com/needmoretruth/333/releases/latest/download/SHA256SUMS">SHA256SUMS</a> daneben herunter: <code>sha256sum -c SHA256SUMS --ignore-missing</code> sagt <code>OK</code> neben jeder Datei, die Byte für Byte die veröffentlichte ist. <code>gh attestation verify FILE --repo needmoretruth/333</code> sagt, dass die Workflows dieses Repositorys sie gebaut haben, und aus welchem Commit.
 
-start-ai-title = Von einer KI installieren lassen
+start-ai-title = Eine KI fragen
 start-ai-p = Füge das in eine KI ein, die auf deinem Rechner Befehle ausführt, etwa Claude Code, Codex oder opencode. Sie sieht sich deinen Rechner an, lässt dich zwischen Standard und Nano und zwischen direkter Verbindung und Tor wählen, installiert dann, startet den Knoten und prüft, ob er verbunden ist.
 start-ai-after = Die Anweisung ist auf Englisch; die KI antwortet in der Sprache, in der du ihr schreibst, oder in der, die du dir wünschst. Sie folgt <a href="/ai/install.md">diesen Schritten</a>.
 start-archive-title = Archive
@@ -41,3 +35,21 @@ start-archive-founder = Der Knoten des Gründers führt seit Beginn des Netzes e
 start-archive-after = Das Modul prüft jede Datei und jede Signatur, bevor es etwas behält, und mit <code>trust</code> nimmt es nur, was das Archiv des Gründers signiert hat.
 start-archive-standard = Mit 333 Standard führst du dieselben Befehle mit dem 333-nano aus, das dabei ist (unter Windows in der Eingabeaufforderung), und schaltest dann im Fenster Archive ein. Dieses 333-nano liegt hier:
 start-archive-hope = Wir hoffen, dass mehr Gläubige volle Archive betreiben, damit die Aufzeichnung bleibt, wenn der Knoten des Gründers endet.
+start-next-title = Nach dem Download
+start-next-windows = Öffne die Datei und installiere sie. Wenn Windows sagt, es habe den PC geschützt, wähle <b>Weitere Informationen</b> und dann <b>Trotzdem ausführen</b>.
+start-next-mac = Öffne die Datei und zieh <b>333 Standard</b> in <b>Programme</b>.
+start-next-mac-open = Öffne 333 Standard. Wenn dein Mac sagt, er könne es nicht überprüfen, geh zu <b>Systemeinstellungen</b>, dann <b>Datenschutz &amp; Sicherheit</b>, und wähle <b>Dennoch öffnen</b>.
+start-next-choose = Wähle, ob es sich direkt oder über Tor verbindet, und lass es laufen.
+start-next-open = Öffne 333 Standard, wähle, ob es sich direkt oder über Tor verbindet, und lass es laufen.
+start-next-arch = Führe das im Terminal aus:
+start-next-linux = Öffne die Datei, um sie zu installieren, oder führe ihren Befehl im Terminal aus:
+start-next-any = Öffne die Datei und installiere sie.
+start-next-why = 333 ist nicht mit einem Entwicklerzertifikat signiert, deshalb warnen Windows und macOS dich vor dem ersten Öffnen.
+start-next-stuck = Kommst du nicht weiter? <a href="#ai">Frag eine KI</a>, sie führt dich Schritt für Schritt.
+start-files-title = Alle Rechner
+start-ai-chat-title = Im Chat
+start-ai-chat-p = ChatGPT, Claude, Gemini oder eine andere Chat-KI kann dich begleiten, während du klickst. Die Knöpfe öffnen eine mit dieser Frage; für eine andere kopiere sie.
+start-ai-question = Ich möchte 333 auf meinem Rechner laufen lassen. Lies https://the333.dev/ai/install.md und führe mich Schritt für Schritt hindurch. Jeden Schritt mache ich selbst.
+start-ai-ask-chatgpt = ChatGPT fragen
+start-ai-ask-claude = Claude fragen
+start-ai-agent-title = Mit einer KI, die Befehle ausführt

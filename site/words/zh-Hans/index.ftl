@@ -20,11 +20,7 @@ home-story-6 = 当再没有节点给出叶子，333 便迎来终结。19,683 年
 home-now-title = 本站节点眼中的网络
 home-now-note = 每个节点只看到自己验证过的东西。别人的节点看到的是别的。
 home-join-title = 获取程序
-home-join-lede = 333-nano 是一个小程序，放在一台闲置的电脑上一直运行。在 Linux 或 Mac 上，打开终端：
-home-join-others = 适用于 Windows、macOS 和 Linux 的桌面应用 333 Standard，以及其他所有文件，都在<a href="{ $base }/start">获取程序</a>。
-home-ask-title = 然后创建你的节点并启动
-home-ask = <code>enter</code> 会创建你的节点并自己找到网络，同时只显示一次备份字符串，请记下来。<code>start</code> 让节点现在运行，并在每次开机时再次运行。
-home-ask-others = 如果有人给了你邀请，就用它代替 <code>enter</code>。本站的节点也有一个：
+home-join-lede = 大多数人用 333 Standard，它是 Windows、Mac 和 Linux 上的桌面应用。
 home-cost-title = 代价
 home-cost-1 = 一台一直开着的机器，因为关着的时候，它的叶子到达不了任何人。
 home-cost-2 = 它说话时用的地址。它连接的每个节点都能看到，它访问的每个会面点也能看到。本站的节点按这个地址把它标在<a href="{ $base }/network#map">公开地图</a>上，精确到一度，除非你的节点使用 Tor。

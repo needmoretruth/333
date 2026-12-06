@@ -20,11 +20,7 @@ home-story-6 = When no node gives a leaf any more, 333 meets its end. 19,683 yea
 home-now-title = The network, as this site's node sees it
 home-now-note = Every node sees only what it has verified itself. Somebody else's node sees something else.
 home-join-title = Take the program
-home-join-lede = 333-nano is a small program you leave running on a computer you can spare. On Linux or a Mac, in a terminal:
-home-join-others = 333 Standard, the desktop app for Windows, macOS and Linux, and every other file are on <a href="{ $base }/start">Take the program</a>.
-home-ask-title = Then make your node and start it
-home-ask = <code>enter</code> makes your node and finds the network by itself, and shows a backup string once; write it down. <code>start</code> runs the node now and every time the computer starts.
-home-ask-others = If somebody gave you an invitation, use it in place of <code>enter</code>. This site's node has one:
+home-join-lede = Most people take 333 Standard, the desktop app for Windows, Mac and Linux.
 home-cost-title = What it costs
 home-cost-1 = A machine left on, because an hour it is off is an hour nobody can count.
 home-cost-2 = The address it speaks from. Every node it connects to sees it, and so does every meeting point it visits. This site's node places it on <a href="{ $base }/network#map">the public map</a> within one degree, unless your node uses Tor.

@@ -34,6 +34,13 @@ ureq.workspace = true
 # `node ~/nmt/kit/bin/kit.mjs sync --product 333` and never edited here. It uses the
 # same ureq, serde_json and sha2 as above; nothing new to build or check.
 nmt-indexnow = { path = "../vendor/nmt-indexnow" }
+# Reading `Accept-Language` into language tags, and the tags themselves, as the client's
+# Fluent stack already does. Both already in the tree. Apache-2.0 OR MIT.
+fluent-langneg = "0.13.1"
+unic-langid.workspace = true
+# Writing the question a chat AI opens with into its address. Already in the tree
+# through ureq. MIT OR Apache-2.0.
+percent-encoding = "2.3.2"
 rand_core.workspace = true
 serde.workspace = true
 serde_json.workspace = true

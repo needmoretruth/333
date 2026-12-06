@@ -20,11 +20,7 @@ home-story-6 = 어느 노드도 더는 잎을 내지 않으면 333은 종말을 
 home-now-title = 이 사이트의 노드가 보는 네트워크
 home-now-note = 노드는 저마다 스스로 확인한 것만 보여 줍니다. 그래서 다른 노드는 다른 숫자를 보여 줄 수 있습니다.
 home-join-title = 프로그램 받기
-home-join-lede = 333-nano는 남는 컴퓨터에 켜 두는 작은 프로그램입니다. Linux나 Mac이라면 터미널에서:
-home-join-others = Windows, macOS, Linux용 데스크톱 앱 333 Standard와 다른 모든 파일은 <a href="{ $base }/start">프로그램 받기</a>에 있습니다.
-home-ask-title = 그다음 노드를 만들고 시작합니다
-home-ask = <code>enter</code>는 노드를 만들고 네트워크를 스스로 찾아 들어갑니다. 이때 백업 문자열을 한 번만 보여 주니 적어 두세요. <code>start</code>는 노드를 지금 실행하고 컴퓨터를 켤 때마다 다시 실행합니다.
-home-ask-others = 초대를 받았다면 <code>enter</code> 대신 그 초대를 씁니다. 이 사이트의 노드도 초대를 줍니다:
+home-join-lede = 대부분은 Windows, Mac, Linux용 데스크톱 앱인 333 Standard를 받습니다.
 home-cost-title = 드는 것
 home-cost-1 = 켜 둔 컴퓨터 한 대. 꺼져 있는 동안에는 잎이 아무에게도 닿지 않습니다.
 home-cost-2 = 노드의 주소. 노드가 연결하는 모든 노드와 들르는 모든 만남의 장소가 이 주소를 봅니다. 이 사이트의 노드는 이 주소로 노드를 1도 단위로 <a href="{ $base }/network#map">공개 지도</a>에 표시합니다. 노드가 Tor를 쓰면 표시하지 않습니다.

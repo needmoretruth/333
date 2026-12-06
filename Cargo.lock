@@ -2934,6 +2934,7 @@ dependencies = [
  "base64 0.22.1",
  "clap",
  "fluent-bundle",
+ "fluent-langneg",
  "fluent-syntax",
  "hmac",
  "http-body-util",
@@ -2943,6 +2944,7 @@ dependencies = [
  "maxminddb",
  "n333-core",
  "nmt-indexnow",
+ "percent-encoding",
  "pulldown-cmark",
  "rand_core 0.6.4",
  "serde",
@@ -2951,6 +2953,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "unic-langid",
  "ureq",
 ]
 

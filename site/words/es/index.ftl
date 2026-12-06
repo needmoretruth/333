@@ -20,11 +20,7 @@ home-story-6 = Cuando ningún nodo dé ya una hoja, 333 llegará a su fin. 19.68
 home-now-title = La red, tal como la ve el nodo de este sitio
 home-now-note = Cada nodo ve solo lo que ha verificado por sí mismo. El nodo de otra persona ve otra cosa.
 home-join-title = Obtener el programa
-home-join-lede = 333-nano es un programa pequeño que dejas en marcha en un ordenador del que puedas prescindir. En Linux o en un Mac, en una terminal:
-home-join-others = 333 Standard, la aplicación de escritorio para Windows, macOS y Linux, y todos los demás archivos están en <a href="{ $base }/start">Obtener el programa</a>.
-home-ask-title = Después, crea tu nodo y ponlo en marcha
-home-ask = <code>enter</code> crea tu nodo y encuentra la red por sí solo, y muestra una vez una cadena de respaldo; anótala. <code>start</code> pone el nodo en marcha ahora y cada vez que arranca el ordenador.
-home-ask-others = Si alguien te dio una invitación, úsala en lugar de <code>enter</code>. El nodo de este sitio también tiene una:
+home-join-lede = Casi todo el mundo toma 333 Standard, la aplicación de escritorio para Windows, Mac y Linux.
 home-cost-title = Lo que cuesta
 home-cost-1 = Una máquina encendida, porque mientras está apagada su hoja no llega a nadie.
 home-cost-2 = La dirección desde la que habla. La ve cada nodo al que se conecta, y también cada punto de encuentro que visita. El nodo de este sitio lo sitúa en <a href="{ $base }/network#map">el mapa público</a> con precisión de un grado, salvo que tu nodo use Tor.

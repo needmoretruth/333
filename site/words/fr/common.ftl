@@ -41,3 +41,5 @@ moment = { $day ->
     [11] novembre
    *[12] décembre
   } { $year } à { $hour } h { $minute } UTC
+language-offer = Lire en français
+language-offer-close = Fermer

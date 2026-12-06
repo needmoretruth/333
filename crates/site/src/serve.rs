@@ -7,6 +7,7 @@
 mod board_view;
 mod chart;
 mod counted;
+mod get_view;
 mod head;
 mod machine;
 mod meeting;
@@ -21,6 +22,9 @@ mod statics;
 mod status_view;
 mod template;
 mod values;
+#[cfg(test)]
+mod visit_tests;
+mod visitor;
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -48,6 +52,40 @@ pub(crate) const LISTEN: &str = "127.0.0.1:8080";
 /// check cannot catch, so this list stays the server's and no longer.
 #[cfg(test)]
 pub(crate) const SAID_BY_SERVER: &[&str] = &[
+    "language-offer",
+    "language-offer-close",
+    "get-windows",
+    "get-mac",
+    "get-mac-silicon-note",
+    "get-mac-intel-note",
+    "get-mac-silicon-link",
+    "get-mac-intel-link",
+    "get-linux-deb",
+    "get-linux-rpm",
+    "get-linux-arch",
+    "get-linux-pick",
+    "get-linux-arm",
+    "get-phone",
+    "get-unknown",
+    "get-more",
+    "start-row-windows",
+    "start-row-macos-aarch64",
+    "start-row-macos-x86_64",
+    "start-row-ubuntu",
+    "start-row-fedora",
+    "start-row-arch",
+    "start-next-title",
+    "start-next-windows",
+    "start-next-mac",
+    "start-next-mac-open",
+    "start-next-choose",
+    "start-next-open",
+    "start-next-arch",
+    "start-next-linux",
+    "start-next-any",
+    "start-next-why",
+    "start-next-stuck",
+    "start-ai-question",
     "language-name",
     "languages",
     "js-state-awake",

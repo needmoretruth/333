@@ -13,6 +13,7 @@ use n333_core::epoch::unix_now_millis;
 
 use super::respond::{self, Reply};
 use super::state::State;
+use super::visitor::Visitor;
 use super::{meeting, pages, values};
 use crate::site::ENGLISH;
 
@@ -35,6 +36,7 @@ where
 {
     let path = request.uri().path().to_owned();
     let method = request.method().clone();
+    let visitor = Visitor::of(request.headers(), &state.words);
     let get = method == Method::GET;
     let readable = get || method == Method::HEAD;
     match path.as_str() {
@@ -42,7 +44,10 @@ where
         "/333/where-we-are" if get => blocking(state, meeting::where_we_are).await,
         "/333/where-we-are" => refused("GET /333/where-we-are\n"),
         "/333" if get && meeting::wants_html(request.headers()) => {
-            blocking(state, |state| pages::board_page(state, &ENGLISH)).await
+            blocking(state, move |state| {
+                pages::board_page(state, &ENGLISH, &visitor)
+            })
+            .await
         }
         "/333" if get => meeting::read_the_board(&state),
         "/333" => refused("GET /333\n"),
@@ -54,7 +59,7 @@ where
         "/api/status" if readable => blocking(state, pages::status_api).await,
         "/api/board" if readable => board_api(&state),
         "/sitemap.xml" if readable => blocking(state, pages::sitemap).await,
-        _ if readable => blocking(state, move |state| pages::any(state, &path)).await,
+        _ if readable => blocking(state, move |state| pages::any(state, &path, &visitor)).await,
         _ => {
             let mut reply = refused("GET or HEAD\n");
             reply

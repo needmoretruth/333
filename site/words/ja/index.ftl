@@ -20,11 +20,7 @@ home-story-6 = どのノードも葉を出さなくなったとき、333は終�
 home-now-title = このサイトのノードから見たネットワーク
 home-now-note = どのノードも、自分で確かめたものしか見ていません。別の人のノードは別のものを見ています。
 home-join-title = プログラムを入手
-home-join-lede = 333-nanoは、手が空いているコンピューターで動かしておく小さなプログラムです。LinuxかMacなら、ターミナルで:
-home-join-others = Windows、macOS、Linux用のデスクトップアプリ333 Standardと、ほかのすべてのファイルは<a href="{ $base }/start">プログラムを入手</a>にあります。
-home-ask-title = 次に、ノードを作って起動します
-home-ask = <code>enter</code>はノードを作り、自分でネットワークを見つけて入ります。<span class="w">このとき</span>バックアップ文字列が一度だけ表示されるので、書き留めてください。<code>start</code>はノードを今すぐ動かし、コンピューターを起動するたびにまた動かします。
-home-ask-others = 招待を受け取ったなら、<code>enter</code>の代わりにそれを使います。このサイトのノードも招待を出しています:
+home-join-lede = ほとんどの人は、Windows、Mac、Linux向けのデスクトップアプリ333 Standardを使います。
 home-cost-title = かかるもの
 home-cost-1 = 電源を入れたままのマシン。止まっている間は、葉が誰にも届かないからです。
 home-cost-2 = ノードが話すアドレス。接続するすべてのノードと、訪れるすべての待ち合わせ場所がそれを見ます。このサイトのノードは、そのアドレスでノードを1度単位で<a href="{ $base }/network#map">公開地図</a>に載せます。ノードがTorを使う場合は載せません。

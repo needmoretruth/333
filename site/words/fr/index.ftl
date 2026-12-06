@@ -20,11 +20,7 @@ home-story-6 = Quand plus aucun nœud ne donne de feuille, 333 arrive à sa fin.
 home-now-title = Le réseau, tel que le voit le nœud de ce site
 home-now-note = Chaque nœud ne voit que ce qu’il a vérifié lui-même. Le nœud de quelqu’un d’autre voit autre chose.
 home-join-title = Prendre le programme
-home-join-lede = 333-nano est un petit programme que vous laissez tourner sur un ordinateur dont vous pouvez vous passer. Sous Linux ou sur un Mac, dans un terminal :
-home-join-others = 333 Standard, l’application de bureau pour Windows, macOS et Linux, et tous les autres fichiers sont sur <a href="{ $base }/start">Prendre le programme</a>.
-home-ask-title = Ensuite, créez votre nœud et lancez-le
-home-ask = <code>enter</code> crée votre nœud et trouve le réseau tout seul, et affiche une fois une chaîne de secours ; notez-la. <code>start</code> lance le nœud maintenant et à chaque démarrage de l’ordinateur.
-home-ask-others = Si quelqu’un vous a donné une invitation, utilisez-la à la place de <code>enter</code>. Le nœud de ce site en a une aussi :
+home-join-lede = La plupart des gens prennent 333 Standard, l’application de bureau pour Windows, Mac et Linux.
 home-cost-title = Ce que cela coûte
 home-cost-1 = Une machine laissée allumée, car tant qu’elle est éteinte, sa feuille n’atteint personne.
 home-cost-2 = L’adresse depuis laquelle il parle. Chaque nœud auquel il se connecte la voit, et chaque point de rencontre qu’il visite aussi. Le nœud de ce site le place sur <a href="{ $base }/network#map">la carte publique</a> à un degré près, sauf si votre nœud utilise Tor.

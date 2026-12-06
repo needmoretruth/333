@@ -43,6 +43,7 @@
     </div>
   </details>
 </header>
+{{html:offer}}
 
 <main id="main">
   <section class="hero" aria-labelledby="hero-title">
@@ -94,17 +95,10 @@
   </section>
 
   <section class="band" aria-labelledby="join-title">
-    <div class="column">
+    <div class="column join">
       <h2 id="join-title">{{t:home-join-title}}</h2>
-      <p class="lede center">{{t:home-join-lede}}</p>
-      <div class="command"><code>curl -fsSL https://the333.dev/install.sh | sh</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-      <p class="dim small-gap">{{t:home-join-others}}</p>
-      <h3>{{t:home-ask-title}}</h3>
-      <div class="command"><code>333-nano enter</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-      <div class="command"><code>333-nano start</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-      <p>{{t:home-ask}}</p>
-      <p class="dim">{{t:home-ask-others}}</p>
-      <div class="command"><code>333-nano join {{invitation}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+      <p class="lede">{{t:home-join-lede}}</p>
+      {{html:get}}
     </div>
   </section>
 
@@ -134,5 +128,6 @@
 <script type="application/json" id="network-data">{{json:network}}</script>
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/home.js?v={{version}}"></script>
+<script type="module" src="/assets/choose.js?v={{version}}"></script>
 </body>
 </html>

@@ -38,3 +38,5 @@ moment = la { $day }-a de { $month ->
     [11] novembro
    *[12] decembro
   } { $year }, { $hour }:{ $minute } UTC
+language-offer = Legi en Esperanto
+language-offer-close = Fermi

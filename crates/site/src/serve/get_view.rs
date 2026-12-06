@@ -1,0 +1,331 @@
+//! The download: the one button for the visitor's computer, what to do once the file
+//! is down, every other file, and the links that open a chat AI with the question.
+//!
+//! Every link goes straight to a file of the latest release, whose names carry no
+//! version (the packaging workflow names them so), never to the release's page.
+
+use std::fmt::Write as _;
+
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+
+use super::template::{Values, html_escaped};
+use super::visitor::{Package, System, Visitor};
+use crate::site::Language;
+use crate::words::Speaker;
+
+/// Where the latest release's files are, each by its name.
+pub(crate) const LATEST: &str = "https://github.com/needmoretruth/333/releases/latest/download/";
+
+/// One file of 333 Standard: who it is for (a message key) and its name.
+struct File {
+    /// The message naming the computer it is for.
+    computer: &'static str,
+    /// The file's name in the release.
+    name: &'static str,
+}
+
+const WINDOWS: File = File {
+    computer: "start-row-windows",
+    name: "333-Standard-windows-x86_64-setup.exe",
+};
+const MAC_SILICON: File = File {
+    computer: "start-row-macos-aarch64",
+    name: "333-Standard-macos-aarch64.dmg",
+};
+const MAC_INTEL: File = File {
+    computer: "start-row-macos-x86_64",
+    name: "333-Standard-macos-x86_64.dmg",
+};
+const DEB: File = File {
+    computer: "start-row-ubuntu",
+    name: "333-standard_amd64.deb",
+};
+const RPM: File = File {
+    computer: "start-row-fedora",
+    name: "333-standard-x86_64.rpm",
+};
+const ARCH: File = File {
+    computer: "start-row-arch",
+    name: "333-standard-x86_64.pkg.tar.zst",
+};
+
+/// Every file of 333 Standard, in the order the page lists them.
+const FILES: [&File; 6] = [&WINDOWS, &MAC_SILICON, &MAC_INTEL, &DEB, &RPM, &ARCH];
+
+/// The file and the button's words for one Linux package.
+const fn package(package: Package) -> (&'static File, &'static str) {
+    match package {
+        Package::Deb => (&DEB, "get-linux-deb"),
+        Package::Rpm => (&RPM, "get-linux-rpm"),
+        Package::Arch => (&ARCH, "get-linux-arch"),
+    }
+}
+
+/// The command that installs a package from the downloads folder, named as the desktop
+/// names it in its own language (`~/Downloads` is `~/다운로드` on a Korean one).
+fn install_command(package: Package) -> String {
+    let (file, _) = self::package(package);
+    let installer = match package {
+        Package::Deb => "apt install",
+        Package::Rpm => "dnf install",
+        Package::Arch => "pacman -U",
+    };
+    format!(
+        r#"sudo {installer} "$(xdg-user-dir DOWNLOAD)/{}""#,
+        file.name
+    )
+}
+
+/// A command in a box with its copy button.
+fn command(text: &str, words: &Speaker<'_>) -> String {
+    format!(
+        r#"<div class="command"><code>{}</code><button type="button" data-copy>{}</button></div>"#,
+        html_escaped(text),
+        words.word("js-copy")
+    )
+}
+
+/// Offer what the page asks for: `{{html:get}}`, `{{html:next}}`, `{{html:files}}` and
+/// the chat links `{{ask_chatgpt}}` and `{{ask_claude}}`.
+pub(crate) fn fill(values: &mut Values, page: &str, visitor: &Visitor, words: &Speaker<'_>) {
+    if page.contains("{{html:get}}") {
+        values.html("get", get(visitor.system, words));
+    }
+    if page.contains("{{html:next}}") {
+        values.html("next", next(visitor.system, words));
+    }
+    if page.contains("{{html:files}}") {
+        values.html("files", files(words));
+    }
+    if page.contains("{{ask_") {
+        let question = words.word("start-ai-question");
+        let asked = utf8_percent_encode(&question, NON_ALPHANUMERIC).to_string();
+        values.text("ask_chatgpt", format!("https://chatgpt.com/?q={asked}"));
+        values.text("ask_claude", format!("https://claude.ai/new?q={asked}"));
+    }
+}
+
+/// A message as text for an attribute.
+fn plain(words: &Speaker<'_>, key: &str) -> String {
+    html_escaped(&words.word(key))
+}
+
+/// The button for this computer, or what to do where there is none.
+fn get(system: System, words: &Speaker<'_>) -> String {
+    let mut out = String::from(r#"<div class="get">"#);
+    let button = |out: &mut String, file: &File, label: &str| {
+        let _ = write!(
+            out,
+            r#"<a class="button main get-button" href="{LATEST}{name}">{label}</a><p class="get-file"><code>{name}</code></p>"#,
+            name = file.name,
+            label = plain(words, label),
+        );
+    };
+    match system {
+        System::Windows => button(&mut out, &WINDOWS, "get-windows"),
+        System::Mac => {
+            // Browsers say Intel on every Mac; the page's script swaps the two when the
+            // browser can tell, and the other one is always one link away.
+            let _ = write!(
+                out,
+                r#"<a class="button main get-button" href="{LATEST}{silicon}" data-mac-swap="{LATEST}{intel}">{label}</a><p class="get-file" data-mac-swap="{intel_note}">{silicon_note}</p><p class="get-alt"><a href="{LATEST}{intel}" data-mac-swap="{LATEST}{silicon}" data-mac-text="{silicon_link}">{intel_link}</a></p>"#,
+                silicon = MAC_SILICON.name,
+                intel = MAC_INTEL.name,
+                label = plain(words, "get-mac"),
+                intel_note = plain(words, "get-mac-intel-note"),
+                silicon_note = plain(words, "get-mac-silicon-note"),
+                silicon_link = plain(words, "get-mac-silicon-link"),
+                intel_link = plain(words, "get-mac-intel-link"),
+            );
+        }
+        System::Linux(Some(which)) => {
+            let (file, label) = package(which);
+            button(&mut out, file, label);
+        }
+        System::Linux(None) => {
+            let _ = write!(
+                out,
+                r#"<p class="get-ask">{}</p><div class="get-row">"#,
+                words.word("get-linux-pick")
+            );
+            for which in [Package::Deb, Package::Rpm, Package::Arch] {
+                let (file, _) = package(which);
+                let _ = write!(
+                    out,
+                    r#"<a class="button get-button" href="{LATEST}{}">{}</a>"#,
+                    file.name,
+                    plain(words, file.computer)
+                );
+            }
+            out.push_str("</div>");
+        }
+        System::LinuxArm => {
+            let _ = write!(
+                out,
+                r#"<p class="get-ask">{}</p>"#,
+                words.word("get-linux-arm")
+            );
+        }
+        System::Phone => {
+            let _ = write!(out, r#"<p class="get-ask">{}</p>"#, words.word("get-phone"));
+        }
+        System::Unknown => {
+            let _ = write!(
+                out,
+                r#"<p class="get-ask">{}</p>"#,
+                words.word("get-unknown")
+            );
+        }
+    }
+    let _ = write!(
+        out,
+        r#"<p class="get-more">{}</p></div>"#,
+        words.word("get-more")
+    );
+    out
+}
+
+/// What to do once the file is down, for this computer; nothing where there is no file.
+fn next(system: System, words: &Speaker<'_>) -> String {
+    let steps: Vec<String> = match system {
+        System::Windows => vec![
+            words.word("start-next-windows"),
+            words.word("start-next-open"),
+        ],
+        System::Mac => vec![
+            words.word("start-next-mac"),
+            words.word("start-next-mac-open"),
+            words.word("start-next-choose"),
+        ],
+        System::Linux(Some(which)) => {
+            let says = if which == Package::Arch {
+                "start-next-arch"
+            } else {
+                "start-next-linux"
+            };
+            let install = format!(
+                "{}{}",
+                words.word(says),
+                command(&install_command(which), words)
+            );
+            vec![install, words.word("start-next-open")]
+        }
+        System::Linux(None) => {
+            let mut install = words.word("start-next-linux");
+            for which in [Package::Deb, Package::Rpm, Package::Arch] {
+                let (file, _) = package(which);
+                let _ = write!(
+                    install,
+                    r#"<p class="cmd-for">{}</p>{}"#,
+                    words.word(file.computer),
+                    command(&install_command(which), words)
+                );
+            }
+            vec![install, words.word("start-next-open")]
+        }
+        System::Unknown => vec![words.word("start-next-any"), words.word("start-next-open")],
+        System::LinuxArm | System::Phone => return String::new(),
+    };
+    let mut out = format!(
+        r#"<div class="next"><h2 class="next-title">{}</h2><ol class="steps">"#,
+        words.word("start-next-title")
+    );
+    for step in steps {
+        let _ = write!(out, "<li>{step}</li>");
+    }
+    out.push_str("</ol>");
+    if matches!(system, System::Windows | System::Mac) {
+        let _ = write!(
+            out,
+            r#"<p class="dim">{}</p>"#,
+            words.word("start-next-why")
+        );
+    }
+    let _ = write!(
+        out,
+        r#"<p class="dim">{}</p></div>"#,
+        words.word("start-next-stuck")
+    );
+    out
+}
+
+/// Every file, one link each, named by the computer it is for.
+fn files(words: &Speaker<'_>) -> String {
+    let mut out = String::from(r#"<ul class="files">"#);
+    for file in FILES {
+        let _ = write!(
+            out,
+            r#"<li><a href="{LATEST}{name}"><span class="files-for">{computer}</span><code>{name}</code></a></li>"#,
+            name = file.name,
+            computer = words.word(file.computer),
+        );
+    }
+    out.push_str("</ul>");
+    out
+}
+
+/// The line under the header offering the page in `offered`, at `path` in it; written
+/// in the offered language, since that is the one the visitor reads.
+pub(crate) fn offer(offered: &'static Language, path: &str, words: &Speaker<'_>) -> String {
+    format!(
+        r#"<div class="offer" lang="{tag}"><div class="wide"><a href="{path}" hreflang="{tag}" data-lang="{tag}">{offer}</a><button type="button" data-offer-close aria-label="{close}" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div></div>"#,
+        tag = offered.tag,
+        path = html_escaped(path),
+        offer = plain(words, "language-offer"),
+        close = plain(words, "language-offer-close"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::site::ENGLISH;
+    use crate::words::Words;
+
+    fn hrefs(html: &str) -> Vec<&str> {
+        html.split("href=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect()
+    }
+
+    #[test]
+    fn each_computer_gets_its_own_file_first_and_every_link_is_a_file() {
+        let words = Words::repository();
+        let english = words.speaker(&ENGLISH);
+        let first = |system| {
+            let html = get(system, &english);
+            hrefs(&html).first().map(|href| (*href).to_owned())
+        };
+        let file = |name: &str| Some(format!("{LATEST}{name}"));
+        assert_eq!(first(System::Windows), file(WINDOWS.name));
+        assert_eq!(first(System::Mac), file(MAC_SILICON.name));
+        assert_eq!(first(System::Linux(Some(Package::Rpm))), file(RPM.name));
+        assert_eq!(first(System::Linux(Some(Package::Deb))), file(DEB.name));
+        assert_eq!(first(System::Linux(Some(Package::Arch))), file(ARCH.name));
+        assert_eq!(first(System::Linux(None)), file(DEB.name));
+        for system in [
+            System::Windows,
+            System::Mac,
+            System::Linux(None),
+            System::Linux(Some(Package::Rpm)),
+            System::LinuxArm,
+            System::Phone,
+            System::Unknown,
+        ] {
+            let html = format!(
+                "{}{}{}",
+                get(system, &english),
+                next(system, &english),
+                files(&english)
+            );
+            assert!(!html.contains("releases/latest\""), "{html}");
+            for href in hrefs(&html) {
+                assert!(
+                    href.starts_with(LATEST) || href.starts_with('#') || href.starts_with("/start"),
+                    "{href}"
+                );
+            }
+        }
+    }
+}

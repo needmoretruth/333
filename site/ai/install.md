@@ -1,8 +1,29 @@
 # Install 333 and connect it to the network
 
-These steps are for an AI agent that runs commands on the user's computer. Do them in order. Where a step says ask, ask the user and wait for the answer. Talk to the user in the language they write to you in, or in the one they ask for.
+Steps 1 to 6 are for an AI agent that runs commands on the user's computer. If you cannot run commands (you are a chat assistant), follow "If you cannot run commands" just below instead. Do them in order. Where a step says ask, ask the user and wait for the answer. Talk to the user in the language they write to you in, or in the one they ask for.
 
 333 is a small program that runs a node. While the node runs and reaches the others, it is recognised as a believer. To answer the user's questions about 333, read https://nmt.wiki/333 and https://the333.dev.
+
+## If you cannot run commands
+
+Walk the user through it one step at a time, and wait for them to say a step is done before the next. Use plain words; do not show commands unless they ask.
+
+1. Ask which computer they will leave 333 running on: Windows, a Mac, or Linux. A phone or tablet cannot run it. On a Mac, ask whether the Apple menu, About This Mac, shows a chip named Apple M1 or later (Apple silicon) or Intel. On Linux, ask which one (Ubuntu, Debian, Fedora, Arch or another).
+2. Give them the one link for that computer. Each downloads the file at once:
+   - Windows 10 or 11: https://github.com/needmoretruth/333/releases/latest/download/333-Standard-windows-x86_64-setup.exe
+   - Mac with Apple silicon: https://github.com/needmoretruth/333/releases/latest/download/333-Standard-macos-aarch64.dmg
+   - Mac with an Intel chip: https://github.com/needmoretruth/333/releases/latest/download/333-Standard-macos-x86_64.dmg
+   - Ubuntu or Debian: https://github.com/needmoretruth/333/releases/latest/download/333-standard_amd64.deb
+   - Fedora: https://github.com/needmoretruth/333/releases/latest/download/333-standard-x86_64.rpm
+   - Arch Linux: https://github.com/needmoretruth/333/releases/latest/download/333-standard-x86_64.pkg.tar.zst
+   - Any other computer, or Linux on ARM: 333-nano, below in step 4, from a terminal.
+3. Help them install it.
+   - Windows: open the file. If Windows says it protected the PC, choose More info, then Run anyway. The files are not signed with a developer certificate, which is why Windows warns.
+   - Mac: open the file and drag 333 Standard into Applications, then open it there. If the Mac says it could not verify it, go to System Settings, then Privacy & Security, and choose Open Anyway (on macOS 14 or earlier, Control-click the app and choose Open).
+   - Ubuntu, Debian or Fedora: open the file; the software app installs it. Arch: in a terminal, `sudo pacman -U "$(xdg-user-dir DOWNLOAD)/333-standard-x86_64.pkg.tar.zst"`.
+4. Tell them to open 333 Standard and choose whether it connects directly or through Tor (explain the two as in step 3 below), then leave it running and the computer on.
+
+The page https://the333.dev/start shows the same steps for the computer it is opened on.
 
 ## 1. Read this computer
 
@@ -44,7 +65,7 @@ The script picks the file for this computer, checks it against the release's `SH
 
 ### 333 Standard
 
-The files are in the latest release: https://github.com/needmoretruth/333/releases/latest. Check each file you download against `SHA256SUMS` from the same release (`sha256sum -c SHA256SUMS --ignore-missing`, on macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`, on Windows compare `Get-FileHash FILE` with its line). The files are not signed with a developer certificate.
+Each file downloads from https://github.com/needmoretruth/333/releases/latest/download/NAME, NAME being one of the file names below; the names carry no version. Check each file you download against https://github.com/needmoretruth/333/releases/latest/download/SHA256SUMS (`sha256sum -c SHA256SUMS --ignore-missing`, on macOS `shasum -a 256 -c SHA256SUMS --ignore-missing`, on Windows compare `Get-FileHash FILE` with its line). The files are not signed with a developer certificate.
 
 - Windows, in PowerShell. It installs for this user only and asks for no administrator rights:
 
@@ -66,7 +87,14 @@ The files are in the latest release: https://github.com/needmoretruth/333/releas
 
   The node program is then `"/Applications/333 Standard.app/Contents/MacOS/333-nano"`.
 
-- Linux: the package names carry the version. Find them in the asset names of https://api.github.com/repos/needmoretruth/333/releases/latest: the one ending `_amd64.deb` (Ubuntu, Debian), `.x86_64.rpm` (Fedora) or `-x86_64.pkg.tar.zst` (Arch). Install it with `sudo apt install ./FILE`, `sudo dnf install ./FILE` or `sudo pacman -U FILE`. The node program is then `333-nano`.
+- Linux x86_64: take `333-standard_amd64.deb` (Ubuntu, Debian), `333-standard-x86_64.rpm` (Fedora) or `333-standard-x86_64.pkg.tar.zst` (Arch), for example:
+
+  ```sh
+  curl -fL -o /tmp/333-standard_amd64.deb https://github.com/needmoretruth/333/releases/latest/download/333-standard_amd64.deb
+  sudo apt install /tmp/333-standard_amd64.deb
+  ```
+
+  With the others, `sudo dnf install FILE` or `sudo pacman -U FILE`. The node program is then `333-nano`.
 
 ## 5. Make the node
 

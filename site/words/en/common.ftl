@@ -38,3 +38,5 @@ moment = { $month ->
     [11] November
    *[12] December
   } { $day }, { $year }, { $hour }:{ $minute } UTC
+language-offer = Read in English
+language-offer-close = Close

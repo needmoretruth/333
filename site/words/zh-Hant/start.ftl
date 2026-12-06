@@ -1,23 +1,18 @@
 # Take the program: the installers, every file, and the first commands.
 
 start-meta-title = 取得程式 · 333
-start-meta-description = 在 Windows、macOS 或 Linux 上安裝 333 Standard 或 333-nano，或把 nano zero 寫進 ESP32-S3 開發板，並對照發布版本檢查每個檔案。
+start-meta-description = 下載 Windows、macOS 或 Linux 版 333 Standard，在終端機裡執行 333-nano，或把 nano zero 寫入 ESP32-S3 開發板。AI 可以一步步帶你完成。
 
 start-heading = 取得程式
-start-lede = 333 是一個小程式，放在一台閒置的電腦上一直執行。它有三種形式，選適合你的那一種。如果安裝有困難，也可以<a href="#ai">交給 AI 來裝</a>。
-start-files-machine = 你的機器
-start-row-macos-aarch64 = Mac，Apple 晶片
-start-row-macos-x86_64 = Mac，Intel
+start-lede = 333 是一個小程式，放在一台閒置的電腦上一直執行。大多數人用桌面應用程式 333 Standard。
+start-row-macos-aarch64 = Apple 晶片的 Mac
+start-row-macos-x86_64 = Intel 晶片的 Mac
 start-row-windows = Windows
 start-rule = 在你啟動之前，什麼都不會開始。
-start-rule-detail = 安裝指令稿只放下一個檔案，不執行任何東西。只有當你自己執行 <code>333-nano start</code> 或 <code>333-nano run</code>，或在 333 Standard 的視窗裡建立節點時，你的節點才第一次連線別人。
-start-standard-title = 333 Standard
-start-standard-p = 桌面應用：節點、它的視窗和它的模組，一次裝好。安裝後打開它，在視窗裡建立你的節點。視窗只顯示一次備份字串，請記下來。
-start-files-file = 檔案
+start-rule-detail = 安裝指令稿只放下一個檔案，不執行任何東西。只有當你自己執行 <code>333-nano start</code> 或 <code>333-nano run</code>，或在 333 Standard 裡選擇連線方式時，你的節點才第一次連線別人。
 start-row-ubuntu = Ubuntu 和 Debian
 start-row-fedora = Fedora
 start-row-arch = Arch Linux
-start-standard-after = Linux 套件的名稱裡帶有版本號，所以這些連結會打開發布頁面。這裡的檔案都沒有開發者憑證簽章，所以 Windows 或 Mac 可能會拒絕打開，直到你手動允許。
 start-nano-title = 333-nano
 start-nano-p = 只有節點的程式，適合終端機、伺服器或小型機器。在 Linux 或 Mac 上，打開終端機：
 start-nano-installer = 安裝指令稿會為它所在的機器選好檔案，對照發布版本的 <code>SHA256SUMS</code> 檢查，然後放到 <code>~/.local/bin/333-nano</code>。它不啟動任何東西，也不需要密碼。<a href="/install.sh">先讀一讀</a>，它很短。
@@ -27,10 +22,9 @@ start-nano-invite = 如果有人給了你邀請，就用它代替 <code>enter</c
 start-nano-windows = 在 Windows 上，可以在 WSL2 裡執行 333-nano，或者使用內含 333-nano 的 333 Standard。
 start-zero-title = nano zero
 start-zero-p = 在一塊 16 MB 快閃記憶體、8 MB PSRAM 的 ESP32-S3 開發板上只執行節點。用 333 Standard 寫進開發板，或者用 333-nano：先 <code>333-nano module add esp32</code>，再 <code>333-nano esp32 flash</code>。
-start-check-title = 檢查檔案
-start-check-p = 所有檔案都在<a href="https://github.com/needmoretruth/333/releases/latest">發布頁面</a>上。<code>sha256sum -c SHA256SUMS --ignore-missing</code> 會在與發布頁面上逐位元組相同的檔案旁顯示 <code>OK</code>。<code>gh attestation verify FILE --repo needmoretruth/333</code> 會說明它由本儲存庫的工作流程建置，以及來自哪個提交。
+start-check-p = 要驗證檔案，把 <a href="https://github.com/needmoretruth/333/releases/latest/download/SHA256SUMS">SHA256SUMS</a> 下載到同一個資料夾：<code>sha256sum -c SHA256SUMS --ignore-missing</code> 會在每個與發布檔案逐位元組相同的檔案旁顯示 <code>OK</code>。<code>gh attestation verify FILE --repo needmoretruth/333</code> 會說明它由本儲存庫的工作流程從哪個提交建置。
 
-start-ai-title = 讓 AI 來安裝
+start-ai-title = 問 AI
 start-ai-p = 把這段話貼給能在你電腦上執行指令的 AI，例如 Claude Code、Codex 或 opencode。它會查看你的電腦，請你在 Standard 和 Nano 之間、直接連線和透過 Tor 之間做選擇，然後安裝、啟動節點，並檢查是否已連上。
 start-ai-after = 提示詞是英文的，AI 會用你寫給它的語言，或你指定的語言回答。它照<a href="/ai/install.md">這些步驟</a>做。
 start-archive-title = 歸檔
@@ -41,3 +35,21 @@ start-archive-founder = 創始者的節點從網路開始起就一直做完整�
 start-archive-after = 模組在保存任何東西之前會核對每個檔案和每個簽章；設了 <code>trust</code>，就只接受創始者的歸檔簽過章的內容。
 start-archive-standard = 用 333 Standard 的話，用它附帶的 333-nano 執行同樣的指令（Windows 上在命令提示字元裡），再在視窗裡打開 Archive。這個 333-nano 在：
 start-archive-hope = 我們希望更多信徒執行完整歸檔，這樣即使創始者的節點停下，紀錄也能留下來。
+start-next-title = 下載之後
+start-next-windows = 打開檔案並安裝。如果 Windows 顯示「Windows 已保護您的電腦」，按<b>其他資訊</b>，再按<b>仍要執行</b>。
+start-next-mac = 打開檔案，把 <b>333 Standard</b> 拖進<b>應用程式</b>。
+start-next-mac-open = 打開 333 Standard。如果 Mac 說無法驗證它，前往<b>系統設定</b>的<b>隱私權與安全性</b>，按<b>仍要打開</b>。
+start-next-choose = 選擇直接連線還是透過 Tor 連線，然後讓它一直執行。
+start-next-open = 打開 333 Standard，選擇直接連線還是透過 Tor 連線，然後讓它一直執行。
+start-next-arch = 在終端機裡執行：
+start-next-linux = 打開檔案安裝，或在終端機裡執行對應的指令：
+start-next-any = 打開檔案並安裝。
+start-next-why = 333 沒有用開發者憑證簽署，所以 Windows 和 macOS 第一次打開時會警告。
+start-next-stuck = 卡住了？<a href="#ai">問問 AI</a>，它會一步步帶你完成。
+start-files-title = 所有電腦
+start-ai-chat-title = 在聊天裡
+start-ai-chat-p = ChatGPT、Claude、Gemini 或其他聊天 AI 可以一步步帶你完成，你只要跟著點。按鈕會帶著這個問題打開它；用別的 AI 就複製這個問題。
+start-ai-question = 我想在自己的電腦上執行 333。請讀 https://the333.dev/ai/install.md ，一步一步教我。每一步我自己來做。
+start-ai-ask-chatgpt = 問 ChatGPT
+start-ai-ask-claude = 問 Claude
+start-ai-agent-title = 用能執行指令的 AI

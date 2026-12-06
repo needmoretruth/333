@@ -280,13 +280,6 @@ details.more > div { padding: 0 0 8px; }
 .reading th, .reading td { text-align: left; vertical-align: top; padding: 12px 10px 12px 0; border-bottom: 1px solid var(--rule); }
 .reading thead th { color: var(--dim); font-size: var(--small); font-weight: 600; }
 .reading td a { display: block; margin-bottom: 6px; font-family: var(--mono); font-size: .8125rem; }
-/* A phone: each file under its machine, so its whole name fits on one line. */
-@media (max-width: 600px) {
-  .reading table.files thead { display: none; }
-  .reading table.files tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--rule); }
-  .reading table.files th, .reading table.files td { display: block; padding: 0; border: 0; }
-  .reading table.files td a { margin: 4px 0 0; }
-}
 /* Words that are one thing (a command, a file name, a name with its particle) never break inside. */
 .w { white-space: nowrap; }
 .text-note { color: var(--dim); font-size: var(--small); margin: 0 0 1.6em; }
@@ -304,3 +297,79 @@ details.more > div { padding: 0 0 8px; }
 .invites li { min-width: 0; }
 .invites p { margin: 6px 2px 0; font-size: .9375rem; }
 .actions.left { justify-content: flex-start; margin-top: 1.6em; }
+
+/* The page offered in the visitor's own language, under the header. */
+.offer { background: var(--raised); border-bottom: 1px solid var(--rule); }
+.offer .wide { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
+.offer a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
+.offer a:hover { text-decoration: underline; }
+.offer button {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; padding: 0;
+  border: 0; background: none; color: var(--dim); cursor: pointer;
+}
+.offer button:hover { color: var(--ink); }
+.offer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
+
+/* Take the program: the file for this computer on the left, what to do with it on the right. */
+.get-band { padding: clamp(40px, 6vw, 96px) 0 clamp(56px, 7vw, 104px); }
+.get-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(40px, 6vw, 112px); align-items: start; }
+.get-main h1 { font-size: clamp(2.25rem, 1.4rem + 3.4vw, 4rem); letter-spacing: -.035em; margin-bottom: .4em; }
+.get-main .lede { max-width: 34rem; margin-bottom: 1.5em; }
+.get { display: grid; justify-items: start; }
+.get .get-button.main { min-height: 56px; padding: 0 30px; font-size: 1.125rem; }
+.get-file { margin: 12px 0 0; color: var(--dim); font-size: var(--small); }
+.get-file code { background: none; padding: 0; font-size: .8125rem; }
+.get-alt { margin: 4px 0 0; font-size: .9375rem; }
+.get-ask { margin: 0 0 14px; font-size: var(--lede); font-weight: 600; }
+.get-ask a { font-weight: 600; }
+.get-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.get-more { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 28px 0 0; font-size: .9375rem; }
+.get-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--dim); }
+.get-more a:hover { color: var(--ink); }
+.next { border-top: 1.5px solid var(--ink); padding-top: 22px; }
+.next-title { font-size: clamp(1.25rem, 1.1rem + .4vw, 1.5rem); letter-spacing: -.018em; margin: 0 0 20px; }
+.next ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 0 0 1.4em; }
+.next ol.steps li { counter-increment: step; position: relative; padding: 0 0 18px 46px; margin: 0; }
+.next ol.steps li::before {
+  content: counter(step); position: absolute; left: 0; top: -1px;
+  display: grid; place-items: center; width: 30px; height: 30px; border: 1.5px solid var(--ink); border-radius: 50%;
+  font-weight: 700; font-size: .875rem; line-height: 1;
+}
+.next .command { margin: 10px 0 4px; }
+.next .command code { font-size: .8125rem; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.next .cmd-for { margin: 14px 0 0; font-weight: 600; font-size: var(--small); }
+.next p { margin-bottom: .6em; }
+@media (max-width: 900px) {
+  .get-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .get .get-button.main { width: 100%; }
+}
+
+/* Every file, one link each. */
+.files { list-style: none; padding: 0; margin: 24px 0 28px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.files a {
+  display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 18px 20px;
+  border: 1px solid var(--rule-strong); border-radius: var(--r-control); text-decoration: none;
+  transition: border-color .15s var(--ease), transform .2s var(--spring);
+}
+.files a:hover { border-color: var(--ink); }
+.files a:active { transform: scale(.98); }
+.files-for { font-weight: 600; font-size: 1.0625rem; }
+.files code { background: none; padding: 0; color: var(--dim); font-size: .8125rem; }
+@media (max-width: 900px) { .files { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .files { grid-template-columns: minmax(0, 1fr); } }
+
+/* The sections below: a name over two halves, each a readable measure, on a computer. */
+.start h2 { font-size: clamp(1.75rem, 1.25rem + 1.5vw, 2.5rem); letter-spacing: -.035em; }
+.start .measure { max-width: 46rem; }
+.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(32px, 5vw, 96px); margin-top: 28px; }
+.split > div > h3:first-child { margin-top: 0; }
+.start .command { margin: 0 0 12px; }
+.get-band + .band { border-top: 1px solid var(--rule); }
+.start .rule { border-top: 1.5px solid var(--ink); padding: 18px 0 4px; margin: 2em 0; }
+.start ul:not(.files) { padding-left: 1.2em; }
+.start li { margin-bottom: .5em; }
+.command.ask code { font-family: var(--sans); font-size: .9375rem; letter-spacing: 0; }
+@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
+

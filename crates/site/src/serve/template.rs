@@ -289,13 +289,11 @@ mod tests {
         let mut values = Values::default();
         values.text("praying", "<3>");
         values.text("epoch", "9");
-        let page = "<b title=\"{{a:js-state-awake}}\">{{t:home-join-others}}</b>\
+        let page = "<b title=\"{{a:js-state-awake}}\">{{t:get-unknown}}</b>\
                     {{t:home-hero-foot|praying|epoch}}{{t:no-such-key}}";
         assert_eq!(
             render(page, &values, &english),
-            "<b title=\"This site&#39;s node is awake\">333 Standard, the desktop app for \
-             Windows, macOS and Linux, and every other file are on \
-             <a href=\"/start\">Take the program</a>.</b>\
+            "<b title=\"This site&#39;s node is awake\">Pick your computer from <a href=\"/start#files\">the list of files</a>.</b>\
              <span data-figure=\"praying\">&lt;3&gt;</span> praying in epoch \
              <span data-figure=\"epoch\">9</span>{{t:no-such-key}}"
         );
