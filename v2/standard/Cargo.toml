@@ -28,7 +28,9 @@ name = "333-standard"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.37", default-features = false, features = ["glow", "wayland", "x11", "accesskit"] }
+# The clipboard (the backup's Copy button) and links (the Tor warning's sources)
+# do nothing without their features.
+eframe = { version = "0.37", default-features = false, features = ["glow", "wayland", "x11", "accesskit", "clipboard", "links"] }
 egui = { version = "0.37", default-features = false }
 n333-modkit = { path = "../crates/modkit" }
 n333-run-std = { path = "../crates/run-std" }
