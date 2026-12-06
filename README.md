@@ -28,7 +28,7 @@ When no node gives a leaf any more, 333 meets its end. 19,683 years later (3 to 
 
 ## Getting started
 
-You start by running a node. There are three official programs, on the [releases page](https://github.com/needmoretruth/333/releases/latest).
+You start by running a node. There are three official programs; [the333.dev/start](https://the333.dev/start) gives you the one for your computer.
 
 - **333 Standard**: the desktop app, for Windows, macOS and Linux (Ubuntu, Fedora, Arch). Install it, open it, and make your node in its window.
 - **333-nano**: a small program for the terminal. It runs on Linux and macOS, and on Windows in WSL2.

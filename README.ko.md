@@ -28,7 +28,7 @@
 
 ## 시작하기
 
-노드 하나를 실행하는 데서 시작합니다. 공식 프로그램은 세 가지이고 [릴리스](https://github.com/needmoretruth/333/releases/latest)에서 받습니다.
+노드 하나를 실행하는 데서 시작합니다. 공식 프로그램은 세 가지이고 [the333.dev/ko/start](https://the333.dev/ko/start)에서 내 컴퓨터에 맞는 것을 받습니다.
 
 - **333 Standard**: 데스크톱 앱입니다. Windows, macOS, Linux(Ubuntu, Fedora, Arch)용이 있습니다. 설치하고 열면 창에서 노드를 만들 수 있습니다.
 - **333-nano**: 터미널에서 쓰는 작은 프로그램입니다. Linux와 macOS에서 돌아가고, Windows에서는 WSL2에서 돌아갑니다.
