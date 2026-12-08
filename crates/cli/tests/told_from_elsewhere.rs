@@ -146,7 +146,7 @@ fn what_another_terminal_asks_for_is_done_by_the_vigil_and_refused_by_it() {
     // it too: 10 in twelve is twelve, and is written 10 again.
     let (said, out) = client(&asked.home, &["--count-in", "twelve", "say", "10"]);
     assert!(said, "{out}");
-    let epoch = said_in(&out, 12).expect("the vigil said it");
+    let epoch = said_in(&out, 12).unwrap_or_else(|| panic!("the vigil said it: {out}"));
     assert!(out.contains("said     #10 in epoch"), "{out}");
 
     // The vigil's own refusal, in its own words, and a failure here.
