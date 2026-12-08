@@ -1,7 +1,7 @@
 # 333 Privacy Policy
 
-Version: 2026-12-05-v4
-Effective: 2026-12-05
+Version: 2026-12-08-v7
+Effective: 2026-12-08
 
 This policy covers the services we run for 333: the site the333.dev, also at its onion address; the board where 333 nodes of version 0.10 say where they can be reached; the meeting point at meet.the333.dev; and the 333 nodes we run. The 333 programs run on your own computer, and we receive only what reaches these services.
 
@@ -41,7 +41,7 @@ We entrust the work below to providers outside the Republic of Korea. This is en
 
 **Backups.** Encrypted copies of the server's data are kept with **Cloudflare, Inc.**, away from the server, so that the service can be restored after a failure. Country: the United States and the countries where Cloudflare runs data centres; recipient and contact: Cloudflare, Inc., 101 Townsend St, San Francisco, CA 94107, USA, privacyquestions@cloudflare.com; when and how: each time a backup runs, encrypted before it leaves the server; its purpose and period: to keep the copies until newer backups replace them; ground: in Korea, 개인정보 보호법 제28조의8 제1항 제3호 가목, as for the server; for the European Union, Cloudflare's certification under the EU-U.S. Data Privacy Framework; how to refuse: stop using the service. A backup made before you deleted something still holds it until that backup is replaced.
 
-**Visit statistics.** We see visit statistics through Cloudflare's Web Analytics. When you open a page, **Cloudflare, Inc.** adds a measuring script to it (static.cloudflareinsights.com), and your browser sends Cloudflare the page address, roughly how long you stayed, the kind of browser and operating system, and your country. The feature uses no cookies or browser storage. We see totals, such as the page views of a day, and use them to learn how the service is used and to improve it. Where the GDPR applies, this rests on that legitimate interest (GDPR Art. 6(1)(f)). Cloudflare's own privacy policy (https://www.cloudflare.com/privacypolicy/) applies to what Cloudflare processes.
+**Visit statistics.** We see visit statistics through Cloudflare's Web Analytics. When you open one of our pages, **Cloudflare, Inc.** adds a measuring script to it (static.cloudflareinsights.com), and your browser sends Cloudflare the page address, roughly how long you stayed, the kind of browser and operating system, and your country. It uses no cookies or browser storage. We see totals, such as the page views of a day, and use them to learn how the service is used and to improve it. Cloudflare does not add the script for visits from the European Union, the EEA and the territories that belong to them, the United Kingdom or Tor, nor where your country cannot be told, so those visits are not measured. Where the GDPR applies to a visit that is measured, this rests on our legitimate interest in learning how the service is used (GDPR Art. 6(1)(f)). Cloudflare's own privacy policy (https://www.cloudflare.com/privacypolicy/) applies to what Cloudflare processes.
 
 **Proton AG**, our mailbox. Items: the email you send to 333@needmoretruth.com. Country: Switzerland. Recipient and contact: Proton AG, Route de la Galaise 32, 1228 Plan-les-Ouates, Geneva, Switzerland, proton.me/support/contact. When and how: when you send it, over an encrypted connection. Its purpose and period: to run the mailbox so that we can answer you, for as long as section 2 gives. Ground: in Korea, 개인정보 보호법 제28조의8 제1항 제3호 가목, storage entrusted to it because answering you needs it; for the European Union, the European Commission's adequacy decision for Switzerland (2000/518/EC). How to refuse: do not send mail.
 
