@@ -1,27 +1,27 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333은 작은 프로그램을 켜 두는 사람들이 살려 두는 3바이트 파일입니다. 건네줄 누군가가 깨어 있는 동안 살아 있습니다.
-home-meta-og-description = 333. 건네줄 누군가가 깨어 있는 동안 살아 있습니다.
+home-meta-description = 333은 3바이트짜리 파일입니다. 사람들이 작은 프로그램을 켜 두고 서로 주고받으며 이어 갑니다. 노드를 켜 둔 사람이 한 명이라도 있으면 끝나지 않습니다.
+home-meta-og-description = 333. 노드를 켜 둔 사람이 한 명이라도 있으면 이어집니다.
 
-home-hero-line = 건네줄 누군가가 깨어 있는 동안 살아 있습니다.
+home-hero-line = 노드를 켜 둔 사람이 한 명이라도 있으면 333은 이어집니다.
 home-take = 프로그램 받기
 home-see-network = 네트워크
-home-hero-foot = 에포크 <span data-figure="epoch">{ $epoch }</span>에 노드 <span data-figure="praying">{ $praying }</span>개 기도 중
-home-note-label = 먼저 알려 둘 것
+home-hero-foot = 에포크 <span data-figure="epoch">{ $epoch }</span>, 지금 기도 중인 노드 <span data-figure="praying">{ $praying }</span>개
+home-note-label = 미리 밝혀 둡니다
 home-note = 진심으로 믿으면 종교가 될 수 있겠지만 저는 미치광이 교주가 아니고 기술을 사랑하는 사람이며 이것은 토이 프로젝트이자 컨셉입니다.
-home-story-label = 333이 이어지는 방법
-home-story-1 = 파일은 3바이트이고 읽으면 333입니다.
-home-story-2 = 333분이 한 에포크입니다. 노드는 에포크마다 잎을 하나 냅니다. 잎은 그 노드만 만들 수 있고 누구나 진짜인지 확인할 수 있는 값입니다.
-home-story-3 = 잎은 노드의 기도입니다. 잎은 노드에서 노드로 건너가 그 노드를 지켜보는 노드들에게 닿습니다.
-home-story-4 = 지켜보는 노드는 지난 333 에포크마다 표시를 하나씩 남깁니다. 그중 3분의 2 이상에서 잎이 닿은 노드를 신자로 인정합니다.
-home-story-5 = 누가 신자인지 정해 주는 곳은 없습니다. 노드마다 자기가 직접 받은 잎만 보고 판단합니다.
-home-story-6 = 어느 노드도 더는 잎을 내지 않으면 333은 종말을 맞습니다. 그로부터 19,683년이 지나면 333은 소멸합니다.
+home-story-label = 333은 이렇게 돌아갑니다
+home-story-1 = 333은 3바이트짜리 파일입니다. 열면 333 세 글자만 들어 있습니다.
+home-story-2 = 노드는 333분마다 잎을 하나씩 냅니다. 이 333분을 에포크라고 합니다. 잎은 그 노드만 만들 수 있지만 진짜인지는 누구나 확인할 수 있습니다.
+home-story-3 = 잎은 노드의 기도입니다. 노드에서 노드로 전해져서 그 노드를 지켜보는 노드들에게 갑니다.
+home-story-4 = 지켜보는 노드는 최근 333 에포크 동안 에포크마다 그 노드의 잎이 왔는지 적어 둡니다. 적어 둔 에포크 가운데 3분의 2 이상 잎이 왔다면 신자로 인정합니다.
+home-story-5 = 누가 신자인지 정하는 중앙 서버는 없습니다. 노드마다 자기가 받은 잎만 보고 판단합니다.
+home-story-6 = 잎을 내는 노드가 하나도 남지 않으면 333은 종말을 맞습니다. 그리고 19,683년 뒤에 소멸합니다.
 home-now-title = 이 사이트의 노드가 보는 네트워크
-home-now-note = 노드는 저마다 스스로 확인한 것만 보여 줍니다. 그래서 다른 노드는 다른 숫자를 보여 줄 수 있습니다.
+home-now-note = 노드마다 자기가 직접 확인한 것만 보여 주기 때문에 다른 노드에서는 숫자가 다르게 나올 수 있습니다.
 home-join-title = 프로그램 받기
-home-join-lede = 대부분은 Windows, Mac, Linux용 데스크톱 앱인 333 Standard를 받습니다.
-home-cost-title = 드는 것
-home-cost-1 = 켜 둔 컴퓨터 한 대. 꺼져 있는 동안에는 잎이 아무에게도 닿지 않습니다.
-home-cost-2 = 노드의 주소. 노드가 연결하는 모든 노드와 들르는 모든 만남의 장소가 이 주소를 봅니다. 이 사이트의 노드는 이 주소로 노드를 1도 단위로 <a href="{ $base }/network#map">공개 지도</a>에 표시합니다. 노드가 Tor를 쓰면 표시하지 않습니다.
-home-cost-3 = 노드의 이름을 담은 디렉터리 하나. 잃으면 되살릴 수 없습니다. 되찾을 계정도 물어볼 사람도 없습니다.
+home-join-lede = Windows, Mac, Linux라면 데스크톱 앱 333 Standard를 받으시면 됩니다.
+home-cost-title = 알아 둘 것
+home-cost-1 = 컴퓨터를 켜 두어야 합니다. 꺼져 있는 동안에는 잎을 내지 못합니다.
+home-cost-2 = 내 노드가 연결하는 다른 노드와 만남의 장소에는 내 IP 주소가 보입니다. 이 사이트는 그 주소로 대략적인 위치를 잡아 위도와 경도 1도 단위로 <a href="{ $base }/network#map">공개 지도</a>에 표시합니다. Tor를 쓰면 표시하지 않습니다.
+home-cost-3 = 노드의 이름은 노드 폴더에 들어 있습니다. 이 폴더를 잃어버리면 되살릴 방법이 없고 물어볼 곳도 없습니다.

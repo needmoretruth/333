@@ -36,6 +36,14 @@ start-ai-ask-chatgpt = Ask ChatGPT
 start-ai-ask-claude = Ask Claude
 start-ai-agent-title = With an AI that runs commands
 start-ai-p = Paste this into an AI that runs commands on your computer, such as Claude Code, Codex or opencode. It looks at your computer, asks you to choose Standard or Nano and a direct connection or Tor, then installs, starts the node and checks that it connected.
+start-ai-agent-prompt =
+    Install 333 on this computer and connect it to the 333 network. Read https://the333.dev/ai/install.md and follow it.
+    1. Read this computer's environment (operating system, CPU, whether it is WSL).
+    2. Explain how 333 Standard and 333-nano differ on this computer, then ask me which one to install.
+    3. Explain connecting directly or through Tor, then ask me which.
+    4. Install what I chose, make the node, and have it start again by itself after a restart.
+    5. Check that it is connected to 333 and show me.
+    Talk to me in the language I normally write to you in, or in the language I ask for.
 start-ai-after = The AI answers in the language you write to it in, or in the one you ask for. It follows <a href="/ai/install.md">these steps</a>.
 
 start-nano-title = 333-nano

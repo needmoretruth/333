@@ -12,6 +12,6 @@ get-linux-rpm = Fedora용 다운로드
 get-linux-arch = Arch Linux용 다운로드
 get-linux-pick = 어떤 Linux를 쓰세요?
 get-linux-arm = Linux용 333 Standard는 x86_64 컴퓨터에서만 돌아갑니다. 이 컴퓨터에서는 <a href="{ $base }/start#nano">333-nano</a>를 받으세요.
-get-phone = 333은 켜 두는 컴퓨터(Windows, Mac, Linux)에서 돌아갑니다. 컴퓨터에서 이 페이지를 여세요.
-get-unknown = <a href="{ $base }/start#files">파일 목록</a>에서 내 컴퓨터를 고르세요.
+get-phone = 333은 Windows, Mac, Linux 컴퓨터에 설치합니다. 컴퓨터에서 이 페이지를 열어 주세요.
+get-unknown = <a href="{ $base }/start#files">파일 목록</a>에서 내 컴퓨터에 맞는 파일을 고르세요.
 get-more = <a href="{ $base }/start#files">다른 컴퓨터</a> <a href="{ $base }/start#nano">터미널용 333-nano</a>

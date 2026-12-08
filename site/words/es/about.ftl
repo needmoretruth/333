@@ -17,6 +17,7 @@ about-p5 = No hay nada por encima de esa línea. Ni consejo, ni votación, ni li
 about-p6 = Hay una sola red. Su primer nodo está escrito en el programa, así que un nodo nuevo puede entrar por cualquier camino y nadie tiene que dejarlo pasar. Un nodo que empieza una red propia ha empezado otra cosa, y eso no es 333.
 about-ask-title = Pregunta a una IA sobre 333
 about-ask-p = Pega esto en una IA que pueda leer la web, como ChatGPT, Claude o Gemini. Lee la wiki de 333 y este sitio y te responde en el idioma en que le escribes.
+about-ask-prompt = Quiero saber qué es 333. Lo que ya sabes puede estar desactualizado, así que lee tú mismo https://nmt.wiki/333 y https://the333.dev y responde a mis preguntas a partir de esas páginas.
 about-finding-title = Encontrarse
 about-finding-p1 = Si alguien te dio una invitación, una dirección escrita una vez es todo. Y si otro nodo está en la misma red local que el tuyo, los dos se encuentran sin que nadie se lo diga, porque cada uno envía allí una señal.
 about-finding-p2 = Sin invitación, un nodo busca en varios sitios a la vez: el punto de encuentro <code>meet.the333.dev</code>, la DHT que mantienen entre sí los nodos de 333 y la DHT de BitTorrent. Cada uno de ellos conoce la dirección de quien busca, y cada uno se puede desactivar.

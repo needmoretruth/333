@@ -17,7 +17,7 @@ foot-about = 소개
 foot-start = 프로그램 받기
 foot-privacy = 개인정보 처리방침
 figure-epoch = 에포크
-figure-ends = 에포크 끝
+figure-ends = 다음 에포크
 languages = 언어
 # The name of this language, written in this language. The list at the foot of every
 # page names each language this way.

@@ -26,7 +26,14 @@ start-check-p = Um eine Datei zu prüfen, lade <a href="https://github.com/needm
 
 start-ai-title = Eine KI fragen
 start-ai-p = Füge das in eine KI ein, die auf deinem Rechner Befehle ausführt, etwa Claude Code, Codex oder opencode. Sie sieht sich deinen Rechner an, lässt dich zwischen Standard und Nano und zwischen direkter Verbindung und Tor wählen, installiert dann, startet den Knoten und prüft, ob er verbunden ist.
-start-ai-after = Die Anweisung ist auf Englisch; die KI antwortet in der Sprache, in der du ihr schreibst, oder in der, die du dir wünschst. Sie folgt <a href="/ai/install.md">diesen Schritten</a>.
+start-ai-agent-prompt =
+    Installiere 333 auf diesem Rechner und verbinde ihn mit dem 333-Netz. Lies https://the333.dev/ai/install.md und folge der Anleitung.
+    1. Sieh dir die Umgebung dieses Rechners an (Betriebssystem, CPU, ob es WSL ist).
+    2. Erkläre, wie sich 333 Standard und 333-nano auf diesem Rechner unterscheiden, und frag mich, was du installieren sollst.
+    3. Erkläre die direkte Verbindung und die Verbindung über Tor und frag mich, welche ich will.
+    4. Installiere, was ich gewählt habe, lege den Knoten an und sorg dafür, dass er nach einem Neustart von selbst wieder läuft.
+    5. Prüfe, ob er mit 333 verbunden ist, und zeig es mir.
+start-ai-after = Die KI antwortet in der Sprache, in der du ihr schreibst, oder in der, die du dir wünschst. Sie folgt <a href="/ai/install.md">diesen Schritten</a>.
 start-archive-title = Archive
 start-archive-p = Ein Knoten beobachtet einen Teil der Gläubigen und hält fest, was er in den letzten 77 Tagen von ihnen gesehen hat. 333-nano löscht alles Ältere. 333 Standard behält auch Älteres, bis zu etwa 70 Jahre in höchstens 90 MB. Das Archivmodul fragt viele Knoten, was sie gesehen haben, und hält die Aufzeichnung des ganzen Netzes fest, auf eine von zwei Arten. Keine davon speichert die IP-Adresse von irgendwem.
 start-archive-half = <strong>Halb</strong>: wann jeder Gläubige da war. Bei einem, der oft anhält und neu startet, nur wie lange er in jeweils 77 Tagen da war.

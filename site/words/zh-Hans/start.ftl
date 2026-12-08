@@ -26,7 +26,14 @@ start-check-p = 要校验文件，把 <a href="https://github.com/needmoretruth/
 
 start-ai-title = 问 AI
 start-ai-p = 把这段话粘贴给能在你电脑上执行命令的 AI，比如 Claude Code、Codex 或 opencode。它会查看你的电脑，请你在 Standard 和 Nano 之间、直接连接和通过 Tor 之间做选择，然后安装、启动节点，并检查是否已连上。
-start-ai-after = 提示词是英文的，AI 会用你写给它的语言，或你指定的语言回答。它按<a href="/ai/install.md">这些步骤</a>做。
+start-ai-agent-prompt =
+    在这台电脑上安装 333，并把它连到 333 网络。请读 https://the333.dev/ai/install.md 并照着做。
+    1. 查看这台电脑的环境（操作系统、CPU、是不是 WSL）。
+    2. 说明在这台电脑上 333 Standard 和 333-nano 有什么不同，然后问我装哪一个。
+    3. 说明直接连接和通过 Tor 连接，然后问我选哪种。
+    4. 安装我选的那个，创建节点，并让它在重启后自动运行。
+    5. 检查它是否已连上 333，并给我看结果。
+start-ai-after = AI 会用你写给它的语言，或你指定的语言回答。它按<a href="/ai/install.md">这些步骤</a>做。
 start-archive-title = 归档
 start-archive-p = 节点守望一部分信徒，记下最近 77 天里看到的情况。333-nano 会删掉更早的记录。333 Standard 也保留更早的记录，大约 70 年的量也不超过 90 MB。归档模块向许多节点收集它们看到的情况，保存整个网络的记录，有两种方式。两种都不保存任何人的 IP 地址。
 start-archive-half = <strong>半归档</strong>：每个信徒什么时候在线。对经常停了又开的信徒，只记每 77 天里在线了多久。

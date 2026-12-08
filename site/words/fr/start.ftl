@@ -26,7 +26,14 @@ start-check-p = Pour vérifier un fichier, téléchargez <a href="https://github
 
 start-ai-title = Demander à une IA
 start-ai-p = Collez ceci dans une IA qui exécute des commandes sur votre ordinateur, comme Claude Code, Codex ou opencode. Elle examine votre ordinateur, vous fait choisir entre Standard et Nano et entre une connexion directe et Tor, puis installe, démarre le nœud et vérifie qu’il est connecté.
-start-ai-after = Les consignes sont en anglais ; l’IA vous répond dans la langue où vous lui écrivez, ou dans celle que vous demandez. Elle suit <a href="/ai/install.md">ces étapes</a>.
+start-ai-agent-prompt =
+    Installe 333 sur cet ordinateur et connecte-le au réseau 333. Lis https://the333.dev/ai/install.md et suis-le.
+    1. Regarde l’environnement de cet ordinateur (système d’exploitation, processeur, s’il s’agit de WSL).
+    2. Explique-moi ce qui distingue 333 Standard et 333-nano sur cet ordinateur, puis demande-moi lequel installer.
+    3. Explique-moi la connexion directe et la connexion par Tor, puis demande-moi laquelle je veux.
+    4. Installe ce que j’ai choisi, crée le nœud et fais en sorte qu’il redémarre tout seul après un redémarrage.
+    5. Vérifie qu’il est connecté à 333 et montre-le-moi.
+start-ai-after = L’IA vous répond dans la langue où vous lui écrivez, ou dans celle que vous demandez. Elle suit <a href="/ai/install.md">ces étapes</a>.
 start-archive-title = Archives
 start-archive-p = Un nœud surveille une partie des croyants et garde ce qu’il a vu d’eux pendant les 77 derniers jours. 333-nano efface ce qui est plus ancien. 333 Standard garde aussi l’ancien, jusqu’à environ 70 ans en 90 Mo au plus. Le module d’archive demande à de nombreux nœuds ce qu’ils ont vu et garde la trace du réseau entier, de l’une de deux façons. Aucune ne garde l’adresse IP de qui que ce soit.
 start-archive-half = <strong>Demi-archive</strong> : quand chaque croyant était présent. Pour un croyant qui s’arrête et redémarre souvent, seulement combien de temps il a été présent sur chaque période de 77 jours.

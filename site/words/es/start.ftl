@@ -26,7 +26,14 @@ start-check-p = Para comprobar un archivo, descarga <a href="https://github.com/
 
 start-ai-title = Pregunta a una IA
 start-ai-p = Pega esto en una IA que ejecute órdenes en tu ordenador, como Claude Code, Codex u opencode. Mira tu ordenador, te pide elegir entre Standard y Nano y entre conexión directa y Tor, y luego instala, arranca el nodo y comprueba que se ha conectado.
-start-ai-after = Las instrucciones están en inglés; la IA te responde en el idioma en que le escribes o en el que le pidas. Sigue <a href="/ai/install.md">estos pasos</a>.
+start-ai-agent-prompt =
+    Instala 333 en este ordenador y conéctalo a la red 333. Lee https://the333.dev/ai/install.md y sigue sus pasos.
+    1. Mira el entorno de este ordenador (sistema operativo, CPU, si es WSL).
+    2. Explícame en qué se diferencian 333 Standard y 333-nano en este ordenador y pregúntame cuál instalar.
+    3. Explícame la conexión directa y la conexión por Tor y pregúntame cuál quiero.
+    4. Instala lo que elija, crea el nodo y haz que vuelva a arrancar solo después de reiniciar.
+    5. Comprueba que está conectado a 333 y enséñamelo.
+start-ai-after = La IA te responde en el idioma en que le escribes o en el que le pidas. Sigue <a href="/ai/install.md">estos pasos</a>.
 start-archive-title = Archivos históricos
 start-archive-p = Un nodo vigila a una parte de los creyentes y guarda lo que vio de ellos en los últimos 77 días. 333-nano borra lo anterior. 333 Standard guarda también lo anterior, hasta unos 70 años en no más de 90 MB. El módulo de archivo pregunta a muchos nodos lo que vieron y guarda el registro de toda la red, de una de dos formas. Ninguna guarda la dirección IP de nadie.
 start-archive-half = <strong>Medio</strong>: cuándo estuvo presente cada creyente. De uno que para y arranca a menudo, solo cuánto tiempo estuvo presente en cada periodo de 77 días.

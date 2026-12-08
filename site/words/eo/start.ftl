@@ -26,7 +26,14 @@ start-check-p = Por kontroli dosieron, elŝutu <a href="https://github.com/needm
 
 start-ai-title = Demandu AI
 start-ai-p = Algluu ĉi tion en AI, kiu rulas komandojn en via komputilo, ekzemple Claude Code, Codex aŭ opencode. Ĝi rigardas vian komputilon, petas vin elekti inter Standard kaj Nano kaj inter rekta konekto kaj Tor, poste instalas, startigas la nodon kaj kontrolas, ke ĝi konektiĝis.
-start-ai-after = La instrukcio estas angla; la AI respondas en la lingvo, en kiu vi skribas al ĝi, aŭ en tiu, kiun vi petas. Ĝi sekvas <a href="/ai/install.md">ĉi tiujn paŝojn</a>.
+start-ai-agent-prompt =
+    Instalu 333 en ĉi tiu komputilo kaj konektu ĝin al la reto 333. Legu https://the333.dev/ai/install.md kaj sekvu ĝin.
+    1. Rigardu la medion de ĉi tiu komputilo (operaciumo, procesoro, ĉu ĝi estas WSL).
+    2. Klarigu, kiel 333 Standard kaj 333-nano malsamas en ĉi tiu komputilo, kaj demandu min, kiun instali.
+    3. Klarigu rektan konekton kaj konekton per Tor, kaj demandu min, kiun mi volas.
+    4. Instalu tion, kion mi elektis, kreu la nodon kaj igu ĝin mem startiĝi denove post restartigo.
+    5. Kontrolu, ke ĝi estas konektita al 333, kaj montru tion al mi.
+start-ai-after = La AI respondas en la lingvo, en kiu vi skribas al ĝi, aŭ en tiu, kiun vi petas. Ĝi sekvas <a href="/ai/install.md">ĉi tiujn paŝojn</a>.
 start-archive-title = Arkivoj
 start-archive-p = Nodo observas parton de la kredantoj kaj tenas, kion ĝi vidis pri ili dum la lastaj 77 tagoj. 333-nano forigas ĉion pli malnovan. 333 Standard tenas ankaŭ la pli malnovan, ĝis ĉirkaŭ 70 jaroj en ne pli ol 90 MB. La arkiva modulo demandas multajn nodojn, kion ili vidis, kaj tenas la registron de la tuta reto, laŭ unu el du manieroj. Neniu el ili tenas ies IP-adreson.
 start-archive-half = <strong>Duona</strong>: kiam ĉiu kredanto ĉeestis. Por kredanto, kiu ofte haltas kaj rekomencas, nur kiom longe ĝi ĉeestis en ĉiuj 77 tagoj.

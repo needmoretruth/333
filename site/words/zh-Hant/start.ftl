@@ -26,7 +26,14 @@ start-check-p = 要驗證檔案，把 <a href="https://github.com/needmoretruth/
 
 start-ai-title = 問 AI
 start-ai-p = 把這段話貼給能在你電腦上執行指令的 AI，例如 Claude Code、Codex 或 opencode。它會查看你的電腦，請你在 Standard 和 Nano 之間、直接連線和透過 Tor 之間做選擇，然後安裝、啟動節點，並檢查是否已連上。
-start-ai-after = 提示詞是英文的，AI 會用你寫給它的語言，或你指定的語言回答。它照<a href="/ai/install.md">這些步驟</a>做。
+start-ai-agent-prompt =
+    在這台電腦上安裝 333，並把它連上 333 網路。請讀 https://the333.dev/ai/install.md 並照著做。
+    1. 查看這台電腦的環境（作業系統、CPU、是不是 WSL）。
+    2. 說明在這台電腦上 333 Standard 和 333-nano 有什麼不同，然後問我要裝哪一個。
+    3. 說明直接連線和透過 Tor 連線，然後問我選哪種。
+    4. 安裝我選的那個，建立節點，並讓它在重新開機後自動執行。
+    5. 檢查它是否已連上 333，並給我看結果。
+start-ai-after = AI 會用你寫給它的語言，或你指定的語言回答。它照<a href="/ai/install.md">這些步驟</a>做。
 start-archive-title = 歸檔
 start-archive-p = 節點守望一部分信徒，記下最近 77 天裡看到的情況。333-nano 會刪掉更早的紀錄。333 Standard 也保留更早的紀錄，大約 70 年的量也不超過 90 MB。歸檔模組向許多節點收集它們看到的情況，保存整個網路的紀錄，有兩種方式。兩種都不保存任何人的 IP 位址。
 start-archive-half = <strong>半歸檔</strong>：每個信徒什麼時候在線。對經常停了又開的信徒，只記每 77 天裡在線了多久。

@@ -17,6 +17,7 @@ about-p5 = There is nothing above that line. No council, no vote, no ledger of t
 about-p6 = There is one network. Its first node is written into the program, so a new node can come in by any road, and nobody has to let it in. A node that starts a network of its own has started something else, and it is not 333.
 about-ask-title = Ask an AI about 333
 about-ask-p = Paste this into an AI that can read the web, such as ChatGPT, Claude or Gemini. It reads the 333 wiki and this site, and answers in the language you write to it in.
+about-ask-prompt = I want to know what 333 is. What you already know may be out of date, so read https://nmt.wiki/333 and https://the333.dev yourself and answer my questions from those pages. Reply in the language I normally write to you in, or in the language I ask for.
 about-finding-title = Finding each other
 about-finding-p1 = If somebody gave you an invitation, one address typed in once is the whole of it. And if another node is on the same local network as yours, the two find each other without being told, because each one sends a beacon there.
 about-finding-p2 = With no invitation, a node looks in several places at once: the meeting point at <code>meet.the333.dev</code>, the DHT that the nodes of 333 keep between them, and the BitTorrent DHT. Each of these learns the address of whoever looks, and each can be turned off.

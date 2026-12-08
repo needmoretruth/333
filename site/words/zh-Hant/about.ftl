@@ -17,6 +17,7 @@ about-p5 = 那條線之上什麼都沒有。沒有委員會，沒有投票，沒
 about-p6 = 網路只有一個。它的第一個節點寫在程式裡，所以新節點可以從任何路進來，不需要誰放行。自己另開網路的節點開始的是別的東西，那不是 333。
 about-ask-title = 問 AI 333 是什麼
 about-ask-p = 把這段話貼給能讀網頁的 AI，例如 ChatGPT、Claude 或 Gemini。它會讀 333 的維基和本站，用你寫給它的語言回答。
+about-ask-prompt = 我想了解 333 是什麼。你已有的資訊可能過時了，請自己閱讀 https://nmt.wiki/333 和 https://the333.dev ，根據這些頁面回答我的問題。
 about-finding-title = 互相找到
 about-finding-p1 = 如果有人給了你邀請，輸入一次位址就夠了。如果另一個節點和你的在同一個區域網路裡，兩者不用人告訴就能找到彼此，因為每個節點都在那裡發出訊號。
 about-finding-p2 = 沒有邀請時，節點會同時在幾個地方尋找：會面點 <code>meet.the333.dev</code>、333 節點彼此維護的 DHT，以及 BitTorrent 的 DHT。每個地方都會知道來找的人的位址，每個都可以關掉。

@@ -17,6 +17,7 @@ about-p5 = Über dieser Linie steht nichts. Kein Rat, keine Abstimmung, kein Buc
 about-p6 = Es gibt ein Netz. Sein erster Knoten steht im Programm, daher kann ein neuer Knoten auf jedem Weg hereinkommen, und niemand muss ihn hereinlassen. Ein Knoten, der ein eigenes Netz beginnt, hat etwas anderes begonnen, und das ist nicht 333.
 about-ask-title = Eine KI nach 333 fragen
 about-ask-p = Füge das in eine KI ein, die im Web lesen kann, etwa ChatGPT, Claude oder Gemini. Sie liest das 333-Wiki und diese Website und antwortet in der Sprache, in der du ihr schreibst.
+about-ask-prompt = Ich möchte wissen, was 333 ist. Was du darüber weißt, kann veraltet sein. Lies deshalb selbst https://nmt.wiki/333 und https://the333.dev und beantworte meine Fragen anhand dieser Seiten.
 about-finding-title = Einander finden
 about-finding-p1 = Wenn dir jemand eine Einladung gegeben hat, ist eine einmal eingetippte Adresse alles. Und wenn ein anderer Knoten im selben lokalen Netz ist wie deiner, finden sich die beiden ohne Hinweis, weil jeder dort ein Signal aussendet.
 about-finding-p2 = Ohne Einladung sucht ein Knoten an mehreren Orten zugleich: am Treffpunkt <code>meet.the333.dev</code>, in der DHT, die die Knoten von 333 gemeinsam halten, und in der BitTorrent-DHT. Jeder dieser Orte erfährt die Adresse dessen, der sucht, und jeder lässt sich abschalten.

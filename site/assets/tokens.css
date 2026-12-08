@@ -18,7 +18,7 @@
    theme switch sets data-theme on the root. */
 
 @font-face { font-family: "Wanted Sans"; src: url("/assets/fonts/wanted-sans-latin.woff2") format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+0000-024F, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2190-2193, U+2212, U+2215, U+2715, U+FEFF, U+FFFD; }
-@font-face { font-family: "Wanted Sans"; src: url("/assets/fonts/wanted-sans-hangul.woff2?syllables=735") format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+AC00-D7A3, U+3000-303F, U+3131-318E, U+FF01-FF5E; }
+@font-face { font-family: "Wanted Sans"; src: url("/assets/fonts/wanted-sans-hangul.woff2?syllables=755") format("woff2"); font-weight: 400 900; font-display: swap; unicode-range: U+AC00-D7A3, U+3000-303F, U+3131-318E, U+FF01-FF5E; }
 @font-face { font-family: "Martian Mono"; src: url("/assets/fonts/martian-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
 
 :root {
