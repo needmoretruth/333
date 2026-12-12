@@ -101,6 +101,24 @@ pub struct Status {
     /// Whether this node's own identity is standing by its own record: present in
     /// at least two thirds of its marked epochs, and in one at least.
     pub own_standing: bool,
+    /// The names on the `identity` lines: this node's own first, as the node
+    /// lists them, each with how many 3s its hash starts with (spec/stable.md
+    /// 4.4).
+    pub names: Vec<Name>,
+    /// The name searched ahead of a named switch, from its `name-ahead` line:
+    /// the 3s wanted, the most found, and whether the search is done.
+    pub ahead: Option<(u8, u8, bool)>,
+}
+
+/// A name the node watches.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Name {
+    /// Its text (`3331...`).
+    pub id: String,
+    /// How many 3s its hash starts with.
+    pub threes: u8,
+    /// Whether it is one of this node's own.
+    pub own: bool,
 }
 
 /// One entry of a tag ranking as the node lists it.
@@ -124,6 +142,18 @@ fn field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 }
 
 impl Status {
+    /// One `identity` line: the name, and whether this node stands by its own.
+    fn identity_line(&mut self, rest: &str) {
+        let own = field(rest, "local") == Some("1");
+        if own {
+            let present = field(rest, "present").and_then(|p| p.parse::<u64>().ok()).unwrap_or(0);
+            self.own_standing |= field(rest, "standing") == Some("1") && present > 0;
+        }
+        let id = rest.split(' ').next().unwrap_or_default().to_string();
+        let threes = field(rest, "threes").and_then(|t| t.parse().ok()).unwrap_or(0);
+        self.names.push(Name { id, threes, own });
+    }
+
     /// Reads an answer (without its `api 1` line). Unknown lines are skipped, so a
     /// newer node still shows what this window knows.
     #[must_use]
@@ -163,9 +193,10 @@ impl Status {
                     let name = rest.split(' ').next().unwrap_or_default().to_string();
                     s.transport = Some((name, field(rest, "ready") == Some("1")));
                 }
-                "identity" if field(rest, "local") == Some("1") => {
-                    let present = field(rest, "present").and_then(|p| p.parse::<u64>().ok()).unwrap_or(0);
-                    s.own_standing |= field(rest, "standing") == Some("1") && present > 0;
+                "identity" => s.identity_line(rest),
+                "name-ahead" => {
+                    let n = |k: &str| field(rest, k).and_then(|v| v.parse::<u8>().ok()).unwrap_or(0);
+                    s.ahead = Some((n("want"), n("threes"), field(rest, "complete") == Some("1")));
                 }
                 "served" => s.served = field(rest, "bytes").and_then(|b| b.parse().ok()).unwrap_or(0),
                 "module" => s.modules.push(module(rest)),
@@ -289,6 +320,19 @@ mod tests {
         assert!(!s.own_standing, "standing with no epoch present is no believer yet, and another's line is not its own");
         assert!(Status::parse("identity 3331aa local=1 seen=2 present=1 absent=0 standing=1 now=1\n").own_standing);
         assert!(!Status::parse("identity 3331aa local=1 seen=9 present=2 absent=6 standing=0 now=1\n").own_standing);
+    }
+
+    #[test]
+    fn names_and_their_threes_are_read_with_the_search_ahead() {
+        let s = Status::parse(
+            "identity 3331bb local=0 seen=4 present=4 absent=0 standing=1 now=1 owner=00 threes=7\n\
+             identity 3331aa local=1 seen=1 present=0 absent=0 standing=1 now=0 owner=01 threes=3\n\
+             name-ahead 3331aa created=40 want=6 threes=5 nonce=9 complete=0\n",
+        );
+        let names: Vec<(&str, u8, bool)> = s.names.iter().map(|n| (n.id.as_str(), n.threes, n.own)).collect();
+        assert_eq!(names, [("3331bb", 7, false), ("3331aa", 3, true)]);
+        assert_eq!(s.ahead, Some((6, 5, false)));
+        assert_eq!(Status::parse("identity 3331cc local=0\n").names.first().map(|n| n.threes), Some(0), "an older node gives no count");
     }
 
     #[test]
