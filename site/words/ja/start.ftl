@@ -5,6 +5,7 @@ start-meta-description = Windows、macOS、Linux向けの333 Standardをダウ�
 
 start-heading = プログラムを入手
 start-lede = 333は、使っていないコンピューターで動かしておく小さなプログラムです。ほとんどの人はデスクトップアプリの333 Standardを使います。
+start-tab = まずインストールなしで試すなら、<a href="/tab">タブで始める</a>ことができます。
 start-row-macos-aarch64 = AppleシリコンのMac
 start-row-macos-x86_64 = IntelチップのMac
 start-row-windows = Windows

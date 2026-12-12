@@ -297,7 +297,7 @@ impl Page {
 }
 
 /// Every page that is indexed, in the order the sitemap lists them.
-pub(crate) const PAGES: [Page; 9] = [
+pub(crate) const PAGES: [Page; 10] = [
     Page {
         route: "",
         template: "index.html",
@@ -347,6 +347,12 @@ pub(crate) const PAGES: [Page; 9] = [
         route: "start",
         template: "start.html",
         catalog: "start.ftl",
+        text: None,
+    },
+    Page {
+        route: "tab",
+        template: "tab.html",
+        catalog: "tab.ftl",
         text: None,
     },
     Page {

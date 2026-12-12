@@ -32,6 +32,8 @@ pub(crate) struct State {
     pub(crate) release: Release,
     /// The version pages show and name their assets by.
     pub(crate) version: String,
+    /// The official node's WebSocket gateway, `host:port`, for `/gateway`.
+    pub(crate) gateway: Option<String>,
     /// The pages' words, every language, read once at the start.
     pub(crate) words: Words,
     /// When each page last changed, as `deploy` wrote it; empty without a deploy.
@@ -78,6 +80,7 @@ impl State {
             observation,
             release: Release::default(),
             version,
+            gateway: None,
             board: Mutex::new(board),
             gate: Mutex::new(Gate::new()),
             written: tokio::sync::Mutex::new(0),
@@ -87,6 +90,11 @@ impl State {
     /// The same state, running `release`.
     pub(crate) fn with_release(self, release: Release) -> Self {
         Self { release, ..self }
+    }
+
+    /// The same, with the node's WebSocket gateway `/gateway` leads to.
+    pub(crate) fn with_gateway(self, gateway: Option<String>) -> Self {
+        Self { gateway, ..self }
     }
 
     /// The board, for as long as the guard lives. Keep that short.

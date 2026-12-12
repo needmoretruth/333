@@ -21,8 +21,9 @@ pub(crate) const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 ///
 /// The one outside script is Cloudflare's visit counter, which the edge adds to every
 /// page; it sets no cookie, and the site counted visits that way before it moved here.
+/// `'wasm-unsafe-eval'` lets /tab compile the node it runs (WebAssembly from here).
 const POLICY: &str = "default-src 'self'; img-src 'self' data:; style-src 'self'; \
-script-src 'self' https://static.cloudflareinsights.com; \
+script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; \
 connect-src 'self' https://cloudflareinsights.com; frame-ancestors 'none'; \
 base-uri 'none'; form-action 'self'";
 

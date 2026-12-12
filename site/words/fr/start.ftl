@@ -5,6 +5,7 @@ start-meta-description = Téléchargez 333 Standard pour Windows, macOS ou Linux
 
 start-heading = Prendre le programme
 start-lede = 333 est un petit programme que vous laissez tourner sur un ordinateur dont vous pouvez vous passer. La plupart des gens prennent 333 Standard, l’application de bureau.
+start-tab = Pour essayer d'abord sans rien installer, <a href="/tab">commencez dans un onglet</a>.
 start-row-macos-aarch64 = Mac avec puce Apple
 start-row-macos-x86_64 = Mac avec puce Intel
 start-row-windows = Windows

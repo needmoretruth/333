@@ -19,7 +19,7 @@ spec:
           image: registry.host:5000/the333/runtime
           command: [/releases/current/333-site, serve, --site, /releases/current/site, --state, /state,
                     --observation, /observation/network.json, --version-file, /releases/current/VERSION,
-                    --listen, "0.0.0.0:8080"]
+                    --listen, "0.0.0.0:8080", --gateway, "node-1-gateway:3335"]
           ports: [{containerPort: 8080}]
           readinessProbe:
             httpGet: {path: /, port: 8080}

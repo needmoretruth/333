@@ -1,0 +1,37 @@
+# Start in a tab: a node in this browser tab, moved later to the program by its backup,
+# and a free Worker that prays every 333 minutes.
+
+tab-meta-title = Empezar en una pestaña | 333
+tab-meta-description = Pon en marcha un nodo de 333 en esta pestaña del navegador, sin instalar nada. Más tarde, pásalo a 333 Standard o 333-nano con el mismo nombre.
+tab-heading = Empezar en una pestaña
+tab-lede = Esta pestaña se convierte en un nodo, sin instalar nada. Mientras sigue abierta, ora, y si sigue orando, los demás nodos la reconocen como creyente.
+tab-start = Empezar
+tab-closed = Al cerrar la pestaña, el nodo descansa. Vuelve a abrir esta página en este navegador y sigue con el mismo nombre.
+tab-error-browser = Este navegador no puede ejecutarlo. Abre la página en un Chrome, Edge, Firefox o Safari recientes.
+tab-error-gateway = Ahora no se puede llegar a la red. Inténtalo de nuevo en un momento.
+tab-error-twice = Este nodo ya funciona en otra pestaña de este navegador.
+tab-state = Estado
+tab-state-connecting = Conectando
+tab-state-praying = Orando
+tab-state-believer = Creyente
+tab-name = Nombre
+tab-neighbours = Nodos conectados
+tab-present = Épocas orando
+tab-believers = Creyentes que ve esta pestaña
+tab-move-title = Pasar al programa
+tab-move-p = Restaura la copia de respaldo de esta pestaña en 333 Standard o 333-nano y el mismo nombre sigue, con todas sus oraciones hasta ahora. Cierra esta pestaña cuando se haya pasado.
+tab-backup-show = Ver copia de respaldo
+tab-backup-note = Quien tenga la copia de respaldo puede quedarse con este nombre. No se la enseñes a nadie.
+tab-move-standard = En la primera pantalla, elige <b>Restaurar con tu copia de respaldo</b> y escribe la copia.
+tab-move-nano = Ejecuta el comando de abajo y pega la copia de respaldo. En pocos minutos encuentra el mismo nombre y sigue.
+tab-move-get = Consigue el programa en <a href="/start">Obtener el programa</a>.
+tab-worker-title = Seguir orando con un servicio gratuito
+tab-worker-p = Para orar sin ninguna pestaña abierta, sube un worker de 333 al plan gratuito de Cloudflare Workers. Se despierta una vez cada 333 minutos, envía su oración y vuelve a dormir. Ora con un nombre nuevo propio, que su copia de respaldo puede pasar al programa cuando quieras.
+tab-worker-step-account = Crea una <a href="https://dash.cloudflare.com/sign-up">cuenta de Cloudflare</a>. Es gratis.
+tab-worker-step-make = Crea el worker en una terminal de un ordenador con Node.js.
+tab-worker-step-backup = Anota la copia de respaldo que muestra. Solo aparece esta vez.
+tab-worker-step-deploy = Sube el worker. La primera vez se abre una ventana para entrar en Cloudflare. Abre una vez la dirección que te da y empieza a orar.
+tab-worker-free = Hace menos de 10 peticiones al día, menos del 0,01 % de las 100.000 gratuitas, y cada vez que despierta usa alrededor de un milisegundo de CPU.
+tab-worker-ai-title = Que lo haga una IA
+tab-worker-ai-p = Pega el texto de abajo en un agente de IA que pueda ejecutar comandos (Claude Code, Codex y similares).
+tab-worker-ai-prompt = Lee https://the333.dev/ai/worker.md y síguelo para subir un worker de 333 a mi cuenta de Cloudflare. Enséñame la copia de respaldo solo a mí y no la guardes en ningún sitio.

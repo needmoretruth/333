@@ -2938,6 +2938,7 @@ dependencies = [
  "fluent-syntax",
  "hmac",
  "http-body-util",
+ "httparse",
  "humantime",
  "hyper",
  "hyper-util",

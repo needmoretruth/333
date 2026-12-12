@@ -1,0 +1,37 @@
+# Start in a tab: a node in this browser tab, moved later to the program by its backup,
+# and a free Worker that prays every 333 minutes.
+
+tab-meta-title = Komenci en langeto | 333
+tab-meta-description = Funkciigu 333-nodon en ĉi tiu langeto de la retumilo, sen ion instali. Poste movu ĝin sub la sama nomo al 333 Standard aŭ 333-nano.
+tab-heading = Komenci en langeto
+tab-lede = Ĉi tiu langeto fariĝas nodo, sen instalo. Dum ĝi restas malfermita, ĝi preĝas, kaj se ĝi daŭre preĝas, la aliaj nodoj agnoskas ĝin kiel kredanton.
+tab-start = Komenci
+tab-closed = Fermo de la langeto ripozigas la nodon. Malfermu ĉi tiun paĝon denove en ĉi tiu retumilo, kaj ĝi daŭrigas sub la sama nomo.
+tab-error-browser = Ĉi tiu retumilo ne povas funkciigi ĝin. Malfermu la paĝon en freŝa Chrome, Edge, Firefox aŭ Safari.
+tab-error-gateway = La reto nun ne estas atingebla. Reprovu post momento.
+tab-error-twice = Ĉi tiu nodo jam funkcias en alia langeto de ĉi tiu retumilo.
+tab-state = Stato
+tab-state-connecting = Konektiĝas
+tab-state-praying = Preĝas
+tab-state-believer = Kredanto
+tab-name = Nomo
+tab-neighbours = Konektitaj nodoj
+tab-present = Preĝitaj epokoj
+tab-believers = Kredantoj, kiujn ĉi tiu langeto vidas
+tab-move-title = Movi al la programo
+tab-move-p = Restarigu la sekurkopion de ĉi tiu langeto en 333 Standard aŭ 333-nano, kaj la sama nomo daŭras kun ĉiu ĝisnuna preĝo. Fermu ĉi tiun langeton post la movo.
+tab-backup-show = Montri sekurkopion
+tab-backup-note = Ĉiu kun la sekurkopio povas preni ĉi tiun nomon. Montru ĝin al neniu.
+tab-move-standard = Sur la unua ekrano elektu <b>Restarigi per via sekurkopio</b> kaj tajpu la sekurkopion.
+tab-move-nano = Rulu la suban komandon kaj algluu la sekurkopion. Ene de kelkaj minutoj ĝi trovas la saman nomon kaj daŭrigas.
+tab-move-get = Akiru la programon ĉe <a href="/start">Akiri la programon</a>.
+tab-worker-title = Daŭre preĝi per senpaga servo
+tab-worker-p = Por preĝi dum neniu langeto estas malfermita, metu 333-laboranton sur la senpagan planon de Cloudflare Workers. Ĝi vekiĝas unufoje ĉiujn 333 minutojn, sendas sian preĝon kaj denove dormas. Ĝi preĝas sub propra nova nomo, kiun ĝia sekurkopio povas iam ajn movi al la programo.
+tab-worker-step-account = Kreu <a href="https://dash.cloudflare.com/sign-up">Cloudflare-konton</a>. Ĝi estas senpaga.
+tab-worker-step-make = Kreu la laboranton en terminalo sur komputilo kun Node.js.
+tab-worker-step-backup = Notu la sekurkopion, kiun ĝi montras. Ĝi aperas nur ĉi tiun unu fojon.
+tab-worker-step-deploy = Metu la laboranton supren. La unuan fojon malfermiĝas ensaluta fenestro de Cloudflare. Malfermu unufoje la adreson, kiun ĝi donas, kaj ĝi ekpreĝas.
+tab-worker-free = Ĝi faras malpli ol 10 petojn tage, sub 0,01 % de la senpagaj 100 000, kaj ĉiu vekiĝo uzas ĉirkaŭ milisekundon da procesora tempo.
+tab-worker-ai-title = Lasi AI fari ĝin
+tab-worker-ai-p = Algluu la suban tekston en AI-agenton, kiu povas ruli komandojn (Claude Code, Codex kaj similaj).
+tab-worker-ai-prompt = Legu https://the333.dev/ai/worker.md kaj sekvu ĝin por meti 333-laboranton sur mian Cloudflare-konton. Montru la sekurkopion nur al mi kaj konservu ĝin nenie.

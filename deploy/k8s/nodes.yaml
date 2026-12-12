@@ -45,6 +45,8 @@ spec:
               n="/bin333/333-nano --home /data"
               [ -e /data/settings ] || base64 -d /founder/founder.tgz | tar -xz -C /data
               grep -q '^bind ' /data/settings || printf '\nbind [::]:3333\n' >> /data/settings
+              # The WebSocket gateway browser tabs reach the network by, through the site's /gateway (spec 13.1).
+              grep -q '^websocket ' /data/settings || printf '\nwebsocket [::]:3335\n' >> /data/settings
               if [ -x /data/modules/333-mod-meet ] || $n module add meet; then
                 $n module set meet listen '[::]:3330'
               else
@@ -79,7 +81,7 @@ spec:
           command: [/bin333/333-nano, --home, /data, run]
           # The archive module the node starts reads its bucket keys from the environment it inherits.
           envFrom: [{secretRef: {name: archive-r2, optional: true}}]
-          ports: [{containerPort: 3333}, {containerPort: 3330}]
+          ports: [{containerPort: 3333}, {containerPort: 3330}, {containerPort: 3335}]
           readinessProbe:
             tcpSocket: {port: 3333}
             periodSeconds: 5
@@ -273,6 +275,24 @@ spec:
   externalTrafficPolicy: Local
   selector: {app: node-1}
   ports: [{name: node, port: 3333, protocol: TCP}, {name: meet, port: 3330, protocol: TCP}]
+---
+# node-1's WebSocket gateway, inside the cluster only: the site proxies /gateway to it, adding the visitor's address.
+apiVersion: v1
+kind: Service
+metadata: {name: node-1-gateway}
+spec:
+  selector: {app: node-1}
+  ports: [{port: 3335, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: gateway}
+spec:
+  podSelector: {matchLabels: {app: node-1}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: site}}}]
+      ports: [{port: 3335}]
 ---
 apiVersion: v1
 kind: Service

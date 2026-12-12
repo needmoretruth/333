@@ -14,13 +14,13 @@ use n333_core::epoch::unix_now_millis;
 use super::respond::{self, Reply};
 use super::state::State;
 use super::visitor::Visitor;
-use super::{meeting, pages, values};
+use super::{gateway, meeting, pages, values};
 use crate::site::ENGLISH;
 
 /// Answer one request, with the headers every answer carries.
 pub(crate) async fn handle<B>(state: Arc<State>, request: Request<B>) -> Reply
 where
-    B: Body,
+    B: Body + Send + 'static,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
     let mut reply = route(state, request).await;
@@ -31,7 +31,7 @@ where
 /// Pick the handler.
 async fn route<B>(state: Arc<State>, request: Request<B>) -> Reply
 where
-    B: Body,
+    B: Body + Send + 'static,
     B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
     let path = request.uri().path().to_owned();
@@ -40,6 +40,7 @@ where
     let get = method == Method::GET;
     let readable = get || method == Method::HEAD;
     match path.as_str() {
+        "/gateway" if get => gateway::answer(state, request).await,
         "/333/where" => meeting::where_you_are(request.headers()),
         "/333/where-we-are" if get => blocking(state, meeting::where_we_are).await,
         "/333/where-we-are" => refused("GET /333/where-we-are\n"),

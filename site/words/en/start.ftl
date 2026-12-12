@@ -6,6 +6,7 @@ start-meta-description = Download 333 Standard for Windows, macOS or Linux, run 
 
 start-heading = Take the program
 start-lede = 333 is a small program you leave running on a computer you can spare. Most people take 333 Standard, the desktop app.
+start-tab = To try it first without installing anything, <a href="/tab">start in a tab</a>.
 start-row-windows = Windows
 start-row-macos-aarch64 = Mac with Apple silicon
 start-row-macos-x86_64 = Mac with an Intel chip

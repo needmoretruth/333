@@ -158,7 +158,9 @@ code { background: var(--raised); border-radius: 3px; padding: .12em .36em; }
 
 /* A command to copy */
 .command { display: flex; align-items: stretch; border-radius: var(--r-control); overflow: hidden; background: var(--raised); }
-.command code { flex: 1; min-width: 0; background: none; border-radius: 0; padding: 15px 16px; font-size: .875rem; overflow-x: auto; white-space: pre; }
+/* A long command wraps at its spaces (a word only when it alone is too long), never
+   hidden past the edge of a phone; copying takes the text as written. */
+.command code { flex: 1; min-width: 0; background: none; border-radius: 0; padding: 15px 16px; font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .command button {
   flex: none; min-width: 76px; border: 0; border-left: 1px solid var(--rule); background: none; color: var(--ink);
   font: 600 .875rem var(--sans); cursor: pointer;

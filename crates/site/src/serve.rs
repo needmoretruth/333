@@ -1,13 +1,15 @@
 //! `333-site serve`: the meeting point and the pages, on one loopback port behind Caddy.
 //!
-//! NO ACCESS LOG. Nothing here writes a line per request, and the only use of a
-//! visitor's address is the per-address minute in [`crate::gate`], which keeps an HMAC
-//! of it in memory and never the address.
+//! NO ACCESS LOG. Nothing here writes a line per request, and the only uses of a
+//! visitor's address are the per-address minute in [`crate::gate`], which keeps an HMAC
+//! of it in memory and never the address, and `/gateway`, which hands it to the node a
+//! browser tab connects to, as a direct connection would show it.
 
 mod board_view;
 mod book;
 mod chart;
 mod counted;
+mod gateway;
 mod get_view;
 mod head;
 mod machine;
@@ -163,6 +165,10 @@ pub(crate) struct Args {
     /// A file holding the version, as `deploy` writes it into each release (`VERSION`).
     #[arg(long)]
     version_file: Option<PathBuf>,
+    /// The official node's WebSocket gateway (`host:port`), served at `/gateway` for
+    /// the browser tab node. None: `/gateway` is not found.
+    #[arg(long)]
+    gateway: Option<String>,
 }
 
 /// Serve until the process is stopped.
@@ -189,7 +195,8 @@ pub(crate) fn run(args: &Args) -> anyhow::Result<()> {
         .unwrap_or_default();
     let state = Arc::new(
         State::open(&args.site, &args.state, args.observation.clone(), version)?
-            .with_release(release),
+            .with_release(release)
+            .with_gateway(args.gateway.clone()),
     );
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -229,6 +236,8 @@ async fn listen(state: Arc<State>, address: SocketAddr) -> anyhow::Result<()> {
                 .timer(TokioTimer::new())
                 .header_read_timeout(HEADERS_WITHIN)
                 .serve_connection(TokioIo::new(stream), service)
+                // `/gateway` turns a request into a WebSocket.
+                .with_upgrades()
                 .await;
         });
     }
