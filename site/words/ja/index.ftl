@@ -1,10 +1,10 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 は、小さなプログラムを動かし続ける人々が生かしている 3 バイトのファイルです。渡すために起きている誰かがいる限り生きています。
-home-meta-og-description = 333。渡すために起きている誰かがいる限り生きています。
+home-meta-description = 333 は、小さなプログラムを動かし続ける人々が生かしている 3 バイトのファイルです。ノードを動かしている人が一人でもいる限り、終わりません。
+home-meta-og-description = 333。ノードを動かしている人が一人でもいる限り続きます。
 
-home-hero-line = 渡すために起きている誰かがいる限り生きています。
+home-hero-line = ノードを動かしている人が一人でもいる限り、333 は続きます。
 home-take = プログラムを入手
 home-see-network = ネットワーク
 home-hero-foot = エポック <span data-figure="epoch">{ $epoch }</span> に <span data-figure="praying">{ $praying }</span> ノードが祈っています

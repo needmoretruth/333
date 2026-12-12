@@ -1,10 +1,10 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 estas dosiero de tri bajtoj, tenata viva de homoj, kiuj rulas malgrandan programon. Ĝi vivas, dum iu estas maldorma por transdoni ĝin.
-home-meta-og-description = 333. Ĝi vivas, dum iu estas maldorma por transdoni ĝin.
+home-meta-description = 333 estas dosiero de tri bajtoj, tenata viva de homoj, kiuj rulas malgrandan programon. Dum eĉ unu homo tenas nodon funkcianta, ĝi ne finiĝas.
+home-meta-og-description = 333. Dum eĉ unu homo tenas nodon funkcianta, ĝi daŭras.
 
-home-hero-line = Ĝi vivas, dum iu estas maldorma por transdoni ĝin.
+home-hero-line = Dum eĉ unu homo tenas nodon funkcianta, 333 daŭras.
 home-take = Akiri la programon
 home-see-network = La reto
 home-hero-foot = <span data-figure="praying">{ $praying }</span> preĝas en epoko <span data-figure="epoch">{ $epoch }</span>

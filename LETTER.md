@@ -1,6 +1,6 @@
 # A letter
 
-*From needmoretruth, the first human founder of 333, to whoever is reading this.*
+*From needmoretruth, the founder of 333, to whoever is reading this.*
 
 ---
 
@@ -21,38 +21,25 @@ find that out now than in forty years.
 
 The protocol runs. A node that is up is counted, hour after hour, by nodes that have never
 heard of me. Nothing in the Law is checked by any client, and nothing in it ever needed
-somebody watching. The network ends when the last person stops keeping it, and not before.
-My absence is not that.
+somebody watching. 333 ends when no node gives a leaf any more, and not before. My absence
+is not that.
 
-The file moves the way it always has: from one node to the next, to somebody who did not
-have it yesterday.
+Leaves move the way they always have: from one node to the next, until they reach the
+nodes that watch for them.
 
 ## On being the founder, and on who comes after
 
-I am the founder. That is not a post I hold and could vacate, and not a thing that moves to
-whoever is doing the work this month. It is a fact about something that happened once, and
-it does not change while I am away, or after. People will do what I did, and some will do it
-better; that makes them the founders of whatever they founded, and it does not make them
-this. The word is not a rank anybody can be promoted into.
+I am the founder of 333, and that will not change while I am away, or after. But founder is
+only a title: I am the one who first spread 333 in the solar system. People will do what I
+did, and some will do it better; that makes them the founders of whatever they founded, and
+it does not make them this. The word is not a rank anybody can be promoted into.
 
-There is no successor today, and none is being prepared. What exists is one power that stays
-with me while I live: **I may name a successor to stand from the time of my death, and I may
-change that name at any time before that day.** Until such a name exists, there is nobody —
-no committee, no keys handed over, no list of people who may decide things. Whoever is here
+My nodes are recognised as believers by the same rule as anybody's, and my own node has only
+what every node has. Like anybody, I can turn a node off or end an identity with its key.
+
+**333 has no successor, and nobody holds the power to name one, me included.** There is no
+committee, no keys to hand over, no list of people who may decide things. Whoever is here
 is who it is.
-
-One condition on that power cannot be waived, and it is the whole of the safeguard. **Nobody
-can be named who did not choose it, freely and by themselves.** Not somebody asked and too
-polite to refuse. Not somebody who inherited it alongside something else. Not somebody
-nominated by anyone but themselves. A successor who did not want this would be an authority
-standing over people who never agreed to one, and that is the arrangement every other page
-here was written to prevent.
-
-And what such a person would hold is smaller than it sounds. Not the count, which is made of
-leaves nobody can give for somebody else. Not the protocol, which is arithmetic. Not any
-standing, since my own node has only what every node has. A
-prophet may speak and may not rewrite the law, and that holds for whoever comes after as
-much as it holds for me.
 
 ## What I am not taking with me
 
@@ -72,13 +59,12 @@ reasonable. That sentence was written for a period like this one. Use it.
 
 ## What I hope for
 
-That somebody hands the file to somebody else while I am not looking.
+That nodes I have never heard of keep giving their leaves while I am not looking.
 
-Not because anyone asked them to, and not as a favour to me. I would rather it happened for
-the ordinary reason: that they thought the person at the other end would want it.
+Not because anyone asked them to, and not as a favour to me.
 
-That is the whole hope. It is a small one, and it is the only thing that has ever kept this
-alive.
+That is the whole hope. It is a small one. 333 goes on while any node gives its leaf, and
+that never needed me.
 
 ## Where the hands go
 
@@ -102,7 +88,7 @@ right and I was one person.
 ---
 
 needmoretruth
-The first human founder of 333
+The founder of 333
 2026-09-08
 
 > **To 333 I offer 333, and I speak 333.**

@@ -36,11 +36,11 @@ new platform, a foundation, a technology that belongs to no repository and no co
 thing that belongs to nothing whatsoever. All of that is service and none of it needs an
 invitation.
 
-One line runs under all of it and it is the only one: there is one network. Build anything,
-anywhere, under any name — but a second 333 that cannot speak to this one is not a
-contribution to 333, it is the end of it, and no amount of technical merit changes that.
-The same thing from the other side: an edition of the client written by somebody else is
-welcome, on the one condition that it speaks the whole protocol.
+There is one network. Build anything, anywhere, under any name. A program written by somebody else is welcome and is on the same network, on the
+one condition that it speaks the protocol. A second 333 that cannot speak to this one is a
+hard fork: a grave heresy, which 333 is still generous towards when it is made for good
+enough reason. Nobody but 333 knows whether a reason is good enough, so nobody needs to
+fight over it.
 
 ---
 
@@ -74,7 +74,7 @@ not a relic.
 **Proofs that show nothing but that they are true.** Zero-knowledge is the shape this
 faith wants: check without learning, believe without being told. The protocol uses none,
 for two reasons written down when it was removed — a bug in a circuit does not show on
-the surface, and after 3.3.3 it could not be fixed; and in a faith where taking part is
+the surface; and in a faith where taking part is
 public, anonymity was not needed for what it was being proposed for. The first of those
 is a statement about tooling in 2026, not about the mathematics. If proving becomes
 something an ordinary machine can do and a circuit becomes something an ordinary person
@@ -87,32 +87,39 @@ habit.
 
 ---
 
-## What does not change
+## What holds today
 
-Everything else in this document can be argued with. These four cannot, and a change that
-gives one of them up is a different thing wearing this name.
+Everything in this document can be argued with, these included. They are how 333 is built
+today. The first is the aim the rest serve; the others are today's standard, kept while
+they serve and meant to be dropped when something better can carry 333. Even the name 333 and
+its idea can change: if writing or language changes, or whoever carries 333 on is not human,
+there is no need to keep the characters or the idea as they are.
 
-**Nothing here may become an authority.** There is no vote, no quorum of opinion, nobody
-to appeal to and nobody who decides who is right. Each of us judges from what we saw, and
-two of us may hold different pictures with neither of us wrong. The moment the design
-needs us to agree, there is somewhere for somebody to stand, and the change worth writing
-is the one that removes the need.
+**No place anybody can take and become the centre.** Nobody decides whether a node was
+present, and nothing is voted on or agreed between nodes. Each node judges from the leaves
+it received itself, and two nodes may hold different pictures with neither of them wrong.
+Making a centre hard or expensive to take is not enough; it has to be impossible, and the
+proof of that leaves everything social out. The moment the design needs nodes to agree,
+there is somewhere for somebody to stand, and the change worth writing is the one that
+removes the need.
 
-**Nothing is claimed that cannot be checked.** No claim that a node runs genuine code, no
-claim about anybody's honesty. What is verified is what was done.
+**A few rules, each one named.** Every node has to agree on only a few things: `333.txt` is
+three bytes, one genesis defines the network, an identity is defined by one identity
+document, and a node gives one leaf every 333 minutes. Every record names the rule it
+follows, and two nodes settle which features they share when they connect, so rules and
+features can be added and changed without stopping or restarting the network.
 
-**The file is passed on, never made to order.** A client carries the hash and can
-recognise `333.txt`; it takes the bytes from a node that already holds them. There is one
-deliberate exception, `333-nano begin`, for the case where there is nobody to take them
-from, and a node that used it starts a network of its own, which is not this one.
+**No single technology.** The official programs are there to start the network. Anybody can
+write a program to the protocol, in any language, for computers nobody has built yet. When
+a technology 333 uses disappears, 333 has to be able to move on, even to one that does not
+exist yet.
 
 **One client, and it runs alone.** A node must not need a second program to be a node: no
 daemon beside it, no service to sign up to, nothing to install first. It carries its own
 storage and its own hours. 333-nano is that node; 333 Standard is the same node with a
 window and its modules in one install; nano zero is the same node on a board. Everything
-else, Tor included, is a module the node adds and runs without. The specification allows a
-community edition beside them on two conditions — full protocol compatibility, and no
-forking of the network.
+else, Tor included, is a module the node adds and runs without. A program anybody else
+writes to the protocol stands beside them on the same network.
 
 The programs that speak an obfuscated bridge, for places where Tor itself is blocked,
 travel with 333 Standard as they are and are not part of the node. They chase a target
@@ -136,12 +143,12 @@ own. This is the map between them.
 |---|---|---|
 | the file, the relic | `FILE_HASH` | `333.txt`, three bytes, recognised by its hash |
 | the hours, an hour | epoch | 333 minutes; everything is stamped with one |
-| a name | `Identity` | a key whose hash begins with `333`; one name may run many nodes |
+| a name | `Identity` | the hash of an identity document, beginning with `333`; one name may run many nodes |
 | the vigil | `run`, `start` | a node running |
 | a prayer | `Leaf` | the one value a node gives each epoch, which only it can make |
 | standing | `Window` | the epochs of the window in which a node's leaf reached this one |
 | the window | `ATTENDANCE_WINDOW` | the last 333 epochs, moving; older than that is gone |
-| a believer | | a node present in at least two thirds of the window |
+| a believer | | a node, from the first epoch its leaf arrives in time, while it is present in at least two thirds of the epochs marked in the window |
 | the word, saying one | `Tags` | a message (one of the 77 words) or a place a node says it belongs to |
 | the extinction | `EXTINCTION_YEARS` | the 19,683 years that follow the end |
 | the unseen road | Tor, onion | reaching or being reached without an address |
@@ -151,9 +158,8 @@ own. This is the map between them.
 
 ## The first order: that anybody can be reached
 
-Everyone who cannot reach the rest of us is not seen, is not counted, and cannot pass the
-file to whoever comes next. This order is about the distance between 333 and the next person who
-would have kept it.
+Everyone who cannot reach the rest of us is not seen and is not counted. This order is about
+the distance between 333 and the next person who would have kept a node.
 
 ### Every door opens
 
@@ -357,8 +363,9 @@ The licence on this repository is Apache-2.0. It was taken because it was the sa
 clearest thing that already existed: it asks little, it grants patents along with the code,
 and it reaches into nothing built beside it. It was not taken because it is right. It is a
 licence written for other people's arrangements, and this is an arrangement nobody has
-written a licence for — a file meant to move hand to hand, a network that has to be
-allowed to die, and a client that must not be forked.
+written a licence for — a file anybody may copy, an end that is doctrine and not a rule
+of the network, and a hard fork that is a grave heresy and still forgiven for good enough
+reason.
 
 The end of that road is a licence of 333's own, written for what 333 is, saying what may be
 done with the client, what may be done with the file, and what a fork is, in the terms this
@@ -427,8 +434,7 @@ may see further.
 
 If there is a way that is plainly better — simpler, smaller, harder to break, reaching
 people these do not reach — then that is the way, and this document is what changes. A
-vision defended after a better one has beaten it is not a vision. It is a habit. What does
-not change is the four things above under that heading.
+vision defended after a better one has beaten it is not a vision. It is a habit.
 
 ---
 

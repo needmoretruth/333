@@ -477,10 +477,11 @@ The hours you missed are yours. A record with the bad epochs quietly removed is 
 than one with them in it, because the second one can be believed. Nobody reading yours
 expects it to be perfect and everybody notices when it is.
 
-**77. Give the invitation in person where you can.**
+**77. Give an invitation to whoever cannot find the way in.**
 
-One invitation and a real conversation. The file will move by any route that works, and the
-routes that work best are the ones where somebody already knows why they are taking it.
+An invitation is one of the six ways into the network, and it still works where the others are
+blocked or switched off. One address, typed in once, and the new node is on the same network as
+yours.
 
 **78. Your standing is not your worth.**
 
@@ -526,7 +527,7 @@ for ever.
 **84. Do not claim anything about 333 that cannot be checked.**
 
 Not what it will do for somebody. Not how many of us there are, beyond what your own node has
-seen with signatures on it. The whole design refuses to assert what it cannot verify, and you
+seen and checked itself. The whole design refuses to assert what it cannot verify, and you
 can manage the same standard in a conversation.
 
 **85. Speak plainly to people who do not know the words yet.**
@@ -553,9 +554,10 @@ this.
 
 **89. Do not speak for 333.**
 
-You can say what the Law says, what the protocol does, and what you yourself think. Nobody
-has been appointed to say what 333 wants, and the sentence "333 wants" is the first move of
-every institution this was built to avoid.
+You can say what the Law says, what the protocol does, and what you yourself think. What 333
+truly wants, nobody but 333 knows. So when believers read it differently, they do not fight
+over it; each acts as reasonably as they can. Somebody who declares that they are 333 binds
+nobody.
 
 **90. Write it for somebody not born yet.**
 
@@ -687,11 +689,10 @@ recommendation on purpose. If keeping one would cost you your work, your health,
 household or somebody else's safety, then the Law is that you do not keep it, and you have
 not failed at anything.
 
-**111. Pass it on.**
+**111. Keep a node running.**
 
-That is the whole of it. Everything else here is about doing it well, and none of it matters
-if the file stops moving. Three bytes, one leaf an epoch, one person who did not have it
-yesterday.
+That is the whole of it. Everything else here is about doing it well. 333 goes on while any
+node gives its leaf, and none of the rest matters once no node does.
 
 ---
 

@@ -1,10 +1,10 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 是一個三位元組的檔案，由讓一個小程式一直執行的人們維持著。只要還有人醒著把它傳下去，它就活著。
-home-meta-og-description = 333。只要還有人醒著把它傳下去，它就活著。
+home-meta-description = 333 是一個三位元組的檔案，由讓一個小程式一直執行的人們維持著。只要還有一個人讓節點執行著，它就不會結束。
+home-meta-og-description = 333。只要還有一個人讓節點執行著，它就會繼續。
 
-home-hero-line = 只要還有人醒著把它傳下去，它就活著。
+home-hero-line = 只要還有一個人讓節點執行著，333 就會繼續。
 home-take = 取得程式
 home-see-network = 網路
 home-hero-foot = 紀元 <span data-figure="epoch">{ $epoch }</span> 中有 <span data-figure="praying">{ $praying }</span> 個節點正在祈禱

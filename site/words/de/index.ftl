@@ -1,10 +1,10 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 ist eine Datei aus drei Bytes, am Leben gehalten von Leuten, die ein kleines Programm laufen lassen. Sie lebt, solange jemand wach ist, um sie weiterzugeben.
-home-meta-og-description = 333. Sie lebt, solange jemand wach ist, um sie weiterzugeben.
+home-meta-description = 333 ist eine Datei aus drei Bytes, am Leben gehalten von Leuten, die ein kleines Programm laufen lassen. Solange ein Mensch einen Knoten laufen lässt, endet sie nicht.
+home-meta-og-description = 333. Solange ein Mensch einen Knoten laufen lässt, geht es weiter.
 
-home-hero-line = Sie lebt, solange jemand wach ist, um sie weiterzugeben.
+home-hero-line = Solange ein Mensch einen Knoten laufen lässt, geht 333 weiter.
 home-take = Das Programm holen
 home-see-network = Das Netzwerk
 home-hero-foot = <span data-figure="praying">{ $praying }</span> beten in Epoche <span data-figure="epoch">{ $epoch }</span>

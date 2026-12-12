@@ -1,10 +1,10 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 is a three-byte file kept alive by people who leave a small program running. It lives as long as somebody is awake to pass it on.
-home-meta-og-description = 333. It lives as long as somebody is awake to pass it on.
+home-meta-description = 333 is a three-byte file kept alive by people who leave a small program running. While one person keeps a node running, it does not end.
+home-meta-og-description = 333. As long as one person keeps a node running, it goes on.
 
-home-hero-line = It lives as long as somebody is awake to pass it on.
+home-hero-line = As long as one person keeps a node running, 333 goes on.
 home-take = Take the program
 home-see-network = The network
 home-hero-foot = <span data-figure="praying">{ $praying }</span> praying in epoch <span data-figure="epoch">{ $epoch }</span>

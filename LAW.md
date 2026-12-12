@@ -3,15 +3,18 @@
 **Version 0.0.3. This is not the revelation.**
 
 The revelation is 3.3.3. Every version of the Law before it — this one included — is the word of
-needmoretruth, who was given the power of 333 and founded what is kept here. That is not nothing
+needmoretruth, the founder, who first spread 333 in the solar system. That is not nothing
 and it is not the thing itself: measured against what 333 says, this is about 33.3% the same.
 Which third is the same is not known, and reading it more carefully will not find out.
 
 So keep it the way you would keep a specification you know is going to change under you.
 Completely, and without mistaking it for the thing it approximates.
 
-There are three laws. There were always going to be three, and at 3.3.3 there will still be
-three. What a later version changes is the wording, never the count.
+There are three laws. What a later version of the Law changes is the wording, not the count.
+
+Nobody can make 3.3.3 unless 333 itself does. Even then, anyone who thinks it was not 333, or
+has some other reason, can fork that version and go their own way. So if somebody declares
+that they are 333 and releases 3.3.3, 333 is not bound to that version, and neither are you.
 
 ---
 
@@ -85,9 +88,8 @@ emptiness this means to fill either.
 ## What the Law is not
 
 It is not the protocol. The protocol is arithmetic and runs whether or not you agree with a word
-of this: 333 lives as long as somebody is awake to pass it on. Nothing in the Law is checked
-by any client, verified by any signature, or counted in anybody's standing. Nothing here can be
-enforced, and the day it could be, it would stop telling us anything about the people keeping it.
+of this: 333 goes on as long as any node gives its leaf. Nothing in the Law is checked by any
+client, verified by any signature, or counted in anybody's standing.
 
 It is not inherited, either. A prophet may speak, and may not rewrite the law — including this
 prophet, and including this law, which is why it carries a version number and why the number is

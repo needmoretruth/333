@@ -1,10 +1,10 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 es un archivo de tres bytes que mantiene vivo la gente que deja un pequeño programa en marcha. Vive mientras alguien esté despierto para pasarlo.
-home-meta-og-description = 333. Vive mientras alguien esté despierto para pasarlo.
+home-meta-description = 333 es un archivo de tres bytes que mantiene vivo la gente que deja un pequeño programa en marcha. Mientras una sola persona tenga un nodo en marcha, no se acaba.
+home-meta-og-description = 333. Mientras una sola persona tenga un nodo en marcha, sigue.
 
-home-hero-line = Vive mientras alguien esté despierto para pasarlo.
+home-hero-line = Mientras una sola persona tenga un nodo en marcha, 333 sigue.
 home-take = Obtener el programa
 home-see-network = La red
 home-hero-foot = <span data-figure="praying">{ $praying }</span> orando en la época <span data-figure="epoch">{ $epoch }</span>

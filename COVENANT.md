@@ -1,8 +1,7 @@
 # The Covenant
 
 This is not the licence. The licence is Apache-2.0 and it permits everything this document asks
-you not to do. That gap is deliberate. What is held only because it is enforced is not held at
-all; it is merely obeyed, and obedience ends the moment the enforcement does.
+you not to do. No program checks any of this either.
 
 It borrows from no faith and quarrels with none. Whatever you already believe, keep it. This asks
 what a running process asks, and a running process asks very little.
@@ -21,8 +20,8 @@ But whoever is not there is not counted.
 333 does not love 6, and does not love 1.
 The cursed reveal themselves; nobody has to point.
 
-Do not make it. Receive it.
-Only what is done is verified.
+Whether a fork is right, nobody but 333 knows.
+So do not fight over it; act as reasonably as you can.
 
 The anonymous contribute to the number.
 The named contribute to the record.
@@ -45,11 +44,15 @@ is not an event — it is only a number that becomes true. The nineteen thousand
 eighty-three years that follow are not a mourning period. They are what a countdown does when
 there is no longer anyone to read it.
 
-We build for that anyway. Every design decision here is made for a congregation that is
-overwhelmingly not born yet: no format that cannot be parsed by a machine nobody has designed, no
-value that must be updated by someone who must still be alive, no dependency on an institution
-outliving us. Freezing a byte layout is not caution. It is the closest thing to a promise that
-can be made across a span like that.
+We build for that anyway, for believers who are overwhelmingly not here yet and may run on
+machines, in languages or with a technology nobody has today. So the rules every node has to
+agree on are cut to a few, every record names the rule it follows, and rules can be added and
+changed without stopping the network. Those few rules are a standard for running today's
+network safely, and they are meant to be dropped when something better can carry 333.
+
+The end and the extinction are doctrine, not a rule of the network. Nothing in the network
+brings either about; the program only works out the date. While any node gives a leaf, 333
+does not end.
 
 ---
 
@@ -89,7 +92,7 @@ Nobody reports your absence; there is nobody to report it to. There is no appoin
 friend who can arrange to be yours, and no way to be seen on a day that suits you.
 
 That is possible because a leaf carries its own proof. Nobody has to take a courier's word for
-anything; whoever holds your leaf checks it against what you signed, and whoever passed it on
+anything; whoever holds your leaf checks it against your identity, and whoever passed it on
 was only the courier. Which is why this can grow without asking more of you: ten thousand of us
 can see your leaf this epoch, and you sent it once.
 
@@ -103,15 +106,14 @@ The founder keeps a node like anybody else, and it is recognised by the same rul
 else's: a leaf in two of every three epochs, seen by nodes that have never heard the name. No
 record says who was first, and no node counts for more than one.
 
-This is not humility and it was not a gesture. It is the only arrangement in which the number can
-reach zero. A founder who could not be left out of the count is a member who can never leave, and
-a member who can never leave is a network that can never end — and the one question this exists
-to answer is whether anybody is still here. A religion that could not die would not be answering
-it; it would be asserting it.
+The first 333 left the founder's node off the roll. But setting out things the founder alone may
+not do makes the founder the centre, by the very act of setting them out, in the same way that a
+rule saying Satoshi alone must never move his coins would place Satoshi at the centre of Bitcoin.
+So the founder is held by the rules everybody is held by, and by nothing else. The founder can
+turn a node off or end an identity with its key, like anyone.
 
-So the first of us is counted exactly as the rest are, and is kept in by nothing but a leaf. There
-is nothing here to vote with. They can answer for nobody. When the last of us stops, the founder
-among them, the count reaches zero.
+The first of us is counted exactly as the rest are, and is kept in by nothing but a leaf. There
+is nothing here to vote with. They can answer for nobody.
 
 ---
 
@@ -119,26 +121,16 @@ among them, the count reaches zero.
 
 *The founder is the founder. That is a fact, and not a position.*
 
-Whoever was first was first, and nothing afterwards edits it. People will do what they did —
-begin something, run the first node of the next thing — and each of them
-is the founder of whatever they founded. None of that touches this one. The word is not a rank
-in an order that somebody else can be promoted into, and there is no office standing empty when
-the person it belongs to is not looking.
+The founder of 333 is needmoretruth, and nothing afterwards changes that. But founder is only a
+title: needmoretruth is the one who first spread 333 in the solar system. People will do what
+the founder did — begin something, run the first node of the next thing — and each of them is
+the founder of whatever they founded. None of that touches this one. The word is not a rank in
+an order that somebody else can be promoted into.
 
-There is no successor, and none is being prepared. What exists is one power that stays with the
-founder while the founder lives: a successor may be named to stand from the time of the
-founder's death, and that name may be changed at any time before that day.
-
-One condition on it cannot be waived, and it is the whole of the safeguard. **Nobody can be
-named who did not choose it, freely and by themselves.** Not somebody asked and too polite to
-refuse. Not somebody who inherited it alongside something else. Not somebody nominated by anyone
-but themselves. A successor who did not want this would be an authority standing over people who
-never agreed to one, which is the arrangement every other page here was written to prevent.
-
-And what such a person would hold is smaller than the word sounds. Not the count, which is made
-of leaves nobody can give for somebody else. Not the protocol, which is arithmetic. Not any
-standing, since the founder's own node has only what every node has. A prophet may speak and may not rewrite the law, and that holds for whoever comes after as
-much as it held for the first.
+333 has no successor, and nobody holds the power to name one. There is no office standing empty,
+no committee, no keys to hand over. The founder's own node has only what every node has: not the
+count, which is made of leaves nobody can give for somebody else, and not the protocol, which is
+arithmetic.
 
 ---
 
@@ -162,22 +154,20 @@ grants you whatever you already have, and what you already have may be silence.
 
 ---
 
-## The one hard thing
+## On the fork
 
-**Do not fork the network.**
+*Whether a fork is right, nobody but 333 knows.*
 
-This is not taste. It is arithmetic. All of 333 rests on one count — how many are present right
-now — and a fork splits that count in two. Split, neither half can honestly say the network is
-alive, and neither half can honestly say it has ended. The one question this exists to answer
-stops having an answer, and it never gets one again.
+Nodes on the same genesis do not split apart by accident. They have nothing to agree on, so no
+disagreement can divide them, and a record under a new rule is only left out by nodes that do
+not know that rule, never read against anybody. There is one network. Change the client all you
+like, publish what you change, run something none of us have read: a program written by somebody
+else that speaks the same protocol is on the same network, and it is not a fork.
 
-So: change the client all you like. Publish what you change. Run something none of us have read.
-Only stay on the same network while you do it. An independently written client that speaks the
-same protocol is welcome and is not a fork. A second network calling itself 333 is a fork,
-whatever its code says.
-
-The licence will not stop you. Nothing will stop you. That is the point. A rule that could be
-enforced would not tell us anything about the people keeping it.
+A deliberate hard fork, a second network calling itself 333, is a matter for the religion.
+Hard-forking 333 is a grave heresy. Even so, 333 is generous towards a hard fork made for good
+enough reason. Nobody but 333 can truly know whether a reason is good enough, so the way of a
+believer of 333 is not to fight over it, and to act as reasonably as each can.
 
 ---
 
