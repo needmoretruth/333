@@ -32,6 +32,8 @@
 //!     "seen", "present", "absent": <epochs>, "believer", "praying",
 //!     "duplicity", "rotated": <epoch> | null,
 //!     "group": <the key's mark, only when the identity runs more than one node>,
+//!     "threes": <how many hex 3s its name's hash starts with, spec/stable.md 4.4>
+//!               (only when the node says),
 //!     "reach": "direct" | "door" | "tor" | "none", "country": <ISO code> | null,
 //!     "holders": [<id>]
 //!   }],                                     oldest first
@@ -122,6 +124,8 @@ struct Node {
     rotated: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     group: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    threes: Option<u64>,
     reach: geo::Reach,
     country: Option<String>,
     holders: Vec<String>,
@@ -228,6 +232,7 @@ fn observe(
             duplicity: identity.duplicity,
             rotated: identity.rotated,
             group: many.then(|| identity.owner.clone()),
+            threes: identity.threes,
             reach,
             country: spot.as_ref().map(|s| s.country.clone()),
             holders: d
@@ -368,7 +373,7 @@ mod tests {
                     "status",
                     "now 2000\nepoch 100\nnet 20\ngenesis 3331g\nwatched 3\nlimit 3000\nexact 1\ncounts 1\nbelievers 2\npraying 3\n\
                      identity 3331g local=1 seen=60 present=59 absent=1 standing=1 now=1 reachable=1 duplicity=0 rotated=- owner=000000000000000a\n\
-                     identity 3331h local=0 seen=30 present=30 absent=0 standing=1 now=1 reachable=0 duplicity=0 rotated=- owner=000000000000000b\n\
+                     identity 3331h local=0 seen=30 present=30 absent=0 standing=1 now=1 reachable=0 duplicity=0 rotated=- owner=000000000000000b threes=6\n\
                      identity 3331i local=0 seen=2 present=1 absent=1 standing=0 now=1 reachable=0 duplicity=0 rotated=- owner=000000000000000b\n",
                 ),
                 (
@@ -404,6 +409,8 @@ mod tests {
         assert_eq!(nodes[2]["reach"], "none");
         assert_eq!(nodes[2]["group"], "000000000000000b");
         assert!(nodes[0].get("group").is_none());
+        assert_eq!(nodes[1]["threes"], 6);
+        assert!(nodes[0].get("threes").is_none());
         // 3331i states no address, so no line is drawn to it.
         assert_eq!(nodes[0]["holders"], serde_json::json!(["3331h"]));
         assert_eq!(written["tags"], Value::Null);

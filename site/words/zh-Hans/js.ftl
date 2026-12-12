@@ -56,6 +56,7 @@ js-network-select-name = 选中上面的名字
 js-network-mine = 这是我的节点
 js-network-tag-site = 本站
 js-network-tag-group = 共享身份
+js-network-tag-threes = { $threes } 个 3
 js-network-tag-yours = 你的
 js-network-empty = 本站节点还没有守望其他节点。
 

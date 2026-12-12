@@ -56,6 +56,7 @@ js-network-select-name = 上の名前を選択してください
 js-network-mine = これは私のノードです
 js-network-tag-site = このサイト
 js-network-tag-group = ID を共有
+js-network-tag-threes = 3が{ $threes }個
 js-network-tag-yours = あなたの
 js-network-empty = このサイトのノードは、まだ他のノードを見守っていません。
 

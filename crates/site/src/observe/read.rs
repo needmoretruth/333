@@ -98,6 +98,9 @@ pub(crate) struct Identity {
     pub(crate) rotated: Option<u64>,
     /// Its key's mark: nodes with the same are one identity's.
     pub(crate) owner: String,
+    /// How many hex digits `3` its name's hash starts with (spec/stable.md
+    /// 4.4), when the node says (from 0.12).
+    pub(crate) threes: Option<u64>,
 }
 
 /// `status`, read.
@@ -118,6 +121,7 @@ pub(crate) fn status(answer: &str) -> Status {
                 duplicity: yes(v.get("duplicity")),
                 rotated: number(v.get("rotated")),
                 owner: v.get("owner").copied().unwrap_or_default().to_owned(),
+                threes: number(v.get("threes")),
             }
         })
         .filter(|identity| !identity.id.is_empty())

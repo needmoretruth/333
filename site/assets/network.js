@@ -481,6 +481,7 @@ function renderCard() {
   if (n.oldest) roles.push(say("js-network-role-oldest"));
   if (n.site) roles.push(say("js-network-role-site"));
   if (n.id === mine) roles.push(say("js-network-role-yours"));
+  if (mark(d)) roles.push(mark(d));
   const rows = [
     [say("js-network-col-state"), stateLine(n)],
     [say("js-network-col-created"), typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: String(d.created) })) : "—"],
@@ -535,11 +536,18 @@ document.addEventListener("keydown", (e) => {
 // A cell carries its column's name, which a phone shows above the value.
 const cell = (column, inner) => `<td data-l="${esc(say(`js-network-col-${column}`))}">${inner}</td>`;
 
+// A name whose hash starts with six 3s or more carries a mark: its count at
+// its step, one step for every three (spec/stable.md 4.4). It gives no power.
+function mark(d) {
+  const step = Math.floor((d.threes || 0) / 3);
+  return step >= 2 ? say("js-network-tag-threes", { threes: step * 3 }) : "";
+}
+
 function renderTable() {
   const body = document.querySelector(".nodes tbody");
   body.innerHTML = nodes.map((n) => {
     const d = n.data;
-    const tags = [n.site ? say("js-network-tag-site") : "", d.group ? say("js-network-tag-group") : "", n.id === mine ? say("js-network-tag-yours") : ""].filter(Boolean);
+    const tags = [mark(d), n.site ? say("js-network-tag-site") : "", d.group ? say("js-network-tag-group") : "", n.id === mine ? say("js-network-tag-yours") : ""].filter(Boolean);
     return `<tr data-id="${esc(n.id)}"${n.id === mine ? ' class="mine"' : ""}>`
       + `<td><button class="name" type="button" data-pick="${esc(n.id)}">${esc(short(n.id))}</button>${tags.length ? `<span class="tag">${esc(tags.join(", "))}</span>` : ""}</td>`
       + `<td>${stateLine(n)}</td>`
