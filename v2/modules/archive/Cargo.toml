@@ -22,7 +22,6 @@ n333-engine = { path = "../../crates/engine" }
 n333-run-std = { path = "../../crates/run-std" }
 tokio.workspace = true
 serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
-sha2 = "0.11"
 getrandom = "0.3"
 # zstd's C library (BSD) through its Rust binding (MIT); no default features, so
 # no legacy formats and no multithreading.

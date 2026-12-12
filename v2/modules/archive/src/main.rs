@@ -20,6 +20,8 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(all(test, debug_assertions))]
+mod broken_tests;
 mod fetch;
 mod fill;
 mod format;
@@ -144,14 +146,14 @@ async fn node_status(node: &Path) -> node::Status {
 
 async fn work(o: Opts) -> Result<(), String> {
     let mut st = node_status(&o.node).await;
-    if o.from.as_deref() == Some("network") && !o.dir.join("chain.zst").is_file() {
+    if o.from.as_deref() == Some("network") && !o.dir.join(format::CHAIN).is_file() {
         std::fs::create_dir_all(&o.dir).map_err(|e| format!("{}: {e}", o.dir.display()))?;
         let (a, m) = take::over_333(&o).await?;
         eprintln!("snapshot taken over 333: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
         st = node_status(&o.node).await;
     }
     let node = o.node.clone();
-    let mut r = Runner::open(o, &st)?;
+    let mut r = Runner::open(o, &st).await?;
     loop {
         if let Some(st) = node::status(&node).await {
             r.tick(&st).await;

@@ -7,7 +7,7 @@
 
 use crate::compute::{Out, b32, block, need, num, pair, sample_document};
 use crate::text::{Block, hex};
-use n333_crypto::{Seed, domain, hash, hash_parts};
+use n333_crypto::{Family, Seed, domain, hash};
 use n333_msg::{Address, History, Observed, Offer, Part, Prove, Recent, Seen, Take, bound, epochs_of, prove_body, runs, seal};
 use n333_wire::{CAP_HISTORY, CAP_RECENT, CAP_SNAPSHOT, Frame, Identity, Kind, encode};
 use serde::Serialize;
@@ -139,13 +139,13 @@ pub(crate) fn column(b: &Block) -> Out {
         let byte = map.get_mut((i / 8) as usize).ok_or("present beyond ids")?;
         *byte |= 1 << (i % 8);
     }
-    Ok(vec![pair("column", hex(&hash_parts(domain::ARCHIVE_COLUMN, &[&epoch.to_be_bytes(), &ids.to_be_bytes(), &map])))])
+    Ok(vec![pair("column", hex(&Family::both(domain::ARCHIVE_COLUMN, &[&epoch.to_be_bytes(), &ids.to_be_bytes(), &map])))])
 }
 
 /// The head after `prev`.
 pub(crate) fn head(b: &Block) -> Out {
     let (epoch, estimate): (u64, u64) = (num(b, "epoch")?, num(b, "estimate")?);
-    let h = hash_parts(domain::ARCHIVE_HEAD, &[&b32(b, "prev")?, &epoch.to_be_bytes(), &b32(b, "column")?, &estimate.to_be_bytes()]);
+    let h = Family::both(domain::ARCHIVE_HEAD, &[&b32(b, "prev")?, &epoch.to_be_bytes(), &b32(b, "column")?, &estimate.to_be_bytes()]);
     Ok(vec![pair("head", hex(&h))])
 }
 
@@ -204,17 +204,18 @@ struct Manifest {
     genesis: Identity,
     archiver: Vec<u8>,
     epoch: u64,
-    files: Vec<(String, u64, [u8; 32])>,
+    files: Vec<(String, u64, [u8; 32], [u8; 32], [u8; 32])>,
 }
 
-/// A snapshot manifest of `file` inputs `NAME BYTES SHA256`, by the archiver of `seed`.
+/// A snapshot manifest of `file` inputs `NAME BYTES SHA256 SHA3 BLAKE2S`, by
+/// the archiver of `seed`.
 pub(crate) fn manifest(b: &Block) -> Out {
     let mut files = Vec::new();
     for f in b.inputs.iter().filter(|(k, _)| k == "file").map(|(_, v)| v) {
         let parts: Vec<&str> = f.split(' ').collect();
-        let [name, bytes, sha] = parts[..] else { return Err(format!("file {f}: three parts")) };
-        let sha = crate::text::unhex32(sha).ok_or("file sha256 is not 32 bytes")?;
-        files.push((name.to_string(), bytes.parse().map_err(|_| "file bytes")?, sha));
+        let [name, bytes, sha, sha3, blake] = parts[..] else { return Err(format!("file {f}: five parts")) };
+        let d = |h: &str| crate::text::unhex32(h).ok_or("a file digest is not 32 bytes");
+        files.push((name.to_string(), bytes.parse().map_err(|_| "file bytes")?, d(sha)?, d(sha3)?, d(blake)?));
     }
     let genesis = Identity(b32(b, "genesis")?);
     let doc = sample_document(&Seed::from_bytes(b32(b, "seed")?));
@@ -337,7 +338,10 @@ fn format_samples() -> Vec<Block> {
     }
     out.push(w);
     let mut m = block("archive_manifest", &[("net", "19980".into()), ("genesis", genesis), ("seed", seed), ("epoch", "28125100".into())]);
-    for f in [format!("on-84458.zst 1234 {}", hex(&[1; 32])), format!("chain.zst 99 {}", hex(&[2; 32]))] {
+    for f in [
+        format!("on-84458.zst 1234 {} {} {}", hex(&[1; 32]), hex(&[3; 32]), hex(&[5; 32])),
+        format!("chain.zst 99 {} {} {}", hex(&[2; 32]), hex(&[4; 32]), hex(&[6; 32])),
+    ] {
         m.inputs.push(("file".into(), f));
     }
     out.push(m);

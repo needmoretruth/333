@@ -2408,7 +2408,6 @@ dependencies = [
  "n333-wire",
  "rusty-s3",
  "serde",
- "sha2 0.11.2",
  "tokio",
  "ureq",
  "url",
@@ -2447,7 +2446,6 @@ name = "n333-modkit"
 version = "0.11.4"
 dependencies = [
  "n333-crypto",
- "sha2 0.11.2",
  "tokio",
 ]
 

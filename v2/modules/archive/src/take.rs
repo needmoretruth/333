@@ -9,7 +9,7 @@ use crate::format::{ChainFile, get};
 use crate::node::{self, Server};
 use crate::run::{Opts, mb, refusal, short};
 use crate::seal::Signer;
-use crate::snapshot::{DirSource, MANIFEST, Manifest, import, open_manifest, sha256, trusted};
+use crate::snapshot::{DirSource, Keys, MANIFEST, Manifest, archiver_of, import, open_manifest, peek_manifest, signed_by, trusted};
 use crate::store::Archive;
 use n333_msg::{PART_BYTES, Part, SERVED, Take};
 use n333_run_std::socks::Via;
@@ -20,8 +20,7 @@ use std::io::Write as _;
 use std::path::Path;
 use tokio::net::TcpStream;
 
-/// The chain's file name.
-const CHAIN: &str = "chain.zst";
+use crate::format::CHAIN;
 
 /// Where a snapshot being taken gathers, in the archive's directory.
 pub(crate) const TAKING: &str = "taking";
@@ -109,11 +108,12 @@ async fn take_file(s: &mut TcpStream, name: &str, from: u64, out: &mut dyn std::
 /// archive trusted signed it decides whether the rest is worth taking. Files
 /// the manifest no longer matches are dropped. `Ok(true)` once every file is
 /// whole and matches.
-pub(crate) async fn take_from(server: &Server, via: Via, me: Me, signer: &Signer, staging: &Path, trust: Option<&Identity>) -> Result<bool, Stop> {
+pub(crate) async fn take_from(server: &Server, via: Via, me: Me, signer: &Signer, staging: &Path, trust: Option<&Identity>, node: &Path) -> Result<bool, Stop> {
     let (mut s, _) = session(&server.addr, via, me, signer).await.map_err(Stop::Failed)?;
     let mut bytes = Vec::new();
     take_file(&mut s, MANIFEST, 0, &mut bytes, None).await?;
-    let m = open_manifest(&bytes).map_err(|_| Stop::Failed(Failure::Broken))?;
+    let keys = keys_for(node, &bytes, trust).await;
+    let m = open_manifest(&bytes, &keys).map_err(|_| Stop::Failed(Failure::Broken))?;
     let _ = std::fs::create_dir_all(staging);
     if std::fs::read(staging.join(MANIFEST)).ok().as_deref() != Some(&bytes[..]) {
         drop_stale(staging, &m);
@@ -131,27 +131,34 @@ pub(crate) async fn take_from(server: &Server, via: Via, me: Me, signer: &Signer
             let mut out = std::fs::OpenOptions::new().create(true).append(true).open(&path).map_err(|_| Stop::Failed(Failure::Broken))?;
             take_file(&mut s, &f.name, have, &mut out, Some(f.bytes)).await?;
             out.flush().map_err(|_| Stop::Failed(Failure::Broken))?;
-            if std::fs::read(&path).map(|b| sha256(&b)).ok() != Some(f.sha256) {
+            if !std::fs::read(&path).is_ok_and(|b| f.matches(&b)) {
                 let _ = std::fs::remove_file(&path);
                 return Err(Stop::Changed);
             }
         }
         if f.name == CHAIN {
-            let signers = get::<ChainFile>(staging, CHAIN).ok().flatten().map(|c| c.signers).unwrap_or_default();
-            trusted(&signers, &m, trust).map_err(Stop::Untrusted)?;
+            let signed =
+                get::<ChainFile>(staging, CHAIN).ok().flatten().map(|c| signed_by(&c.genesis, &c.heads, &c.signers, &c.sigs, &keys)).unwrap_or_default();
+            trusted(&signed, &m, trust).map_err(Stop::Untrusted)?;
         }
     }
     let _ = send(&mut s, Kind::Bye, &n333_msg::Bye).await;
     Ok(true)
 }
 
+/// The keys the node knows for the archive the manifest `bytes` names and for
+/// the one trusted.
+async fn keys_for(node: &Path, bytes: &[u8], trust: Option<&Identity>) -> Keys {
+    let by = peek_manifest(bytes).as_ref().and_then(archiver_of);
+    node::keys(node, by.into_iter().chain(trust.copied())).await
+}
+
 /// Drops the files in `staging` that `m` lists otherwise, or not at all: what
 /// is left are parts of files still offered as they were.
 fn drop_stale(staging: &Path, m: &Manifest) {
-    let Ok(old) = std::fs::read(staging.join(MANIFEST)) else { return };
-    let Ok(old) = open_manifest(&old) else { return };
+    let Some(old) = std::fs::read(staging.join(MANIFEST)).ok().and_then(|b| peek_manifest(&b)) else { return };
     for f in &old.files {
-        if !m.files.iter().any(|n| n.name == f.name && n.sha256 == f.sha256) {
+        if !m.files.contains(f) {
             let _ = std::fs::remove_file(staging.join(&f.name));
         }
     }
@@ -159,7 +166,7 @@ fn drop_stale(staging: &Path, m: &Manifest) {
 
 /// Bytes of the snapshot gathered in `staging`, and in all, by its manifest.
 pub(crate) fn progress(staging: &Path) -> (u64, u64) {
-    let Some(m) = std::fs::read(staging.join(MANIFEST)).ok().and_then(|b| open_manifest(&b).ok()) else {
+    let Some(m) = std::fs::read(staging.join(MANIFEST)).ok().and_then(|b| peek_manifest(&b)) else {
         return (0, 0);
     };
     let have = m.files.iter().map(|f| std::fs::metadata(staging.join(&f.name)).map_or(0, |x| x.len()).min(f.bytes)).sum();
@@ -170,7 +177,7 @@ pub(crate) fn progress(staging: &Path) -> (u64, u64) {
 /// the archives its node knows to offer one, the trusted one first, until one is
 /// whole; then checks it as any snapshot ([`import`]).
 pub(crate) async fn over_333(o: &Opts) -> Result<(Archive, Manifest), String> {
-    let signer = Signer(node::identity(&o.node).ok_or("the node has no identity")?);
+    let signer = Signer(node::identity(&o.node).await.ok_or("the node has no identity")?);
     let staging = o.dir.join(TAKING);
     let (mut last, mut refused) = (None, BTreeSet::<Identity>::new());
     loop {
@@ -189,8 +196,13 @@ pub(crate) async fn over_333(o: &Opts) -> Result<(Archive, Manifest), String> {
             eprintln!("no archive offers a snapshot yet; asking again next epoch");
         }
         for s in &servers {
-            match take_from(s, st.via, me, &signer, &staging, o.trust.as_ref()).await {
-                Ok(_) => match import(&DirSource(staging.clone()), &o.dir, o.trust.as_ref()) {
+            match take_from(s, st.via, me, &signer, &staging, o.trust.as_ref(), &o.node).await {
+                Ok(_) => match import(
+                    &DirSource(staging.clone()),
+                    &o.dir,
+                    o.trust.as_ref(),
+                    &keys_for(&o.node, &std::fs::read(staging.join(MANIFEST)).unwrap_or_default(), o.trust.as_ref()).await,
+                ) {
                     Ok(taken) => {
                         let _ = std::fs::remove_dir_all(&staging);
                         return Ok(taken);

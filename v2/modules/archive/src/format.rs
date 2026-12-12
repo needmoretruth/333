@@ -3,7 +3,7 @@
 //! values, epochs and counts only.
 //!
 //! ```text
-//! identities.zst   every archived identity: its first 16 bytes and first seen
+//! identities.zst   every archived identity: its bytes 0-8 and 16-24, first seen
 //! chain.zst        the network, the record chain (heads, signatures, samples),
 //!                  the archive's own counts, rule changes, equivocation proofs
 //! open-<w>.zst     window w while it is open: every view, every bit
@@ -11,7 +11,8 @@
 //! half-<w>.zst     half: window w once closed, summarised (D-115)
 //! documents.zst    full: every identity document, by number
 //! values.zst       full: every identity's newest checked chain value
-//! manifest         a snapshot's signed list of files and their SHA-256
+//! manifest         a snapshot's signed list of files and their SHA-256,
+//!                  SHA3-256 and BLAKE2s-256
 //! ```
 
 use crate::store::{Archive, Bits, Head, HeadSig, Mode, RuleChange, Stat, View, WINDOW, bit};
@@ -157,9 +158,32 @@ impl ValueFile {
     }
 }
 
-/// FROZEN: everything else about the archive.
+/// The chain's file name.
+pub(crate) const CHAIN: &str = "chain.zst";
+
+/// FROZEN (version 2): everything else about the archive. `chain` is 2: the
+/// heads hash in both bridge families (spec/archive.md 3).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ChainFile {
+    pub net: u32,
+    pub genesis: Identity,
+    /// 0 half, 1 full.
+    pub mode: u8,
+    pub start: u64,
+    pub servers: Vec<[u8; 16]>,
+    pub rules: Vec<RuleChange>,
+    pub stats: Vec<(u64, Stat)>,
+    pub heads: Vec<Head>,
+    pub signers: Vec<Vec<u8>>,
+    pub sigs: Vec<HeadSig>,
+    pub proofs: Vec<Vec<u8>>,
+    pub chain: u8,
+}
+
+/// The chain file before 0.12: heads in SHA-256, no `chain`. Read once and
+/// sealed again ([`Archive::reseal`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct ChainFileOne {
     pub net: u32,
     pub genesis: Identity,
     /// 0 half, 1 full.
@@ -289,8 +313,8 @@ impl Archive {
         let signers = self.signers.clone();
         put(
             dir,
-            "chain.zst",
-            &ChainFile { net: self.net, genesis: self.genesis, mode, start: self.start, servers, rules, stats, heads, signers, sigs, proofs },
+            CHAIN,
+            &ChainFile { net: self.net, genesis: self.genesis, mode, start: self.start, servers, rules, stats, heads, signers, sigs, proofs, chain: 2 },
             9,
         )?;
         for (w, rows) in &self.windows {
@@ -316,10 +340,22 @@ impl Archive {
         }
     }
 
-    /// Reads an archive back from its files; `None` when there is none.
+    /// Reads an archive back from its files; `None` when there is none. One
+    /// written before 0.12 is sealed again in both families and its
+    /// identities named again; the caller signs and saves it.
     pub(crate) fn load(dir: &Path) -> io::Result<Option<Self>> {
-        let Some(c) = get::<ChainFile>(dir, "chain.zst")? else {
+        let Some(bytes) = std::fs::read(dir.join(CHAIN)).map(Some).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(None) } else { Err(e) })? else {
             return Ok(None);
+        };
+        let (c, old) = match read::<ChainFile>(&bytes) {
+            Ok(c) if c.chain == 2 => (c, false),
+            Ok(_) => return Err(io::ErrorKind::InvalidData.into()),
+            Err(_) => {
+                let o: ChainFileOne = read(&bytes)?;
+                let (net, genesis, mode, start, servers, rules, stats, heads, signers, sigs, proofs) =
+                    (o.net, o.genesis, o.mode, o.start, o.servers, o.rules, o.stats, o.heads, o.signers, o.sigs, o.proofs);
+                (ChainFile { net, genesis, mode, start, servers, rules, stats, heads, signers, sigs, proofs, chain: 1 }, true)
+            }
         };
         let mode = if c.mode == 1 { Mode::Full } else { Mode::Half };
         let mut a = Self::new(mode, c.net, c.genesis, c.start);
@@ -341,6 +377,11 @@ impl Archive {
         for name in names(dir, "open-")? {
             let f: OnFile = get(dir, &name)?.ok_or(io::ErrorKind::NotFound)?;
             a.windows.insert(f.window, from_on_file(&f).ok_or(io::ErrorKind::InvalidData)?);
+        }
+        if old {
+            a.rename();
+            let bits = crate::snapshot::bit_files(dir).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+            a.reseal(&bits);
         }
         Ok(Some(a))
     }

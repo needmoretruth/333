@@ -7,7 +7,7 @@ use crate::format::names;
 use crate::node::{self, Server, Status};
 use crate::s3::{Bucket, Public, Store};
 use crate::seal::Signer;
-use crate::snapshot::{DirSource, MANIFEST, Source, import, open_manifest, write_manifest};
+use crate::snapshot::{DirSource, MANIFEST, Source, archiver_of, import, peek_manifest, write_manifest};
 use crate::store::{Archive, Mode, Stat, WINDOW, prefix};
 use crate::take::{hold, publish};
 use crate::upload::{BucketSource, Outcome, newest, newest_at, upload};
@@ -80,21 +80,26 @@ pub(crate) fn mb(bytes: u64) -> String {
 impl Runner {
     /// Opens the archive in `opts.dir`, or takes the snapshot `opts.from`, or
     /// starts a new one at the node's epoch.
-    pub(crate) fn open(opts: Opts, st: &Status) -> Result<Self, String> {
+    pub(crate) async fn open(opts: Opts, st: &Status) -> Result<Self, String> {
         let genesis = st.genesis.ok_or("the node is on no network yet")?;
-        let signer = Signer(node::identity(&opts.node).ok_or("the node has no identity")?);
+        let signer = Signer(node::identity(&opts.node).await.ok_or("the node has no identity")?);
         std::fs::create_dir_all(&opts.dir).map_err(|e| format!("{}: {e}", opts.dir.display()))?;
         let bucket = match &opts.bucket {
             Some(b) => Some(Bucket::new(&b.endpoint, &b.name, &b.region, &b.key, &b.secret)?),
             None => None,
         };
-        let archive = match Archive::load(&opts.dir).map_err(|e| e.to_string())? {
+        let mut archive = match Archive::load(&opts.dir).map_err(|e| e.to_string())? {
             Some(a) => a,
             None => match opts.from.as_deref() {
-                Some(from) => take_snapshot(from, &opts, bucket.as_ref(), st.epoch)?,
+                Some(from) => take_snapshot(from, &opts, bucket.as_ref(), st.epoch).await?,
                 None => Archive::new(opts.mode, st.net, genesis, st.epoch),
             },
         };
+        // A chain sealed again, or an identity that crossed or was recovered:
+        // the newest head gets a signature its readers check.
+        if archive.sign_newest(&signer) {
+            archive.save(&opts.dir).map_err(|e| e.to_string())?;
+        }
         if archive.genesis != genesis || archive.net != st.net {
             return Err("the archive is of another network".into());
         }
@@ -141,6 +146,11 @@ impl Runner {
     }
 
     async fn round(&mut self, st: &Status) -> Result<(), String> {
+        // The node's identity signs with another key from a crossing or a
+        // recovery on: the archive signs on with it.
+        if let Some(l) = node::identity(&self.opts.node).await.filter(|l| *l.public() != self.signer.public().1) {
+            self.signer = Signer(l);
+        }
         let me = Me { net: self.archive.net, genesis: self.archive.genesis, identity: self.signer.0.id, epoch: st.epoch };
         let limit = self.fill_history(st, me).await;
         let mut servers: Vec<Server> = node::servers(&self.opts.node, "server").await;
@@ -186,6 +196,7 @@ impl Runner {
         for (w, rows) in self.archive.seal(closed, &self.signer) {
             self.archive.write_closed(&dir, w, &rows).map_err(|e| e.to_string())?;
         }
+        self.archive.sign_newest(&self.signer);
         self.archive.save(&dir).map_err(|e| e.to_string())?;
         self.prune(epoch);
         let mode = if self.archive.mode == Mode::Full { "full" } else { "half" };
@@ -212,7 +223,7 @@ impl Runner {
     /// Offers the snapshot over 333 through the node beside it, and keeps it
     /// offered as it is long enough for an asker to take it whole.
     fn publish(&mut self, manifest: &[u8], epoch: u64) {
-        let Ok(m) = open_manifest(manifest) else { return };
+        let Some(m) = peek_manifest(manifest) else { return };
         let bytes: u64 = m.files.iter().map(|f| f.bytes).sum();
         let covers = self.archive.heads.first().map_or(0, |h| m.epoch.saturating_sub(h.epoch) + 1);
         match publish(&self.opts.dir, &self.opts.node, &m, u32::try_from(covers).unwrap_or(u32::MAX)) {
@@ -269,7 +280,7 @@ pub(crate) fn refusal(code: u8) -> &'static str {
 
 /// Takes the snapshot `from` (a directory, `bucket`, or a bucket's public
 /// address) into the archive's directory; the node is at `epoch`.
-fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>, epoch: u64) -> Result<Archive, String> {
+async fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>, epoch: u64) -> Result<Archive, String> {
     let dir_src;
     let bucket_src;
     let public;
@@ -289,7 +300,9 @@ fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>, epoch: u64) -
         dir_src = DirSource(PathBuf::from(from));
         &dir_src
     };
-    let (a, m) = import(src, &opts.dir, opts.trust.as_ref()).map_err(|e| format!("snapshot refused: {e}"))?;
+    let by = src.get(MANIFEST).ok().and_then(|b| peek_manifest(&b)).as_ref().and_then(archiver_of);
+    let keys = node::keys(&opts.node, by.into_iter().chain(opts.trust)).await;
+    let (a, m) = import(src, &opts.dir, opts.trust.as_ref(), &keys).map_err(|e| format!("snapshot refused: {e}"))?;
     eprintln!("snapshot taken from {from}: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
     Ok(a)
 }

@@ -1,6 +1,8 @@
 //! The archiving node, through its local API: its clock and counts, the nodes
 //! that serve, how to dial out, and the identity the archive signs as.
 
+use crate::snapshot::Keys;
+use n333_crypto::{PUBLIC_KEY_LEN, PublicKey, Suite};
 use n333_engine::Local;
 use n333_run_std::Home;
 use n333_run_std::control::request;
@@ -77,10 +79,41 @@ pub(crate) async fn servers(node: &Path, word: &str) -> Vec<Server> {
     out
 }
 
-/// The node's first identity: the archive asks and signs as it.
-pub(crate) fn identity(node: &Path) -> Option<Local> {
-    let (seed, inc) = Home::new(node.to_path_buf()).identities().ok()?.into_iter().next()?;
-    Local::open(seed, inc)
+/// The scheme and key identity `id` signs with now, as the node has followed
+/// it (its recoveries and crossings, each proven by all its bridges); `None`
+/// when the node does not know it or it was retired.
+pub(crate) async fn key(node: &Path, id: &Identity) -> Option<(u8, PublicKey)> {
+    let answer = request(&Home::new(node.to_path_buf()).control(), &format!("key {}", id.text())).await?;
+    let (scheme, hex) = answer.lines().find_map(|l| l.strip_prefix("key "))?.split_once(' ')?;
+    let bytes: [u8; PUBLIC_KEY_LEN] = n333_wire::hex::decode(hex)?.try_into().ok()?;
+    Some((scheme.parse().ok()?, PublicKey(bytes)))
+}
+
+/// The keys the node knows for `ids`.
+pub(crate) async fn keys(node: &Path, ids: impl IntoIterator<Item = Identity>) -> Keys {
+    let mut out = Keys::new();
+    for id in ids {
+        if let Some(k) = key(node, &id).await {
+            out.insert(id, k);
+        }
+    }
+    out
+}
+
+/// The node's first identity: the archive asks and signs as it, with the key
+/// the node signs with now (after a crossing, in the suite it crossed to).
+pub(crate) async fn identity(node: &Path) -> Option<Local> {
+    let first = Home::new(node.to_path_buf()).stored().ok()?.into_iter().next()?;
+    let id = first.inception.identity();
+    let now = key(node, &id).await;
+    let open = Local::open(first.seed.clone(), first.inception)?;
+    if now.is_none_or(|(_, k)| k == *open.public()) {
+        return Some(open);
+    }
+    [Suite::One, Suite::Two]
+        .into_iter()
+        .map(|s| Local::open_in(first.seed.clone(), first.inception, s, first.roots.clone()))
+        .find(|l| now == Some((l.key().scheme().number(), *l.public())))
 }
 
 #[cfg(test)]

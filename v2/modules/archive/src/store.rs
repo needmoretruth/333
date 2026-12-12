@@ -148,10 +148,15 @@ pub(crate) struct Archive {
     pub bad_values: u64,
 }
 
-/// The first 16 bytes of an identity: how the archive names it.
+/// How the archive names an identity: bytes 0 to 8 and 16 to 24 of it. A
+/// name of document version 2 is half SHA-3, half BLAKE2s, so this takes from
+/// each half: whoever breaks one family cannot make an identity the archive
+/// files under another's number.
 pub(crate) fn prefix(id: &Identity) -> [u8; 16] {
     let mut p = [0u8; 16];
-    p.copy_from_slice(id.0.get(..16).unwrap_or(&[0; 16]));
+    for (slot, at) in p.chunks_exact_mut(8).zip([0, 16]) {
+        slot.copy_from_slice(id.0.get(at..at + 8).unwrap_or(&[0; 8]));
+    }
     p
 }
 
@@ -194,6 +199,19 @@ impl Archive {
         self.docs.push(None);
         self.values.push(None);
         i
+    }
+
+    /// Names again by [`prefix`] every identity whose document the archive
+    /// holds, for an archive written before 0.12 (which named identities by
+    /// their first 16 bytes). One without a document keeps its old name.
+    pub(crate) fn rename(&mut self) {
+        self.index.clear();
+        for (i, (p, doc)) in self.ids.iter_mut().zip(&self.docs).enumerate() {
+            if let Some(d) = doc {
+                *p = prefix(&d.identity());
+            }
+            self.index.insert(*p, u32::try_from(i).unwrap_or(u32::MAX));
+        }
     }
 
     /// The number of an identity already held.

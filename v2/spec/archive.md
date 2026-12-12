@@ -212,19 +212,29 @@ hashes down to the identity's anchor, or to the value already held.
 Identities are numbered in the order the archive first took them. For each
 epoch `e`, oldest first:
 
-- `column_e = H("333.v2.archive.column", e as 8 bytes BE, ids as 4 bytes BE,
+Chain version 2 (`chain` = 2 in `chain.zst`): every hash below is
+`both(d, parts)` of spec/stable.md 12.1, 16 bytes of SHA3-256 and 16 of
+BLAKE2s-256, so whoever breaks one family matches half of a column or head and
+not the whole (spec/stable.md 12.8).
+
+- `column_e = both("333.v2.archive.column", e as 8 bytes BE, ids as 4 bytes BE,
   bitmap)`: `ids` the identities numbered when `e` is sealed; bit `i` (byte
   `i / 8`, bit `i % 8` from the least significant) set when any view counts
   identity `i` present in `e`.
-- `h_e = H("333.v2.archive.head", h_(e-1), e as 8 bytes BE, column_e, estimate
+- `h_e = both("333.v2.archive.head", h_(e-1), e as 8 bytes BE, column_e, estimate
   as 8 bytes BE)`; before the first head, 32 zero bytes; `estimate` is the
   archiving node's estimate for `e`, `2^64 - 1` when it did not run.
 - Every head with `e` a multiple of 4 (from the archive's start) is signed by
-  the archive that sealed it (scheme 1) under `bound("333.v2.archive.sig.head",
+  the archive that sealed it, with the key and scheme its identity signs with
+  at that time, under `bound("333.v2.archive.sig.head",
   genesis)` over `e as 8 bytes BE || h_e`. An archive taken from a snapshot
   keeps the heads and signatures it took and signs the heads it seals with its
   own identity; `signers` in `chain.zst` holds each signer's document once, and
-  each signature names its signer by number.
+  each signature names its signer by number. A reader checks each signature
+  with the scheme and key the signer's identity signs with now, as the
+  reader's node followed its recoveries and crossings (local API `key`,
+  spec/stable.md 10): a signature by a key the identity has left counts for
+  nothing, so an archive signs its newest head again after its identity moved.
 - One sample proof per epoch: identity `present[p mod n]` of the `n` counted
   present, `p` the first 8 bytes of `h_(e-1)` read BE (the next one when its
   value cannot reach `e`), with its chain value of `e`, hashed down from the
@@ -232,6 +242,12 @@ epoch `e`, oldest first:
 
 An epoch is sealed once every server of a round reported it closed; its bits
 are final from then on. Vectors: `archive_column`, `archive_head`.
+
+An archive written before 0.12 (no `chain` field, heads in SHA-256) is sealed
+again when it is opened: its identities are named again by their prefix, every
+column whose bits a window file still holds and every head are recomputed in
+`both`, the signatures of the old heads are dropped, and the newest head is
+signed.
 
 ## 4. Files (FROZEN)
 
@@ -249,8 +265,8 @@ machines that keep an archive.
 
 | file | value |
 |---|---|
-| `identities.zst` | `(prefixes: [[u8; 16]], first_seen: [i64])`, first-seen epochs as differences from the one before (the first from 0) |
-| `chain.zst` | `(net u32, genesis, mode u8 (0 half, 1 full), start u64, servers [[u8; 16]], rules [(index u32, epoch u64, rule u16)], stats [(epoch u64, (estimate u64, leaves u64))], heads [(epoch u64, ids u32, column, estimate u64, head, sample option (u32, [u8; 32]))], signers [bytes], sigs [(epoch u64, by u16, scheme u8, signature bytes)], proofs [bytes])` |
+| `identities.zst` | `(prefixes: [[u8; 16]], first_seen: [i64])`, each prefix the name's bytes 0 to 7 and 16 to 23 (eight of each half of a name of version 2), first-seen epochs as differences from the one before (the first from 0) |
+| `chain.zst` | `(net u32, genesis, mode u8 (0 half, 1 full), start u64, servers [[u8; 16]], rules [(index u32, epoch u64, rule u16)], stats [(epoch u64, (estimate u64, leaves u64))], heads [(epoch u64, ids u32, column, estimate u64, head, sample option (u32, [u8; 32]))], signers [bytes], sigs [(epoch u64, by u16, scheme u8, signature bytes)], proofs [bytes], chain u8)`, `chain` 2 |
 | `open-<w>.zst`, `on-<w>.zst` (full) | `(window u64, rows [(gap u32, views [(sources [u16], present runs, watched runs)])])` |
 | `half-<w>.zst` (half) | `(window u64, rows [(gap u32, views [(sources [u16], on: Runs(runs) \| Count(u16))])])` |
 | `documents.zst` (full) | `[bytes]`: identity documents by number, empty when not held |
@@ -268,16 +284,21 @@ network address of anyone. Vectors: `archive_window`.
 A full archive writes `manifest` after each round: the encoded `Signed` record
 (`body`, `scheme`, `signature`) whose body is `(net u32, genesis, archiver: the
 archiving identity's document, epoch u64: the last sealed, files [(name, bytes
-u64, sha256 [u8; 32])])` (FROZEN), signed under
+u64, sha256 [u8; 32], sha3 [u8; 32], blake2s [u8; 32])])` (FROZEN, version
+2; a manifest written before 0.12 is not taken), signed by the archiving
+identity's key now, in its scheme, under
 `bound("333.v2.archive.sig.snap", genesis)`. The files are the closed windows
 `on-*`, the open ones, `identities.zst`, `documents.zst`, `values.zst` and
-`chain.zst`. The hashes are plain SHA-256, so anyone can check a file with
-`sha256sum`. Vectors: `archive_manifest`.
+`chain.zst`. The digests are plain SHA-256, SHA3-256 and BLAKE2s-256 of the
+file, so anyone can check a file with `sha256sum`, `sha3sum -a 256` and `b2sum
+-a blake2s`, and a file is taken only when all three match: a second file needs
+a second preimage in every family at once. Vectors: `archive_manifest`.
 
 Whoever takes a snapshot, from a directory (a USB stick), a bucket or over 333:
 
-1. checks the manifest's signature;
-2. checks every file's length and SHA-256 against the manifest;
+1. checks the manifest's signature with the scheme and key the archiver's
+   identity signs with now (local API `key`);
+2. checks every file's length and its three digests against the manifest;
 3. when an archive is trusted (`--trust`), checks that it signed the manifest
    or signed heads of the chain: a snapshot passed on from archive to archive
    still carries the first one's signatures on every head that one sealed;

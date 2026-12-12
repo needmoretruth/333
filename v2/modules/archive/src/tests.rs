@@ -6,7 +6,7 @@
 use crate::format::{HalfFile, Summary, get, half_file};
 use crate::s3::Store;
 use crate::seal::Signer;
-use crate::snapshot::{DirSource, MANIFEST, check_head_signatures, import, open_manifest, write_manifest};
+use crate::snapshot::{DirSource, Keys, MANIFEST, import, open_manifest, signed_by, write_manifest};
 use crate::store::{Archive, Fetched, Mode, WINDOW};
 use crate::take::{hold, publish};
 use crate::upload::{EVERY, LIMIT, LOOK_BACK, Outcome, RETRIES, key_of, newest_at, upload};
@@ -49,6 +49,11 @@ fn scratch(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
+}
+
+/// The keys a node beside the archive knows for `signers`.
+fn keys(signers: &[&Signer]) -> Keys {
+    signers.iter().map(|s| (s.0.id, s.public())).collect()
 }
 
 fn signer() -> Signer {
@@ -131,7 +136,7 @@ fn snapshot(name: &str) -> (PathBuf, Signer) {
 fn a_snapshot_is_taken_whole_and_continues() {
     let (from, s) = snapshot("take-from");
     let to = scratch("take-to");
-    let (a, m) = import(&DirSource(from), &to, Some(&s.0.id)).unwrap();
+    let (a, m) = import(&DirSource(from), &to, Some(&s.0.id), &keys(&[&s])).unwrap();
     assert_eq!((a.ids.len(), a.sealed(), m.epoch), (5, Some(9), 9));
     assert!(to.join(MANIFEST).exists() && !to.join("incoming").exists());
     let mut a = Archive::load(&to).unwrap().unwrap();
@@ -145,14 +150,15 @@ fn a_snapshot_is_taken_whole_and_continues() {
 fn a_continued_snapshot_is_passed_on_and_trusted_as_its_first_archive_or_its_own() {
     let (from, founder) = snapshot("pass-from");
     let at_a = scratch("pass-a");
-    import(&DirSource(from), &at_a, Some(&founder.0.id)).unwrap();
+    import(&DirSource(from), &at_a, Some(&founder.0.id), &keys(&[&founder])).unwrap();
     // A continues with its own identity and offers what it has beside its node.
     let a_signer = Signer(Local::create(Seed::from_bytes([201; 32]), 0, 5).unwrap().0);
     let mut a = Archive::load(&at_a).unwrap().unwrap();
     a.merge(&Identity([4; 32]), &answer(&people(5), 17, |_, _| true));
     a.seal(17, &a_signer);
     a.save(&at_a).unwrap();
-    let m = open_manifest(&write_manifest(&at_a, &a, &a_signer).unwrap()).unwrap();
+    let both = keys(&[&founder, &a_signer]);
+    let m = open_manifest(&write_manifest(&at_a, &a, &a_signer).unwrap(), &both).unwrap();
     assert_eq!(a.signers.len(), 2, "the founder's heads and A's");
     assert!(a.sigs.iter().any(|g| g.by == 1 && g.epoch == 16));
     let node = scratch("pass-node");
@@ -160,17 +166,22 @@ fn a_continued_snapshot_is_passed_on_and_trusted_as_its_first_archive_or_its_own
     assert_eq!(std::fs::read_to_string(node.join("snapshot/offer")).unwrap(), "17\n");
     // B takes it as A offers it: trusting A, or the founder it descends from.
     let offered = DirSource(node.join("snapshot"));
-    let (b, _) = import(&offered, &scratch("pass-b1"), Some(&a_signer.0.id)).unwrap();
+    let (b, _) = import(&offered, &scratch("pass-b1"), Some(&a_signer.0.id), &both).unwrap();
     assert_eq!(b.sealed(), Some(17));
-    import(&offered, &scratch("pass-b2"), Some(&founder.0.id)).unwrap();
-    let e = import(&offered, &scratch("pass-b3"), Some(&Identity([1; 32]))).unwrap_err();
+    import(&offered, &scratch("pass-b2"), Some(&founder.0.id), &both).unwrap();
+    let e = import(&offered, &scratch("pass-b3"), Some(&Identity([1; 32])), &both).unwrap_err();
     assert!(e.contains("not of the archive trusted"), "{e}");
+    let e = import(&offered, &scratch("pass-b4"), Some(&founder.0.id), &keys(&[&a_signer])).unwrap_err();
+    assert!(e.contains("not of the archive trusted"), "a node that does not know the founder's key cannot tell: {e}");
+    let e = import(&offered, &scratch("pass-b5"), None, &keys(&[&founder])).unwrap_err();
+    assert!(e.contains("does not know archive"), "{e}");
     // A head signature moved to another signer no longer checks.
     let mut forged = Archive::load(&node.join("snapshot")).unwrap().unwrap();
-    if let Some(g) = forged.sigs.iter_mut().find(|g| g.by == 1) {
-        g.by = 0;
+    for g in forged.sigs.iter_mut().filter(|g| g.by == 0) {
+        g.by = 1;
     }
-    assert!(check_head_signatures(&forged).is_err());
+    let signed = signed_by(&forged.genesis, &forged.heads, &forged.signers, &forged.sigs, &both);
+    assert!(signed.contains(&a_signer.0.id) && !signed.contains(&founder.0.id), "{signed:?}");
     assert!(hold(0) >= 4 && hold(20 << 20) >= 40, "kept long enough to be taken");
 }
 
@@ -182,7 +193,7 @@ fn a_snapshot_with_one_flipped_byte_or_a_bad_signature_is_refused() {
     let mid = flipped.len() / 2;
     flipped[mid] ^= 1;
     std::fs::write(from.join("values.zst"), &flipped).unwrap();
-    let e = import(&DirSource(from.clone()), &scratch("bad-to"), None).unwrap_err();
+    let e = import(&DirSource(from.clone()), &scratch("bad-to"), None, &keys(&[&s])).unwrap_err();
     assert!(e.contains("values.zst: does not match the manifest"), "{e}");
     std::fs::write(from.join("values.zst"), &bytes).unwrap();
     let manifest = std::fs::read(from.join(MANIFEST)).unwrap();
@@ -190,10 +201,10 @@ fn a_snapshot_with_one_flipped_byte_or_a_bad_signature_is_refused() {
     let at = bad.len() - 100;
     bad[at] ^= 1;
     std::fs::write(from.join(MANIFEST), &bad).unwrap();
-    let e = import(&DirSource(from.clone()), &scratch("bad-to2"), None).unwrap_err();
+    let e = import(&DirSource(from.clone()), &scratch("bad-to2"), None, &keys(&[&s])).unwrap_err();
     assert!(e.contains("signature does not check"), "{e}");
     std::fs::write(from.join(MANIFEST), &manifest).unwrap();
-    let e = import(&DirSource(from), &scratch("bad-to3"), Some(&Identity([1; 32]))).unwrap_err();
+    let e = import(&DirSource(from), &scratch("bad-to3"), Some(&Identity([1; 32])), &keys(&[&s])).unwrap_err();
     assert!(e.contains("not of the archive trusted"), "{e}");
     let _ = s;
 }
