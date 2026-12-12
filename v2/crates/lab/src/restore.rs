@@ -5,9 +5,11 @@
 //! (`v`'s document is of version 1); all then run `NEW`, and `o` joins on it
 //! (version 2) and adds a second node in its process. Each owner's folder is
 //! then copied to a thief's host (`x` for `v`, `y` for `o`) and deleted whole;
-//! `333-nano restore` with nothing but the backup runs the same names again on
-//! a new folder, and `a`, `b`, `c` count them again. The thief's copy runs
-//! beside it: the run shows whether the others still count the copy alone.
+//! `333-nano restore` with nothing but the backup runs the identity again on
+//! a new folder: `o` under the same names on a new key, `v` under a new name
+//! its backup's recovery key moved it to, with what `a`, `b`, `c` saw of it
+//! carried over. The thief's copy runs beside it: the run shows whether the
+//! others still count the copy alone.
 //! Then a release names a switch, every identity crosses to new names in suite
 //! 2, and both owners lose their folders and restore again.
 
@@ -155,29 +157,44 @@ fn restore(run: &mut Run, owner: &Owner, invite: &str, extra: &str) -> io::Resul
     Ok(took)
 }
 
-/// One lost folder, restored; then the copy alone. `moved` says whether the
-/// restore moves the identity to a new key (all but a version 1 document).
-fn case(run: &mut Run, w: &[usize], owner: &Owner, invite: &str, extra: &str, moved: bool) -> io::Result<()> {
+/// One lost folder, restored; then the copy alone. `renamed`: the restore
+/// moves the identity to a new name (a version 1 document), else to a new key
+/// under the same names. The owner goes on under the names it runs now.
+fn case(run: &mut Run, w: &[usize], owner: &mut Owner, invite: &str, extra: &str, renamed: bool) -> io::Result<()> {
     let label = run.name(owner.node).to_string();
+    let before = presents(run, w, &owner.names);
     let thief = lose(run, owner)?;
     run.halt(thief)?;
     restore(run, owner, invite, extra)?;
-    let same = own_names(run, owner.node);
-    println!(
-        "RESTORE {label} runs the same names again: {}",
-        if same.iter().all(|n| owner.names.contains(n)) && same.len() == owner.names.len() { "yes" } else { "NO" }
-    );
-    if moved {
-        let new_key = |i: usize| owner.names.iter().all(|id| run.row(i, id).is_some_and(|r| r.contains("new key since epoch")));
+    let now = own_names(run, owner.node);
+    let old = std::mem::replace(&mut owner.names, now.clone());
+    if renamed {
+        let follow = |i: usize| old.iter().map(|n| crate::switch::followed(run, i, n)).collect::<Vec<_>>();
+        let moved = now.len() == old.len() && now.iter().all(|n| !old.contains(n));
+        println!("RESTORE {label} runs new names its backup moved it to: {}", if moved { "yes" } else { "NO" });
+        println!("RESTORE a, b, c follow the old names to them {}", shown(until(|| w.iter().all(|&i| follow(i) == now))));
+        // The old name's last epoch is over once the new one's first is.
+        pause(EPOCH);
+        let after = presents(run, w, &now);
+        let carried = after.iter().zip(&before).all(|(a, b)| a.iter().zip(b).all(|(x, y)| x >= y));
+        println!(
+            "RESTORE PRESENT at a, b, c was {before:?} for the old names and is {after:?} for the new: carried over {}",
+            if carried { "yes" } else { "NO" }
+        );
+    } else {
+        let same = now.iter().all(|n| old.contains(n)) && now.len() == old.len();
+        println!("RESTORE {label} runs the same names again: {}", if same { "yes" } else { "NO" });
+        let new_key = |i: usize| now.iter().all(|id| run.row(i, id).is_some_and(|r| r.contains("new key since epoch")));
         println!("RESTORE a, b, c hold the move to a new key {}", shown(until(|| w.iter().all(|&i| new_key(i)))));
     }
-    let again = grown(run, w, &owner.names, 2, &format!("{label} restored"));
+    let again = grown(run, w, &now, 2, &format!("{label} restored"));
     println!("RESTORE {label} counted again by a, b, c after the restore: {}", if again { "yes" } else { "NO" });
-    // The copy of the lost folder, alone.
+    // The copy of the lost folder, alone: whatever name it runs counts.
     run.resume(thief, &[])?;
     pause(EPOCH);
     run.halt(owner.node)?;
-    let copy = grown(run, w, &owner.names, 3, &format!("copy of {label}'s lost folder alone"));
+    let all: Vec<String> = old.iter().chain(now.iter().filter(|n| !old.contains(n))).cloned().collect();
+    let copy = grown(run, w, &all, 3, &format!("copy of {label}'s lost folder alone"));
     println!("RESTORE the copy of {label}'s lost folder is counted: {}", if copy { "yes, it runs the same key" } else { "no, it fell quiet" });
     run.halt(thief)?;
     run.resume(owner.node, &[])?;
@@ -264,17 +281,17 @@ fn switch(run: &mut Run, w: &[usize], owners: &mut [&mut Owner]) -> io::Result<S
 fn scene(run: &mut Run, new: &str) -> io::Result<()> {
     let (w, mut v, mut o, invite) = network(run, new)?;
     println!("RESTORE -- version 1 identity v, its folder lost");
-    case(run, &w, &v, &invite, "", false)?;
+    case(run, &w, &mut v, &invite, "", true)?;
     println!("RESTORE -- version 2 identity o with two nodes, its folder lost");
-    case(run, &w, &o, &invite, "", true)?;
+    case(run, &w, &mut o, &invite, "", false)?;
     let line = switch(run, &w, &mut [&mut v, &mut o])?;
     // `a` crossed too: an invitation names the node by its name, so the one
     // from before the switch leads nowhere now.
     let invite = crate::invite::invitation(run, w.first().copied().unwrap_or(0), false)?;
     println!("RESTORE -- after the crossing: v (born version 1), its folder lost");
-    case(run, &w, &v, &invite, &line, true)?;
+    case(run, &w, &mut v, &invite, &line, false)?;
     println!("RESTORE -- after the crossing: o, its folder lost");
-    case(run, &w, &o, &invite, &line, true)?;
+    case(run, &w, &mut o, &invite, &line, false)?;
     for i in [w.first().copied().unwrap_or(0), v.node, o.node] {
         run.nano(None, &run.home(i), &["status"])?;
     }
