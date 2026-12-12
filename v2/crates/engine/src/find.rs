@@ -270,16 +270,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let target = Identity(f.target);
         // A node that does not answer lookups still answers for its own
         // identities; anything else gets an empty Found, so the asker moves on.
-        let crossing = self.own_crossing(&target);
-        if !self.cfg.lookups && !self.is_local(&target) && crossing.is_none() {
+        let crossings = self.own_crossings(&target);
+        if !self.cfg.lookups && !self.is_local(&target) && crossings.is_empty() {
             self.answer(conn, &Frame::of(Kind::Found.number(), &Found { target: f.target, peers: Vec::new(), items: Vec::new() }));
             return true;
         }
         let peers = self.dht.table.closest(&f.target, FOUND_PEERS).into_iter().map(|c| Peer { identity: c.id, addr: c.addr.to_string() }).collect();
-        // A name this node went by: the crossing from it is what the asker,
-        // which dialled that name, needs; alone it fits the asker's share.
-        if let Some(crossing) = crossing.filter(|_| !self.is_local(&target)) {
-            let found = Found { target: f.target, peers, items: alloc::vec![crossing] };
+        // A name this node went by: the crossings from it are what the asker,
+        // which dialled that name, needs; alone they fit the asker's share.
+        if !crossings.is_empty() && !self.is_local(&target) {
+            let found = Found { target: f.target, peers, items: crossings };
             if !self.answer(conn, &Frame::of(Kind::Found.number(), &found)) {
                 self.answer(conn, &Frame::of(Kind::Found.number(), &Found { items: Vec::new(), ..found }));
             }

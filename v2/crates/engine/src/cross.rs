@@ -34,6 +34,11 @@ use n333_msg::{Crossing, Find, Hello, Item, item_id, open_canonical, open_signed
 use n333_roll::Entry;
 use n333_wire::{Frame, Identity, Inception, Kind, Prefix, Signed};
 
+/// How many crossings back a name is followed: an identity of version 1
+/// moves once before a switch and crosses at it; a few more leave room for
+/// switches to come.
+const HOPS: usize = 4;
+
 /// A crossing this node took: kept while the new name is watched.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Crossed {
@@ -251,19 +256,42 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    /// The crossing by which `old` became a name of this node, whenever it
-    /// came: a Find for the old name carries it, so a node that dialled the
-    /// old name before it held the crossing moves to the new one on that very
-    /// connection ([`Self::stated_other`], [`Self::find_hello`]). Only a node
-    /// that dialled a name gone by asks for it, so it costs nobody else.
-    pub(crate) fn own_crossing(&self, old: &Identity) -> Option<Item> {
-        let c = self.locals.iter().find_map(|l| self.crossings.get(&l.id).filter(|c| c.old == *old))?;
-        Some(Item { kind: Kind::Crossing.number(), bytes: self.journal.read(Log::Crossing, c.at)? })
+    /// The crossings that made `new`, newest first, as far back as this node
+    /// holds them ([`HOPS`] at most).
+    pub(crate) fn made_by(&self, new: &Identity) -> Vec<(Identity, &Crossed)> {
+        let mut out = Vec::new();
+        let mut at = *new;
+        while out.len() < HOPS {
+            let Some(c) = self.crossings.get(&at) else {
+                break;
+            };
+            out.push((at, c));
+            at = c.old;
+        }
+        out
     }
 
-    /// Whether this node took a crossing from `old` to `new`.
+    /// The crossings by which `old` became a name of this node, oldest
+    /// first, whenever they came: a Find for the old name carries them, so a
+    /// node that dialled it before it held them moves to the name this node
+    /// goes by now on that very connection ([`Self::stated_other`],
+    /// [`Self::find_hello`]), however many crossings back the name it dialled
+    /// is. Only a node that dialled a name gone by asks for it, so it costs
+    /// nobody else.
+    pub(crate) fn own_crossings(&self, old: &Identity) -> Vec<Item> {
+        for l in &self.locals {
+            let chain = self.made_by(&l.id);
+            if let Some(i) = chain.iter().position(|(_, c)| c.old == *old) {
+                let back = chain.get(..=i).unwrap_or_default().iter().rev();
+                return back.filter_map(|(_, c)| Some(Item { kind: Kind::Crossing.number(), bytes: self.journal.read(Log::Crossing, c.at)? })).collect();
+            }
+        }
+        Vec::new()
+    }
+
+    /// Whether this node took crossings that led from `old` to `new`.
     pub(crate) fn crossed_to(&self, old: &Identity, new: &Identity) -> bool {
-        self.crossings.get(new).is_some_and(|c| c.old == *old)
+        self.made_by(new).iter().any(|(_, c)| c.old == *old)
     }
 
     /// A pin of `old` holds `new` too.

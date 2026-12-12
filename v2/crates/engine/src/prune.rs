@@ -18,6 +18,7 @@
 use crate::engine::Engine;
 use crate::journal::{Journal, Log};
 use crate::platform::Platform;
+use alloc::collections::BTreeSet;
 use alloc::vec::Vec;
 use n333_roll::NONE;
 use n333_wire::Identity;
@@ -41,8 +42,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         let batches = self.batches.values().map(|(_, at, _)| *at).collect();
         let proofs = self.duplicity.values().map(|(at, _)| *at).collect();
+        // A node's own names back to its first stay, as their crossings
+        // answer a dial to any of them ([`Self::own_crossings`]).
+        let own: BTreeSet<Identity> = self.locals.iter().flat_map(|l| self.made_by(&l.id).into_iter().map(|(n, _)| n)).collect();
         let watch = &self.watch;
-        self.crossings.retain(|new, c| watch.find(new).is_some() || watch.find(&c.old).is_some());
+        self.crossings.retain(|new, c| watch.find(new).is_some() || watch.find(&c.old).is_some() || own.contains(new));
         let recoveries = self.turns.values().map(|t| t.at).collect();
         let crossings = self.crossings.values().map(|c| c.at).collect();
         let logs = [

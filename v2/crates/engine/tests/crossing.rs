@@ -92,6 +92,7 @@ fn every_identity_crosses_at_the_switch_under_a_new_name_and_stays_a_believer() 
     let mut net = network();
     let switch = Switch { epoch: net.epoch() + 10, suite: Suite::Two };
     let ids = roll_out(&mut net, switch);
+    let first_name = net.node(0).ancestor(&ids[0]).expect("the genesis moved from its first name");
     // Machine 3 recovers before the switch: it crosses with the bridges its
     // recovery named, at the generation it moved to.
     let first = net.machines[3].seed;
@@ -110,6 +111,7 @@ fn every_identity_crosses_at_the_switch_under_a_new_name_and_stays_a_believer() 
     for (i, (old, new)) in ids.iter().zip(&crossed).enumerate() {
         assert_eq!(net.node(i).ancestor(new), Some(*old), "machine {i} keeps its own crossing for dials to its old name");
     }
+    assert_eq!(net.node(0).ancestor(&ids[0]), Some(first_name), "the genesis's machine keeps its move too, for dials to its first name");
     assert_eq!(net.node(3).generation(&crossed[3]), 1, "the crossed document keeps the generation");
     assert!(all_count(&net, &crossed), "all counted after the switch");
     for (of, then) in before.iter().enumerate() {
