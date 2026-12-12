@@ -40,7 +40,9 @@ fn takes(cx: &Cx<'_>, threes: u8, rate: f64) -> String {
 pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>) -> u8 {
     let (lang, t) = (cx.lang, cx.t);
     let id = Id::unique("first-name-threes");
-    let mut picked = ui.data(|d| d.get_temp::<u8>(id)).unwrap_or(CHOICES[0]);
+    // While a search runs, its count is the choice: also one the window started
+    // again on opening, before this window was asked anything.
+    let mut picked = standing(cx.home).map(|s| s.want).or_else(|| ui.data(|d| d.get_temp::<u8>(id))).unwrap_or(CHOICES[0]);
     section(ui, &t, tr(lang, "name.title"));
     ui.add_space(14.0);
     // While the nano searches, the speed it measured, so the two agree.

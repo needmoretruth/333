@@ -3,7 +3,9 @@
 //! here on average, from the speed it measures, and stops on Enter (or when
 //! 333 Standard leaves the file `naming.stop` in the home) with the best name
 //! found so far. While it runs it keeps where it stands in the file `naming`
-//! in the home, which 333 Standard reads.
+//! in the home, which 333 Standard reads. Run by the window (`WINDOW_INPUT`), its
+//! input is the window's: when that closes, the window has ended, and the search
+//! stops without making a name, so it never runs where nobody sees it.
 
 use crate::catalog::say;
 use n333_engine::{Named, Unnamed};
@@ -53,18 +55,45 @@ pub(crate) fn progress_file(home: &Path) -> PathBuf {
     home.join("naming")
 }
 
+/// Set by 333 Standard: the search's input is the window's and ends with it.
+const WINDOW_INPUT: &str = "N333_WINDOW_INPUT";
+
 /// The file whose presence stops a search.
 #[must_use]
 pub(crate) fn stop_file(home: &Path) -> PathBuf {
     home.join("naming.stop")
 }
 
+/// Watches standard input while a search runs. Enter on a terminal stops it with
+/// the best name; a closed input does not, unless the input is the window's
+/// (`N333_WINDOW_INPUT=1`), whose end is the window's: then the search stops and
+/// the returned flag says no name is to be made.
+fn watch_input(stop: &Arc<AtomicBool>) -> Arc<AtomicBool> {
+    let (enter, gone) = (stop.clone(), Arc::new(AtomicBool::new(false)));
+    let window = std::env::var(WINDOW_INPUT).is_ok_and(|v| v == "1");
+    let ended = gone.clone();
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let n = std::io::stdin().read_line(&mut line);
+        if window && n.as_ref().is_ok_and(|n| *n == 0) {
+            ended.store(true, Ordering::Relaxed);
+            enter.store(true, Ordering::Relaxed);
+        } else if n.is_ok_and(|n| n > 0) {
+            enter.store(true, Ordering::Relaxed);
+        }
+    });
+    gone
+}
+
 /// Searches `unnamed`'s nonces (made in `created`) for a name with `want`
 /// threes; returns the nonce to make it with and what to say about it.
 /// Nothing to search for three: every name starts so.
-pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> (Option<u64>, String) {
+///
+/// # Errors
+/// When the window that ran the search closed: no name is to be made.
+pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Result<(Option<u64>, String), String> {
     if want <= n333_wire::MARK_STEP {
-        return (None, String::new());
+        return Ok((None, String::new()));
     }
     let threads = naming::threads();
     let rate = naming::rate(threads);
@@ -73,14 +102,7 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> (O
     eprintln!("{}", say("name.looking", &[&want.to_string(), &threads.to_string(), &shown_rate, &span(naming::expected_seconds(want, rate))]));
     let _ = std::fs::remove_file(stop_file(home));
     let stop = Arc::new(AtomicBool::new(false));
-    // Enter on a terminal stops it; a closed input (the window's run) does not.
-    let enter = stop.clone();
-    std::thread::spawn(move || {
-        let mut line = String::new();
-        if std::io::stdin().read_line(&mut line).is_ok_and(|n| n > 0) {
-            enter.store(true, Ordering::Relaxed);
-        }
-    });
+    let gone = watch_input(&stop);
     let start = u64::from(unnamed.node()) << 32;
     let terminal = std::io::stderr().is_terminal();
     let (file, halt) = (progress_file(home), stop_file(home));
@@ -103,11 +125,14 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> (O
     }
     let _ = std::fs::remove_file(&file);
     let _ = std::fs::remove_file(stop_file(home));
-    match found {
+    if gone.load(Ordering::Relaxed) {
+        return Err(say("name.window_closed", &[]));
+    }
+    Ok(match found {
         Some(n) if n.complete => (Some(n.nonce), say("name.found", &[&n.threes.to_string()])),
         Some(n) => (Some(n.nonce), say("name.stopped", &[&n.threes.to_string()])),
         None => (None, String::new()),
-    }
+    })
 }
 
 #[cfg(test)]

@@ -115,6 +115,7 @@ name.looking = Looking for a name that starts with {} threes on {} threads ({} n
 name.progress = Best so far: {} threes, {} names tried
 name.found = \n\nYour name starts with {} threes.
 name.stopped = \n\nStopped. Your name starts with {} threes, the most found.
+name.window_closed = The window closed, so the search stopped and made no name. It starts again when 333 Standard opens.
 status.threes = {} threes
 status.ahead = Looking ahead for the name {} takes at the switch: {} threes wanted, {} found so far.
 status.ahead_ready = At the switch {} goes on as {} ({} threes), found ahead.

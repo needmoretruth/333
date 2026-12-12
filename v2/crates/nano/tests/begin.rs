@@ -49,3 +49,50 @@ fn join_makes_an_identity() {
     assert!(!ok && said.contains("already has an identity"), "a second identity is refused, not made: {said}");
     let _ = std::fs::remove_dir_all(b);
 }
+
+/// A name search the window runs ends with the window: its input is the
+/// window's, and when that closes (the window ended, however) the search stops
+/// without making a name, so it never runs where nobody sees it. The window
+/// starts it again when it opens (`333 Standard`, `entry::SEARCH`).
+#[test]
+fn a_search_ends_with_the_window_that_ran_it() {
+    use std::io::Read;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+    let home = fresh("window");
+    let base = ["--home", &home.to_string_lossy(), "--listen", "10.33.0.1:3333", "--no-default-sources", "--no-nearby", "--no-mainline"];
+    let mut child = Command::new(env!("CARGO_BIN_EXE_333-nano"))
+        .args(base)
+        .args(["--threes", "15", "join", "3331xva3gh05d89r@10.33.0.1:3333"])
+        .env("N333_WINDOW_INPUT", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("333-nano did not run: {e}"));
+    let started = Instant::now();
+    while !home.join("naming").exists() && started.elapsed() < Duration::from_secs(20) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(home.join("naming").exists(), "the search began");
+    drop(child.stdin.take());
+    let closed = Instant::now();
+    let status = loop {
+        if let Ok(Some(s)) = child.try_wait() {
+            break s;
+        }
+        if closed.elapsed() > Duration::from_secs(10) {
+            let _ = child.kill();
+            panic!("the search went on after its window closed");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut said = String::new();
+    if let Some(mut e) = child.stderr.take() {
+        let _ = e.read_to_string(&mut said);
+    }
+    assert!(!status.success(), "no name is made: {said}");
+    assert!(!home.join("identities").exists() || std::fs::read_dir(home.join("identities")).is_ok_and(|mut d| d.next().is_none()), "no identity was saved");
+    assert!(!home.join("naming").exists(), "nothing says a search runs");
+    let _ = std::fs::remove_dir_all(home);
+}

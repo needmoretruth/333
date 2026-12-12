@@ -204,6 +204,7 @@ impl Worker {
         if auto_start && self.with(|s| s.node == Node::Stopped && s.has_identity) {
             self.start();
         }
+        self.resume_search();
         loop {
             match rx.recv_timeout(EVERY) {
                 Ok(Order::Start) => self.start(),
@@ -226,6 +227,30 @@ impl Worker {
             self.refresh();
             self.install_bundled();
             self.apply_defaults();
+            self.forget_search();
+        }
+    }
+
+    /// Starts again the first run's name search a closed window stopped
+    /// ([`crate::entry::SEARCH`]), while the home still has no identity.
+    fn resume_search(&mut self) {
+        let path = self.home.dir.join(crate::entry::SEARCH);
+        let kept = std::fs::read_to_string(&path).ok().as_deref().and_then(crate::entry::Entry::from_kept);
+        match kept {
+            Some(entry) if !self.with(|s| s.has_identity) => self.enter(&entry),
+            _ => {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+
+    /// Lets go of the kept search once it ended with the window open: a name was
+    /// made, or it failed and the user chooses again.
+    fn forget_search(&self) {
+        let path = self.home.dir.join(crate::entry::SEARCH);
+        let running = self.with(|s| s.jobs.iter().any(|j| j.kind == crate::entry::KIND && j.running));
+        if !running && path.exists() {
+            let _ = std::fs::remove_file(path);
         }
     }
 
@@ -237,7 +262,7 @@ impl Worker {
 
     /// Runs `333-nano --home HOME <words>` without a console window ([`crate::jobs::nano`]).
     fn nano(&self, words: &[&str]) -> std::io::Result<Output> {
-        crate::jobs::nano(&self.nano, &self.home.dir, words, &[], None, "standard")
+        crate::jobs::nano(&self.nano, &self.home.dir, words, &[], None, false, "standard")
     }
 
     /// The nano's answer as a problem for the user, or `None` when it did it.
@@ -420,6 +445,10 @@ impl Worker {
         if entry.tor {
             note(&self.home.dir, "standard-seen", TOR);
             note(&self.home.dir, "standard-bundled", TOR);
+        }
+        if let Some(kept) = entry.kept().filter(|_| entry.searches()) {
+            let _ = std::fs::create_dir_all(&self.home.dir).and_then(|()| os::make_private_dir(&self.home.dir));
+            let _ = std::fs::write(self.home.dir.join(crate::entry::SEARCH), kept);
         }
         crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared);
     }

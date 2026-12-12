@@ -71,7 +71,7 @@ fn build(home: &Home, from: &Stored, n: u32, threes: Option<u8>) -> Result<Vec<(
             // identity reaches them (spec/stable.md 12).
             let roots = Roots::from_random(os.random(), os.random());
             let unnamed = Local::unnamed_node(from.seed.clone(), recovery, epoch, s.height, number(), roots, suite).ok_or_else(|| say("no_identity", &[]))?;
-            let (nonce, found) = crate::name::find(&home.dir, &unnamed, epoch, threes.unwrap_or(0));
+            let (nonce, found) = crate::name::find(&home.dir, &unnamed, epoch, threes.unwrap_or(0))?;
             if !found.is_empty() {
                 eprintln!("{}", found.trim());
             }

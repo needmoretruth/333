@@ -151,7 +151,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     let epoch = epoch_at(unix_now(), s.net);
     let suite = n333_engine::Switch::suite_at(n333_run_std::node::switch_of(home, &s), epoch);
     let unnamed = Local::unnamed_from(&backup, epoch, s.height, suite);
-    let (nonce, found) = name::find(&home.dir, &unnamed, epoch, args.threes.unwrap_or(0));
+    let (nonce, found) = name::find(&home.dir, &unnamed, epoch, args.threes.unwrap_or(0))?;
     let (local, upper) = unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))?;
     home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
