@@ -24,7 +24,7 @@ Nobody decides who is a believer. Each node judges from the leaves it received i
 
 ## The end and the extinction
 
-When no node gives a leaf any more, 333 meets its end. 19,683 years later (3 to the 9th power), 333 is extinguished.
+When no node gives a leaf any more, 333 meets its end. 19,683 years later (3 cubed, then cubed again), 333 is extinguished.
 
 ## Getting started
 
