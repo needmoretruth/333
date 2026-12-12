@@ -12,7 +12,9 @@
 //!   `n333-lab fake-tor LABDIR IP ...` is that stand-in, started by `333-mod-tor`.
 //! - `n333-lab rotate BIN DIR` runs a thief with a copy of a node's files, the
 //!   owner's `333-nano rotate` and `retire`, and times how the others stop
-//!   counting the thief and then the identity (`crate::rotate`).
+//!   counting the thief and then the identity (`crate::rotate`); with OLD the
+//!   owner's identity is made by that release (document version 1) and moves
+//!   to a new name.
 //! - `n333-lab restore OLD NEW DIR` deletes the folders of a version 1 and a
 //!   version 2 identity (two nodes) and runs them again from their backups
 //!   alone, before and after a crossing, a copy of each lost folder beside.
@@ -318,7 +320,7 @@ fn node_scene(cmd: &str, bin: &str, dir: &std::path::Path) -> std::io::Result<()
         "invite" => invite::invite_run(bin, dir),
         "tags" => tags::tags_run(bin, dir),
         "nodes" => nodes::nodes_run(bin, dir),
-        _ => rotate::rotate_run(bin, dir),
+        _ => rotate::rotate_run(bin, dir, None),
     }
 }
 
@@ -345,6 +347,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         [cmd @ ("entry" | "first" | "invite" | "rotate" | "nodes" | "tags"), bin, dir] => node_scene(cmd, bin, std::path::Path::new(dir)),
+        ["rotate", bin, dir, old] => rotate::rotate_run(bin, std::path::Path::new(dir), Some(old)),
         ["switch", old, new, dir] => switch::switch_run(old, new, std::path::Path::new(dir)),
         ["restore", old, new, dir] => restore::restore_run(old, new, std::path::Path::new(dir)),
         ["restore-window", bin, dir, script] => restorewin::restore_window_run(bin, std::path::Path::new(dir), script),
@@ -382,7 +385,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR | restore OLD NEW DIR | restore-window BIN DIR SCRIPT | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | restore-window BIN DIR SCRIPT | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {
