@@ -22,7 +22,7 @@ pub const PREFIX: &str = "333keys:";
 
 /// The official key set (`n333-sign keys SEEDFILE` prints it from the
 /// release seed); its first key is [`crate::OFFICIAL_KEY`]. Releases from
-/// 0.12.1 carry it, and still sign the version 1 manifest for older builds.
+/// 0.33.3 carry it, and still sign the version 1 manifest for older builds.
 pub const OFFICIAL_KEYS: Option<&str> = Some(
     // secret-scan: allow public keys, printed in every copy of the program
     "333keys:1:f4a30820f153915d91a12269a8de9d8361f1d201c5cb1d339ccbf3d7437de5e1b4bba240a632c3d14c4c8add2c0e06cedfcf01c0388b03701b8ecac3ea1e68c4,2:62c418c79e6d211545a8c7eb38d1d1a962b8dc340274d107e24f269cf04b3ba37a526610594207b5e6c1d53432bb735a29b627dbd197ea2b471f63669a3fc88f,4:00000001000000070000000298cfac8a11e460b4ca1e8fa10224234bf63c780e81df7fb282efe588d56398f886093de8237bf094378be88fa962b72d",
