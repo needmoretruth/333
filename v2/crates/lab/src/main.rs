@@ -25,11 +25,13 @@
 //!   is on, gone, broken at the far end and back (`crate::vpn`; same
 //!   isolation); SCRIPT takes the pictures of 333 Standard at each phase.
 //! - `n333-lab collide BIN DIR` (with `N333_LAB_BROKEN=sha2` and a
-//!   `333-nano` built with `--features lab`) raises a collision of the
-//!   broken SHA-2 at one node of three that no release told of a switch, and
-//!   shows every node naming the same switch, crossing at it and staying
-//!   counted, a false proof moving nothing, and a node first started later
-//!   knowing the new names only (`crate::collide`; same isolation).
+//!   `333-nano` built with `--features lab`) raises a signature under the
+//!   canary key of the broken SHA-2 at one node of three that no release told
+//!   of a switch, and shows every node naming the same switch, crossing at it
+//!   and staying counted, false proofs moving nothing, a true collision named
+//!   long ago not bringing the switch to the present, and a node first
+//!   started later knowing the new names only (`crate::collide`; same
+//!   isolation).
 //! - `n333-lab tab BIN SITE SITEDIR CHROME DIR` runs a browser tab as a node
 //!   through the site's gateway and moves it to `333-nano` by its backup
 //!   (`crate::tab`; same isolation, the browser included).

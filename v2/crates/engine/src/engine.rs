@@ -95,7 +95,7 @@ pub struct Engine<J: Journal, P: Platform> {
     /// collision proof ([`crate::raise`]).
     pub(crate) given_switch: Option<crate::Switch>,
     /// The collision proof held against each family that fell, the earliest.
-    pub(crate) collisions: BTreeMap<n333_crypto::Family, n333_msg::Collision>,
+    pub(crate) fallen: BTreeMap<(n333_wire::Kind, n333_crypto::Family), crate::raise::Fallen>,
     /// The crossings made ahead, by the name that moves (`None`: one could
     /// not be made).
     pub(crate) made: BTreeMap<Identity, Option<crate::making::Ready>>,
@@ -159,7 +159,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             turns: BTreeMap::new(),
             crossings: BTreeMap::new(),
             given_switch,
-            collisions: BTreeMap::new(),
+            fallen: BTreeMap::new(),
             made: BTreeMap::new(),
             apart: crate::apart::Apart::default(),
             doors: crate::door::Doors::default(),

@@ -308,6 +308,7 @@ fn command(args: &Args) -> Result<String, String> {
         ["restore", rest @ ..] => restoring(args, rest),
         ["seek", until] => seek(args, until),
         ["collision", a, b] => collide::command(&args.home(), a, b),
+        ["canary", m, s] => collide::canary(&args.home(), m, s),
         ["rotate"] => recover::turn(&args.home(), false),
         ["retire"] => recover::turn(&args.home(), true),
         ["update"] => life::update(&args.home(), false),

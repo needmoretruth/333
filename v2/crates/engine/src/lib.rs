@@ -82,7 +82,7 @@ pub use making::{Making, Ready, next_move};
 pub use outbox::FRAME_BYTES;
 pub use platform::Platform;
 pub use pledge::Pledges;
-pub use raise::{LEAD, raised_switch, stored_switch};
+pub use raise::{FRESH, LEAD, raised_switch, stored_switch};
 pub use recover::{KeySign, Made, Order, deterministic, recovery_record, recovery_with};
 pub use restore::{Owner, Sought};
 pub use serve::Served;

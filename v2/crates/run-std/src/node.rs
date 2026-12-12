@@ -342,8 +342,8 @@ impl Running {
                 self.reload(reply).await;
                 false
             }
-            Some(Input::Control(what, reply)) if what.starts_with("collision ") => {
-                let _ = reply.send(self.raise(&what));
+            Some(Input::Control(what, reply)) if crate::fallen::asks(&what) => {
+                let _ = reply.send(crate::fallen::raise(&mut self.engine, &what));
                 false
             }
             Some(Input::Done(done)) => {
@@ -457,22 +457,6 @@ impl Running {
             }
         }
         false
-    }
-
-    /// `collision FAMILY HEX HEX`: two inputs the family gives one digest,
-    /// raised as a proof (spec/stable.md 12.4). Answers whether it holds and
-    /// the switch the node goes by after it.
-    fn raise(&mut self, what: &str) -> String {
-        let mut w = what.split_whitespace().skip(1);
-        let family = w.next().and_then(|n| n.parse().ok()).and_then(n333_crypto::Family::from_number);
-        let (a, b) = (w.next().and_then(n333_wire::hex::decode), w.next().and_then(n333_wire::hex::decode));
-        let (Some(family), Some(a), Some(b)) = (family, a, b) else {
-            return "error bad request\n".into();
-        };
-        if !self.engine.raise_collision(family, &a, &b) {
-            return "collision none\n".into();
-        }
-        self.engine.switch().map_or_else(|| "collision held\n".into(), |s| format!("collision held {} {}\n", s.epoch, s.suite.number()))
     }
 
     /// Answers a local API request.

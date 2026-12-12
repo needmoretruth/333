@@ -102,11 +102,14 @@ pub enum Kind {
     /// Record: two inputs one hash family gives the same digest, signed by
     /// nobody; it proves itself (spec/stable.md 12.4).
     Collision,
+    /// Record: a signature under a scheme's canary key, a key nobody holds;
+    /// it proves itself as a collision does (spec/stable.md 12.4).
+    Forgery,
 }
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 37] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -143,6 +146,7 @@ impl Kind {
         Self::Recovery,
         Self::Crossing,
         Self::Collision,
+        Self::Forgery,
     ];
 
     /// The number on the wire.
@@ -185,6 +189,7 @@ impl Kind {
             Self::Recovery => 110,
             Self::Crossing => 111,
             Self::Collision => 112,
+            Self::Forgery => 113,
         }
     }
 

@@ -116,10 +116,18 @@ pub enum Event {
         /// The suite number it runs on now.
         suite: u16,
     },
-    /// A hash family was proven to collide (spec/stable.md 12.4).
-    Collision {
+    /// A hash family was proven fallen (spec/stable.md 12.4): by a collision,
+    /// or by a signature under a canary key.
+    Fallen {
         /// The family's number.
         family: u8,
+        /// Whether by a signature under a canary key.
+        forged: bool,
+        /// The epoch the proof named as it came.
+        raised: u64,
+        /// The epoch this node keeps it with (the present, for a proof named
+        /// in an epoch it cannot have been raised in).
+        epoch: u64,
         /// The switch this node goes by now.
         switch: Option<crate::Switch>,
     },
@@ -177,10 +185,16 @@ impl fmt::Display for Event {
             Self::Equivocation { identity } => write!(f, "{identity:?} signed two contradicting records"),
             Self::Rotated { identity, retired } => write!(f, "{identity:?} {}", if *retired { "retired" } else { "rotated to a new key" }),
             Self::Crossed { identity, to, suite } => write!(f, "{} crossed to suite {suite} as {}", identity.text(), to.text()),
-            Self::Collision { family, switch: Some(s) } => {
-                write!(f, "hash family {family} collides: the network moves to suite {} at epoch {}", s.suite.number(), s.epoch)
+            Self::Fallen { family, forged, raised, epoch, switch } => {
+                write!(f, "hash family {family} {} (proof of epoch {epoch}", if *forged { "signs under its canary key" } else { "collides" })?;
+                if raised != epoch {
+                    write!(f, ", named {raised}")?;
+                }
+                match switch {
+                    Some(s) => write!(f, "): the network moves to suite {} at epoch {}", s.suite.number(), s.epoch),
+                    None => write!(f, "): no suite left to move to"),
+                }
             }
-            Self::Collision { family, switch: None } => write!(f, "hash family {family} collides: no suite left to move to"),
             Self::Impostor { identity } => write!(f, "a second document under the name {identity:?} was refused"),
             Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
             Self::FirstContact { source } => write!(f, "first contact through {source:?}"),

@@ -25,6 +25,7 @@ mod crossing;
 mod duplicity;
 mod entry;
 mod file;
+mod forgery;
 mod item;
 mod recent;
 mod records;
@@ -38,6 +39,7 @@ pub use crossing::{Bridge, Crossing, PROOFS, Proof, in_order, listed, proof_view
 pub use duplicity::{Duplicity, Equivocation};
 pub use entry::{BEACON_MAGIC, Beacon, Find, Found, MEET_MAX, Meet, Met, Peer, Punch};
 pub use file::{FILE_HASH, is_the_file};
+pub use forgery::Forgery;
 pub use item::{Item, item_id};
 pub use recent::{
     History, Observed, PART_BYTES, Part, Prove, RECENT_PAGE, REFUSED_NO_FILE, REFUSED_NO_IDENTITY, REFUSED_NO_WINDOW, REFUSED_NODE, REFUSED_OFF, REFUSED_PEER,

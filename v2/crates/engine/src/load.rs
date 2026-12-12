@@ -19,7 +19,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.genesis = Some(g);
         }
         self.has_file = self.journal.get(crate::contact::FILE_KEY).is_some_and(|b| n333_msg::is_the_file(&b));
-        self.load_collisions();
+        self.load_fallen();
         self.load_ages();
         self.load_identities();
         self.load_records();

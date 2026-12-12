@@ -40,13 +40,13 @@ pub(crate) enum Outcome {
     Refused(&'static str),
 }
 
-/// The order records are taken in within one batch: collision proofs (which
+/// The order records are taken in within one batch: proofs of a fallen family (which
 /// may name the switch the crossings after them need), recoveries and crossings (which say which
 /// key the rest is signed by), addresses (which carry the identity documents),
 /// then what refers to them.
 fn priority(kind: u16) -> u8 {
     match Kind::from_number(kind) {
-        Some(Kind::Collision) => 0,
+        Some(Kind::Collision | Kind::Forgery) => 0,
         Some(Kind::Recovery | Kind::Crossing) => 1,
         Some(Kind::Address) => 2,
         Some(Kind::Batch) => 3,
@@ -118,7 +118,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Where) => self.take_where(&item.bytes),
             Some(Kind::Recovery) => self.take_recovery(&item.bytes),
             Some(Kind::Crossing) => self.take_crossing(&item.bytes),
-            Some(Kind::Collision) => self.take_collision(&item.bytes),
+            Some(k @ (Kind::Collision | Kind::Forgery)) => self.take_fallen(k, &item.bytes),
             _ => Outcome::Refused("not a record kind this build knows"),
         };
         if outcome == Outcome::Stored {

@@ -144,3 +144,10 @@ pub const TAG: &[u8] = b"333.v2.tag";
 /// reads the same places and words, and a list that grew still matches its
 /// older digests.
 pub const LIST: &[u8] = b"333.v2.list";
+/// What a canary key is made from (spec/stable.md 12.4, [`crate::canary`]): a
+/// fixed text anyone hashes again, so nobody chose the key and nobody holds its
+/// secret.
+pub const CANARY_KEY: &[u8] = b"333.v2.canary.key";
+/// A message signed under a canary key: its own domain, so no signature made
+/// for anything else of 333 can be offered as one.
+pub const CANARY: &[u8] = b"333.v2.canary";

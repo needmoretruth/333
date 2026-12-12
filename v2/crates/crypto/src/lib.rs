@@ -42,6 +42,7 @@ extern crate alloc;
 mod backup;
 pub mod bridge;
 pub mod broken;
+pub mod canary;
 pub mod domain;
 mod error;
 mod family;
