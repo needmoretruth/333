@@ -11,7 +11,7 @@
 
 use n333_crypto::Seed;
 use n333_modkit::key::SourceKey;
-use n333_modkit::manifest::{SIG_NAME, TEXT_NAME};
+use n333_modkit::manifest::{SIG_NAME, SIG_NAME_2, TEXT_NAME, TEXT_NAME_2};
 use std::path::Path;
 use std::process::Command;
 
@@ -49,7 +49,7 @@ pub(crate) fn wrong(names: &[String], version: &str) -> Vec<String> {
     let want = expected(version);
     let mut out: Vec<String> = want.iter().filter(|w| !names.contains(w)).map(|w| format!("missing: {w}")).collect();
     for n in names {
-        if n == TEXT_NAME || n == SIG_NAME {
+        if [TEXT_NAME, SIG_NAME, TEXT_NAME_2, SIG_NAME_2].contains(&n.as_str()) {
             out.push(format!("already signed: {n} is on the release"));
         } else if !want.contains(n) {
             out.push(format!("not a file of this release: {n}"));
@@ -100,9 +100,17 @@ pub(crate) fn release(tag: &str, seed: &str, dir: &str) -> Result<String, String
     said.push(format!("each was built by {BUILDER} from {tag}"));
     said.push(crate::manifest(seed, dir)?);
     said.push(crate::verify(dir, &official.text())?);
-    let (text, sig) = (folder.join(TEXT_NAME).display().to_string(), folder.join(SIG_NAME).display().to_string());
-    gh(&["release", "upload", tag, &text, &sig, "--repo", REPO])?;
-    said.push(format!("{TEXT_NAME} and {SIG_NAME} are on the release"));
+    // The key set this build carries checks the version 2 manifest; a build
+    // without one still publishes it, for the builds that have one.
+    if let Some(set) = n333_modkit::keyset::OFFICIAL_KEYS {
+        said.push(crate::verify(dir, set)?);
+    }
+    let files: Vec<String> = [TEXT_NAME, SIG_NAME, TEXT_NAME_2, SIG_NAME_2].iter().map(|n| folder.join(n).display().to_string()).collect();
+    let mut upload = vec!["release", "upload", tag];
+    upload.extend(files.iter().map(String::as_str));
+    upload.extend(["--repo", REPO]);
+    gh(&upload)?;
+    said.push(format!("{TEXT_NAME}, {SIG_NAME}, {TEXT_NAME_2} and {SIG_NAME_2} are on the release"));
     // The workflow is taken from main and the code from the tag it is given: a fix to the
     // workflow made after the tag then still applies to this release (v0.11.0's first run
     // could not see its own draft).

@@ -98,6 +98,29 @@ A downloader:
 3. checks each downloaded file's size and SHA-256 against its line before it
    writes the file into place (a new file, then a rename).
 
+**Version 2 and key sets** (spec/stable.md 12.7). A source signed by a key set
+also holds `333-manifest-2.txt` and `333-manifest-2.sig`:
+
+```text
+333-manifest 2
+issued <unix seconds>
+file <program> <version> <target> <size> <sha256> <sha3-256> <blake2s-256>
+```
+
+- each digest is 64 hex digits, plain over the file's bytes;
+- `333-manifest-2.sig` holds one record per key of the set: the scheme byte,
+  the signature's length (u32 BE) and the signature, under `333.v2.manifest`;
+- a key set's text form is `333keys:1:<hex>,2:<hex>,4:<hex>` (SLH-DSA-SHA2-256s,
+  SLH-DSA-SHAKE-256s, LMS over BLAKE2s of height 15).
+
+A downloader that trusts a key set (the program's built-in one, or one whose
+first key is a source key it trusts) reads version 2 only: it takes the
+manifest only with a valid signature by every key of the set, and a file only
+when its size and all three digests match. Whoever breaks one family forges
+that family's signature and matches that family's digest, and still lacks the
+other two. A source keeps publishing version 1 beside version 2 while builds
+before 0.12 read it.
+
 ## 4. The manager (default)
 
 - Nothing changes by itself. Every add, update, reinstall and removal is a

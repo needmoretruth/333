@@ -3,12 +3,19 @@
 //! ```text
 //! n333-sign keygen SEEDFILE        make a new source key; prints its text
 //! n333-sign key SEEDFILE           print the key of a seed
-//! n333-sign manifest SEEDFILE DIR  list and sign every program file in DIR
+//! n333-sign keys SEEDFILE          print the key set of a seed (spec/modules.md 3)
+//! n333-sign manifest SEEDFILE DIR  list and sign every program file in DIR:
+//!                                  version 1 with the key, version 2 with the
+//!                                  key set (its BLAKE2s leaf noted beside the
+//!                                  seed, in SEEDFILE.leaves, never used again)
 //! n333-sign verify DIR [KEY]       check DIR's manifest and files as a node would
-//!                                  (KEY: the official key when left out)
+//!                                  (KEY: a key or key set; the official one
+//!                                  when left out)
 //! n333-sign release TAG SEED DIR   sign a release the release workflow built
 //! n333-sign pin IDENTITY           print the PINNED_GENESIS line of the main
 //!                                  network whose genesis is IDENTITY
+//! n333-sign pin-document FILE      print the PINNED line: the genesis's
+//!                                  document of version 1 and its commitments
 //! ```
 //!
 //! A program file is named `<program>-<version>-<arch>-<os>`, for example
@@ -17,11 +24,13 @@
 
 #![forbid(unsafe_code)]
 
+mod pin;
 mod release;
 
 use n333_crypto::Seed;
 use n333_modkit::key::{SourceKey, sign};
-use n333_modkit::manifest::{Entry, Manifest, SIG_NAME, TEXT_NAME, sha256};
+use n333_modkit::keyset::{self, KeySet};
+use n333_modkit::manifest::{Entry, Manifest, SIG_NAME, SIG_NAME_2, TEXT_NAME, TEXT_NAME_2, sha256};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -51,15 +60,37 @@ fn entry(name: &str, bytes: &[u8]) -> Option<Entry> {
     parts.reverse();
     let [program, version, arch, os] = parts.as_slice() else { return None };
     let line = format!("333-manifest 1\nissued 0\nfile {program} {version} {arch}-{os} {} {}\n", bytes.len(), n333_modkit::key::hex(&sha256(bytes)));
-    Manifest::parse(&line)?.files.into_iter().next()
+    let e = Manifest::parse(&line)?.files.into_iter().next()?;
+    Some(Entry::of(&e.name, &e.version, &e.target, bytes))
 }
 
-fn manifest(seed: &str, dir: &str) -> Result<String, String> {
-    let seed = read_seed(seed)?;
+/// The first day leaves are counted from (2026-01-01, unix seconds).
+const LEAF_DAY_ZERO: u64 = 1_767_225_600;
+
+/// The BLAKE2s leaf to sign a manifest issued at `issued` with: the day's
+/// number, or the leaf after the last one `ledger` lists if that is later.
+/// Written to the ledger before it signs anything, so a run that fails after
+/// signing never signs with it again.
+fn next_leaf(ledger: &Path, issued: u64) -> Result<u32, String> {
+    use std::io::Write as _;
+    let text = std::fs::read_to_string(ledger).unwrap_or_default();
+    let last = text.lines().filter_map(|l| l.trim().parse::<u32>().ok()).max();
+    let day = u32::try_from(issued.saturating_sub(LEAF_DAY_ZERO) / 86_400).map_err(|_| "the date is out of range")?;
+    let leaf = last.map_or(day, |l| day.max(l + 1));
+    if leaf >= n333_crypto::release::RELEASE_LEAVES {
+        return Err("the key set's BLAKE2s tree has no leaf left".into());
+    }
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(ledger).map_err(|e| format!("{}: {e}", ledger.display()))?;
+    writeln!(f, "{leaf}").and_then(|()| f.sync_all()).map_err(|e| format!("{}: {e}", ledger.display()))?;
+    Ok(leaf)
+}
+
+fn manifest(seed_path: &str, dir: &str) -> Result<String, String> {
+    let seed = read_seed(seed_path)?;
     let mut files = Vec::new();
     for e in std::fs::read_dir(dir).map_err(|e| format!("{dir}: {e}"))?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        if name == TEXT_NAME || name == SIG_NAME {
+        if [TEXT_NAME, SIG_NAME, TEXT_NAME_2, SIG_NAME_2].contains(&name.as_str()) {
             continue;
         }
         let bytes = std::fs::read(e.path()).map_err(|err| format!("{name}: {err}"))?;
@@ -70,19 +101,31 @@ fn manifest(seed: &str, dir: &str) -> Result<String, String> {
     let m = Manifest { issued, files };
     let text = m.text();
     let sig = sign(&seed, text.as_bytes(), random()?).ok_or("signing failed")?;
-    std::fs::write(Path::new(dir).join(TEXT_NAME), &text).map_err(|e| e.to_string())?;
-    std::fs::write(Path::new(dir).join(SIG_NAME), &sig).map_err(|e| e.to_string())?;
-    Ok(format!("{text}signed by {}", SourceKey::of_seed(&seed).text()))
+    let text2 = m.text_2().ok_or("a file without digests")?;
+    let leaf = next_leaf(Path::new(&format!("{seed_path}.leaves")), issued)?;
+    let sig2 = keyset::sign(&seed, text2.as_bytes(), random()?, leaf).ok_or("signing with the key set failed")?;
+    for (name, bytes) in [(TEXT_NAME, text.as_bytes()), (SIG_NAME, &sig), (TEXT_NAME_2, text2.as_bytes()), (SIG_NAME_2, &sig2)] {
+        std::fs::write(Path::new(dir).join(name), bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(format!("{text}signed by {}\n{TEXT_NAME_2} signed by its key set (BLAKE2s leaf {leaf})", SourceKey::of_seed(&seed).text()))
 }
 
 fn verify(dir: &str, key: &str) -> Result<String, String> {
-    let key = SourceKey::parse(key).ok_or("a key looks like 333key:1:HEX")?;
-    let text = std::fs::read(Path::new(dir).join(TEXT_NAME)).map_err(|e| e.to_string())?;
-    let sig = std::fs::read(Path::new(dir).join(SIG_NAME)).map_err(|e| e.to_string())?;
-    if !key.verifies(&text, &sig) {
+    let set = KeySet::parse(key);
+    let (text_name, sig_name) = if set.is_some() { (TEXT_NAME_2, SIG_NAME_2) } else { (TEXT_NAME, SIG_NAME) };
+    let text = std::fs::read(Path::new(dir).join(text_name)).map_err(|e| e.to_string())?;
+    let sig = std::fs::read(Path::new(dir).join(sig_name)).map_err(|e| e.to_string())?;
+    let signed = match &set {
+        Some(s) => s.verifies(&text, &sig),
+        None => SourceKey::parse(key).ok_or("a key looks like 333key:1:HEX or 333keys:1:HEX,2:HEX,4:HEX")?.verifies(&text, &sig),
+    };
+    if !signed {
         return Err("the signature does not verify with that key".into());
     }
     let m = std::str::from_utf8(&text).ok().and_then(Manifest::parse).ok_or("the manifest does not read")?;
+    if set.is_some() && m.text_2().is_none() {
+        return Err("the manifest names a file without all three digests".into());
+    }
     for f in &m.files {
         let bytes = std::fs::read(Path::new(dir).join(f.file_name())).map_err(|e| format!("{}: {e}", f.file_name()))?;
         if !f.matches(&bytes) {
@@ -106,12 +149,17 @@ fn main() -> ExitCode {
     let result = match words.as_slice() {
         ["keygen", path] => keygen(path),
         ["key", path] => read_seed(path).map(|s| SourceKey::of_seed(&s).text()),
+        ["keys", path] => read_seed(path).and_then(|s| KeySet::of_seed(&s).map(|k| k.text()).ok_or_else(|| "the key set could not be made".into())),
         ["manifest", seed, dir] => manifest(seed, dir),
         ["verify", dir, key] => verify(dir, key),
-        ["verify", dir] => n333_modkit::OFFICIAL_KEY.ok_or_else(|| "this build has no official key".to_string()).and_then(|key| verify(dir, key)),
+        ["verify", dir] => keyset::OFFICIAL_KEYS
+            .or(n333_modkit::OFFICIAL_KEY)
+            .ok_or_else(|| "this build has no official key".to_string())
+            .and_then(|key| verify(dir, key)),
         ["release", tag, seed, dir] => release::release(tag, seed, dir),
         ["pin", id] => pin(id),
-        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | manifest SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY".into()),
+        ["pin-document", file] => pin::pin_document(file),
+        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | keys SEEDFILE | manifest SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY | pin-document FILE".into()),
     };
     match result {
         Ok(text) => {
@@ -160,8 +208,16 @@ mod tests {
         manifest(s, o).unwrap();
         let key = SourceKey::of_seed(&read_seed(s).unwrap()).text();
         assert!(verify(o, &key).unwrap().starts_with("1 files verify"));
+        let set = KeySet::of_seed(&read_seed(s).unwrap()).unwrap().text();
+        assert!(verify(o, &set).unwrap().starts_with("1 files verify"), "the version 2 manifest verifies with the key set");
+        // The leaf ledger: a second signing takes the next leaf.
+        manifest(s, o).unwrap();
+        let leaves = std::fs::read_to_string(format!("{s}.leaves")).unwrap();
+        let used: Vec<u32> = leaves.lines().map(|l| l.parse().unwrap()).collect();
+        assert!(used.len() == 2 && used[1] == used[0] + 1, "{used:?}");
         std::fs::write(out.join("333-mod-meet-0.1.0-x86_64-linux"), b"programs").unwrap();
         assert!(verify(o, &key).is_err());
+        assert!(verify(o, &set).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

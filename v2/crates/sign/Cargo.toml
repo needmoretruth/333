@@ -11,7 +11,9 @@ publish = false
 [dependencies]
 n333-crypto.workspace = true
 n333-modkit.workspace = true
+n333-run-std.workspace = true
 n333-wire.workspace = true
+n333-engine.workspace = true
 getrandom.workspace = true
 
 [lints]

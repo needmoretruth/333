@@ -42,7 +42,7 @@ fn serve() -> (String, Files) {
 }
 
 fn entry(name: &str, version: &str, bytes: &[u8]) -> Entry {
-    Entry { name: name.into(), version: version.into(), target: target_here(), size: bytes.len() as u64, sha256: sha256(bytes) }
+    Entry::of(name, version, &target_here(), bytes)
 }
 
 /// Publishes a signed manifest of `entries` and their files.

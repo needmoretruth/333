@@ -6,14 +6,14 @@
 //! `333-nano update` find the staged file, check it again and install it.
 
 use crate::http::{self, Via};
-use n333_modkit::manifest::{Entry, Manifest, SIG_NAME, TEXT_NAME, newer};
+use n333_modkit::manifest::{Entry, Manifest, SIG_NAME, SIG_NAME_2, TEXT_NAME, TEXT_NAME_2, newer};
 use n333_modkit::{PROGRAM_PREFIX, Registry, SourceKey, target_here};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
 /// The most a manifest or its signature may be (as `333-nano`'s own limits).
 const MAX_MANIFEST: u64 = 1 << 20;
-const MAX_SIG: u64 = 64 * 1024;
+const MAX_SIG: u64 = 128 * 1024;
 
 /// A newer version found and staged.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,11 +50,17 @@ fn bases(url: &str, mirrors: &[String]) -> Vec<String> {
 /// the bases that served it.
 fn newest(reg: &Registry, key: &SourceKey, bases: &[String], via: Via, errors: &mut Vec<String>) -> Option<(Manifest, Vec<String>)> {
     let seen = reg.seen(key).unwrap_or(0);
+    // The official source with its key set this build carries: the version 2
+    // manifest, signed by every key of the set, each file named by three
+    // digests (n333_modkit::keyset).
+    let set = n333_modkit::keyset::official_for(key);
+    let (text_name, sig_name) = if set.is_some() { (TEXT_NAME_2, SIG_NAME_2) } else { (TEXT_NAME, SIG_NAME) };
+    let signed = |text: &[u8], sig: &[u8]| set.as_ref().map_or_else(|| key.verifies(text, sig), |s| s.verifies(text, sig));
     let scratch = reg.dir.join("staged").join("manifest.part");
     let mut best: Option<(Manifest, Vec<String>)> = None;
     for base in bases {
-        let got = http::read(&format!("{base}/{TEXT_NAME}"), via, MAX_MANIFEST, &scratch)
-            .and_then(|text| Ok((text, http::read(&format!("{base}/{SIG_NAME}"), via, MAX_SIG, &scratch)?)));
+        let got = http::read(&format!("{base}/{text_name}"), via, MAX_MANIFEST, &scratch)
+            .and_then(|text| Ok((text, http::read(&format!("{base}/{sig_name}"), via, MAX_SIG, &scratch)?)));
         let (text, sig) = match got {
             Ok(t) => t,
             Err(e) => {
@@ -63,7 +69,7 @@ fn newest(reg: &Registry, key: &SourceKey, bases: &[String], via: Via, errors: &
             }
         };
         let m = match std::str::from_utf8(&text).ok().and_then(Manifest::parse) {
-            Some(m) if key.verifies(&text, &sig) && m.issued >= seen => m,
+            Some(m) if signed(&text, &sig) && m.issued >= seen && (set.is_none() || m.text_2().is_some()) => m,
             _ => {
                 errors.push(format!("{base}: no fresh manifest signed by {}", key.short()));
                 continue;

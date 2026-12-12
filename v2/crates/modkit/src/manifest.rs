@@ -1,9 +1,22 @@
-//! The manifest of a module source, version 1 (`spec/modules.md`, section 3).
+//! The manifest of a module source, versions 1 and 2 (`spec/modules.md`,
+//! section 3).
 //!
 //! ```text
 //! 333-manifest 1
 //! issued 1764460800
 //! file 333-mod-tor 0.1.0 x86_64-linux 812345 <sha-256 of the file, 64 hex digits>
+//! ```
+//!
+//! Version 2 (`333-manifest-2.txt`, signed by a key set: [`crate::keyset`])
+//! names each file by its SHA-256, SHA3-256 and BLAKE2s-256 digests, and a
+//! downloader takes a file only when all three match: whoever breaks one of
+//! the families still cannot pass another file off as it. A source publishes
+//! both versions while nodes before 0.12 read the first.
+//!
+//! ```text
+//! 333-manifest 2
+//! issued 1764460800
+//! file 333-mod-tor 0.1.0 x86_64-linux 812345 <sha-256> <sha3-256> <blake2s-256>
 //! ```
 //!
 //! A source publishes `333-manifest.txt` and `333-manifest.sig` (the source key's
@@ -16,10 +29,20 @@
 //! manifest, so a mirror cannot bring back an old version by replaying an old list.
 
 use crate::key::{hex, unhex};
-use sha2::{Digest, Sha256};
+use n333_crypto::Family;
 
 /// FROZEN: the first line of a version 1 manifest.
 pub const HEADER: &str = "333-manifest 1";
+
+/// FROZEN: the first line of a version 2 manifest.
+pub const HEADER_2: &str = "333-manifest 2";
+
+/// FROZEN: the version 2 manifest's file name in a source.
+pub const TEXT_NAME_2: &str = "333-manifest-2.txt";
+
+/// FROZEN: the file name of the key set's signatures of the version 2
+/// manifest.
+pub const SIG_NAME_2: &str = "333-manifest-2.sig";
 
 /// FROZEN: the manifest's file name in a source.
 pub const TEXT_NAME: &str = "333-manifest.txt";
@@ -40,6 +63,10 @@ pub struct Entry {
     pub size: u64,
     /// Its SHA-256.
     pub sha256: [u8; 32],
+    /// Its SHA3-256: in a version 2 manifest, `None` in a version 1 one.
+    pub sha3: Option<[u8; 32]>,
+    /// Its BLAKE2s-256, as [`Self::sha3`].
+    pub blake2s: Option<[u8; 32]>,
 }
 
 impl Entry {
@@ -49,10 +76,28 @@ impl Entry {
         format!("{}-{}-{}", self.name, self.version, self.target)
     }
 
-    /// Whether `bytes` are this file.
+    /// The entry of the file `bytes`, with all three digests.
+    #[must_use]
+    pub fn of(name: &str, version: &str, target: &str, bytes: &[u8]) -> Self {
+        Self {
+            name: name.into(),
+            version: version.into(),
+            target: target.into(),
+            size: u64::try_from(bytes.len()).unwrap_or(u64::MAX),
+            sha256: sha256(bytes),
+            sha3: Some(Family::Sha3.digest(bytes)),
+            blake2s: Some(Family::Blake2s.digest(bytes)),
+        }
+    }
+
+    /// Whether `bytes` are this file: its size and every digest it names.
     #[must_use]
     pub fn matches(&self, bytes: &[u8]) -> bool {
-        u64::try_from(bytes.len()).ok() == Some(self.size) && sha256(bytes) == self.sha256
+        let also = |d: Option<[u8; 32]>, f: Family| d.is_none_or(|d| f.digest(bytes) == d);
+        u64::try_from(bytes.len()).ok() == Some(self.size)
+            && sha256(bytes) == self.sha256
+            && also(self.sha3, Family::Sha3)
+            && also(self.blake2s, Family::Blake2s)
     }
 }
 
@@ -68,7 +113,7 @@ pub struct Manifest {
 /// The SHA-256 of `bytes`.
 #[must_use]
 pub fn sha256(bytes: &[u8]) -> [u8; 32] {
-    Sha256::digest(bytes).into()
+    Family::Sha2.digest(bytes)
 }
 
 /// Whether `v` is a version: dotted numbers, at most four.
@@ -84,17 +129,25 @@ pub fn newer(a: &str, b: &str) -> bool {
     nums(a) > nums(b)
 }
 
-fn entry(words: &[&str]) -> Option<Entry> {
-    let [name, version, target, size, hash] = words else {
-        return None;
+/// One `file` line's words: five in version 1, seven in version 2.
+fn entry(words: &[&str], v2: bool) -> Option<Entry> {
+    let (name, version, target, size, hash, more) = match words {
+        [n, v, t, s, h] if !v2 => (n, v, t, s, h, None),
+        [n, v, t, s, h, a, b] if v2 => (n, v, t, s, h, Some((a, b))),
+        _ => return None,
     };
     let name_ok = *name == "333-nano" || name.strip_prefix(crate::PROGRAM_PREFIX).is_some_and(crate::valid_name);
     let target_ok = !target.is_empty() && target.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     if !name_ok || !valid_version(version) || !target_ok {
         return None;
     }
-    let sha256 = unhex(hash)?.try_into().ok()?;
-    Some(Entry { name: (*name).to_string(), version: (*version).to_string(), target: (*target).to_string(), size: size.parse().ok()?, sha256 })
+    let digest = |h: &str| -> Option<[u8; 32]> { unhex(h)?.try_into().ok() };
+    let (sha3, blake2s) = match more {
+        Some((a, b)) => (Some(digest(a)?), Some(digest(b)?)),
+        None => (None, None),
+    };
+    let (name, version, target) = ((*name).to_string(), (*version).to_string(), (*target).to_string());
+    Some(Entry { name, version, target, size: size.parse().ok()?, sha256: digest(hash)?, sha3, blake2s })
 }
 
 impl Manifest {
@@ -103,16 +156,18 @@ impl Manifest {
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let mut lines = text.split_terminator('\n');
-        if lines.next()? != HEADER {
-            return None;
-        }
+        let v2 = match lines.next()? {
+            HEADER => false,
+            HEADER_2 => true,
+            _ => return None,
+        };
         let mut m = Self::default();
         let mut issued = None;
         for line in lines {
             let words: Vec<&str> = line.split(' ').collect();
             match words.split_first()? {
                 (&"issued", [n]) if issued.is_none() => issued = Some(n.parse().ok()?),
-                (&"file", rest) => m.files.push(entry(rest)?),
+                (&"file", rest) => m.files.push(entry(rest, v2)?),
                 _ => return None,
             }
         }
@@ -120,7 +175,19 @@ impl Manifest {
         Some(m)
     }
 
-    /// The text form, which is what gets signed.
+    /// The version 2 text form, which the key set signs; `None` when a file
+    /// lacks a digest.
+    #[must_use]
+    pub fn text_2(&self) -> Option<String> {
+        let mut out = format!("{HEADER_2}\nissued {}\n", self.issued);
+        for f in &self.files {
+            let (sha3, blake2s) = (f.sha3?, f.blake2s?);
+            out.push_str(&format!("file {} {} {} {} {} {} {}\n", f.name, f.version, f.target, f.size, hex(&f.sha256), hex(&sha3), hex(&blake2s)));
+        }
+        Some(out)
+    }
+
+    /// The version 1 text form, which is what gets signed.
     #[must_use]
     pub fn text(&self) -> String {
         let mut out = format!("{HEADER}\nissued {}\n", self.issued);
@@ -148,8 +215,7 @@ mod tests {
     use super::*;
 
     fn sample() -> Manifest {
-        let e =
-            |name: &str, version: &str| Entry { name: name.into(), version: version.into(), target: "x86_64-linux".into(), size: 3, sha256: sha256(b"333") };
+        let e = |name: &str, version: &str| Entry { sha3: None, blake2s: None, ..Entry::of(name, version, "x86_64-linux", b"333") };
         Manifest { issued: 1_764_460_800, files: vec![e("333-mod-tor", "0.1.0"), e("333-mod-tor", "0.10.0"), e("333-nano", "0.2.0")] }
     }
 
@@ -172,6 +238,17 @@ mod tests {
         assert!(Manifest::parse(&t.replace("0.1.0", "0.1.x")).is_none());
         assert!(Manifest::parse(&t.replace("333-manifest 1", "333-manifest 2")).is_none());
         assert!(Manifest::parse("333-manifest 1\n").is_none(), "issued is required");
+    }
+
+    #[test]
+    fn a_version_2_manifest_names_three_digests_and_reads_back() {
+        let m = Manifest { issued: 7, files: vec![Entry::of("333-nano", "0.12.0", "x86_64-linux", b"nano")] };
+        let text = m.text_2().unwrap();
+        assert!(text.starts_with("333-manifest 2\n"));
+        assert_eq!(Manifest::parse(&text), Some(m.clone()));
+        assert!(m.files[0].matches(b"nano") && !m.files[0].matches(b"nanO"));
+        assert!(Manifest::parse(&text.replace("333-manifest 2", "333-manifest 1")).is_none(), "seven words are a version 2 line");
+        assert!(sample().text_2().is_none(), "a version 1 entry has no second digests");
     }
 
     #[test]

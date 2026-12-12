@@ -31,6 +31,7 @@ pub mod bridge;
 pub mod frame;
 pub mod installed;
 pub mod key;
+pub mod keyset;
 pub mod link;
 pub mod manifest;
 pub mod os;

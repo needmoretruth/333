@@ -8,7 +8,7 @@
 use crate::check::{self, Found};
 use crate::http::Via;
 use n333_crypto::Seed;
-use n333_modkit::manifest::{Entry, Manifest, sha256};
+use n333_modkit::manifest::{Entry, Manifest};
 use n333_modkit::{Installed, Registry, SourceKey, target_here};
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
@@ -60,7 +60,7 @@ fn serve() -> (String, Files, Arc<Mutex<Vec<String>>>) {
 }
 
 fn entry(name: &str, version: &str, bytes: &[u8]) -> Entry {
-    Entry { name: name.into(), version: version.into(), target: target_here(), size: bytes.len() as u64, sha256: sha256(bytes) }
+    Entry::of(name, version, &target_here(), bytes)
 }
 
 fn publish(files: &Files, seed: &Seed, issued: u64, entries: &[(Entry, Vec<u8>)]) {

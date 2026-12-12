@@ -116,8 +116,10 @@ pub(crate) fn samples() -> Vec<Block> {
     out
 }
 
-/// Manifests a reader refuses: a second issued line, an unknown line, a short
-/// hash, a name that is no program, another version.
+/// Manifests read as given: a second issued line, an unknown line, a short
+/// hash, a name that is no program, an unknown version and a version 2 line
+/// with one digest are refused; a version 2 manifest with three digests is
+/// read.
 fn refused(sha: &str) -> Vec<Block> {
     let mut out = Vec::new();
     for bad in [
@@ -125,7 +127,9 @@ fn refused(sha: &str) -> Vec<Block> {
         "333-manifest 1\nissued 1\nnote hi\n".to_string(),
         "333-manifest 1\nissued 1\nfile 333-mod-meet 0.1.0 x86_64-linux 20 00\n".to_string(),
         format!("333-manifest 1\nissued 1\nfile sh 0.1.0 x86_64-linux 20 {sha}\n"),
-        "333-manifest 2\nissued 1\n".to_string(),
+        "333-manifest 3\nissued 1\n".to_string(),
+        format!("333-manifest 2\nissued 1\nfile 333-mod-meet 0.1.0 x86_64-linux 20 {sha}\n"),
+        format!("333-manifest 2\nissued 1\nfile 333-mod-meet 0.1.0 x86_64-linux 20 {sha} {sha} {sha}\n"),
     ] {
         out.push(block("manifest", &[("text_hex", hex(bad.as_bytes()))]));
     }
