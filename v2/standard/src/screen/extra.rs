@@ -35,7 +35,7 @@ fn install_job(what: &str, url: &str, key: &str) -> Job {
     }
     // The nano takes anything with a path separator as a file, else a name.
     steps.push(nano(&["module", "add", what]));
-    Job { kind: "install".into(), steps, after: Vec::new(), env: Vec::new() }
+    Job { kind: "install".into(), steps, after: Vec::new(), env: Vec::new(), input: None }
 }
 
 /// The last row of the modules card: adding an experimental module.

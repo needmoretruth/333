@@ -21,7 +21,7 @@ fn board_job(words: &[&[&str]], env: Vec<(String, String)>) -> Job {
     let nano = |w: &[&str]| Step::Nano(w.iter().map(|s| (*s).to_string()).collect());
     let mut steps = vec![nano(&["module", "off", NAME]), Step::Pause(Duration::from_secs(2))];
     steps.extend(words.iter().map(|w| nano(&[&[NAME], *w].concat())));
-    Job { kind: NAME.into(), steps, after: vec![nano(&["module", "on", NAME])], env }
+    Job { kind: NAME.into(), steps, after: vec![nano(&["module", "on", NAME])], env, input: None }
 }
 
 /// The board as the module found it.
