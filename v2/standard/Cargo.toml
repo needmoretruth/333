@@ -13,7 +13,7 @@ members = [".", "pack"]
 [package]
 name = "n333-standard"
 description = "333 Standard: the desktop window that shows and switches a 333-nano and its modules."
-version = "0.11.4"
+version = "0.12.0"
 edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"

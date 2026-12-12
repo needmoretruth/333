@@ -1754,7 +1754,7 @@ dependencies = [
 
 [[package]]
 name = "n333-crypto"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "blake2",
  "digest 0.10.7",
@@ -1768,7 +1768,7 @@ dependencies = [
 
 [[package]]
 name = "n333-dht"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "n333-crypto",
  "n333-wire",
@@ -1776,7 +1776,7 @@ dependencies = [
 
 [[package]]
 name = "n333-engine"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "n333-crypto",
  "n333-dht",
@@ -1791,7 +1791,7 @@ dependencies = [
 
 [[package]]
 name = "n333-meet"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "n333-crypto",
  "n333-msg",
@@ -1800,7 +1800,7 @@ dependencies = [
 
 [[package]]
 name = "n333-msg"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "n333-crypto",
  "n333-wire",
@@ -1809,7 +1809,7 @@ dependencies = [
 
 [[package]]
 name = "n333-nano-zero"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "critical-section",
  "embassy-executor",
@@ -1843,14 +1843,14 @@ dependencies = [
 
 [[package]]
 name = "n333-presence"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "n333-crypto",
 ]
 
 [[package]]
 name = "n333-roll"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "n333-crypto",
  "n333-msg",
@@ -1860,11 +1860,11 @@ dependencies = [
 
 [[package]]
 name = "n333-rules"
-version = "0.11.4"
+version = "0.12.0"
 
 [[package]]
 name = "n333-seal"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "clatter",
  "n333-crypto",
@@ -1873,7 +1873,7 @@ dependencies = [
 
 [[package]]
 name = "n333-wire"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "n333-crypto",
  "n333-presence",
@@ -1883,7 +1883,7 @@ dependencies = [
 
 [[package]]
 name = "n333-zero"
-version = "0.11.4"
+version = "0.12.0"
 dependencies = [
  "embedded-graphics",
  "n333-crypto",

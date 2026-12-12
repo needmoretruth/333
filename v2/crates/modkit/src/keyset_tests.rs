@@ -83,3 +83,11 @@ fn a_forger_with_fewer_than_all_three_families_signs_nothing() {
         assert!(broken_child("keyset::tests::child_forger", broken), "with families {broken} broken");
     }
 }
+
+#[test]
+fn the_official_key_set_reads_and_starts_with_the_official_key() {
+    let set = OFFICIAL_KEYS.and_then(KeySet::parse).expect("the official key set parses");
+    let first = crate::OFFICIAL_KEY.and_then(SourceKey::parse).expect("the official key parses");
+    assert_eq!(set.first(), Some(first));
+    assert_eq!(official_for(&first), Some(set));
+}
