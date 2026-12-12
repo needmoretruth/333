@@ -56,6 +56,7 @@ js-network-select-name = Elektu la nomon supre
 js-network-mine = Ĉi tiu estas mia nodo
 js-network-tag-site = ĉi tiu retejo
 js-network-tag-group = kunhavas identecon
+js-network-tag-threes = { $threes } ciferoj 3
 js-network-tag-yours = via
 js-network-empty = La nodo de ĉi tiu retejo ankoraŭ ne gardas alian nodon.
 

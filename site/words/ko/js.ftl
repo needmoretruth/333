@@ -56,6 +56,7 @@ js-network-select-name = 위의 이름을 선택하세요
 js-network-mine = 내 노드로 표시
 js-network-tag-site = 이 사이트
 js-network-tag-group = 신원 공유
+js-network-tag-threes = 3이 { $threes }개
 js-network-tag-yours = 내 노드
 js-network-empty = 이 사이트의 노드가 아직 지켜보는 노드가 없습니다.
 

@@ -56,6 +56,7 @@ js-network-select-name = Sélectionnez le nom ci-dessus
 js-network-mine = C’est mon nœud
 js-network-tag-site = ce site
 js-network-tag-group = partage une identité
+js-network-tag-threes = { $threes } chiffres 3
 js-network-tag-yours = le vôtre
 js-network-empty = Le nœud de ce site ne veille encore sur aucun autre nœud.
 
