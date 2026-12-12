@@ -89,7 +89,8 @@ pub(crate) fn fill(
 fn top(site: &Path, words: &Words, here: &Speaker<'_>, page: Option<&Page>) -> String {
     let language = here.language;
     let home = PAGES.first().unwrap_or(&crate::site::NOT_FOUND);
-    // The name links home in the language being read, not only in English or Korean.
+    // The name links home in the language being read, not only in English or Korean,
+    // on the origin the page came from (as the pages' own links do).
     let shared_home = if shared_tag(language) == "ko" {
         format!("{ORIGIN}/ko/")
     } else {
@@ -97,7 +98,7 @@ fn top(site: &Path, words: &Words, here: &Speaker<'_>, page: Option<&Page>) -> S
     };
     let start = fragment(site, language, "start.html").replacen(
         &format!(r#"class="nmt-product" href="{shared_home}""#),
-        &format!(r#"class="nmt-product" href="{}""#, language.url(home)),
+        &format!(r#"class="nmt-product" href="{}""#, language.path(home)),
         1,
     );
     let mut out = format!(
