@@ -240,11 +240,11 @@ fn render(state: &State, asked: &Asked<'_>, path: &Path, page: &str) -> String {
     if page.contains("{{html:status_") {
         status_view::fill(&mut filled, &status(state, &written, now), &words);
     }
-    if let Some(file) = indexed.and_then(|page| page.text) {
+    if let Some(text) = indexed.and_then(|page| page.text) {
         // English stands in for a language the text is not written in; `text_lang`
         // marks it so, inside a frame in the reader's language.
-        let (from, html) = prose::read(&state.site, file, language).unwrap_or_else(|| {
-            tracing::warn!("{file} cannot be read in {} or in English", language.tag);
+        let (from, html) = prose::read(&state.site, text, language).unwrap_or_else(|| {
+            tracing::warn!("{text:?} cannot be read in {} or in English", language.tag);
             (&ENGLISH, String::new())
         });
         filled.html("text", super::template::kept_whole(&html));
@@ -258,7 +258,7 @@ fn render(state: &State, asked: &Asked<'_>, path: &Path, page: &str) -> String {
                 format!(
                     r#"<p class="text-note" lang="{}">{}</p>"#,
                     language.tag,
-                    words.word("privacy-in-english")
+                    words.word(text.note())
                 )
             },
         );

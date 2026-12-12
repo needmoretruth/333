@@ -32,7 +32,7 @@ pub(crate) fn write(repo: &Path, site_copy: &Path) {
                 Path::new("site").join(page.template),
                 catalogs.join(page.catalog),
             ];
-            files.extend(page.text.map(|text| catalogs.join(text)));
+            files.extend(page.text.map(|text| text.in_repository(language)));
             files.extend(SHARED_CATALOGS.iter().map(|shared| catalogs.join(shared)));
             match last_change(repo, &files) {
                 Some(date) => {
