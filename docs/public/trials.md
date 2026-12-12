@@ -20,7 +20,7 @@ Measurements come from four places: the founder's node on the v1 network, isolat
 
 ## Rebuilding as v2 (29 November to 6 December)
 
-**7. Size.** A v1 node used 65 MB of memory, its program was 21.6 MB, and it ran 9 threads. The data a node must hold was tens of kilobytes; most of the rest was the built-in Tor. The first piece of the v2 nano used 3.5 MB of memory, was 0.99 MB and ran 1 thread (three believers, isolated test). Making an identity took 0.8 seconds.
+**7. Size.** A v1 node used 65 MB of memory (21 MB after entry 2), its program was 21.6 MB, and it ran 9 threads. The data a node must hold was tens of kilobytes; most of the rest was the built-in Tor. The first piece of the v2 nano used 3.5 MB of memory, was 0.99 MB and ran 1 thread (three believers, isolated test). Making an identity took 0.8 seconds.
 
 **8. Program structure.** Five editions had been planned, from Ultra down to Nano, each its own program. They became two, nano and Standard, built from the same crates. The whole protocol lives in pure crates that do no input or output, so two programs cannot disagree about it.
 

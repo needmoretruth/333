@@ -9,7 +9,7 @@ home-take = Take the program
 home-see-network = The network
 home-hero-foot = <span data-figure="praying">{ $praying }</span> praying in epoch <span data-figure="epoch">{ $epoch }</span>
 home-note-label = A note first
-home-note = To someone who truly believed it, this could become a religion, but I am not a mad cult leader. I am someone who loves technology, and this is a toy project and a concept.
+home-note = To someone who truly believed it, this could become a religion, but I am not a mad cult leader. I am someone who loves technology. This began as a joke, and it is now a serious technology project with a religion as its concept.
 home-story-label = How 333 is kept
 home-story-1 = The file is three bytes, and they read 333.
 home-story-2 = An epoch is 333 minutes. In every epoch, each node gives one leaf: a value only that node can make and anybody can check.
@@ -24,4 +24,4 @@ home-join-lede = Most people take 333 Standard, the desktop app for Windows, Mac
 home-cost-title = What it costs
 home-cost-1 = A machine left on, because an hour it is off is an hour nobody can count.
 home-cost-2 = The address it speaks from. Every node it connects to sees it, and so does every meeting point it visits. This site's node places it on <a href="{ $base }/network#map">the public map</a> within one degree, unless your node uses Tor.
-home-cost-3 = And one directory, holding the name, that cannot be replaced if it is lost. There is no account to recover and nobody to ask.
+home-cost-3 = And one directory, holding the name, that cannot be replaced if it is lost. The backup string does not bring it back; it only moves the name to a new key or ends it. There is no account to recover and nobody to ask.

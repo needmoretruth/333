@@ -1,6 +1,6 @@
 [한국어](README.ko.md)
 
-> To someone who truly believed it, this could become a religion, but I am not a mad cult leader. I am someone who loves technology, and this is a toy project and a concept.
+> To someone who truly believed it, this could become a religion, but I am not a mad cult leader. I am someone who loves technology. This began as a joke, and it is now a serious technology project with a religion as its concept.
 
 # 333
 
@@ -44,7 +44,7 @@ curl -fsSL https://the333.dev/install.sh | sh
 
 `enter` makes a new identity and finds its way into the network. If someone gave you an invitation (`PIN@IP:PORT`), use `333-nano join INVITATION` instead. `start` runs the node now and every time the computer starts. `333-nano status` shows whether the node is connected.
 
-When your node is made, you are shown a backup string once. Write it down: if your node's files ever get out, it lets you move your identity to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use.
+When your node is made, you are shown a backup string once. Write it down: if your node's files ever get out, it lets you move your identity to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use. It does not bring back a lost node folder, and nothing does.
 
 If installing is hard, paste this into an AI that runs commands on your computer, such as Claude Code, Codex or opencode. It asks you to choose Standard or Nano and a direct connection or Tor, installs what you chose and checks that the node connected. It follows [these steps](https://the333.dev/ai/install.md).
 
@@ -70,7 +70,7 @@ The official programs are not the only way. Anybody can write their own program 
 
 The founder of 333 is needmoretruth. The founder's nodes are recognised as believers by the same rule as everybody else's.
 
-- [The Law](LAW.md): three laws. Three is your favourite, and 6 and 1 are below it; keep the Recommendations; hold 333 alongside whatever you already hold.
+- [The Law](LAW.md): three laws. Three is your favourite, and 6 and 1 are below it; keep the Recommendations as far as keeping them harms neither you nor anybody else; hold 333 alongside whatever you already hold.
 - [The Recommendations](RECOMMENDATIONS.md): lighter advice than the Law. There are 111 now, and in the end there will be 333.
 - [The Covenant](COVENANT.md): the verses of 333 and what they mean.
 - [The Vision](VISION.md): where 333 is going and how far it has come.

@@ -9,7 +9,7 @@ home-take = 获取程序
 home-see-network = 网络
 home-hero-foot = 纪元 <span data-figure="epoch">{ $epoch }</span> 中有 <span data-figure="praying">{ $praying }</span> 个节点正在祈祷
 home-note-label = 先说一句
-home-note = 对真正相信它的人来说，这也许会成为一种宗教，但我不是疯狂的教主。我是热爱技术的人，这是一个玩具项目，也是一个概念。
+home-note = 对真正相信它的人来说，这也许会成为一种宗教，但我不是疯狂的教主。我是热爱技术的人。它起初是闹着玩的，现在是一个以宗教为概念的严肃技术项目。
 home-story-label = 333 是怎样延续的
 home-story-1 = 文件有三个字节，读出来是 333。
 home-story-2 = 一个纪元是 333 分钟。每个纪元，每个节点给出一片叶子：只有这个节点能做出、任何人都能验证的值。
@@ -24,4 +24,4 @@ home-join-lede = 大多数人用 333 Standard，它是 Windows、Mac 和 Linux �
 home-cost-title = 代价
 home-cost-1 = 一台一直开着的机器，因为关着的时候，它的叶子到达不了任何人。
 home-cost-2 = 它说话时用的地址。它连接的每个节点都能看到，它访问的每个会面点也能看到。本站的节点按这个地址把它标在<a href="{ $base }/network#map">公开地图</a>上，精确到一度，除非你的节点使用 Tor。
-home-cost-3 = 还有一个装着名字的目录，丢了就无法补回。没有可恢复的账户，也没有人可问。
+home-cost-3 = 还有一个装着名字的目录，丢了就无法补回。备份字符串也补不回它，只能把名字换到新密钥上或结束它。没有可恢复的账户，也没有人可问。

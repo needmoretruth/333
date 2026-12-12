@@ -9,7 +9,7 @@ home-take = Obtener el programa
 home-see-network = La red
 home-hero-foot = <span data-figure="praying">{ $praying }</span> orando en la época <span data-figure="epoch">{ $epoch }</span>
 home-note-label = Antes, una nota
-home-note = Para quien de verdad lo creyera, esto podría convertirse en una religión, pero yo no soy un líder de secta loco. Soy alguien a quien le encanta la tecnología, y esto es un proyecto de juguete y un concepto.
+home-note = Para quien de verdad lo creyera, esto podría convertirse en una religión, pero yo no soy un líder de secta loco. Soy alguien a quien le encanta la tecnología. Empezó como una broma, y ahora es un proyecto tecnológico serio con una religión como concepto.
 home-story-label = Cómo se mantiene 333
 home-story-1 = El archivo tiene tres bytes, y dicen 333.
 home-story-2 = Una época dura 333 minutos. En cada época, cada nodo da una hoja: un valor que solo ese nodo puede hacer y que cualquiera puede comprobar.
@@ -24,4 +24,4 @@ home-join-lede = Casi todo el mundo toma 333 Standard, la aplicación de escrito
 home-cost-title = Lo que cuesta
 home-cost-1 = Una máquina encendida, porque mientras está apagada su hoja no llega a nadie.
 home-cost-2 = La dirección desde la que habla. La ve cada nodo al que se conecta, y también cada punto de encuentro que visita. El nodo de este sitio lo sitúa en <a href="{ $base }/network#map">el mapa público</a> con precisión de un grado, salvo que tu nodo use Tor.
-home-cost-3 = Y un directorio, con el nombre dentro, que no se puede reponer si se pierde. No hay cuenta que recuperar ni nadie a quien preguntar.
+home-cost-3 = Y un directorio, con el nombre dentro, que no se puede reponer si se pierde. La cadena de respaldo no lo devuelve; solo pasa el nombre a una clave nueva o le pone fin. No hay cuenta que recuperar ni nadie a quien preguntar.

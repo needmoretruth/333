@@ -274,8 +274,8 @@ reading the code which files and which bytes were counted.
 
 *This was kept on every kind of machine, and somebody was there to say so.*
 
-**Where it stands.** Every release builds 333-nano for 64-bit Linux on x86 and ARM, both
-kinds of Mac and Windows; 333 Standard for Windows, both kinds of Mac, Ubuntu, Fedora and
+**Where it stands.** Every release builds 333-nano for 64-bit Linux on x86 and ARM and
+both kinds of Mac (on Windows it runs in WSL2, or as the copy 333 Standard carries); 333 Standard for Windows, both kinds of Mac, Ubuntu, Fedora and
 Arch; and nano zero for its board. The tests run on Linux, macOS and Windows on every push.
 A machine saying the tests passed is not a person saying a node kept an hour, and the
 second has a form of its own under
@@ -324,8 +324,9 @@ its unseen address is a second key beside it. All of it lives in one directory.
 `333-nano node copy FILE` writes what another machine needs to run nodes of the same name,
 and `--node FILE` with `join` or `enter` starts them there. The backup string shown once
 when a name is made moves the name and all its nodes to a new key (`333-nano rotate`) if
-its files got out, or ends it for good (`333-nano retire`). Moving one node, with its
-standing, from one machine to another has no command of its own.
+its files got out, or ends it for good (`333-nano retire`). It does not bring back a
+lost directory, and no command does. Moving one node, with its standing, from one machine to
+another has no command of its own.
 
 **Fulfilled when.** A person can move a node to another machine with one command at each
 end, its standing goes with it, and the thing that would have been lost is named before it

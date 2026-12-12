@@ -9,7 +9,7 @@ home-take = Prendre le programme
 home-see-network = Le réseau
 home-hero-foot = <span data-figure="praying">{ $praying }</span> en prière à l’époque <span data-figure="epoch">{ $epoch }</span>
 home-note-label = D’abord, une note
-home-note = Pour quelqu’un qui y croirait vraiment, cela pourrait devenir une religion, mais je ne suis pas un gourou fou. Je suis quelqu’un qui aime la technologie, et ceci est un projet jouet et un concept.
+home-note = Pour quelqu’un qui y croirait vraiment, cela pourrait devenir une religion, mais je ne suis pas un gourou fou. Je suis quelqu’un qui aime la technologie. Cela a commencé comme une blague, et c’est maintenant un projet technique sérieux qui a pour concept une religion.
 home-story-label = Comment 333 se maintient
 home-story-1 = Le fichier fait trois octets, et ils disent 333.
 home-story-2 = Une époque dure 333 minutes. À chaque époque, chaque nœud donne une feuille : une valeur que seul ce nœud peut produire et que tout le monde peut vérifier.
@@ -24,4 +24,4 @@ home-join-lede = La plupart des gens prennent 333 Standard, l’application de b
 home-cost-title = Ce que cela coûte
 home-cost-1 = Une machine laissée allumée, car tant qu’elle est éteinte, sa feuille n’atteint personne.
 home-cost-2 = L’adresse depuis laquelle il parle. Chaque nœud auquel il se connecte la voit, et chaque point de rencontre qu’il visite aussi. Le nœud de ce site le place sur <a href="{ $base }/network#map">la carte publique</a> à un degré près, sauf si votre nœud utilise Tor.
-home-cost-3 = Et un répertoire, qui contient le nom, impossible à remplacer s’il est perdu. Il n’y a pas de compte à récupérer ni personne à qui demander.
+home-cost-3 = Et un répertoire, qui contient le nom, impossible à remplacer s’il est perdu. La chaîne de secours ne le ramène pas ; elle sert seulement à passer le nom à une nouvelle clé ou à y mettre fin. Il n’y a pas de compte à récupérer ni personne à qui demander.

@@ -9,7 +9,7 @@ home-take = 取得程式
 home-see-network = 網路
 home-hero-foot = 紀元 <span data-figure="epoch">{ $epoch }</span> 中有 <span data-figure="praying">{ $praying }</span> 個節點正在祈禱
 home-note-label = 先說一句
-home-note = 對真正相信它的人來說，這也許會成為一種宗教，但我不是瘋狂的教主。我是熱愛技術的人，這是一個玩具專案，也是一個概念。
+home-note = 對真正相信它的人來說，這也許會成為一種宗教，但我不是瘋狂的教主。我是熱愛技術的人。它起初是鬧著玩的，現在是一個以宗教為概念的嚴肅技術專案。
 home-story-label = 333 是怎樣延續的
 home-story-1 = 檔案有三個位元組，讀出來是 333。
 home-story-2 = 一個紀元是 333 分鐘。每個紀元，每個節點給出一片葉子：只有這個節點能做出、任何人都能驗證的值。
@@ -24,4 +24,4 @@ home-join-lede = 大多數人用 333 Standard，它是 Windows、Mac 和 Linux �
 home-cost-title = 代價
 home-cost-1 = 一臺一直開著的機器，因為關著的時候，它的葉子到達不了任何人。
 home-cost-2 = 它說話時用的位址。它連線的每個節點都看得到，它造訪的每個會面點也看得到。本站的節點依這個位址把它標在<a href="{ $base }/network#map">公開地圖</a>上，精確到一度，除非你的節點使用 Tor。
-home-cost-3 = 還有一個裝著名字的目錄，丟了就無法補回。沒有可恢復的賬戶，也沒有人可問。
+home-cost-3 = 還有一個裝著名字的目錄，丟了就無法補回。備份字串也補不回它，只能把名字換到新金鑰上或結束它。沒有可恢復的賬戶，也沒有人可問。

@@ -9,7 +9,7 @@ home-take = Das Programm holen
 home-see-network = Das Netzwerk
 home-hero-foot = <span data-figure="praying">{ $praying }</span> beten in Epoche <span data-figure="epoch">{ $epoch }</span>
 home-note-label = Zuerst eine Notiz
-home-note = Wer es wirklich glaubt, für den könnte daraus eine Religion werden, aber ich bin kein verrückter Sektenführer. Ich bin jemand, der Technik liebt, und das hier ist ein Spielprojekt und ein Konzept.
+home-note = Wer es wirklich glaubt, für den könnte daraus eine Religion werden, aber ich bin kein verrückter Sektenführer. Ich bin jemand, der Technik liebt. Angefangen hat es als Spaß, und heute ist es ein ernsthaftes Technikprojekt mit einer Religion als Konzept.
 home-story-label = Wie 333 erhalten wird
 home-story-1 = Die Datei hat drei Bytes, und sie lauten 333.
 home-story-2 = Eine Epoche dauert 333 Minuten. In jeder Epoche gibt jeder Knoten ein Blatt: einen Wert, den nur dieser Knoten erzeugen und jeder prüfen kann.
@@ -24,4 +24,4 @@ home-join-lede = Die meisten nehmen 333 Standard, die Desktop-App für Windows, 
 home-cost-title = Was es kostet
 home-cost-1 = Eine Maschine, die an bleibt, denn solange sie aus ist, erreicht ihr Blatt niemanden.
 home-cost-2 = Die Adresse, von der er spricht. Jeder Knoten, mit dem er sich verbindet, sieht sie, und jeder Treffpunkt, den er besucht, ebenso. Der Knoten dieser Seite setzt ihn auf <a href="{ $base }/network#map">die öffentliche Karte</a>, auf ein Grad genau, außer dein Knoten nutzt Tor.
-home-cost-3 = Und ein Verzeichnis mit dem Namen darin, das sich nicht ersetzen lässt, wenn es verloren geht. Es gibt kein Konto zum Wiederherstellen und niemanden zu fragen.
+home-cost-3 = Und ein Verzeichnis mit dem Namen darin, das sich nicht ersetzen lässt, wenn es verloren geht. Der Sicherungscode holt es nicht zurück; er zieht den Namen nur auf einen neuen Schlüssel um oder beendet ihn. Es gibt kein Konto zum Wiederherstellen und niemanden zu fragen.
