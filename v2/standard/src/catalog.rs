@@ -120,7 +120,9 @@ pub fn ago(lang: Lang, s: u64) -> String {
     match s {
         0..120 => say(lang, "time.s", &[&s.to_string()]),
         120..7200 => say(lang, "time.m", &[&(s / 60).to_string()]),
-        _ => say(lang, "time.h", &[&(s / 3600).to_string(), &(s % 3600 / 60).to_string()]),
+        7200..172_800 => say(lang, "time.h", &[&(s / 3600).to_string(), &(s % 3600 / 60).to_string()]),
+        172_800..63_115_200 => say(lang, "time.d", &[&(s / 86_400).to_string()]),
+        _ => say(lang, "time.y", &[&count(s / 31_557_600)]),
     }
 }
 

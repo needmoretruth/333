@@ -31,6 +31,9 @@ pub struct Entry {
     /// The backup the user typed to run an identity whose node folder was
     /// lost again (`333-nano restore`), instead of making a new one.
     pub backup: Option<Secret>,
+    /// How many 3s the name's hash is to start with: more than three takes a
+    /// search (`--threes N`, spec/stable.md 4.4); 0 or 3 takes none.
+    pub threes: u8,
 }
 
 /// The job that makes the identity: `enter`, or `join INVITE` (`restore` or
@@ -45,6 +48,9 @@ pub fn job(e: &Entry, tor_file: Option<&Path>) -> Option<Job> {
         words.extend(["--with".to_string(), tor_file?.display().to_string()]);
     }
     let restore = e.backup.is_some();
+    if e.threes > 3 && !restore {
+        words.extend(["--threes".to_string(), e.threes.to_string()]);
+    }
     match &e.invite {
         Some(i) => words.extend([if restore { "restore" } else { "join" }.to_string(), i.trim().to_string()]),
         None => words.push(if restore { "restore" } else { "enter" }.into()),
@@ -101,6 +107,14 @@ mod tests {
         assert!(!format!("{j:?}").contains("aaaa"), "the backup never shows in what is printed");
         let alone = job(&Entry { backup: Some(Secret("x".into())), ..Entry::default() }, None);
         assert_eq!(alone.map(|j| words(&j)), Some(vec![vec!["restore".to_string()]]));
+    }
+
+    #[test]
+    fn a_name_with_more_threes_is_asked_for_by_its_count() {
+        let j = job(&Entry { threes: 6, ..Entry::default() }, None).map(|j| words(&j));
+        assert_eq!(j, Some(vec![["--threes", "6", "enter"].map(String::from).to_vec()]));
+        let plain = job(&Entry { threes: 3, ..Entry::default() }, None).map(|j| words(&j));
+        assert_eq!(plain, Some(vec![vec!["enter".to_string()]]));
     }
 
     #[test]

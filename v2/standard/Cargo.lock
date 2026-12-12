@@ -2323,6 +2323,7 @@ dependencies = [
  "n333-modkit",
  "n333-run-std",
  "n333-tags",
+ "n333-wire",
  "skrifa",
 ]
 

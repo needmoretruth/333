@@ -2,7 +2,8 @@
 //! needs a terminal. The user picks once how the node connects (directly, the
 //! default, or through the Tor module the app carries), each with what other
 //! nodes then see, and one button enters the network through the built-in
-//! genesis; or an invitation joins it ([`crate::entry`]). Tor where it is
+//! genesis; or an invitation joins it ([`crate::entry`]). The user may also
+//! pick a name with more 3s, which takes longer ([`super::name`]). Tor where it is
 //! blocked opens the warning first, and its buttons enter. Then the node starts
 //! (`333-nano start`, as the program's own words say, so it runs after
 //! restarts). The backup `enter` and `join` print is shown once, with why to
@@ -11,7 +12,7 @@
 //! backup instead, and `333-nano restore` runs the same identity again
 //! (spec/stable.md 4.3); the step stays while it looks for it.
 
-use super::{Cx, tor};
+use super::{Cx, name, tor};
 use crate::catalog::tr;
 use crate::entry::{Entry, KIND, RESTORE};
 use crate::jobs::{Done, Secret};
@@ -81,10 +82,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add_space(10.0);
     ui.add(Label::new(RichText::new(tr(lang, "first.about")).size(tokens::TEXT).color(t.dim)).wrap().selectable(false));
     let tor_on = way(ui, cx);
+    let threes = name::pick(ui, cx);
     ui.add_space(22.0);
     let mut entry = None;
     if running {
-        button(ui, &t, tr(lang, if restoring { "first.enter" } else { "first.entering" }), true, false);
+        if restoring || !name::searching(ui, cx) {
+            button(ui, &t, tr(lang, if restoring { "first.enter" } else { "first.entering" }), true, false);
+        }
     } else if tor_on && tor::warned(cx) {
         match tor::first(ui, cx) {
             Some(tor::Go::On) => entry = Some(Entry { tor: true, ..Entry::default() }),
@@ -119,7 +123,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         entry = Some(Entry { tor: tor_on, invite, backup: Some(backup), ..Entry::default() });
     }
     if let Some(e) = entry {
-        cx.orders.push(Order::Enter(e));
+        cx.orders.push(Order::Enter(Entry { threes, ..e }));
     }
 }
 

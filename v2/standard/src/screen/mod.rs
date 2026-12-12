@@ -8,6 +8,8 @@ mod expert;
 mod extra;
 mod first;
 mod modules;
+mod name;
+mod names;
 mod status;
 mod tag;
 mod tor;
@@ -157,6 +159,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                     first::backup(ui, cx);
                     first::restored(ui, cx);
                     status::card(ui, cx);
+                    names::show(ui, cx);
                     modules::list(ui, cx);
                     tag::show(ui, cx);
                     ui.add_space(tokens::GAP_CARD);
