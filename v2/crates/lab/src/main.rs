@@ -30,6 +30,12 @@
 //!   shows every node naming the same switch, crossing at it and staying
 //!   counted, a false proof moving nothing, and a node first started later
 //!   knowing the new names only (`crate::collide`; same isolation).
+//! - `n333-lab tab BIN SITE SITEDIR CHROME DIR` runs a browser tab as a node
+//!   through the site's gateway and moves it to `333-nano` by its backup
+//!   (`crate::tab`; same isolation, the browser included).
+//! - `n333-lab worker BIN SITE SITEDIR WRANGLER DIR` makes a 333 worker from
+//!   the site and runs it in Cloudflare's local runtime (`WRANGLER dev`), praying
+//!   to lab nodes once an epoch (`crate::worker`; same isolation).
 //! - `n333-lab switch OLD NEW DIR` runs four nodes on the release before
 //!   bridges, moves them one at a time to a release naming a switch, adds a
 //!   fifth, and shows every identity crossing at the switch and staying
@@ -122,6 +128,8 @@ mod boardcross;
 #[cfg(unix)]
 mod boardwifi;
 #[cfg(unix)]
+mod cdp;
+#[cfg(unix)]
 mod collide;
 #[cfg(unix)]
 mod door;
@@ -186,6 +194,8 @@ mod sealing;
 #[cfg(unix)]
 mod switch;
 #[cfg(unix)]
+mod tab;
+#[cfg(unix)]
 mod tags;
 #[cfg(unix)]
 mod tap;
@@ -197,6 +207,8 @@ mod trial;
 mod vpn;
 #[cfg(unix)]
 mod wire;
+#[cfg(unix)]
+mod worker;
 
 #[cfg(unix)]
 use n333_crypto::{SecretKey, Seed, sign, verify};
@@ -367,6 +379,9 @@ fn main() -> ExitCode {
         ["restore", old, new, dir] => restore::restore_run(old, new, std::path::Path::new(dir)),
         ["vpn", bin, dir] => vpn::vpn_run(bin, std::path::Path::new(dir), None),
         ["vpn", bin, dir, script] => vpn::vpn_run(bin, std::path::Path::new(dir), Some(script)),
+        ["tab", bin, site, site_dir, chrome, dir] => tab::tab_run(bin, site, site_dir, chrome, std::path::Path::new(dir)),
+        ["tab-drive", chrome, url, folder] => tab::drive(chrome, url, folder),
+        ["worker", bin, site, site_dir, wrangler, dir] => worker::worker_run(bin, site, site_dir, wrangler, std::path::Path::new(dir)),
         ["restore-window", bin, dir, script] => restorewin::restore_window_run(bin, std::path::Path::new(dir), script),
         ["mark", bin, dir] => mark::mark_run(bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
@@ -402,7 +417,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | restore-window BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | tab BIN SITE SITEDIR CHROME DIR | worker BIN SITE SITEDIR WRANGLER DIR | restore-window BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

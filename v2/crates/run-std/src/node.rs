@@ -243,7 +243,9 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let doors = Arc::new(crate::door::Doors::default());
     // Under the VPN lock no beacon goes to the local network: it is outside the VPN.
     settings.nearby &= settings.vpn.is_none();
-    let (transport, forward) = net::bind(&home, &mut settings, &tx, &sealing, &doors).await?;
+    // The gateway answers with the node's first identity and its network (`crate::gateway`).
+    let gateway_of = engine.locals().first().map(|l| (l.id.text(), settings.net, engine.genesis()));
+    let (transport, forward) = net::bind(&home, &mut settings, &tx, &sealing, &doors, gateway_of).await?;
     let lock = settings.vpn.clone().map(|c| crate::lock::Lock::start(c, &settings, tx.clone(), sealing.clone(), doors.clone())).transpose()?;
     let mut reach = crate::reach::Reach::new(settings.listen.is_some() && lock.is_none(), transport.is_some(), lock.is_some(), settings.net, doors.clone());
     reach.start(&mut engine, &tx, &sealing).await;

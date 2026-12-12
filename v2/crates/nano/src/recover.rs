@@ -25,16 +25,13 @@ use n333_crypto::{Backup, SecretKey, Seed, Suite};
 use n333_engine::{Journal, Local, Move, Order, Owner, Sought, move_record, recovery_record};
 use n333_rules::{BASE_RULE, epoch_at};
 use n333_run_std::{Home, Node, Stored, open, unix_now};
-use n333_wire::{BACKUP_HRP, Identity, Inception, Kind, backup_text, parse_backup};
+use n333_wire::{Identity, Inception, Kind, parse_backup};
 use std::io::{BufRead, Write};
 
 /// The backup's text to write down: its name, then the rest in groups of four
 /// (spaces are ignored when it is typed back).
 pub(crate) fn shown(b: &Backup) -> String {
-    let text = backup_text(b.as_bytes());
-    let (head, rest) = text.split_at(BACKUP_HRP.len() + 1);
-    let groups: Vec<String> = rest.as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect();
-    format!("{head} {}", groups.join(" "))
+    n333_wire::backup_grouped(b.as_bytes())
 }
 
 /// Shows `prompt` and reads one line from the terminal (or whatever stdin is).

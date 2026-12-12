@@ -8,13 +8,31 @@
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use n333_engine::Journal;
-use n333_msg::Address;
-use n333_wire::{Signed, decode};
+use n333_crypto::domain;
+use n333_engine::{Journal, Local, Platform};
+use n333_msg::{Address, bound, seal};
+use n333_rules::BASE_RULE;
+use n333_wire::{Identity, Signed, decode, encode};
 
 /// Epochs between two address records the computer signs ahead: under the age
 /// at which others take a record as stale (`n333_rules::RESIGN_AGE`, 99).
 pub const AHEAD: u64 = 90;
+
+/// `count` address records of `local` stating no address (a node others do not
+/// dial: a board, a browser tab, a Worker) for the network of `genesis`, signed
+/// by `platform` for epochs `from`, `from + AHEAD`, ... `None` when a signature
+/// fails.
+pub fn records(local: &Local, genesis: &Identity, from: u64, count: u64, platform: &mut impl Platform) -> Option<Vec<Vec<u8>>> {
+    let dom = bound(domain::REC_ADDR, genesis);
+    let inception = local.inception.to_bytes().to_vec();
+    (0..count)
+        .map(|k| {
+            let a = Address { rule: BASE_RULE, epoch: from + k * AHEAD, inception: inception.clone(), addr: None, key: None, only: false, offers: Vec::new() };
+            let signed = seal(&a, |body| platform.sign(local.key(), &dom, body));
+            (signed.scheme != 0).then(|| encode(&signed))
+        })
+        .collect()
+}
 
 /// The journal value listing the epochs of address records still to take.
 pub(crate) const SIGNED: &str = "signed";

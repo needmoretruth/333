@@ -16,7 +16,7 @@ pub(crate) const PURE: [&str; 11] = ["crypto", "presence", "wire", "seal", "dht"
 /// The platform crates.
 const PLATFORM: [&str; 4] = ["store-fs", "modkit", "run-std", "zero"];
 /// The assembly crates.
-const ASSEMBLY: [&str; 4] = ["nano", "mod-meet", "mod-tor", "mod-esp32"];
+const ASSEMBLY: [&str; 5] = ["nano", "mod-meet", "mod-tor", "mod-esp32", "web"];
 /// The tool crates.
 const TOOLS: [&str; 5] = ["check", "conform", "lab", "notices", "sign"];
 

@@ -10,6 +10,7 @@ pub mod control;
 mod door;
 pub mod egress;
 pub mod entry;
+pub mod gateway;
 pub mod home;
 mod lock;
 mod logs;

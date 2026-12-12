@@ -25,6 +25,10 @@ n333-seal.workspace = true
 clatter = { workspace = true, features = ["getrandom"] }
 sha2.workspace = true
 hmac = "0.13"
+# The headless browser of the tab scene, over the DevTools protocol (`cdp`).
+tokio-tungstenite.workspace = true
+serde_json = "1.0.154"
+data-encoding = "2.11.1"
 # Only for SO_REUSEPORT in the hole punching measurement (`holes`).
 socket2 = { workspace = true, features = ["all"] }
 

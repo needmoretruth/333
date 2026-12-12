@@ -158,6 +158,16 @@ pub fn tcp(to: SocketAddr, port: u16, reuse: bool) -> io::Result<TcpSocket> {
     Ok(TcpSocket::from_std_stream(std::net::TcpStream::from(s)))
 }
 
+/// A TCP socket to dial from `local` (a port of 0: any), bound before it
+/// dials so its address is known first (as `crate::gateway` needs).
+///
+/// # Errors
+/// As [`tcp`].
+pub fn tcp_from(local: SocketAddr) -> io::Result<TcpSocket> {
+    let s = make(Type::STREAM, local, false, Share::No)?;
+    Ok(TcpSocket::from_std_stream(std::net::TcpStream::from(s)))
+}
+
 /// A TCP socket listening at `local` and shared with dials from its port (as
 /// `crate::punch` needs), bound as [`tcp`] binds.
 ///

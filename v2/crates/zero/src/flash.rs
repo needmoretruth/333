@@ -174,6 +174,19 @@ impl MemFlash {
     pub fn new(blocks: u32) -> Self {
         Self { bytes: alloc::vec![0xff; (blocks * BLOCK) as usize], writes_left: None, erased: 0 }
     }
+
+    /// Flash holding `bytes`, as [`Self::bytes`] gave them (a browser tab keeps
+    /// its node's journal so between visits). `None` unless they are whole blocks.
+    #[must_use]
+    pub fn from_bytes(bytes: Vec<u8>) -> Option<Self> {
+        (!bytes.is_empty() && bytes.len().is_multiple_of(BLOCK as usize)).then_some(Self { bytes, writes_left: None, erased: 0 })
+    }
+
+    /// Everything on it.
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
 }
 
 impl Flash for MemFlash {

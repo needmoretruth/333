@@ -1,0 +1,27 @@
+[package]
+name = "n333-web"
+description = "333 in a browser tab and on a free Worker, in WebAssembly: the tab's node, which reaches the network over its bridges' WebSockets, and the kit a Worker prays with."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+n333-crypto.workspace = true
+n333-engine.workspace = true
+n333-msg.workspace = true
+n333-presence.workspace = true
+n333-rules.workspace = true
+n333-seal.workspace = true
+n333-wire.workspace = true
+n333-zero.workspace = true
+postcard.workspace = true
+serde.workspace = true
+wasm-bindgen.workspace = true
+
+[lints]
+workspace = true

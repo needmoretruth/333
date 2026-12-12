@@ -2,8 +2,9 @@
 
 This file specifies 333 v2 as slice 1 builds it: hashing, signatures,
 identities, presence chains, framing, capabilities, the network and its records,
-counting, storage, the local API, tags, and how the network leaves a hash
-family without stopping (section 12).
+counting, storage, the local API, tags, how the network leaves a hash
+family without stopping (section 12), and how a node runs where it cannot
+open TCP: in a browser tab or a free Worker (section 13).
 
 Every value marked FROZEN can only change by a new version number in the place
 that carries it (scheme number, document version, kind number, capability
@@ -1448,3 +1449,70 @@ the identity left says nothing. An archive written before 0.12 is sealed
 again on opening: every column whose window's bits it still holds and every
 head, in `both`; the old head signatures are dropped and the newest head is
 signed. A snapshot written before 0.12 is not taken.
+
+## 13. Nodes without TCP
+
+A browser tab and a Cloudflare Worker cannot listen, and a tab cannot open
+TCP at all. Both run nodes all the same; nothing in sections 1 to 12 changes
+for them, and no capability number is new.
+
+### 13.1 The WebSocket gateway
+
+A node whose settings name `websocket ADDRESS` (333-nano, 333 Standard; only
+with the direct transport) also listens there for HTTP. A WebSocket upgrade
+(RFC 6455) is joined to a new TCP connection to the node's own listening
+address: each binary message is bytes of that stream, in order, and the
+node's bytes come back as binary messages (at most 1 MiB each). The bytes are
+exactly section 5's, so a tab speaks to the node as any node does, sealed
+(section 5.1) or plain; the gateway reads none of them. A plain GET is
+answered in text:
+
+    IDENTITY@ADDRESS
+    net EPOCH-SECONDS
+    genesis GENESIS-IDENTITY
+
+the node's first identity and stated address, the epoch length and the
+genesis, which is what a tab needs to make an identity of this network. The
+budgets a node keeps per source (spec/entry.md) see the tab's address: the
+gateway's connection is known by the address its WebSocket came from, or by
+the one an HTTP proxy beside it names (`Cf-Connecting-Ip`, else the last
+`X-Forwarded-For`), believed only from a loopback or private address. A
+gateway holds at most 256 open WebSockets and gives a request 10 seconds and
+8 KiB to arrive. The site proxies `/gateway` to its node's gateway
+(333-site `--gateway`), so a page of the site reaches it on its own origin.
+
+A tab's node is n333-zero's board compiled to WebAssembly (`n333-web`,
+`site/assets/web/`), run in a Web Worker. Its journal (4 MB) and its key are
+kept in the browser's IndexedDB (`333-tab`), saved at each new epoch, every
+5 minutes and when the page is hidden; it dials only its gateways, never an
+address it learned. Its backup is section 4.1's, so `333-nano restore` and
+333 Standard's restore run the identity on, under the same name.
+
+### 13.2 A Worker's kit
+
+A Worker prays from a kit made ahead (`/worker.mjs` on the site, with the
+tab's WebAssembly): one identity, its address records signed every 90 epochs
+(as `n333_zero::ahead` signs a board's) and, for each epoch of the kit, its
+Hello and its Leaf, framed. The Worker holds no key or backup, signs and
+hashes nothing; the backup is shown once to the person who made the kit.
+`kit.json` (format 1, FROZEN) names `identity`, `net` (epoch seconds),
+`genesis`, `made`, `first` and `count` (the epochs held), `records` (each
+`[epoch, offset, length]` in `kit.bin`), `bye` (`[offset, length]`), `table`
+and `frames` (offsets in `kit.bin`) and `contacts` (`IP:PORT` of nodes to
+pray to). `kit.bin` holds the records' Items frames and a Bye frame, then the
+table: `2 * count + 1` offsets (4 bytes, big-endian) from `frames`; epoch
+`first + i` has its Hello at entry `2i` and its Leaf at `2i + 1`, each ending
+where the next entry starts.
+
+A Durable Object's alarm wakes the Worker once an epoch, 30 to 300 seconds of
+333 minutes into it (the same share of a shorter epoch), the moment taken from
+the identity so that Workers made apart do not knock together; a daily cron
+only checks the alarm is set. A wake in epoch `e` sends each of at most 2
+contacts, at most 3 connections in all, Hello(e), the newest record of an
+epoch not after `e`, Leaf(e - 1) (but in the kit's first epoch), Leaf(e) and Bye, plain, and reads for at
+most 3 seconds. A wake that failed is made good by the next: Leaf(e - 1) still
+counts during `e` (section 7). Each wake is recorded in the Durable Object's
+table (time, epoch, contact, outcome, bytes sent and heard, milliseconds),
+shown on the Worker's page. When the kit runs out (after about three years
+by default) the Worker says so there and sends nothing; the identity runs on
+from its backup in 333-nano or 333 Standard.

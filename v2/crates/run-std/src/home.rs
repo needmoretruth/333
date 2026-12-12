@@ -45,6 +45,10 @@ pub struct Settings {
     /// is not one of this machine's own (a container behind its host's port, a
     /// 1:1 NAT): `listen` stays what others are told. None binds `listen`.
     pub bind: Option<String>,
+    /// The local address of the node's WebSocket gateway for browser tabs
+    /// (`crate::gateway`), or none. Only beside `listen`, never with a Tor
+    /// transport (whose node is reached by no address of this machine).
+    pub websocket: Option<String>,
     /// Presence batch height for new identities.
     pub height: u8,
     /// An invitation still to be used (`<pin>@<host:port>`).
@@ -121,6 +125,7 @@ impl Default for Settings {
             net: n333_rules::MAIN_EPOCH_SECONDS,
             listen: None,
             bind: None,
+            websocket: None,
             height: u8::try_from(n333_presence::DEFAULT_HEIGHT).unwrap_or(20),
             join: None,
             pinned: Vec::new(),
@@ -238,6 +243,7 @@ impl Home {
                 "net" => s.net = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "listen" => s.listen = Some(v.to_string()),
                 "bind" => s.bind = Some(v.to_string()),
+                "websocket" => s.websocket = Some(v.to_string()),
                 "height" => s.height = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "join" => s.join = Some(v.to_string()),
                 "pin" => s.pinned.push(v.to_string()),
@@ -290,7 +296,8 @@ impl Home {
         if let Some(w) = s.switch {
             out.push_str(&format!("switch {} {}\n", w.epoch, w.suite.number()));
         }
-        let one = [("genesis", &s.genesis), ("listen", &s.listen), ("bind", &s.bind), ("join", &s.join), ("contacts", &s.contacts)];
+        let one =
+            [("genesis", &s.genesis), ("listen", &s.listen), ("bind", &s.bind), ("websocket", &s.websocket), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {
             if let Some(v) = v {
                 out.push_str(&format!("{k} {v}\n"));

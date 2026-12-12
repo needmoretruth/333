@@ -106,6 +106,9 @@ pub struct Board<F: Flash, P: Platform, R: Rng> {
     net: u32,
     now: u64,
     redials: ConnId,
+    /// The only addresses it dials, when its transport reaches no others (a
+    /// browser tab reaches the nodes behind its gateways alone).
+    only: Option<Vec<String>>,
     /// Connections that became ready sealed, and plain.
     opened: [u64; 2],
 }
@@ -142,6 +145,7 @@ impl<F: Flash, P: Platform, R: Rng> Board<F, P, R> {
             net: network.net,
             now,
             redials: REDIAL,
+            only: None,
             opened: [0; 2],
         };
         board.go_on(now);
@@ -225,6 +229,12 @@ impl<F: Flash, P: Platform, R: Rng> Board<F, P, R> {
     /// The next thing to do.
     pub fn next_out(&mut self) -> Option<Out> {
         self.out.pop_front()
+    }
+
+    /// Dials only `addrs` from now on: its transport reaches no others, and an
+    /// address it cannot reach is not tried every epoch.
+    pub fn dial_only(&mut self, addrs: Vec<String>) {
+        self.only = Some(addrs);
     }
 
     /// The engine, for its status.
@@ -362,6 +372,7 @@ impl<F: Flash, P: Platform, R: Rng> Board<F, P, R> {
                 let why = match seal {
                     _ if door.is_some() => Some("it waits behind a door and a board does not punch"),
                     _ if !crate::lab::allowed(&addr) => Some("not an address this build dials"),
+                    _ if self.only.as_ref().is_some_and(|o| !o.contains(&addr)) => Some("its transport reaches only its gateways"),
                     _ => None,
                 };
                 if let Some(why) = why {

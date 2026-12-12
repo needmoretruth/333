@@ -14,6 +14,22 @@ pub fn backup_text(bytes: &[u8; 32]) -> String {
     bech32::encode(BACKUP_HRP, bytes)
 }
 
+/// The text to write down: its name, then the rest in groups of four (spaces
+/// are ignored when it is typed back, [`parse_backup`]).
+#[must_use]
+pub fn backup_grouped(bytes: &[u8; 32]) -> String {
+    let text = backup_text(bytes);
+    let (head, rest) = text.split_at(BACKUP_HRP.len() + 1);
+    let mut out = String::from(head);
+    for (i, c) in rest.chars().enumerate() {
+        if i % 4 == 0 {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Reads a backup's text (any case, spaces ignored, so it may be copied in
 /// groups). `None` for a typo, another kind of string or the wrong length.
 #[must_use]
@@ -34,6 +50,8 @@ mod tests {
         let t = backup_text(&b);
         assert_eq!(t.len(), 68);
         assert_eq!(parse_backup(&t), Some(b));
+        assert_eq!(parse_backup(&backup_grouped(&b)), Some(b));
+        assert!(backup_grouped(&b).starts_with("333backup1 "));
         let grouped: String = t.chars().enumerate().flat_map(|(i, c)| (i > 0 && i % 4 == 0).then_some(' ').into_iter().chain([c])).collect();
         assert_eq!(parse_backup(&grouped.to_uppercase()), Some(b));
         assert_eq!(parse_backup(&crate::Identity(b).text()), None);

@@ -77,7 +77,8 @@ pub(crate) struct Open {
 impl From<Link> for Open {
     fn from(link: Link) -> Self {
         let _ = link.stream.set_nodelay(true);
-        let peer = link.stream.peer_addr().ok();
+        // A tab's connection through this node's gateway is judged by the tab's address.
+        let peer = link.stream.peer_addr().ok().map(crate::gateway::real);
         let (r, w) = link.stream.into_split();
         let (sealed, resumed) = (link.session.is_some(), link.resumed);
         let (sealer, source) = match link.session {
@@ -322,20 +323,29 @@ pub(crate) fn listen_held(
 
 /// Opens the listening socket: the user's address, or with a Tor transport a
 /// loopback port its onion service forwards to (design 11.2: then nothing that
-/// shows this machine's address runs). Returns the transport and that port.
+/// shows this machine's address runs). Without one, also the WebSocket gateway
+/// the settings name, answering with `gateway_of`: the node's first identity,
+/// the epoch's length and the genesis.
+/// Returns the transport and that port.
 pub(crate) async fn bind(
     home: &crate::home::Home,
     settings: &mut crate::home::Settings,
     tx: &UnboundedSender<Input>,
     sealing: &Arc<Sealing>,
     doors: &Arc<crate::door::Doors>,
+    gateway_of: Option<(String, u32, Option<n333_wire::Identity>)>,
 ) -> io::Result<(Option<String>, Option<u16>)> {
     let transport = n333_modkit::Registry::of_home(&home.dir).transport()?;
     if transport.is_none() {
         // Under the VPN lock the lock listens, on the VPN's address while it is up.
         if let Some(l) = settings.listen.as_ref().filter(|_| settings.vpn.is_none()) {
-            let local = settings.bind.as_ref().unwrap_or(l);
-            listen(local.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone(), doors.clone())?;
+            let local: SocketAddr = settings.bind.as_ref().unwrap_or(l).parse().map_err(|_| io::ErrorKind::InvalidInput)?;
+            listen(local, tx.clone(), sealing.clone(), doors.clone())?;
+            // The gateway is a listener too, so it is off under the lock with it.
+            if let (Some(ws), Some((id, net, genesis))) = (&settings.websocket, gateway_of) {
+                let ws = ws.parse().map_err(|_| io::ErrorKind::InvalidInput)?;
+                crate::gateway::start(ws, local, crate::gateway::answer(&format!("{id}@{l}"), net, genesis)).await?;
+            }
         }
         return Ok((None, None));
     }
