@@ -1147,8 +1147,12 @@ switch with the best nonce found; one made with a nonce the search has since
 passed is made again, before `E`. A move of version 1 is made the same way
 once its nonce is chosen (4.4). The same thread signs the node's address,
 where and batch records and builds the batch chains (a signature of suite 2
-takes 5 s on a loaded machine), so no record stops the loop either. Each node
-logs the longest its loop was held in each epoch.
+takes 5 s on a loaded machine), so no record stops the loop either; a journal
+log is copied without what it let go, and flushed, on a thread of its own
+too. Each node logs the longest its loop was held in each epoch and what woke
+it, and every hold of a tenth of a second or more as it happens, with its
+longest step and, where the system tells, how much of it the loop spent on a
+processor and how much waiting for one.
 
 A node takes a crossing only in its window and only of a name it watches: for
 an old document of version 2 or 3, `epoch` is the switch's and the node's
@@ -1171,11 +1175,17 @@ would have dialled the old one (its neighbours, the epoch's pushes, its DHT
 table), at the old name's address and key until the new name's address
 record comes, and no record or DHT answer puts the old name back. A node that
 dials an old name before it holds the crossing (one first started on the
-release, say) and meets a name it does not know asks that node for the
-name's records with a Find on the same connection: a node answers a Find
-for its own name with the crossing that made it while the crossing is still
-offered, so the dialler takes it there and goes on with the connection under
-the new name; a node that shows anything else is a neighbour that failed.
+release, say, or whose push has not come yet) and meets a name it does not
+know sends a Find for the name it dialled on the same connection, for a call
+and for a DHT lookup alike: a node answers a Find for a name it went by with
+the crossing that took it from that name, so the dialler takes it there and
+goes on with the connection under the new name (the lookup asks its own Find
+after it); a node whose answer to that Find carries no crossing that takes is
+a neighbour that failed. Answers to the Finds the dialler sent as it
+connected (a pinned name's record, a where record) are taken as they come and
+decide nothing about the name. Only a
+node that dialled a name gone by asks for it, so the crossing costs nobody
+else's Finds.
 
 The new document's bridges sign its next crossing: the next switch, to
 whatever families exist then, is the same step again. `to` is a document: a

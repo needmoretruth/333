@@ -15,6 +15,13 @@
 //! file whole (the partial copy is removed at the next open); after it, the new
 //! one, whole. The format does not change, so an older build reads a compacted
 //! log, and this one reads any log an older build wrote.
+//!
+//! The copy and its flush are done on a thread of their own, one compaction
+//! at a time: a flush waits on the disk, a tenth of a second or more on a busy
+//! machine, and the node's loop answers nobody while it waits. Meanwhile the
+//! log is read and appended to as before; the next call that changes the
+//! journal once the copy is flushed adds the records appended meanwhile to it
+//! (not flushed one by one, like any append) and renames it over the log.
 
 #![forbid(unsafe_code)]
 
@@ -76,6 +83,42 @@ impl LogFile {
 pub struct FsJournal {
     dir: PathBuf,
     logs: BTreeMap<Log, LogFile>,
+    /// The compaction under way, if one is.
+    compaction: Option<Compaction>,
+}
+
+/// A compaction on its own thread: the log, its records as they were when
+/// the copy began (with their offsets in the log), and the thread, which
+/// gives their offsets in the copy.
+#[derive(Debug)]
+struct Compaction {
+    log: Log,
+    copied: Vec<Rec>,
+    thread: std::thread::JoinHandle<io::Result<Vec<u64>>>,
+}
+
+/// Flushes a directory's entries on a thread of its own: a rename not yet on
+/// the disk leaves the old log, whole, after a power cut.
+fn sync_dir_apart(dir: &Path) {
+    let dir = dir.to_path_buf();
+    let _ = std::thread::Builder::new().name("333-sync".into()).spawn(move || sync_dir(&dir));
+}
+
+/// Copies the records `recs` of the file `from` to the end of `out`, whose
+/// length is `at`; their offsets there.
+fn copy_tail(from: &Path, out: &Path, recs: &[Rec], mut at: u64) -> io::Result<Vec<u64>> {
+    let mut src = File::open(from)?;
+    let mut out = OpenOptions::new().append(true).open(out)?;
+    let mut offsets = Vec::with_capacity(recs.len());
+    for r in recs {
+        src.seek(SeekFrom::Start(r.off))?;
+        if io::copy(&mut (&mut src).take(r.span()), &mut out)? != r.span() {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        offsets.push(at);
+        at += r.span();
+    }
+    Ok(offsets)
 }
 
 /// The file name of a log.
@@ -165,7 +208,7 @@ impl FsJournal {
                 logs.insert(log, scan(&entry.path())?);
             }
         }
-        Ok(Self { dir: dir.to_path_buf(), logs })
+        Ok(Self { dir: dir.to_path_buf(), logs, compaction: None })
     }
 
     fn path(&self, log: Log) -> PathBuf {
@@ -211,33 +254,76 @@ impl FsJournal {
         fs::rename(tmp, path)
     }
 
-    /// Rewrites `log` with its kept records only: copied to the `.new` file,
-    /// flushed, renamed over the log. On any failure the log stays as it was.
+    /// Rewrites `log` with its kept records only: copied to the `.new` file
+    /// and flushed on a thread of its own, put in place by [`Self::settle`].
+    /// A log with nothing kept goes at once. One compaction at a time; on any
+    /// failure the log stays as it was.
     fn compact(&mut self, log: Log) -> io::Result<()> {
-        let path = self.path(log);
-        let Some(l) = self.logs.get(&log) else { return Ok(()) };
-        if l.recs.is_empty() {
-            fs::remove_file(&path).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })?;
-            sync_dir(&self.dir);
-            if let Some(l) = self.logs.get_mut(&log) {
-                l.end = 0;
-            }
+        if self.compaction.is_some() {
+            // One at a time: a later keep starts this one.
             return Ok(());
         }
+        let path = self.path(log);
         let tmp = self.dir.join(format!("{}{NEW}", log_name(log)));
-        let moved = copy_kept(&path, &tmp, &l.recs);
-        let Ok(offsets) = moved.and_then(|o| fs::rename(&tmp, &path).map(|()| o)) else {
+        let Some(l) = self.logs.get_mut(&log) else { return Ok(()) };
+        if l.recs.is_empty() {
+            fs::remove_file(&path).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })?;
+            l.end = 0;
+            sync_dir_apart(&self.dir);
+            return Ok(());
+        }
+        let (copied, recs) = (l.recs.clone(), l.recs.clone());
+        let thread = std::thread::Builder::new().name("333-compact".into()).spawn(move || copy_kept(&path, &tmp, &recs))?;
+        self.compaction = Some(Compaction { log, copied, thread });
+        Ok(())
+    }
+
+    /// Puts a compaction whose copy is flushed in place (with `wait`, waits
+    /// for it): the records appended meanwhile follow it, and it is renamed
+    /// over the log.
+    fn settle(&mut self, wait: bool) {
+        let Some(c) = self.compaction.take_if(|c| wait || c.thread.is_finished()) else { return };
+        let tmp = self.dir.join(format!("{}{NEW}", log_name(c.log)));
+        let offsets = c.thread.join().unwrap_or_else(|_| Err(io::Error::other("the compaction stopped")));
+        if offsets.and_then(|o| self.in_place(c.log, &c.copied, &o, &tmp)).is_err() {
             let _ = fs::remove_file(&tmp);
-            return Err(io::Error::other("compaction failed"));
-        };
-        sync_dir(&self.dir);
-        if let Some(l) = self.logs.get_mut(&log) {
-            for (r, off) in l.recs.iter_mut().zip(&offsets) {
+        }
+    }
+
+    /// Renames the copy `tmp` of `copied` (at `offsets` in it) over `log`,
+    /// after the records appended since.
+    fn in_place(&mut self, log: Log, copied: &[Rec], offsets: &[u64], tmp: &Path) -> io::Result<()> {
+        let path = self.path(log);
+        let l = self.logs.get_mut(&log).ok_or(io::ErrorKind::NotFound)?;
+        let last = copied.last().map_or(0, |r| r.pos);
+        let tail: Vec<Rec> = l.recs.iter().filter(|r| r.pos > last).copied().collect();
+        let at: u64 = copied.iter().map(Rec::span).sum();
+        let tail_offsets = copy_tail(&path, tmp, &tail, at)?;
+        fs::rename(tmp, &path)?;
+        for r in &mut l.recs {
+            let new = match copied.binary_search_by_key(&r.pos, |c| c.pos) {
+                Ok(i) => offsets.get(i),
+                Err(_) => tail.binary_search_by_key(&r.pos, |c| c.pos).ok().and_then(|i| tail_offsets.get(i)),
+            };
+            if let Some(off) = new {
                 r.off = *off;
             }
-            l.end = l.recs.iter().map(Rec::span).sum();
         }
+        l.end = at + tail.iter().map(Rec::span).sum::<u64>();
+        sync_dir_apart(&self.dir);
         Ok(())
+    }
+
+    /// Waits for the compaction under way, if one is, and puts it in place:
+    /// for a reader of the files, such as a test, that expects them compacted.
+    pub fn compacted(&mut self) {
+        self.settle(true);
+    }
+}
+
+impl Drop for FsJournal {
+    fn drop(&mut self) {
+        self.settle(true);
     }
 }
 
@@ -263,6 +349,7 @@ fn copy_kept(from: &Path, to: &Path, recs: &[Rec]) -> io::Result<Vec<u64>> {
 
 impl Journal for FsJournal {
     fn append(&mut self, log: Log, bytes: &[u8]) -> Option<u32> {
+        self.settle(false);
         self.try_append(log, bytes).ok()
     }
 
@@ -283,12 +370,14 @@ impl Journal for FsJournal {
     }
 
     fn forget(&mut self, epoch: u64) {
+        self.settle(false);
         let log = Log::Leaves(epoch);
         self.logs.remove(&log);
         let _ = fs::remove_file(self.path(log));
     }
 
     fn keep(&mut self, log: Log, live: &[u32]) {
+        self.settle(false);
         let Some(l) = self.logs.get_mut(&log) else { return };
         l.recs.retain(|r| live.binary_search(&r.pos).is_ok());
         let kept: u64 = l.recs.iter().map(Rec::span).sum();
@@ -301,6 +390,7 @@ impl Journal for FsJournal {
     }
 
     fn put(&mut self, key: &str, bytes: &[u8]) {
+        self.settle(false);
         if safe_key(key) {
             let _ = self.try_put(key, bytes);
         }
@@ -311,6 +401,7 @@ impl Journal for FsJournal {
     }
 
     fn remove(&mut self, key: &str) {
+        self.settle(false);
         if safe_key(key) {
             let _ = fs::remove_file(self.dir.join("values").join(key));
         }

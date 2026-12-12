@@ -78,6 +78,9 @@ impl Unnamed {
         };
         let Self { seed, key, suite, roots, base } = self;
         let public = base.key;
-        Some((Local { id: inception.identity(), inception, seed, key, public, suite, roots: Some(roots) }, marks.to_bytes()))
+        Some((
+            Local { id: inception.identity(), inception, seed, key, public, suite, roots: Some(roots), bridges: core::cell::OnceCell::new() },
+            marks.to_bytes(),
+        ))
     }
 }

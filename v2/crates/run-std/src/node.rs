@@ -10,7 +10,7 @@ use crate::platform::OsPlatform;
 use crate::seal::{Counts, Encrypt, Link, Sealing, static_key};
 use crate::socks::Via;
 use crate::wire_log::WireLog;
-use n333_engine::{Command, Config, ConnId, Engine, Local};
+use n333_engine::{Command, Config, ConnId, Engine, Local, Platform};
 use n333_modkit::{Message, Registry};
 use n333_store_fs::FsJournal;
 use n333_wire::{Frame, Identity};
@@ -60,6 +60,24 @@ pub(crate) enum Input {
     Module(FromModule),
     /// A job done on its own thread (`crate::offloop`).
     Done(Box<n333_engine::Done>),
+}
+
+impl Input {
+    /// What woke the loop, for the line on its longest hold: the kind of
+    /// input, and a frame's kind number (`None`: the clock).
+    fn what(input: Option<&Self>) -> (&'static str, u16) {
+        match input {
+            None => ("tick", 0),
+            Some(Self::Frame(_, f, _)) => ("frame", f.kind),
+            Some(Self::Accepted(_) | Self::Connected(..)) => ("connection", 0),
+            Some(Self::Flushed(_) | Self::Closed(_) | Self::Failed(_)) => ("closed or written", 0),
+            Some(Self::Mapped(_) | Self::Door(_)) => ("router", 0),
+            Some(Self::Control(..)) => ("local API", 0),
+            Some(Self::Entry(_)) => ("entry source", 0),
+            Some(Self::Module(_)) => ("module", 0),
+            Some(Self::Done(_)) => ("job done", 0),
+        }
+    }
 }
 
 /// Unix time now.
@@ -216,12 +234,15 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
             _ = tick.tick() => None,
             Some(input) = rx.recv() => Some(input),
         };
-        let held = std::time::Instant::now();
+        let (held, what) = (std::time::Instant::now(), Input::what(woke.as_ref()));
+        r.engine.platform_mut().begin();
         let stop = r.woke(woke, &mut sources, until).await;
+        r.engine.platform_mut().step("input");
         for c in r.engine.drain() {
             r.apply(c);
         }
-        r.off.held(held.elapsed());
+        r.engine.platform_mut().step("commands");
+        r.held(held.elapsed(), what);
         if stop {
             r.modules.stop_all().await;
             r.reach.stop().await;
@@ -259,6 +280,22 @@ impl Running {
         let _ = reply.send(answer.into());
     }
 
+    /// Logs a hold of the loop as long as [`crate::offloop::OffLoop::held`]
+    /// logs, with its longest step and, where the system tells, its time on a
+    /// processor and waiting for one (what is left, it was blocked).
+    fn held(&mut self, took: std::time::Duration, what: (&'static str, u16)) {
+        let Some(line) = self.off.held(took, what) else {
+            return;
+        };
+        let (took, step) = self.engine.platform_mut().slowest();
+        let split = self
+            .engine
+            .platform_mut()
+            .split()
+            .map_or_else(String::new, |(on, wait)| format!(", on a processor {} ms, waiting for one {} ms", on.as_millis(), wait.as_millis()));
+        println!("{} {line}, the longest step {step} {} ms{split}", unix_now(), took.as_millis());
+    }
+
     /// Handles what woke the loop (`None`: the clock); true when the node
     /// is to stop.
     async fn woke(&mut self, woke: Option<Input>, sources: &mut Sources, until: Option<u64>) -> bool {
@@ -291,15 +328,19 @@ impl Running {
         }
         self.ticks = self.ticks.wrapping_add(1);
         self.reach.tick(&mut self.engine, &self.ctx);
+        self.engine.platform_mut().step("reach");
         self.engine.tick(unix_now());
         self.off.start(&mut self.engine, &self.tx);
+        self.engine.platform_mut().step("next job");
         self.modules.tick();
         if self.ticks.is_multiple_of(120) {
             self.logs.check();
         }
+        self.engine.platform_mut().step("modules and logs");
         if self.ticks.is_multiple_of(4) {
             self.ahead.tick(&mut self.engine);
         }
+        self.engine.platform_mut().step("name search");
     }
 
     /// Handles one input; true when the node is to stop.

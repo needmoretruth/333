@@ -8,11 +8,45 @@
 
 use crate::engine::Engine;
 use crate::journal::Journal;
-use crate::local::Unnamed;
+use crate::local::{Local, Unnamed};
 use crate::platform::Platform;
 use alloc::vec::Vec;
 use n333_crypto::bridge::Roots;
-use n333_wire::{Identity, MARK_STEP};
+use n333_crypto::{Seed, Suite};
+use n333_wire::{Identity, Inception, MARK_STEP};
+
+/// What a search for a name starts from: the identity's seed, document and
+/// roots, and where its step goes. The new document's key and bridge roots
+/// (a move of version 1 derives every bridge key) are seconds of work, so
+/// they are made on the search's thread, never on the node's loop.
+pub struct Unmade {
+    seed: Seed,
+    inception: Inception,
+    suite: Suite,
+    roots: Option<Roots>,
+    /// The suite and key generation a crossing goes to; `None`: a move of
+    /// version 1.
+    to: Option<(Suite, u8)>,
+    created: u64,
+}
+
+impl core::fmt::Debug for Unmade {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Unmade").field("old", &self.inception.identity()).field("to", &self.to).field("created", &self.created).finish_non_exhaustive()
+    }
+}
+
+impl Unmade {
+    /// The document before its nonce: what the search hashes.
+    #[must_use]
+    pub fn unnamed(self) -> Option<Unnamed> {
+        let l = Local::open_in(self.seed, self.inception, self.suite, self.roots);
+        match self.to {
+            None => Some(l.unnamed_upgrade(self.created)),
+            Some((suite, generation)) => l.unnamed_cross(suite, self.created, generation),
+        }
+    }
+}
 
 /// The storage key of where the search for `old`'s next name stands.
 fn named_key(old: &Identity) -> alloc::string::String {
@@ -115,7 +149,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let found = self.named(&l.id);
             let created = if l.inception.version() == 1 {
                 found.map_or(self.epoch, |n| n.created)
-            } else if l.suite() != s.suite && self.bridges_now(&l.id, &l.inception) == l.roots().map(Roots::commitments) {
+            } else if l.suite() != s.suite && self.bridges_now(&l.id, &l.inception) == l.bridge_commitments() {
                 s.epoch
             } else {
                 continue;
@@ -125,14 +159,20 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         out
     }
 
-    /// The document the step of `a` will make, before its nonce: what the
-    /// runtime's search hashes. `None` once the identity is not a live local
-    /// one or holds no roots.
+    /// What the document the step of `a` will make comes from, for the
+    /// runtime's search to make on its own thread ([`Unmade::unnamed`]).
+    /// `None` once the identity is not a live local one, or holds no roots
+    /// to cross with.
     #[must_use]
-    pub fn unnamed_ahead(&self, a: &Ahead) -> Option<Unnamed> {
+    pub fn unnamed_ahead(&self, a: &Ahead) -> Option<Unmade> {
         let s = self.cfg.switch?;
         let l = self.locals.iter().enumerate().find(|(i, l)| l.id == a.old && self.live(*i)).map(|(_, l)| l)?;
-        if l.inception.version() == 1 { Some(l.unnamed_upgrade(a.created)) } else { l.unnamed_cross(s.suite, a.created, self.generation(&l.id)) }
+        let v1 = l.inception.version() == 1;
+        let to = (!v1).then(|| (s.suite, self.generation(&l.id)));
+        if to.is_some() && (l.roots().is_none() || l.inception.recovery.is_none()) {
+            return None;
+        }
+        Some(Unmade { seed: l.seed().clone(), inception: l.inception, suite: l.suite(), roots: l.roots().cloned(), to, created: a.created })
     }
 
     /// Where the search for `old`'s next name stands, if it began.

@@ -301,11 +301,13 @@ impl Ahead {
             return;
         }
         let Some(next) = engine.names_ahead().into_iter().find(|a| !a.found.is_some_and(|f| f.complete)) else { return };
-        let Some(unnamed) = engine.unnamed_ahead(&next) else { return };
+        let Some(unmade) = engine.unnamed_ahead(&next) else { return };
         let stop = std::sync::Arc::new(AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel();
         let halt = stop.clone();
         let thread = std::thread::spawn(move || {
+            // The document's keys are made here, off the node's loop.
+            let Some(unnamed) = unmade.unnamed() else { return };
             let last = search(&unnamed, next.created, next.want, next.found, How::spare(), &halt, &mut |n| {
                 let _ = tx.send(*n);
             });

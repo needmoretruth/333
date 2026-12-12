@@ -91,7 +91,9 @@ impl Making {
         let local = Local::open_in(self.seed, self.inception, self.suite, self.roots);
         let to = Move { suite: self.to, epoch: self.epoch, generation: self.generation, network: &self.network, rule: self.rule, nonce: self.nonce };
         let (record, next, marks) = crossing_with(&local, &to, key_sign)?;
-        let bridges = local.roots().map(Roots::commitments);
+        // Made here, so the loop that takes the new name does not make them.
+        let _ = next.bridge_commitments();
+        let bridges = local.bridge_commitments();
         let address = match self.stated {
             Some(a) => {
                 let body = encode(&Address { inception: next.inception.to_bytes().to_vec(), ..a });
@@ -147,7 +149,7 @@ impl Ready {
     pub(crate) fn fits(&self, local: &Local, suite: Suite, at: u64, generation: u8, nonce: Option<u64>) -> bool {
         let epoch = if self.from.version() == 1 { self.epoch <= at } else { self.epoch == at };
         let same = self.suite == suite && self.generation == generation && self.nonce == nonce;
-        self.from == local.inception && self.bridges == local.roots().map(Roots::commitments) && same && epoch
+        self.from == local.inception && self.bridges == local.bridge_commitments() && same && epoch
     }
 }
 
@@ -166,7 +168,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.locals.iter().enumerate().filter(|(i, _)| self.live(*i)).find_map(|(i, l)| {
             let (suite, at) = next_move(&l.inception, l.suite(), switch, epoch)?;
             let v1 = l.inception.version() == 1;
-            let held = v1 || self.bridges_now(&l.id, &l.inception) == l.roots().map(Roots::commitments);
+            let held = v1 || self.bridges_now(&l.id, &l.inception) == l.bridge_commitments();
             let searched = v1 || last || l.id.mark() < 2 || self.named(&l.id).is_some_and(|n| n.complete && n.created == at);
             let (at, nonce) = self.nonce_for(&l.id, v1, at).filter(|_| held && searched)?;
             let made = self.made.get(&l.id).is_some_and(|r| r.as_ref().is_none_or(|r| r.nonce == nonce));

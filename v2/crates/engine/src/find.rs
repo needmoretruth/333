@@ -235,11 +235,23 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let Some(Purpose::Find { lookup, path, id, known }) = self.conns.get(&conn).map(|c| c.purpose.clone()) else {
             return;
         };
-        if known && shown != Some(id) {
+        if known && shown != Some(id) && !shown.is_some_and(|s| self.crossed_to(&id, &s)) {
+            // The listed name may have crossed to the shown one before its
+            // crossing came here: a Find for the listed name brings it, and
+            // the lookup goes on once it has (`Self::on_found`).
+            if shown.is_some()
+                && let Some(c) = self.conns.get_mut(&conn).filter(|c| c.renamed.is_none())
+            {
+                c.renamed = Some(id);
+                return self.send(conn, &Frame::of(Kind::Find.number(), &Find { target: id.0 }));
+            }
             if let Some(r) = self.lookup_mut(lookup) {
                 r.lookup.failed(path, &id);
             }
             return self.drop_conn(conn, "the node is not the identity it was listed as");
+        }
+        if let Some(c) = self.conns.get_mut(&conn) {
+            c.renamed = None;
         }
         let Some(r) = self.lookup_mut(lookup) else {
             return self.close(conn);
@@ -258,18 +270,27 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let target = Identity(f.target);
         // A node that does not answer lookups still answers for its own
         // identities; anything else gets an empty Found, so the asker moves on.
-        if !self.cfg.lookups && !self.is_local(&target) {
+        let crossing = self.own_crossing(&target);
+        if !self.cfg.lookups && !self.is_local(&target) && crossing.is_none() {
             self.answer(conn, &Frame::of(Kind::Found.number(), &Found { target: f.target, peers: Vec::new(), items: Vec::new() }));
             return true;
         }
         let peers = self.dht.table.closest(&f.target, FOUND_PEERS).into_iter().map(|c| Peer { identity: c.id, addr: c.addr.to_string() }).collect();
+        // A name this node went by: the crossing from it is what the asker,
+        // which dialled that name, needs; alone it fits the asker's share.
+        if let Some(crossing) = crossing.filter(|_| !self.is_local(&target)) {
+            let found = Found { target: f.target, peers, items: alloc::vec![crossing] };
+            if !self.answer(conn, &Frame::of(Kind::Found.number(), &found)) {
+                self.answer(conn, &Frame::of(Kind::Found.number(), &Found { items: Vec::new(), ..found }));
+            }
+            return true;
+        }
         let record = self.watch.find(&target).filter(|(_, e)| e.stated != n333_roll::NONE).and_then(|(_, e)| self.journal.read(Log::Address, e.address_at));
         // A node that cannot be dialled looks its own identity up as its place:
         // it holds its own records, which would go back 35 KB or more a Found.
         let own = self.conns.get(&conn).and_then(Conn::peer_identity) == Some(target);
         // The turns first: the address and batches after them are signed by the key they name.
-        let mut rotation = self.turn_items(&target);
-        rotation.extend(self.own_crossing(&target));
+        let rotation = self.turn_items(&target);
         let record = record.map(|bytes| Item { kind: Kind::Address.number(), bytes });
         let mut items: Vec<Item> = rotation.into_iter().chain(record).chain(self.where_item(&target, 0)).collect();
         let batches: Vec<u32> = self.batches.range((target, 0)..=(target, u32::MAX)).rev().take(2).map(|(_, (_, at, _))| *at).collect();
@@ -304,13 +325,30 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             if self.conns.get(&conn).is_some_and(|c| c.purpose == Purpose::Inbound) {
                 return false;
             }
+            let carried = f.items.iter().any(|i| i.kind == Kind::Crossing.number());
+            // The Finds sent as the connection opened (a pinned or where
+            // record) may be answered before the one for a name gone by.
+            let other = self.conns.get(&conn).and_then(|c| c.renamed).is_some_and(|t| t.0 != f.target);
             if !f.items.is_empty() && self.genesis.is_some() {
                 self.take_items(f.items);
             }
             self.key_answered(conn);
-            self.renamed_found(conn);
+            if !other {
+                self.renamed_found(conn, carried);
+            }
             return true;
         };
+        // The answer for a listed name the node no longer shows: its crossing.
+        if let Some(t) = self.conns.get(&conn).and_then(|c| c.renamed) {
+            if !f.items.is_empty() && self.genesis.is_some() {
+                self.take_items(f.items);
+            }
+            let shown = self.conns.get(&conn).and_then(Conn::peer_identity);
+            if t.0 == f.target {
+                self.find_hello(conn, shown);
+            }
+            return true;
+        }
         // The answering node lists the nodes nearest the target, this one among
         // them: asking itself would cost a connection (and a handshake) for
         // nothing, and so would a node whose record says this one cannot get

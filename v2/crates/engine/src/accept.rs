@@ -78,6 +78,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     pub(crate) fn take_or_hold(&mut self, item: Item) -> Outcome {
         let outcome = self.take(&item);
+        self.platform.step(taking(item.kind));
         let held: usize = self.pending.iter().map(|i| i.bytes.len()).sum();
         let room = self.pending.len() < PENDING_MAX && held + item.bytes.len() <= self.cfg.pending_bytes;
         if outcome == Outcome::Pending && room && !self.pending.contains(&item) {
@@ -315,5 +316,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.duplicity.insert(d.identity, (at, item_id(Kind::Equivocation.number(), bytes)));
         self.log(Event::Equivocation { identity: d.identity });
         Outcome::Stored
+    }
+}
+
+/// Taking a record of kind `kind`, as the loop's longest step names it.
+fn taking(kind: u16) -> &'static str {
+    match Kind::from_number(kind) {
+        Some(Kind::Address) => "take address",
+        Some(Kind::Batch) => "take batch",
+        Some(Kind::Where) => "take where",
+        Some(Kind::Recovery) => "take recovery",
+        Some(Kind::Crossing) => "take crossing",
+        _ => "take record",
     }
 }

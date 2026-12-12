@@ -226,7 +226,7 @@ fn scene(run: &mut Run, new: &str) -> io::Result<()> {
     readdress(run, &all, &next)?;
     late(run, &base, &all, &[first, ids].concat(), &next, &lines)?;
     holds(run, &all, switch);
-    let other = |i: usize, from: u64| logged_since(run, i, from, "not the identity it states") + logged_since(run, i, from, "goes by its new name");
+    let other = |i: usize, from: u64| logged_since(run, i, from, "not the identity") + logged_since(run, i, from, "goes by its new name");
     let stale: Vec<usize> = all.iter().zip(&since).map(|(&i, &from)| other(i, from)).collect();
     println!("SWITCH dials on the new release that met another name than the one dialled and failed, per node: {stale:?}");
     Ok(())
@@ -234,7 +234,7 @@ fn scene(run: &mut Run, new: &str) -> io::Result<()> {
 
 /// Lines of node `i`'s log from unix second `from` on that contain `what`.
 fn logged_since(run: &Run, i: usize, from: u64, what: &str) -> usize {
-    let log = std::fs::read_to_string(run.home(i).join("log")).unwrap_or_default();
+    let log = log_of(run, i);
     let at = |l: &str| l.split_whitespace().next().and_then(|t| t.parse::<u64>().ok()).unwrap_or(0);
     log.lines().filter(|l| at(l) >= from && l.contains(what)).count()
 }
@@ -249,6 +249,8 @@ fn readdress(run: &mut Run, all: &[usize], next: &[String]) -> io::Result<()> {
     let to = format!("{LAN}.{MOVED}:3333");
     netns::ns(&host, &["ip", "addr", "add", &format!("{LAN}.{MOVED}/24"), "dev", &format!("v{host}")])?;
     run.halt(c)?;
+    // A start begins the log anew: what it held so far stays beside it.
+    std::fs::rename(run.home(c).join("log"), run.home(c).join(BEFORE))?;
     let settings = run.home(c).join("settings");
     let lines: Vec<String> =
         std::fs::read_to_string(&settings)?.lines().map(|l| if l.starts_with("listen ") { format!("listen {to}") } else { l.to_string() }).collect();
@@ -266,20 +268,33 @@ fn readdress(run: &mut Run, all: &[usize], next: &[String]) -> io::Result<()> {
 fn holds(run: &Run, all: &[usize], switch: u64) {
     let settings = all.first().and_then(|&a| std::fs::read_to_string(run.home(a).join("settings")).ok()).unwrap_or_default();
     let height = settings.lines().find_map(|l| l.strip_prefix("height ")).unwrap_or("20 (default)").to_string();
-    let around: Vec<u64> = all.iter().map(|&i| held(run, i, switch.saturating_sub(2), switch + 2)).collect();
-    let anywhere: Vec<u64> = all.iter().map(|&i| held(run, i, 0, u64::MAX)).collect();
+    let around: Vec<u64> = all.iter().map(|&i| held(run, i, switch.saturating_sub(2), switch + 2).0).collect();
+    let anywhere: Vec<(u64, String)> = all.iter().map(|&i| held(run, i, 0, u64::MAX)).collect();
     println!(
-        "SWITCH chain height {height}; the loop held at most, per node, from two epochs before the switch to two after: {around:?} ms; in the whole run: {anywhere:?} ms"
+        "SWITCH chain height {height}; the loop held at most, per node, from two epochs before the switch to two after: {around:?} ms; in the whole run, and by what: {anywhere:?} ms"
     );
 }
 
 /// The longest node `i`'s loop was held in one input in epochs `from` to
-/// `to`, in milliseconds, from the lines its log has each epoch.
-fn held(run: &Run, i: usize, from: u64, to: u64) -> u64 {
-    let log = std::fs::read_to_string(run.home(i).join("log")).unwrap_or_default();
+/// `to`, in milliseconds, and what woke it then, from the lines its log has
+/// each epoch.
+fn held(run: &Run, i: usize, from: u64, to: u64) -> (u64, String) {
+    let log = log_of(run, i);
     let each = log.lines().filter_map(|l| l.split_once("loop held at most ")?.1.split_once(" ms in epoch "));
-    let numbers = each.filter_map(|(ms, e)| Some((ms.parse::<u64>().ok()?, e.trim().parse::<u64>().ok()?)));
-    numbers.filter(|(_, e)| (from..=to).contains(e)).map(|(ms, _)| ms).max().unwrap_or(0)
+    let numbers = each.filter_map(|(ms, rest)| {
+        let (e, by) = rest.split_once(" by ").unwrap_or((rest, ""));
+        Some((ms.parse::<u64>().ok()?, e.trim().parse::<u64>().ok()?, by.to_string()))
+    });
+    numbers.filter(|(_, e, _)| (from..=to).contains(e)).map(|(ms, _, by)| (ms, by)).max().unwrap_or_default()
+}
+
+/// Where a node's log from before its move to another address is kept.
+const BEFORE: &str = "log.before";
+
+/// Node `i`'s whole log on the new release, from before a move too.
+fn log_of(run: &Run, i: usize) -> String {
+    let read = |name: &str| std::fs::read_to_string(run.home(i).join(name)).unwrap_or_default();
+    read(BEFORE) + &read("log")
 }
 
 /// A node first started after the switch: it knows the new names only.

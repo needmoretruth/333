@@ -181,6 +181,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Adds an identity this process holds the seed of.
     pub fn add_local(&mut self, local: Local) {
         let local = self.reopen_crossed(local);
+        // Made once, when the identity comes (`Local::bridge_commitments`).
+        let _ = local.bridge_commitments();
         if !self.local_ids.contains_key(&local.id) {
             self.dht.table.remove(&local.id);
             self.local_ids.insert(local.id, self.locals.len());
@@ -217,6 +219,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// The journal, to store what the runtime makes (the chain checkpoints of a new identity).
     pub const fn journal_mut(&mut self) -> &mut J {
         &mut self.journal
+    }
+
+    /// The platform, for a runtime that reads what it measured
+    /// ([`Platform::step`]).
+    pub const fn platform_mut(&mut self) -> &mut P {
+        &mut self.platform
     }
 
     /// Gives the journal back, to start a new engine over it (a restart).

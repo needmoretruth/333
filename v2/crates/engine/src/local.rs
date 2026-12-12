@@ -1,6 +1,7 @@
 //! An identity this process holds the seed of.
 
 use alloc::vec::Vec;
+use core::cell::OnceCell;
 use n333_crypto::bridge::Roots;
 use n333_crypto::{Backup, Digest, PublicKey, SecretKey, Seed, Suite};
 use n333_presence::{Checkpoints, Tweak, Value, batch_seed_in, chain_seed_in, node_number};
@@ -27,6 +28,9 @@ pub struct Local {
     pub(crate) suite: Suite,
     /// The roots of the identity's bridges, when this process holds them.
     pub(crate) roots: Option<Roots>,
+    /// The commitments to those bridges, once asked for
+    /// ([`Self::bridge_commitments`]).
+    pub(crate) bridges: OnceCell<Option<[Digest; 2]>>,
 }
 
 impl core::fmt::Debug for Local {
@@ -265,8 +269,8 @@ impl Local {
         let suite = next.suite()?;
         let crossed = self.roots.as_ref().map(|r| Self::open_in(Seed::from_bytes(r.cross_seed(suite)), next, suite, Some(r.next())));
         crossed.filter(|l| l.public == next.key).or_else(|| {
-            let held = self.roots.clone().filter(|r| Some(r.commitments()) == next.bridges);
-            Self::open(self.seed.clone(), next).map(|l| if l.roots.is_none() { Self { roots: held, ..l } } else { l })
+            let held = self.roots.clone().filter(|_| self.bridge_commitments() == next.bridges);
+            Self::open(self.seed.clone(), next).map(|l| if l.roots.is_none() { Self { roots: held, bridges: OnceCell::new(), ..l } } else { l })
         })
     }
 
@@ -289,14 +293,14 @@ impl Local {
         let suite = inception.suite()?;
         let key = SecretKey::derive_in(suite, &seed, 0);
         let public = key.public();
-        (public == inception.key).then(|| Self { id: inception.identity(), inception, seed, key, public, suite, roots })
+        (public == inception.key).then(|| Self { id: inception.identity(), inception, seed, key, public, suite, roots, bridges: OnceCell::new() })
     }
 
     /// This identity holding the roots of its bridges (kept beside its seed by
     /// the program that made them).
     #[must_use]
     pub fn with_roots(mut self, roots: Roots) -> Self {
-        self.roots = Some(roots);
+        (self.roots, self.bridges) = (Some(roots), OnceCell::new());
         self
     }
 
@@ -314,7 +318,7 @@ impl Local {
     pub fn open_in(seed: Seed, inception: Inception, suite: Suite, roots: Option<Roots>) -> Self {
         let key = SecretKey::derive_in(suite, &seed, 0);
         let public = key.public();
-        Self { id: inception.identity(), inception, seed, key, public, suite, roots }
+        Self { id: inception.identity(), inception, seed, key, public, suite, roots, bridges: OnceCell::new() }
     }
 
     /// Opens an identity its owner retired: kept so that its node passes the
@@ -324,7 +328,7 @@ impl Local {
         let suite = inception.suite().unwrap_or(Suite::One);
         let key = SecretKey::derive_in(suite, &seed, 0);
         let public = key.public();
-        Self { id: inception.identity(), inception, seed, key, public, suite, roots: None }
+        Self { id: inception.identity(), inception, seed, key, public, suite, roots: None, bridges: OnceCell::new() }
     }
 
     /// Opens an identity from its seed, its document and its signing key already
@@ -338,7 +342,7 @@ impl Local {
         if public != inception.key {
             return None;
         }
-        Some(Self { id: inception.identity(), inception, seed, key, public, suite: inception.suite()?, roots: None })
+        Some(Self { id: inception.identity(), inception, seed, key, public, suite: inception.suite()?, roots: None, bridges: OnceCell::new() })
     }
 
     /// The chain value `epoch` reveals, given the stored checkpoints of its batch.
@@ -359,6 +363,16 @@ impl Local {
     #[must_use]
     pub const fn roots(&self) -> Option<&Roots> {
         self.roots.as_ref()
+    }
+
+    /// The commitments to the bridges it holds ([`Roots::commitments`]), what
+    /// a document names its bridges by: two key generations the first time
+    /// (a tenth of a second or more), kept after. The engine asks when it
+    /// takes the identity, and a crossing made ahead on its own thread, so
+    /// the node's loop never makes them.
+    #[must_use]
+    pub fn bridge_commitments(&self) -> Option<[Digest; 2]> {
+        *self.bridges.get_or_init(|| self.roots.as_ref().map(Roots::commitments))
     }
 
     /// The public key this identity signs with now (the document's, or its
