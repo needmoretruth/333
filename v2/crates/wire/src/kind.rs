@@ -99,11 +99,14 @@ pub enum Kind {
     /// Record: an identity's next suite, signed once by its bridge of every
     /// family that stays (spec/stable.md 12.4).
     Crossing,
+    /// Record: two inputs one hash family gives the same digest, signed by
+    /// nobody; it proves itself (spec/stable.md 12.4).
+    Collision,
 }
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 36] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -139,6 +142,7 @@ impl Kind {
         Self::Where,
         Self::Recovery,
         Self::Crossing,
+        Self::Collision,
     ];
 
     /// The number on the wire.
@@ -180,6 +184,7 @@ impl Kind {
             Self::Where => 109,
             Self::Recovery => 110,
             Self::Crossing => 111,
+            Self::Collision => 112,
         }
     }
 

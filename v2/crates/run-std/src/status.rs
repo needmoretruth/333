@@ -27,6 +27,9 @@ pub fn status_lines(engine: &Node) -> String {
         s.took_leaf_before
     ));
     out.push_str(&format!("address {}\n", engine.listen().unwrap_or("-")));
+    if let Some(sw) = engine.switch() {
+        out.push_str(&format!("switch {} {}\n", sw.epoch, sw.suite.number()));
+    }
     let age = |t: Option<u64>| t.map_or_else(|| "-".into(), |t| s.now.saturating_sub(t).to_string());
     out.push_str(&format!("contact-age {}\nreached-age {}\n", age(s.last_contact), age(s.last_reached)));
     if let Some(before) = &s.stated_before {

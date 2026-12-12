@@ -377,6 +377,7 @@ wherever they travel. FROZEN numbers:
 | 109 | Where record: an identity's new address while its address record otherwise stands (section 7) |
 | 110 | Recovery: the backup moves an identity to a new key generation or retires it, signed by every recovery bridge (section 12.5) |
 | 111 | Crossing: an identity moves to the switch's suite, signed by every bridge it holds (section 12.4) |
+| 112 | Collision: two inputs one hash family gives one digest, signed by nobody; it names a switch by itself (section 12.4) |
 
 Numbers 4, 5, 100, 101, 103, 104 and 106 belonged to designs withdrawn before
 release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `pull`, `leaves`.
@@ -1004,7 +1005,8 @@ network a watched identity's leaf comes about once an epoch in a Leaves answer
 
 Everything above rests on SHA-256: names of version 1, chains, and the
 signatures of scheme 1. This section lets the network leave it, or any later
-family, by one program update without stopping. At the switch each identity
+family, without stopping: by one program update, or with none, by a proof
+that the family collides (12.4). At the switch each identity
 crosses to a new name made in the new suite, and every node running through
 the switch moves what it held of the old name to the new one (attendance,
 tags, pins), so each believer stays one. The one thing assumed: in the
@@ -1102,8 +1104,9 @@ for it rather than being refused.
 
 ### 12.4 The switch and the crossing
 
-A release names a switch: an epoch `E` and the suite after it. Nothing in any
-document names that suite in advance. From `E` a node of that release:
+A release names a switch, or a proof that the family the network runs on
+collides names one (below): an epoch `E` and the suite after it. Nothing in
+any document names that suite in advance. From `E` a node:
 
 - refuses Address, Batch and Where records signed in any scheme but the new
   suite's, and equivocation proofs in such schemes;
@@ -1134,6 +1137,44 @@ always the first that starts with `333`: a marked name lost its mark at every
 switch.) The vectors use the first that starts with `333`. Vectors: kind `crossing`
 (`new_document`, `new_identity`); the engine's record is checked against them
 in `crates/engine/tests/crossing.rs`.
+
+**A switch no release names.** A collision (kind 112, version 1) holds
+`family` (u8, 12.1), `epoch` (u64) and the byte strings `first` and `second`,
+each at most 8192 bytes, `first < second` bytewise. It holds when the two
+differ and the family's plain digest of each (SHA-256, SHA3-256 or
+BLAKE2s-256 of the bytes alone, no domain) is the same. Nobody signs it: a
+node checks it with two hashes and needs no one's word. A node keeps, for
+each family, the valid collision with the least `(epoch, first, second)`
+(storage key `collision-` and the family's number); sends every one it keeps
+in an Items frame to each peer that takes crossings, right after its Hello,
+and to every such open peer as it keeps a new one, then reconciles at once
+(its Hello carries the collision one hop further, in seconds); and takes
+collisions before any other record of an Items frame. Kept collisions name a switch: to
+the first suite of the order 1, 2 whose family has none against it, at `E =
+e + 4` (FROZEN), `e` the least `epoch` of those against the suites before it;
+none while suite 1's family stands, none when every suite has fallen (a
+release must add one). A node goes by the earlier of this switch and its
+release's. `epoch` is the epoch of the node that took the collision first
+(`333-nano collision FILE FILE` hands it two files); every node works `E`
+out of the records alone, never from when it got them, so all that hold the
+same collisions name the same `E`, in whatever order they came. Four epochs
+(about 22 hours) give the collision time to reach every node and each node
+time to make its crossings ahead, as a release names its switch days ahead.
+A false collision fails the check where it lands and is passed on by nobody.
+A true one with an early `epoch` brings `E` closer, at worst to the present:
+nodes then cross late, as a node that took a release late does, and whoever
+holds a collision of the family could forge in it anyway, so the sooner it
+is left the better. A node first started after `E` on a release that names no
+switch makes its identity in suite 1, hears of the collision at its first
+connection, and crosses that identity at once, signing no record in the
+retired scheme meanwhile (each would be refused): the others know it by its
+new name alone, as any name made after the window, and its log names the
+crossing though it never watched the first name. Its program makes new
+identities and nodes of that home in the suite the kept collisions name.
+Shown in `crates/engine/tests/collision.rs` (a false collision moves nobody;
+a true one moves four machines at one `E`, the genesis of version 1 moving
+first and then crossing, and one first started after `E` on such a release)
+and on real processes by `n333-lab collide`.
 
 Everything a crossing is made of is known once a release names the switch,
 its nonce once the name's search ended (4.4), so a node makes it ahead: the
@@ -1300,7 +1341,8 @@ Each technology, what breaks when it fails, and the way out. Four ways:
 in every family committed in advance, and a reader takes it only whole: it
 stands while one of them does), **bridge** (state that lasts: identities,
 attendance, signed records; the crossing of 12.4, from any family to any suite
-the release names), **number** (what each connection makes anew, and formats:
+the release names, or with no release the next suite whose family stands
+once a collision of the one the network runs on is shown), **number** (what each connection makes anew, and formats:
 a new kind, capability, scheme, version or rule number, the old one kept until
 no peer needs it), **update** (constants that guard no secret: a new release).
 Nothing is left without one.
@@ -1314,6 +1356,7 @@ Nothing is left without one.
 | names and documents of version 1 (SHA-256) | 4, 12.4 | another document under a name | bridge: moved to version 3 by their own key before the switch, while SHA-256 stands |
 | the network's id (the genesis's first name) | 7, 12.5 | none: a constant no rule reads a document for | update |
 | backup and recovery (recovery bridges, kind 110) | 12.5 | an identity moved by a thief | every family |
+| collisions (kind 112): the switch with no release | 12.4 | none: a false one fails its check where it lands; a true one only brings the switch closer | every family: each is checked in its own family alone; with every suite fallen, update (a new suite) |
 | bridges (LMS over SHA-3 and BLAKE2s), crossings (kind 111) | 12.2 to 12.4 | a family broken before its crossing | every family in the window; after it a crossing moves nothing, and a node first started then reads none; every crossing commits the next bridges |
 | item ids `H(kind, bytes)` | 5, 7 | two records with one id: one hidden in reconciliation | number (capability 1's successor) |
 | set reconciliation hashing | capability 1 | lost or slow reconciliation | number (new capability) |
@@ -1344,7 +1387,10 @@ Nothing is left without one.
 
 What is assumed: in the crossing window (`E - 1` to `E + 1`), one of the
 families committed in advance stands; for an identity of version 1, SHA-256
-stands until its move to version 3 reaches the nodes (12.4). It is assumed by nodes running through
+stands until its move to version 3 reaches the nodes (12.4). Nothing assumes
+a release comes: a collision of the family the network runs on names the
+switch (12.4), and a break that shows no collision (a second preimage alone)
+yields one as cheaply. It is assumed by nodes running through
 the switch only: a node first started after the window takes no crossing, so
 whatever falls later forges no past for it; a forged old document crossed
 then is one more new name, counted from its own attendance only.

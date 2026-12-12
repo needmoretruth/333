@@ -7,6 +7,11 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# The isolated lab's build (n333-lab): a hash family can be broken on purpose
+# ([`broken`]), as in debug builds. Never in a release.
+lab = []
+
 [dependencies]
 sha2.workspace = true
 sha3.workspace = true

@@ -22,10 +22,12 @@ use std::path::Path;
 /// Address records a new name gets after the switch: as `setup` puts in.
 const AFTER: u64 = 20;
 
-/// The switch the node at `home` names: its setting, else its release's.
+/// The switch the node at `home` goes by: its setting's or its release's, or
+/// the one the collision proofs it kept name, whichever is earlier.
 #[must_use]
 pub(crate) fn named(home: &Path) -> Option<Switch> {
-    n333_run_std::Home::new(home.to_path_buf()).settings().ok().and_then(|s| s.switch).or(n333_run_std::node::RELEASED_SWITCH)
+    let home = n333_run_std::Home::new(home.to_path_buf());
+    home.settings().ok().and_then(|s| n333_run_std::node::switch_of(&home, &s)).or(n333_run_std::node::RELEASED_SWITCH)
 }
 
 /// The nonce of a board's new name that keeps its mark (spec/stable.md 4.4):

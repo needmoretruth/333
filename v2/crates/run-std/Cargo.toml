@@ -9,7 +9,7 @@ repository.workspace = true
 
 [features]
 # A build for the isolated lab: no genesis pinned (n333-lab).
-lab = []
+lab = ["n333-crypto/lab"]
 
 [dependencies]
 n333-crypto.workspace = true

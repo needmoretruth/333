@@ -24,6 +24,12 @@
 //!   WireGuard tunnel and counts its packets outside the tunnel while the VPN
 //!   is on, gone, broken at the far end and back (`crate::vpn`; same
 //!   isolation); SCRIPT takes the pictures of 333 Standard at each phase.
+//! - `n333-lab collide BIN DIR` (with `N333_LAB_BROKEN=sha2` and a
+//!   `333-nano` built with `--features lab`) raises a collision of the
+//!   broken SHA-2 at one node of three that no release told of a switch, and
+//!   shows every node naming the same switch, crossing at it and staying
+//!   counted, a false proof moving nothing, and a node first started later
+//!   knowing the new names only (`crate::collide`; same isolation).
 //! - `n333-lab switch OLD NEW DIR` runs four nodes on the release before
 //!   bridges, moves them one at a time to a release naming a switch, adds a
 //!   fifth, and shows every identity crossing at the switch and staying
@@ -115,6 +121,8 @@ mod board;
 mod boardcross;
 #[cfg(unix)]
 mod boardwifi;
+#[cfg(unix)]
+mod collide;
 #[cfg(unix)]
 mod door;
 #[cfg(unix)]
@@ -354,6 +362,7 @@ fn main() -> ExitCode {
         [cmd @ ("entry" | "first" | "invite" | "rotate" | "nodes" | "tags"), bin, dir] => node_scene(cmd, bin, std::path::Path::new(dir)),
         ["rotate", bin, dir, old] => rotate::rotate_run(bin, std::path::Path::new(dir), Some(old)),
         ["switch", old, new, dir] => switch::switch_run(old, new, std::path::Path::new(dir)),
+        ["collide", bin, dir] => collide::collide_run(bin, std::path::Path::new(dir)),
         ["restore", old, new, dir] => restore::restore_run(old, new, std::path::Path::new(dir)),
         ["vpn", bin, dir] => vpn::vpn_run(bin, std::path::Path::new(dir), None),
         ["vpn", bin, dir, script] => vpn::vpn_run(bin, std::path::Path::new(dir), Some(script)),

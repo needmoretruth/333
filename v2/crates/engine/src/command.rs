@@ -116,6 +116,13 @@ pub enum Event {
         /// The suite number it runs on now.
         suite: u16,
     },
+    /// A hash family was proven to collide (spec/stable.md 12.4).
+    Collision {
+        /// The family's number.
+        family: u8,
+        /// The switch this node goes by now.
+        switch: Option<crate::Switch>,
+    },
     /// A second document came under the name of one this node holds: kept
     /// out, as only a break of the name's hash makes one.
     Impostor {
@@ -170,6 +177,10 @@ impl fmt::Display for Event {
             Self::Equivocation { identity } => write!(f, "{identity:?} signed two contradicting records"),
             Self::Rotated { identity, retired } => write!(f, "{identity:?} {}", if *retired { "retired" } else { "rotated to a new key" }),
             Self::Crossed { identity, to, suite } => write!(f, "{} crossed to suite {suite} as {}", identity.text(), to.text()),
+            Self::Collision { family, switch: Some(s) } => {
+                write!(f, "hash family {family} collides: the network moves to suite {} at epoch {}", s.suite.number(), s.epoch)
+            }
+            Self::Collision { family, switch: None } => write!(f, "hash family {family} collides: no suite left to move to"),
             Self::Impostor { identity } => write!(f, "a second document under the name {identity:?} was refused"),
             Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
             Self::FirstContact { source } => write!(f, "first contact through {source:?}"),

@@ -20,6 +20,7 @@
 
 extern crate alloc;
 
+mod collision;
 mod crossing;
 mod duplicity;
 mod entry;
@@ -32,6 +33,7 @@ mod rotation;
 mod session;
 mod tag;
 
+pub use collision::{COLLISION_SIDE, Collision};
 pub use crossing::{Bridge, Crossing, PROOFS, Proof, in_order, listed, proof_view, proofs, proofs_of, seal_proofs};
 pub use duplicity::{Duplicity, Equivocation};
 pub use entry::{BEACON_MAGIC, Beacon, Find, Found, MEET_MAX, Meet, Met, Peer, Punch};

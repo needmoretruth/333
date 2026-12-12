@@ -150,6 +150,13 @@ fn log_of(name: &str) -> Option<Log> {
 
 /// Whether a value key is safe as a file name (keys are made by the engine; the
 /// check keeps a bad key from leaving the directory).
+/// The named value `key` of the journal in `dir`, read without opening it: a
+/// program beside a running node reads one this way.
+#[must_use]
+pub fn value(dir: &Path, key: &str) -> Option<Vec<u8>> {
+    safe_key(key).then(|| fs::read(dir.join("values").join(key)).ok()).flatten()
+}
+
 fn safe_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= 128 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
@@ -397,7 +404,7 @@ impl Journal for FsJournal {
     }
 
     fn get(&self, key: &str) -> Option<Vec<u8>> {
-        safe_key(key).then(|| fs::read(self.dir.join("values").join(key)).ok()).flatten()
+        value(&self.dir, key)
     }
 
     fn remove(&mut self, key: &str) {

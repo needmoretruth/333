@@ -342,6 +342,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if reply {
             self.send_hello(conn);
         }
+        self.send_collisions(conn);
         // The record of the identity shown is known: the runtime asked for its key
         // already, unless the node was dialled at another address than the record's.
         let named = shown.and_then(|id| self.keys.get(&id).copied());

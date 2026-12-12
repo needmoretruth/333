@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod catalog;
+mod collide;
 mod life;
 mod manage;
 mod name;
@@ -148,7 +149,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     }
     let backup = Backup::from_bytes(OsPlatform::default().random());
     let epoch = epoch_at(unix_now(), s.net);
-    let suite = n333_engine::Switch::suite_at(s.switch.or(n333_run_std::node::RELEASED_SWITCH), epoch);
+    let suite = n333_engine::Switch::suite_at(n333_run_std::node::switch_of(home, &s), epoch);
     let unnamed = Local::unnamed_from(&backup, epoch, s.height, suite);
     let (nonce, found) = name::find(&home.dir, &unnamed, epoch, args.threes.unwrap_or(0));
     let (local, upper) = unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))?;
@@ -306,6 +307,7 @@ fn command(args: &Args) -> Result<String, String> {
         ["vpn", rest @ ..] => vpn::command(&args.home(), rest),
         ["restore", rest @ ..] => restoring(args, rest),
         ["seek", until] => seek(args, until),
+        ["collision", a, b] => collide::command(&args.home(), a, b),
         ["rotate"] => recover::turn(&args.home(), false),
         ["retire"] => recover::turn(&args.home(), true),
         ["update"] => life::update(&args.home(), false),
@@ -331,6 +333,13 @@ fn command(args: &Args) -> Result<String, String> {
 }
 
 fn main() -> ExitCode {
+    // The isolated lab breaks SHA-2 on purpose, in the node and in this
+    // command alike, to show the switch a collision starts (n333-lab
+    // collide). A release has no such switch.
+    #[cfg(feature = "lab")]
+    if std::env::var("N333_LAB_BROKEN").is_ok_and(|f| f == "sha2") {
+        n333_crypto::broken::break_family(n333_crypto::Family::Sha2);
+    }
     match parse().and_then(|a| command(&a)) {
         Ok(text) if text.is_empty() => ExitCode::SUCCESS,
         Ok(text) => {

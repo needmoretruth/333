@@ -59,7 +59,7 @@ fn build(home: &Home, from: &Stored, n: u32, threes: Option<u8>) -> Result<Vec<(
     let mut os = OsPlatform::default();
     // Every live identity signs in the suite the network runs on now: after a
     // switch each has crossed to it.
-    let suite = n333_engine::Switch::suite_at(s.switch.or(n333_run_std::node::RELEASED_SWITCH), epoch);
+    let suite = n333_engine::Switch::suite_at(n333_run_std::node::switch_of(home, &s), epoch);
     // Every node commits to the identity's recovery bridges. A document of
     // version 1 holds none: its seed stands for its backup, as when it moves
     // to a document with bridges (`Local::upgraded`).

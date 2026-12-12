@@ -8,6 +8,8 @@
 //! so every machine of the identity, early or late, signs the same claim. It
 //! is stored under the old name, and a restart opens the identity under it.
 
+use crate::accept::Outcome;
+use crate::command::Event;
 use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::local::Local;
@@ -171,7 +173,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 continue;
             };
             let old = l.id;
-            self.take(&Item { kind: Kind::Crossing.number(), bytes });
+            let new = (next.id, next.suite().number());
+            // An identity first heard of after the switch (made in the old
+            // suite by a build that did not know it) was never watched under
+            // its old name, so taking its crossing says nothing: say it here,
+            // as the node's own log is where its user learns the new name.
+            if !matches!(self.take(&Item { kind: Kind::Crossing.number(), bytes }), Outcome::Stored) {
+                self.log(Event::Crossed { identity: old, to: new.0, suite: new.1 });
+            }
             self.platform.step("own crossing taken");
             self.journal.put(&Local::chain_key(&next.id, 0), &marks);
             self.journal.put(&crossed_key(&old), &next.inception.to_bytes());

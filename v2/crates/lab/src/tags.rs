@@ -43,7 +43,7 @@ pub(crate) fn tags_run(bin: &str, dir: &Path) -> io::Result<()> {
 }
 
 /// The answer of node `home`'s local API to `what`.
-fn api(home: &Path, what: &str) -> Option<String> {
+pub(crate) fn api(home: &Path, what: &str) -> Option<String> {
     let mut s = std::os::unix::net::UnixStream::connect(home.join("control.sock")).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     s.write_all(format!("{what}\n").as_bytes()).ok()?;

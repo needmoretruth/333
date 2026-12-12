@@ -172,6 +172,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let (Some(network), Some(l)) = (self.genesis, self.locals.get(local)) else {
             return false;
         };
+        // From the switch on a record in a retired scheme is refused
+        // everywhere: an identity that has not crossed yet (one made after
+        // the switch by a build that did not know it) crosses first, and its
+        // crossing is not kept waiting behind records nobody takes.
+        if self.scheme_retired(l.suite().scheme().number()) {
+            return false;
+        }
         let dom = match &what {
             What::Address(_) => bound(n333_crypto::domain::REC_ADDR, &network),
             What::Where(_) => bound(n333_crypto::domain::REC_WHERE, &network),

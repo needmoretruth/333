@@ -37,6 +37,16 @@ pub const PINNED_GENESIS: Option<Identity> = if cfg!(feature = "lab") {
 
 pub use n333_engine::RELEASED_SWITCH;
 
+/// The switch the node of `home` goes by (spec/stable.md 12.4): its
+/// setting's or its release's, or the one the collision proofs it kept name,
+/// whichever is earlier. What a new identity or node of this home is made
+/// for, read whether the node runs or not.
+#[must_use]
+pub fn switch_of(home: &Home, s: &crate::home::Settings) -> Option<n333_engine::Switch> {
+    let journal = home.journal();
+    n333_engine::stored_switch(s.switch.or(RELEASED_SWITCH), |k| n333_store_fs::value(&journal, k))
+}
+
 /// A node over files.
 pub type Node = Engine<FsJournal, OsPlatform>;
 
@@ -86,11 +96,21 @@ pub fn unix_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Opens the engine of a home with all its identities.
+/// Opens the engine of a home with all its identities, for a command that
+/// works with it and ends: it signs and builds in place, as no loop runs to
+/// hand that work to another thread (`333-nano begin` signs the genesis's
+/// first address record here).
 ///
 /// # Errors
 /// When the home cannot be read.
 pub fn open(home: &Home) -> io::Result<Node> {
+    open_engine(home, false)
+}
+
+/// Opens the engine of a home with all its identities; `apart`: the work
+/// that takes seconds goes to another thread ([`Config::apart`]), as the
+/// running node's loop does.
+fn open_engine(home: &Home, apart: bool) -> io::Result<Node> {
     let s = home.settings()?;
     let pinned = s.pinned.iter().filter_map(|p| Identity::parse(p)).collect();
     // Through a Tor transport the node states only its onion address: the one its
@@ -116,7 +136,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.history = s.history;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     cfg.switch = s.switch.or(RELEASED_SWITCH);
-    cfg.apart = true;
+    cfg.apart = apart;
     let identities = home.stored()?;
     // A node states the key it answers sealed connections with (spec/stable.md 5.1).
     cfg.key = identities.first().filter(|_| s.encrypt != Encrypt::Off).map(|i| static_key(Some(&i.seed)).public());
@@ -212,7 +232,7 @@ pub async fn run(home: Home) -> io::Result<()> {
 /// When the home cannot be read or the sockets cannot be opened.
 pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let mut settings = home.settings()?;
-    let mut engine = open(&home)?;
+    let mut engine = open_engine(&home, true)?;
     if let Some(j) = settings.join.as_deref().filter(|_| engine.genesis().is_none()) {
         let (pin, addr) = j.split_once('@').ok_or(io::ErrorKind::InvalidInput)?;
         engine.join(addr.to_string(), pin.to_string());
@@ -318,6 +338,10 @@ impl Running {
             }
             Some(Input::Control(what, reply)) if what == "reload" => {
                 self.reload(reply).await;
+                false
+            }
+            Some(Input::Control(what, reply)) if what.starts_with("collision ") => {
+                let _ = reply.send(self.raise(&what));
                 false
             }
             Some(Input::Done(done)) => {
@@ -431,6 +455,22 @@ impl Running {
             }
         }
         false
+    }
+
+    /// `collision FAMILY HEX HEX`: two inputs the family gives one digest,
+    /// raised as a proof (spec/stable.md 12.4). Answers whether it holds and
+    /// the switch the node goes by after it.
+    fn raise(&mut self, what: &str) -> String {
+        let mut w = what.split_whitespace().skip(1);
+        let family = w.next().and_then(|n| n.parse().ok()).and_then(n333_crypto::Family::from_number);
+        let (a, b) = (w.next().and_then(n333_wire::hex::decode), w.next().and_then(n333_wire::hex::decode));
+        let (Some(family), Some(a), Some(b)) = (family, a, b) else {
+            return "error bad request\n".into();
+        };
+        if !self.engine.raise_collision(family, &a, &b) {
+            return "collision none\n".into();
+        }
+        self.engine.switch().map_or_else(|| "collision held\n".into(), |s| format!("collision held {} {}\n", s.epoch, s.suite.number()))
     }
 
     /// Answers a local API request.
