@@ -35,17 +35,24 @@ fn lists(net: &Net, w: usize, id: Identity) -> bool {
 
 /// The build that names `switch` reaches the machines one by one; the
 /// genesis moves its document of version 1 to one with bridges as soon as it
-/// runs it, and every node takes the move. The network keeps counting.
-/// Returns the names before the switch.
+/// runs it, and every node takes the move, machine 3 only epochs later (down
+/// meanwhile, as a build that knows no moves is to them). The network keeps
+/// counting. Returns the names before the switch.
 fn roll_out(net: &mut Net, switch: Switch) -> Vec<Identity> {
     let ids: Vec<_> = (0..4).map(|i| net.id(i)).collect();
     assert!(all_count(net, &ids), "all counted before");
-    for i in 0..4 {
+    net.down(3);
+    for i in 0..3 {
         net.switch_build(i, switch);
         net.run(1);
-        let now: Vec<_> = (0..4).map(|i| net.id(i)).collect();
+        let now: Vec<_> = (0..3).map(|i| net.id(i)).collect();
         assert!(all_count(net, &now), "all counted while machine {i} took the new build");
     }
+    net.run(1);
+    net.switch_build(3, switch);
+    net.run(2);
+    let now: Vec<_> = (0..4).map(|i| net.id(i)).collect();
+    assert!(all_count(net, &now), "all counted once machine 3 took the new build late");
     let g = net.node(0).locals()[0].inception;
     assert_eq!((g.version(), g.suite()), (3, Some(Suite::One)));
     assert_eq!(g.ancestor(), Some(ids[0]));
@@ -54,6 +61,12 @@ fn roll_out(net: &mut Net, switch: Switch) -> Vec<Identity> {
         assert_eq!(net.node(w).ancestor(&g.identity()), Some(ids[0]), "machine {w} moved the genesis");
         assert!(!lists(net, w, ids[0]), "machine {w} let the old name go");
     }
+    // The old name's last address records, still going around, do not bring it back.
+    let old = Local::open(Seed::from_bytes(net.machines[0].seed), net.machines[0].first.unwrap()).unwrap();
+    let record = net.address_now(&old, ids[0]);
+    net.node_mut(1).take_record(Kind::Address.number(), record);
+    net.run(1);
+    assert!(!lists(net, 1, ids[0]), "a let-go name stays gone");
     (0..4).map(|i| net.id(i)).collect()
 }
 
@@ -77,7 +90,7 @@ fn all_crossed(net: &Net, ids: &[Identity]) {
 #[test]
 fn every_identity_crosses_at_the_switch_under_a_new_name_and_stays_a_believer() {
     let mut net = network();
-    let switch = Switch { epoch: net.epoch() + 8, suite: Suite::Two };
+    let switch = Switch { epoch: net.epoch() + 10, suite: Suite::Two };
     let ids = roll_out(&mut net, switch);
     // Machine 3 recovers before the switch: it crosses with the bridges its
     // recovery named, at the generation it moved to.

@@ -14,7 +14,7 @@
 
 use n333_crypto::Seed;
 use n333_crypto::bridge::Roots;
-use n333_wire::{INCEPTION_LEN, INCEPTION_V2_LEN, Inception};
+use n333_wire::Inception;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -360,7 +360,7 @@ pub fn read_identity(file: &Path) -> io::Result<Stored> {
     let bytes = fs::read(file)?;
     let (seed, doc) = bytes.split_at_checked(32).ok_or(io::ErrorKind::InvalidData)?;
     let seed: [u8; 32] = seed.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
-    let len = if doc.first() == Some(&2) { INCEPTION_V2_LEN } else { INCEPTION_LEN };
+    let len = doc.first().and_then(|v| Inception::encoded_len(*v)).ok_or(io::ErrorKind::InvalidData)?;
     let (doc, rest) = doc.split_at_checked(len).ok_or(io::ErrorKind::InvalidData)?;
     let inception = Inception::from_bytes(doc).ok_or(io::ErrorKind::InvalidData)?;
     let rotation = (!rest.is_empty()).then(|| rest.to_vec());
@@ -428,6 +428,22 @@ mod tests {
         let s = Settings { listen: Some("203.0.113.7:3333".into()), bind: Some("[::]:3333".into()), switch, ..Settings::default() };
         home.save_settings(&s).unwrap();
         assert_eq!(home.settings().unwrap(), s);
+        let _ = fs::remove_dir_all(&home.dir);
+    }
+
+    /// An identity file holds a document of any version: one made before
+    /// 0.12, one with bridges, and one made after a switch in the new suite.
+    #[test]
+    fn identity_files_of_every_document_version_read_back() {
+        use n333_engine::Local;
+        let home = Home::new(std::env::temp_dir().join(format!("n333-home-docs-{}", std::process::id())));
+        let seed = || Seed::from_bytes([3; 32]);
+        let made = [Local::create_v1(seed(), 100, 4), Local::create(seed(), 100, 4), Local::create_in(seed(), 100, 4, n333_crypto::Suite::Two)];
+        for (k, (local, _)) in made.into_iter().map(Option::unwrap).enumerate() {
+            home.save_identity(local.seed(), &local.inception, local.roots()).unwrap();
+            let read = home.identities().unwrap();
+            assert_eq!(read.get(k).map(|(_, i)| *i), Some(local.inception), "version {}", local.inception.version());
+        }
         let _ = fs::remove_dir_all(&home.dir);
     }
 }

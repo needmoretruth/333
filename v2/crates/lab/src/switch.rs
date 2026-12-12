@@ -113,14 +113,6 @@ fn shown(t: Option<f64>) -> String {
     t.map_or_else(|| format!("not within {LIMIT} s"), |s| format!("{s:.1} s"))
 }
 
-/// Adds `lines` to node `i`'s settings and starts it again.
-fn restart_with(run: &mut Run, i: usize, lines: &str) -> io::Result<()> {
-    run.halt(i)?;
-    let settings = run.home(i).join("settings");
-    std::fs::write(&settings, format!("{}{lines}", std::fs::read_to_string(&settings)?))?;
-    run.resume(i, &[])
-}
-
 /// The name node `i` runs on now: its first name followed through the
 /// crossings its log shows (each node logs its own crossing as it takes it).
 fn now_id(run: &Run, i: usize) -> String {
@@ -190,7 +182,7 @@ fn scene(run: &mut Run, new: &str) -> io::Result<()> {
     let ids = now_ids(run, &all);
     println!("SWITCH names before the switch: {:?}", first.iter().zip(&ids).map(|(f, n)| format!("{} -> {}", short(f), short(n))).collect::<Vec<_>>());
     println!("SWITCH new release: every node counts every other under the new names after {}", shown(until(|| counted(run, &ids, &all))));
-    println!("SWITCH the first names let go everywhere: {}", forgotten(run, &first, &all));
+    println!("SWITCH the first names let go everywhere {}", shown(until(|| forgotten(run, &first, &all))));
     println!("SWITCH bytes sent per node per epoch on the new release before the switch: {:?}", per_epoch(run, &all, 3));
     let before = table(run, &all, &ids);
     println!("SWITCH PRESENT before the switch [at][of]: {before:?}");
@@ -213,19 +205,27 @@ fn scene(run: &mut Run, new: &str) -> io::Result<()> {
     let crossings: Vec<(u64, u64)> = all.iter().map(|&i| sent(run, i, Kind::Crossing)).collect();
     println!("SWITCH crossings (kind 111) sent, (count, bytes) per node: {crossings:?}");
     println!("SWITCH bytes sent per node per epoch after the switch: {bytes:?}");
+    late(run, &base, &all, &[first, ids].concat(), &next, &lines)
+}
 
-    // A node first started after the switch.
+/// A node first started after the switch: it knows the new names only.
+fn late(run: &mut Run, base: &[&str], all: &[usize], old: &[String], next: &[String], lines: &str) -> io::Result<()> {
     let a = *all.first().ok_or_else(|| io::Error::other("no nodes"))?;
     let invite = crate::invite::invitation(run, a, false)?;
-    let e = run.node("e", &[&base[..], &["--listen", &format!("{LAN}.15:3333"), "join", &invite]].concat())?;
-    restart_with(run, e, &lines)?;
+    // Its release names the switch from the start, as a release that names
+    // one does: its identity is made in the new suite.
+    std::fs::create_dir_all(run.dir.join("e"))?;
+    std::fs::write(run.dir.join("e").join("settings"), lines)?;
+    let e = run.node("e", &[base, &["--listen", &format!("{LAN}.15:3333"), "join", &invite]].concat())?;
     let at_e = || next.iter().all(|id| run.present(e, id).is_some_and(|p| p >= 1));
     println!("SWITCH e, started after the switch, counts all four {}", shown(until(at_e)));
-    println!("SWITCH e lists no old name: {}", forgotten(run, &[first, ids].concat(), &[e]));
+    println!("SWITCH e lists no old name: {}", forgotten(run, old, &[e]));
     for i in [a, e] {
         run.nano(None, &run.home(i), &["status"])?;
     }
     let refused: usize = all.iter().chain([&e]).map(|&i| logged(run, i, "second document")).sum();
+    let stale: Vec<usize> = all.iter().map(|&i| logged(run, i, "not the identity it states")).collect();
+    println!("SWITCH dials that reached a node under another name than expected, per node: {stale:?}");
     println!("SWITCH names after the switch: {:?}; second documents refused: {refused}", next.iter().map(|n| short(n)).collect::<Vec<_>>());
     Ok(())
 }

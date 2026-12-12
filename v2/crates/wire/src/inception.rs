@@ -184,16 +184,23 @@ impl Inception {
         out
     }
 
+    /// The length of the encoding of document version `version`: what a file
+    /// that holds a document before other bytes is cut at.
+    #[must_use]
+    pub const fn encoded_len(version: u8) -> Option<usize> {
+        match version {
+            1 => Some(INCEPTION_LEN),
+            2 => Some(INCEPTION_V2_LEN),
+            3 => Some(INCEPTION_V3_LEN),
+            _ => None,
+        }
+    }
+
     /// Reads the fixed encoding. `None` for a wrong length, version or height.
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
         let (version, rest) = bytes.split_first()?;
-        let expected = match version {
-            1 => INCEPTION_LEN,
-            2 => INCEPTION_V2_LEN,
-            3 => INCEPTION_V3_LEN,
-            _ => return None,
-        };
+        let expected = Self::encoded_len(*version)?;
         if bytes.len() != expected {
             return None;
         }

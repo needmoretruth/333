@@ -18,7 +18,7 @@
 //! signed by its key, while the family it stands on stands.
 
 use crate::accept::Outcome;
-use crate::command::Event;
+use crate::command::{ConnId, Event};
 use crate::engine::Engine;
 use crate::journal::{Journal, Log};
 use crate::platform::Platform;
@@ -42,6 +42,15 @@ pub(crate) struct Crossed {
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
+    /// Whether crossing `c` is still offered in reconciliations: in its
+    /// window, and a move of a document of version 1 until the switch's
+    /// window ends, for a node that ran a build without moves through its
+    /// window takes it once it runs one (only one that lacks it gets it;
+    /// pushes carry a crossing in its window alone, [`Self::fresh_crossing`]).
+    pub(crate) fn offered(&self, c: &Crossed) -> bool {
+        self.epoch <= c.epoch + 1 || self.cfg.switch.is_some_and(|s| c.epoch < s.epoch && self.epoch <= s.epoch + 1)
+    }
+
     /// The bridges a crossing of `id` must be signed by now: those its newest
     /// recovery named, else those of its document. `None` once retired.
     pub(crate) fn bridges_now(&self, id: &Identity, inc: &Inception) -> Option<[Digest; 2]> {
@@ -179,6 +188,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     pub(crate) fn settle_crossings(&mut self) {
         let due: Vec<(Identity, Identity)> = self.crossings.iter().filter(|(_, c)| self.epoch > c.epoch).map(|(new, c)| (*new, c.old)).collect();
         for (new, old) in due {
+            // The old name is no node's any more: nothing dials it again.
+            self.dht.table.remove(&old);
             let Some(gone) = self.watch.remove(&old) else {
                 continue;
             };
@@ -221,5 +232,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     pub(crate) fn fresh_crossing(&self, id: &Identity) -> Option<Item> {
         let c = self.crossings.get(id).filter(|c| self.epoch <= c.epoch + 1)?;
         Some(Item { kind: Kind::Crossing.number(), bytes: self.journal.read(Log::Crossing, c.at)? })
+    }
+
+    /// Dialled as `t`, the node showed `shown`: gone from the table if it
+    /// crossed from `t` to it, else a neighbour that failed.
+    pub(crate) fn stated_other(&mut self, conn: ConnId, t: Identity, shown: Option<Identity>) {
+        if shown.and_then(|s| self.crossings.get(&s)).is_some_and(|c| c.old == t) {
+            self.dht.table.remove(&t);
+            return self.drop_conn(conn, "the node goes by its new name");
+        }
+        self.neighbour_failed(t);
+        self.drop_conn(conn, "the node is not the identity it states");
     }
 }

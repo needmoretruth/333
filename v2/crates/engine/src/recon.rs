@@ -113,8 +113,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 out.push(Entry { id: t.item, kind: Kind::Recovery.number(), log: Log::Rotation, at: t.at, key });
             }
         }
-        // A crossing goes while fresh, by the new name's key or the old one's.
-        for (new, c) in self.crossings.iter().filter(|(_, c)| bridges && self.epoch <= c.epoch + 1) {
+        // A crossing goes while offered, by the new name's key or the old one's.
+        for (new, c) in self.crossings.iter().filter(|(_, c)| bridges && self.offered(c)) {
             if let Some(key) = keys.get(new).or_else(|| keys.get(&c.old)).copied() {
                 out.push(Entry { id: c.item, kind: Kind::Crossing.number(), log: Log::Crossing, at: c.at, key });
             }

@@ -318,8 +318,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return true;
         };
         if let Some(t) = purpose.as_ref().and_then(Purpose::expected).filter(|t| h.identity != Some(*t)) {
-            self.neighbour_failed(t);
-            self.drop_conn(conn, "the node is not the identity it states");
+            self.stated_other(conn, t, h.identity);
             return true;
         }
         let pin_ok = match (&purpose, &self.joining) {
