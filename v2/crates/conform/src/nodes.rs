@@ -32,7 +32,7 @@ pub(crate) fn node(b: &Block) -> Out {
     let key = SecretKey::derive(&Seed::from_bytes(seed), 0).public();
     let chain = chain_seed(&seed, n);
     let (recovery, bridges) = (Some(recovery), Some(roots.commitments()));
-    let mut inc = Inception { created, height, key, anchor: anchor(chain, &key, 0, height)?, next: [0; 32], recovery, bridges, nonce: 0 };
+    let mut inc = Inception { created, height, key, anchor: anchor(chain, &key, 0, height)?, next: [0; 32], recovery, bridges, after: None, nonce: 0 };
     let from = u64::from(n) << 32;
     inc.nonce = inc.search(from, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).ok_or("no nonce found")?;
     let new_seed = b32(b, "new_seed")?;

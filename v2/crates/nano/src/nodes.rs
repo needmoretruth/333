@@ -56,10 +56,11 @@ fn build(home: &Home, from: &Stored, n: u32) -> Result<Vec<(Local, Vec<u8>)>, St
     // Every live identity signs in the suite the network runs on now: after a
     // switch each has crossed to it.
     let suite = n333_engine::Switch::suite_at(s.switch.or(n333_run_std::node::RELEASED_SWITCH), epoch);
-    // Every node commits to the identity's recovery bridges: the genesis's
-    // document of version 1 holds none, the program carries them.
-    let pinned = n333_run_std::node::PINNED.filter(|p| p.document == from.inception).map(|p| p.recovery);
-    let recovery = from.inception.recovery.or(pinned).ok_or_else(|| say("no_identity", &[]))?;
+    // Every node commits to the identity's recovery bridges. A document of
+    // version 1 holds none: its seed stands for its backup, as when it moves
+    // to a document with bridges (`Local::upgraded`).
+    let own = || n333_crypto::Backup::from_bytes(*from.seed.as_bytes()).recovery_roots().commitments();
+    let recovery = from.inception.recovery.unwrap_or_else(own);
     (0..n)
         .map(|_| {
             // Each node's bridges are its own and fresh: no other secret of the

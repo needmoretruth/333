@@ -165,6 +165,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
+    /// The tag shown of `old` is shown of `new`: a crossing renamed it.
+    pub(crate) fn rename_tag(&mut self, old: &Identity, new: Identity) {
+        if let Some(t) = self.tags.shown.remove(old) {
+            self.tags.shown.insert(new, t);
+        }
+    }
+
     /// Makes each live local identity's tag of the current epoch (keyed by its
     /// chain value of the next), and shows it here at once: a node knows its own.
     pub(crate) fn own_tags(&mut self) {

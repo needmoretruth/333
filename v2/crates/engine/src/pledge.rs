@@ -2,13 +2,15 @@
 //! takes, and how the records that move an identity are checked
 //! (spec/stable.md 12).
 //!
-//! A document of version 2 commits to the identity's bridges and recovery
+//! A document of version 2 or 3 commits to the identity's bridges and recovery
 //! bridges itself, and its name is half SHA-3 and half BLAKE2s. A document of
-//! version 1 commits to neither and is named by SHA-256 alone: a node takes the
-//! one the program carries ([`crate::Pin`], the genesis), compared byte for
-//! byte, and no other. A record that moves an identity (a crossing, a
-//! recovery) is taken only with the signature of every bridge it committed to:
-//! a break of one family forges one of them, never all.
+//! version 1 commits to neither and is named by SHA-256 alone: it is taken
+//! before a switch like any other and moves to a document with bridges
+//! (`crate::cross`). A record that moves an identity (a crossing, a recovery)
+//! is taken only with the signature of every bridge it committed to: a break
+//! of one family forges one of them, never all. No document, the genesis's
+//! included, is taken on any other ground: the network's name is a constant
+//! the program carries, and a document named the same gains nothing by it.
 
 use crate::accept::Outcome;
 use crate::command::{ConnId, Event};
@@ -38,26 +40,20 @@ pub(crate) fn required(commitments: &[Digest; 2]) -> Vec<(Family, Digest)> {
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
-    /// What `inc` commits to: its own commitments (version 2), or the pinned
-    /// genesis's (the one document of version 1 taken); `None` for any other.
+    /// What `inc` commits to (versions 2 and 3); `None` for version 1.
     #[must_use]
     pub fn pledges(&self, inc: &Inception) -> Option<Pledges> {
-        match (inc.bridges, inc.recovery) {
-            (Some(bridges), Some(recovery)) => Some(Pledges { bridges, recovery }),
-            _ => self.cfg.pin.filter(|p| p.document == *inc).map(|p| Pledges { bridges: p.bridges, recovery: p.recovery }),
-        }
+        Some(Pledges { bridges: inc.bridges?, recovery: inc.recovery? })
     }
 
-    /// Whether a node takes `inc` under `id` (its name). A document of
-    /// version 1 is taken only as the pinned genesis's; without a pin (a
-    /// release before the pin was written), only the genesis's, and only
-    /// until a switch. A second document under a held name is refused: only a
-    /// break of the name's hash makes one, and the first stays.
+    /// Whether a node takes `inc` under `id` (its name): a document of the
+    /// suite the network ran on when it was made, so from a switch on only
+    /// documents named in the new suite's families come in. A second document
+    /// under a held name is refused: only a break of the name's hash makes
+    /// one, and the first stays.
     pub(crate) fn admit_document(&mut self, id: &Identity, inc: &Inception) -> Result<(), Outcome> {
-        let pinned = self.cfg.pin.is_some_and(|p| p.document == *inc);
-        let interim = self.cfg.pin.is_none() && self.cfg.switch.is_none() && Some(*id) == self.genesis;
-        if inc.version() == 1 && !pinned && !interim {
-            return Err(Outcome::Refused("a document of version 1"));
+        if inc.suite() != Some(self.suite_at(inc.created)) {
+            return Err(Outcome::Refused("a document of another suite than its epoch's"));
         }
         match self.inception_of(id) {
             Some(held) if held != *inc => {
@@ -111,14 +107,15 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if !all_signed(&required(commitments), &proof_view(proofs), leaf, &bound(dom, &genesis), claim) {
             return false;
         }
-        let Some((key, suite, key_dom, body)) = key else {
-            return true;
-        };
+        key.is_none_or(|k| self.key_signed(proofs, k))
+    }
+
+    /// Whether one of `proofs` is a signature of `key` in `suite` over `body`
+    /// under `dom` bound to the network.
+    pub(crate) fn key_signed(&mut self, proofs: &[Proof], (key, suite, dom, body): (&PublicKey, Suite, &[u8], &[u8])) -> bool {
         let scheme = suite.scheme().number();
-        let Some(p) = proofs.iter().find(|p| p.scheme == scheme && p.public[..] == key.0[..]) else {
-            return false;
-        };
-        let signed = Signed { body: body.to_vec(), scheme, signature: p.signature.clone() };
-        self.signed_by(key, suite, key_dom, &signed) == Some(true)
+        let mine = proofs.iter().filter(|p| p.scheme == scheme && p.public[..] == key.0[..]);
+        let signed: Vec<Signed> = mine.map(|p| Signed { body: body.to_vec(), scheme, signature: p.signature.clone() }).collect();
+        signed.iter().any(|s| self.signed_by(key, suite, dom, s) == Some(true))
     }
 }

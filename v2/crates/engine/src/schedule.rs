@@ -81,6 +81,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         self.began = Some(epoch);
         self.cross_own(epoch);
+        self.settle_crossings();
         let keep_from = epoch.saturating_sub(2);
         for old in self.journal.epochs().into_iter().filter(|e| *e < keep_from) {
             self.journal.forget(old);

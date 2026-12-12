@@ -20,7 +20,7 @@ use crate::journal::{Journal, Log};
 use crate::platform::Platform;
 use alloc::vec::Vec;
 use n333_roll::NONE;
-use n333_wire::{Identity, Kind};
+use n333_wire::Identity;
 
 /// The storage key of the retired identities' sample keys (identity and key, 40
 /// bytes each).
@@ -41,11 +41,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         let batches = self.batches.values().map(|(_, at, _)| *at).collect();
         let proofs = self.duplicity.values().map(|(at, _)| *at).collect();
-        let of = |log: Log| {
-            let kept = self.chains.values().flatten().filter(|(k, ..)| (*k == Kind::Crossing) == (log == Log::Crossing));
-            kept.map(|(_, at, _)| *at).collect::<Vec<u32>>()
-        };
-        let (recoveries, crossings) = (of(Log::Rotation), of(Log::Crossing));
+        let watch = &self.watch;
+        self.crossings.retain(|new, c| watch.find(new).is_some() || watch.find(&c.old).is_some());
+        let recoveries = self.turns.values().map(|t| t.at).collect();
+        let crossings = self.crossings.values().map(|c| c.at).collect();
         let logs = [
             (Log::Inception, inceptions),
             (Log::Address, addresses),

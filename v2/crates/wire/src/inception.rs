@@ -1,7 +1,7 @@
 //! The identity document.
 
 use crate::identity::Identity;
-use n333_crypto::{BRIDGE_FAMILIES, Digest, PUBLIC_KEY_LEN, Prefixed, PublicKey, domain, hash, joined};
+use n333_crypto::{BRIDGE_FAMILIES, Digest, Family, PUBLIC_KEY_LEN, Prefixed, PublicKey, Suite, domain, hash, joined};
 use n333_presence::{MAX_HEIGHT, MIN_HEIGHT, Tweak};
 
 /// Length of an encoded identity document of version 1.
@@ -12,10 +12,32 @@ pub const INCEPTION_LEN: usize = 1 + 8 + 1 + PUBLIC_KEY_LEN + 32 + 32 + 8;
 
 /// Length of an encoded identity document of version 2.
 ///
-/// FROZEN: version (2) + created epoch (8) + batch height (1) + public key (64)
-/// + anchor (32) + the commitments to its two recovery bridges and to its two
-/// bridges (32 bytes each, in the order of [`BRIDGE_FAMILIES`]) + nonce (8).
+/// FROZEN: version (2) + created epoch (8) + batch height (1) + public key
+/// (64) + anchor (32) + the commitments to its two recovery bridges and to its
+/// two bridges (32 bytes each, in the order of [`BRIDGE_FAMILIES`]) + nonce (8).
 pub const INCEPTION_V2_LEN: usize = 1 + 8 + 1 + PUBLIC_KEY_LEN + 32 + 4 * 32 + 8;
+
+/// Length of an encoded identity document of version 3.
+///
+/// FROZEN: version (3) + suite (2, BE) + version 2's fields up to the bridges
+/// + generation (1) + ancestor (32) + nonce (8).
+pub const INCEPTION_V3_LEN: usize = 1 + 2 + 8 + 1 + PUBLIC_KEY_LEN + 32 + 4 * 32 + 1 + 32 + 8;
+
+/// What a document of version 3 adds: the suite it runs on, and where it came
+/// from when a crossing made it (spec/stable.md 12.4).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct After {
+    /// The suite the key signs in and the chains hash in
+    /// (`n333_crypto::Suite::number`).
+    pub suite: u16,
+    /// The key generation the key is of: a recovery of this document moves
+    /// it to a later one.
+    pub generation: u8,
+    /// The name of the identity whose crossing made this document; all zero
+    /// for one made new. Only a node that took the crossing in its window
+    /// believes it; to any other it is a byte string.
+    pub ancestor: [u8; 32],
+}
 
 /// What an identity is: its first key, the anchor of its first presence chain,
 /// and what may move it later (spec/stable.md 4 and 12).
@@ -44,14 +66,18 @@ pub struct Inception {
     /// Version 2: the commitments to the node's one-time bridges, in the order of
     /// [`BRIDGE_FAMILIES`] (spec/stable.md 12.2). `None`: version 1.
     pub bridges: Option<[Digest; 2]>,
+    /// Version 3: its suite, generation and ancestor. `None`: version 1 or 2,
+    /// which run on suite 1.
+    pub after: Option<After>,
     /// Varied until the identity starts with `333` (vanity, SPEC 4.1).
     pub nonce: u64,
 }
 
-/// An encoded document: 146 bytes (version 1) or 242 (version 2).
+/// An encoded document: 146 bytes (version 1), 242 (version 2) or 277
+/// (version 3).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Encoded {
-    bytes: [u8; INCEPTION_V2_LEN],
+    bytes: [u8; INCEPTION_V3_LEN],
     len: usize,
 }
 
@@ -76,13 +102,53 @@ impl Inception {
     /// The document's version: 2 when it carries bridges.
     #[must_use]
     pub const fn version(&self) -> u8 {
-        if self.bridges.is_some() { 2 } else { 1 }
+        match (self.after.is_some(), self.bridges.is_some()) {
+            (true, _) => 3,
+            (false, true) => 2,
+            (false, false) => 1,
+        }
+    }
+
+    /// The suite the document's key signs in and its chains hash in: suite 1
+    /// for versions 1 and 2. `None` for a suite this build does not know.
+    #[must_use]
+    pub const fn suite(&self) -> Option<Suite> {
+        match self.after {
+            None => Some(Suite::One),
+            Some(a) => Suite::from_number(a.suite),
+        }
+    }
+
+    /// The key generation of the document's key (0 but for a crossing made
+    /// after a recovery).
+    #[must_use]
+    pub const fn generation(&self) -> u8 {
+        match self.after {
+            None => 0,
+            Some(a) => a.generation,
+        }
+    }
+
+    /// The name a crossing moved here from, as the document states it.
+    #[must_use]
+    pub fn ancestor(&self) -> Option<Identity> {
+        self.after.map(|a| a.ancestor).filter(|a| *a != [0; 32]).map(Identity)
+    }
+
+    /// The families the name is made in: SHA-256 for version 1, the suite's
+    /// for version 3 (spec/stable.md 12.5), the bridge families for version 2.
+    fn name_families(&self) -> &'static [Family] {
+        match (self.after, self.suite()) {
+            (None, _) if self.bridges.is_none() => &[Family::Sha2],
+            (Some(_), Some(s)) => s.name_families(),
+            _ => &BRIDGE_FAMILIES,
+        }
     }
 
     /// The fixed encoding.
     #[must_use]
     pub fn to_bytes(&self) -> Encoded {
-        let mut out = Encoded { bytes: [0u8; INCEPTION_V2_LEN], len: 0 };
+        let mut out = Encoded { bytes: [0u8; INCEPTION_V3_LEN], len: 0 };
         let mut put = |part: &[u8]| {
             if let Some(slot) = out.bytes.get_mut(out.len..out.len + part.len()) {
                 slot.copy_from_slice(part);
@@ -90,6 +156,9 @@ impl Inception {
             out.len += part.len();
         };
         put(&[self.version()]);
+        if let Some(a) = self.after {
+            put(&a.suite.to_be_bytes());
+        }
         put(&self.created.to_be_bytes());
         put(&[self.height]);
         put(&self.key.0);
@@ -107,6 +176,10 @@ impl Inception {
             }
             _ => put(&self.next),
         }
+        if let Some(a) = self.after {
+            put(&[a.generation]);
+            put(&a.ancestor);
+        }
         put(&self.nonce.to_be_bytes());
         out
     }
@@ -118,22 +191,33 @@ impl Inception {
         let expected = match version {
             1 => INCEPTION_LEN,
             2 => INCEPTION_V2_LEN,
+            3 => INCEPTION_V3_LEN,
             _ => return None,
         };
         if bytes.len() != expected {
             return None;
         }
+        let (suite, rest) = if *version == 3 { rest.split_at_checked(2)? } else { (&[][..], rest) };
         let (created, rest) = rest.split_at_checked(8)?;
         let (height, rest) = rest.split_first()?;
         let (key, rest) = rest.split_at_checked(PUBLIC_KEY_LEN)?;
         let (anchor, rest) = rest.split_at_checked(32)?;
         let (pledges, nonce) = rest.split_at_checked(rest.len().checked_sub(8)?)?;
+        let (pledges, after) = if *version == 3 {
+            let (pledges, tail) = pledges.split_at_checked(4 * 32)?;
+            let (generation, ancestor) = tail.split_first()?;
+            let suite = u16::from_be_bytes(suite.try_into().ok()?);
+            Suite::from_number(suite)?;
+            (pledges, Some(After { suite, generation: *generation, ancestor: ancestor.try_into().ok()? }))
+        } else {
+            (pledges, None)
+        };
         if !(MIN_HEIGHT..=MAX_HEIGHT).contains(&u32::from(*height)) {
             return None;
         }
         let digest = |i: usize| -> Option<Digest> { pledges.get(i * 32..i * 32 + 32)?.try_into().ok() };
         let (next, recovery, bridges) = match version {
-            2 => ([0; 32], Some([digest(0)?, digest(1)?]), Some([digest(2)?, digest(3)?])),
+            2 | 3 => ([0; 32], Some([digest(0)?, digest(1)?]), Some([digest(2)?, digest(3)?])),
             _ => (digest(0)?, None, None),
         };
         Some(Self {
@@ -144,6 +228,7 @@ impl Inception {
             next,
             recovery,
             bridges,
+            after,
             nonce: u64::from_be_bytes(nonce.try_into().ok()?),
         })
     }
@@ -155,15 +240,16 @@ impl Inception {
     /// `H_BLAKE2s("333.v2.ident", document)`, FROZEN (spec/stable.md 4). A
     /// second document under a version 2 name must match both halves: a break
     /// of either family leaves 128 bits of the other to match, and SHA-2 is
-    /// not in it at all.
+    /// not in it at all. Version 3: the same in the families its suite names
+    /// names in (`Suite::name_families`), so a name stands on the families of
+    /// the suite it runs on and on no earlier one.
     #[must_use]
     pub fn identity(&self) -> Identity {
         let bytes = self.to_bytes();
-        if self.bridges.is_none() {
-            return Identity(hash(domain::IDENTITY, &bytes));
+        match self.name_families() {
+            [a, b] => Identity(joined(&[a.hash_parts(domain::IDENTITY, &[&bytes]), b.hash_parts(domain::IDENTITY, &[&bytes])])),
+            _ => Identity(hash(domain::IDENTITY, &bytes)),
         }
-        let halves = BRIDGE_FAMILIES.map(|f| f.hash_parts(domain::IDENTITY, &[&bytes]));
-        Identity(joined(&halves))
     }
 
     /// Where `epoch` falls in the batches. `None` before the identity was made.
@@ -180,7 +266,7 @@ impl Inception {
     /// document's key).
     #[must_use]
     pub fn tweak(&self, batch: u32) -> Tweak {
-        Tweak::new(&self.key, batch)
+        Tweak::in_suite(self.suite().unwrap_or(Suite::One), &self.key, batch)
     }
 
     /// The first epoch of batch `batch`.
@@ -200,10 +286,9 @@ impl Inception {
     pub fn search(&self, from: u64, step: u64, count: u64, want: impl Fn(&Identity) -> bool) -> Option<u64> {
         let bytes = self.to_bytes();
         let body = bytes.get(..bytes.len().checked_sub(8)?)?;
-        let starts: alloc::vec::Vec<Prefixed> = if self.bridges.is_none() {
-            alloc::vec![Prefixed::new(domain::IDENTITY, body)]
-        } else {
-            BRIDGE_FAMILIES.iter().map(|f| Prefixed::new_in(*f, domain::IDENTITY, body)).collect()
+        let starts: alloc::vec::Vec<Prefixed> = match self.name_families() {
+            [one] if *one == Family::Sha2 => alloc::vec![Prefixed::new(domain::IDENTITY, body)],
+            all => all.iter().map(|f| Prefixed::new_in(*f, domain::IDENTITY, body)).collect(),
         };
         let mut nonce = from;
         for _ in 0..count {
@@ -228,7 +313,17 @@ mod tests {
     use crate::identity::Prefix;
 
     fn doc() -> Inception {
-        Inception { created: 90_000, height: 6, key: PublicKey([4; PUBLIC_KEY_LEN]), anchor: [5; 32], next: [6; 32], recovery: None, bridges: None, nonce: 7 }
+        Inception {
+            created: 90_000,
+            height: 6,
+            key: PublicKey([4; PUBLIC_KEY_LEN]),
+            anchor: [5; 32],
+            next: [6; 32],
+            recovery: None,
+            bridges: None,
+            after: None,
+            nonce: 7,
+        }
     }
 
     fn doc2() -> Inception {
@@ -277,6 +372,32 @@ mod tests {
         let mut v1 = doc();
         v1.nonce = d.nonce;
         assert_ne!(v1.identity(), d.identity());
+    }
+
+    fn doc3() -> Inception {
+        Inception { after: Some(After { suite: 2, generation: 1, ancestor: [12; 32] }), ..doc2() }
+    }
+
+    /// A document of version 3 names its suite, generation and ancestor; its
+    /// name is made in its suite's families, so the same fields under version
+    /// 2 are another name, and an unknown suite does not read.
+    #[test]
+    fn a_version_three_document_names_its_suite_and_ancestor() {
+        let d = doc3();
+        let b = d.to_bytes();
+        assert_eq!((b.len(), b[0], &b[1..3]), (INCEPTION_V3_LEN, 3, &[0, 2][..]));
+        assert_eq!(INCEPTION_V3_LEN, 277);
+        assert_eq!(Inception::from_bytes(&b), Some(d));
+        assert_eq!((d.suite(), d.generation(), d.ancestor()), (Some(Suite::Two), 1, Some(Identity([12; 32]))));
+        assert_ne!(d.identity(), doc2().identity());
+        let none = Inception { after: Some(After { ancestor: [0; 32], ..d.after.unwrap() }), ..d };
+        assert_eq!(none.ancestor(), None);
+        let mut v = b.to_vec();
+        v[2] = 9;
+        assert_eq!(Inception::from_bytes(&v), None, "a suite this build does not know");
+        let mut d = d;
+        d.nonce = d.search(0, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).unwrap();
+        assert_eq!(d.identity().prefix(), Prefix::Faithful);
     }
 
     #[test]

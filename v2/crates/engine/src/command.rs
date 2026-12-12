@@ -106,10 +106,13 @@ pub enum Event {
         /// Retired for good, not moved.
         retired: bool,
     },
-    /// An identity crossed to a new suite with its bridge (spec/stable.md 12).
+    /// An identity crossed to a new suite under a new name (spec/stable.md
+    /// 12.4): this node moved what it held of the old name to the new one.
     Crossed {
-        /// The identity.
+        /// The name it left.
         identity: Identity,
+        /// Its new name.
+        to: Identity,
         /// The suite number it runs on now.
         suite: u16,
     },
@@ -166,7 +169,7 @@ impl fmt::Display for Event {
             Self::Joined { accepted } => write!(f, "join {}", if *accepted { "done" } else { "failed" }),
             Self::Equivocation { identity } => write!(f, "{identity:?} signed two contradicting records"),
             Self::Rotated { identity, retired } => write!(f, "{identity:?} {}", if *retired { "retired" } else { "rotated to a new key" }),
-            Self::Crossed { identity, suite } => write!(f, "{identity:?} crossed to suite {suite}"),
+            Self::Crossed { identity, to, suite } => write!(f, "{} crossed to suite {suite} as {}", identity.text(), to.text()),
             Self::Impostor { identity } => write!(f, "a second document under the name {identity:?} was refused"),
             Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
             Self::FirstContact { source } => write!(f, "first contact through {source:?}"),

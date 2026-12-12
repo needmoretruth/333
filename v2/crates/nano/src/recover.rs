@@ -70,11 +70,13 @@ fn secret(seed: &n333_crypto::Seed, inc: &n333_wire::Inception, pledged: &[n333_
 pub(crate) fn turn(home: &Home, retire: bool) -> Result<String, String> {
     let stored = home.stored().map_err(|e| io_error(&home.dir, &e))?;
     let first = stored.first().ok_or_else(|| say("no_identity", &[]))?;
-    let (inc, id) = (first.inception, first.inception.identity());
+    let engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
+    // After a crossing the identity goes on under the document it made.
+    let inc = engine.newest_document(&first.inception);
+    let id = inc.identity();
     if retired(first) {
         return Err(say("retire.already", &[&id.text()]));
     }
-    let engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     let pledged = engine.pledges(&inc).ok_or_else(|| say("backup.other", &[&id.text()]))?.recovery;
     drop(engine);
     let backup = secret(&first.seed, &inc, &pledged, retire)?;
@@ -91,15 +93,15 @@ pub(crate) fn retired(s: &Stored) -> bool {
 /// the journal, to pass on; returns what to tell the user. Every node of the
 /// identity moves to the same generation: one more than the network holds.
 fn write_turn(home: &Home, stored: &[Stored], backup: &Backup, retire: bool) -> Result<String, String> {
-    let id = stored.first().map(|s| s.inception.identity()).ok_or_else(|| say("no_identity", &[]))?;
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
+    let id = stored.first().map(|s| engine.newest_document(&s.inception).identity()).ok_or_else(|| say("no_identity", &[]))?;
     let genesis = engine.genesis().ok_or_else(|| say("rotate.no_network", &[]))?;
     let epoch = epoch_at(unix_now(), home.settings().map_err(|e| io_error(&home.dir, &e))?.net);
     let generation = (!retire).then(|| engine.generation(&id).saturating_add(1));
     let suite = engine.suite_at(epoch);
     let mut files = Vec::new();
     let mut others: Vec<Inception> = engine.identity_nodes();
-    let local_docs: Vec<(Inception, &Stored)> = stored.iter().filter(|s| !retired(s)).map(|s| (s.inception, s)).collect();
+    let local_docs: Vec<(Inception, &Stored)> = stored.iter().filter(|s| !retired(s)).map(|s| (engine.newest_document(&s.inception), s)).collect();
     others.retain(|o| local_docs.iter().all(|(l, _)| l != o));
     for (inc, s) in &local_docs {
         let pledges = engine.pledges(inc).ok_or_else(|| say("backup.other", &[&inc.identity().text()]))?;
@@ -113,7 +115,7 @@ fn write_turn(home: &Home, stored: &[Stored], backup: &Backup, retire: bool) -> 
             }
             None => (s.seed.clone(), None),
         };
-        files.push((*s, seed, roots, record));
+        files.push((*s, *inc, seed, roots, record));
     }
     // The identity's nodes on other computers: their records go out from here.
     for inc in others {
@@ -126,11 +128,11 @@ fn write_turn(home: &Home, stored: &[Stored], backup: &Backup, retire: bool) -> 
         }
     }
     drop(engine);
-    for (s, seed, roots, record) in files {
+    for (s, inc, seed, roots, record) in files {
         if let Some(roots) = roots {
             n333_run_std::save_roots(&s.file, &roots).map_err(|e| io_error(&s.file, &e))?;
         }
-        home.replace_identity(&s.file, &seed, &s.inception, &record).map_err(|e| io_error(&s.file, &e))?;
+        home.replace_identity(&s.file, &seed, &inc, &record).map_err(|e| io_error(&s.file, &e))?;
     }
     Ok(say(if retire { "retire.done" } else { "rotate.done" }, &[&id.text()]))
 }

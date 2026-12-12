@@ -33,5 +33,5 @@ pub use caps::{
 pub use codec::{DecodeError, decode, encode};
 pub use frame::{Frame, LENGTH_LEN, MAX_FRAME, Signed, frame_length, signed_scheme};
 pub use identity::{FAITHFUL_BYTE, HRP, Identity, Prefix, REFERENCE_LEN, TEXT_LEN};
-pub use inception::{Encoded, INCEPTION_LEN, INCEPTION_V2_LEN, Inception, LeafAt};
+pub use inception::{After, Encoded, INCEPTION_LEN, INCEPTION_V2_LEN, INCEPTION_V3_LEN, Inception, LeafAt};
 pub use kind::Kind;

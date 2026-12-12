@@ -14,8 +14,6 @@
 //! n333-sign release TAG SEED DIR   sign a release the release workflow built
 //! n333-sign pin IDENTITY           print the PINNED_GENESIS line of the main
 //!                                  network whose genesis is IDENTITY
-//! n333-sign pin-document FILE      print the PINNED line: the genesis's
-//!                                  document of version 1 and its commitments
 //! ```
 //!
 //! A program file is named `<program>-<version>-<arch>-<os>`, for example
@@ -24,7 +22,6 @@
 
 #![forbid(unsafe_code)]
 
-mod pin;
 mod release;
 
 use n333_crypto::Seed;
@@ -158,8 +155,7 @@ fn main() -> ExitCode {
             .and_then(|key| verify(dir, key)),
         ["release", tag, seed, dir] => release::release(tag, seed, dir),
         ["pin", id] => pin(id),
-        ["pin-document", file] => pin::pin_document(file),
-        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | keys SEEDFILE | manifest SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY | pin-document FILE".into()),
+        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | keys SEEDFILE | manifest SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY".into()),
     };
     match result {
         Ok(text) => {
@@ -214,7 +210,7 @@ mod tests {
         manifest(s, o).unwrap();
         let leaves = std::fs::read_to_string(format!("{s}.leaves")).unwrap();
         let used: Vec<u32> = leaves.lines().map(|l| l.parse().unwrap()).collect();
-        assert!(used.len() == 2 && used[1] == used[0] + 1, "{used:?}");
+        assert!(matches!(used[..], [a, b] if b == a + 1), "{used:?}");
         std::fs::write(out.join("333-mod-meet-0.1.0-x86_64-linux"), b"programs").unwrap();
         assert!(verify(o, &key).is_err());
         assert!(verify(o, &set).is_err());

@@ -61,6 +61,7 @@ impl Net {
         self.machines[i].rotation = Some(record);
         self.machines[i].seed = *local.seed().as_bytes();
         self.machines[i].roots = local.roots().cloned();
+        self.machines[i].first = Some(local.inception);
         engine.add_local(local);
         self.machines[i].engine = Some(engine);
         self.machines[i].up = true;

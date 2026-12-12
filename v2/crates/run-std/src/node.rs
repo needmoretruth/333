@@ -35,26 +35,12 @@ pub const PINNED_GENESIS: Option<Identity> = if cfg!(feature = "lab") {
     ]))
 };
 
-/// The genesis's document of version 1 and its commitments, carried by the
-/// program so that a node takes that document byte for byte and no other
-/// under its name (spec/stable.md 12.5), and knows the bridges and recovery
-/// bridges a document of version 2 would hold. `n333-sign pin` prints it from
-/// the genesis's files and backup. `None` until it is written: then the
-/// genesis's document is taken as the first contact gives it, and no switch
-/// may be named (checked below). A lab build pins none.
-pub const PINNED: Option<n333_engine::Pin> = None;
-
 /// The switch away from the suite this release runs on, when a release names
 /// one: from its epoch every node of this release signs and hashes in the new
 /// suite, each identity crossed once with all the bridges it holds
 /// (spec/stable.md 12). `None` in a release that names no switch; a node's
 /// `switch` setting stands in for it in a lab.
 pub const RELEASED_SWITCH: Option<n333_engine::Switch> = None;
-
-// A release that names a switch carries the genesis's document: after the
-// switch nothing else tells a new node which document of version 1 is the
-// genesis's.
-const _: () = assert!(cfg!(feature = "lab") || RELEASED_SWITCH.is_none() || PINNED.is_some());
 
 /// A node over files.
 pub type Node = Engine<FsJournal, OsPlatform>;
@@ -113,7 +99,6 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.history = s.history;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     cfg.switch = s.switch.or(RELEASED_SWITCH);
-    cfg.pin = if cfg!(feature = "lab") { s.genesis_document } else { PINNED };
     let identities = home.stored()?;
     // A node states the key it answers sealed connections with (spec/stable.md 5.1).
     cfg.key = identities.first().filter(|_| s.encrypt != Encrypt::Off).map(|i| static_key(Some(&i.seed)).public());
@@ -361,6 +346,12 @@ impl Running {
             // its turns (an archive checks heads and snapshots with it).
             w if let Some(id) = w.strip_prefix("key ").and_then(n333_wire::Identity::parse) => {
                 (self.engine.key_now(&id).map_or("key -\n".into(), |(s, k)| format!("key {s} {}\n", n333_wire::hex::encode(&k.0))), false)
+            }
+            // `crossed IDENTITY`: the documents a local identity's crossings
+            // made, oldest first (an archive signs as the newest).
+            w if let Some(id) = w.strip_prefix("crossed ").and_then(n333_wire::Identity::parse) => {
+                let docs = self.engine.crossed_documents(&id);
+                (docs.iter().map(|d| format!("document {}\n", n333_wire::hex::encode(&d.to_bytes()))).collect(), false)
             }
             _ => ("error unknown request\n".into(), false),
         }

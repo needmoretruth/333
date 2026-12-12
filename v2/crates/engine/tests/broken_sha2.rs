@@ -28,6 +28,6 @@ fn a_forged_name_is_another_name() {
 }
 
 #[test]
-fn the_pinned_genesis_stays() {
-    forge::scenes::genesis_scene(BROKEN);
+fn a_document_under_the_network_name_gains_nothing() {
+    forge::scenes::network_name_scene(BROKEN);
 }

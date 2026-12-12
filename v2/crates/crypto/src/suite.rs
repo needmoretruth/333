@@ -50,6 +50,16 @@ impl Suite {
         }
     }
 
+    /// The families the names of its documents (version 3) are made in, half
+    /// of each (spec/stable.md 12.5): more than one, so a name stands while
+    /// one of them does. Suite 2 names in SHA3-256 and BLAKE2s-256.
+    #[must_use]
+    pub const fn name_families(self) -> &'static [Family] {
+        match self {
+            Self::One | Self::Two => &[Family::Sha3, Family::Blake2s],
+        }
+    }
+
     /// The scheme its records are signed in.
     #[must_use]
     pub const fn scheme(self) -> Scheme {

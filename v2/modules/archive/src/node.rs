@@ -100,20 +100,34 @@ pub(crate) async fn keys(node: &Path, ids: impl IntoIterator<Item = Identity>) -
     out
 }
 
-/// The node's first identity: the archive asks and signs as it, with the key
-/// the node signs with now (after a crossing, in the suite it crossed to).
+/// The node's first identity: the archive asks and signs as it, under the
+/// name and with the key the node runs it on now (after a recovery, the key
+/// it moved to; after a crossing, the new name the crossing made).
 pub(crate) async fn identity(node: &Path) -> Option<Local> {
     let first = Home::new(node.to_path_buf()).stored().ok()?.into_iter().next()?;
     let id = first.inception.identity();
     let now = key(node, &id).await;
-    let open = Local::open(first.seed.clone(), first.inception)?;
-    if now.is_none_or(|(_, k)| k == *open.public()) {
-        return Some(open);
+    let opened = Local::open(first.seed.clone(), first.inception).map(|l| match first.roots.clone() {
+        Some(r) => l.with_roots(r),
+        None => l,
+    });
+    let mut local = match opened.filter(|o| now.is_none_or(|(_, k)| k == *o.public())) {
+        Some(l) => l,
+        None => [Suite::One, Suite::Two]
+            .into_iter()
+            .map(|s| Local::open_in(first.seed.clone(), first.inception, s, first.roots.clone()))
+            .find(|l| now == Some((l.key().scheme().number(), *l.public())))?,
+    };
+    for doc in crossed(node, &id).await {
+        local = local.reopen(doc)?;
     }
-    [Suite::One, Suite::Two]
-        .into_iter()
-        .map(|s| Local::open_in(first.seed.clone(), first.inception, s, first.roots.clone()))
-        .find(|l| now == Some((l.key().scheme().number(), *l.public())))
+    Some(local)
+}
+
+/// The documents the crossings of local identity `id` made, oldest first.
+async fn crossed(node: &Path, id: &Identity) -> Vec<n333_wire::Inception> {
+    let answer = request(&Home::new(node.to_path_buf()).control(), &format!("crossed {}", id.text())).await.unwrap_or_default();
+    answer.lines().filter_map(|l| n333_wire::Inception::from_bytes(&n333_wire::hex::decode(l.strip_prefix("document ")?)?)).collect()
 }
 
 #[cfg(test)]

@@ -7,9 +7,9 @@ use crate::compute::{Out, b32, block, num, pair};
 use crate::text::{Block, hex};
 use n333_crypto::bridge::{self, Roots};
 use n333_crypto::{Family, SecretKey, Seed, Suite, domain, hash, sign, verify};
-use n333_msg::{Crossing, Moved, Next, Proof, Recovery, bound, listed, proof_view, proofs, seal_proofs};
+use n333_msg::{Crossing, Moved, Proof, Recovery, bound, listed, proof_view, proofs, seal_proofs};
 use n333_presence::{Checkpoints, Tweak, batch_seed_in, chain_seed_in};
-use n333_wire::{Identity, Inception, Prefix, encode};
+use n333_wire::{After, Identity, Inception, Prefix, encode};
 
 /// The family's name in output keys.
 const fn name(f: Family) -> &'static str {
@@ -90,7 +90,7 @@ pub(crate) fn document(seed: &Seed, created: u64, height: u8) -> Option<Inceptio
     let anchor = Checkpoints::build(&batch_seed_in(Suite::One, seed, 0), &Tweak::new(&key, 0), u32::from(height))?.0;
     let recovery = Some(Roots::recovery(seed.as_bytes()).commitments());
     let bridges = Some(Roots::from_secret(seed.as_bytes()).commitments());
-    let mut inc = Inception { created, height, key, anchor, next: [0; 32], recovery, bridges, nonce: 0 };
+    let mut inc = Inception { created, height, key, anchor, next: [0; 32], recovery, bridges, after: None, nonce: 0 };
     inc.nonce = inc.search(0, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful)?;
     Some(inc)
 }
@@ -131,16 +131,33 @@ fn bridge_proofs(roots: &Roots, leaf: u32, dom: &[u8], claim: &[u8]) -> Result<V
 }
 
 /// The crossing of the identity made from `seed` (as [`document`]) with all
-/// its bridges to `suite` in `epoch`, for the network of `genesis`.
+/// its bridges to `suite` in `epoch`, for the network of `genesis`: the new
+/// document of version 3 (the key and first chain of the crossing seed in
+/// the suite, the next bridges, the same recovery commitments, the old name
+/// as the ancestor, named in SHA-3 and BLAKE2s) and the record.
 pub(crate) fn crossing(b: &Block) -> Out {
     let seed = Seed::from_bytes(b32(b, "seed")?);
     let (s, epoch) = (suite(b, "suite")?, num::<u64>(b, "epoch")?);
     let doc = document(&seed, num(b, "created")?, num(b, "height")?).ok_or("no faithful document")?;
     let roots = Roots::from_secret(seed.as_bytes());
     let next_seed = Seed::from_bytes(roots.cross_seed(s));
-    let (key, anchor) = head(&doc, &next_seed, s, epoch)?;
-    let to = Next { suite: s.number(), key: key.public().0.to_vec(), anchor: anchor.to_vec(), bridges: listed(&roots.next().commitments()) };
-    let body = Crossing { rule: 1, inception: doc.to_bytes().to_vec(), epoch, to };
+    let key = SecretKey::derive_in(s, &next_seed, 0);
+    let first = batch_seed_in(s, &chain_seed_in(s, &next_seed, 0), 0);
+    let anchor = Checkpoints::build(&first, &Tweak::in_suite(s, &key.public(), 0), u32::from(doc.height)).ok_or("height")?.0;
+    let after = Some(After { suite: s.number(), generation: 0, ancestor: doc.identity().0 });
+    let mut new = Inception {
+        created: epoch,
+        height: doc.height,
+        key: key.public(),
+        anchor,
+        next: [0; 32],
+        recovery: doc.recovery,
+        bridges: Some(roots.next().commitments()),
+        after,
+        nonce: 0,
+    };
+    new.nonce = new.search(0, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).ok_or("no faithful document")?;
+    let body = Crossing { rule: 1, inception: doc.to_bytes().to_vec(), epoch, to: new.to_bytes().to_vec() };
     let genesis = Identity(b32(b, "genesis")?);
     let mut all = bridge_proofs(&roots, 0, &bound(domain::REC_CROSS, &genesis), &body.claim())?;
     all.push(key_proof(&key, &bound(domain::REC_CROSS_KEY, &genesis), &encode(&body))?);
@@ -151,6 +168,8 @@ pub(crate) fn crossing(b: &Block) -> Out {
         pair("next_seed", hex(next_seed.as_bytes())),
         pair("next_key", hex(&key.public().0)),
         pair("anchor", hex(&anchor)),
+        pair("new_document", hex(&new.to_bytes())),
+        pair("new_identity", hex(&new.identity().0)),
         pair("claim_sha256", hex(&hash(b"", &body.claim()))),
         pair("record_sha256", hex(&hash(b"", &record))),
     ])
@@ -191,6 +210,26 @@ pub(crate) fn recovery(b: &Block) -> Out {
     Ok(out)
 }
 
+/// A document vector of `inc` (version 2, or 3 with its suite, generation
+/// and ancestor).
+fn document_block(inc: &Inception) -> Block {
+    let joined = |c: Option<[[u8; 32]; 2]>| hex(&c.map(|[a, c]| [a, c].concat()).unwrap_or_default());
+    let mut inputs: Vec<(&str, String)> = inc.after.iter().map(|a| ("suite", a.suite.to_string())).collect();
+    inputs.extend([
+        ("created", inc.created.to_string()),
+        ("height", inc.height.to_string()),
+        ("key", hex(&inc.key.0)),
+        ("anchor", hex(&inc.anchor)),
+        ("recovery", joined(inc.recovery)),
+        ("bridges", joined(inc.bridges)),
+    ]);
+    if let Some(a) = inc.after {
+        inputs.extend([("generation", a.generation.to_string()), ("ancestor", hex(&a.ancestor))]);
+    }
+    inputs.push(("nonce", inc.nonce.to_string()));
+    block("inception", &inputs)
+}
+
 /// The inputs of the bridge vectors.
 pub(crate) fn samples() -> Vec<Block> {
     let seed = hex(&[0x6c; 32]);
@@ -206,25 +245,18 @@ pub(crate) fn samples() -> Vec<Block> {
         ];
         block(kind, &inputs)
     };
-    let inception = document(&Seed::from_bytes([0x6c; 32]), 28_125_000, 5).map(|inc| {
-        let joined = |c: Option<[[u8; 32]; 2]>| hex(&c.map(|[a, c]| [a, c].concat()).unwrap_or_default());
-        let inputs = [
-            ("created", inc.created.to_string()),
-            ("height", inc.height.to_string()),
-            ("key", hex(&inc.key.0)),
-            ("anchor", hex(&inc.anchor)),
-            ("recovery", joined(inc.recovery)),
-            ("bridges", joined(inc.bridges)),
-            ("nonce", inc.nonce.to_string()),
-        ];
-        block("inception", &inputs)
-    });
+    let inception = document(&Seed::from_bytes([0x6c; 32]), 28_125_000, 5).map(|inc| document_block(&inc));
     let chain = |suite: &str| {
         block("suite_chain", &[("suite", suite.into()), ("seed", seed.clone()), ("batch", "3".into()), ("height", "5".into()), ("index", "7".into())])
     };
     let mut out = vec![block("bridges", &[("secret", seed.clone()), ("domain", "333.v2.rec.cross".into()), ("message", hex(b"333"))])];
     out.extend(inception);
-    out.extend([chain("1"), chain("2"), moved("crossing", ("rule", "1"), "2", "28125040")]);
+    let crossing_block = moved("crossing", ("rule", "1"), "2", "28125040");
+    // The document the crossing makes, as a document vector of version 3.
+    let made = crossing(&crossing_block).ok().and_then(|o| o.into_iter().find(|(k, _)| k == "new_document")).and_then(|(_, v)| crate::text::unhex(&v));
+    let renamed = made.as_deref().and_then(Inception::from_bytes).map(|inc| document_block(&inc));
+    out.extend([chain("1"), chain("2"), crossing_block]);
+    out.extend(renamed);
     out.extend([
         moved("recovery", ("generation", "1"), "1", "28125020"),
         moved("recovery", ("generation", "2"), "2", "28125050"),

@@ -273,10 +273,14 @@ pub fn all_signed(required: &[(Family, Digest)], proofs: &[Proof<'_>], leaf: u32
         })
 }
 
+/// One bridge's proof as [`sign_all`] makes it: `(scheme, public,
+/// signature)`, what a record's proof list carries.
+pub type Made = (u8, Vec<u8>, Vec<u8>);
+
 /// Signs `message` with leaf `leaf` of the bridge of each of `families`: the
-/// proofs [`all_signed`] checks, as `(scheme, public, signature)`.
+/// proofs [`all_signed`] checks.
 #[must_use]
-pub fn sign_all(roots: &Roots, families: &[Family], leaf: u32, msg_domain: &[u8], message: &[u8]) -> Option<Vec<(u8, Vec<u8>, Vec<u8>)>> {
+pub fn sign_all(roots: &Roots, families: &[Family], leaf: u32, msg_domain: &[u8], message: &[u8]) -> Option<Vec<Made>> {
     families.iter().map(|f| sign_at(roots, *f, leaf, msg_domain, message).and_then(|(p, s)| Some((scheme_of(*f)?, p, s)))).collect()
 }
 

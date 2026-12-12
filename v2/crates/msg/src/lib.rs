@@ -32,7 +32,7 @@ mod rotation;
 mod session;
 mod tag;
 
-pub use crossing::{Bridge, Crossing, Next, PROOFS, Proof, in_order, listed, proof_view, proofs, proofs_of, seal_proofs};
+pub use crossing::{Bridge, Crossing, PROOFS, Proof, in_order, listed, proof_view, proofs, proofs_of, seal_proofs};
 pub use duplicity::{Duplicity, Equivocation};
 pub use entry::{BEACON_MAGIC, Beacon, Find, Found, MEET_MAX, Meet, Met, Peer, Punch};
 pub use file::{FILE_HASH, is_the_file};

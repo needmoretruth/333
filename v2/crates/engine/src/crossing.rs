@@ -1,114 +1,154 @@
-//! Making crossings: on the switch day every local identity signs one with all
-//! its bridges and moves to the new suite (spec/stable.md 12.3).
+//! Making crossings (spec/stable.md 12.4): from a switch's epoch each local
+//! identity signs one with all its bridges and goes on under a new name in the
+//! new suite; before a switch an identity of document version 1 moves to a
+//! document with bridges, signed by its key.
 //!
-//! The record is made from the identity's roots alone, so every node of it,
-//! early or late, signs the same claim, and a restart walks the crossings again
-//! from the roots kept beside the seed.
+//! The new document is made from the identity's roots and old document alone,
+//! so every machine of the identity, early or late, signs the same claim. It
+//! is stored under the old name, and a restart opens the identity under it.
 
-use crate::accept::Outcome;
 use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::local::Local;
 use crate::platform::Platform;
 use crate::recover::{KeySign, deterministic, key_proof};
 use alloc::vec::Vec;
-use n333_crypto::bridge::sign_all;
+use n333_crypto::bridge::{Roots, sign_all};
 use n333_crypto::{BRIDGE_FAMILIES, Suite, domain};
-use n333_msg::{Crossing, Item, Next, bound, listed, proofs, seal_proofs};
-use n333_wire::{Identity, Kind, encode};
+use n333_msg::{Crossing, Item, bound, proofs, seal_proofs};
+use n333_wire::{Identity, Inception, Kind, encode};
 
-/// The storage key of the suites a local identity crossed to, two bytes
-/// each: a restart walks them again from the identity's roots.
-fn hops_key(id: &Identity) -> alloc::string::String {
-    alloc::format!("hops-{id}")
+/// The storage key of the document a local identity's crossing made.
+fn crossed_key(id: &Identity) -> alloc::string::String {
+    alloc::format!("crossed-{id}")
 }
 
-/// The crossing `local` signs with all its bridges to `suite` in `epoch` for
-/// the network of `genesis`: the record, the new local half and the
-/// checkpoints of its chain (stored under [`Local::chain_key`]).
+/// What a crossing is made of besides the identity.
+#[derive(Clone, Copy, Debug)]
+pub struct Move<'a> {
+    /// The suite it crosses to (a document of version 1 stays in the one it
+    /// runs on).
+    pub suite: Suite,
+    /// The epoch the new name runs from: the switch's.
+    pub epoch: u64,
+    /// The key generation the identity is at (`Engine::generation`).
+    pub generation: u8,
+    /// The network.
+    pub network: &'a Identity,
+    /// The rule number to write.
+    pub rule: u16,
+}
+
+/// The crossing `local` signs: the record, the new local half and the
+/// checkpoints of its first chain (stored under `Local::chain_key(id, 0)`).
 /// Deterministic: the same identity crosses the same way on any machine.
 #[must_use]
-pub fn crossing_record(local: &Local, suite: Suite, epoch: u64, genesis: &Identity, rule: u16) -> Option<(Vec<u8>, Local, Vec<u8>)> {
-    crossing_with(local, suite, epoch, genesis, rule, &mut deterministic)
+pub fn crossing_record(local: &Local, to: &Move<'_>) -> Option<(Vec<u8>, Local, Vec<u8>)> {
+    crossing_with(local, to, &mut deterministic)
 }
 
-/// [`crossing_record`] with the new key's proof made by `key_sign`.
+/// [`crossing_record`] with the keys' proofs made by `key_sign`.
 #[must_use]
-pub fn crossing_with(local: &Local, suite: Suite, epoch: u64, genesis: &Identity, rule: u16, key_sign: KeySign<'_>) -> Option<(Vec<u8>, Local, Vec<u8>)> {
-    let roots = local.roots()?;
-    let (next, anchor, marks) = local.cross(suite, epoch)?;
-    let to = Next { suite: suite.number(), key: next.public().0.to_vec(), anchor: anchor.to_vec(), bridges: listed(&next.roots()?.commitments()) };
-    let body = Crossing { rule, inception: local.inception.to_bytes().to_vec(), epoch, to };
-    let mut all = proofs(sign_all(roots, &BRIDGE_FAMILIES, 0, &bound(domain::REC_CROSS, genesis), &body.claim())?);
-    all.push(key_proof(&next, &bound(domain::REC_CROSS_KEY, genesis), &encode(&body), key_sign)?);
+pub fn crossing_with(local: &Local, to: &Move<'_>, key_sign: KeySign<'_>) -> Option<(Vec<u8>, Local, Vec<u8>)> {
+    let v1 = local.inception.version() == 1;
+    let (next, marks) = if v1 { local.upgraded(to.epoch)? } else { local.cross(to.suite, to.epoch, to.generation)? };
+    let body = Crossing { rule: to.rule, inception: local.inception.to_bytes().to_vec(), epoch: to.epoch, to: next.inception.to_bytes().to_vec() };
+    let claim = bound(domain::REC_CROSS, to.network);
+    let mut all = if v1 {
+        alloc::vec![key_proof(local, &claim, &body.claim(), key_sign)?]
+    } else {
+        proofs(sign_all(local.roots()?, &BRIDGE_FAMILIES, 0, &claim, &body.claim())?)
+    };
+    all.push(key_proof(&next, &bound(domain::REC_CROSS_KEY, to.network), &encode(&body), key_sign)?);
     Some((encode(&seal_proofs(&body, &all)), next, marks))
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
-    /// `local` as it is after the crossings this node made of it (a restart).
-    /// Crossings made from other roots (before a recovery) are forgotten.
-    pub(crate) fn reopen_crossed(&mut self, local: Local) -> Local {
-        let Some(hops) = self.journal.get(&hops_key(&local.id)).filter(|h| !h.is_empty()) else {
-            return local;
-        };
-        let mut now = None::<Local>;
-        for hop in hops.chunks_exact(2) {
-            let next = hop.try_into().ok().map(u16::from_be_bytes).and_then(Suite::from_number).and_then(|s| now.as_ref().unwrap_or(&local).crossed(s));
-            now = next;
-            if now.is_none() {
+    /// The documents the crossings of local identity `id` made, oldest first:
+    /// what an identity file's document goes on as (a restart, `333-nano
+    /// rotate`, an archive that signs as the node's identity).
+    #[must_use]
+    pub fn crossed_documents(&self, id: &Identity) -> Vec<Inception> {
+        let mut out: Vec<Inception> = Vec::new();
+        let mut at = *id;
+        // One upgrade and one crossing a switch: the walk is short.
+        while out.len() < 16 {
+            let Some(next) = self.journal.get(&crossed_key(&at)).and_then(|b| Inception::from_bytes(&b)) else {
                 break;
-            }
+            };
+            at = next.identity();
+            out.push(next);
         }
-        let key = self.turns.get(&local.id).and_then(|t| t.head).map(|h| h.0);
-        match now {
-            Some(next) if key == Some(*next.public()) => next,
-            _ => {
-                self.journal.put(&hops_key(&local.id), &[]);
-                local
-            }
-        }
+        out
     }
 
-    /// From the first epoch of a switch each local identity not on the new
-    /// suite crosses with all the bridges the network holds for it.
+    /// The newest document of a local identity whose file holds `inc`.
+    #[must_use]
+    pub fn newest_document(&self, inc: &Inception) -> Inception {
+        self.crossed_documents(&inc.identity()).last().copied().unwrap_or(*inc)
+    }
+
+    /// `local` under the documents its crossings made (a restart).
+    pub(crate) fn reopen_crossed(&self, mut local: Local) -> Local {
+        for doc in self.crossed_documents(&local.id) {
+            let Some(next) = local.reopen(doc) else {
+                break;
+            };
+            local = next;
+        }
+        local
+    }
+
+    /// On a build that names a switch, each live local identity of document
+    /// version 1 moves to one with bridges before the switch's epoch, and from
+    /// a switch's epoch each one not on its suite crosses with all the bridges
+    /// the network holds for it. It goes on
+    /// under the new name even when the record comes too late for others to
+    /// take: they know it as a new name then.
     pub(crate) fn cross_own(&mut self, epoch: u64) {
-        let (Some(s), Some(genesis)) = (self.cfg.switch.filter(|s| epoch >= s.epoch), self.genesis) else {
+        let Some(network) = self.genesis else {
             return;
         };
         for i in 0..self.locals.len() {
-            let Some(l) = self.locals.get(i).filter(|l| l.suite() != s.suite && l.roots().is_some() && self.watch.find(&l.id).is_some()) else {
+            let Some(l) = self.locals.get(i).filter(|_| self.live(i)) else {
                 continue;
             };
-            if !self.live(i) || self.bridges_now(&l.id, &l.inception) != l.roots().map(n333_crypto::bridge::Roots::commitments) {
-                continue;
-            }
-            // Signed for the switch's epoch, whenever the node gets to it: a
-            // bridge signs once, so every node of the identity, early or late,
-            // signs the same bytes.
+            let upgrade = l.inception.version() == 1 && self.cfg.switch.is_some_and(|s| epoch < s.epoch);
+            let to = match self.cfg.switch.filter(|s| epoch >= s.epoch && l.suite() != s.suite) {
+                _ if upgrade => (l.suite(), epoch),
+                Some(s) if self.bridges_now(&l.id, &l.inception) == l.roots().map(Roots::commitments) => (s.suite, s.epoch),
+                _ => continue,
+            };
+            let generation = self.generation(&l.id);
             let Self { locals, platform, cfg, .. } = self;
             let Some(l) = locals.get(i) else {
                 continue;
             };
-            let made = crossing_with(l, s.suite, s.epoch, &genesis, cfg.rule, &mut |k, d, b| Some(platform.sign(k, d, b)));
-            let Some((bytes, next, marks)) = made else {
+            let to = Move { suite: to.0, epoch: to.1, generation, network: &network, rule: cfg.rule };
+            let Some((bytes, next, marks)) = crossing_with(l, &to, &mut |k, d, b| Some(platform.sign(k, d, b))) else {
                 continue;
             };
-            let (id, batch) = (next.id, next.inception.leaf_at(s.epoch).map(|a| a.batch));
-            let stored = self.take(&Item { kind: Kind::Crossing.number(), bytes }) == Outcome::Stored;
-            // Another node of the identity may have crossed first: its record is this one.
-            let held = self.turns.get(&id).and_then(|t| t.head).is_some_and(|h| h.0 == *next.public());
-            if !stored && !held {
-                continue;
-            }
-            if let Some(batch) = batch {
-                self.journal.put(&Local::chain_key(&id, batch), &marks);
-            }
-            let mut hops = self.journal.get(&hops_key(&id)).unwrap_or_default();
-            hops.extend_from_slice(&s.suite.number().to_be_bytes());
-            self.journal.put(&hops_key(&id), &hops);
-            if let Some(slot) = self.locals.get_mut(i) {
-                *slot = next;
-            }
+            let old = l.id;
+            self.take(&Item { kind: Kind::Crossing.number(), bytes });
+            self.journal.put(&Local::chain_key(&next.id, 0), &marks);
+            self.journal.put(&crossed_key(&old), &next.inception.to_bytes());
+            self.rename_local(i, next);
         }
+    }
+
+    /// Local identity `i` goes on as `next`.
+    fn rename_local(&mut self, i: usize, next: Local) {
+        let new = next.id;
+        let Some(slot) = self.locals.get_mut(i) else {
+            return;
+        };
+        let old = core::mem::replace(slot, next).id;
+        self.local_ids.remove(&old);
+        self.local_ids.insert(new, i);
+        self.own_addr.remove(&old);
+        self.own_key.remove(&old);
+        self.dht.table.remove(&new);
+        self.recenter();
+        self.refresh_kin();
     }
 }

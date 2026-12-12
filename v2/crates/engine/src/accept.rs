@@ -201,11 +201,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Ok(via) => via,
             Err(outcome) => return outcome,
         };
-        if Some(id) == self.genesis {
-            // The genesis's document bounds every identity's age (`check`); it is
-            // learned here even when the genesis falls outside this node's sample.
-            self.note_genesis(inc.created);
-        }
         if current != NONE && u64::from(current) == o.body.epoch {
             return self.contradicts(Kind::Address, Log::Address, current_at, bytes);
         }

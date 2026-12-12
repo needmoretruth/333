@@ -198,13 +198,16 @@ pub(crate) fn window(b: &Block) -> Out {
     Ok(vec![pair("on_body", hex(&encode(&OnFile { window: w, rows: on }))), pair("half_body", hex(&encode(&HalfFile { window: w, rows: half })))])
 }
 
+/// A manifest's file line: name, bytes, SHA-256, SHA3-256, BLAKE2s-256.
+type FileLine = (String, u64, [u8; 32], [u8; 32], [u8; 32]);
+
 #[derive(Serialize)]
 struct Manifest {
     net: u32,
     genesis: Identity,
     archiver: Vec<u8>,
     epoch: u64,
-    files: Vec<(String, u64, [u8; 32], [u8; 32], [u8; 32])>,
+    files: Vec<FileLine>,
 }
 
 /// A snapshot manifest of `file` inputs `NAME BYTES SHA256 SHA3 BLAKE2S`, by

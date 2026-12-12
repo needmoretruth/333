@@ -2242,7 +2242,6 @@ name = "n333-modkit"
 version = "0.11.4"
 dependencies = [
  "n333-crypto",
- "sha2 0.11.2",
  "tokio",
 ]
 

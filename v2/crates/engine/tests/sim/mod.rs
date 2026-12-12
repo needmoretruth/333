@@ -77,6 +77,9 @@ pub struct Machine {
     /// The newest recovery or retirement its owner made, kept beside the
     /// seed as `333-nano rotate` keeps it in the identity file.
     pub rotation: Option<Vec<u8>>,
+    /// The document its identity file holds: the one it was made with, or
+    /// the one its last recovery moved (a crossing's comes from the journal).
+    pub first: Option<n333_wire::Inception>,
     pub up: bool,
     /// Drops every leaf it would send that is not its own (an attacker that hides).
     pub hides: bool,
@@ -109,6 +112,7 @@ impl Machine {
             seed,
             roots: None,
             rotation: None,
+            first: None,
             up: true,
             hides: false,
             events: Vec::new(),
@@ -219,8 +223,10 @@ impl Net {
         let suite = n333_engine::Switch::suite_at(cfg.switch, self.epoch());
         let (local, marks) = Local::create_in(Seed::from_bytes(seed), self.epoch(), self.height, suite).unwrap();
         engine.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
+        let first = local.inception;
         engine.add_local(local);
         self.machines.push(Machine::new(engine, cfg, seed));
+        self.machines[i].first = Some(first);
         i
     }
 
@@ -253,12 +259,10 @@ impl Net {
     pub fn restart(&mut self, i: usize) {
         self.down(i);
         let old = self.machines[i].engine.take().unwrap();
-        let inception = old.locals()[0].inception;
+        let inception = self.machines[i].first.unwrap_or(old.locals()[0].inception);
         let cfg = self.machines[i].cfg.clone();
+        // The engine walks the crossings from the document the file holds.
         let local = Local::open(Seed::from_bytes(self.machines[i].seed), inception).or_else(|| self.turned_local(i, inception));
-        // A genesis of version 1 holds roots its machine keeps beside the
-        // seed (`Net::v1_genesis`).
-        let local = local.map(|l| if l.roots().is_none() { l.with_roots(n333_crypto::bridge::Roots::from_secret(&self.machines[i].seed)) } else { l });
         let mut engine = Engine::new(cfg, old.into_journal(), Fake { n: i as u64 * 1_000_000 + self.now }, self.now);
         engine.add_local(local.unwrap());
         self.machines[i].engine = Some(engine);

@@ -161,6 +161,10 @@ fn inception(b: &Block) -> Out {
         next: if b.input("next").is_some() { b32(b, "next")? } else { [0; 32] },
         recovery: commitments(b, "recovery")?,
         bridges: commitments(b, "bridges")?,
+        after: match b.input("suite") {
+            Some(_) => Some(n333_wire::After { suite: num(b, "suite")?, generation: num(b, "generation")?, ancestor: b32(b, "ancestor")? }),
+            None => None,
+        },
         nonce: num(b, "nonce")?,
     };
     let id = inc.identity();
@@ -209,7 +213,7 @@ pub(crate) fn sample_document(s: &Seed) -> Inception {
     let key = SecretKey::derive(s, 0).public();
     let anchor = Checkpoints::build(&batch_seed(s, 0), &Tweak::new(&key, 0), 5).map(|c| c.0).unwrap_or_default();
     let next = SecretKey::derive(s, 1).public().commitment();
-    let mut inc = Inception { created: 28_125_000, height: 5, key, anchor, next, recovery: None, bridges: None, nonce: 0 };
+    let mut inc = Inception { created: 28_125_000, height: 5, key, anchor, next, recovery: None, bridges: None, after: None, nonce: 0 };
     inc.nonce = inc.search(0, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).unwrap_or(0);
     inc
 }

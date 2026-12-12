@@ -2,8 +2,8 @@
 //! generation, or ending it for good (spec/stable.md 12.5).
 //!
 //! The backup's recovery bridges (one per family of
-//! `n333_crypto::BRIDGE_FAMILIES`, committed to by the document or by the
-//! pinned genesis) sign the record's claim with leaf `k` for generation `k`,
+//! `n333_crypto::BRIDGE_FAMILIES`, committed to by the document) sign the
+//! record's claim with leaf `k` for generation `k`,
 //! or the retirement leaf; the new key signs the whole record. A node takes it
 //! only with the signature of every recovery bridge, before a switch and after
 //! it alike: no break of one family moves an identity.
@@ -119,7 +119,6 @@ fn turn_of(r: &Recovery, inc: &Inception, at: u32, item: u64) -> Option<Turn> {
         item,
         key: 0,
         suite: head.map_or(Suite::One, |h| h.0),
-        kind: Kind::Recovery,
         generation: r.generation,
         bridges: r.to.as_ref().map_or([[0; 32]; 2], |m| in_order(&m.bridges)),
     })
@@ -136,7 +135,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return Outcome::Refused("malformed identity document");
         };
         let id = inc.identity();
-        let leaf = r.to.is_none() || (1..RETIRE_LEAF).contains(&u32::from(r.generation));
+        // A document a crossing made after a recovery starts at that
+        // generation: its leaf signed already, so a move goes past it.
+        let leaf = r.to.is_none() || ((1..RETIRE_LEAF).contains(&u32::from(r.generation)) && r.generation > inc.generation());
         if !leaf || !self.rule_known(r.rule) || r.epoch > self.epoch + 1 || id.prefix() != Prefix::Faithful || inc.created < self.floor() {
             return Outcome::Refused("recovery fails its checks");
         }

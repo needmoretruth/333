@@ -1,6 +1,6 @@
-//! How an identity moves: the newest recovery, retirement or crossing of each
-//! identity a node holds, and what changes when it takes one (spec/stable.md
-//! 12).
+//! How an identity moves to a new key: the newest recovery or retirement of
+//! each identity a node holds, and what changes when it takes one
+//! (spec/stable.md 12.5). A crossing makes a new name instead (`crate::cross`).
 //!
 //! A node keeps the newest record of each identity ([`Turn::rank`]) in memory
 //! as a [`Turn`], on disk as the exact bytes. From the moment it takes one it
@@ -20,7 +20,7 @@ use n333_msg::{Address, Item, open_signed};
 use n333_roll::NONE;
 use n333_wire::{Identity, Inception, Kind, Signed};
 
-/// The newest recovery, retirement or crossing this node took of one identity.
+/// The newest recovery or retirement this node took of one identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Turn {
     /// The epoch it was made in: leaves of earlier epochs are refused.
@@ -36,10 +36,7 @@ pub(crate) struct Turn {
     pub key: u64,
     /// The suite the new key signs in and the chain hashes in.
     pub suite: Suite,
-    /// [`Kind::Recovery`] or [`Kind::Crossing`].
-    pub kind: Kind,
-    /// The key generation: a recovery's, or for a crossing that of the
-    /// identity it moved.
+    /// The key generation the recovery moved to.
     pub generation: u8,
     /// The bridges the identity holds from now on: they sign its next
     /// crossing.
@@ -47,31 +44,24 @@ pub(crate) struct Turn {
 }
 
 impl Turn {
-    /// The kind and log of the record it was made of.
-    pub(crate) fn record(&self) -> (Kind, Log) {
-        if self.kind == Kind::Crossing { (Kind::Crossing, Log::Crossing) } else { (Kind::Recovery, Log::Rotation) }
-    }
-
     /// Its rank among the records of its identity: a retirement above all,
-    /// then the later generation, then within one generation the crossing of
-    /// the later switch. The epoch a recovery was made in does not count (its
-    /// bridges do not sign it), so of two records of one rank the first taken
-    /// stays.
-    pub(crate) fn rank(&self) -> (bool, u8, u64) {
-        let crossed = if self.kind == Kind::Crossing { self.epoch } else { 0 };
-        (self.head.is_none(), self.generation, crossed)
+    /// then the later generation. The epoch a recovery was made in does not
+    /// count (its bridges do not sign it), so of two records of one rank the
+    /// first taken stays.
+    pub(crate) const fn rank(&self) -> (bool, u8) {
+        (self.head.is_none(), self.generation)
     }
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// The key `id`'s records are signed with now and the suite it signs in:
-    /// its newest turn's, or its document's in the suite the network ran on
-    /// when the document was made; `None` once it is retired. The suite comes
+    /// its newest turn's, or its document's in the suite the document names;
+    /// `None` once it is retired. The suite comes
     /// with the key because whoever breaks one scheme's hash forges its
     /// signatures under any key bytes: a record signed in another scheme than
     /// its key's says nothing (spec/stable.md 12.3).
     pub(crate) fn signing_key(&self, id: &Identity, inc: &Inception) -> Option<(PublicKey, Suite)> {
-        self.turns.get(id).map_or(Some((inc.key, self.suite_at(inc.created))), |t| t.head.map(|h| (h.0, t.suite)))
+        self.turns.get(id).map_or(inc.suite().map(|s| (inc.key, s)), |t| t.head.map(|h| (h.0, t.suite)))
     }
 
     /// The chain `id`'s leaf of `epoch` is checked on: the key that tweaks it,
@@ -81,7 +71,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// refused (spec/stable.md 12).
     pub(crate) fn chain_start(&self, id: &Identity, inc: &Inception, epoch: u64) -> Result<(PublicKey, u32, Digest, Suite), Outcome> {
         let (key, batch, anchor, suite) = match self.turns.get(id) {
-            None => (inc.key, 0, inc.anchor, self.suite_at(inc.created)),
+            None => (inc.key, 0, inc.anchor, inc.suite().ok_or(Outcome::Refused("a suite this build does not know"))?),
             Some(Turn { head: None, .. }) => return Err(Outcome::Refused("retired")),
             Some(t) if epoch < t.epoch => return Err(Outcome::Refused("before the rotation")),
             Some(Turn { head: Some((k, b, a)), suite, .. }) => (*k, *b, *a, *suite),
@@ -108,17 +98,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if self.turns.get(&id).is_some_and(|t| turn.rank() <= t.rank()) {
             return Outcome::Known;
         }
-        let Some(at) = self.journal.append(turn.record().1, bytes) else {
+        let Some(at) = self.journal.append(Log::Rotation, bytes) else {
             return Outcome::Refused("storage");
         };
         self.turn_to(id, Turn { at, ..turn });
         Outcome::Stored
     }
 
-    /// The generation of `id`'s key now (0: its document's).
+    /// The generation of `id`'s key now: its newest recovery's, else its
+    /// document's (0 but for a document a crossing made after a recovery).
     #[must_use]
     pub fn generation(&self, id: &Identity) -> u8 {
-        self.turns.get(id).map_or(0, |t| t.generation)
+        self.turns.get(id).map_or_else(|| self.inception_of(id).map_or(0, |d| d.generation()), |t| t.generation)
     }
 
     /// Moves `id` to `t`: from now on only the new key and chain count, and a
@@ -127,11 +118,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         t.key = self.watch.find(&id).map_or_else(|| self.turns.get(&id).map_or(0, |h| h.key), |(_, m)| m.key);
         self.hold_turn(id, t);
         self.batches.retain(|(i, _), _| *i != id);
-        if t.kind == Kind::Crossing {
-            self.log(Event::Crossed { identity: id, suite: t.suite.number() });
-        } else {
-            self.log(Event::Rotated { identity: id, retired: t.head.is_none() });
-        }
+        self.log(Event::Rotated { identity: id, retired: t.head.is_none() });
         let Some((key, ..)) = t.head else {
             if let Some(e) = self.watch.remove(&id) {
                 self.forget_entry(&e);
@@ -165,7 +152,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Checks an address record's signature against `id`'s key now. For one
-    /// not `watched` yet, a waiting recovery's or crossing's key may sign it
+    /// not `watched` yet, a waiting recovery's key may sign it
     /// instead: the record then comes back, to be taken once the address made
     /// it watched.
     pub(crate) fn check_address(&mut self, id: &Identity, inc: &Inception, signed: &Signed, watched: bool) -> Result<Vec<Item>, Outcome> {
@@ -175,7 +162,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         match self.signed_by(&signer, suite, domain::REC_ADDR, signed) {
             None => Err(Outcome::Pending),
             Some(true) => Ok(Vec::new()),
-            Some(false) => match (!watched).then(|| self.pending_rotation(id, inc, signed)).flatten() {
+            Some(false) => match (!watched).then(|| self.pending_rotation(id, signed)).flatten() {
                 Some(chain) => Ok(chain),
                 None => Err(Outcome::Refused("address signature")),
             },
@@ -183,30 +170,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// For an identity this node does not watch yet whose address record does
-    /// not check against its document: the waiting records that move it to
-    /// the key that signed `address`, oldest first (a recovery, the crossings
-    /// after it, or crossings from the document's bridges). The records wait
-    /// for the address (which carries the sample key) and the address for the
-    /// records (which carry the key).
-    pub(crate) fn pending_rotation(&mut self, id: &Identity, inc: &Inception, address: &Signed) -> Option<Vec<Item>> {
-        let crossings = self.pending_crossings(id);
-        let born = self.suite_at(inc.created);
-        let mut starts: Vec<(Option<Item>, [Digest; 2], (PublicKey, Suite))> =
-            self.pledges(inc).map(|p| (None, p.bridges, (inc.key, born))).into_iter().collect();
-        starts.extend(self.pending_recoveries(id).into_iter().map(|(item, b, k)| (Some(item), b, k)));
-        for (first, mut bridges, mut key) in starts {
-            let mut chain: Vec<Item> = first.into_iter().collect();
-            // One crossing a switch: no chain is longer than the crossings waiting.
-            for _ in 0..=crossings.len() {
-                if !chain.is_empty() && self.signed_by(&key.0, key.1, domain::REC_ADDR, address) == Some(true) {
-                    return Some(chain);
-                }
-                let left: Vec<_> = crossings.iter().filter(|(i, ..)| !chain.contains(i)).cloned().collect();
-                let Some((item, next, k)) = self.crossing_after(&bridges, &left) else {
-                    break;
-                };
-                chain.push(item);
-                (bridges, key) = (next, k);
+    /// not check against its document: the waiting recovery that moves it to
+    /// the key that signed `address`. The recovery waits for the address
+    /// (which carries the sample key) and the address for the recovery (which
+    /// carries the key).
+    pub(crate) fn pending_rotation(&mut self, id: &Identity, address: &Signed) -> Option<Vec<Item>> {
+        for (item, _, (key, suite)) in self.pending_recoveries(id) {
+            if self.signed_by(&key, suite, domain::REC_ADDR, address) == Some(true) {
+                return Some(alloc::vec![item]);
             }
         }
         None
@@ -256,36 +227,29 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    /// The rotation record of `id` to send with its address while it is fresh
-    /// (made this epoch or the last): the nodes it goes to need it to check the
-    /// address and leaves that follow.
+    /// The recovery or crossing record of `id` to send with its address while
+    /// it is fresh (made this epoch or the last): the nodes it goes to need it
+    /// to check the address and leaves that follow, or to move the old name.
     pub(crate) fn fresh_rotation(&self, id: &Identity) -> Option<Item> {
-        let t = self.turns.get(id).filter(|t| t.epoch + 1 >= self.epoch)?;
-        self.turn_item(t)
+        let t = self.turns.get(id).filter(|t| t.epoch + 1 >= self.epoch);
+        t.and_then(|t| self.turn_item(t)).or_else(|| self.fresh_crossing(id))
     }
 
-    /// Holds `t` as `id`'s newest turn, and the records it stands on.
+    /// Holds `t` as `id`'s newest turn.
     pub(crate) fn hold_turn(&mut self, id: Identity, t: Turn) {
-        let chain = self.chains.entry(id).or_default();
-        if t.kind != Kind::Crossing {
-            chain.clear();
-        }
-        chain.push((t.kind, t.at, t.item));
         self.turns.insert(id, t);
     }
 
-    /// The records `id`'s newest turn stands on, oldest first, as they are
-    /// passed on.
+    /// The records that move `id` as they are passed on: its newest recovery
+    /// and the crossing that made it while fresh.
     pub(crate) fn turn_items(&self, id: &Identity) -> Vec<Item> {
-        let log = |k: Kind| if k == Kind::Crossing { Log::Crossing } else { Log::Rotation };
-        let chain = self.chains.get(id).map_or(&[][..], Vec::as_slice);
-        chain.iter().filter_map(|(k, at, _)| Some(Item { kind: k.number(), bytes: self.journal.read(log(*k), *at)? })).collect()
+        let turn = self.turns.get(id).and_then(|t| self.turn_item(t));
+        turn.into_iter().chain(self.fresh_crossing(id)).collect()
     }
 
     /// The record `t` was made of, as it is passed on.
     pub(crate) fn turn_item(&self, t: &Turn) -> Option<Item> {
-        let (kind, log) = t.record();
-        Some(Item { kind: kind.number(), bytes: self.journal.read(log, t.at)? })
+        Some(Item { kind: Kind::Recovery.number(), bytes: self.journal.read(Log::Rotation, t.at)? })
     }
 
     /// How many identities this node knows to be retired.

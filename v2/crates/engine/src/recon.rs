@@ -110,10 +110,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         for (id, t) in self.turns.iter().filter(|_| bridges) {
             let retired = t.head.is_none() && (inside(range, t.key) || locals && self.is_local(id));
             if let Some(key) = keys.get(id).copied().or_else(|| retired.then_some(t.key)) {
-                for &(kind, at, item) in self.chains.get(id).map_or(&[][..], Vec::as_slice) {
-                    let log = if kind == Kind::Crossing { Log::Crossing } else { Log::Rotation };
-                    out.push(Entry { id: item, kind: kind.number(), log, at, key });
-                }
+                out.push(Entry { id: t.item, kind: Kind::Recovery.number(), log: Log::Rotation, at: t.at, key });
+            }
+        }
+        // A crossing goes while fresh, by the new name's key or the old one's.
+        for (new, c) in self.crossings.iter().filter(|(_, c)| bridges && self.epoch <= c.epoch + 1) {
+            if let Some(key) = keys.get(new).or_else(|| keys.get(&c.old)).copied() {
+                out.push(Entry { id: c.item, kind: Kind::Crossing.number(), log: Log::Crossing, at: c.at, key });
             }
         }
         out

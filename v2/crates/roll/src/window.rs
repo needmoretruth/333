@@ -82,6 +82,16 @@ impl Window {
         out
     }
 
+    /// The bits set in either.
+    #[must_use]
+    pub fn or(&self, other: &Self) -> Self {
+        let mut out = *self;
+        for (a, b) in out.0.iter_mut().zip(other.0) {
+            *a |= b;
+        }
+        out
+    }
+
     /// The bits set here and not in `other`.
     #[must_use]
     pub fn minus(&self, other: &Self) -> Self {

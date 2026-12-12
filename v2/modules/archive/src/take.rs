@@ -173,6 +173,15 @@ pub(crate) fn progress(staging: &Path) -> (u64, u64) {
     (have, m.files.iter().map(|f| f.bytes).sum())
 }
 
+/// Checks a whole snapshot taken into `staging` as any snapshot ([`import`])
+/// and lets the staging directory go either way.
+async fn import_taken(o: &Opts, staging: &std::path::Path) -> Result<(Archive, Manifest), String> {
+    let keys = keys_for(&o.node, &std::fs::read(staging.join(MANIFEST)).unwrap_or_default(), o.trust.as_ref()).await;
+    let taken = import(&DirSource(staging.to_path_buf()), &o.dir, o.trust.as_ref(), &keys);
+    let _ = std::fs::remove_dir_all(staging);
+    taken
+}
+
 /// Takes a snapshot over 333 into the archive's directory: each epoch it tries
 /// the archives its node knows to offer one, the trusted one first, until one is
 /// whole; then checks it as any snapshot ([`import`]).
@@ -197,20 +206,11 @@ pub(crate) async fn over_333(o: &Opts) -> Result<(Archive, Manifest), String> {
         }
         for s in &servers {
             match take_from(s, st.via, me, &signer, &staging, o.trust.as_ref(), &o.node).await {
-                Ok(_) => match import(
-                    &DirSource(staging.clone()),
-                    &o.dir,
-                    o.trust.as_ref(),
-                    &keys_for(&o.node, &std::fs::read(staging.join(MANIFEST)).unwrap_or_default(), o.trust.as_ref()).await,
-                ) {
-                    Ok(taken) => {
-                        let _ = std::fs::remove_dir_all(&staging);
-                        return Ok(taken);
-                    }
+                Ok(_) => match import_taken(o, &staging).await {
+                    Ok(taken) => return Ok(taken),
                     Err(e) => {
                         eprintln!("snapshot of {} refused: {e}", short(&s.id));
                         refused.insert(s.id);
-                        let _ = std::fs::remove_dir_all(&staging);
                     }
                 },
                 Err(Stop::Failed(Failure::Refused(code))) => eprintln!("server {} refused ({})", short(&s.id), refusal(code)),

@@ -6,8 +6,9 @@
 //! a stranger can make this node do for the price of a 74-byte frame: made-up
 //! values for identities whose address records it got in (each costing their age
 //! to refute) would otherwise turn a trickle of frames into all of this node's
-//! time. So no identity is older than the network (its genesis's creation epoch,
-//! [`FIRST_DAY`] until that is known), and every check longer than
+//! time. So no identity is older than the network ([`FIRST_DAY`], a number the
+//! program carries: no document, the genesis's included, moves it), and every
+//! check longer than
 //! [`FREE_STEPS`] draws its steps from the sender's share of this epoch and from
 //! the epoch's whole. What is left over waits for the next epoch's budget; a node
 //! that watches an identity steadily never spends any of it.
@@ -51,9 +52,6 @@ pub(crate) fn epoch_steps(watch: usize) -> u64 {
 /// one account (the epoch's whole still bounds them).
 const MAX_PAYERS: usize = 1024;
 
-/// The storage key of the genesis's creation epoch, once known.
-pub(crate) const FLOOR_KEY: &str = "floor";
-
 /// Who a check is done for: the sender of the value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Payer {
@@ -65,7 +63,7 @@ pub(crate) enum Payer {
     Rest,
 }
 
-/// This epoch's spending, and the creation epoch of the genesis.
+/// This epoch's spending.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Checks {
     epoch: u64,
@@ -75,8 +73,6 @@ pub(crate) struct Checks {
     pub(crate) deferred: u64,
     /// Steps of long checks done this run (for measurement).
     pub(crate) steps: u64,
-    /// The genesis's creation epoch, once its document was seen.
-    pub(crate) genesis_created: Option<u64>,
 }
 
 impl Checks {
@@ -117,15 +113,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// The earliest epoch an identity of this network may have been made in.
     pub(crate) fn floor(&self) -> u64 {
-        epoch_at(FIRST_DAY, self.cfg.net).max(self.checks.genesis_created.unwrap_or(0))
-    }
-
-    /// Notes the genesis's creation epoch from its document (once).
-    pub(crate) fn note_genesis(&mut self, created: u64) {
-        if self.checks.genesis_created.is_none() {
-            self.checks.genesis_created = Some(created);
-            self.journal.put(FLOOR_KEY, &created.to_be_bytes());
-        }
+        epoch_at(FIRST_DAY, self.cfg.net)
     }
 
     /// The payer of a check of a value that came on `conn`.
