@@ -195,6 +195,7 @@ mod traffic;
 mod trial;
 #[cfg(unix)]
 mod vpn;
+#[cfg(unix)]
 mod wire;
 
 #[cfg(unix)]
