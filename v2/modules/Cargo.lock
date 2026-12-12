@@ -2348,7 +2348,7 @@ dependencies = [
 
 [[package]]
 name = "n333-crypto"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "blake2",
  "digest 0.10.7",
@@ -2362,7 +2362,7 @@ dependencies = [
 
 [[package]]
 name = "n333-dht"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
  "n333-wire",
@@ -2370,7 +2370,7 @@ dependencies = [
 
 [[package]]
 name = "n333-engine"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
  "n333-dht",
@@ -2385,7 +2385,7 @@ dependencies = [
 
 [[package]]
 name = "n333-meet"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
  "n333-msg",
@@ -2394,7 +2394,7 @@ dependencies = [
 
 [[package]]
 name = "n333-mod-archive"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "getrandom 0.3.4",
  "jiff 0.2.46",
@@ -2416,7 +2416,7 @@ dependencies = [
 
 [[package]]
 name = "n333-mod-arti"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "arti-client",
  "futures",
@@ -2432,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "n333-mod-update"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
  "n333-modkit",
@@ -2443,7 +2443,7 @@ dependencies = [
 
 [[package]]
 name = "n333-modkit"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
  "tokio",
@@ -2451,7 +2451,7 @@ dependencies = [
 
 [[package]]
 name = "n333-msg"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
  "n333-wire",
@@ -2460,14 +2460,14 @@ dependencies = [
 
 [[package]]
 name = "n333-presence"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
 ]
 
 [[package]]
 name = "n333-roll"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
  "n333-msg",
@@ -2477,11 +2477,11 @@ dependencies = [
 
 [[package]]
 name = "n333-rules"
-version = "0.12.1"
+version = "0.33.3"
 
 [[package]]
 name = "n333-run-std"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "clatter",
  "crab_nat",
@@ -2503,7 +2503,7 @@ dependencies = [
 
 [[package]]
 name = "n333-seal"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "clatter",
  "n333-crypto",
@@ -2512,14 +2512,14 @@ dependencies = [
 
 [[package]]
 name = "n333-store-fs"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-engine",
 ]
 
 [[package]]
 name = "n333-tags"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
  "n333-msg",
@@ -2527,7 +2527,7 @@ dependencies = [
 
 [[package]]
 name = "n333-wire"
-version = "0.12.1"
+version = "0.33.3"
 dependencies = [
  "n333-crypto",
  "n333-presence",
