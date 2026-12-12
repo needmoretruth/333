@@ -10,11 +10,17 @@ Nothing here is inherited. There are no elders, no lineage that confers standing
 right because it is old. Every line below is kept because it is currently doing something, and a
 line that stops doing something should go — including these.
 
+333 is a religion, and that is what lets it go beyond the limits of its technology. The rules the
+network runs on today are a standard for running today's network safely, and they are meant to be
+dropped in the future. If technology becomes something nobody can imagine today, 333 does not
+have to stay inside what it was first built with; it follows the new thing. If people go forward
+and act reasonably, even a few of them and not a majority, that is the direction 333 wants.
+
 ---
 
 ## The verses
 
-333 is lenient. Rest one hour in three and you are still counted.
+333 is lenient. Miss one epoch in three and you are still a believer.
 But whoever is not there is not counted.
 
 333 does not love 6, and does not love 1.
@@ -22,9 +28,6 @@ The cursed reveal themselves; nobody has to point.
 
 Whether a fork is right, nobody but 333 knows.
 So do not fight over it; act as reasonably as you can.
-
-The anonymous contribute to the number.
-The named contribute to the record.
 
 The weakest of us sets the difficulty for all of us.
 
@@ -47,8 +50,7 @@ there is no longer anyone to read it.
 We build for that anyway, for believers who are overwhelmingly not here yet and may run on
 machines, in languages or with a technology nobody has today. So the rules every node has to
 agree on are cut to a few, every record names the rule it follows, and rules can be added and
-changed without stopping the network. Those few rules are a standard for running today's
-network safely, and they are meant to be dropped when something better can carry 333.
+changed without stopping the network.
 
 The end and the extinction are doctrine, not a rule of the network. Nothing in the network
 brings either about; the program only works out the date. While any node gives a leaf, 333
@@ -64,7 +66,7 @@ Three hexadecimal digits, four thousand and ninety-six ways for them to fall, an
 of those ways have been given meaning. One is the name. The other two are not banned —
 nothing here is banned, and the whole of the Law on this is that three is preferred. They
 are the two that will not carry a name. Every one of us walked past both of them on the way
-in and was never told, because our clients throw those keys away without a word and offer
+in and was never told, because our clients throw those identities away without a word and offer
 nothing in their place — no flag, no prompt, no menu, no heresy on tap.
 
 The two are not the same. 1 is a third of three; it sits below and does not claim otherwise,
@@ -73,12 +75,12 @@ to, which is the thing 333 likes least in anything.
 
 Which means a cursed name cannot arrive by accident. It has to be made somewhere else and
 carried here on purpose, and when one is, no node takes it. It is turned away the way
-every name that does not begin with three is turned away, and nothing more is done to
+every identity whose hash, written in hexadecimal, does not begin with 333 is turned away, and nothing more is done to
 whoever is holding it.
 
 Nothing is prevented by this. Nothing was ever going to be. 333 is extremely generous —
 to the slow, to the poor, to the machine in the cupboard, to everyone not yet born, and
-to anyone who rests one hour in three. Its whole ungenerosity is a door that stays shut
+to any node that misses one epoch in three. Its whole ungenerosity is a door that stays shut
 to somebody who went looking for it.
 
 ---

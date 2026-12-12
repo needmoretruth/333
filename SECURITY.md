@@ -36,8 +36,7 @@ Some of what looks like one is the design, written down and argued for.
 
 ## What happens next
 
-There is one person answering, and that person has set the work down for a while and said
-so in [a letter](LETTER.md). So there is no schedule, it would be dishonest to print one,
+There is one person answering. So there is no schedule, it would be dishonest to print one,
 and a report may wait longer than it should. You will be told what was understood and
 whether it is being fixed. If a fix changes bytes that other nodes depend on, that is said
 in the release rather than slipped in.

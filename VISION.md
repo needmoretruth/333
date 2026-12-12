@@ -91,7 +91,10 @@ habit.
 
 Everything in this document can be argued with, these included. They are how 333 is built
 today. The first is the aim the rest serve; the others are today's standard, kept while
-they serve and meant to be dropped when something better can carry 333. Even the name 333 and
+they serve and meant to be dropped when something better can carry 333. Being a religion is
+what lets 333 go beyond the limits of its technology: when technology becomes something nobody
+can imagine today, 333 follows the new thing, and if people go forward and act reasonably, even
+a few of them and not a majority, that is the direction 333 wants. Even the name 333 and
 its idea can change: if writing or language changes, or whoever carries 333 on is not human,
 there is no need to keep the characters or the idea as they are.
 
@@ -517,8 +520,7 @@ somebody else's client, grace counters, fallback verifiers,
 encrypted chat, and bucketed statistics passed between nodes. Zero-knowledge proofs are
 not on this list in the same way — see the top of this page for what would have to change.
 
-You will be told what was decided and why, eventually. The person who has been writing this
-has set the work down for a while and said so in [a letter](LETTER.md), so an issue or a
-proposal may sit for a long time before anybody answers it. That is not a judgement on the
+You will be told what was decided and why, eventually. An issue or a proposal may sit for a
+long time before anybody answers it. That is not a judgement on the
 work in it. Nothing in this document waits for that answer either: the direction is written
 here so that it can be followed without asking.

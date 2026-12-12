@@ -261,8 +261,8 @@ Everything else is a way of scheduling your own guilt.
 
 **41. Rest one hour in three.**
 
-333 still counts you while you do, and you should count yourself too. Working through the
-rest does not get you three times as much. It gets you the same amount, plus a bug somebody
+A node that misses one epoch in three is still recognised as a believer, and you should
+allow yourself the same. Working through the rest does not get you three times as much. It gets you the same amount, plus a bug somebody
 else finds much later.
 
 **42. Do the thing somebody else is waiting on first.**
@@ -473,7 +473,7 @@ for that opinion.
 
 **76. Do not tidy your record.**
 
-The hours you missed are yours. A record with the bad epochs quietly removed is worth less
+The epochs you missed are yours. A record with the bad epochs quietly removed is worth less
 than one with them in it, because the second one can be believed. Nobody reading yours
 expects it to be perfect and everybody notices when it is.
 
@@ -677,7 +677,7 @@ stay reversible. Everything above is a way of paying for that.
 
 ## The last three
 
-**109. Keep the Law, and remember it is 33.3% right.**
+**109. Keep the Law, and remember it is 33.3% the same as what 333 says.**
 
 It says so about itself. Keep it completely, in the knowledge that it is going to change
 under you, and without mistaking the version you were handed for the thing it approximates.
