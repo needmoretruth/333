@@ -67,7 +67,7 @@ pub use ahead::{Ahead, Named};
 pub use answer::{JOIN_BYTES, answer_node, answer_source};
 pub use command::{Command, ConnId, Event, Seal};
 pub use contact::JoinFailure;
-pub use crossing::{Move, crossing_record, crossing_with};
+pub use crossing::{Move, crossing_record, crossing_with, move_record, move_with};
 pub use drawing::Drawn;
 pub use engine::{Config, Engine, HISTORY_STANDARD, RELEASED_SWITCH, Switch, WATCH_PC, WATCH_SMALL};
 pub use entry::Source;

@@ -1,7 +1,8 @@
 //! Making crossings (spec/stable.md 12.4): from a switch's epoch each local
 //! identity signs one with all its bridges and goes on under a new name in the
 //! new suite; before a switch an identity of document version 1 moves to a
-//! document with bridges, signed by its key.
+//! document with bridges, signed by its key, or by its backup's recovery key
+//! to one the backup alone makes ([`move_record`]).
 //!
 //! The new document is made from the identity's roots and old document alone,
 //! so every machine of the identity, early or late, signs the same claim. It
@@ -14,8 +15,8 @@ use crate::platform::Platform;
 use crate::recover::{KeySign, deterministic, key_proof};
 use alloc::vec::Vec;
 use n333_crypto::bridge::{Roots, sign_all};
-use n333_crypto::{BRIDGE_FAMILIES, Suite, domain};
-use n333_msg::{Crossing, Item, bound, open_canonical, proofs, seal_proofs};
+use n333_crypto::{BRIDGE_FAMILIES, Backup, SecretKey, Suite, domain};
+use n333_msg::{Crossing, Item, Proof, bound, open_canonical, proofs, seal_proofs};
 use n333_wire::{Identity, Inception, Kind, encode};
 
 /// The storage key of the document a local identity's crossing made.
@@ -63,6 +64,33 @@ pub fn crossing_with(local: &Local, to: &Move<'_>, key_sign: KeySign<'_>) -> Opt
     } else {
         proofs(sign_all(local.roots()?, &BRIDGE_FAMILIES, 0, &claim, &body.claim())?)
     };
+    all.push(key_proof(&next, &bound(domain::REC_CROSS_KEY, to.network), &encode(&body), key_sign)?);
+    Some((encode(&seal_proofs(&body, &all)), next, marks))
+}
+
+/// The move by the backup of `old`, a document of version 1, to the document
+/// [`Local::moved`] makes (spec/stable.md 12.4): `key`, the key `old`'s `next`
+/// commits to, signs the claim, and the new key the whole record. Taken
+/// before a switch, above a move its node key signed. `to.generation` is not
+/// read: the new document is of generation 1. Returns the record, the new
+/// local half and its first chain's checkpoints (stored under
+/// `Local::chain_key(id, 0)`); `None` when `key` is not the one `old` commits
+/// to.
+#[must_use]
+pub fn move_record(key: &SecretKey, backup: &Backup, old: &Inception, to: &Move<'_>) -> Option<(Vec<u8>, Local, Vec<u8>)> {
+    move_with(key, backup, old, to, &mut deterministic)
+}
+
+/// [`move_record`] with the keys' proofs made by `key_sign`.
+#[must_use]
+pub fn move_with(key: &SecretKey, backup: &Backup, old: &Inception, to: &Move<'_>, key_sign: KeySign<'_>) -> Option<(Vec<u8>, Local, Vec<u8>)> {
+    if old.version() != 1 || key.public().commitment() != old.next {
+        return None;
+    }
+    let (next, marks) = Local::moved(backup, old, to.suite, to.epoch, to.nonce)?;
+    let body = Crossing { rule: to.rule, inception: old.to_bytes().to_vec(), epoch: to.epoch, to: next.inception.to_bytes().to_vec() };
+    let (scheme, signature) = key_sign(key, &bound(domain::REC_CROSS_RECOVERY, to.network), &body.claim())?;
+    let mut all = alloc::vec![Proof { scheme, public: key.public().0.to_vec(), signature }];
     all.push(key_proof(&next, &bound(domain::REC_CROSS_KEY, to.network), &encode(&body), key_sign)?);
     Some((encode(&seal_proofs(&body, &all)), next, marks))
 }

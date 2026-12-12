@@ -7,19 +7,19 @@
 //! names their crossings made. Then the backup moves each of them to a new key
 //! generation, exactly as `333-nano rotate` does, and the home runs them all:
 //! a copy of the lost folder holds the old seed and falls quiet as nodes hear
-//! of the move. An identity whose first document is of version 1 has nothing
-//! beyond its seed that moves it: it runs again on the backup's first seed, and
-//! the user is told a copy still runs it too.
+//! of the move. A document of version 1 moves by the backup's recovery key to
+//! a new name the backup alone makes, and the others carry what they saw of
+//! the old name over to it (spec/stable.md 12.4).
 //!
 //! The backup stays in this process's memory only, as with `rotate`.
 
 use crate::catalog::say;
 use crate::{io_error, life, recover};
 use n333_crypto::Backup;
-use n333_engine::{Journal, Local, Order, Owner, Sought, recovery_record};
-use n333_rules::{BASE_RULE, epoch_at};
+use n333_engine::{Owner, Sought};
+use n333_rules::epoch_at;
 use n333_run_std::{Home, open, save_roots, unix_now, write_identity};
-use n333_wire::Inception;
+use n333_wire::{Identity, Inception};
 use std::time::{Duration, Instant};
 
 /// How long the node looks at most: a newcomer fills its watch from its first
@@ -101,52 +101,38 @@ fn write(home: &Home, backup: &Backup, sought: &Sought, found: Vec<(Inception, u
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     let genesis = engine.genesis().ok_or_else(|| say("rotate.no_network", &[]))?;
     let epoch = epoch_at(unix_now(), home.settings().map_err(|e| io_error(&home.dir, &e))?.net);
-    let suite = engine.suite_at(epoch);
-    let first = backup.seed(0);
-    // An identity of version 1 has nothing that moves it but its own key: its
-    // nodes run again on the first seed, unmoved (spec/stable.md 4.3).
-    let unmoved = found.iter().any(|(d, _)| sought.owner(d) == Some(Owner::VersionOne));
+    // A first document of version 1 moves by the backup's recovery key to a
+    // new name (spec/stable.md 4.3).
+    let key = found.iter().any(|(d, _)| sought.owner(d) == Some(Owner::VersionOne)).then(|| backup.recovery());
     let generation = found.iter().map(|(_, g)| *g).max().unwrap_or(0).saturating_add(1);
+    let mover = recover::Mover { backup: backup.clone(), key, generation: Some(generation), suite: engine.suite_at(epoch), epoch, genesis };
     let mut files = Vec::new();
     for (inc, _) in &found {
-        let other = || say("backup.other", &[&inc.identity().text()]);
-        let batch = inc.leaf_at(epoch).map_or(0, |at| at.batch);
-        if unmoved {
-            let local = Local::open(first.clone(), *inc).ok_or_else(other)?;
-            let (_, marks) = local.build_batch(batch).ok_or_else(other)?;
-            engine.journal_mut().put(&Local::chain_key(&inc.identity(), batch), &marks.to_bytes());
-            files.push((first.clone(), *inc, None, Vec::new()));
-            continue;
-        }
-        let secret = match sought.owner(inc) {
-            Some(Owner::FirstSeed) => Backup::from_bytes(*first.as_bytes()),
-            _ => backup.clone(),
-        };
-        let recovery = inc.recovery.ok_or_else(other)?;
-        let order = Order { inception: inc, recovery: &recovery, generation: Some(generation), suite, epoch, genesis: &genesis, rule: BASE_RULE };
-        let (record, local) = recovery_record(&secret, &order).ok_or_else(other)?;
-        let (local, marks) = local.ok_or_else(other)?;
-        engine.journal_mut().put(&Local::chain_key(&inc.identity(), batch), &marks);
-        files.push((local.seed().clone(), *inc, local.roots().cloned(), record));
+        files.push(mover.apply(&mut engine, inc, true)?);
     }
     drop(engine);
     let dir = home.dir.join("identities");
     std::fs::create_dir_all(&dir).map_err(|e| io_error(&dir, &e))?;
-    for (n, (seed, inc, roots, record)) in files.iter().enumerate() {
+    for (n, m) in files.iter().enumerate() {
         let file = dir.join(n.to_string());
+        let other = || say("backup.other", &[&m.inc.identity().text()]);
+        let (seed, roots) = m.run.as_ref().ok_or_else(other)?;
         if let Some(roots) = roots {
             save_roots(&file, roots).map_err(|e| io_error(&file, &e))?;
         }
-        write_identity(&file, seed, inc, record).map_err(|e| io_error(&file, &e))?;
+        write_identity(&file, seed, &m.inc, &m.record).map_err(|e| io_error(&file, &e))?;
     }
-    let name = found.first().map(|(d, _)| d.identity().text()).unwrap_or_default();
-    Ok(say(if unmoved { "restore.done_kept" } else { "restore.done" }, &[&name, &found.len().to_string()]))
+    let was = found.first().map(|(d, _)| d.identity()).unwrap_or(Identity([0; 32]));
+    let now = files.first().map_or(was, |m| m.inc.identity());
+    let count = found.len().to_string();
+    Ok(if now == was { say("restore.done", &[&was.text(), &count]) } else { say("restore.done_moved", &[&was.text(), &now.text(), &count]) })
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use n333_engine::Local;
 
     #[test]
     fn the_seek_answer_reads_back_first_node_first() {

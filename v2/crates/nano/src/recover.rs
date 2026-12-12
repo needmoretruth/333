@@ -1,6 +1,10 @@
 //! Surviving a leaked key: the backup shown once when an identity is made, and
 //! the two things it does later, `rotate` and `retire` (spec/stable.md 4.1, 7.5).
 //!
+//! A document of version 1 moves to a new name with a document the backup
+//! alone makes, signed by the backup's recovery key (spec/stable.md 12.4);
+//! its nodes go on under it as after a crossing.
+//!
 //! The user keeps one thing, the backup. The node's seed and the recovery
 //! bridges both come out of it one way, so the files on this computer never
 //! hold the backup or the recovery bridges: a copy of them lets a thief run the
@@ -16,11 +20,12 @@
 
 use crate::catalog::say;
 use crate::{io_error, life};
-use n333_crypto::Backup;
-use n333_engine::{Journal, Local, Order, recovery_record};
+use n333_crypto::bridge::Roots;
+use n333_crypto::{Backup, SecretKey, Seed, Suite};
+use n333_engine::{Journal, Local, Move, Order, Owner, Sought, move_record, recovery_record};
 use n333_rules::{BASE_RULE, epoch_at};
-use n333_run_std::{Home, Stored, open, unix_now};
-use n333_wire::{BACKUP_HRP, Inception, backup_text, parse_backup};
+use n333_run_std::{Home, Node, Stored, open, unix_now};
+use n333_wire::{BACKUP_HRP, Identity, Inception, Kind, backup_text, parse_backup};
 use std::io::{BufRead, Write};
 
 /// The backup's text to write down: its name, then the rest in groups of four
@@ -41,26 +46,37 @@ pub(crate) fn ask_line(prompt: &str) -> Result<String, String> {
     Ok(line)
 }
 
-/// The secret the recovery bridges of the home's identity come from: the
-/// backup the user types. An identity made before backups made them from its
-/// own seed: it can only be retired, and anyone who copied the seed can do the
-/// same, so the user confirms by typing the identity.
-fn secret(seed: &n333_crypto::Seed, inc: &n333_wire::Inception, pledged: &[n333_crypto::Digest; 2], retire: bool) -> Result<Backup, String> {
+/// What moves or retires the home's identity: its backup (for one made
+/// before backups, its seed taken as one), and for a document of version 1
+/// the key its `next` commits to. An identity made before backups can only be
+/// retired, and anyone who copied the seed can do the same, so the user
+/// confirms by typing the identity.
+fn secret(seed: &Seed, inc: &Inception, retire: bool) -> Result<(Backup, Option<SecretKey>), String> {
     let id = inc.identity().text();
     let own = Backup::from_bytes(*seed.as_bytes());
-    if own.recovery_roots().commitments() == *pledged {
+    let legacy = match inc.recovery {
+        Some(pledged) => own.recovery_roots().commitments() == pledged,
+        None => SecretKey::derive(seed, 1).public().commitment() == inc.next,
+    };
+    if legacy {
         if !retire {
             return Err(say("rotate.legacy", &[&id]));
         }
         let typed = ask_line(&say("retire.legacy", &[&id]))?;
-        return if typed.trim() == id { Ok(own) } else { Err(say("retire.not_confirmed", &[])) };
+        let key = inc.recovery.is_none().then(|| SecretKey::derive(seed, 1));
+        return if typed.trim() == id { Ok((own, key)) } else { Err(say("retire.not_confirmed", &[])) };
     }
     let typed = ask_line(&say("backup.ask", &[]))?;
     let backup = parse_backup(&typed).map(Backup::from_bytes).ok_or_else(|| say("backup.bad", &[]))?;
-    if backup.recovery_roots().commitments() != *pledged {
+    let fits = match inc.recovery {
+        Some(pledged) => backup.recovery_roots().commitments() == pledged,
+        None => backup.recovery().public().commitment() == inc.next,
+    };
+    if !fits {
         return Err(say("backup.other", &[&id]));
     }
-    Ok(backup)
+    let key = inc.recovery.is_none().then(|| backup.recovery());
+    Ok((backup, key))
 }
 
 /// `rotate` (`retire` false) or `retire`: makes the record from the backup,
@@ -74,14 +90,101 @@ pub(crate) fn turn(home: &Home, retire: bool) -> Result<String, String> {
     let engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     // After a crossing the identity goes on under the document it made.
     let inc = engine.newest_document(&first.inception);
-    let id = inc.identity();
     if retired(first) {
-        return Err(say("retire.already", &[&id.text()]));
+        return Err(say("retire.already", &[&inc.identity().text()]));
     }
-    let pledged = engine.pledges(&inc).ok_or_else(|| say("backup.other", &[&id.text()]))?.recovery;
     drop(engine);
-    let backup = secret(&first.seed, &inc, &pledged, retire)?;
-    life::paused(home, || write_turn(home, &stored, &backup, retire))
+    let (backup, key) = secret(&first.seed, &inc, retire)?;
+    life::paused(home, || write_turn(home, &stored, &backup, key, retire))
+}
+
+/// What a backup does to the documents of one identity in one epoch: moves
+/// each to key generation `generation`, or retires each (`None`).
+pub(crate) struct Mover {
+    /// The backup (for an identity made before backups, its seed).
+    pub backup: Backup,
+    /// The key a document of version 1 commits to.
+    pub key: Option<SecretKey>,
+    pub generation: Option<u8>,
+    pub suite: Suite,
+    pub epoch: u64,
+    pub genesis: Identity,
+}
+
+/// What one node of the identity goes on with: its document, the seed and
+/// bridges it runs on (`None`: the ones it has), and the record its file
+/// keeps for the node to pass on when it starts.
+pub(crate) struct Moved {
+    pub inc: Inception,
+    pub run: Option<(Seed, Option<Roots>)>,
+    pub record: Vec<u8>,
+}
+
+impl Mover {
+    /// The records for `inc`, a document of the identity, and what its node
+    /// goes on with. A document of version 1 moves to a new name and key the
+    /// backup alone makes (spec/stable.md 12.4): `engine` takes that move now
+    /// (its file then names the new document), and a retirement retires the
+    /// new name. The others move by a recovery, signed by the recovery bridges
+    /// of the backup or, for further nodes of an identity whose first document
+    /// is of version 1, of the backup's first seed. `local`: the node runs on
+    /// this computer, so its first chain is stored.
+    pub(crate) fn apply(&self, engine: &mut Node, inc: &Inception, local: bool) -> Result<Moved, String> {
+        let other = || say("backup.other", &[&inc.identity().text()]);
+        if inc.version() == 1 {
+            let key = self.key.as_ref().ok_or_else(other)?;
+            let to = Move { suite: self.suite, epoch: self.epoch, generation: 1, network: &self.genesis, rule: BASE_RULE, nonce: None };
+            let (record, next, marks) = move_record(key, &self.backup, inc, &to).ok_or_else(other)?;
+            if local {
+                engine.journal_mut().put(&Local::chain_key(&next.id, 0), &marks);
+            }
+            engine.take_record(Kind::Crossing.number(), record);
+            if local && engine.ancestor(&next.id) != Some(inc.identity()) {
+                return Err(say("rotate.not_yet", &[&inc.identity().text()]));
+            }
+            let record = match self.generation {
+                Some(_) => Vec::new(),
+                None => self.recovery(&next.inception, &self.backup).ok_or_else(other)?.0,
+            };
+            return Ok(Moved { inc: next.inception, run: Some((next.seed().clone(), next.roots().cloned())), record });
+        }
+        let first = Backup::from_bytes(*self.backup.seed(0).as_bytes());
+        let secret = match Sought::of(&self.backup).owner(inc) {
+            Some(Owner::FirstSeed) => &first,
+            _ => &self.backup,
+        };
+        let (record, made) = self.recovery(inc, secret).ok_or_else(other)?;
+        let run = match made {
+            Some((l, marks)) => {
+                if local {
+                    let batch = inc.leaf_at(self.epoch).map_or(0, |at| at.batch);
+                    engine.journal_mut().put(&Local::chain_key(&inc.identity(), batch), &marks);
+                }
+                Some((l.seed().clone(), l.roots().cloned()))
+            }
+            None => None,
+        };
+        if !local {
+            engine.take_record(Kind::Recovery.number(), record.clone());
+        }
+        Ok(Moved { inc: *inc, run, record })
+    }
+
+    /// The recovery or retirement of `inc` signed by `secret`'s recovery
+    /// bridges.
+    fn recovery(&self, inc: &Inception, secret: &Backup) -> Option<n333_engine::Made> {
+        let recovery = inc.recovery?;
+        let order = Order {
+            inception: inc,
+            recovery: &recovery,
+            generation: self.generation,
+            suite: self.suite,
+            epoch: self.epoch,
+            genesis: &self.genesis,
+            rule: BASE_RULE,
+        };
+        recovery_record(secret, &order)
+    }
 }
 
 /// Whether a stored identity file holds a retirement.
@@ -90,50 +193,38 @@ pub(crate) fn retired(s: &Stored) -> bool {
 }
 
 /// Makes the records and stores each local node's with the seed and bridges
-/// to run on (the next chain's marks in the journal), and the other nodes' in
-/// the journal, to pass on; returns what to tell the user. Every node of the
-/// identity moves to the same generation: one more than the network holds.
-fn write_turn(home: &Home, stored: &[Stored], backup: &Backup, retire: bool) -> Result<String, String> {
+/// to run on (the next chain's marks in the journal), and passes the other
+/// nodes' on from the journal; returns what to tell the user. Every node of
+/// the identity moves to the same generation: one more than the network holds.
+fn write_turn(home: &Home, stored: &[Stored], backup: &Backup, key: Option<SecretKey>, retire: bool) -> Result<String, String> {
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     let id = stored.first().map(|s| engine.newest_document(&s.inception).identity()).ok_or_else(|| say("no_identity", &[]))?;
     let genesis = engine.genesis().ok_or_else(|| say("rotate.no_network", &[]))?;
     let epoch = epoch_at(unix_now(), home.settings().map_err(|e| io_error(&home.dir, &e))?.net);
     let generation = (!retire).then(|| engine.generation(&id).saturating_add(1));
-    let suite = engine.suite_at(epoch);
+    let mover = Mover { backup: backup.clone(), key, generation, suite: engine.suite_at(epoch), epoch, genesis };
     let mut files = Vec::new();
     let mut others: Vec<Inception> = engine.identity_nodes();
     let local_docs: Vec<(Inception, &Stored)> = stored.iter().filter(|s| !retired(s)).map(|s| (engine.newest_document(&s.inception), s)).collect();
     others.retain(|o| local_docs.iter().all(|(l, _)| l != o));
     for (inc, s) in &local_docs {
-        let pledges = engine.pledges(inc).ok_or_else(|| say("backup.other", &[&inc.identity().text()]))?;
-        let order = Order { inception: inc, recovery: &pledges.recovery, generation, suite, epoch, genesis: &genesis, rule: BASE_RULE };
-        let (record, local) = recovery_record(backup, &order).ok_or_else(|| say("backup.other", &[&inc.identity().text()]))?;
-        let (seed, roots) = match local {
-            Some((l, marks)) => {
-                let batch = inc.leaf_at(epoch).map_or(0, |at| at.batch);
-                engine.journal_mut().put(&Local::chain_key(&inc.identity(), batch), &marks);
-                (l.seed().clone(), l.roots().cloned())
-            }
-            None => (s.seed.clone(), None),
-        };
-        files.push((*s, *inc, seed, roots, record));
+        files.push((*s, mover.apply(&mut engine, inc, true)?));
     }
     // The identity's nodes on other computers: their records go out from here.
     for inc in others {
-        let Some(pledges) = engine.pledges(&inc) else {
-            continue;
-        };
-        let order = Order { inception: &inc, recovery: &pledges.recovery, generation, suite, epoch, genesis: &genesis, rule: BASE_RULE };
-        if let Some((record, _)) = recovery_record(backup, &order) {
-            engine.take_record(n333_wire::Kind::Recovery.number(), record);
-        }
+        let _ = mover.apply(&mut engine, &inc, false);
     }
     drop(engine);
-    for (s, inc, seed, roots, record) in files {
+    let now = files.first().map(|(_, m)| m.inc.identity());
+    for (s, m) in files {
+        let (seed, roots) = m.run.unwrap_or_else(|| (s.seed.clone(), None));
         if let Some(roots) = roots {
             n333_run_std::save_roots(&s.file, &roots).map_err(|e| io_error(&s.file, &e))?;
         }
-        home.replace_identity(&s.file, &seed, &inc, &record).map_err(|e| io_error(&s.file, &e))?;
+        home.replace_identity(&s.file, &seed, &m.inc, &m.record).map_err(|e| io_error(&s.file, &e))?;
     }
-    Ok(say(if retire { "retire.done" } else { "rotate.done" }, &[&id.text()]))
+    Ok(match now.filter(|n| *n != id) {
+        Some(n) if !retire => say("rotate.moved", &[&id.text(), &n.text()]),
+        _ => say(if retire { "retire.done" } else { "rotate.done" }, &[&id.text()]),
+    })
 }

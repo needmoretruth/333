@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 use n333_crypto::bridge::Roots;
 use n333_crypto::{Backup, Digest, PublicKey, SecretKey, Seed, Suite};
 use n333_presence::{Checkpoints, Tweak, Value, batch_seed_in, chain_seed_in, node_number};
-use n333_wire::{After, Identity, Inception};
+use n333_wire::{After, Identity, Inception, MARK_STEP, Prefix};
 
 pub use crate::unnamed::Unnamed;
 
@@ -109,6 +109,17 @@ impl Local {
         let next = SecretKey::derive(&seed, 1).public().commitment();
         let roots = Roots::from_secret(seed.as_bytes());
         Self::make(seed, Pledge::V1(next), epoch, height, 0, roots, Made::new(Suite::One))
+    }
+
+    /// [`Self::create_v1`] as builds before 0.12 made an identity with a
+    /// backup: the seed is the backup's first one (`Backup::seed(0)`) and
+    /// `next` commits to the backup's recovery key (spec/stable.md 4.1), so
+    /// the backup moves it ([`Self::moved`]). Tests and labs.
+    #[must_use]
+    pub fn create_v1_from(backup: &Backup, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
+        let seed = backup.seed(0);
+        let roots = Roots::from_secret(seed.as_bytes());
+        Self::make(seed, Pledge::V1(backup.recovery().public().commitment()), epoch, height, 0, roots, Made::new(Suite::One))
     }
 
     /// Makes node number `node` (1 or more) of the identity that signs with
@@ -216,6 +227,33 @@ impl Local {
         let roots = self.roots.clone().unwrap_or_else(|| own.bridge_roots());
         let made = Made { suite: self.suite, after: Some(After { suite: self.suite.number(), generation: 0, ancestor: self.id.0 }) };
         Self::unnamed(self.seed.clone(), Pledge::V2(own.recovery_roots().commitments()), epoch, self.inception.height, self.node(), roots, made)
+    }
+
+    /// The document a move by the backup makes of `old`, a document of
+    /// version 1, in `epoch` (spec/stable.md 12.4): version 3 in `suite`, key
+    /// generation 1 with the seed of that generation and the bridges after it
+    /// (`Backup::recovery_seed`, `Backup::roots_after`), the commitments to the
+    /// backup's recovery bridges, `old`'s name as the ancestor, its node
+    /// number and chain height. A copy of `old`'s folder holds none of it.
+    /// Its nonce is `nonce` when that makes a name the network takes (as in
+    /// [`Self::cross`]), else the first that keeps `old`'s mark up to step 2
+    /// (spec/stable.md 4.4): a document of version 1 holds a higher step only
+    /// by chance (one in about 16 million), and step 2 takes seconds on one
+    /// thread. Returns the new local half and its first chain's checkpoints.
+    #[must_use]
+    pub fn moved(backup: &Backup, old: &Inception, suite: Suite, epoch: u64, nonce: Option<u64>) -> Option<(Self, Vec<u8>)> {
+        let made = Made { suite, after: Some(After { suite: suite.number(), generation: 1, ancestor: old.identity().0 }) };
+        let recovery = Pledge::V2(backup.recovery_roots().commitments());
+        let unnamed = Self::unnamed(backup.recovery_seed(1, suite), recovery, epoch, old.height, node_number(old.nonce), backup.roots_after(1), made);
+        let keep = old.identity().mark().min(2) * MARK_STEP;
+        // Six threes turn up in about 16 million tries, far below a number's 2^32.
+        let nonce = match nonce.is_none() && keep > MARK_STEP {
+            true => unnamed
+                .document(unnamed.node())?
+                .search(u64::from(unnamed.node()) << 32, 1, u64::from(u32::MAX), |id| id.prefix() == Prefix::Faithful && id.threes() >= keep),
+            false => nonce,
+        };
+        unnamed.named(nonce)
     }
 
     /// This identity under `next`, the document its crossing made

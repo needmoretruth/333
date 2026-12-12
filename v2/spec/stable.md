@@ -155,11 +155,22 @@ neither. The user keeps one secret: losing it changes nothing in daily use and
 only takes rotation, retirement and restoring (section 4.3) away. Vectors: kind
 `backup`.
 
+Since 0.12 the recovery key no longer moves a key under the same document
+(kind 108 is refused, 12.3). It moves the identity once, to a new name with a
+document the backup alone makes, by a crossing signed by the recovery key
+(section 12.4); `333-nano rotate`, `retire` and `restore` start with that move
+for an identity whose document is of version 1, and from the new document on it
+rotates, retires and restores by the backup's recovery bridges like any other
+(section 12.5). A retirement of such an identity is the move and, sent with it,
+the retirement of the new name.
+
 An identity made before backups (document version 1 with the commitment to
 generation 1 of its own seed) has no backup: whoever holds its seed holds its
 recovery key too. It can be retired, by its owner or by a thief, and should not
 be rotated (a thief could rotate it back), so `333-nano` offers only `retire` for
-it, after the user types the identity.
+it, after the user types the identity: the same move, signed by the key of
+generation 1 of its seed to a document its seed makes in place of a backup,
+then the retirement of the new name.
 
 The method is versioned by the record's rule number (section 7): a later rule can
 bring another derivation or another kind of recovery (several keys, a threshold)
@@ -221,9 +232,12 @@ backup makes, and the network keeps the documents:
   (section 12.5), and a crossed document keeps them;
 - a first document of version 1 made with a backup commits to the backup's
   recovery key (section 4.1);
-- a further node, and the document an identity of version 1 moved to before a
-  switch (section 12.4), commits to the recovery bridges of the backup's first
-  seed (`e = 0`), which stands for the backup there.
+- the document an identity of version 1 moved to by its backup's recovery key
+  (section 12.4) commits to the backup's recovery bridges;
+- a further node of an identity of version 1, and the document such an
+  identity moved to by its node key before a switch (section 12.4), commits to
+  the recovery bridges of the backup's first seed (`e = 0`), which stands for
+  the backup there.
 
 `333-nano restore` runs a node with no identity, which enters the network like
 a newcomer (by an invitation, the genesis or the home's settings) and fills its
@@ -232,9 +246,11 @@ one of these public values (`seek`); a document that is the ancestor of another 
 one is left out. Once the set has stayed the same for 30 seconds (at most 10
 minutes), the node stops and each found document is moved by a recovery
 (kind 110) to the generation above the highest any of them is at, signed by
-the bridges of the backup (or of its first seed, as the document commits). The
-new home runs every node of the identity on the seeds and roots of that
-generation, all derived from the backup, and sends the recoveries when it
+the bridges of the backup (or of its first seed, as the document commits); a
+document of version 1 is moved by the backup's recovery key to a new name
+instead (section 12.4), which the restoring node takes at once. The new home
+runs every node of the identity on the seeds and roots of that generation, or
+of the new name, all derived from the backup, and sends the records when it
 starts.
 
 What that does to a copy of the lost folder is what a rotation does: the copy
@@ -246,12 +262,19 @@ Standing is what other nodes saw of the name's leaves, so it carries over: the
 name and its history stay, only the key changes. Each restore takes a
 generation, 30 at most, as each rotation does.
 
-An identity whose first document is of version 1 has no recovery bridges and
-no rotation since 0.12: its nodes run again on the backup's first seed,
-unmoved, and a copy of the lost folder runs it too until the release that names
-a switch moves the identity (section 12.4); from then on a restore moves it like
-any other. The roots of a further node of such an identity are random and not
-restored. An identity made before backups cannot be restored. A node finds a
+An identity whose first document is of version 1 has no recovery bridges: the
+restore moves it to a new name and key the backup alone makes (section 12.4).
+The others carry what they saw of the old name over to the new one at the
+first epoch after the move, and from then on do not watch the old name again,
+so a copy of the lost folder, which runs the old name with the old seed, stops
+counting as they hear of the move; it cannot win the name back with its node
+key, since a move by the backup wins over one by the node key. A further node
+of such an identity commits to the recovery bridges of the backup's first
+seed, which a copy of the folder holds too: its recovery moves it to a key such
+a copy can make as well, so to cut a deliberate copy off, retire it and make it
+again from the restored home (`node add`, `node copy`). The roots of a further
+node of such an identity are random and not restored. An identity made before
+backups cannot be restored. A node finds a
 document only if it watches it: in a network larger than its watch (K, section
 8) it may not, and pinning the name (when known) or a larger K helps.
 Equivocation proofs never change a count, so a restore costs a believer nothing.
@@ -1066,7 +1089,9 @@ suite 1). Whoever breaks a family forges that family's signatures under any
 key bytes; a signature in another scheme than the key's says nothing.
 
 A node sends kinds 110 and 111 only to peers whose Hello lists capability 10.
-Kind 108 (rotation by the recovery key) is refused.
+Kind 108 (rotation by the recovery key) is refused: the recovery key of a
+document of version 1 moves it by a crossing to a document with bridges
+(12.4).
 
 A node keeps, for each identity, its newest recovery or retirement, and the
 crossing that made its name while it watches the new or the old name. It
@@ -1149,6 +1174,37 @@ switch; from then on the identity rests on its bridges. The main network's
 genesis is of version 1 and moves this way; so does any identity of version 1
 that runs the release before the switch. One that does not is a new identity
 after it.
+
+**A move by the backup.** A document of version 1 made with a backup also moves
+at any time before the switch by its backup's recovery key (`333-nano rotate`,
+`retire`, `restore`; section 4.1): the same record, with the recovery key (the
+64-byte key whose `H("333.v2.next", key)` is the document's `next`) signing the
+claim under `bound("333.v2.rec.cross.recovery", network)` in place of the old
+key, and a new document only the backup makes: version 3 in the suite the
+network runs on, made in `epoch`, key generation 1 with the key of generation 0
+of seed `guarded_f("333.v2.recovery.seed", backup, 1)` and the anchor of its
+chain 0, node bridges of roots `guarded_g("333.v2.recovery.bridge", backup, 1)`,
+the commitments to the backup's recovery bridges (12.5), the old document's
+batch height and node number, and the old name as `ancestor`; its nonce is the
+first from that number that keeps the old name's mark up to step 2 (4.4: a
+document of version 1 holds a higher step only by chance, about one in 16
+million, and step 2 takes seconds on one thread). A node takes it
+as it takes the move by the old key, with generation 1, and also after it took
+a move by the old key of the same document: that move's name goes, and what the
+node held of it goes to the new name, since a copy of the node's folder holds
+the old key but not the backup. A move by the old key is not taken after one by
+the backup. A node offers a move by the backup in reconciliation for as long as
+it keeps it, so a node that was away takes it when it comes back. Once a node
+has moved what it held of a name to the new one, an address record of the old
+name does not make it watch the old name again: a copy of the folder that still
+runs it stays out. From the new document on the identity rotates, retires,
+restores and crosses as any of version 3 (12.5). Tested:
+`crates/engine/tests/restore.rs`
+(`a_version_one_identity_restored_moves_to_a_new_name_and_the_copy_falls_quiet`,
+`a_move_by_the_backup_wins_over_one_by_the_copys_node_key`). In the lab:
+`n333-lab restore` (`v`) and `n333-lab rotate BIN DIR OLD`, where the owner's
+document is of version 1: it rotates to a new name, the thief that runs the
+old one falls quiet, and it retires.
 
 A board (`n333-zero`) signs nothing, so its computer makes its steps: the
 computer that made the board's identity holds its seed and roots, makes the
