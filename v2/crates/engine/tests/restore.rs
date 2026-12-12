@@ -191,8 +191,7 @@ fn a_restored_identity_with_two_nodes_crosses_at_the_switch_and_restores_again_a
 fn switch_restored(net: &mut Net, r: usize, switch: n333_engine::Switch) {
     net.down(r);
     let old = net.machines[r].engine.take().unwrap();
-    let locals: Vec<Local> =
-        old.locals().iter().map(|l| Local::open_in(l.seed().clone(), l.inception, l.suite(), l.roots().cloned())).collect();
+    let locals: Vec<Local> = old.locals().iter().map(|l| Local::open_in(l.seed().clone(), l.inception, l.suite(), l.roots().cloned())).collect();
     net.machines[r].cfg.switch = Some(switch);
     let cfg = net.machines[r].cfg.clone();
     let mut engine = Engine::new(cfg, old.into_journal(), Fake { n: r as u64 * 1_000_000 + net.now }, net.now);
