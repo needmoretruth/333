@@ -143,7 +143,7 @@ fn find(reg: &Registry, program: &str, key: Option<SourceKey>, route: Route) -> 
         match source::manifest(reg, &s, route) {
             Ok(m) => match m.find(program, &target_here()) {
                 Some(e) => return Ok((s, e.clone())),
-                None => why.push(format!("{}: no {program} for {}", s.url, target_here())),
+                None => why.push(say("module.no_build", &[&s.url, program, &target_here()])),
             },
             Err(e) => why.push(e),
         }

@@ -8,6 +8,7 @@
 //! the machine's resolver never sees it; `wget` cannot do that, so it is refused
 //! there.
 
+use crate::catalog::say;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -51,8 +52,8 @@ fn command(url: &str, to: &Path, max: u64, route: Route) -> Result<Command, Stri
             c.args(["-q", "-O"]).arg(to);
             c
         }
-        (_, Route::Socks(_)) => return Err("downloads through Tor or the VPN need curl (wget cannot send the name to the proxy)".into()),
-        (None, Route::Direct) => return Err("neither curl nor wget is installed".into()),
+        (_, Route::Socks(_)) => return Err(say("module.need_curl", &[])),
+        (None, Route::Direct) => return Err(say("module.no_downloader", &[])),
     };
     c.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     Ok(c)
@@ -67,12 +68,12 @@ pub(crate) fn download(url: &str, to: &Path, max: u64, route: Route) -> Result<(
     let out = command(url, to, max, route)?.output().map_err(|e| e.to_string())?;
     if !out.status.success() {
         let why = String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("").trim().to_string();
-        return Err(format!("{url}: {}", if why.is_empty() { out.status.to_string() } else { why }));
+        return Err(say("module.fetch_failed", &[url, &if why.is_empty() { out.status.to_string() } else { why }]));
     }
     match std::fs::metadata(to) {
         Ok(m) if m.len() <= max => Ok(()),
-        Ok(_) => Err(format!("{url}: larger than the {max} bytes expected")),
-        Err(e) => Err(format!("{url}: {e}")),
+        Ok(_) => Err(say("module.too_large", &[url, &max.to_string()])),
+        Err(e) => Err(say("module.fetch_failed", &[url, &e.to_string()])),
     }
 }
 

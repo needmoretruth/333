@@ -7,6 +7,7 @@
 //! decides, so a source that serves different bytes fails the check.
 
 use super::fetch::{self, Route};
+use crate::catalog::say;
 use n333_modkit::keyset::{self, KeySet};
 use n333_modkit::manifest::{self, Manifest};
 use n333_modkit::{Registry, SourceKey};
@@ -39,18 +40,15 @@ pub(crate) fn all(reg: &Registry) -> Vec<Source> {
 pub(crate) fn accept(reg: &Registry, key: &SourceKey, set: Option<&KeySet>, text: &[u8], sig: &[u8]) -> Result<Manifest, String> {
     let signed = set.map_or_else(|| key.verifies(text, sig), |s| s.verifies(text, sig));
     if !signed {
-        return Err(format!("the manifest is not signed by source key {}", key.short()));
+        return Err(say("module.manifest_unsigned", &[&key.short()]));
     }
-    let m = core::str::from_utf8(text).ok().and_then(Manifest::parse).ok_or("the manifest is malformed")?;
+    let m = core::str::from_utf8(text).ok().and_then(Manifest::parse).ok_or_else(|| say("module.manifest_malformed", &[]))?;
     if set.is_some() && m.text_2().is_none() {
-        return Err("the manifest names a file without all three digests".into());
+        return Err(say("module.manifest_digests", &[]));
     }
     let seen = reg.seen(key).map_err(|e| e.to_string())?;
     if m.issued < seen {
-        return Err(format!(
-            "the manifest is older ({}) than one this machine already saw from that source ({seen}); a mirror may be replaying an old list",
-            m.issued
-        ));
+        return Err(say("module.manifest_old", &[&m.issued.to_string(), &seen.to_string()]));
     }
     reg.set_seen(key, m.issued).map_err(|e| e.to_string())?;
     Ok(m)
@@ -95,7 +93,7 @@ pub(crate) fn file(reg: &Registry, source: &Source, entry: &manifest::Entry, rou
     let url = format!("{}/{}", source.url.trim_end_matches('/'), entry.file_name());
     let bytes = fetch::read(&url, &dir, entry.size, route)?;
     if !entry.matches(&bytes) {
-        return Err(format!("{url} is not the file its signed manifest names (size or SHA-256 differs)"));
+        return Err(say("module.file_mismatch", &[&url]));
     }
     Ok(bytes)
 }
@@ -117,7 +115,7 @@ pub(crate) fn local(reg: &Registry, folder: &Path) -> Result<(Manifest, SourceKe
             return Ok((accept(reg, &key, set.as_ref(), &text, &sig)?, key));
         }
     }
-    Err(format!("no source key this machine trusts signed the manifest beside that file in {} (add one: 333-nano module source add URL KEY)", folder.display()))
+    Err(say("module.no_trusted_key", &[&folder.display().to_string()]))
 }
 
 #[cfg(test)]

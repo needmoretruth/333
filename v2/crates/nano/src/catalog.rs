@@ -23,7 +23,7 @@ mod tests {
     use super::*;
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 135] = [
+    const KEYS: [&str; 146] = [
         "restore.looking",
         "restore.found",
         "restore.not_found",
@@ -98,6 +98,17 @@ mod tests {
         "module.tor_wait",
         "module.usage",
         "module.wrong_target",
+        "module.fetch_failed",
+        "module.too_large",
+        "module.need_curl",
+        "module.no_downloader",
+        "module.manifest_unsigned",
+        "module.manifest_malformed",
+        "module.manifest_digests",
+        "module.manifest_old",
+        "module.file_mismatch",
+        "module.no_trusted_key",
+        "module.no_build",
         "no_identity",
         "not_running",
         "start.done",
