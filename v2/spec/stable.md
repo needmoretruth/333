@@ -1135,6 +1135,21 @@ switch.) The vectors use the first that starts with `333`. Vectors: kind `crossi
 (`new_document`, `new_identity`); the engine's record is checked against them
 in `crates/engine/tests/crossing.rs`.
 
+Everything a crossing is made of is known once a release names the switch,
+its nonce once the name's search ended (4.4), so a node makes it ahead: the
+node's program builds the new chain and signs on a thread of its own while
+the network runs (seconds an identity at height 20; 15 s on a loaded
+machine), with the new name's first address record, keeps them, and at `E`
+sends them. A node whose loop built it at `E` would answer nobody meanwhile,
+and its record would reach the others after their window. A crossing of a
+marked name is made once its search ended, or from two epochs before the
+switch with the best nonce found; one made with a nonce the search has since
+passed is made again, before `E`. A move of version 1 is made the same way
+once its nonce is chosen (4.4). The same thread signs the node's address,
+where and batch records and builds the batch chains (a signature of suite 2
+takes 5 s on a loaded machine), so no record stops the loop either. Each node
+logs the longest its loop was held in each epoch.
+
 A node takes a crossing only in its window and only of a name it watches: for
 an old document of version 2 or 3, `epoch` is the switch's and the node's
 epoch is `epoch - 1`, `epoch` or `epoch + 1`; for one of version 1, `epoch` is
@@ -1150,6 +1165,17 @@ name reaches it as any name does, by its own records. So a node first started
 after the window knows the new names only and reads no old family to know
 them; a crossing signed after its window, by whatever break, moves nothing
 anywhere.
+
+From the moment it takes a crossing a node dials the new name wherever it
+would have dialled the old one (its neighbours, the epoch's pushes, its DHT
+table), at the old name's address and key until the new name's address
+record comes, and no record or DHT answer puts the old name back. A node that
+dials an old name before it holds the crossing (one first started on the
+release, say) and meets a name it does not know asks that node for the
+name's records with a Find on the same connection: a node answers a Find
+for its own name with the crossing that made it while the crossing is still
+offered, so the dialler takes it there and goes on with the connection under
+the new name; a node that shows anything else is a neighbour that failed.
 
 The new document's bridges sign its next crossing: the next switch, to
 whatever families exist then, is the same step again. `to` is a document: a

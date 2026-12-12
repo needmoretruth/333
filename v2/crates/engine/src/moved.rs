@@ -15,6 +15,7 @@
 //! a restart a failed dial fetches it again.
 
 use crate::accept::Outcome;
+use crate::apart::What;
 use crate::command::ConnId;
 use crate::conn::{Conn, Purpose};
 use crate::engine::Engine;
@@ -105,8 +106,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return Some(false);
         }
         let w = Where { rule: self.cfg.rule, epoch, identity: id, follows, addr };
-        let bytes = self.sign_record(local, domain::REC_WHERE, &w)?;
-        Some(self.take(&Item { kind: Kind::Where.number(), bytes }) == Outcome::Stored)
+        Some(self.sign_record(local, What::Where(w)))
     }
 
     /// The where record of `id` held, as an item to send.

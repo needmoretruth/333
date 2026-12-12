@@ -101,6 +101,9 @@ pub struct Machine {
     pub most_unflushed: u32,
     /// The identities it dialled through their door (spec/entry.md section 11).
     pub through: Vec<Identity>,
+    /// The job its runtime does apart (a crossing made ahead, a record
+    /// signed), handed back a step later.
+    pub job: Option<n333_engine::Job>,
 }
 
 impl Machine {
@@ -123,6 +126,7 @@ impl Machine {
             unwritten: false,
             most_unflushed: 0,
             through: Vec::new(),
+            job: None,
         }
     }
 }
@@ -277,6 +281,7 @@ impl Net {
                 let now = self.now;
                 self.node_mut(i).tick(now);
                 self.pump();
+                self.work_apart(i);
             }
         }
     }

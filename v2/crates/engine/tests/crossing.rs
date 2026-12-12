@@ -120,7 +120,15 @@ fn every_identity_crosses_at_the_switch_under_a_new_name_and_stays_a_believer() 
     assert_eq!((net.node(1).locals()[0].suite(), net.id(1)), (Suite::Two, crossed[1]));
     assert_eq!((net.node(3).locals()[0].suite(), net.id(3)), (Suite::Two, crossed[3]));
     assert!(all_count(&net, &crossed), "all counted after a restart on the new suite");
+    assert_eq!(other_names(&net), [0; 4], "every dial met the name it dialled, through the moves and the crossings");
     after_the_switch(&mut net, switch, &ids, &crossed);
+}
+
+/// The connections each of the first four machines dropped because the node
+/// it dialled showed another name than the one dialled.
+fn other_names(net: &Net) -> Vec<usize> {
+    let other = |e: &&Event| matches!(e, Event::Dropped { reason } if reason.contains("new name") || reason.contains("not the identity"));
+    (0..4).map(|i| net.machines[i].events.iter().filter(other).count()).collect()
 }
 
 /// A recovery after the switch, a node first started after it, and an

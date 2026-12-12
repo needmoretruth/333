@@ -9,6 +9,22 @@ use n333_msg::{Address, bound, seal};
 use n333_wire::{Identity, encode};
 
 impl Net {
+    /// What the node's program does for a node that works apart: does the
+    /// next job the engine hands out (a crossing made ahead, a record signed)
+    /// as if on another thread, and hands it back a step later.
+    pub fn work_apart(&mut self, i: usize) {
+        if !self.machines[i].cfg.apart {
+            return;
+        }
+        if let Some(job) = self.machines[i].job.take() {
+            let done = job.run(&mut |k, d, b| Some((k.scheme().number(), fake_sign(&k.public(), d, b))));
+            self.node_mut(i).job_done(done);
+            self.pump();
+        } else {
+            self.machines[i].job = self.node_mut(i).next_job();
+        }
+    }
+
     /// A machine whose identity has a document of version 1, as the main
     /// network's genesis has.
     pub fn v1_machine(&mut self, listen: Option<&str>) -> usize {
@@ -60,9 +76,14 @@ impl Net {
         late
     }
 
-    /// Machine `i` restarts on a build that names `switch`.
+    /// Machine `i` restarts on a build that names `switch`. Machines 0 and 3
+    /// work apart, as the node's program does: their records signed on another
+    /// thread, the genesis's move and a crossing made before a recovery (so
+    /// made again) made ahead.
     pub fn switch_build(&mut self, i: usize, switch: Switch) {
         self.machines[i].cfg.switch = Some(switch);
+        self.machines[i].cfg.apart = i == 0 || i == 3;
+        self.machines[i].job = None;
         self.restart(i);
     }
 

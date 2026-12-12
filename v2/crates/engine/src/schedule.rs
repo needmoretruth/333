@@ -1,14 +1,13 @@
 //! Time: what a node does as an epoch begins and while it runs.
 
+use crate::apart::What;
 use crate::command::Event;
 use crate::conn::{Conn, Purpose};
 use crate::engine::{Engine, Push};
 use crate::journal::Journal;
-use crate::local::Local;
 use crate::platform::Platform;
 use alloc::vec::Vec;
-use n333_crypto::domain;
-use n333_msg::{Address, Batch, Item};
+use n333_msg::Address;
 use n333_roll::NONE;
 use n333_rules::{Mark, RESIGN_AGE, closes, epoch_at, epoch_start};
 use n333_wire::{Identity, Kind};
@@ -143,7 +142,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if self.genesis.is_none() || !self.has_file || self.doors.hold || (self.cfg.address_later && self.cfg.listen.is_none()) {
             return;
         }
-        let unwatched = self.locals.iter().any(|l| self.watch.find(&l.id).is_none());
         let mut signed = 0;
         for local in 0..self.locals.len() {
             if signed == SIGNS_PER_TICK {
@@ -152,6 +150,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let Some(id) = self.locals.get(local).map(|l| l.id).filter(|_| self.live(local)) else {
                 continue;
             };
+            // One on another thread already: its record is stated when it comes.
+            if self.signing(&id, Kind::Address) || self.signing(&id, Kind::Where) {
+                continue;
+            }
             let stated = self.watch.find(&id).map_or(NONE, |(_, m)| m.stated);
             if stated != NONE {
                 let stated = u64::from(stated);
@@ -175,18 +177,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let offers = self.offers_of(local);
             let (addr, key, only) = (self.stated_addr(local), self.stated_key(local), self.states_only(local));
             let a = Address { rule: self.cfg.rule, epoch, inception, addr, key, only, offers };
-            if let Some(bytes) = self.sign_record(local, domain::REC_ADDR, &a) {
-                self.take(&Item { kind: Kind::Address.number(), bytes });
-                signed += 1;
-            }
-        }
-        if unwatched && signed > 0 {
-            self.own_leaves();
-            // The epoch's pushes were planned (and the neighbours' maybe made)
-            // while there was no record to push: a node behind a router holds its
-            // record until its door is open. Plan them again now there is one, or
-            // its leaf waits for the next epoch's pushes.
-            self.plan_pushes();
+            signed += usize::from(self.sign_record(local, What::Address(a)));
         }
     }
 
@@ -211,18 +202,15 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             };
             let next = at.batch.saturating_add(1);
             let half = (1u64 << inc.height) / 2;
-            if epoch + half < inc.batch_start(next) || self.batches.contains_key(&(id, next)) || self.watch.find(&id).is_none() {
+            if epoch + half < inc.batch_start(next)
+                || self.batches.contains_key(&(id, next))
+                || self.watch.find(&id).is_none()
+                || self.signing(&id, Kind::Batch)
+            {
                 continue;
             }
-            let Some((anchor, marks)) = l.build_batch(next) else {
-                continue;
-            };
-            self.journal.put(&Local::chain_key(&id, next), &marks.to_bytes());
-            let b = Batch { rule: self.cfg.rule, identity: id, batch: next, anchor };
-            if let Some(bytes) = self.sign_record(local, domain::REC_BATCH, &b) {
-                self.take(&Item { kind: Kind::Batch.number(), bytes });
-                self.log(Event::Batch { batch: next });
-            }
+            let rule = self.cfg.rule;
+            self.sign_record(local, What::Batch { rule, batch: next });
             return;
         }
     }

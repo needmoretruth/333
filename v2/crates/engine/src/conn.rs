@@ -96,6 +96,9 @@ pub(crate) struct Conn {
     /// The runtime's number for the network address a node dialled in from (0:
     /// unknown), for the shares of serving (`crate::serve`).
     pub source: u64,
+    /// Dialled as this name, the node showed one this node does not know: its
+    /// records are asked for, a crossing among them (`Engine::stated_other`).
+    pub renamed: Option<Identity>,
 }
 
 impl Conn {
@@ -124,6 +127,7 @@ impl Conn {
             shown: None,
             checking: false,
             source: 0,
+            renamed: None,
         }
     }
 }
@@ -318,7 +322,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return true;
         };
         if let Some(t) = purpose.as_ref().and_then(Purpose::expected).filter(|t| h.identity != Some(*t)) {
-            self.stated_other(conn, t, h.identity);
+            self.stated_other(conn, t, h);
             return true;
         }
         let pin_ok = match (&purpose, &self.joining) {
@@ -359,11 +363,28 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         true
     }
 
+    /// A connection dialled as an old name goes on as one to its new name
+    /// `s` (`Engine::renamed_found`), as a Hello of `s` would have begun it.
+    pub(crate) fn went_on_as(&mut self, conn: ConnId, s: Identity) {
+        let named = self.keys.get(&s).copied();
+        if named.is_some() && !self.shows(conn, named) {
+            return;
+        }
+        let purpose = self.conns.get(&conn).map(|c| c.purpose.clone());
+        self.dialled_answered(conn, purpose.as_ref(), Some(s));
+        self.contact_made(purpose.as_ref(), true);
+        self.ask_file(conn);
+    }
+
     pub(crate) fn on_closed(&mut self, conn: ConnId) {
         let Some(c) = self.conns.remove(&conn) else {
             return;
         };
         let never_answered = c.peer.is_none();
+        // Dialled as an old name, gone before the crossing came.
+        if let Some(t) = c.renamed {
+            self.neighbour_failed(t);
+        }
         if let Some(t) = c.purpose.expected().filter(|_| never_answered) {
             // A contact that does not answer leaves the DHT table.
             self.dht.table.remove(&t);

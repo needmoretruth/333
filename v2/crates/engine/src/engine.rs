@@ -91,6 +91,11 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) turns: BTreeMap<Identity, crate::rotate::Turn>,
     /// The crossings taken, by the new name, while it is watched.
     pub(crate) crossings: BTreeMap<Identity, crate::cross::Crossed>,
+    /// The crossings made ahead, by the name that moves (`None`: one could
+    /// not be made).
+    pub(crate) made: BTreeMap<Identity, Option<crate::making::Ready>>,
+    /// The records being signed on another thread (`crate::apart`).
+    pub(crate) apart: crate::apart::Apart,
     /// This node's door and the identities reached through doors.
     pub(crate) doors: crate::door::Doors,
     pub(crate) moved: crate::moved::Moved,
@@ -147,6 +152,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             serving: crate::share::Serving::default(),
             turns: BTreeMap::new(),
             crossings: BTreeMap::new(),
+            made: BTreeMap::new(),
+            apart: crate::apart::Apart::default(),
             doors: crate::door::Doors::default(),
             moved: crate::moved::Moved::default(),
             tags: crate::tag::TagBook::default(),

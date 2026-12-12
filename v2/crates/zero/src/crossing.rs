@@ -13,7 +13,7 @@ use crate::board::Out;
 use crate::settings::{Secret, identity};
 use alloc::format;
 use alloc::vec::Vec;
-use n333_engine::{Engine, Journal, KeySign, Local, Move, Platform, Switch, Unnamed, crossing_with};
+use n333_engine::{Engine, Journal, KeySign, Local, Making, Platform, Switch, Unnamed, next_move};
 use n333_wire::{Inception, MARK_STEP};
 use serde::{Deserialize, Serialize};
 
@@ -79,21 +79,19 @@ pub fn steps(
 ) -> Option<Vec<(Step, Local, Vec<u8>)>> {
     let mut out: Vec<(Step, Local, Vec<u8>)> = Vec::new();
     loop {
+        // The same moves a node makes ahead of its own switch.
         let at = out.last().map_or(local, |(_, l, _)| l);
-        let mut to = if at.inception.version() == 1 {
-            Move { suite: at.suite(), epoch: now, generation: 0, network, rule, nonce: None }
-        } else if at.suite() != switch.suite {
-            Move { suite: switch.suite, epoch: switch.epoch, generation: 0, network, rule, nonce: None }
-        } else {
+        let Some((suite, epoch)) = next_move(&at.inception, at.suite(), switch, now) else {
             return Some(out);
         };
+        let mut making = Making::of(at, (suite, epoch), 0, *network, rule);
         if at.id.mark() >= 2 {
-            let unnamed = if at.inception.version() == 1 { at.unnamed_upgrade(to.epoch) } else { at.unnamed_cross(to.suite, to.epoch, 0)? };
-            to.nonce = name(&unnamed, to.epoch, at.id.mark() * MARK_STEP);
+            let unnamed = if at.inception.version() == 1 { at.unnamed_upgrade(epoch) } else { at.unnamed_cross(suite, epoch, 0)? };
+            making.nonce = name(&unnamed, epoch, at.id.mark() * MARK_STEP);
         }
-        let (record, next, marks) = crossing_with(at, &to, key_sign)?;
+        let (record, next, marks) = making.make(key_sign)?.parts();
         let secret = Secret { seed: *next.seed().as_bytes(), key: next.key().to_bytes().to_vec(), inception: next.inception.to_bytes().to_vec() };
-        out.push((Step { epoch: to.epoch, record, secret }, next, marks));
+        out.push((Step { epoch, record, secret }, next, marks));
     }
 }
 

@@ -11,6 +11,7 @@
 use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::local::Local;
+use crate::making::next_move;
 use crate::platform::Platform;
 use crate::recover::{KeySign, deterministic, key_proof};
 use alloc::vec::Vec;
@@ -23,6 +24,10 @@ use n333_wire::{Identity, Inception, Kind, encode};
 fn crossed_key(id: &Identity) -> alloc::string::String {
     alloc::format!("crossed-{id}")
 }
+
+/// A crossing's record, the identity it goes on as and the checkpoints of
+/// its first chain.
+type Parts = (Vec<u8>, Local, Vec<u8>);
 
 /// What a crossing is made of besides the identity.
 #[derive(Clone, Copy, Debug)]
@@ -136,32 +141,33 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// a switch's epoch each one not on its suite crosses with all the bridges
     /// the network holds for it. It goes on
     /// under the new name even when the record comes too late for others to
-    /// take: they know it as a new name then.
+    /// take: they know it as a new name then. A crossing made ahead is taken
+    /// as it is; with [`crate::Config::apart`] none is made here, so the loop
+    /// never stops for one ([`Self::next_job`]).
     pub(crate) fn cross_own(&mut self, epoch: u64) {
-        let Some(network) = self.genesis.filter(|_| self.cfg.cross_here) else {
+        let (Some(network), Some(switch)) = (self.genesis.filter(|_| self.cfg.cross_here), self.cfg.switch) else {
             return;
         };
         for i in 0..self.locals.len() {
             let Some(l) = self.locals.get(i).filter(|_| self.live(i)) else {
                 continue;
             };
-            let upgrade = l.inception.version() == 1 && self.cfg.switch.is_some_and(|s| epoch < s.epoch);
-            let to = match self.cfg.switch.filter(|s| epoch >= s.epoch && l.suite() != s.suite) {
-                _ if upgrade => (l.suite(), epoch),
-                Some(s) if self.bridges_now(&l.id, &l.inception) == l.roots().map(Roots::commitments) => (s.suite, s.epoch),
-                _ => continue,
+            let Some((suite, at)) = next_move(&l.inception, l.suite(), switch, epoch).filter(|(_, at)| *at <= epoch) else {
+                continue;
             };
+            let v1 = l.inception.version() == 1;
+            if !v1 && self.bridges_now(&l.id, &l.inception) != l.roots().map(Roots::commitments) {
+                continue;
+            }
             let generation = self.generation(&l.id);
             // The nonce a search found ahead keeps the name's mark (4.4).
-            let Some((epoch, nonce)) = self.nonce_for(&l.id, upgrade, to.1) else {
+            let Some((at, nonce)) = self.nonce_for(&l.id, v1, at) else {
                 continue;
             };
-            let Self { locals, platform, cfg, .. } = self;
-            let Some(l) = locals.get(i) else {
+            let Some(((bytes, next, marks), address)) = self.crossing_of(i, (suite, at), generation, nonce, &network) else {
                 continue;
             };
-            let to = Move { suite: to.0, epoch, generation, network: &network, rule: cfg.rule, nonce };
-            let Some((bytes, next, marks)) = crossing_with(l, &to, &mut |k, d, b| Some(platform.sign(k, d, b))) else {
+            let Some(l) = self.locals.get(i) else {
                 continue;
             };
             let old = l.id;
@@ -169,6 +175,39 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.journal.put(&Local::chain_key(&next.id, 0), &marks);
             self.journal.put(&crossed_key(&old), &next.inception.to_bytes());
             self.rename_local(i, next);
+            // Signed ahead: the address record refresh finds it stated.
+            if let Some(bytes) = address {
+                self.take(&Item { kind: Kind::Address.number(), bytes });
+            }
+        }
+    }
+
+    /// The crossing of local identity `i` to (suite, epoch) `to`: the one made
+    /// ahead when it still fits, with the new name's first address record;
+    /// else, without [`crate::Config::apart`], one made here. `None` when one
+    /// could not be made ahead (nor is here), or is still to be.
+    fn crossing_of(&mut self, i: usize, to: (Suite, u64), generation: u8, nonce: Option<u64>, network: &Identity) -> Option<(Parts, Option<Vec<u8>>)> {
+        let l = self.locals.get(i)?;
+        let ready = match self.made.remove(&l.id) {
+            // It could not be made ahead: nor here.
+            Some(None) => {
+                self.made.insert(l.id, None);
+                return None;
+            }
+            Some(Some(r)) => Some(r).filter(|r| r.fits(l, to.0, to.1, generation, nonce)),
+            None => None,
+        };
+        match ready {
+            Some(mut r) => {
+                let address = r.address();
+                Some((r.parts(), address))
+            }
+            None if self.cfg.apart => None,
+            None => {
+                let to = Move { suite: to.0, epoch: to.1, generation, network, rule: self.cfg.rule, nonce };
+                let platform = &mut self.platform;
+                Some((crossing_with(l, &to, &mut |k, d, b| Some(platform.sign(k, d, b)))?, None))
+            }
         }
     }
 
