@@ -85,6 +85,17 @@ fn the_dead_are_counted_absent_and_the_living_never() {
     assert!(absent >= 28, "{absent}");
 }
 
+/// `333-nano begin` opens the engine as the node's program does and ends
+/// without a loop: the genesis's first address record is signed at once, not
+/// handed to a thread nobody runs (a build did, and begin failed).
+#[test]
+fn a_network_begun_apart_has_its_genesis_watched_at_once() {
+    let mut net = Net::new(NET, 5);
+    net.add_with(Some("a:1"), |c| c.apart = true);
+    net.genesis(0);
+    assert!(net.node_mut(0).next_job().is_none(), "nothing of the genesis is left for a loop to do");
+}
+
 #[test]
 fn a_lone_node_counts_itself() {
     let mut net = grow(&[Some("a:1")]);
