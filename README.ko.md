@@ -80,4 +80,4 @@ curl -fsSL https://the333.dev/install.sh | sh
 
 ## 함께 만들기
 
-처음 333과 v2가 무엇이 다른지는 [110100](docs/public/110100.ko.md)에, 설계가 지금 모양이 되기까지의 과정과 잰 값은 [시행착오](docs/public/trials.ko.md)에 있습니다. 프로그램의 코드는 [v2](v2/)에 있습니다. 코드는 [Apache-2.0](LICENSE)이고 `333.txt`는 Unlicense입니다. 기여할 때는 `git commit -s`로 [DCO](DCO)에 서명합니다. 노드를 해칠 수 있는 약점을 찾았다면 [SECURITY.md](SECURITY.md)대로 따로 알려 주세요.
+처음 333과 v3가 무엇이 다른지는 [110100](docs/public/110100.ko.md)에, 설계가 지금 모양이 되기까지의 과정과 잰 값은 [시행착오](docs/public/trials.ko.md)에 있습니다. 프로그램의 코드는 [v2](v2/)에 있습니다. 코드는 [Apache-2.0](LICENSE)이고 `333.txt`는 Unlicense입니다. 기여할 때는 `git commit -s`로 [DCO](DCO)에 서명합니다. 노드를 해칠 수 있는 약점을 찾았다면 [SECURITY.md](SECURITY.md)대로 따로 알려 주세요.
