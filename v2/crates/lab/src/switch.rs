@@ -44,9 +44,20 @@ pub(crate) fn switch_run(old: &str, new: &str, dir: &Path) -> io::Result<()> {
     result
 }
 
+/// Seconds since 1970 now.
+fn unix_now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Pauses until epoch `e` of the lab network began, and a second more, so
+/// every node logged the epoch before.
+pub(crate) fn pause_until(e: u64) {
+    pause((e * EPOCH + 1).saturating_sub(unix_now()));
+}
+
 /// The epoch of the lab network now.
 pub(crate) fn epoch_now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) / EPOCH
+    unix_now() / EPOCH
 }
 
 /// The PRESENT count each of `nodes` shows for each of `ids` (the nodes'
@@ -82,12 +93,12 @@ fn per_epoch(run: &Run, nodes: &[usize], epochs: u64) -> Vec<u64> {
 }
 
 /// Lines of node `i`'s log that contain `what`.
-fn logged(run: &Run, i: usize, what: &str) -> usize {
+pub(crate) fn logged(run: &Run, i: usize, what: &str) -> usize {
     std::fs::read_to_string(run.home(i).join("log")).unwrap_or_default().lines().filter(|l| l.contains(what)).count()
 }
 
 /// `a` begins on the old release, `b` and `c` join by its invitation.
-fn network(run: &mut Run, base: &[&str]) -> io::Result<Vec<usize>> {
+pub(crate) fn network(run: &mut Run, base: &[&str]) -> io::Result<Vec<usize>> {
     netns::router(&run.dir)?;
     netns::names(&run.dir, &[])?;
     for (name, last) in HOSTS {
@@ -144,7 +155,7 @@ pub(crate) fn followed(run: &Run, i: usize, id: &str) -> String {
 }
 
 /// The names `nodes` run on now.
-fn now_ids(run: &Run, nodes: &[usize]) -> Vec<String> {
+pub(crate) fn now_ids(run: &Run, nodes: &[usize]) -> Vec<String> {
     nodes.iter().map(|&i| now_id(run, i)).collect()
 }
 
@@ -173,12 +184,12 @@ fn swap(run: &mut Run, all: &[usize], new: &str) -> io::Result<(u64, String, Vec
 }
 
 /// Whether each of `nodes` counts every identity of `ids` but its own.
-fn counted(run: &Run, ids: &[String], nodes: &[usize]) -> bool {
+pub(crate) fn counted(run: &Run, ids: &[String], nodes: &[usize]) -> bool {
     nodes.iter().enumerate().all(|(at, &n)| ids.iter().enumerate().all(|(of, id)| at == of || run.present(n, id).is_some_and(|p| p >= 1)))
 }
 
 /// Whether no node of `nodes` lists any of `ids`.
-fn forgotten(run: &Run, ids: &[String], nodes: &[usize]) -> bool {
+pub(crate) fn forgotten(run: &Run, ids: &[String], nodes: &[usize]) -> bool {
     nodes.iter().all(|&n| ids.iter().all(|id| run.present(n, id).is_none()))
 }
 
@@ -204,23 +215,29 @@ fn scene(run: &mut Run, new: &str) -> io::Result<()> {
     println!("SWITCH PRESENT before the switch [at][of]: {before:?}");
     println!("SWITCH attendance carried over the move: {}", grew(&old, &before));
 
-    let wait = (switch + 1).saturating_sub(epoch_now()) * EPOCH;
-    println!("SWITCH waiting {wait} s for the switch");
-    pause(wait);
+    println!("SWITCH waiting {} s for the switch", (switch * EPOCH).saturating_sub(unix_now()));
+    pause_until(switch);
+    let at_switch: Vec<u64> = all.iter().map(|&i| sent_all(run, i)).collect();
+    pause(EPOCH);
     let crossed = || now_ids(run, &all).iter().zip(&ids).all(|(n, b)| n != b);
     println!("SWITCH every node crossed its own identity {} after the switch began", shown(until(crossed)));
     let next = now_ids(run, &all);
     let settled = until(|| counted(run, &next, &all) && forgotten(run, &ids, &all));
     println!("SWITCH every node moved every crossing {} later", shown(settled));
     let after_switch = table(run, &all, &next);
-    let bytes = per_epoch(run, &all, 4);
+    // Whole epochs: the crossings go in E and E + 1, and a window that began
+    // as they settled took a part of them that changed from run to run.
+    pause_until(switch + 2);
+    let crossing: Vec<u64> = all.iter().zip(&at_switch).map(|(&i, b)| sent_all(run, i).saturating_sub(*b) / 2).collect();
+    let bytes = per_epoch(run, &all, 3);
     let after = table(run, &all, &next);
     println!("SWITCH PRESENT at the switch [at][of]: {after_switch:?}");
-    println!("SWITCH PRESENT four epochs later [at][of]: {after:?}");
+    println!("SWITCH PRESENT at E + 5 [at][of]: {after:?}");
     println!("SWITCH attendance carried over the crossing: {}; still growing: {}", grew(&before, &after_switch), grew(&after_switch, &after));
     let crossings: Vec<(u64, u64)> = all.iter().map(|&i| sent(run, i, Kind::Crossing)).collect();
     println!("SWITCH crossings (kind 111) sent, (count, bytes) per node: {crossings:?}");
-    println!("SWITCH bytes sent per node per epoch after the switch: {bytes:?}");
+    println!("SWITCH bytes sent per node per epoch in the crossings' epochs E and E + 1: {crossing:?}");
+    println!("SWITCH bytes sent per node per epoch after them, E + 2 to E + 4: {bytes:?}");
     let took: Vec<usize> = all.iter().map(|&i| ids.iter().filter(|id| logged(run, i, &format!("{id} crossed to suite 2")) > 0).count()).collect();
     println!("SWITCH crossings taken in their window, per node, of {}: {took:?}", ids.len());
     readdress(run, &all, &next)?;
@@ -318,7 +335,7 @@ fn late(run: &mut Run, base: &[&str], all: &[usize], old: &[String], next: &[Str
 }
 
 /// The first characters of a name, for the printout.
-fn short(id: &str) -> &str {
+pub(crate) fn short(id: &str) -> &str {
     id.get(..12).unwrap_or(id)
 }
 
