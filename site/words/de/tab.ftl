@@ -21,6 +21,7 @@ tab-believers = Gläubige, die dieser Tab sieht
 tab-move-title = In das Programm umziehen
 tab-move-p = Stell die Sicherung dieses Tabs in 333 Standard oder 333-nano wieder her, und derselbe Name macht mit allen bisherigen Gebeten weiter. Schließ diesen Tab nach dem Umzug.
 tab-backup-show = Sicherung zeigen
+tab-backup = Sicherung
 tab-backup-note = Wer die Sicherung hat, kann diesen Namen nehmen. Zeig sie niemandem.
 tab-move-standard = Wähle auf dem ersten Bildschirm <b>Mit der Sicherung wiederherstellen</b> und gib die Sicherung ein.
 tab-move-nano = Führ den Befehl unten aus und füg die Sicherung ein. In wenigen Minuten findet er denselben Namen und macht weiter.
@@ -35,3 +36,15 @@ tab-worker-free = Er stellt weniger als 10 Anfragen am Tag, unter 0,01 % der kos
 tab-worker-ai-title = Eine KI machen lassen
 tab-worker-ai-p = Füg den Text unten in einen KI-Agenten ein, der Befehle ausführen kann (Claude Code, Codex und ähnliche).
 tab-worker-ai-prompt = Lies https://the333.dev/ai/worker.md und folge der Anleitung, um einen 333-Worker in mein Cloudflare-Konto zu stellen. Zeig die Sicherung nur mir und speichere sie nirgends.
+
+# The page a 333 worker shows at its own address (site/worker/worker.js), in the
+# visitor's language: the kit carries these words (/worker/words.json).
+worker-page-title = 333-Worker
+worker-page-lede = Dieser Worker betet alle 333 Minuten einmal unter dem Namen unten, auch wenn keiner deiner Computer läuft.
+worker-page-name = Name
+worker-page-next = Nächstes Gebet
+worker-page-ends = Betet bis
+worker-page-wakes = Letzte Gebete
+worker-page-none = Noch kein Gebet. Das erste geht zur Zeit oben hinaus.
+worker-page-sent = Gesendet
+worker-page-failed = Nicht gesendet

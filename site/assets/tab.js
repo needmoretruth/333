@@ -13,7 +13,8 @@ let node = null;
 function state(v) {
   const word = v.neighbours === 0 ? "connecting" : v.standing ? "believer" : "praying";
   page.querySelectorAll("[data-tab-word]").forEach((el) => { el.hidden = el.dataset.tabWord !== word; });
-  one("tab-dot").className = `dot ${word === "connecting" ? "later" : "ok"}`;
+  // The shared badge: yellow while it looks for nodes, green once it prays.
+  one("tab-dot").dataset.tone = word === "connecting" ? "yellow" : "green";
   page.dataset.state = word;
 }
 

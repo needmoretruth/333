@@ -21,6 +21,7 @@ tab-believers = Creyentes que ve esta pestaña
 tab-move-title = Pasar al programa
 tab-move-p = Restaura la copia de respaldo de esta pestaña en 333 Standard o 333-nano y el mismo nombre sigue, con todas sus oraciones hasta ahora. Cierra esta pestaña cuando se haya pasado.
 tab-backup-show = Ver copia de respaldo
+tab-backup = Copia de respaldo
 tab-backup-note = Quien tenga la copia de respaldo puede quedarse con este nombre. No se la enseñes a nadie.
 tab-move-standard = En la primera pantalla, elige <b>Restaurar con tu copia de respaldo</b> y escribe la copia.
 tab-move-nano = Ejecuta el comando de abajo y pega la copia de respaldo. En pocos minutos encuentra el mismo nombre y sigue.
@@ -35,3 +36,15 @@ tab-worker-free = Hace menos de 10 peticiones al día, menos del 0,01 % de las 1
 tab-worker-ai-title = Que lo haga una IA
 tab-worker-ai-p = Pega el texto de abajo en un agente de IA que pueda ejecutar comandos (Claude Code, Codex y similares).
 tab-worker-ai-prompt = Lee https://the333.dev/ai/worker.md y síguelo para subir un worker de 333 a mi cuenta de Cloudflare. Enséñame la copia de respaldo solo a mí y no la guardes en ningún sitio.
+
+# The page a 333 worker shows at its own address (site/worker/worker.js), in the
+# visitor's language: the kit carries these words (/worker/words.json).
+worker-page-title = Worker de 333
+worker-page-lede = Este worker reza con el nombre de abajo una vez cada 333 minutos, sin que ningún ordenador tuyo esté encendido.
+worker-page-name = Nombre
+worker-page-next = Próxima oración
+worker-page-ends = Reza hasta
+worker-page-wakes = Oraciones recientes
+worker-page-none = Aún no ha rezado. La primera oración sale a la hora de arriba.
+worker-page-sent = Enviada
+worker-page-failed = No enviada

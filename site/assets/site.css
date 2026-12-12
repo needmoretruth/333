@@ -47,6 +47,10 @@ code {
 .w {
   white-space: nowrap;
 }
+/* What a page hides until its script shows it stays hidden, also where a shared part sets its own display. */
+[hidden] {
+  display: none !important;
+}
 .muted {
   color: var(--fg-muted);
 }
@@ -223,7 +227,9 @@ main > :last-child {
     overflow-wrap: anywhere;
   }
 }
-.nmt-code.ask pre {
+/* A prompt is words for an AI, set as words, not as a command. */
+.nmt-code.ask pre,
+.nmt-code.ask pre code {
   font-family: var(--font-ui);
 }
 
@@ -309,7 +315,7 @@ main > :last-child {
   margin-block: var(--s-4);
 }
 /* The law's numbered lists run past 100, so all of them leave room for three digits. */
-.nmt-prose ol[start] {
+.nmt-prose ol.verses {
   padding-left: var(--s-8);
 }
 .where {

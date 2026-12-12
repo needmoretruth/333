@@ -21,6 +21,7 @@ tab-believers = Believers this tab sees
 tab-move-title = Move to the program
 tab-move-p = Restore this tab's backup in 333 Standard or 333-nano and the same name goes on, with every prayer so far. Close this tab once it has moved.
 tab-backup-show = Show backup
+tab-backup = Backup
 tab-backup-note = Anyone with the backup can take this name. Show it to no one.
 tab-move-standard = On the first screen, choose <b>Restore with your backup</b> and type the backup.
 tab-move-nano = Run the command below and paste the backup. Within a few minutes it finds the same name and goes on.
@@ -35,3 +36,15 @@ tab-worker-free = It makes fewer than 10 requests a day, under 0.01% of the free
 tab-worker-ai-title = Let an AI do it
 tab-worker-ai-p = Paste the text below into an AI agent that can run commands (Claude Code, Codex and the like).
 tab-worker-ai-prompt = Read https://the333.dev/ai/worker.md and follow it to put a 333 worker on my Cloudflare account. Show the backup only to me and save it nowhere.
+
+# The page a 333 worker shows at its own address (site/worker/worker.js), in the
+# visitor's language: the kit carries these words (/worker/words.json).
+worker-page-title = 333 worker
+worker-page-lede = This worker prays under the name below once every 333 minutes, with none of your computers on.
+worker-page-name = Name
+worker-page-next = Next prayer
+worker-page-ends = Prays until
+worker-page-wakes = Recent prayers
+worker-page-none = No prayer yet. The first goes out at the time above.
+worker-page-sent = Sent
+worker-page-failed = Not sent

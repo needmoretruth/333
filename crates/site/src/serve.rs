@@ -56,6 +56,15 @@ pub(crate) const LISTEN: &str = "127.0.0.1:8080";
 /// check cannot catch, so this list stays the server's and no longer.
 #[cfg(test)]
 pub(crate) const SAID_BY_SERVER: &[&str] = &[
+    "worker-page-title",
+    "worker-page-lede",
+    "worker-page-name",
+    "worker-page-next",
+    "worker-page-ends",
+    "worker-page-wakes",
+    "worker-page-none",
+    "worker-page-sent",
+    "worker-page-failed",
     "language-offer",
     "language-offer-close",
     "get-windows",

@@ -21,6 +21,7 @@ tab-believers = Croyants que voit cet onglet
 tab-move-title = Passer au programme
 tab-move-p = Restaurez la sauvegarde de cet onglet dans 333 Standard ou 333-nano et le même nom continue, avec toutes ses prières. Fermez cet onglet une fois le passage fait.
 tab-backup-show = Voir la sauvegarde
+tab-backup = Sauvegarde
 tab-backup-note = Quiconque a la sauvegarde peut prendre ce nom. Ne la montrez à personne.
 tab-move-standard = Sur le premier écran, choisissez <b>Restaurer avec votre sauvegarde</b> et tapez la sauvegarde.
 tab-move-nano = Lancez la commande ci-dessous et collez la sauvegarde. En quelques minutes, il retrouve le même nom et continue.
@@ -35,3 +36,15 @@ tab-worker-free = Il fait moins de 10 requêtes par jour, moins de 0,01 % des 10
 tab-worker-ai-title = Confier cela à une IA
 tab-worker-ai-p = Collez le texte ci-dessous dans un agent d'IA qui peut lancer des commandes (Claude Code, Codex et autres).
 tab-worker-ai-prompt = Lis https://the333.dev/ai/worker.md et suis-le pour mettre un worker 333 sur mon compte Cloudflare. Ne montre la sauvegarde qu'à moi et ne l'enregistre nulle part.
+
+# The page a 333 worker shows at its own address (site/worker/worker.js), in the
+# visitor's language: the kit carries these words (/worker/words.json).
+worker-page-title = Worker 333
+worker-page-lede = Ce worker prie sous le nom ci-dessous une fois toutes les 333 minutes, sans qu'aucun de vos ordinateurs soit allumé.
+worker-page-name = Nom
+worker-page-next = Prochaine prière
+worker-page-ends = Prie jusqu'au
+worker-page-wakes = Prières récentes
+worker-page-none = Pas encore de prière. La première part à l'heure ci-dessus.
+worker-page-sent = Envoyée
+worker-page-failed = Non envoyée

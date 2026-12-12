@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use hyper::body::Body;
-use hyper::header::{ALLOW, CACHE_CONTROL, HeaderValue};
+use hyper::header::{ACCESS_CONTROL_ALLOW_ORIGIN, ALLOW, CACHE_CONTROL, HeaderValue};
 use hyper::{Method, Request, StatusCode};
 use n333_core::epoch::unix_now_millis;
 
@@ -60,15 +60,24 @@ where
         "/api/status" if readable => blocking(state, pages::status_api).await,
         "/api/board" if readable => board_api(&state),
         "/sitemap.xml" if readable => blocking(state, pages::sitemap).await,
+        "/worker/words.json" if readable => worker_words(&state),
         _ if readable => {
             let versioned = path.starts_with("/assets/")
                 && request.uri().query().is_some_and(statics::names_version);
+            let font = path.starts_with("/assets/fonts/");
             let mut reply = blocking(state, move |state| pages::any(state, &path, &visitor)).await;
             // An asset the page names by version never goes stale.
             if versioned && reply.status().is_success() {
                 reply
                     .headers_mut()
                     .insert(CACHE_CONTROL, HeaderValue::from_static(respond::IMMUTABLE));
+            }
+            // A worker's page (worker.js) sets itself in these fonts from its own
+            // address; a browser takes a font from another origin only when it says so.
+            if font {
+                reply
+                    .headers_mut()
+                    .insert(ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
             }
             reply
         }
@@ -80,6 +89,31 @@ where
             reply
         }
     }
+}
+
+/// The words of the page a 333 worker shows at its own address.
+const WORKER_PAGE: [&str; 9] = [
+    "worker-page-title",
+    "worker-page-lede",
+    "worker-page-name",
+    "worker-page-next",
+    "worker-page-ends",
+    "worker-page-wakes",
+    "worker-page-none",
+    "worker-page-sent",
+    "worker-page-failed",
+];
+
+/// `GET /worker/words.json`: the worker page's words in every published language,
+/// `{"ko": {"worker-page-title": "333 워커", ...}, ...}`, which the kit
+/// (`/worker.mjs`) puts beside the worker so it speaks the visitor's language.
+fn worker_words(state: &State) -> Reply {
+    let languages = state.words.published().iter().map(|language| {
+        let speaker = state.words.speaker(language);
+        let words = WORKER_PAGE.iter().map(|key| ((*key).to_owned(), serde_json::Value::String(speaker.word(key))));
+        (language.tag.to_owned(), serde_json::Value::Object(words.collect()))
+    });
+    respond::json(serde_json::Value::Object(languages.collect()).to_string())
 }
 
 /// `GET /api/board`: the live statements that verify, for a browser.

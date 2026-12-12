@@ -9,124 +9,93 @@
 <meta property="og:description" content="{{a:tab-meta-description}}">
 <meta property="og:type" content="website">
 {{html:head}}
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161412">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3f1">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1614">
 <script src="/assets/theme.js?v={{version}}"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/assets/fonts/wanted-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/tokens.css?v={{version}}">
+<link rel="preload" href="/assets/fonts/plex/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts/plex/ui-font.css?v={{version}}">
+<link rel="stylesheet" href="/assets/fonts/brand/brand-font.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/tokens.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/base.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/motion.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/chrome.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/components.css?v={{version}}">
 <link rel="stylesheet" href="/assets/site.css?v={{version}}">
-<link rel="stylesheet" href="/assets/status.css?v={{version}}">
-
 </head>
-<body>
-<a class="skip" href="#main">{{t:skip}}</a>
-<header class="top">
-  <a class="logo" href="{{base}}/" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
-  <nav aria-label="{{a:nav-label}}">
-    <a href="{{base}}/network">{{t:nav-network}}</a>
-    <a href="{{base}}/status">{{t:nav-status}}</a>
-    <a href="{{base}}/law">{{t:nav-law}}</a>
-    <a href="{{base}}/scripture">{{t:nav-scripture}}</a>
-    <a href="{{base}}/about">{{t:nav-about}}</a>
-    <a href="{{base}}/start">{{t:nav-start}}</a>
-  </nav>
-  <a class="state" href="{{base}}/network" data-live="state"><span class="dot {{site_dot}}"></span><span class="word">{{site_state}}</span></a>
-  <button class="theme" type="button" data-theme-switch aria-label="{{a:theme-switch}}"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.75v2.1M12 19.15v2.1M2.75 12h2.1M19.15 12h2.1M5.46 5.46l1.48 1.48M17.06 17.06l1.48 1.48M5.46 18.54l1.48-1.48M17.06 6.94l1.48-1.48"></path></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.25 14.9A7.5 7.5 0 0 1 9.1 4.75a7.5 7.5 0 1 0 10.15 10.15Z"></path></svg></button>
-  <details class="menu">
-    <summary aria-label="{{a:nav-menu}}">{{t:nav-menu}}</summary>
-    <div class="sheet">
-      <a href="{{base}}/network">{{t:nav-network}}</a>
-      <a href="{{base}}/status">{{t:nav-status}}</a>
-      <a href="{{base}}/law">{{t:nav-law}}</a>
-      <a href="{{base}}/scripture">{{t:nav-scripture}}</a>
-      <a href="{{base}}/about">{{t:nav-about}}</a>
-      <a href="{{base}}/start">{{t:nav-start}}</a>
-    </div>
-  </details>
-</header>
+<body class="nmt-body">
+<a class="skip-link" href="#main">{{t:skip}}</a>
+{{html:top}}
 {{html:offer}}
 
-<main id="main" class="reading">
-  <div class="column" data-tab>
+<main id="main" class="reading page-box">
+  <div class="nmt-prose" data-tab>
     <h1>{{t:tab-heading}}</h1>
-    <p class="lede dim">{{t:tab-lede}}</p>
+    <p class="lede">{{t:tab-lede}}</p>
 
     <div data-tab-ready>
-      <p class="dim">{{t:tab-closed}}</p>
-      <div class="actions left">
-        <button class="button main" type="button" data-tab-start>{{t:tab-start}}</button>
+      <p class="muted">{{t:tab-closed}}</p>
+      <div class="actions">
+        <button class="nmt-btn" data-size="lg" type="button" data-tab-start>{{t:tab-start}}</button>
       </div>
     </div>
-    <p data-tab-error="browser" hidden>{{t:tab-error-browser}}</p>
-    <p data-tab-error="gateway" hidden>{{t:tab-error-gateway}}</p>
-    <p data-tab-error="twice" hidden>{{t:tab-error-twice}}</p>
+    <div class="nmt-banner" data-tone="red" data-tab-error="browser" hidden><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg?v={{version}}#info"></use></svg><p>{{t:tab-error-browser}}</p></div>
+    <div class="nmt-banner" data-tone="red" data-tab-error="gateway" hidden><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg?v={{version}}#info"></use></svg><p>{{t:tab-error-gateway}}</p></div>
+    <div class="nmt-banner" data-tone="yellow" data-tab-error="twice" hidden><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg?v={{version}}#info"></use></svg><p>{{t:tab-error-twice}}</p></div>
 
-    <dl class="facts" data-tab-on hidden>
-      <div><dt>{{t:tab-state}}</dt><dd><span class="state"><span class="dot" data-tab-dot></span><span data-tab-word="connecting">{{t:tab-state-connecting}}</span><span data-tab-word="praying" hidden>{{t:tab-state-praying}}</span><span data-tab-word="believer" hidden>{{t:tab-state-believer}}</span></span></dd></div>
-      <div><dt>{{t:tab-name}}</dt><dd class="mono" data-tab-name></dd></div>
-      <div><dt>{{t:tab-neighbours}}</dt><dd data-tab-neighbours>0</dd></div>
-      <div><dt>{{t:tab-present}}</dt><dd data-tab-present>0</dd></div>
-      <div><dt>{{t:tab-believers}}</dt><dd data-tab-believers>0</dd></div>
-      <div><dt>{{t:figure-epoch}}</dt><dd data-tab-epoch></dd></div>
+    <dl class="nmt-list facts" data-tab-on hidden>
+      <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-state}}</dt><dd class="nmt-row-end"><span class="nmt-badge" data-tone="yellow" data-tab-dot><span class="nmt-dot"></span><span data-tab-word="connecting">{{t:tab-state-connecting}}</span><span data-tab-word="praying" hidden>{{t:tab-state-praying}}</span><span data-tab-word="believer" hidden>{{t:tab-state-believer}}</span></span></dd></div>
+      <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-name}}</dt><dd class="nmt-row-end"><code data-tab-name></code></dd></div>
+      <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-neighbours}}</dt><dd class="nmt-row-end" data-tab-neighbours>0</dd></div>
+      <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-present}}</dt><dd class="nmt-row-end" data-tab-present>0</dd></div>
+      <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-believers}}</dt><dd class="nmt-row-end" data-tab-believers>0</dd></div>
+      <div class="nmt-row"><dt class="nmt-row-title">{{t:figure-epoch}}</dt><dd class="nmt-row-end" data-tab-epoch></dd></div>
     </dl>
 
     <section data-tab-on hidden aria-labelledby="move">
       <h2 id="move">{{t:tab-move-title}}</h2>
       <p>{{t:tab-move-p}}</p>
-      <div class="actions left" data-tab-backup-ask>
-        <button class="button" type="button" data-tab-backup>{{t:tab-backup-show}}</button>
+      <div class="actions" data-tab-backup-ask>
+        <button class="nmt-btn" data-variant="secondary" type="button" data-tab-backup>{{t:tab-backup-show}}</button>
       </div>
       <div data-tab-backup-shown hidden>
-        <div class="command prompt"><code data-tab-backup-text></code><button type="button" data-copy>{{t:js-copy}}</button></div>
-        <p class="dim">{{t:tab-backup-note}}</p>
+        <div class="nmt-code wrap"><div class="nmt-code-head"><span>{{t:tab-backup}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code data-tab-backup-text></code></pre></div>
+        <p class="muted">{{t:tab-backup-note}}</p>
       </div>
       <h3>333 Standard</h3>
       <p>{{t:tab-move-standard}}</p>
       <h3>333-nano</h3>
       <p>{{t:tab-move-nano}}</p>
-      <div class="command lines"><code>333-nano restore
-333-nano start</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-      <p class="dim">{{t:tab-move-get}}</p>
+      <div class="nmt-code wrap"><div class="nmt-code-head"><span>{{t:js-terminal}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>333-nano restore
+333-nano start</code></pre></div>
+      <p class="muted">{{t:tab-move-get}}</p>
     </section>
 
     <h2 id="worker">{{t:tab-worker-title}}</h2>
     <p>{{t:tab-worker-p}}</p>
-    <ol class="steps">
+    <ol>
       <li>{{t:tab-worker-step-account}}</li>
       <li>{{t:tab-worker-step-make}}</li>
     </ol>
-    <div class="command lines"><code>curl -fsSLO https://the333.dev/worker.mjs
-node worker.mjs</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-    <ol class="steps" start="3">
+    <div class="nmt-code wrap"><div class="nmt-code-head"><span>{{t:js-terminal}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>curl -fsSLO https://the333.dev/worker.mjs
+node worker.mjs</code></pre></div>
+    <ol start="3">
       <li>{{t:tab-worker-step-backup}}</li>
       <li>{{t:tab-worker-step-deploy}}</li>
     </ol>
-    <div class="command lines"><code>cd 333-worker
-npx wrangler deploy</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-    <p class="dim">{{t:tab-worker-free}}</p>
+    <div class="nmt-code wrap"><div class="nmt-code-head"><span>{{t:js-terminal}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>cd 333-worker
+npx wrangler deploy</code></pre></div>
+    <p class="muted">{{t:tab-worker-free}}</p>
     <h3>{{t:tab-worker-ai-title}}</h3>
     <p>{{t:tab-worker-ai-p}}</p>
-    <div class="command prompt ask"><code>{{t:tab-worker-ai-prompt}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+    <div class="nmt-code wrap ask"><div class="nmt-code-head"><span>{{t:code-prompt}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>{{t:tab-worker-ai-prompt}}</code></pre></div>
   </div>
 </main>
 
-<footer class="foot">
-  <div class="wide">
-    <a class="logo" href="{{base}}/" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
-    <a href="{{base}}/network">{{t:foot-network}}</a>
-    <a href="{{base}}/status">{{t:foot-status}}</a>
-    <a href="{{base}}/law">{{t:foot-law}}</a>
-    <a href="{{base}}/scripture">{{t:foot-scripture}}</a>
-    <a href="{{base}}/about">{{t:foot-about}}</a>
-    <a href="{{base}}/start">{{t:foot-start}}</a>
-    <a href="{{base}}/privacy">{{t:foot-privacy}}</a>
-    <a href="https://github.com/needmoretruth/333">GitHub</a>
-  </div>
-  {{html:languages}}
-</footer>
+{{html:foot}}
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/tab.js?v={{version}}"></script>
 <script type="module" src="/assets/choose.js?v={{version}}"></script>
+<script type="module" src="/assets/ui/behave.js?v={{version}}"></script>
 </body>
 </html>

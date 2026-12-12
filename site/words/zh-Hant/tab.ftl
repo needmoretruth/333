@@ -21,6 +21,7 @@ tab-believers = 這個分頁看到的信徒
 tab-move-title = 移到程式
 tab-move-p = 在 333 Standard 或 333-nano 中用這個分頁的備份還原，同一個名字和至今的祈禱都會繼續。移好後請關閉這個分頁。
 tab-backup-show = 查看備份
+tab-backup = 備份
 tab-backup-note = 拿到備份的人都能取走這個名字。不要給任何人看。
 tab-move-standard = 在第一個畫面選擇<b>用備份還原</b>，然後輸入備份。
 tab-move-nano = 執行下面的指令並貼上備份。幾分鐘內它會找到同一個名字並繼續。
@@ -35,3 +36,15 @@ tab-worker-free = 每天的請求不到 10 次，不到免費額度 10 萬次的
 tab-worker-ai-title = 交給 AI
 tab-worker-ai-p = 把下面的文字原樣貼給能執行指令的 AI 代理（Claude Code、Codex 等）。
 tab-worker-ai-prompt = 閱讀 https://the333.dev/ai/worker.md 並照步驟在我的 Cloudflare 帳號上放一個 333 worker。備份只給我看，不要存在任何地方。
+
+# The page a 333 worker shows at its own address (site/worker/worker.js), in the
+# visitor's language: the kit carries these words (/worker/words.json).
+worker-page-title = 333 worker
+worker-page-lede = 即使你的電腦都沒開，這個 worker 也會用下面的名字每 333 分鐘祈禱一次。
+worker-page-name = 名字
+worker-page-next = 下次祈禱
+worker-page-ends = 祈禱期限
+worker-page-wakes = 最近的祈禱
+worker-page-none = 還沒有祈禱過。第一次會在上面的時間發出。
+worker-page-sent = 已傳送
+worker-page-failed = 未傳送

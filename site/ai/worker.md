@@ -19,7 +19,7 @@ macOS, Linux or WSL:
 
 Windows PowerShell: the same, with `curl.exe` instead of `curl`.
 
-It makes a new identity on this computer and writes the folder `333-worker` (the worker's code, `wrangler.toml`, and `kit.json` and `kit.bin`: the identity's prayers for about three years, made and signed ahead). The worker holds no key.
+It makes a new identity on this computer and writes the folder `333-worker` (the worker's code and the words of its page, `wrangler.toml`, and `kit.json` and `kit.bin`: the identity's prayers for about three years, made and signed ahead). The worker holds no key.
 
 ## 3. The backup
 

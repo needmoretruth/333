@@ -7,6 +7,8 @@ import { connect } from "cloudflare:sockets";
 import { DurableObject } from "cloudflare:workers";
 import kit from "./kit.json";
 import bin from "./kit.bin";
+// The page's words in every language of the333.dev (/worker/words.json, taken by the kit).
+import words from "./words.json";
 
 const data = new Uint8Array(bin);
 const view = new DataView(bin);
@@ -131,9 +133,16 @@ export class Node extends DurableObject {
     this.ctx.storage.sql.exec("INSERT INTO wakes VALUES (?, ?, ?, ?, ?, ?, ?)", at, epoch, contact, outcome, sent, heard, ms);
   }
 
-  async status() {
+  // What the worker's address shows: its name, the next wake, when the kit ends and
+  // the last wakes.
+  async state() {
     const next = await this.arm();
     const rows = this.ctx.storage.sql.exec("SELECT * FROM wakes ORDER BY at DESC LIMIT 12").toArray();
+    return { next, rows, ends: (kit.first + kit.count) * LENGTH };
+  }
+
+  async status() {
+    const { next, rows } = await this.state();
     const lines = [
       "333 worker",
       `identity  ${kit.identity}`,
@@ -151,9 +160,81 @@ function node(env) {
   return env.NODE.get(env.NODE.idFromName("node"));
 }
 
+// The language of the page: the first of the visitor's that the333.dev speaks.
+function language(accept) {
+  const asked = (accept || "").split(",").map((p) => p.split(";")[0].trim().toLowerCase());
+  const have = Object.keys(words);
+  for (const a of asked) {
+    const found =
+      have.find((h) => h.toLowerCase() === a) ||
+      (a.startsWith("zh") && (/(tw|hk|mo|hant)/.test(a) ? "zh-Hant" : "zh-Hans")) ||
+      have.find((h) => h.toLowerCase() === a.split("-")[0]);
+    if (found && words[found]) return found;
+  }
+  return "en";
+}
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const SITE = "https://the333.dev";
+
+// The page in the look of the333.dev: its shared stylesheets and fonts, taken from
+// there. Times are written in UTC and the visitor's browser puts them in its own.
+function page(lang, { next, rows, ends }) {
+  const w = (k) => esc(words[lang][`worker-page-${k}`]);
+  const when = (ms, day) => `<time datetime="${new Date(ms).toISOString()}"${day ? " data-day" : ""}>${new Date(ms).toISOString().slice(0, day ? 10 : 16).replace("T", " ")}${day ? "" : " UTC"}</time>`;
+  const row = (title, end) => `<div class="nmt-row"><dt class="nmt-row-title">${title}</dt><dd class="nmt-row-end">${end}</dd></div>`;
+  const wake = (r) => {
+    const ok = r.outcome === "sent";
+    const badge = `<span class="nmt-badge" data-tone="${ok ? "green" : "red"}"><span class="nmt-dot"></span>${ok ? w("sent") : w("failed")}</span>`;
+    const why = ok ? "" : `<span class="nmt-row-desc">${esc(r.outcome)}</span>`;
+    return `<div class="nmt-row"><div class="nmt-row-text"><span class="nmt-row-title">${when(r.at)}</span>${why}</div><span class="nmt-row-end">${badge}</span></div>`;
+  };
+  const css = ["ui/tokens.css", "ui/base.css", "ui/chrome.css", "ui/components.css", "site.css"].map((f) => `<link rel="stylesheet" href="${SITE}/assets/${f}">`).join("");
+  return `<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${w("title")}</title>
+<link rel="stylesheet" href="${SITE}/assets/fonts/plex/ui-font.css">${css}
+</head>
+<body class="nmt-body">
+<main class="reading page-box">
+<div class="nmt-prose">
+<h1>${w("title")}</h1>
+<p class="lede">${w("lede")}</p>
+<dl class="nmt-list facts">
+${row(w("name"), `<code>${esc(kit.identity.slice(0, 18))}…</code>`)}
+${row(w("next"), when(next))}
+${row(w("ends"), when(ends, true))}
+</dl>
+<h2>${w("wakes")}</h2>
+${rows.length ? `<div class="nmt-list">${rows.map(wake).join("")}</div>` : `<p class="muted">${w("none")}</p>`}
+</div>
+</main>
+<script>
+for (const t of document.querySelectorAll("time")) {
+  const d = new Date(t.dateTime);
+  t.textContent = t.hasAttribute("data-day")
+    ? d.toLocaleDateString(document.documentElement.lang, { dateStyle: "long" })
+    : d.toLocaleString(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
+}
+</script>
+</body>
+</html>
+`;
+}
+
 export default {
   async fetch(request, env) {
     if (new URL(request.url).pathname !== "/") return new Response("not found\n", { status: 404 });
+    // A browser gets the page; curl and an agent get the same facts as text.
+    if ((request.headers.get("accept") || "").includes("text/html")) {
+      return new Response(page(language(request.headers.get("accept-language")), await node(env).state()), {
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
     return new Response(await node(env).status(), {
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
     });

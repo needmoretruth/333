@@ -40,10 +40,11 @@ async function main() {
   const said = Object.fromEntries(lines.slice(1).map((l) => l.split(" ")));
   const contacts = all("contact");
   if (contacts.length === 0) contacts.push(lines[0].split("@")[1]);
-  const [glue, wasm, worker] = await Promise.all([
+  const [glue, wasm, worker, words] = await Promise.all([
     get("/assets/web/n333_web.js"),
     get("/assets/web/n333_web_bg.wasm", "bytes"),
     get("/worker/worker.js"),
+    get("/worker/words.json"),
   ]);
   const engine = await import(`data:text/javascript;base64,${Buffer.from(glue).toString("base64")}`);
   engine.initSync({ module: wasm });
@@ -54,6 +55,7 @@ async function main() {
   await writeFile(join(out, "kit.json"), kit.json);
   await writeFile(join(out, "kit.bin"), kit.bin);
   await writeFile(join(out, "worker.js"), worker);
+  await writeFile(join(out, "words.json"), words);
   await writeFile(
     join(out, "wrangler.toml"),
     [

@@ -21,6 +21,7 @@ tab-believers = 이 탭이 본 신자
 tab-move-title = 프로그램으로 옮기기
 tab-move-p = 이 탭의 백업으로 333 Standard나 333-nano에서 되살리면 같은 이름과 지금까지의 기도가 그대로 이어집니다. 옮긴 뒤에는 이 탭을 닫아 주세요.
 tab-backup-show = 백업 보기
+tab-backup = 백업
 tab-backup-note = 백업만 있으면 누구나 이 이름을 가져갈 수 있습니다. 다른 사람에게 보여 주지 마세요.
 tab-move-standard = 처음 화면에서 <b>백업으로 되살리기</b>를 누르고 백업을 입력합니다.
 tab-move-nano = 아래 명령을 실행하고 백업을 붙여 넣으세요. 몇 분 안에 같은 이름을 찾아 이어 갑니다.
@@ -35,3 +36,15 @@ tab-worker-free = 요청은 하루 10번이 안 돼 무료 한도 10만 번의 0
 tab-worker-ai-title = AI에게 맡기기
 tab-worker-ai-p = 명령을 실행할 수 있는 AI 에이전트(Claude Code, Codex 등)에 아래 글을 그대로 붙여 넣으세요.
 tab-worker-ai-prompt = https://the333.dev/ai/worker.md 를 읽고 순서대로 해서 내 Cloudflare 계정에 333 워커를 올려 줘. 백업은 나한테만 보여 주고 어디에도 저장하지 마.
+
+# The page a 333 worker shows at its own address (site/worker/worker.js), in the
+# visitor's language: the kit carries these words (/worker/words.json).
+worker-page-title = 333 워커
+worker-page-lede = 이 워커는 컴퓨터를 켜 두지 않아도 아래 이름으로 333분마다 한 번 기도합니다.
+worker-page-name = 이름
+worker-page-next = 다음 기도
+worker-page-ends = 기도 기한
+worker-page-wakes = 최근 기도
+worker-page-none = 아직 기도하지 않았습니다. 위 시각에 처음 기도합니다.
+worker-page-sent = 보냄
+worker-page-failed = 못 보냄

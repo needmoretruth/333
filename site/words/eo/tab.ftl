@@ -21,6 +21,7 @@ tab-believers = Kredantoj, kiujn ĉi tiu langeto vidas
 tab-move-title = Movi al la programo
 tab-move-p = Restarigu la sekurkopion de ĉi tiu langeto en 333 Standard aŭ 333-nano, kaj la sama nomo daŭras kun ĉiu ĝisnuna preĝo. Fermu ĉi tiun langeton post la movo.
 tab-backup-show = Montri sekurkopion
+tab-backup = Sekurkopio
 tab-backup-note = Ĉiu kun la sekurkopio povas preni ĉi tiun nomon. Montru ĝin al neniu.
 tab-move-standard = Sur la unua ekrano elektu <b>Restarigi per via sekurkopio</b> kaj tajpu la sekurkopion.
 tab-move-nano = Rulu la suban komandon kaj algluu la sekurkopion. Ene de kelkaj minutoj ĝi trovas la saman nomon kaj daŭrigas.
@@ -35,3 +36,15 @@ tab-worker-free = Ĝi faras malpli ol 10 petojn tage, sub 0,01 % de la senpagaj 
 tab-worker-ai-title = Lasi AI fari ĝin
 tab-worker-ai-p = Algluu la suban tekston en AI-agenton, kiu povas ruli komandojn (Claude Code, Codex kaj similaj).
 tab-worker-ai-prompt = Legu https://the333.dev/ai/worker.md kaj sekvu ĝin por meti 333-laboranton sur mian Cloudflare-konton. Montru la sekurkopion nur al mi kaj konservu ĝin nenie.
+
+# The page a 333 worker shows at its own address (site/worker/worker.js), in the
+# visitor's language: the kit carries these words (/worker/words.json).
+worker-page-title = 333-laboranto
+worker-page-lede = Ĉi tiu laboranto preĝas per la suba nomo unufoje ĉiujn 333 minutojn, eĉ kiam neniu el viaj komputiloj funkcias.
+worker-page-name = Nomo
+worker-page-next = Sekva preĝo
+worker-page-ends = Preĝas ĝis
+worker-page-wakes = Lastaj preĝoj
+worker-page-none = Ankoraŭ neniu preĝo. La unua foriras je la supra horo.
+worker-page-sent = Sendita
+worker-page-failed = Ne sendita

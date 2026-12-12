@@ -21,6 +21,7 @@ tab-believers = このタブが見ている信者
 tab-move-title = プログラムへ移す
 tab-move-p = このタブのバックアップで333 Standardや333-nanoから復元すると、同じ名前とこれまでの祈りがそのまま続きます。移したらこのタブは閉じてください。
 tab-backup-show = バックアップを表示
+tab-backup = バックアップ
 tab-backup-note = バックアップがあれば誰でもこの名前を取れます。誰にも見せないでください。
 tab-move-standard = 最初の画面で<b>バックアップで復元</b>を選び、バックアップを入力します。
 tab-move-nano = 下のコマンドを実行し、バックアップを貼り付けてください。数分で同じ名前を見つけて続きます。
@@ -35,3 +36,15 @@ tab-worker-free = リクエストは1日10回未満で、無料枠10万回の0.0
 tab-worker-ai-title = AIに任せる
 tab-worker-ai-p = コマンドを実行できるAIエージェント(Claude Code、Codexなど)に下の文をそのまま貼り付けてください。
 tab-worker-ai-prompt = https://the333.dev/ai/worker.md を読んで、その手順どおりに私のCloudflareアカウントに333のワーカーを置いて。バックアップは私にだけ見せて、どこにも保存しないで。
+
+# The page a 333 worker shows at its own address (site/worker/worker.js), in the
+# visitor's language: the kit carries these words (/worker/words.json).
+worker-page-title = 333 ワーカー
+worker-page-lede = このワーカーは、パソコンをつけていなくても、下の名前で333分ごとに一度祈ります。
+worker-page-name = 名前
+worker-page-next = 次の祈り
+worker-page-ends = 祈りの期限
+worker-page-wakes = 最近の祈り
+worker-page-none = まだ祈っていません。上の時刻に最初の祈りを送ります。
+worker-page-sent = 送信済み
+worker-page-failed = 送信失敗
