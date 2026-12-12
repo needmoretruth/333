@@ -16,7 +16,7 @@ use crate::flash::Flash;
 use crate::frames::Piece;
 use crate::journal::FlashJournal;
 use crate::link::{End, Link, Progress, Tickets};
-use crate::settings::Network;
+use crate::settings::{Network, Secret};
 use alloc::collections::{BTreeMap, VecDeque};
 use alloc::format;
 use alloc::string::String;
@@ -65,6 +65,9 @@ pub enum Out {
     Close(ConnId),
     /// A line for the log.
     Log(String),
+    /// The node went on under a new name (a crossing the computer made): keep
+    /// this as the identity, so a restart opens it.
+    Identity(Secret),
 }
 
 /// The node's numbers on the board's screen.
@@ -119,6 +122,10 @@ impl<F: Flash, P: Platform, R: Rng> Board<F, P, R> {
         // send it no Tag or Tags frames, and its RAM keeps no candidates. It
         // still counts tagged identities, whose leaves are unchanged.
         cfg.tags = false;
+        // Its computer makes its crossings, and names the switch in them when
+        // the release does not.
+        cfg.cross_here = false;
+        cfg.switch = n333_engine::RELEASED_SWITCH.or_else(|| crate::crossing::kit(&journal).and_then(|k| k.switch()));
         let mut engine = Engine::new(cfg, journal, platform, now);
         engine.add_local(local);
         for c in &network.contacts {
@@ -137,6 +144,7 @@ impl<F: Flash, P: Platform, R: Rng> Board<F, P, R> {
             redials: REDIAL,
             opened: [0; 2],
         };
+        board.go_on(now);
         board.take_signed(now);
         board.collect();
         board
@@ -150,6 +158,7 @@ impl<F: Flash, P: Platform, R: Rng> Board<F, P, R> {
         self.now = now;
         // After the engine's tick: before it, a record of a new epoch is early.
         self.engine.tick(now);
+        self.go_on(now);
         self.take_signed(now);
         let stuck: Vec<ConnId> = self.wires.iter().filter(|(_, w)| w.link.stuck(now)).map(|(id, _)| *id).collect();
         for id in stuck {
@@ -386,6 +395,12 @@ impl<F: Flash, P: Platform, R: Rng> Board<F, P, R> {
                 self.out.push_back(Out::Log(format!("{e}")));
             }
         }
+    }
+
+    /// Takes each crossing the computer made whose epoch has come.
+    fn go_on(&mut self, now: u64) {
+        let said = crate::crossing::go_on(&mut self.engine, n333_rules::epoch_at(now, self.net));
+        self.out.extend(said);
     }
 
     /// Takes the newest address record signed ahead whose epoch has come.

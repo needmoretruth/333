@@ -8,7 +8,7 @@ use crate::settings::{Contact, Secret, Via, WATCH};
 use alloc::string::ToString;
 use alloc::vec;
 use n333_crypto::{Error, PublicKey, SecretKey, Seed, domain, hash, hash_parts};
-use n333_engine::{Journal, MemJournal};
+use n333_engine::{Journal, MemJournal, Switch};
 use n333_msg::{Address, bound, seal};
 use n333_wire::{Frame, encode};
 
@@ -33,7 +33,7 @@ impl Platform for Fake {
     }
 
     fn sign(&mut self, key: &SecretKey, domain: &[u8], body: &[u8]) -> (u8, Vec<u8>) {
-        (1, fake_sign(&key.public(), domain, body))
+        (key.scheme().number(), fake_sign(&key.public(), domain, body))
     }
 
     fn verify(&mut self, key: &PublicKey, domain: &[u8], body: &[u8], _: u8, signature: &[u8]) -> Result<(), Error> {
@@ -50,19 +50,25 @@ struct Made {
     signed: Vec<Vec<u8>>,
 }
 
-fn make(epoch: u64, genesis: Identity, records: u64) -> Made {
+fn make(epoch: u64, genesis: Identity, records: u64, v1: bool) -> (Made, Local) {
     let seed = [42u8; 32];
-    let (local, marks) = Local::create(Seed::from_bytes(seed), epoch, 5).unwrap();
+    let (local, marks) = if v1 { Local::create_v1(Seed::from_bytes(seed), epoch, 5) } else { Local::create(Seed::from_bytes(seed), epoch, 5) }.unwrap();
     let key = SecretKey::derive(&Seed::from_bytes(seed), 0);
     let secret = Secret { seed, key: key.to_bytes().to_vec(), inception: local.inception.to_bytes().to_vec() };
+    let signed = signed(&local, genesis, epoch, records);
+    (Made { secret, id: local.id, marks, signed }, local)
+}
+
+/// `count` address records of `local`, signed ahead from `epoch` as the computer does.
+fn signed(local: &Local, genesis: Identity, epoch: u64, count: u64) -> Vec<Vec<u8>> {
     let dom = bound(domain::REC_ADDR, &genesis);
-    let signed = (0..records)
+    let inception = local.inception.to_bytes().to_vec();
+    (0..count)
         .map(|k| {
-            let a = Address { rule: 1, epoch: epoch + k * AHEAD, inception: secret.inception.clone(), addr: None, key: None, only: false, offers: Vec::new() };
-            encode(&seal(&a, |b| (1, fake_sign(&local.inception.key, &dom, b))))
+            let a = Address { rule: 1, epoch: epoch + k * AHEAD, inception: inception.clone(), addr: None, key: None, only: false, offers: Vec::new() };
+            encode(&seal(&a, |b| (local.suite().scheme().number(), fake_sign(&local.inception.key, &dom, b))))
         })
-        .collect();
-    Made { secret, id: local.id, marks, signed }
+        .collect()
 }
 
 /// A board and one ordinary node on a virtual clock, the board's connections
@@ -75,27 +81,41 @@ struct Lab {
     links: BTreeMap<ConnId, ConnId>,
     piece: usize,
     log: Vec<String>,
+    /// The identities the board said to keep, newest last.
+    went: Vec<Secret>,
 }
 
 impl Lab {
     fn new(piece: usize) -> (Self, Made) {
+        let (lab, made, _) = Self::with(piece, None, false);
+        (lab, made)
+    }
+
+    /// A lab whose node names `switch`, and the board's identity before it
+    /// (of document version 1 if `v1`) for the computer to cross; the
+    /// computer's kit is put in when there is a switch.
+    fn with(piece: usize, switch: Option<Switch>, v1: bool) -> (Self, Made, Local) {
         let mut cfg = Config::new(NET, Some(NODE.into()), 5);
         cfg.key = None;
+        cfg.switch = switch;
         let mut node = Engine::new(cfg, MemJournal::default(), Fake(1), START);
         let (local, marks) = Local::create(Seed::from_bytes([1; 32]), START / u64::from(NET), 5).unwrap();
         node.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
         let genesis = local.id;
         node.add_local(local);
         assert!(node.make_genesis(&FILE));
-        let made = make(START / u64::from(NET), genesis, 3);
+        let (made, local) = make(START / u64::from(NET), genesis, 3, v1);
         let mut journal = FlashJournal::open(MemFlash::new(16));
         keep(&mut journal, &Local::chain_key(&made.id, 0), &made.marks).unwrap();
         for r in &made.signed {
             keep(&mut journal, SIGNED, r).unwrap();
         }
+        if let Some(s) = switch {
+            put_kit(&mut journal, &local, s, genesis);
+        }
         let network = Network { net: NET, genesis: genesis.0, contacts: vec![Contact { addr: NODE.into(), id: genesis.0 }], via: Via::Cable, watch: WATCH };
         let board = Board::new(&network, identity(&made.secret).unwrap(), journal, Fake(9), START);
-        (Self { now: START, node, board, links: BTreeMap::new(), piece, log: Vec::new() }, made)
+        (Self { now: START, node, board, links: BTreeMap::new(), piece, log: Vec::new(), went: Vec::new() }, made, local)
     }
 
     fn node_conn(&self, board: ConnId) -> Option<ConnId> {
@@ -147,6 +167,7 @@ impl Lab {
                 }
             }
             Out::Log(line) => self.log.push(line),
+            Out::Identity(secret) => self.went.push(secret),
         }
     }
 
@@ -179,6 +200,15 @@ impl Lab {
             self.board.tick(self.now);
             self.pump();
         }
+    }
+}
+
+impl Lab {
+    /// Runs `epochs` more and says whether the node counted `id` present in them.
+    fn run_ok(&mut self, epochs: u64, id: Identity) -> bool {
+        let was = present(&self.node.status().identities, id);
+        self.run(epochs);
+        present(&self.node.status().identities, id) > was
     }
 }
 
@@ -238,4 +268,50 @@ fn items_the_computer_puts_in_are_kept_by_name() {
     assert_eq!(j.get("chain-x-0"), Some(vec![1, 2]));
     assert_eq!(keep(&mut j, "wifi", &[1]), None, "settings are not journal items");
     assert_eq!(keep(&mut j, SIGNED, &[0xff; 9]), None, "not a record");
+}
+
+/// What the computer puts in for a switch: each step's chain and address
+/// records, then the kit (`333-mod-esp32 cross`).
+fn put_kit(journal: &mut impl Journal, local: &Local, switch: Switch, genesis: Identity) {
+    let now = START / u64::from(NET);
+    let made = crate::crossing::steps(local, switch, &genesis, now, 1, &mut |k, d, b| Some(Fake(0).sign(k, d, b))).unwrap();
+    let mut kit = crate::crossing::Kit { switch: switch.epoch, suite: switch.suite.number(), steps: Vec::new() };
+    for (step, next, marks) in made {
+        keep(journal, &Local::chain_key(&next.id, 0), &marks).unwrap();
+        let until = if next.suite() == switch.suite { step.epoch + 2 * AHEAD } else { switch.epoch };
+        for r in signed(&next, genesis, step.epoch.max(now), (until - step.epoch.max(now)).div_ceil(AHEAD)) {
+            keep(journal, SIGNED, &r).unwrap();
+        }
+        kit.steps.push(step);
+    }
+    keep(journal, crate::crossing::CROSSING, &postcard::to_allocvec(&kit).unwrap()).unwrap();
+}
+
+#[test]
+fn a_board_crosses_at_the_switch_by_the_kit_its_computer_put_in() {
+    for v1 in [false, true] {
+        let first = START / u64::from(NET);
+        let switch = Switch { epoch: first + 4, suite: n333_crypto::Suite::Two };
+        let (mut lab, made, _) = Lab::with(1024, Some(switch), v1);
+        lab.run(3);
+        let before = lab.board.engine().locals()[0].id;
+        assert_eq!(before != made.id, v1, "a document of version 1 moves at once, before the switch");
+        let present_before = present(&lab.node.status().identities, before);
+        lab.run(5);
+        let after = &lab.board.engine().locals()[0];
+        let (after, suite, inception) = (after.id, after.suite(), after.inception);
+        assert_eq!(suite, n333_crypto::Suite::Two, "v1 {v1}: the board goes on in the new suite; log {:?}", lab.log);
+        assert_eq!(inception.ancestor(), Some(before));
+        // The node takes the crossing: it knows the board under the new name,
+        // carries what the old name had earned and still counts it present.
+        let statuses = lab.node.status().identities;
+        assert!(present(&statuses, after) > present_before, "v1 {v1}: {statuses:?}");
+        assert!(lab.run_ok(2, after));
+        // The firmware keeps the newest identity, so a restart opens it.
+        assert_eq!(lab.went.last().map(|s| s.inception.clone()), Some(inception.to_bytes().to_vec()));
+        assert_eq!(identity(lab.went.last().unwrap()).unwrap().id, after);
+        // Only the new name's address records are left to take.
+        let left = signed_ahead(lab.board.journal_mut());
+        assert!(!left.is_empty() && left.iter().all(|e| *e > switch.epoch), "{left:?}");
+    }
 }

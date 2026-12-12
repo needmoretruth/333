@@ -14,7 +14,7 @@ use n333_roll::Watch;
 use n333_rules::epoch_at;
 use n333_wire::{Frame, Identity, Inception};
 
-pub use crate::config::{Config, HISTORY_STANDARD, Switch, WATCH_PC, WATCH_SMALL};
+pub use crate::config::{Config, HISTORY_STANDARD, RELEASED_SWITCH, Switch, WATCH_PC, WATCH_SMALL};
 
 pub(crate) use crate::contact::Joining;
 pub(crate) use crate::gather::Push;

@@ -8,7 +8,7 @@
 //! address records later (`records`).
 
 use crate::cable::Cable;
-use n333_crypto::{SecretKey, Seed, domain};
+use n333_crypto::{Seed, domain};
 use n333_engine::{Local, Platform as _};
 use n333_msg::{Address, bound, seal};
 use n333_rules::{BASE_RULE, epoch_at};
@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 /// board never needs a second one).
 const HEIGHT: u8 = 20;
 
-fn other(what: String) -> io::Error {
+pub(crate) fn other(what: String) -> io::Error {
     io::Error::other(what)
 }
 
@@ -56,16 +56,17 @@ fn seed_file(dir: &Path, id: &Identity) -> PathBuf {
     dir.join(format!("board-{}.seed", id.text()))
 }
 
-/// Makes a board identity in epoch `epoch`; keeps its seed in `dir`.
+/// Makes a board identity in epoch `epoch`, in the suite the network runs on
+/// then under `switch`; keeps its seed in `dir`.
 ///
 /// # Errors
 /// When the seed cannot be kept.
-pub(crate) fn make_identity(dir: &Path, epoch: u64) -> io::Result<(Local, Vec<u8>, Secret)> {
+pub(crate) fn make_identity(dir: &Path, epoch: u64, switch: Option<n333_engine::Switch>) -> io::Result<(Local, Vec<u8>, Secret)> {
     let mut seed = [0u8; 32];
     getrandom::fill(&mut seed).map_err(|e| other(e.to_string()))?;
-    let (local, marks) = Local::create(Seed::from_bytes(seed), epoch, HEIGHT).ok_or_else(|| other("no identity".into()))?;
-    let key = SecretKey::derive(local.seed(), 0);
-    let secret = Secret { seed, key: key.to_bytes().to_vec(), inception: local.inception.to_bytes().to_vec() };
+    let suite = n333_engine::Switch::suite_at(switch, epoch);
+    let (local, marks) = Local::create_in(Seed::from_bytes(seed), epoch, HEIGHT, suite).ok_or_else(|| other("no identity".into()))?;
+    let secret = Secret { seed, key: local.key().to_bytes().to_vec(), inception: local.inception.to_bytes().to_vec() };
     std::fs::create_dir_all(dir)?;
     let file = seed_file(dir, &local.id);
     // Made private from the start, on every system, so the seed is never readable by others.
@@ -73,7 +74,23 @@ pub(crate) fn make_identity(dir: &Path, epoch: u64) -> io::Result<(Local, Vec<u8
     Ok((local, marks, secret))
 }
 
-/// The identity of a board this computer made, from its kept seed.
+/// Where the computer keeps the documents a board identity's crossings made
+/// since the one its seed file holds.
+fn docs_file(dir: &Path, id: &Identity) -> PathBuf {
+    dir.join(format!("board-{}.docs", id.text()))
+}
+
+/// Where the computer notes that it made the crossings of a board identity.
+fn crossed_file(dir: &Path, id: &Identity) -> PathBuf {
+    dir.join(format!("board-{}.crossed", id.text()))
+}
+
+fn docs(dir: &Path, id: &Identity) -> Vec<Vec<u8>> {
+    std::fs::read(docs_file(dir, id)).ok().and_then(|b| postcard::from_bytes(&b).ok()).unwrap_or_default()
+}
+
+/// The identity of a board this computer made, from its kept seed, under the
+/// documents its crossings made since.
 ///
 /// # Errors
 /// When the seed is not here.
@@ -82,7 +99,32 @@ pub(crate) fn kept_identity(dir: &Path, id: &Identity) -> io::Result<Local> {
     let (seed, inc) = bytes.split_at_checked(32).ok_or_else(|| other("seed file too short".into()))?;
     let seed: [u8; 32] = seed.try_into().map_err(|_| other("seed file".into()))?;
     let inc = Inception::from_bytes(inc).ok_or_else(|| other("seed file".into()))?;
-    Local::open(Seed::from_bytes(seed), inc).ok_or_else(|| other("seed file of another identity".into()))
+    let mut local = Local::open(Seed::from_bytes(seed), inc).ok_or_else(|| other("seed file of another identity".into()))?;
+    for doc in docs(dir, id) {
+        let doc = Inception::from_bytes(&doc).ok_or_else(|| other("documents file".into()))?;
+        local = local.reopen(doc).ok_or_else(|| other("a document the seed does not open".into()))?;
+    }
+    (local.id == *id).then_some(local).ok_or_else(|| other("seed file of another identity".into()))
+}
+
+/// Keeps board identity `next`, which `from` crosses to: its seed file (the
+/// same first seed and document) and the documents walked to it.
+///
+/// # Errors
+/// When the files cannot be written.
+pub(crate) fn keep_crossed(dir: &Path, from: &Identity, next: &Local) -> io::Result<()> {
+    let seed = std::fs::read(seed_file(dir, from))?;
+    std::io::Write::write_all(&mut n333_modkit::os::create_private(&seed_file(dir, &next.id))?, &seed)?;
+    let mut walked = docs(dir, from);
+    walked.push(next.inception.to_bytes().to_vec());
+    std::fs::write(docs_file(dir, &next.id), postcard::to_allocvec(&walked).map_err(|e| other(e.to_string()))?)?;
+    std::fs::write(crossed_file(dir, from), next.id.text())
+}
+
+/// Whether the computer made the crossings of board identity `id` already.
+#[must_use]
+pub(crate) fn crossed(dir: &Path, id: &Identity) -> bool {
+    crossed_file(dir, id).exists()
 }
 
 /// `count` address records of `local` for the network of `genesis`, signed
@@ -104,13 +146,14 @@ pub(crate) fn records(local: &Local, genesis: &Identity, from: u64, count: u64) 
 }
 
 /// Empties the board and puts a new identity and the network into it, with `count` address
-/// records signed ahead; returns the identity.
+/// records signed ahead; returns the identity. Under a switch the node names,
+/// the crossing follows (`crate::cross`).
 ///
 /// # Errors
 /// When the board refuses a part or does not answer.
-pub(crate) fn setup(cable: &mut Cable, dir: &Path, network: &Network, count: u64) -> io::Result<Identity> {
+pub(crate) fn setup(cable: &mut Cable, dir: &Path, network: &Network, count: u64, switch: Option<n333_engine::Switch>) -> io::Result<Identity> {
     let epoch = epoch_at(unix_now(), network.net);
-    let (local, marks, secret) = make_identity(dir, epoch)?;
+    let (local, marks, secret) = make_identity(dir, epoch, switch)?;
     println!("Made the board's identity {}.", local.id.text());
     // A new identity starts on an empty board: nothing of an earlier one stays.
     println!("Emptying the board...");
@@ -118,6 +161,8 @@ pub(crate) fn setup(cable: &mut Cable, dir: &Path, network: &Network, count: u64
     say(cable.put(NETWORK, &bytes(network)?)?);
     say(cable.put(IDENTITY, &bytes(&secret)?)?);
     say(cable.put(&Local::chain_key(&local.id, 0), &marks)?);
+    // Before a switch, the name runs only until it: the crossing brings the next one's.
+    let count = switch.filter(|s| s.suite != local.suite()).map_or(count, |s| count.min(s.epoch.saturating_sub(epoch).div_ceil(AHEAD)).max(1));
     put_records(cable, &local, &Identity(network.genesis), epoch, count)?;
     Ok(local.id)
 }
@@ -168,7 +213,7 @@ pub(crate) fn wifi(cable: &mut Cable, wifi: &Wifi) -> io::Result<()> {
     Ok(())
 }
 
-fn say(what: String) {
+pub(crate) fn say(what: String) {
     println!("  board: {what}");
 }
 
@@ -198,5 +243,35 @@ mod tests {
             assert!(n333_crypto::verify(&local.inception.key, &bound(domain::REC_ADDR, &Identity([8; 32])), &s.body, s.scheme, &s.signature).is_err());
         }
         Ok(())
+    }
+
+    /// A board's identity the computer crossed opens again under each new
+    /// name from the first seed and the documents kept beside it, so the
+    /// computer signs the new name's records later; a document of version 1
+    /// moves first, then crosses.
+    #[test]
+    fn a_board_identity_crossed_here_opens_again_under_its_new_names() -> Result<(), String> {
+        let dir = std::env::temp_dir().join(format!("n333-esp32-cross-{}", std::process::id()));
+        let switch = n333_engine::Switch { epoch: 110, suite: n333_crypto::Suite::Two };
+        let genesis = Identity([9; 32]);
+        for v1 in [false, true] {
+            let seed = Seed::from_bytes([if v1 { 5 } else { 6 }; 32]);
+            let (local, _) = if v1 { Local::create_v1(seed.clone(), 100, 4) } else { Local::create(seed.clone(), 100, 4) }.ok_or("identity")?;
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            std::fs::write(seed_file(&dir, &local.id), [&seed.as_bytes()[..], &local.inception.to_bytes()].concat()).map_err(|e| e.to_string())?;
+            let made = n333_zero::crossing::steps(&local, switch, &genesis, 100, 1, &mut n333_engine::deterministic).ok_or("steps")?;
+            assert_eq!(made.len(), if v1 { 2 } else { 1 });
+            let mut from = local.id;
+            for (_, next, _) in &made {
+                keep_crossed(&dir, &from, next).map_err(|e| e.to_string())?;
+                assert!(crossed(&dir, &from));
+                let again = kept_identity(&dir, &next.id).map_err(|e| e.to_string())?;
+                assert_eq!((again.id, again.suite()), (next.id, next.suite()));
+                from = next.id;
+            }
+            assert_eq!(kept_identity(&dir, &from).map_err(|e| e.to_string())?.suite(), switch.suite);
+            assert!(!crossed(&dir, &from), "the newest name is not crossed yet");
+        }
+        std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())
     }
 }

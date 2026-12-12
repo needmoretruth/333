@@ -28,12 +28,18 @@ fn signed_list(journal: &impl Journal) -> Vec<u64> {
 }
 
 /// Keeps an item the computer put into the journal: a presence chain's
-/// checkpoints (`chain-…`, under its own name) or an address record signed ahead
-/// (`signed`, under its epoch). Returns what it was, or `None` if neither.
+/// checkpoints (`chain-…`, under its own name), the crossings it made
+/// ([`crate::crossing::CROSSING`]) or an address record signed ahead
+/// (`signed`, under its epoch). Returns what it was, or `None` if none.
 pub fn keep(journal: &mut impl Journal, name: &str, bytes: &[u8]) -> Option<String> {
     if name.starts_with("chain-") {
         journal.put(name, bytes);
         return Some(format!("{name} kept"));
+    }
+    if name == crate::crossing::CROSSING {
+        let kit: crate::crossing::Kit = postcard::from_bytes(bytes).ok()?;
+        journal.put(name, bytes);
+        return Some(format!("crossing at epoch {} kept, {} steps", kit.switch, kit.steps.len()));
     }
     if name != SIGNED {
         return None;
@@ -48,6 +54,24 @@ pub fn keep(journal: &mut impl Journal, name: &str, bytes: &[u8]) -> Option<Stri
     journal.put(&signed_key(address.epoch), bytes);
     journal.put(SIGNED, &postcard::to_allocvec(&list).ok()?);
     Some(format!("address record of epoch {} kept", address.epoch))
+}
+
+/// Drops the address records signed ahead for the identity of document
+/// `inception`: a name the board went on from.
+pub(crate) fn drop_of(journal: &mut impl Journal, inception: &[u8]) {
+    let mut list = signed_list(journal);
+    list.retain(|e| {
+        let theirs = journal
+            .get(&signed_key(*e))
+            .and_then(|b| decode::<Signed>(&b).ok())
+            .and_then(|s| decode::<Address>(&s.body).ok())
+            .is_some_and(|a| a.inception == inception);
+        if theirs {
+            journal.remove(&signed_key(*e));
+        }
+        !theirs
+    });
+    journal.put(SIGNED, &postcard::to_allocvec(&list).unwrap_or_default());
 }
 
 /// The epochs of the address records signed ahead that the board still holds.

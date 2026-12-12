@@ -56,6 +56,9 @@
 //!   board on this machine's USB (`PORT`, default the Espressif board in `/dev/serial/by-id`) with the
 //!   module `333-mod-esp32` and lets it join a lab network over its cable, one
 //!   node holding COUNT identities (default 300) for it to watch (`crate::board`).
+//! - `n333-lab board-cross BIN MODULE DIR [PORT]` sets the board up the same
+//!   way on a network whose build names a switch, and follows it across under
+//!   the new name its computer made for it (`crate::boardcross`).
 //! - `n333-lab board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE]` runs the same with
 //!   the board on Wi-Fi, reaching the lab through a door on this machine's LAN
 //!   address; run it on this machine's network, not inside `unshare`: it
@@ -94,6 +97,8 @@ mod archive;
 mod attacks;
 #[cfg(unix)]
 mod board;
+#[cfg(unix)]
+mod boardcross;
 #[cfg(unix)]
 mod boardwifi;
 #[cfg(unix)]
@@ -337,7 +342,7 @@ fn main() -> ExitCode {
         ["relay", listen, target] => flood::relay(listen, target),
         ["greedy", rest @ ..] => flood::greedy(rest),
         [cmd @ ("keep" | "archive"), bin, module, dir, nums @ ..] => module_scene(cmd, bin, module, std::path::Path::new(dir), nums),
-        [cmd @ ("board" | "board-wifi" | "board-wifi-in" | "door-in"), rest @ ..] => boardwifi::command(cmd, rest),
+        [cmd @ ("board" | "board-cross" | "board-wifi" | "board-wifi-in" | "door-in"), rest @ ..] => boardwifi::command(cmd, rest),
         ["nodes-memory", bin, dir, rest @ ..] => match rest.first().map_or(Ok(3000), |c| c.parse()) {
             Ok(n) => nodes::memory_run(bin, std::path::Path::new(dir), n),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),

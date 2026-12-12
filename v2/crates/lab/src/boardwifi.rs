@@ -133,12 +133,13 @@ pub(crate) fn command(cmd: &str, rest: &[&str]) -> io::Result<()> {
     let count = |c: Option<&&str>| c.and_then(|c| c.parse().ok()).unwrap_or(300);
     match (cmd, rest) {
         ("board", [bin, module, dir, more @ ..]) => crate::board::board_run(bin, module, Path::new(dir), count(more.first()), more.get(1).copied(), None),
+        ("board-cross", [bin, module, dir, more @ ..]) => crate::boardcross::board_cross_run(bin, module, Path::new(dir), more.first().copied()),
         ("board-wifi", [bin, module, dir, more @ ..]) => run(bin, module, Path::new(dir), count(more.first()), more.get(1).copied()),
         ("board-wifi-in", [bin, module, dir, n, lan, file]) => inside(bin, module, Path::new(dir), count(Some(n)), lan, file),
         ("door-in", [dir, port, to]) => match (port.parse(), to.parse()) {
             (Ok(p), Ok(t)) => door::inner(Path::new(dir), p, t),
             _ => Err(io::Error::other("door-in DIR PORT IP:PORT")),
         },
-        _ => Err(io::Error::other("board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE]")),
+        _ => Err(io::Error::other("board BIN MODULE DIR [COUNT] [PORT] | board-cross BIN MODULE DIR [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE]")),
     }
 }

@@ -108,7 +108,20 @@ pub struct Config {
     /// default) while every suite holds. Set by the release that names the
     /// switch, the same on every node.
     pub switch: Option<Switch>,
+    /// Whether this node makes its own identities' crossings (program default
+    /// on). A board cannot (deriving keys and building chains takes it
+    /// minutes): its computer makes them, and it goes on as each one names
+    /// ([`crate::Engine::go_on_as`]).
+    pub cross_here: bool,
 }
+
+/// The switch away from the suite this release runs on, when a release names
+/// one: from its epoch every node of this release signs and hashes in the new
+/// suite, each identity crossed once with all the bridges it holds
+/// (spec/stable.md 12). `None` in a release that names no switch; a node's
+/// `switch` setting stands in for it in a lab. One constant for every
+/// program built on the engine, a board's firmware among them.
+pub const RELEASED_SWITCH: Option<Switch> = None;
 
 /// From epoch `epoch` on, only `suite` counts: records signed in another
 /// scheme and leaves of chains in another family are refused, and an identity
@@ -162,6 +175,7 @@ impl Config {
             relay: true,
             lookups: true,
             switch: None,
+            cross_here: true,
         }
     }
 }

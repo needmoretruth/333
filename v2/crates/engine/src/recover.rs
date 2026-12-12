@@ -62,7 +62,7 @@ pub type KeySign<'a> = &'a mut dyn FnMut(&SecretKey, &[u8], &[u8]) -> Option<(u8
 
 /// Signs deterministically (FIPS 205's deterministic variant takes PK.seed as
 /// its randomness), so a record made again is the same record.
-pub(crate) fn deterministic(key: &SecretKey, dom: &[u8], body: &[u8]) -> Option<(u8, Vec<u8>)> {
+pub fn deterministic(key: &SecretKey, dom: &[u8], body: &[u8]) -> Option<(u8, Vec<u8>)> {
     let randomness = *key.public().0.first_chunk::<32>()?;
     Some((key.scheme().number(), sign(key, dom, body, randomness).ok()?.0.into_vec()))
 }

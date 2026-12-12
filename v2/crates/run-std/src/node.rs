@@ -35,12 +35,7 @@ pub const PINNED_GENESIS: Option<Identity> = if cfg!(feature = "lab") {
     ]))
 };
 
-/// The switch away from the suite this release runs on, when a release names
-/// one: from its epoch every node of this release signs and hashes in the new
-/// suite, each identity crossed once with all the bridges it holds
-/// (spec/stable.md 12). `None` in a release that names no switch; a node's
-/// `switch` setting stands in for it in a lab.
-pub const RELEASED_SWITCH: Option<n333_engine::Switch> = None;
+pub use n333_engine::RELEASED_SWITCH;
 
 /// A node over files.
 pub type Node = Engine<FsJournal, OsPlatform>;

@@ -74,7 +74,20 @@ fn look(tx: &watch::Sender<Seen>, port: impl Fn() -> Option<PathBuf>) {
                     Seen::Silent(p)
                 }
                 Ok((_, (build, None))) => Seen::New(p, build),
-                Ok((cable, (build, Some(id)))) => {
+                Ok((mut cable, (build, Some(id)))) => {
+                    // The node runs modules in their folder in its home.
+                    let home = std::env::current_dir().ok().and_then(|d| Some(d.parent()?.parent()?.to_path_buf()));
+                    match home.and_then(|h| crate::cross::when_named(&mut cable, &h, &id)) {
+                        Some(Ok(said)) => {
+                            eprintln!("{} {said}", crate::setup::unix_now());
+                            // It starts again under the switch; found again, it is carried.
+                            let _ = cable.send(&n333_zero::cable::Line::Do("restart".into()));
+                            std::thread::sleep(LOOK);
+                            continue;
+                        }
+                        Some(Err(said)) => eprintln!("{} {said}", crate::setup::unix_now()),
+                        None => {}
+                    }
                     tx.send_replace(Seen::On(p, build, id));
                     // Until the cable fails: the board was taken out or restarted.
                     if let Err(e) = bridge::run(cable, Duration::ZERO) {

@@ -1030,12 +1030,27 @@ same record: the old key signs the claim in place of the bridges, and the new
 document is of version 3 in suite 1 made in that epoch, with the same seed
 and key, the bridges of the seed (or those its machine keeps) and recovery
 bridges of the seed, which stands for its backup. The others take the move
-whenever it reaches them until `E + 1`, as each gets the release. It rests on
+whenever it reaches them until `E + 1`, as each gets the release, and send it
+along until then, so a node that ran an earlier release while it was new takes
+it once it runs this one. It rests on
 SHA-256 alone, so it is made while the release spreads, well before the
 switch; from then on the identity rests on its bridges. The main network's
 genesis is of version 1 and moves this way; so does any identity of version 1
 that runs the release before the switch. One that does not is a new identity
 after it.
+
+A board (`n333-zero`) signs nothing, so its computer makes its steps: the
+computer that made the board's identity holds its seed and roots, makes the
+move (for a document of version 1) and the crossing as above, with each new
+name's chain checkpoints and its address records signed ahead, and puts them
+in over the cable; with them goes the switch, so a test firmware whose release
+names none runs it too. The board takes each step when its epoch comes, runs
+under the new name from then, and keeps the new name's secret in its settings;
+its own engine makes no crossing. The module does this each time it finds the
+board while the node names a switch (`333-nano esp32 cross` does it by hand).
+Shown in `crates/zero/src/board_tests.rs`
+(`a_board_crosses_at_the_switch_by_the_kit_its_computer_put_in`) and on a
+board by `n333-lab board-cross`.
 
 ### 12.5 Names, the network and recovery
 
@@ -1122,7 +1137,7 @@ Nothing is left without one.
 | UPnP, PCP, NAT-PMP | entry 11 | no router port | update (doors, other helpers) |
 | local API (socket, pipe name hash) | 10 | local clients misread | number (API version) |
 | operating system randomness | platform | weak seeds and session keys | update; identities made weak are recovered (12.5) |
-| ESP32 firmware, flash, Wi-Fi, time servers | firmware | the board stops | update over the cable; its identity and bridges come from the computer |
+| ESP32 firmware, flash, Wi-Fi, time servers | firmware | the board stops | update over the cable; its identity, bridges and crossings come from the computer |
 
 What is assumed: in the crossing window (`E - 1` to `E + 1`), one of the
 families committed in advance stands; for an identity of version 1, SHA-256

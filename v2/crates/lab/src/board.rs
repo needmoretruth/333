@@ -224,7 +224,7 @@ fn report(run: &Run, nodes: &[usize; 2], id: &str, log: &Path, count: usize) -> 
 }
 
 /// Prints the last `n` lines of the board's log, and returns it whole.
-fn tail(log: &Path, n: usize) -> io::Result<String> {
+pub(crate) fn tail(log: &Path, n: usize) -> io::Result<String> {
     let text = std::fs::read_to_string(log)?;
     println!("BOARD LOG (last {n} lines of {}):", log.display());
     for line in text.lines().rev().take(n).collect::<Vec<_>>().into_iter().rev() {
@@ -256,7 +256,7 @@ fn full_watch(log: &Path, count: usize) -> Option<u64> {
 }
 
 /// The status row each node shows for the board.
-fn rows(run: &Run, nodes: &[usize], id: &str) {
+pub(crate) fn rows(run: &Run, nodes: &[usize], id: &str) {
     for &n in nodes {
         let table = netns::sh(&[&run.bin, "--home", &run.home(n).to_string_lossy(), "status"]).unwrap_or_default();
         let row = table.lines().find(|l| l.starts_with(id)).unwrap_or("(no row)");

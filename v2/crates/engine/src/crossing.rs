@@ -15,7 +15,7 @@ use crate::recover::{KeySign, deterministic, key_proof};
 use alloc::vec::Vec;
 use n333_crypto::bridge::{Roots, sign_all};
 use n333_crypto::{BRIDGE_FAMILIES, Suite, domain};
-use n333_msg::{Crossing, Item, bound, proofs, seal_proofs};
+use n333_msg::{Crossing, Item, bound, open_canonical, proofs, seal_proofs};
 use n333_wire::{Identity, Inception, Kind, encode};
 
 /// The storage key of the document a local identity's crossing made.
@@ -106,7 +106,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// under the new name even when the record comes too late for others to
     /// take: they know it as a new name then.
     pub(crate) fn cross_own(&mut self, epoch: u64) {
-        let Some(network) = self.genesis else {
+        let Some(network) = self.genesis.filter(|_| self.cfg.cross_here) else {
             return;
         };
         for i in 0..self.locals.len() {
@@ -134,6 +134,25 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.journal.put(&crossed_key(&old), &next.inception.to_bytes());
             self.rename_local(i, next);
         }
+    }
+
+    /// A crossing of a local identity made elsewhere (a board's, by the
+    /// computer that made it): takes `record` and goes on as `next`, the
+    /// identity whose document it carries, as [`Self::cross_own`] does with
+    /// its own. `false` when no local identity is `next`'s ancestor or the
+    /// record does not carry `next`'s document.
+    pub fn go_on_as(&mut self, record: Vec<u8>, next: Local) -> bool {
+        let carries = open_canonical::<Crossing>(&record).is_ok_and(|o| o.body.to.as_slice() == next.inception.to_bytes().as_ref());
+        let Some((old, i)) = next.inception.ancestor().and_then(|old| Some((old, *self.local_ids.get(&old)?))) else {
+            return false;
+        };
+        if !carries {
+            return false;
+        }
+        self.take(&Item { kind: Kind::Crossing.number(), bytes: record });
+        self.journal.put(&crossed_key(&old), &next.inception.to_bytes());
+        self.rename_local(i, next);
+        true
     }
 
     /// Local identity `i` goes on as `next`.

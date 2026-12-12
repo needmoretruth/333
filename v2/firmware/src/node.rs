@@ -361,6 +361,14 @@ impl Zero {
             }
             match (out, self.net.as_ref().filter(|_| self.over_wifi())) {
                 (Out::Log(line), _) => println!("{now} {line}"),
+                (Out::Identity(secret), _) => {
+                    // The crossing is taken: a restart opens the new name.
+                    self.settings.identity = Some(secret);
+                    self.id = id_of(&self.settings);
+                    if !self.store.save(&self.settings) {
+                        println!("{now} zero: the new identity does not fit the settings");
+                    }
+                }
                 (Out::Open { conn, addr }, Some(net)) => {
                     if !net.open(conn, &addr) {
                         self.node(|b| b.failed(conn));

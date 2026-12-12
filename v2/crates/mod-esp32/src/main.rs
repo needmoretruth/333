@@ -10,6 +10,8 @@
 //! - `update [IMAGE]`: writes a new app, keeping the board's identity and journal;
 //! - `setup`: puts in the network of this computer's node and a new identity;
 //! - `records ID [COUNT]`: signs and puts in more address records;
+//! - `cross ID`: puts in the crossings to the switch this computer's node
+//!   names (the module does it by itself each time it finds the board);
 //! - `wifi`: puts in the Wi-Fi (from a file, or `N333_WIFI_SSID` and
 //!   `N333_WIFI_PASSWORD`) and its time servers; the board then runs on its own;
 //! - `bridge`: carries the board's connections through this computer;
@@ -24,6 +26,7 @@
 
 mod bridge;
 mod cable;
+mod cross;
 mod parts;
 mod rom;
 mod setup;
@@ -42,7 +45,7 @@ const APP: u32 = 0x1_0000;
 /// day-long epochs.
 const RECORDS: u64 = 20;
 /// The commands that talk to a board over its port.
-const USES_BOARD: [&str; 12] = ["flash", "update", "add", "remove", "setup", "records", "wifi", "leave-wifi", "bridge", "log", "status", "bench"];
+const USES_BOARD: [&str; 13] = ["flash", "update", "add", "remove", "setup", "records", "cross", "wifi", "leave-wifi", "bridge", "log", "status", "bench"];
 
 const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
   (the port defaults to the Espressif board in /dev/serial/by-id, or
@@ -56,6 +59,7 @@ const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
   setup [--watch K] [--via cable|wifi]
                        put in this computer's network and a new identity
   records ID [COUNT]   sign and put in more address records
+  cross ID             put in the crossings to the switch the node names
   wifi [--from FILE] [--time HOST:PORT]...
                        put in the Wi-Fi (FILE: its name on line 1, its password on
                        line 2; else N333_WIFI_SSID and N333_WIFI_PASSWORD) and where
@@ -184,6 +188,7 @@ fn run(a: &Args) -> Result<String, String> {
             setup::put_records(&mut Cable::open(port).map_err(e)?, &local, &Identity(network.genesis), from, count).map_err(e)?;
             Ok(format!("Put in {count} address records."))
         }
+        Some("cross") => cross_board(a, port),
         Some("wifi") => {
             let wifi = setup::wifi_given(opt(rest, "--from").map(Path::new), &all(rest, "--time"))?;
             let mut cable = Cable::open(port).map_err(e)?;
@@ -213,6 +218,20 @@ fn run(a: &Args) -> Result<String, String> {
     }
 }
 
+/// Puts in the crossings of the board named to the switch this computer's
+/// node names.
+fn cross_board(a: &Args, port: &Path) -> Result<String, String> {
+    let e = |e: std::io::Error| e.to_string();
+    let id = a.rest.get(1).and_then(|i| Identity::parse(i)).ok_or("cross needs the board's identity")?;
+    let switch = cross::named(&a.home).ok_or("the node names no switch")?;
+    let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
+    let mut cable = Cable::open(port).map_err(e)?;
+    let to = cross::cross(&mut cable, &keep(&a.home), &id, &network, switch).map_err(e)?;
+    // The board starts again to run under the switch the crossing names.
+    cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
+    Ok(to.map_or_else(|| "The board is on the switch's suite already.".into(), |to| format!("The board goes on as {} at epoch {}.", to.text(), switch.epoch)))
+}
+
 /// Puts this computer's network and a new identity into the board, and the
 /// language back if one was added.
 fn set_up(a: &Args) -> Result<String, String> {
@@ -221,7 +240,14 @@ fn set_up(a: &Args) -> Result<String, String> {
     let via = if opt(rest, "--via") == Some("wifi") { Via::Wifi } else { Via::Cable };
     let network = setup::network_of(&a.home, watch, via).map_err(e)?;
     let mut cable = Cable::open(a.port()?).map_err(e)?;
-    let id = setup::setup(&mut cable, &keep(&a.home), &network, RECORDS).map_err(e)?;
+    let switch = cross::named(&a.home);
+    let id = setup::setup(&mut cable, &keep(&a.home), &network, RECORDS, switch).map_err(e)?;
+    // Before the switch, the crossing the board takes at it goes in now.
+    if let Some(s) = switch
+        && let Some(to) = cross::cross(&mut cable, &keep(&a.home), &id, &network, s).map_err(e)?
+    {
+        println!("The board goes on as {} at epoch {}.", to.text(), s.epoch);
+    }
     // Emptying the board kept the language pack but not the choice of it.
     if let Some(code) = parts::language(&keep(&a.home)) {
         println!("  board: {}", parts::put_language(&mut cable, Some(&code)).map_err(e)?);
@@ -258,7 +284,7 @@ fn module(a: &Args, on: bool, part: &str) -> Result<String, String> {
 
 /// Where this computer keeps the seeds of the boards it set up: the module's
 /// folder in the node's home.
-fn keep(home: &Path) -> PathBuf {
+pub(crate) fn keep(home: &Path) -> PathBuf {
     n333_modkit::Registry::of_home(home).data("esp32")
 }
 
