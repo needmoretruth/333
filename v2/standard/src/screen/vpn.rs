@@ -6,7 +6,7 @@ use super::draft::{Draft, Wrong};
 use super::{Cx, setting};
 use crate::catalog::tr;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, card, choice, divider, picker, section, switch};
+use crate::ui::widgets::{self, button, card, choice, divider, picker, section, switch};
 use egui::{Id, RichText, ScrollArea, Ui};
 use n333_run_std::vpn::{Seen, interfaces};
 
@@ -69,27 +69,49 @@ pub(super) fn vpn_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wro
             widgets::line(ui, RichText::new(tr(lang, "set.vpn.bad")).size(tokens::META).color(t.bad));
             ui.add_space(8.0);
         }
-        if open {
-            let list = seen(ui);
-            ui.add_space(4.0);
-            if !list.iter().any(|s| s.looks_vpn() && s.tunnel().is_some()) {
-                ui.add(egui::Label::new(RichText::new(tr(lang, "set.vpn.none")).size(tokens::META).color(t.quiet)).wrap());
-                ui.add_space(4.0);
-            }
-            ScrollArea::vertical().max_height(220.0).id_salt("vpn-list").show(ui, |ui| {
-                // The VPN picked and off now stays in the list, at the top.
-                if !d.vpn.is_empty() && !list.iter().any(|s| s.name == d.vpn) {
-                    choice(ui, &t, &d.vpn, tr(lang, "set.vpn.down"), true);
-                }
-                for s in &list {
-                    if choice(ui, &t, &s.name, &second(cx, s), s.name == d.vpn).clicked() {
-                        (d.vpn, d.vpn_addr) = (s.name.clone(), n333_run_std::vpn::Choice::of(s).addr);
-                        open = false;
-                    }
-                }
-            });
-            ui.add_space(8.0);
+        if open && list(ui, cx, d) {
+            open = false;
         }
         ui.data_mut(|m| m.insert_temp(open_id, open));
     });
+}
+
+/// The list of network connections to pick the VPN from: only what can be a
+/// VPN and the one picked, the rest (the home network's own) behind a button.
+/// True when one was picked.
+fn list(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft) -> bool {
+    let (lang, t) = (cx.lang, cx.t);
+    let mut picked_now = false;
+    let list = seen(ui);
+    ui.add_space(4.0);
+    if !list.iter().any(|s| s.looks_vpn() && s.tunnel().is_some()) {
+        ui.add(egui::Label::new(RichText::new(tr(lang, "set.vpn.none")).size(tokens::META).color(t.quiet)).wrap());
+        ui.add_space(4.0);
+    }
+
+    let all_id = Id::unique("vpn-all");
+    let all = ui.data(|m| m.get_temp::<bool>(all_id)).unwrap_or(false);
+    let hidden = list.iter().filter(|s| !s.looks_vpn() && s.name != d.vpn).count();
+    ScrollArea::vertical().max_height(220.0).id_salt("vpn-list").show(ui, |ui| {
+        // The VPN picked and off now stays in the list, at the top.
+        if !d.vpn.is_empty() && !list.iter().any(|s| s.name == d.vpn) {
+            choice(ui, &t, &d.vpn, tr(lang, "set.vpn.down"), true);
+        }
+        let picked = d.vpn.clone();
+        for s in list.iter().filter(|s| all || s.looks_vpn() || s.name == picked) {
+            if choice(ui, &t, &s.name, &second(cx, s), s.name == d.vpn).clicked() {
+                (d.vpn, d.vpn_addr) = (s.name.clone(), n333_run_std::vpn::Choice::of(s).addr);
+                picked_now = true;
+            }
+        }
+    });
+    if hidden > 0 {
+        ui.add_space(4.0);
+        let label = tr(lang, if all { "set.vpn.only" } else { "set.vpn.all" });
+        if button(ui, &t, label, false, true).clicked() {
+            ui.data_mut(|m| m.insert_temp(all_id, !all));
+        }
+    }
+    ui.add_space(8.0);
+    picked_now
 }
