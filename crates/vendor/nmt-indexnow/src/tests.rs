@@ -132,9 +132,13 @@ impl Fake {
     }
 }
 
+/// A folder no other test of this run shares: tests run in parallel, and on Windows two of them read the same clock
+/// value often enough that a name of process and time alone let one test's state file overwrite another's.
 fn scratch() -> std::path::PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    std::env::temp_dir().join(format!("kit-indexnow-{}-{nanos}", std::process::id()))
+    std::env::temp_dir().join(format!("kit-indexnow-{}-{nanos}-{n}", std::process::id()))
 }
 
 #[test]

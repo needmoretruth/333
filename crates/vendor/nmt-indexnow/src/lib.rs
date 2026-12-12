@@ -296,7 +296,18 @@ pub fn write_state(file: &Path, state: &State) -> std::io::Result<()> {
     let tmp = file.with_extension("tmp");
     let text = serde_json::to_string_pretty(state).map_err(std::io::Error::other)?;
     std::fs::write(&tmp, format!("{text}\n"))?;
-    std::fs::rename(tmp, file)
+    // On Windows a file just written can be held for a moment (by a virus scanner or the indexer), and the rename
+    // then fails with access denied: a few short tries let the record land instead of being dropped.
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&tmp, file) {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied && tries < 5 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20 * tries));
+            }
+            done => return done,
+        }
+    }
 }
 
 /// Sends what changed in `pages` (address, token) since the record in `state_file`, host by host, and records what
