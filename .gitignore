@@ -76,7 +76,7 @@ node_modules/
 *.wasm
 !**/vendor/**/*.wasm
 # The node a browser tab runs: the site's deploy job has no WebAssembly target, so the
-# build is committed (v2/crates/web/build.sh; `--check` compares it with the source).
+# build is committed (v3/crates/web/build.sh; `--check` compares it with the source).
 !/site/assets/web/n333_web_bg.wasm
 
 # ──────────────────────────────────────────────────────────────────────────────

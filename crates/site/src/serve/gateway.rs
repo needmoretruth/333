@@ -1,4 +1,4 @@
-//! `/gateway`: the official node's WebSocket gateway (v2 spec/stable.md 13), at the
+//! `/gateway`: the official node's WebSocket gateway (v3 spec/stable.md 13), at the
 //! site's own address so a tab on the333.dev reaches it under the site's certificate.
 //!
 //! A WebSocket request is handed to the node's gateway as it came, naming the visitor's

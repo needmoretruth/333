@@ -416,7 +416,7 @@ mod tests {
         assert!(board.contains(" · CA</p>") && board.contains(" · through Tor</p>"));
         assert!(board.contains("data-board-empty hidden"));
 
-        // The network page, from a v2 observation: two nodes in one place, one behind
+        // The network page, from a v3 observation: two nodes in one place, one behind
         // Tor, one through another node's door.
         let observation = serde_json::json!({
             "format": 2, "as_of": n333_core::epoch::unix_now_millis(), "epoch": 100, "net": 20,

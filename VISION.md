@@ -342,7 +342,7 @@ is lost.
 A node may say one word as its message, and what travels is a number. The table of what
 the numbers mean is the only part of 333 that needs no Rust at all.
 
-**Where it stands.** The table has 77 rows (`v2/spec/lists/words.txt`): words anybody may
+**Where it stands.** The table has 77 rows (`v3/spec/lists/words.txt`): words anybody may
 say whatever they believe, the letters A to Z and the digits 0 to 9, each with its English
 and Korean name. `333-nano message WORD` says one, and the client shows what others said as
 words, with how many said each. A new version of the table only adds rows at the end.
@@ -460,7 +460,7 @@ not, and most of the reasons are in the doc comments.
 
 **Before you send it.**
 
-In `v2`, and again in `v2/modules` and `v2/standard`, which are workspaces of their own:
+In `v3`, and again in `v3/modules` and `v3/standard`, which are workspaces of their own:
 
 ```sh
 cargo fmt --all
@@ -468,7 +468,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-and in `v2`, `cargo run -p n333-check` for the rules the compiler does not enforce.
+and in `v3`, `cargo run -p n333-check` for the rules the compiler does not enforce.
 
 **What the checks actually enforce.** Every push runs formatting, clippy with warnings
 denied, and the tests, on Linux, macOS and Windows. The workspace refuses `unsafe` outright
@@ -484,7 +484,7 @@ to pass it on under this licence. There is no copyright assignment and nothing t
 ink; what you write stays yours. *Kept from 2026-09-08 onward and not before it, which is
 visible in the history.*
 
-**Rust for the client.** Everything under `v2/` is Rust and stays Rust, with no tooling in
+**Rust for the client.** Everything under `v3/` is Rust and stays Rust, with no tooling in
 another language. What is not Rust was never going to be: `site/` is pages and the scripts
 that draw them, `meeting/` is the TypeScript the first meeting point ran as on somebody
 else's edge until 2026-10-03, and `.github/workflows/` is YAML because that is what the

@@ -1,6 +1,6 @@
-# The three official 333 v2 nodes, all nodes of the founder's one identity: node-1 (the founder's own home, public
+# The three official 333 v3 nodes, all nodes of the founder's one identity: node-1 (the founder's own home, public
 # on 3333, with the meeting point module on 3330 and the observer the site reads), node-2 (public on 3334) and
-# node-3 (Tor only through 333-mod-arti, no port; a v2 node with a Tor module never connects directly). All three
+# node-3 (Tor only through 333-mod-arti, no port; a v3 node with a Tor module never connects directly). All three
 # run the 333-nano of the latest release from the bin volume, which the update job keeps (update.sh); their modules
 # come from the official source, signed with the release key the nano carries.
 #

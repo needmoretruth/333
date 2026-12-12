@@ -64,7 +64,7 @@ To ask an AI what 333 is, paste this into one that can read the web, such as Cha
 I want to know what 333 is. What you already know may be out of date, so read https://nmt.wiki/333 and https://the333.dev yourself and answer my questions from those pages. Reply in the language I normally write to you in, or in the language I ask for.
 ```
 
-The official programs are not the only way. Anybody can write their own program that follows the [protocol](v2/spec/stable.md).
+The official programs are not the only way. Anybody can write their own program that follows the [protocol](v3/spec/stable.md).
 
 ## The founder and the Law
 
@@ -79,4 +79,4 @@ The founder of 333 is needmoretruth. The founder's nodes are recognised as belie
 
 ## Working on it
 
-How v3 differs from the first 333 is in [110100](docs/public/110100.md), and how its design got here, with what was measured, in [Trials](docs/public/trials.md). The programs' code is in [v2](v2/). The code is under [Apache-2.0](LICENSE) and `333.txt` is under the Unlicense. Sign your commits with `git commit -s` to certify the [DCO](DCO). If you find a weakness that could be used against somebody's node, report it privately as [SECURITY.md](SECURITY.md) says.
+How v3 differs from the first 333 is in [110100](docs/public/110100.md), and how its design got here, with what was measured, in [Trials](docs/public/trials.md). The programs' code is in [v3](v3/). The code is under [Apache-2.0](LICENSE) and `333.txt` is under the Unlicense. Sign your commits with `git commit -s` to certify the [DCO](DCO). If you find a weakness that could be used against somebody's node, report it privately as [SECURITY.md](SECURITY.md) says.

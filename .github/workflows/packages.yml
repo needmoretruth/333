@@ -42,7 +42,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: The manifest verifies with the official key and lists these files
-        working-directory: v2
+        working-directory: v3
         run: |
           cargo build --release --locked -p n333-sign
           target/release/n333-sign verify ../release
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
-      - working-directory: v2/standard
+      - working-directory: v3/standard
         run: |
           cargo build --release --locked -p n333-pack
           target/release/n333-pack transports ${{ matrix.goos }} ${{ matrix.goarch }} ../../transports
@@ -101,7 +101,7 @@ jobs:
         with: { name: transports-linux-amd64, path: transports }
       - run: sudo apt-get update && sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev rpm
       - name: Build the window and lay out the files
-        working-directory: v2/standard
+        working-directory: v3/standard
         shell: bash
         run: |
           set -euo pipefail
@@ -180,7 +180,7 @@ jobs:
           [ -f "$iscc" ] || choco install innosetup -y --no-progress
           [ -f "$iscc" ]
       - name: Build the window and the installer
-        working-directory: v2/standard
+        working-directory: v3/standard
         shell: bash
         run: |
           set -euo pipefail
@@ -231,7 +231,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: "transports-darwin-${{ matrix.goarch }}", path: transports }
       - name: Build the window, the app and its disk image
-        working-directory: v2/standard
+        working-directory: v3/standard
         shell: bash
         run: |
           set -euo pipefail

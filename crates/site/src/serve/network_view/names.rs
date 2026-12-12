@@ -3,10 +3,10 @@
 //! A code the lists lack (`#id`, a number alone, a newer list's) shows as given.
 
 /// The place list: `id`, code, English name, Korean name, separated by tabs.
-const PLACES: &str = include_str!("../../../../../v2/spec/lists/places.txt");
+const PLACES: &str = include_str!("../../../../../v3/spec/lists/places.txt");
 
 /// The word list, in the same shape.
-const WORDS: &str = include_str!("../../../../../v2/spec/lists/words.txt");
+const WORDS: &str = include_str!("../../../../../v3/spec/lists/words.txt");
 
 /// The name of `code` in `list`, in Korean when `korean`, else English.
 fn name(list: &'static str, code: &str, korean: bool) -> Option<&'static str> {

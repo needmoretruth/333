@@ -1,0 +1,78 @@
+# The checks of 333 v3 (the `v3` directory): its three computer workspaces on
+# Linux, macOS and Windows, and the layer rules and the third-party notices.
+name: check-v3
+
+on:
+  push:
+    branches: [main]
+    paths: ["v3/**", ".github/workflows/check-v3.yml"]
+  pull_request:
+    paths: ["v3/**", ".github/workflows/check-v3.yml"]
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  linux:
+    name: Linux, the rules, clippy and tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev
+      - name: The layer and budget rules
+        working-directory: v3
+        run: cargo run -q --locked -p n333-check
+      - name: No licence the tree has not carried before
+        working-directory: v3
+        run: cargo run -q --locked -p n333-notices -- --licences
+      - name: The third-party notices still match the dependencies
+        working-directory: v3
+        run: cargo run -q --locked -p n333-notices -- --check
+      - name: v3
+        working-directory: v3
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked --no-fail-fast
+      - name: v3/modules
+        if: ${{ !cancelled() }}
+        working-directory: v3/modules
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked --no-fail-fast
+      - name: v3/standard
+        if: ${{ !cancelled() }}
+        working-directory: v3/standard
+        run: |
+          cargo fmt --all --check
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked --no-fail-fast
+
+  other:
+    name: ${{ matrix.os }}, clippy and tests
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v5
+      - working-directory: v3
+        shell: bash
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked --no-fail-fast
+      - if: ${{ !cancelled() }}
+        working-directory: v3/modules
+        shell: bash
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked --no-fail-fast
+      - if: ${{ !cancelled() }}
+        working-directory: v3/standard
+        shell: bash
+        run: |
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked --no-fail-fast

@@ -1,0 +1,29 @@
+[package]
+name = "n333-crypto"
+description = "The SLH-DSA signatures, the hash families, the one-time bridges and the domain strings of 333 v3."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# The isolated lab's build (n333-lab): a hash family can be broken on purpose
+# ([`broken`]), as in debug builds. Never in a release.
+lab = []
+
+[dependencies]
+sha2.workspace = true
+sha3.workspace = true
+blake2.workspace = true
+hbs-lms.workspace = true
+digest010.workspace = true
+tinyvec.workspace = true
+slh-dsa.workspace = true
+zeroize = { workspace = true, features = ["alloc"] }
+
+[dev-dependencies]
+fips205.workspace = true
+
+[lints]
+workspace = true

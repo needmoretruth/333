@@ -32,7 +32,7 @@ Some of what looks like one is the design, written down and argued for.
   What is verified is what a peer did, never what it is.
 - **A meeting point learns the address of whoever visits it**, and the BitTorrent DHT
   learns that an address runs 333. Both are written down in
-  [the protocol](v2/spec/entry.md), and `333-nano help` names the options that refuse them.
+  [the protocol](v3/spec/entry.md), and `333-nano help` names the options that refuse them.
 
 ## What happens next
 

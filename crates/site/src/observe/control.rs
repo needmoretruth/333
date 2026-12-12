@@ -1,4 +1,4 @@
-//! Asking the running v2 node over its local API (`v2/spec/stable.md` 10).
+//! Asking the running v3 node over its local API (`v3/spec/stable.md` 10).
 //!
 //! One request line in, then the node writes `api 1` and its answer, one
 //! `key value` line each, and closes. Asking this way means the observer never

@@ -1,4 +1,4 @@
-//! `333-site observe`: the site's v2 node, written down for the public pages.
+//! `333-site observe`: the site's v3 node, written down for the public pages.
 //!
 //! Run by the node's owner (the site process cannot enter the node's home), every
 //! 15 seconds, from a timer. One run asks the running node over its local API
@@ -360,7 +360,7 @@ mod tests {
     }
 
     #[test]
-    fn a_v2_node_is_written_down_without_addresses_and_kept_while_down() {
+    fn a_v3_node_is_written_down_without_addresses_and_kept_while_down() {
         let base = std::env::temp_dir().join(format!("n333-site-observe-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let home = base.join("node");
