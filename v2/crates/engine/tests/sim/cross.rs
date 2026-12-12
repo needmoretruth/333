@@ -12,9 +12,18 @@ impl Net {
     /// A machine whose identity has a document of version 1, as the main
     /// network's genesis has.
     pub fn v1_machine(&mut self, listen: Option<&str>) -> usize {
+        self.v1_machine_of(listen, None)
+    }
+
+    /// [`Self::v1_machine`], made from `backup` as builds before 0.12 made
+    /// one with a backup (its `next` commits to the backup's recovery key).
+    pub fn v1_machine_of(&mut self, listen: Option<&str>, backup: Option<&n333_crypto::Backup>) -> usize {
         let i = self.machines.len();
-        let seed = hash(b"sim.seed", &(i as u64).to_be_bytes());
-        let (local, marks) = Local::create_v1(Seed::from_bytes(seed), self.epoch(), self.height).unwrap();
+        let (local, marks) = match backup {
+            Some(b) => Local::create_v1_from(b, self.epoch(), self.height).unwrap(),
+            None => Local::create_v1(Seed::from_bytes(hash(b"sim.seed", &(i as u64).to_be_bytes())), self.epoch(), self.height).unwrap(),
+        };
+        let seed = *local.seed().as_bytes();
         let cfg = Config::new(self.net, listen.map(str::to_string), self.height);
         let mut engine = Engine::new(cfg.clone(), MemJournal::default(), super::Fake { n: i as u64 * 1_000_000 }, self.now);
         engine.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);

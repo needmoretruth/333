@@ -193,6 +193,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return o;
         }
         let key = item_id(Kind::Address.number(), bytes);
+        // A name that moved (a crossing, a move by the backup) is no node's
+        // any more: a copy of its folder that still runs it is not watched
+        // again (spec/stable.md 12.4).
+        if self.crossed_from(&id) && self.watch.find(&id).is_none() {
+            return Outcome::Refused("the name moved");
+        }
         let (current_at, current, held_key) = self.watch.find(&id).map_or((NONE, NONE, None), |(_, m)| (m.address_at, m.stated, Some(m.key)));
         if current != NONE && (held_key == Some(key) || u64::from(current) > o.body.epoch) {
             return Outcome::Known;

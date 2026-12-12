@@ -10,7 +10,7 @@ mod sim;
 
 use n333_crypto::bridge::Roots;
 use n333_crypto::{Backup, Seed, Suite};
-use n333_engine::{Engine, Journal, Local, MemJournal, Order, Owner, Sought, recovery_with};
+use n333_engine::{Engine, Journal, Local, MemJournal, Move, Order, Owner, Sought, crossing_with, move_with, recovery_with};
 use n333_wire::{Identity, Inception, Kind};
 use sim::{Fake, Machine, Net, fake_sign};
 
@@ -200,4 +200,108 @@ fn switch_restored(net: &mut Net, r: usize, switch: n333_engine::Switch) {
     }
     net.machines[r].engine = Some(engine);
     net.machines[r].up = true;
+}
+
+/// Signs as the simulation's platform does.
+fn fake(k: &n333_crypto::SecretKey, d: &[u8], b: &[u8]) -> Option<(u8, Vec<u8>)> {
+    Some((k.scheme().number(), fake_sign(&k.public(), d, b)))
+}
+
+/// Watchers 0 to 2 and an owner 3 whose document is of version 1, made from
+/// `backup` as builds before 0.12 made it, all joined and counted.
+fn v1_network(backup: &Backup) -> Net {
+    let mut net = Net::new(NET, 5);
+    for a in ["a:1", "b:1", "c:1"] {
+        net.add(Some(a));
+    }
+    net.v1_machine_of(Some("o:1"), Some(backup));
+    net.genesis(0);
+    for i in 1..4 {
+        net.join(i, 0);
+    }
+    net.run(4);
+    net
+}
+
+/// The move of version 1 document `old` by `backup`, made on machine `at`
+/// now: the record and the new local half with its checkpoints.
+fn backup_move(net: &Net, at: usize, backup: &Backup, old: &Inception) -> (Vec<u8>, Local, Vec<u8>) {
+    let node = net.node(at);
+    let genesis = node.genesis().unwrap();
+    let to = Move { suite: node.suite_at(net.epoch()), epoch: net.epoch(), generation: 1, network: &genesis, rule: 1, nonce: None };
+    move_with(&backup.recovery(), backup, old, &to, &mut fake).unwrap()
+}
+
+#[test]
+fn a_version_one_identity_restored_moves_to_a_new_name_and_the_copy_falls_quiet() {
+    let backup = Backup::from_bytes([21; 32]);
+    let mut net = v1_network(&backup);
+    let v = net.node(3).locals()[0].inception;
+    assert!((0..3).all(|w| net.counts_now(w, v.identity())));
+    let thief = net.add_copy(3, Some("t:1"));
+    net.join(thief, 0);
+    net.down(3);
+    net.run(2);
+    assert!((0..3).all(|w| net.counts_now(w, v.identity())), "the copy keeps it counted");
+    let before: Vec<u32> = (0..3).map(|w| present(&net, w, v.identity())).collect();
+
+    let r = add_empty(&mut net, "r:1", None);
+    net.join(r, 1);
+    net.run(1);
+    let sought = Sought::of(&backup);
+    let found = net.node(r).sought(&sought);
+    assert_eq!(found, vec![(v, 0)]);
+    assert_eq!(sought.owner(&v), Some(Owner::VersionOne));
+    let (record, next, marks) = backup_move(&net, r, &backup, &v);
+    assert!(next.inception.recovery == Some(sought.bridges) && next.inception.generation() == 1);
+    net.node_mut(r).journal_mut().put(&Local::chain_key(&next.id, 0), &marks);
+    assert!(net.node_mut(r).take_record(Kind::Crossing.number(), record));
+    let next_id = next.id;
+    net.node_mut(r).add_local(next);
+    let next = net.node(r).locals()[0].inception.identity();
+    assert_eq!(next, next_id);
+    net.run(3);
+    for (w, &was) in before.iter().enumerate() {
+        assert_eq!(net.node(w).ancestor(&next), Some(v.identity()), "{w} took the move");
+        assert!(net.counts_now(w, next), "{w} counts the new name");
+        assert_eq!(net.node(w).generation(&next), 1);
+        assert!(present(&net, w, next) > was, "{w} carried the old name's epochs over");
+        assert!(!net.counts_now(w, v.identity()), "{w} counts the copy");
+    }
+    // The copy alone: neither name counts.
+    net.down(r);
+    net.run(3);
+    for w in 0..3 {
+        assert!(!net.counts_now(w, v.identity()) && !net.counts_now(w, next), "{w} counts the copy alone");
+    }
+}
+
+#[test]
+fn a_move_by_the_backup_wins_over_one_by_the_copys_node_key() {
+    let backup = Backup::from_bytes([22; 32]);
+    let mut net = v1_network(&backup);
+    let l = &net.node(3).locals()[0];
+    let local = Local::open_in(l.seed().clone(), l.inception, l.suite(), l.roots().cloned());
+    let genesis = net.node(3).genesis().unwrap();
+    let to = Move { suite: Suite::One, epoch: net.epoch(), generation: 0, network: &genesis, rule: 1, nonce: None };
+    let (forged, by_key, _) = crossing_with(&local, &to, &mut fake).unwrap();
+    for w in 0..3 {
+        assert!(net.node_mut(w).take_record(Kind::Crossing.number(), forged.clone()), "{w} takes a move by the node key");
+    }
+    net.run(1);
+    assert!((0..3).all(|w| net.node(w).ancestor(&by_key.id) == Some(local.id)));
+    let (record, next, _) = backup_move(&net, 0, &backup, &local.inception);
+    for w in 0..3 {
+        assert!(net.node_mut(w).take_record(Kind::Crossing.number(), record.clone()), "{w} takes the backup's move");
+        assert_eq!(net.node(w).ancestor(&next.id), Some(local.id));
+        assert_eq!(net.node(w).ancestor(&by_key.id), None, "{w} still holds the key's move");
+        assert!(present(&net, w, next.id) > 0, "{w} carried what it saw over to the backup's name");
+        assert!(net.node(w).status().identities.iter().all(|s| s.id != by_key.id), "{w} still watches the key's name");
+        assert!(!net.node_mut(w).take_record(Kind::Crossing.number(), forged.clone()), "{w} takes the key's move again");
+    }
+}
+
+/// How many epochs machine `w` counts `id` present in.
+fn present(net: &Net, w: usize, id: Identity) -> u32 {
+    net.node(w).status().identities.iter().find(|s| s.id == id).map_or(0, |s| s.present)
 }

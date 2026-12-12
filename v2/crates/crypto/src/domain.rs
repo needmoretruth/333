@@ -58,6 +58,10 @@ pub const REC_CROSS: &[u8] = b"333.v2.rec.cross";
 /// The key proof in a crossing record: the new key signs the whole record,
 /// binding the document and the anchor the claim leaves out.
 pub const REC_CROSS_KEY: &[u8] = b"333.v2.rec.cross.key";
+/// A move of a document of version 1 by the key its `next` commits to (its
+/// backup's recovery key): that key signs the crossing's claim in place of
+/// the bridges the document lacks (spec/stable.md 12.4).
+pub const REC_CROSS_RECOVERY: &[u8] = b"333.v2.rec.cross.recovery";
 /// A signed rotation record: the recovery key moves an identity to a new key and
 /// presence chain, or retires it.
 pub const REC_ROTATE: &[u8] = b"333.v2.rec.rotate";
