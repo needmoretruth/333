@@ -11,7 +11,8 @@ use n333_roll::{Estimate, Watch};
 use n333_rules::standing;
 use n333_wire::Identity;
 
-/// One watched identity as status shows it.
+/// One watched identity, or one of this node's own not yet watched, as status
+/// shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdentityStatus {
     /// The identity.
@@ -102,11 +103,35 @@ pub struct Status {
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
+    /// Its own names the network has no record of yet (a name just found, a node
+    /// still connecting): listed too, seen by no one, so the window shows a mark
+    /// the moment the name is made rather than once the network has it.
+    fn unwatched_own(&self) -> Vec<IdentityStatus> {
+        self.locals
+            .iter()
+            .enumerate()
+            .filter(|(i, l)| self.live(*i) && self.watch.find(&l.id).is_none())
+            .map(|(_, l)| IdentityStatus {
+                id: l.id,
+                local: true,
+                seen_for: 0,
+                present: 0,
+                absent: 0,
+                standing: false,
+                now: false,
+                reachable: false,
+                duplicity: false,
+                rotated: self.rotated(&l.id),
+                owner: crate::nodes::owner_of(&l.inception.key),
+            })
+            .collect()
+    }
+
     /// The node's state now.
     #[must_use]
     pub fn status(&self) -> Status {
         let (epoch, base) = (self.epoch, self.watch.base());
-        let identities = self
+        let mut identities: Vec<IdentityStatus> = self
             .watch
             .iter()
             .map(|e| {
@@ -126,6 +151,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 }
             })
             .collect();
+        identities.extend(self.unwatched_own());
         Status {
             now: self.now,
             epoch,

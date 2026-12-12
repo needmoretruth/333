@@ -198,3 +198,18 @@ fn the_engine_makes_the_nodes_of_the_spec_vectors() {
     }
     assert_eq!(checked, 2);
 }
+
+/// A name of this node's own is in its status from the start, before the
+/// network has its record: the window shows the mark of a name it has just
+/// found while it still connects (spec/stable.md 10).
+#[test]
+fn its_own_name_is_listed_before_it_joins() {
+    let mut net = Net::new(NET, 5);
+    let i = net.add(None);
+    net.step(5);
+    let id = net.id(i);
+    let s = net.node(i).status();
+    let own: Vec<(Identity, bool, u32)> = s.identities.iter().filter(|m| m.id == id).map(|m| (m.id, m.local, m.present)).collect();
+    assert_eq!(own, [(id, true, 0)], "its own name, not yet seen by anyone");
+    assert_eq!(s.watched, 0, "it watches no one yet: the line is its own, not the sample's");
+}
