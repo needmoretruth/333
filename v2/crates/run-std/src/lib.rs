@@ -8,8 +8,10 @@
 
 pub mod control;
 mod door;
+pub mod egress;
 pub mod entry;
 pub mod home;
+mod lock;
 mod logs;
 mod mainline;
 pub mod meet;
@@ -20,6 +22,7 @@ pub mod node;
 mod offloop;
 mod platform;
 mod portmap;
+mod proxy;
 pub mod punch;
 mod reach;
 pub mod seal;
@@ -29,6 +32,7 @@ mod status;
 pub mod tags;
 mod tickets;
 mod upnp;
+pub mod vpn;
 mod wire_log;
 
 pub use home::{Home, Settings, Stored, read_identity, save_roots, write_identity};

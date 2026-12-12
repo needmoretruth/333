@@ -95,11 +95,13 @@ pub fn open(home: &Home) -> io::Result<Node> {
     let pinned = s.pinned.iter().filter_map(|p| Identity::parse(p)).collect();
     // Through a Tor transport the node states only its onion address: the one its
     // transport last reported, or none until the transport reports one (design
-    // 11.2). The user's --listen never reaches a record then.
+    // 11.2). The user's --listen never reaches a record then, nor under the
+    // VPN lock: it names this machine outside the VPN, which the lock hides; the
+    // node is dialled through a door then (`crate::reach`).
     let transport = Registry::of_home(&home.dir).transport()?;
     let listen = match &transport {
         Some(t) => std::fs::read_to_string(onion_file(home, t)).ok().map(|o| o.trim().to_string()).filter(|o| o.ends_with(".onion:3333")),
-        None => s.listen.clone(),
+        None => s.listen.clone().filter(|_| s.vpn.is_none()),
     };
     let mut cfg = Config::new(s.net, listen, s.height);
     // A Tor transport reaches onion addresses; nothing else does.
@@ -190,6 +192,8 @@ struct Running {
     ahead: crate::naming::Ahead,
     /// Work done on its own thread; the loop's longest hold.
     off: crate::offloop::OffLoop,
+    /// The VPN lock, when the settings name a VPN (`crate::lock`).
+    lock: Option<crate::lock::Lock>,
 }
 
 /// Runs a node until it is told to stop.
@@ -217,17 +221,20 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let first = home.identities()?.into_iter().next().map(|(seed, _)| seed);
     let sealing = Arc::new(Sealing::new(settings.encrypt, static_key(first.as_ref())));
     let doors = Arc::new(crate::door::Doors::default());
+    // Under the VPN lock no beacon goes to the local network: it is outside the VPN.
+    settings.nearby &= settings.vpn.is_none();
     let (transport, forward) = net::bind(&home, &mut settings, &tx, &sealing, &doors).await?;
-    let mut reach = crate::reach::Reach::new(settings.listen.is_some(), transport.is_some(), settings.net, doors.clone());
+    let lock = settings.vpn.clone().map(|c| crate::lock::Lock::start(c, &settings, tx.clone(), sealing.clone(), doors.clone())).transpose()?;
+    let mut reach = crate::reach::Reach::new(settings.listen.is_some() && lock.is_none(), transport.is_some(), lock.is_some(), settings.net, doors.clone());
     reach.start(&mut engine, &tx, &sealing).await;
     let ctx = crate::door::Ctx { sealing: sealing.clone(), to_node: tx.clone(), doors };
     control::serve(&home.control(), tx.clone())?;
-    let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, tx.clone()).await;
+    let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, lock.as_ref().map(|l| l.proxy), tx.clone()).await;
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let (writers, budget, counts, ahead) = (BTreeMap::new(), net::Budget::new(), Counts::default(), crate::naming::Ahead::default());
     let (logs, wire, off) = (crate::logs::Logs::of(&home), WireLog::from_env(), crate::offloop::OffLoop::default());
-    let mut r = Running { logs, home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead, off };
+    let mut r = Running { logs, home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead, off, lock };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let woke = tokio::select! {
@@ -302,7 +309,7 @@ impl Running {
         match woke {
             None => {
                 self.tick();
-                sources.due(&self.engine, &self.tx, self.via);
+                sources.due(&self.engine, &self.tx, self.via());
                 until.is_some_and(|t| unix_now() >= t)
             }
             Some(Input::Entry(a)) => {
@@ -321,7 +328,33 @@ impl Running {
         }
     }
 
+    /// How the node dials now: as its transport says, and not at all while the
+    /// VPN of the lock is off.
+    fn via(&self) -> Via {
+        match &self.lock {
+            Some(l) if !l.up() => Via::Down,
+            _ => self.via,
+        }
+    }
+
+    /// Looks at the VPN of the lock: when it went off or changed, every
+    /// connection closes (each is bound to an interface that is gone); when it
+    /// came up, the node looks for others at once.
+    fn watch_vpn(&mut self) {
+        let Some(change) = self.lock.as_mut().map(crate::lock::Lock::look) else { return };
+        if change.lost {
+            for (conn, w) in std::mem::take(&mut self.writers) {
+                let _ = w.send(Out::Close);
+                self.engine.closed(conn);
+            }
+        }
+        if change.up {
+            self.engine.transport_ready();
+        }
+    }
+
     fn tick(&mut self) {
+        self.watch_vpn();
         // Every ten seconds: whether an archive beside it published a snapshot.
         if self.ticks.is_multiple_of(20) {
             self.engine.set_snapshot(crate::serving::snapshot_span(&self.home.dir));
@@ -407,6 +440,9 @@ impl Running {
                 let mut out = crate::status::status_lines(&self.engine);
                 out.push_str(&self.counts.lines(self.sealing.mode));
                 out.push_str(&self.reach.lines());
+                if let Some(l) = &self.lock {
+                    out.push_str(&l.line());
+                }
                 if let Some(t) = &self.transport {
                     let socks = if let Via::Socks(p) = self.via { format!(" socks={p}") } else { String::new() };
                     out.push_str(&format!("transport {t} ready={}{socks}\n", u8::from(self.via != Via::Down)));
@@ -470,7 +506,7 @@ impl Running {
 
     fn apply(&mut self, c: Command) {
         match c {
-            Command::Connect { conn, addr, seal, door } => net::dial(conn, addr, self.via, seal, door, self.sealing.clone(), self.tx.clone()),
+            Command::Connect { conn, addr, seal, door } => net::dial(conn, addr, self.via(), seal, door, self.sealing.clone(), self.tx.clone()),
             Command::Send { conn, bytes, delay_ms } => {
                 self.wire.note(&bytes);
                 if let Some(w) = self.writers.get(&conn) {
@@ -512,6 +548,10 @@ mod tests {
         let (local, _) = Local::create(Seed::from_bytes([7; 32]), 1, 5).unwrap();
         home.save_identity(local.seed(), &local.inception, local.roots()).unwrap();
         assert_eq!(open(&home).unwrap().listen(), Some("10.0.0.1:3333"), "without Tor the user's --listen");
+        let locked = crate::home::Settings { vpn: crate::vpn::Choice::parse("wg0"), ..settings.clone() };
+        home.save_settings(&locked).unwrap();
+        assert_eq!(open(&home).unwrap().listen(), None, "under the VPN lock it would name the machine outside the VPN");
+        home.save_settings(&settings).unwrap();
         let key = SourceKey::of_seed(&Seed::from_bytes([1; 32]));
         Registry::of_home(&dir).record(Installed { name: "tor".into(), version: "0.1.0".into(), sha256: [3; 32], key }).unwrap();
         assert_eq!(open(&home).unwrap().listen(), None, "with Tor nothing until the onion");

@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod deny;
+mod egress;
 mod files;
 mod layers;
 
@@ -25,12 +26,16 @@ fn main() -> ExitCode {
         Ok(p) => problems.extend(p),
         Err(e) => problems.push(format!("cannot read the sources: {e}")),
     }
+    match egress::check(root) {
+        Ok(p) => problems.extend(p),
+        Err(e) => problems.push(format!("cannot read the runtime's sources: {e}")),
+    }
     match deny::check(root) {
         Ok(p) => problems.extend(p),
         Err(e) => problems.push(format!("cannot read Cargo.lock: {e}")),
     }
     if problems.is_empty() {
-        println!("check passed: layers, file sizes, no_std, what 333-nano must not carry");
+        println!("check passed: layers, file sizes, no_std, sockets only through egress, what 333-nano must not carry");
         ExitCode::SUCCESS
     } else {
         for p in &problems {

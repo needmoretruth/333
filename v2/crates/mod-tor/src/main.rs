@@ -36,7 +36,11 @@ fn config(setup: &Message) -> Result<Config, String> {
     let bridges = setup.all("bridge").map(bridge::parse).collect::<Result<Vec<_>, _>>()?;
     let programs = Programs::find(setup.get("lyrebird"), setup.get("snowflake"));
     let socks = free_port().map_err(|e| format!("no free loopback port: {e}"))?;
-    Ok(Config { data, socks, forward, bridges, programs, owner: std::process::id() })
+    let proxy = setup.get(n333_modkit::VPN_PROXY).map(|p| p.parse::<SocketAddr>().map_err(|e| format!("{p}: {e}"))).transpose()?;
+    if proxy.is_some() {
+        bridge::through_vpn(&bridges)?;
+    }
+    Ok(Config { data, socks, forward, bridges, programs, proxy, owner: std::process::id() })
 }
 
 /// Creates a folder only its owner can open: on Unix tor refuses an onion folder

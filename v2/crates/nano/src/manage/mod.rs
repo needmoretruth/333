@@ -34,16 +34,27 @@ fn tell(home: &Home) -> Option<String> {
 }
 
 /// How downloads leave: through Tor once a transport is installed (and only
-/// then), else directly.
-fn route(home: &Home, reg: &Registry) -> Result<Route, String> {
-    let Some(t) = reg.transport().map_err(|e| e.to_string())? else {
-        return Ok(Route::Direct);
+/// then), else under the VPN lock through the node's VPN proxy (only while the
+/// node runs and the VPN is on), else directly. `first_transport`: the download
+/// is the first transport itself, which cannot go through Tor.
+fn route(home: &Home, reg: &Registry, first_transport: bool) -> Result<Route, String> {
+    let transport = reg.transport().map_err(|e| e.to_string())?.filter(|_| !first_transport);
+    let Some(t) = transport else {
+        let vpn = home.settings().ok().and_then(|s| s.vpn);
+        let Some(vpn) = vpn else { return Ok(Route::Direct) };
+        let status = ask(home, "status").unwrap_or_default();
+        let line = status.lines().find(|l| l.starts_with("vpn ")).unwrap_or_default();
+        let socks = line.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|s| s.parse().ok());
+        return match socks {
+            Some(p) if line.contains(" up=1") => Ok(Route::Socks(p)),
+            _ => Err(say("module.vpn_wait", &[&vpn.name])),
+        };
     };
     let status = ask(home, "status").unwrap_or_default();
     let line = status.lines().find_map(|l| l.strip_prefix(&format!("transport {t} "))).unwrap_or_default();
     let socks = line.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|s| s.parse().ok());
     match socks {
-        Some(p) if line.contains("ready=1") => Ok(Route::Tor(p)),
+        Some(p) if line.contains("ready=1") => Ok(Route::Socks(p)),
         _ => Err(say("module.tor_wait", &[&t])),
     }
 }
@@ -151,7 +162,8 @@ fn fetch_module(home: &Home, name: &str, how: How) -> Result<String, String> {
         // A module updates only from the key it was installed with.
         (Some(m), _) => Some(m.key),
     };
-    let route = if TRANSPORTS.contains(&name) && have.is_none() && reg.transport().ok().flatten().is_none() { Route::Direct } else { route(home, &reg)? };
+    let first_transport = TRANSPORTS.contains(&name) && have.is_none() && reg.transport().ok().flatten().is_none();
+    let route = route(home, &reg, first_transport)?;
     let (src, entry) = find(&reg, &format!("{}{name}", n333_modkit::PROGRAM_PREFIX), key, route)?;
     if let (Some(m), How::Update) = (&have, how)
         && !newer(&entry.version, &m.version)
@@ -295,7 +307,7 @@ pub(crate) fn command(home: &Home, words: &[&str]) -> Result<String, String> {
 /// the first source that has one. Returns the message and whether it changed.
 pub(crate) fn update_self(home: &Home) -> Result<(String, bool), String> {
     let reg = Registry::of_home(&home.dir);
-    let route = route(home, &reg)?;
+    let route = route(home, &reg, false)?;
     let (src, entry) = find(&reg, "333-nano", None, route)?;
     let here = env!("CARGO_PKG_VERSION");
     if !newer(&entry.version, here) {

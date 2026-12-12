@@ -1,6 +1,6 @@
 //! The node's settings, behind the expert switch: K and neighbours, the listen
-//! address, the five ways in and direct addresses, encryption, the network
-//! duties, serving. They
+//! address, the five ways in and direct addresses, encryption, the VPN lock,
+//! the network duties, serving. They
 //! apply when the node starts, so Apply saves them and restarts it.
 
 use super::draft::{Draft, NEIGHBOURS_RANGE, WATCH_RANGE, Wrong};
@@ -195,6 +195,7 @@ pub(super) fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
     node_card(ui, cx, &mut d, &wrong);
     ways_card(ui, cx, &mut d, &wrong);
     privacy_card(ui, cx, &mut d);
+    super::vpn::vpn_card(ui, cx, &mut d, &wrong);
     duties_card(ui, cx, &mut d);
     serving_card(ui, cx, &mut d);
     if d != *cx.draft {

@@ -30,7 +30,7 @@ zstd = { version = "0.13", default-features = false }
 rusty-s3 = "0.12"
 url = "2"
 # HTTPS for the bucket, with rustls on ring like the other modules.
-ureq = { version = "3.4", default-features = false, features = ["rustls"] }
+ureq = { version = "3.4", default-features = false, features = ["rustls", "socks-proxy"] }
 
 [dev-dependencies]
 # Only to sign the documented SigV4 request at its own time.

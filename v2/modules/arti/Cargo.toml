@@ -15,6 +15,8 @@ path = "src/main.rs"
 n333-modkit.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 arti-client = { version = "0.48", default-features = false, features = ["tokio", "rustls", "compression", "static-sqlite", "pt-client", "bridge-client", "onion-service-client", "onion-service-service"] }
+# The outbound proxy of a channel (the VPN lock); the same version arti-client uses.
+tor-chanmgr = { version = "0.48", default-features = false }
 tor-hsservice = "0.48"
 tor-cell = "0.48"
 tor-proto = "0.48"

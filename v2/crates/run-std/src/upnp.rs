@@ -11,7 +11,6 @@
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{TcpStream, UdpSocket};
 
 /// The SSDP multicast group and port (UPnP Device Architecture).
 const SSDP: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(239, 255, 255, 250), 1900);
@@ -54,7 +53,7 @@ pub(crate) enum Said {
 
 /// Finds the router's WAN connection service, if a router answers the search.
 pub(crate) async fn find() -> Option<Gateway> {
-    let sock = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.ok()?;
+    let sock = crate::egress::udp(SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))).ok()?;
     sock.set_multicast_ttl_v4(1).ok()?;
     for st in SEARCHED {
         let ask = format!("M-SEARCH * HTTP/1.1\r\nHOST: {SSDP}\r\nST: {st}\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\n\r\n");
@@ -96,7 +95,7 @@ async fn describe(location: &str, from: SocketAddr) -> Option<Gateway> {
 
 /// This machine's address on the way to `to` (no packet is sent).
 async fn local_toward(to: SocketAddr) -> Option<Ipv4Addr> {
-    let s = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.ok()?;
+    let s = crate::egress::udp(SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))).ok()?;
     s.connect(to).await.ok()?;
     match s.local_addr().ok()?.ip() {
         std::net::IpAddr::V4(ip) => Some(ip),
@@ -153,7 +152,7 @@ impl Gateway {
 /// One HTTP/1.1 exchange: the status code and the body (chunked or not).
 async fn exchange(at: SocketAddr, req: &[u8]) -> Option<(u16, String)> {
     let go = async {
-        let mut s = TcpStream::connect(at).await.ok()?;
+        let mut s = crate::egress::connect(at).await.ok()?;
         s.write_all(req).await.ok()?;
         let mut raw = Vec::new();
         s.take(MAX_ANSWER).read_to_end(&mut raw).await.ok()?;

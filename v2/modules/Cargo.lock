@@ -1876,6 +1876,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "imara-diff"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2425,6 +2435,7 @@ dependencies = [
  "safelog",
  "tokio",
  "tor-cell",
+ "tor-chanmgr",
  "tor-hsservice",
  "tor-proto",
  "tor-rtcompat",
@@ -2486,6 +2497,7 @@ dependencies = [
  "clatter",
  "crab_nat",
  "getrandom 0.3.4",
+ "if-addrs",
  "n333-crypto",
  "n333-dht",
  "n333-engine",
@@ -2497,6 +2509,7 @@ dependencies = [
  "n333-store-fs",
  "n333-tags",
  "n333-wire",
+ "simple-dns",
  "socket2",
  "tokio",
 ]
@@ -3760,6 +3773,15 @@ name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+
+[[package]]
+name = "simple-dns"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8aea2b78df6bbe38fb98d2c8140ada65fb63a314246a0c38626140dd21c69ff7"
+dependencies = [
+ "bitflags",
+]
 
 [[package]]
 name = "siphasher"

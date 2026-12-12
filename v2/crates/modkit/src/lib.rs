@@ -50,6 +50,12 @@ pub const PROGRAM_PREFIX: &str = "333-mod-";
 /// with one of them installed connects only through it, from its first start.
 pub const TRANSPORTS: [&str; 2] = ["tor", "arti"];
 
+/// The Setup key that names the node's VPN proxy (`IP:PORT`, SOCKS5) under the
+/// VPN lock: a module reaches outside through it alone, names included
+/// (`socks5h`), and while the VPN is off the proxy refuses, so nothing of the
+/// module leaves.
+pub const VPN_PROXY: &str = "vpn-proxy";
+
 /// The official source (program default): the files of the latest release.
 pub const OFFICIAL_URL: &str = "https://github.com/needmoretruth/333/releases/latest/download";
 

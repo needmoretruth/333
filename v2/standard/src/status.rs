@@ -98,6 +98,8 @@ pub struct Status {
     pub took_leaf: (u64, u64),
     /// The Tor transport, when one is installed: its name and whether it is ready.
     pub transport: Option<(String, bool)>,
+    /// The VPN lock, when it is on: the VPN's name and whether it is up.
+    pub vpn: Option<(String, bool)>,
     /// Whether this node's own identity is standing by its own record: present in
     /// at least two thirds of its marked epochs, and in one at least.
     pub own_standing: bool,
@@ -192,6 +194,11 @@ impl Status {
                 "transport" => {
                     let name = rest.split(' ').next().unwrap_or_default().to_string();
                     s.transport = Some((name, field(rest, "ready") == Some("1")));
+                }
+                // `vpn NAME up=0|1 socks=...`: a name may hold spaces.
+                "vpn" => {
+                    let name = rest.rsplit_once(" up=").map_or(rest, |(n, _)| n).to_string();
+                    s.vpn = Some((name, field(rest, "up") == Some("1")));
                 }
                 "identity" => s.identity_line(rest),
                 "name-ahead" => {
@@ -317,6 +324,8 @@ mod tests {
              identity 3331aa local=1 seen=1 present=0 absent=0 standing=1 now=0\n",
         );
         assert_eq!((s.took_leaf, s.transport.clone()), ((2, 3), Some(("arti".to_string(), false))));
+        assert_eq!(Status::parse("vpn Proton VPN up=0 socks=127.0.0.1:9\n").vpn, Some(("Proton VPN".to_string(), false)));
+        assert_eq!(Status::parse("vpn wg0 up=1 socks=127.0.0.1:9\n").vpn, Some(("wg0".to_string(), true)));
         assert!(!s.own_standing, "standing with no epoch present is no believer yet, and another's line is not its own");
         assert!(Status::parse("identity 3331aa local=1 seen=2 present=1 absent=0 standing=1 now=1\n").own_standing);
         assert!(!Status::parse("identity 3331aa local=1 seen=9 present=2 absent=6 standing=0 now=1\n").own_standing);

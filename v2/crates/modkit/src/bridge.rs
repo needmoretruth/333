@@ -60,6 +60,20 @@ pub fn uses(bridges: &[Bridge], transports: &[&str]) -> bool {
     bridges.iter().any(|b| b.transport.as_deref().is_some_and(|x| transports.contains(&x)))
 }
 
+/// Whether `bridges` can go through the node's VPN proxy under the VPN lock
+/// (`crate::VPN_PROXY`). lyrebird takes the proxy tor or arti hands it
+/// (`TOR_PT_PROXY`); snowflake talks WebRTC over UDP, which the proxy does not
+/// carry, so a snowflake bridge would reach outside the VPN or not at all.
+///
+/// # Errors
+/// A snowflake bridge; the message says so.
+pub fn through_vpn(bridges: &[Bridge]) -> Result<(), String> {
+    if uses(bridges, &[SNOWFLAKE]) {
+        return Err("snowflake bridges cannot go through the VPN lock; use obfs4, meek or webtunnel bridges, or turn the VPN lock off".into());
+    }
+    Ok(())
+}
+
 /// A program: the path the user set, else the first of `names` on `PATH`.
 #[must_use]
 pub fn program(set: Option<&str>, names: &[&str]) -> Option<PathBuf> {

@@ -20,8 +20,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -295,10 +295,21 @@ fn gather(b: &mut Vec<u8>, rx: &mut UnboundedReceiver<Out>) -> Option<Out> {
 /// Binds the listening socket and feeds its connections to the loop. Through a
 /// Tor transport the node listens on a loopback port only, which the onion service
 /// forwards to; others never learn the machine's address.
-pub(crate) async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>, sealing: Arc<Sealing>, doors: Arc<crate::door::Doors>) -> io::Result<u16> {
-    let listener = TcpListener::bind(addr).await?;
+pub(crate) fn listen(addr: SocketAddr, tx: UnboundedSender<Input>, sealing: Arc<Sealing>, doors: Arc<crate::door::Doors>) -> io::Result<u16> {
+    listen_held(addr, tx, sealing, doors).map(|(port, _)| port)
+}
+
+/// [`listen`], with the handle that stops listening (the VPN lock moves its
+/// listener when the VPN comes up anew, `crate::lock`).
+pub(crate) fn listen_held(
+    addr: SocketAddr,
+    tx: UnboundedSender<Input>,
+    sealing: Arc<Sealing>,
+    doors: Arc<crate::door::Doors>,
+) -> io::Result<(u16, tokio::task::AbortHandle)> {
+    let listener = crate::egress::listen(addr)?;
     let port = listener.local_addr()?.port();
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         while let Ok((s, _)) = listener.accept().await {
             if tx.is_closed() {
                 return;
@@ -306,7 +317,7 @@ pub(crate) async fn listen(addr: SocketAddr, tx: UnboundedSender<Input>, sealing
             accepted(s, sealing.clone(), tx.clone(), doors.clone());
         }
     });
-    Ok(port)
+    Ok((port, task.abort_handle()))
 }
 
 /// Opens the listening socket: the user's address, or with a Tor transport a
@@ -321,15 +332,16 @@ pub(crate) async fn bind(
 ) -> io::Result<(Option<String>, Option<u16>)> {
     let transport = n333_modkit::Registry::of_home(&home.dir).transport()?;
     if transport.is_none() {
-        if let Some(l) = &settings.listen {
+        // Under the VPN lock the lock listens, on the VPN's address while it is up.
+        if let Some(l) = settings.listen.as_ref().filter(|_| settings.vpn.is_none()) {
             let local = settings.bind.as_ref().unwrap_or(l);
-            listen(local.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone(), doors.clone()).await?;
+            listen(local.parse().map_err(|_| io::ErrorKind::InvalidInput)?, tx.clone(), sealing.clone(), doors.clone())?;
         }
         return Ok((None, None));
     }
     // Nothing of this run sees the machine's address: no beacons, no BitTorrent
     // DHT, no --listen, no router asked for a port, no door.
     (settings.nearby, settings.mainline_dht, settings.listen, settings.bind) = (false, false, None, None);
-    let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone(), doors.clone()).await?;
+    let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone(), doors.clone())?;
     Ok((transport, Some(forward)))
 }

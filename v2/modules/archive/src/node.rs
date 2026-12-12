@@ -36,10 +36,13 @@ fn value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
 /// Reads a `status` answer.
 pub(crate) fn parse_status(text: &str) -> Option<Status> {
     let num = |k| value(text, k).and_then(|v| v.parse().ok());
-    // A Tor transport carries every dial; one not ready lets nothing out.
-    let via = match text.lines().find(|l| l.starts_with("transport ")) {
-        None => Via::Direct,
-        Some(l) => l.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|p| p.parse().ok()).map_or(Via::Down, Via::Socks),
+    // A Tor transport carries every dial; one not ready lets nothing out. Under
+    // the VPN lock without one, the node's VPN proxy does, while the VPN is on.
+    let socks = |l: &str| l.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|p| p.parse().ok());
+    let via = match (text.lines().find(|l| l.starts_with("transport ")), text.lines().find(|l| l.starts_with("vpn "))) {
+        (None, None) => Via::Direct,
+        (Some(l), _) => socks(l).map_or(Via::Down, Via::Socks),
+        (None, Some(l)) => socks(l).filter(|_| l.contains(" up=1")).map_or(Via::Down, Via::Socks),
     };
     Some(Status {
         epoch: num("epoch")?,
@@ -64,7 +67,9 @@ pub(crate) fn parse_servers(text: &str, word: &str) -> Vec<Server> {
 
 /// The node's status, `None` while it does not run.
 pub(crate) async fn status(node: &Path) -> Option<Status> {
-    parse_status(&request(&Home::new(node.to_path_buf()).control(), "status").await?)
+    let s = parse_status(&request(&Home::new(node.to_path_buf()).control(), "status").await?)?;
+    crate::s3::set_route(s.via);
+    Some(s)
 }
 
 /// The nodes that serve (`word` as in [`parse_servers`]), one per address (one
@@ -142,6 +147,9 @@ mod tests {
         let t = parse_status("epoch 1\nnet 20\ntransport tor ready=1 socks=127.0.0.1:9150\n").unwrap();
         assert_eq!(t.via, Via::Socks("127.0.0.1:9150".parse().unwrap()));
         assert_eq!(parse_status("epoch 1\nnet 20\ntransport tor ready=0\n").unwrap().via, Via::Down);
+        let vpn = parse_status("epoch 1\nnet 20\nvpn wg0 up=1 socks=127.0.0.1:9151\n").unwrap();
+        assert_eq!(vpn.via, Via::Socks("127.0.0.1:9151".parse().unwrap()), "under the VPN lock through its proxy");
+        assert_eq!(parse_status("epoch 1\nnet 20\nvpn wg0 up=0 socks=127.0.0.1:9151\n").unwrap().via, Via::Down, "nothing while the VPN is off");
         let id = Identity([3; 32]);
         let text = format!("net 20\nserver {} 10.0.0.1:3333 40\nserver bad\nsnapshot {} 10.0.0.2:3333 900\n", id.text(), id.text());
         assert_eq!(parse_servers(&text, "server"), vec![Server { id, addr: "10.0.0.1:3333".into(), epochs: 40 }]);

@@ -107,6 +107,12 @@ pub struct Settings {
     /// SUITE`): a lab rehearses a switch with it before a release names the
     /// real one ([`crate::node::RELEASED_SWITCH`], spec/stable.md 12).
     pub switch: Option<n333_engine::Switch>,
+    /// The VPN lock (`vpn NAME [ADDRESS]`, `crate::vpn`): the node connects only
+    /// through that VPN, and while it is off nothing of the node leaves.
+    pub vpn: Option<crate::vpn::Choice>,
+    /// The resolvers names are asked of through the VPN (`vpn-dns IP:PORT`, may
+    /// repeat); none means `crate::egress::VPN_RESOLVERS`.
+    pub vpn_dns: Vec<String>,
 }
 
 impl Default for Settings {
@@ -138,6 +144,8 @@ impl Default for Settings {
             history: 0,
             affiliation: String::new(),
             message: String::new(),
+            vpn: None,
+            vpn_dns: Vec::new(),
             switch: None,
         }
     }
@@ -252,6 +260,8 @@ impl Home {
                 "history" => s.history = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "affiliation" => s.affiliation = v.to_string(),
                 "message" => s.message = v.to_string(),
+                "vpn" => s.vpn = crate::vpn::Choice::parse(v),
+                "vpn-dns" => s.vpn_dns.push(v.to_string()),
                 "switch" => s.switch = Some(parse_switch(v).ok_or(io::ErrorKind::InvalidData)?),
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
                 _ => {}
@@ -286,7 +296,10 @@ impl Home {
                 out.push_str(&format!("{k} {v}\n"));
             }
         }
-        let many = [("pin", &s.pinned), ("seed", &s.seeds), ("meet", &s.meets), ("mainline", &s.mainline)];
+        if let Some(v) = &s.vpn {
+            out.push_str(&format!("vpn {}\n", v.word()));
+        }
+        let many = [("pin", &s.pinned), ("seed", &s.seeds), ("meet", &s.meets), ("mainline", &s.mainline), ("vpn-dns", &s.vpn_dns)];
         for (k, vs) in many {
             for v in vs {
                 out.push_str(&format!("{k} {v}\n"));

@@ -68,6 +68,9 @@ pub(crate) struct Modules {
     settings: Vec<(String, String)>,
     /// Where a transport module forwards the onion service (the node's own port).
     forward: Option<u16>,
+    /// The VPN lock's proxy port (`crate::proxy`): every module that reaches
+    /// outside goes through it.
+    proxy: Option<u16>,
     slots: BTreeMap<String, Slot>,
     tx: UnboundedSender<Input>,
     runs: u64,
@@ -75,9 +78,9 @@ pub(crate) struct Modules {
 
 impl Modules {
     /// Starts every installed module.
-    pub(crate) async fn start(home: PathBuf, settings: Vec<(String, String)>, forward: Option<u16>, tx: UnboundedSender<Input>) -> Self {
+    pub(crate) async fn start(home: PathBuf, settings: Vec<(String, String)>, forward: Option<u16>, proxy: Option<u16>, tx: UnboundedSender<Input>) -> Self {
         let reg = Registry::of_home(&home);
-        let mut m = Self { reg, home, settings: settings.clone(), forward, slots: BTreeMap::new(), tx, runs: 0 };
+        let mut m = Self { reg, home, settings: settings.clone(), forward, proxy, slots: BTreeMap::new(), tx, runs: 0 };
         m.reload(settings).await;
         m
     }
@@ -208,6 +211,9 @@ impl Modules {
         if let Some(p) = self.forward.filter(|_| n333_modkit::TRANSPORTS.contains(&name)) {
             m.push("forward", &format!("{} 127.0.0.1:{p}", crate::entry::ONION_PORT));
         }
+        if let Some(p) = self.proxy {
+            m.push(n333_modkit::VPN_PROXY, &format!("127.0.0.1:{p}"));
+        }
         let prefix = format!("mod.{name}.");
         for (k, v) in &self.settings {
             if let Some(key) = k.strip_prefix(&prefix).filter(|k| frame::valid_key(k)) {
@@ -328,7 +334,7 @@ mod tests {
         let key = n333_modkit::SourceKey::of_seed(&n333_crypto::Seed::from_bytes([7; 32]));
         let installed = Installed { name: "arti".into(), version: "1".into(), sha256: [0; 32], key };
         let slots = BTreeMap::from([("arti".to_string(), Slot::new(installed, false))]);
-        let mut m = Modules { reg: Registry::of_home(&home), home: home.clone(), settings: Vec::new(), forward: None, slots, tx, runs: 0 };
+        let mut m = Modules { reg: Registry::of_home(&home), home: home.clone(), settings: Vec::new(), forward: None, proxy: None, slots, tx, runs: 0 };
         m.tick();
         let lines = m.status_lines();
         assert!(lines.contains("module arti version=1 state=waiting"), "{lines}");

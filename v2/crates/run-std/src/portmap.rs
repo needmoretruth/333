@@ -129,7 +129,7 @@ async fn ask(port: u16) -> Option<Mapping> {
 
 /// This machine's address on the way to `to` (no packet is sent).
 async fn local_toward(to: SocketAddr) -> Option<IpAddr> {
-    let s = tokio::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).await.ok()?;
+    let s = crate::egress::udp(SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))).ok()?;
     s.connect(to).await.ok()?;
     Some(s.local_addr().ok()?.ip())
 }

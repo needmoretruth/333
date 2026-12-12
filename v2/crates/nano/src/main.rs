@@ -12,6 +12,7 @@ mod restore;
 mod service;
 mod status;
 mod tag;
+mod vpn;
 
 use catalog::say;
 use n333_crypto::Backup;
@@ -302,6 +303,7 @@ fn command(args: &Args) -> Result<String, String> {
         ["affiliation", rest @ ..] => tag::command(&args.home(), tag::Which::Affiliation, rest),
         ["message", rest @ ..] => tag::command(&args.home(), tag::Which::Message, rest),
         ["node", rest @ ..] => nodes::command(&args.home(), rest, args.threes),
+        ["vpn", rest @ ..] => vpn::command(&args.home(), rest),
         ["restore", rest @ ..] => restoring(args, rest),
         ["seek", until] => seek(args, until),
         ["rotate"] => recover::turn(&args.home(), false),

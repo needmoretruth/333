@@ -1,8 +1,9 @@
 //! The expert settings as the user edits them: text in fields until it is
 //! checked and saved, so a half-typed address never reaches the node.
 
+use n333_run_std::vpn::Choice;
 use n333_run_std::{Encrypt, Settings};
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 
 /// The fields of the expert settings.
@@ -42,6 +43,12 @@ pub struct Draft {
     pub relay: bool,
     /// Answering DHT lookups for others.
     pub lookups: bool,
+    /// The VPN lock.
+    pub vpn_on: bool,
+    /// The VPN's network interface, empty while none is picked.
+    pub vpn: String,
+    /// An address it had when picked (macOS numbers its VPN interfaces anew).
+    pub vpn_addr: Option<IpAddr>,
 }
 
 /// A field that does not read; its catalogue key says how it should look.
@@ -61,6 +68,8 @@ pub enum Wrong {
     Meets,
     /// A direct address is not `[IDENTITY@]IP:PORT`.
     Direct,
+    /// The VPN lock is on and no VPN is picked.
+    Vpn,
 }
 
 /// The range K may take: a small device's watch to far past a desktop's.
@@ -106,6 +115,9 @@ impl Draft {
             push: s.push,
             relay: s.relay,
             lookups: s.lookups,
+            vpn_on: s.vpn.is_some(),
+            vpn: s.vpn.as_ref().map(|v| v.name.clone()).unwrap_or_default(),
+            vpn_addr: s.vpn.as_ref().and_then(|v| v.addr),
         }
     }
 
@@ -115,7 +127,7 @@ impl Draft {
         let mut out = Vec::new();
         let all = |text: &str, ok: &dyn Fn(&str) -> bool| split(text).iter().all(|l| ok(l));
         let ip_port = |l: &str| l.parse::<SocketAddr>().is_ok();
-        let checks: [(bool, Wrong); 7] = [
+        let checks: [(bool, Wrong); 8] = [
             (number(&self.watch, WATCH_RANGE).is_some(), Wrong::Watch),
             (number(&self.neighbours, NEIGHBOURS_RANGE).is_some(), Wrong::Neighbours),
             (self.listen.trim().is_empty() || ip_port(self.listen.trim()), Wrong::Listen),
@@ -123,6 +135,7 @@ impl Draft {
             (all(&self.mainline, &host_port), Wrong::Mainline),
             (all(&self.meets, &host_port), Wrong::Meets),
             (all(&self.direct, &|l: &str| ip_port(l.rsplit_once('@').map_or(l, |(_, a)| a))), Wrong::Direct),
+            (!self.vpn_on || !self.vpn.trim().is_empty(), Wrong::Vpn),
         ];
         for (ok, w) in checks {
             if !ok {
@@ -157,6 +170,7 @@ impl Draft {
             (true, false) => Encrypt::On,
             (true, true) => Encrypt::Only,
         };
+        s.vpn = Some(Choice { name: self.vpn.trim().to_string(), addr: self.vpn_addr }).filter(|_| self.vpn_on);
         let text = direct.iter().map(|l| format!("{l}\n")).collect();
         Some((s, text))
     }
@@ -177,6 +191,13 @@ mod tests {
         let file = Path::new("/h").join("contacts").display().to_string();
         assert_eq!((s.contacts.as_deref(), contacts.as_str()), (Some(file.as_str()), "10.33.0.3:3333\n"));
         assert_eq!(Draft::of(&s, &contacts).to_settings(&s, Path::new("/h")).map(|(s2, _)| s2 == s), Some(true), "round trip");
+        let mut v = Draft::of(&s, &contacts);
+        v.vpn_on = true;
+        assert_eq!(v.wrong(), [Wrong::Vpn], "the lock with no VPN picked");
+        (v.vpn, v.vpn_addr) = ("wg0".into(), Some("10.2.0.2".parse().unwrap_or(IpAddr::from([0, 0, 0, 0]))));
+        let (locked, _) = v.to_settings(&s, Path::new("/h")).unwrap_or_default();
+        assert_eq!(locked.vpn.as_ref().map(Choice::word).as_deref(), Some("wg0 10.2.0.2"));
+        assert_eq!(Draft::of(&locked, &contacts), v, "round trip");
     }
 
     #[test]

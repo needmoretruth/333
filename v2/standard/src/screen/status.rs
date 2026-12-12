@@ -58,9 +58,11 @@ fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
     let (lang, t, snap) = (cx.lang, cx.t, cx.snap);
     let text = |k: &str| tr(lang, k).to_string();
     match (&snap.node, &snap.status) {
+        // The VPN lock holds everything back while its VPN is off.
+        (Node::Running, Some(Status { vpn: Some((name, false)), .. })) => (text("node.vpn_off"), t.bad, say(lang, "touch.vpn_off", &[name])),
         (Node::Running, Some(s)) => match s.touch() {
-            Touch::Dialled(a) => (text("node.connected"), t.seal, say(lang, "touch.dialled", &[&ago(lang, a)])),
-            Touch::Reached(a) => (text("node.connected"), t.seal, say(lang, "touch.reached", &[&ago(lang, a)])),
+            Touch::Dialled(a) => (text(connected(s)), t.seal, say(lang, "touch.dialled", &[&ago(lang, a)])),
+            Touch::Reached(a) => (text(connected(s)), t.seal, say(lang, "touch.reached", &[&ago(lang, a)])),
             Touch::Alone | Touch::Lost(_) if matches!(way, TorWay::Failed(_)) => (text("node.tor.failed"), t.bad, String::new()),
             Touch::Lost(a) => (text("node.lost"), t.bad, say(lang, "touch.lost", &[&ago(lang, a)])),
             Touch::Alone if *way != TorWay::Clear => (text("node.tor"), t.quiet, String::new()),
@@ -74,10 +76,19 @@ fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
     }
 }
 
-/// What happens next, as the catalogue says it, while the node runs: Tor
+/// The state line of a node in touch: through the VPN under the VPN lock.
+fn connected(s: &Status) -> &'static str {
+    if s.vpn.is_some() { "node.connected.vpn" } else { "node.connected" }
+}
+
+/// What happens next, as the catalogue says it, while the node runs: the VPN
+/// of the VPN lock off, Tor
 /// connecting, slow, or unable to start (a folder others can change, or
 /// another reason), nodes being found, the first leaf on its way, or a believer.
 fn next(s: &Status, way: &TorWay) -> &'static str {
+    if matches!(s.vpn, Some((_, false))) {
+        return "next.vpn_off";
+    }
     match (s.touch(), way) {
         (Touch::Alone | Touch::Lost(_), TorWay::Failed(why)) if why.to_lowercase().contains("permission") => "next.tor.folder",
         (Touch::Alone | Touch::Lost(_), TorWay::Failed(_)) => "next.tor.failed",
@@ -247,7 +258,10 @@ mod tests {
         let touched = Status { contact_age: Some(5), ..base };
         assert_eq!(at(&touched, 0.0), "next.new");
         assert_eq!(at(&Status { own_standing: true, ..touched.clone() }, 0.0), "next.new", "no node took its leaf yet");
-        assert_eq!(at(&Status { own_standing: true, took_leaf: (0, 2), ..touched }, 0.0), "next.believer");
+        assert_eq!(at(&Status { own_standing: true, took_leaf: (0, 2), ..touched.clone() }, 0.0), "next.believer");
+        let off = Status { vpn: Some(("wg0".into(), false)), ..touched.clone() };
+        assert_eq!(at(&off, 0.0), "next.vpn_off", "the VPN lock holds everything back");
+        assert_eq!(connected(&Status { vpn: Some(("wg0".into(), true)), ..touched }), "node.connected.vpn");
     }
 
     #[test]

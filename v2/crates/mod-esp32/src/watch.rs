@@ -113,7 +113,8 @@ fn lines(seen: &Seen) -> [(&'static str, String); 3] {
 /// When the link to the node fails.
 pub(crate) async fn run() -> io::Result<()> {
     let mut link = Link::from_stdio()?;
-    link.hello("esp32", env!("CARGO_PKG_VERSION"), &["board"]).await?;
+    let setup = link.hello("esp32", env!("CARGO_PKG_VERSION"), &["board"]).await?;
+    crate::bridge::lock(setup.get(n333_modkit::VPN_PROXY).is_some());
     let (tx, mut rx) = watch::channel(Seen::None);
     std::thread::spawn(move || look(&tx, crate::found_port));
     let mut seen = rx.borrow_and_update().clone();

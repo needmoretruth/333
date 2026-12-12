@@ -73,6 +73,13 @@ async fn serve(listener: TcpListener) -> io::Result<()> {
 async fn as_module() -> io::Result<()> {
     let mut link = Link::from_stdio()?;
     let setup = link.hello("meet", env!("CARGO_PKG_VERSION"), &["meet"]).await?;
+    // A meeting point answers whoever reaches its address, on whatever network:
+    // under the node's VPN lock it does not run.
+    if setup.get(n333_modkit::VPN_PROXY).is_some() {
+        link.state(&[("ready", "0"), ("problem", "a meeting point does not run under the VPN lock")]).await?;
+        while !matches!(link.order().await, Order::Stop) {}
+        return Ok(());
+    }
     let Some(listen) = setup.get("listen").and_then(|l| l.parse::<SocketAddr>().ok()) else {
         link.state(&[("ready", "0"), ("problem", "no listen address: 333-nano module set meet listen IP:PORT")]).await?;
         while !matches!(link.order().await, Order::Stop) {}
