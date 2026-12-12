@@ -1,6 +1,6 @@
-# Trials: how 333 v2 got its shape
+# Trials: how 333 v3 got its shape
 
-This is the record of the performance work and structural changes made while rebuilding 333 as v2 (110100), in the order they happened, from the last fixes to v1 on 29 November 2026 to the release on 6 December 2026. Each entry says what was first built or planned, what was measured, what was changed, and what it came to.
+This is the record of the performance work and structural changes made while rebuilding 333 as v3 (110100), in the order they happened, from the last fixes to v1 on 29 November 2026 to the release on 6 December 2026. Each entry says what was first built or planned, what was measured, what was changed, and what it came to.
 
 Measurements come from four places: the founder's node on the v1 network, isolated test networks on one machine, the simulator `n333-lab`, and an ESP32-S3 board. Figures that were calculated rather than measured say so.
 
@@ -18,9 +18,9 @@ Measurements come from four places: the founder's node on the v1 network, isolat
 
 **6. A security update.** rustls 0.23.43 to 0.23.46, for four published flaws.
 
-## Rebuilding as v2 (29 November to 6 December)
+## Rebuilding as v3 (29 November to 6 December)
 
-**7. Size.** A v1 node used 65 MB of memory (21 MB after entry 2), its program was 21.6 MB, and it ran 9 threads. The data a node must hold was tens of kilobytes; most of the rest was the built-in Tor. The first piece of the v2 nano used 3.5 MB of memory, was 0.99 MB and ran 1 thread (three believers, isolated test). Making an identity took 0.8 seconds.
+**7. Size.** A v1 node used 65 MB of memory (21 MB after entry 2), its program was 21.6 MB, and it ran 9 threads. The data a node must hold was tens of kilobytes; most of the rest was the built-in Tor. The first piece of the v3 nano used 3.5 MB of memory, was 0.99 MB and ran 1 thread (three believers, isolated test). Making an identity took 0.8 seconds.
 
 **8. Program structure.** Five editions had been planned, from Ultra down to Nano, each its own program. They became two, nano and Standard, built from the same crates. The whole protocol lives in pure crates that do no input or output, so two programs cannot disagree about it.
 
@@ -30,9 +30,9 @@ Measurements come from four places: the founder's node on the v1 network, isolat
 
 **11. How an identity is written.** Hexadecimal became bech32m, which has a checksum that catches typing mistakes.
 
-**12. Who decides who is a believer.** In v1, three verifiers drawn each epoch signed statements, and those statements decided presence. Someone with many identities could take those seats and hold back their statements. Reports of absence were the same kind of seat, and an early v2 draft had added two more: a minimum standing to be a verifier, and switching rules on by counting who was ready. All of them were removed. Each node judges only by the leaves it received itself, and no record lets anyone say that someone else was absent. The number of identities a node watches is fixed (3,000 on a PC, 300 on an ESP32); above that the node estimates from a sample.
+**12. Who decides who is a believer.** In v1, three verifiers drawn each epoch signed statements, and those statements decided presence. Someone with many identities could take those seats and hold back their statements. Reports of absence were the same kind of seat, and an early v3 draft had added two more: a minimum standing to be a verifier, and switching rules on by counting who was ready. All of them were removed. Each node judges only by the leaves it received itself, and no record lets anyone say that someone else was absent. The number of identities a node watches is fixed (3,000 on a PC, 300 on an ESP32); above that the node estimates from a sample.
 
-**13. Changing the rules.** An early v2 design switched a new rule on once enough nodes said they were ready. Now each operator's program decides which rules it runs, and a record under a rule it does not know is left out.
+**13. Changing the rules.** An early v3 design switched a new rule on once enough nodes said they were ready. Now each operator's program decides which rules it runs, and a record under a rule it does not know is left out.
 
 **14. Ways in.** One official site became six ways in, any one of which is enough: an invitation, finding nodes on the same network, the 333 DHT, the BitTorrent DHT, meeting points anyone can run, and contact files.
 
@@ -44,7 +44,7 @@ Measurements come from four places: the founder's node on the v1 network, isolat
 
 **18. Keeping records.** If one node kept every record, a million believers would mean several terabytes a month. Records are now kept in ranges shared out among keepers, and summaries are kept by everyone.
 
-**19. The lineage records.** In v1, a node became a believer through a record signed by the node that handed it the file and by the node itself, and those records formed a lineage. Their purpose was to keep one network without forks. In v2 one genesis, pinned in the program, decides the network: its hash goes into every greeting and every record, so a node of another genesis can neither connect nor mix in, and any path into this network is enough. About 30 KB of signed records per identity, and the work of checking them, went away.
+**19. The lineage records.** In v1, a node became a believer through a record signed by the node that handed it the file and by the node itself, and those records formed a lineage. Their purpose was to keep one network without forks. In v3 one genesis, pinned in the program, decides the network: its hash goes into every greeting and every record, so a node of another genesis can neither connect nor mix in, and any path into this network is enough. About 30 KB of signed records per identity, and the work of checking them, went away.
 
 **20. What counts as a contact.** A node that answered a 333 DHT lookup was counted as a contact, so a new node stopped asking its other ways in for two epochs; through the DHT alone, entry took 2.35 epochs (isolated network). Now only nodes this node chose and dialled are contacts. First contacts that turned out to be a different identity were dropped from the list for the same reason. Every way in now takes 0.25 to 0.8 epochs.
 
