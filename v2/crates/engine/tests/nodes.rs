@@ -1,25 +1,26 @@
 //! One identity, many nodes (spec/stable.md 4.2): nodes of one identity, two
 //! in one process and one in another, are three believers to every observer,
 //! known as one identity's; contacts are chosen among identities; the official
-//! counts (section 8) match what ran; one recovery key rotates every node.
+//! counts (section 8) match what ran; one backup moves every node.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::print_stdout, missing_docs)]
 
 mod sim;
 
-use n333_crypto::{SecretKey, Seed, domain, hash};
-use n333_engine::{Config, Engine, Journal, Local, MemJournal};
-use n333_msg::{Head, Rotation, bound, seal};
-use n333_wire::{Identity, Kind, encode};
-use sim::{Fake, Net, fake_sign};
+use n333_crypto::bridge::Roots;
+use n333_crypto::{Backup, Seed, Suite, hash};
+use n333_engine::{Config, Engine, Journal, Local, MemJournal, Order, recovery_with};
+use n333_wire::{Identity, Kind};
+use sim::{Fake, Net};
 
 const NET: u32 = 64;
 
 /// Makes node `n` of machine `of`'s identity: its local half, with its first
 /// chain stored in machine `into`'s journal.
 fn node_of(net: &mut Net, of: usize, into: usize, n: u32) -> Local {
-    let (seed, next) = (net.machines[of].seed, net.node(of).locals()[0].inception.next);
-    let (local, marks) = Local::create_node(Seed::from_bytes(seed), next, net.epoch(), net.height, n, None).unwrap();
+    let (seed, recovery) = (net.machines[of].seed, net.node(of).locals()[0].inception.recovery.unwrap());
+    let roots = Roots::from_secret(&hash(b"nodes.roots", &n.to_be_bytes()));
+    let (local, marks) = Local::create_node(Seed::from_bytes(seed), recovery, net.epoch(), net.height, n, roots, Suite::One).unwrap();
     net.node_mut(into).journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
     local
 }
@@ -103,11 +104,12 @@ fn an_observer_that_pins_an_identity_keeps_all_its_nodes() {
     assert!(s.neighbours.contains(&pinned) && s.neighbours.contains(&second_id), "both are pinned neighbours: {:?}", s.neighbours);
 }
 
-/// One recovery key rotates every node of the identity: each document gets its
-/// record, each node its new chain from the one new seed, and observers keep
-/// counting all of them, still as one identity's.
+/// One backup moves every node of the identity: each document gets its
+/// record (the recovery bridges sign one claim for all of them), each node its
+/// new chain from the one new seed, and observers keep counting all of them,
+/// still as one identity's.
 #[test]
-fn one_recovery_key_rotates_every_node() {
+fn one_backup_moves_every_node() {
     let mut net = Net::new(NET, 5);
     for l in ["a:1", "b:1", "p:1"] {
         net.add(Some(l));
@@ -121,21 +123,16 @@ fn one_recovery_key_rotates_every_node() {
     net.join(p, 0);
     net.run(4);
     let owner_before = net.node(1).status().identities.iter().find(|m| m.id == docs[0].identity()).unwrap().owner;
-    let recovery = SecretKey::derive(&Seed::from_bytes(net.machines[p].seed), 1).public();
+    let backup = Backup::from_bytes(net.machines[p].seed);
     let (epoch, genesis) = (net.epoch(), net.node(p).genesis().unwrap());
-    let new_seed = Seed::from_bytes(hash(b"nodes.rotated", &epoch.to_be_bytes()));
     let mut turned = Vec::new();
     for inc in docs {
-        let (l, anchor, marks) = Local::turned(new_seed.clone(), inc, epoch).unwrap();
-        let body = Rotation {
-            rule: n333_rules::BASE_RULE,
-            inception: inc.to_bytes().to_vec(),
-            epoch,
-            recovery: recovery.0.to_vec(),
-            to: Some(Head { key: l.public().0.to_vec(), anchor }),
-        };
-        let dom = bound(domain::REC_ROTATE, &genesis);
-        turned.push((encode(&seal(&body, |b| (1, fake_sign(&recovery, &dom, b)))), l, marks));
+        let recovery = inc.recovery.unwrap();
+        let order =
+            Order { inception: &inc, recovery: &recovery, generation: Some(1), suite: Suite::One, epoch, genesis: &genesis, rule: n333_rules::BASE_RULE };
+        let (record, local) = recovery_with(&backup, &order, &mut |k, d, b| Some((k.scheme().number(), sim::fake_sign(&k.public(), d, b)))).unwrap();
+        let (l, marks) = local.unwrap();
+        turned.push((record, l, marks));
     }
     // What `333-nano rotate` does: the node stops, takes the records, runs the new seed.
     net.down(p);
@@ -146,7 +143,7 @@ fn one_recovery_key_rotates_every_node() {
     }
     let mut engine = Engine::new(cfg, journal, Fake { n: 77 }, net.now);
     for (record, l, _) in turned {
-        assert!(engine.take_record(Kind::Rotation.number(), record));
+        assert!(engine.take_record(Kind::Recovery.number(), record));
         engine.add_local(l);
     }
     net.machines[p].engine = Some(engine);
@@ -159,13 +156,16 @@ fn one_recovery_key_rotates_every_node() {
     assert_ne!(after[0].owner, owner_before, "the identity signs with its new key now");
 }
 
+fn unhex(s: &str) -> Vec<u8> {
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+
 fn unhex32(s: &str) -> [u8; 32] {
-    let v: Vec<u8> = (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect();
-    v.try_into().unwrap()
+    unhex(s).try_into().unwrap()
 }
 
 /// The engine makes the nodes the spec's vectors (spec/vectors/nodes.txt,
-/// computed from the spec's words) say, and their chains after a rotation.
+/// computed from the spec's words) say, and their chains after a recovery.
 #[test]
 fn the_engine_makes_the_nodes_of_the_spec_vectors() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/vectors/nodes.txt");
@@ -175,20 +175,24 @@ fn the_engine_makes_the_nodes_of_the_spec_vectors() {
     let mut checked = 0;
     for v in vectors.iter().filter(|v| v["node"] != "0") {
         let (created, epoch): (u64, u64) = (v["created"].parse().unwrap(), v["epoch"].parse().unwrap());
+        let recovery = unhex(v["recovery"]);
+        let recovery = [recovery[..32].try_into().unwrap(), recovery[32..].try_into().unwrap()];
+        let roots = || Roots::from_bytes(&unhex(v["roots"])).unwrap();
         let (local, _) = Local::create_node(
             Seed::from_bytes(unhex32(v["seed"])),
-            unhex32(v["next"]),
+            recovery,
             created,
             v["height"].parse().unwrap(),
             v["node"].parse().unwrap(),
-            None,
+            roots(),
+            Suite::One,
         )
         .unwrap();
         assert_eq!(local.inception.anchor, unhex32(v["anchor"]));
         assert_eq!(local.inception.nonce.to_string(), v["nonce"]);
         assert_eq!(local.id.0, unhex32(v["identity"]));
         assert_eq!(local.node().to_string(), v["node_read"]);
-        let (_, anchor, _) = Local::turned(Seed::from_bytes(unhex32(v["new_seed"])), local.inception, epoch).unwrap();
+        let (_, anchor, _) = Local::recovered(Seed::from_bytes(unhex32(v["new_seed"])), roots(), local.inception, Suite::One, epoch).unwrap();
         assert_eq!(anchor, unhex32(v["rotated_anchor"]));
         checked += 1;
     }

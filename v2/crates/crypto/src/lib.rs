@@ -41,18 +41,20 @@ extern crate alloc;
 
 mod backup;
 pub mod bridge;
+pub mod broken;
 pub mod domain;
 mod error;
 mod family;
 mod hash;
 mod keys;
+pub mod release;
 mod scheme;
 mod sign;
 mod suite;
 
 pub use backup::Backup;
 pub use error::Error;
-pub use family::{BRIDGE_FAMILIES, Family, Prefixed};
+pub use family::{BRIDGE_FAMILIES, Family, Prefixed, joined};
 pub use hash::{Digest, hash, hash_parts};
 pub use keys::{PUBLIC_KEY_LEN, PublicKey, SecretKey, Seed};
 pub use scheme::Scheme;

@@ -3,8 +3,8 @@
 //! ```text
 //! <home>/settings          key value lines (see `Settings`)
 //! <home>/identities/<n>    32-byte seed (mode 0600), the document (146 bytes in
-//!                          version 1, 210 in version 2), then the newest
-//!                          rotation or retirement record, if any
+//!                          version 1, 242 in version 2), then the newest
+//!                          recovery or retirement record, if any
 //! <home>/identities/<n>.bridges  the roots of its bridges, 64 bytes (mode 0600;
 //!                          spec/stable.md 12)
 //! <home>/journal/          the journal (n333-store-fs)
@@ -107,6 +107,10 @@ pub struct Settings {
     /// SUITE`): a lab rehearses a switch with it before a release names the
     /// real one ([`crate::node::RELEASED_SWITCH`], spec/stable.md 12).
     pub switch: Option<n333_engine::Switch>,
+    /// The genesis document a lab build pins (`genesis-document HEX`, what
+    /// `n333-sign pin-document` prints for it); a released build carries its
+    /// own ([`crate::node::PINNED`]) and ignores this.
+    pub genesis_document: Option<n333_engine::Pin>,
 }
 
 impl Default for Settings {
@@ -139,6 +143,7 @@ impl Default for Settings {
             affiliation: String::new(),
             message: String::new(),
             switch: None,
+            genesis_document: None,
         }
     }
 }
@@ -253,6 +258,9 @@ impl Home {
                 "affiliation" => s.affiliation = v.to_string(),
                 "message" => s.message = v.to_string(),
                 "switch" => s.switch = Some(parse_switch(v).ok_or(io::ErrorKind::InvalidData)?),
+                "genesis-document" => {
+                    s.genesis_document = Some(n333_wire::hex::decode(v).as_deref().and_then(n333_engine::Pin::from_bytes).ok_or(io::ErrorKind::InvalidData)?);
+                }
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
                 _ => {}
             }
@@ -279,6 +287,9 @@ impl Home {
         out.push_str(&format!("history {}\n", s.history));
         if let Some(w) = s.switch {
             out.push_str(&format!("switch {} {}\n", w.epoch, w.suite.number()));
+        }
+        if let Some(p) = s.genesis_document {
+            out.push_str(&format!("genesis-document {}\n", n333_wire::hex::encode(&p.to_bytes())));
         }
         let one = [("genesis", &s.genesis), ("listen", &s.listen), ("bind", &s.bind), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {

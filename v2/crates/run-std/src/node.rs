@@ -3,14 +3,14 @@
 
 use crate::control;
 use crate::entry::Sources;
-use crate::home::{Home, save_roots};
+use crate::home::Home;
 use crate::modules::{FromModule, Modules};
 use crate::net::{self, Out};
 use crate::platform::OsPlatform;
 use crate::seal::{Counts, Encrypt, Link, Sealing, static_key};
 use crate::socks::Via;
 use crate::wire_log::WireLog;
-use n333_engine::{Command, Config, ConnId, Engine, Local, Platform as _};
+use n333_engine::{Command, Config, ConnId, Engine, Local};
 use n333_modkit::{Message, Registry};
 use n333_store_fs::FsJournal;
 use n333_wire::{Frame, Identity};
@@ -35,12 +35,26 @@ pub const PINNED_GENESIS: Option<Identity> = if cfg!(feature = "lab") {
     ]))
 };
 
+/// The genesis's document of version 1 and its commitments, carried by the
+/// program so that a node takes that document byte for byte and no other
+/// under its name (spec/stable.md 12.5), and knows the bridges and recovery
+/// bridges a document of version 2 would hold. `n333-sign pin` prints it from
+/// the genesis's files and backup. `None` until it is written: then the
+/// genesis's document is taken as the first contact gives it, and no switch
+/// may be named (checked below). A lab build pins none.
+pub const PINNED: Option<n333_engine::Pin> = None;
+
 /// The switch away from the suite this release runs on, when a release names
 /// one: from its epoch every node of this release signs and hashes in the new
-/// suite, each identity crossed once with a bridge it held before
+/// suite, each identity crossed once with all the bridges it holds
 /// (spec/stable.md 12). `None` in a release that names no switch; a node's
 /// `switch` setting stands in for it in a lab.
 pub const RELEASED_SWITCH: Option<n333_engine::Switch> = None;
+
+// A release that names a switch carries the genesis's document: after the
+// switch nothing else tells a new node which document of version 1 is the
+// genesis's.
+const _: () = assert!(cfg!(feature = "lab") || RELEASED_SWITCH.is_none() || PINNED.is_some());
 
 /// A node over files.
 pub type Node = Engine<FsJournal, OsPlatform>;
@@ -99,31 +113,19 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.history = s.history;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     cfg.switch = s.switch.or(RELEASED_SWITCH);
+    cfg.pin = if cfg!(feature = "lab") { s.genesis_document } else { PINNED };
     let identities = home.stored()?;
     // A node states the key it answers sealed connections with (spec/stable.md 5.1).
     cfg.key = identities.first().filter(|_| s.encrypt != Encrypt::Off).map(|i| static_key(Some(&i.seed)).public());
     cfg.plain = s.encrypt != Encrypt::Only;
     let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform::beside(&home.dir), unix_now());
     for i in identities {
-        let roots = match (i.roots, i.rotation.is_some() || i.inception.bridges.is_none()) {
-            (Some(r), _) => Some(r),
-            // An identity made before bridges, or rotated before them: fresh
-            // roots, kept beside its seed; the node states them in a bridge
-            // record before any switch (spec/stable.md 12).
-            (None, true) => {
-                let mut os = OsPlatform::beside(&home.dir);
-                let r = n333_crypto::bridge::Roots::from_random(os.random(), os.random());
-                save_roots(&i.file, &r)?;
-                Some(r)
-            }
-            (None, false) => None,
-        };
         let local = match i.rotation {
-            Some(record) => turned(&mut engine, i.seed, i.inception, record),
+            Some(record) => turned(&mut engine, i.seed, i.inception, record, i.roots.clone()),
             None => Local::open(i.seed, i.inception),
         };
         let local = local.ok_or(io::ErrorKind::InvalidData)?;
-        engine.add_local(match roots {
+        engine.add_local(match i.roots {
             Some(r) => local.with_roots(r),
             None => local,
         });
@@ -131,13 +133,23 @@ pub fn open(home: &Home) -> io::Result<Node> {
     Ok(engine)
 }
 
-/// The local half of an identity its owner rotated or retired, after the engine
-/// took the record (`333-nano rotate` and `retire` write it beside the seed and
-/// restart the node, which then passes it on).
-fn turned(engine: &mut Node, seed: n333_crypto::Seed, inception: n333_wire::Inception, record: Vec<u8>) -> Option<Local> {
-    let r = n333_msg::open_signed::<n333_msg::Rotation>(&record).ok()?.body;
-    engine.take_record(n333_wire::Kind::Rotation.number(), record);
-    if r.to.is_some() { Local::open_turned(seed, inception, &r) } else { Some(Local::open_retired(seed, inception)) }
+/// The local half of an identity its owner moved or retired with the backup,
+/// after the engine took the record (`333-nano rotate` and `retire` write it
+/// beside the seed, with the new bridges' roots, and restart the node, which
+/// then passes it on).
+fn turned(
+    engine: &mut Node,
+    seed: n333_crypto::Seed,
+    inception: n333_wire::Inception,
+    record: Vec<u8>,
+    roots: Option<n333_crypto::bridge::Roots>,
+) -> Option<Local> {
+    let r = n333_msg::open_signed::<n333_msg::Recovery>(&record).ok()?.body;
+    engine.take_record(n333_wire::Kind::Recovery.number(), record);
+    match r.head() {
+        Some((suite, key, _)) => Some(Local::open_in(seed, inception, suite, roots)).filter(|l| *l.public() == key),
+        None => Some(Local::open_retired(seed, inception)),
+    }
 }
 
 /// The invitation others join with: the first 16 characters of this node's first
@@ -345,6 +357,11 @@ impl Running {
             "tags" => (crate::tags::tag_lines(&self.engine, usize::MAX), false),
             "invite" => (invite(&self.engine, self.engine.listen()).map_or("invite -\n".into(), |i| format!("invite {i}\n")), false),
             "stop" => ("stopping\n".into(), true),
+            // `key IDENTITY`: the key it signs with now, as this node followed
+            // its turns (an archive checks heads and snapshots with it).
+            w if let Some(id) = w.strip_prefix("key ").and_then(n333_wire::Identity::parse) => {
+                (self.engine.key_now(&id).map_or("key -\n".into(), |(s, k)| format!("key {s} {}\n", n333_wire::hex::encode(&k.0))), false)
+            }
             _ => ("error unknown request\n".into(), false),
         }
     }

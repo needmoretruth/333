@@ -1,52 +1,47 @@
-//! Leaving SHA-2 without stopping the network (spec/stable.md 12): identities
-//! of both document versions get bridges, the builds that name the switch come
-//! one machine at a time, and on the switch day every identity crosses to a
-//! suite nothing committed to in advance (SHA-3 chains, SLH-DSA-SHAKE) and
-//! stays a believer under its name.
+//! Leaving SHA-2 without stopping the network (spec/stable.md 12): a genesis
+//! of document version 1 the program pins and identities of version 2, the
+//! builds that name the switch come one machine at a time, and on the switch
+//! day every identity crosses with all its bridges to a suite nothing
+//! committed to in advance (SHA-3 chains, SLH-DSA-SHAKE) and stays a believer
+//! under its name. A recovery before the switch and one after it move an
+//! identity on, and a node first started after the switch takes the whole
+//! history.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs)]
 
 mod sim;
 
-use n333_crypto::{Family, Seed, Suite};
-use n333_engine::{Event, Journal, Local, Log, Switch, crossing_record};
+use n333_crypto::{Seed, Suite};
+use n333_engine::{Event, Local, Pin, Switch, crossing_record};
 use n333_wire::Kind;
 use sim::Net;
 
 const NET: u32 = 64;
 
-/// Machines 0 (genesis) and 3 have documents of version 2, 1 and 2 of
-/// version 1; all joined and counted.
-fn network() -> Net {
-    let mut net = Net::new(NET, 5);
-    net.add(Some("a:1"));
-    net.add_v1(Some("b:1"));
-    net.add_v1(Some("c:1"));
-    net.add(Some("d:1"));
-    net.genesis(0);
-    for i in 1..4 {
-        net.join(i, 0);
-    }
-    net.run(4);
-    net
+pub fn network() -> (Net, Pin) {
+    Net::pinned(NET)
 }
 
-/// Whether every machine counts every one of `ids` now.
+/// Whether every machine that is up counts every one of `ids` now.
 fn all_count(net: &Net, ids: &[n333_wire::Identity]) -> bool {
     (0..net.machines.len()).filter(|m| net.machines[*m].up).all(|w| ids.iter().all(|id| net.counts_now(w, *id)))
 }
 
 #[test]
 fn every_identity_crosses_at_the_switch_and_stays_a_believer() {
-    let mut net = network();
+    let (mut net, pin) = network();
     let ids: Vec<_> = (0..4).map(|i| net.id(i)).collect();
-    assert_eq!(net.node(1).locals()[0].inception.version(), 1);
-    assert_eq!(net.node(0).locals()[0].inception.version(), 2);
+    assert_eq!(net.node(0).locals()[0].inception.version(), 1);
+    assert_eq!(net.node(1).locals()[0].inception.version(), 2);
     assert!(all_count(&net, &ids), "all counted before");
-    // The identities of version 1 stated their bridges; every node holds both.
-    for w in 0..4 {
-        assert_eq!(net.node_mut(w).journal_mut().positions(Log::Bridge).len(), 2, "{w} holds the two bridge records");
-    }
+    // Machine 3 recovers before the switch: it crosses with the bridges its
+    // recovery named.
+    let first = net.machines[3].seed;
+    let (record, local) = net.turn_record(3, first, false);
+    let (local, marks) = local.unwrap();
+    net.rotate(3, record, local, marks);
+    net.run(2);
+    assert!(all_count(&net, &ids), "all counted after a recovery");
     let switch = Switch { epoch: net.epoch() + 6, suite: Suite::Two };
     // The new build reaches the machines one by one; the network keeps counting.
     for i in 0..4 {
@@ -71,46 +66,78 @@ fn every_identity_crosses_at_the_switch_and_stays_a_believer() {
     }
     // A restart keeps the crossed key: the node walks its crossings again.
     net.restart(1);
+    net.restart(3);
     net.run(2);
     assert_eq!(net.node(1).locals()[0].suite(), Suite::Two);
+    assert_eq!(net.node(3).locals()[0].suite(), Suite::Two);
     assert!(all_count(&net, &ids), "all counted after a restart on the new suite");
+    // A recovery after the switch moves machine 2 to generation 1 in suite 2.
+    let first = net.machines[2].seed;
+    let (record, local) = net.turn_record(2, first, false);
+    let (local, marks) = local.unwrap();
+    assert_eq!(local.suite(), Suite::Two);
+    net.rotate(2, record, local, marks);
+    net.run(3);
+    assert!(all_count(&net, &ids), "all counted after a recovery on the new suite");
+    // A node first started after all of it takes the history from the others
+    // and counts every identity.
+    let late = net.late("n:1", pin, Some(switch), 1);
+    net.run(4);
+    assert!(ids.iter().all(|id| net.counts_now(late, *id)), "the late node counts everyone");
+    assert_eq!(net.node(late).generation(&ids[3]), 1);
+    assert_eq!(net.node(late).generation(&ids[2]), 1);
+    // An identity made after the switch is made in its suite, signs and runs
+    // its chain there from its first epoch, and is counted.
+    let made = net.machines.len();
+    let newcomer = net.late("n:2", pin, Some(switch), 1);
+    assert_eq!(newcomer, made);
+    assert_eq!(net.node(newcomer).locals()[0].suite(), Suite::Two, "made in the suite of its epoch");
+    net.run(5);
+    let id = net.id(newcomer);
+    assert!((0..net.machines.len()).all(|w| net.counts_now(w, id)), "everyone counts an identity made after the switch");
+    net.restart(newcomer);
+    net.run(2);
+    assert_eq!(net.node(newcomer).locals()[0].suite(), Suite::Two, "it opens in its suite again");
+    assert!(net.counts_now(1, id));
 }
 
 #[test]
-fn only_bridges_held_before_the_switch_carry_a_crossing() {
-    let mut net = network();
+fn a_crossing_fits_the_switch_and_moves_once() {
+    let (mut net, _) = network();
     let genesis = net.node(0).genesis().unwrap();
     let switch = Switch { epoch: net.epoch() + 2, suite: Suite::Two };
     for i in 0..4 {
-        net.machines[i].cfg.switch = Some(switch);
-        net.restart(i);
+        net.switch_build(i, switch);
     }
-    // An identity of version 1 whose address came before the switch and
-    // whose bridge record comes only after it (a node that ran an old build
-    // through the switch, or a forgery once SHA-2 is broken).
-    let late = Local::create_v1(Seed::from_bytes([77; 32]), net.epoch(), 5).unwrap().0.with_roots(n333_crypto::bridge::Roots::from_secret(&[77; 32]));
-    let address = net.address_now(&late, genesis);
-    assert!(net.node_mut(1).take_record(Kind::Address.number(), address));
     while net.epoch() < switch.epoch {
         net.run(1);
     }
-    let record = net.bridge_record(&late, genesis);
-    assert!(!net.node_mut(1).take_record(Kind::Bridge.number(), record), "a bridge record after the switch is refused");
-    let (crossing, ..) = crossing_record(&late, Family::Sha3, Suite::Two, net.epoch(), &genesis, 1).unwrap();
-    assert!(!net.node_mut(1).take_record(Kind::Crossing.number(), crossing), "its crossing has no bridge to stand on");
-    // A crossing to a suite other than the switch's, or by a bridge of the
-    // family being left, is refused even for an identity that holds bridges.
     let v2 = &net.node(3).locals()[0];
-    assert!(crossing_record(v2, Family::Sha2, Suite::Two, net.epoch(), &genesis, 1).is_none(), "no bridge in SHA-2");
-    let (to_one, ..) = crossing_record(v2, Family::Blake2s, Suite::One, net.epoch(), &genesis, 1).unwrap();
-    assert!(!net.node_mut(0).take_record(Kind::Crossing.number(), to_one));
+    let roots = v2.roots().unwrap().clone();
+    let old = Local::open(Seed::from_bytes(net.machines[3].seed), v2.inception).unwrap().with_roots(roots);
+    let (to_one, ..) = crossing_record(&old, Suite::One, switch.epoch, &genesis, 1).unwrap();
+    assert!(!net.node_mut(0).take_record(Kind::Crossing.number(), to_one), "to another suite than the switch's");
+    let (late, ..) = crossing_record(&old, Suite::Two, switch.epoch + 1, &genesis, 1).unwrap();
+    assert!(!net.node_mut(0).take_record(Kind::Crossing.number(), late), "in another epoch than the switch's");
+    net.run(2);
+    let (again, ..) = crossing_record(&old, Suite::Two, switch.epoch, &genesis, 1).unwrap();
+    assert!(!net.node_mut(0).take_record(Kind::Crossing.number(), again), "a second crossing of a crossed identity");
+    assert_eq!(net.node(0).status().identities.iter().find(|s| s.id == old.id).map(|s| s.now), Some(true));
 }
 
-/// The `crossing` vectors of spec/vectors/bridge.txt, as `key: value` maps.
-fn crossing_vectors() -> Vec<std::collections::BTreeMap<String, String>> {
+/// A rotation signed by one key (kind 108, before 0.12) moves no identity.
+#[test]
+fn a_rotation_by_one_key_is_refused() {
+    let (mut net, _) = network();
+    assert!(!net.node_mut(1).take_record(Kind::Rotation.number(), vec![0; 40]));
+}
+
+/// The vectors of `kind` in spec/vectors/bridge.txt, as `key: value` maps.
+fn vectors(kind: &str) -> Vec<std::collections::BTreeMap<String, String>> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/vectors/bridge.txt");
     let text = std::fs::read_to_string(path).unwrap();
-    let blocks = text.split("\n\n").filter(|b| b.contains("kind: crossing\n"));
+    let head = format!("kind: {kind}\n");
+    let blocks = text.split("\n\n").filter(|b| b.contains(&head));
     blocks.map(|b| b.lines().filter_map(|l| l.split_once(": ")).map(|(k, v)| (k.to_string(), v.to_string())).collect()).collect()
 }
 
@@ -122,17 +149,43 @@ fn unhex(s: &str) -> Vec<u8> {
 /// record) is what the spec's vectors say, bit for bit.
 #[test]
 fn the_engine_crosses_as_the_spec_vectors_say() {
-    let vectors = crossing_vectors();
-    assert_eq!(vectors.len(), 2);
+    let vectors = vectors("crossing");
+    assert_eq!(vectors.len(), 1);
     for v in vectors {
         let seed = Seed::from_bytes(unhex(&v["seed"]).try_into().unwrap());
         let (local, _) = Local::create(seed, v["created"].parse().unwrap(), v["height"].parse().unwrap()).unwrap();
         assert_eq!(local.inception.to_bytes().to_vec(), unhex(&v["document"]));
-        let family = Family::from_number(v["family"].parse().unwrap()).unwrap();
         let suite = Suite::from_number(v["suite"].parse().unwrap()).unwrap();
         let genesis = n333_wire::Identity(unhex(&v["genesis"]).try_into().unwrap());
-        let (record, next, _) = crossing_record(&local, family, suite, v["epoch"].parse().unwrap(), &genesis, 1).unwrap();
+        let (record, next, _) = crossing_record(&local, suite, v["epoch"].parse().unwrap(), &genesis, 1).unwrap();
         assert_eq!(next.public().0.to_vec(), unhex(&v["next_key"]));
+        assert_eq!(n333_crypto::hash(b"", &record).to_vec(), unhex(&v["record_sha256"]));
+    }
+}
+
+/// What `333-nano rotate` and `retire` make from a backup is what the spec's
+/// vectors say, bit for bit.
+#[test]
+fn the_engine_recovers_as_the_spec_vectors_say() {
+    let vectors = vectors("recovery");
+    assert_eq!(vectors.len(), 3);
+    for v in vectors {
+        let bytes: [u8; 32] = unhex(&v["seed"]).try_into().unwrap();
+        let (local, _) = Local::create(Seed::from_bytes(bytes), v["created"].parse().unwrap(), v["height"].parse().unwrap()).unwrap();
+        let suite = Suite::from_number(v["suite"].parse().unwrap()).unwrap();
+        let genesis = n333_wire::Identity(unhex(&v["genesis"]).try_into().unwrap());
+        let k: u8 = v["generation"].parse().unwrap();
+        let recovery = local.inception.recovery.unwrap();
+        let order = n333_engine::Order {
+            inception: &local.inception,
+            recovery: &recovery,
+            generation: (k > 0).then_some(k),
+            suite,
+            epoch: v["epoch"].parse().unwrap(),
+            genesis: &genesis,
+            rule: 1,
+        };
+        let (record, _) = n333_engine::recovery_record(&n333_crypto::Backup::from_bytes(bytes), &order).unwrap();
         assert_eq!(n333_crypto::hash(b"", &record).to_vec(), unhex(&v["record_sha256"]));
     }
 }

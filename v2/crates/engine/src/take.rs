@@ -36,11 +36,15 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if !self.serving.check() {
             return true;
         }
-        let (Some(doc), Some(genesis), Some(me)) = (self.inception_of(&id), self.genesis, self.locals.get(local).map(|l| l.id)) else {
+        // By the key the identity signs with now, in its suite: after a
+        // recovery or crossing the document's key proves nothing.
+        let (Some((key, suite)), Some(genesis), Some(me)) =
+            (self.inception_of(&id).and_then(|doc| self.signing_key(&id, &doc)), self.genesis, self.locals.get(local).map(|l| l.id))
+        else {
             return true;
         };
         let body = prove_body(&me, p.epoch);
-        if self.platform.verify(&doc.key, &bound(domain::SERVE_PROVE, &genesis), &body, p.scheme, &p.signature).is_ok() {
+        if p.scheme == suite.scheme().number() && self.platform.verify(&key, &bound(domain::SERVE_PROVE, &genesis), &body, p.scheme, &p.signature).is_ok() {
             self.serving.proven.insert(id, p.epoch);
         } else {
             self.serving.charge_failed_proof(source);

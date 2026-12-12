@@ -248,8 +248,8 @@ wherever they travel. FROZEN numbers:
 | 107 | Equivocation proof |
 | 108 | Rotation record: a rotation or a retirement (section 7.5) |
 | 109 | Where record: an identity's new address while its address record otherwise stands (section 7) |
-| 110 | Bridge record: an identity's bridges, signed by its key (section 12.3) |
-| 111 | Crossing: an identity moves to another suite, signed by one bridge (section 12.4) |
+| 110 | Recovery: the backup moves an identity to a new key generation or retires it, signed by every recovery bridge (section 12.5) |
+| 111 | Crossing: an identity moves to the switch's suite, signed by every bridge it holds (section 12.4) |
 
 Numbers 4, 5, 100, 101, 103, 104 and 106 belonged to designs withdrawn before
 release and stay unused. Vectors: kinds `frame`, `hello`, `leaf`, `pull`, `leaves`.
@@ -434,7 +434,7 @@ appears.
 | 7 | the record's address is a door, not this node: dial it and ask for this identity (Punch, spec/entry.md section 11); stated in `offers` only, epochs 0 |
 | 8 | takes Tag and Tags frames (section 11); a node that leaves it out is sent none |
 | 9 | keeps its past windows of what it observed and answers History (version 1); stated in `offers` only, with how far back it reaches (spec/archive.md section 1.1) |
-| 10 | takes bridge records and crossings (kinds 110 and 111, section 12); a node that leaves it out is sent neither |
+| 10 | takes recoveries and crossings (kinds 110 and 111, section 12); a node that leaves it out is sent neither |
 
 ## 7. The network
 
@@ -725,6 +725,7 @@ reads until the node closes the connection. The answer starts with the line
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `servers` | `net`, `genesis`, `epoch`, then `server <identity> <address> <epochs>` per watched identity whose address record offers serving recent records, `snapshot ...` per one that offers a snapshot and `history ...` per one that keeps past windows (spec/archive.md) |
 | `nodes` | `net`, `genesis`, `epoch`, then `node <identity> created=<epoch> key=<16 hex> address=<address or -> door=0\|1 holders=<identity>,...` per watched node: its document's created epoch, its sample key (spec/sample.md 2), the address it is dialled at (with `door=1` a door another node holds open for it, spec/entry.md 11), else the address its newest address record states (an onion address a node without Tor does not dial), and the holders of its key in this node's DHT table, nearest first, which get its pushes (spec/sample.md 5), or `-`. For a client that draws the network; it reads every watched document, so it is asked rarely |
+| `key <identity>` | `key <scheme> <hex>`: the scheme and public key the identity signs with now, as this node followed its recoveries and crossings (section 12.3), or `key -` for one unknown, retired, or left on a retired suite. For a module that checks what an identity signed outside the network (spec/archive.md) |
 | `stop` | `stopping`; the node then exits |
 | `reload` | `reloaded` after the node read its modules and their settings again (starting, restarting and stopping modules to match), or `restart` when a Tor module came or went, which changes how the node listens and dials: the caller restarts the node |
 
@@ -873,10 +874,12 @@ network a watched identity's leaf comes about once an epoch in a Leaves answer
 
 ## 12. Leaving a hash family
 
-Everything above rests on SHA-256: names, chains, and the signatures of
-scheme 1. This section lets the network leave it, or any later family, by one
-program update without stopping and without a new name for anyone. Bridges
-version 1; every number below is FROZEN.
+Everything above rests on SHA-256: names of version 1, chains, and the
+signatures of scheme 1. This section lets the network leave it, or any later
+family, by one program update without stopping and without a new name for
+anyone, and keeps every record that says who owns an identity standing while
+any one of the families committed in advance stands. Bridges version 1; every
+number below is FROZEN.
 
 ### 12.1 Families and suites
 
@@ -895,80 +898,108 @@ chains and the scheme of its signatures.
 | 2 | family 2 | scheme 2, keys as section 2 with `H_2` in place of `H` |
 
 A chain of suite 2 is section 3 with every `H` replaced by `H_2`, the domains
-unchanged; vectors: kind `suite_chain`. Every identity begins on suite 1.
+unchanged; vectors: kind `suite_chain`. An identity begins on the suite the
+network runs on when it is made: suite 1 before a switch, the switch's suite
+from its epoch on.
+
+Families 2 and 3 are the bridge families: what an identity commits to in
+advance. `both(d, parts)` is `H_2(d, parts)[0..16] ‖ H_3(d, parts)[0..16]`:
+whoever breaks one of the two matches 16 bytes of it and not the other 16.
 
 ### 12.2 Bridges
 
-A bridge is a one-time signing key of one family, made when the identity is
-made and committed in its document: an LMS key (RFC 8554, NIST SP 800-208) of
-one tree of height 5 with Winternitz parameter 2 (`LMS_SHA256_M32_H5` and
-`LMOTS_SHA256_N32_W2` with the family's hash in place of SHA-256; HSS with one
-level), through `hbs-lms` 0.1.1. Its public key is 60 bytes, a signature 4,464
-bytes.
+A bridge is a one-time signing key of one family: an LMS key (RFC 8554, NIST
+SP 800-208) of one tree of height 5 with Winternitz parameter 2
+(`LMS_SHA256_M32_H5` and `LMOTS_SHA256_N32_W2` with the family's hash in place
+of SHA-256; HSS with one level), through `hbs-lms` 0.1.1. Its public key is 60
+bytes, a signature 4,464 bytes. Scheme 3 is a bridge of family 2, scheme 4 one
+of family 3. A signature is taken only with exactly the shape its public key
+gives it (one level, Winternitz 2, its height, a leaf inside the tree): any
+other is refused before it is read, so a malformed one cannot stop a node.
 
-An identity holds two 32-byte roots, one per bridge family (2 and 3). Made
-with a backup, root `f` is `H_f("333.v2.bridge.root", backup)`; an identity
-made before bridges, or rotated, gets random roots. The key of root `r` is
-`hbs-lms` key generation with seed `H_f("333.v2.bridge.key", r)`; the
-commitment is `H_f("333.v2.bridge", public key)`. A bridge signs the bytes of
-section 2 with scheme 3 (family 2) or 4 (family 3); the signature is a
-function of the key and the message, so signing the same bytes again gives
-the same signature. Vectors: kind `bridges`.
+Every identity of document version 2 commits to two pairs of bridges, one
+bridge of each bridge family in each pair:
 
-A bridge signs exactly one message, the crossing of section 12.4, and nothing
-else ever: a second message would let others sign with it.
+- the node's bridges, whose roots are `guarded_f("333.v2.bridge.root",
+  secret)` (the backup, or the seed of an identity made without one). Leaf 0
+  signs the crossing of 12.4.
+- the recovery bridges, whose roots are `guarded_f("333.v2.recovery.root",
+  backup)`; no node holds them. Leaf `k` (1 to 30) signs the recovery to
+  generation `k`, leaf 31 the retirement (12.5).
 
-### 12.3 Bridge records
+`guarded_f` (`Family::guarded`) hashes through the other families first, so
+inverting one family gives back only a hash in another: the backup and the
+other family's root stay out of reach. The key of root `r` is `hbs-lms` key
+generation with seed `H_f("333.v2.bridge.key", r)`; the commitment is
+`H_f("333.v2.bridge", public key)`. A leaf signs the bytes of section 2's
+signed form with the bridge's scheme number; the signature is a function of
+the key and the message, so signing the same bytes again gives the same
+signature, and every claim a leaf signs is made so that every node of the
+identity signs the same bytes. Vectors: kind `bridges`.
 
-An identity of document version 1 has no bridges in its document, and one
-that rotated has new roots; each states its bridges in a bridge record
-(postcard, kind 110): `rule` (u16), `inception` (the document), `epoch` (u64),
-`bridges` (a list of family number and commitment; families the reader does
-not know are kept and not used). It is signed by the identity's current key
-under `bound("333.v2.rec.bridge", genesis)`. Of two, the later epoch wins. A
-node keeps the epoch it first held an identity's bridge record.
+### 12.3 Records signed by bridges
 
-A node sends kinds 110 and 111 only to peers whose Hello lists capability 10.
+Two records move an identity: the recovery (postcard, kind 110) and the
+crossing (kind 111). Each is sealed in an envelope of scheme 5: its signature
+field is a postcard list of proofs, `scheme` (u8), `public` (bytes),
+`signature` (bytes). A record is taken only when:
+
+- every bridge family of the identity signed it: a proof by the bridge of
+  family 2 and one by the bridge of family 3, each with a public key whose
+  commitment is the identity's, over the record's claim;
+- the new key signed the whole body (scheme 1 or 2 by the suite it moves to).
+
+Every family, not any: whoever breaks one family forges that family's proof
+and lacks the other.
+
+Every other record an identity signs (Address, Batch, Where, equivocation
+proofs, serve proofs) is taken only in the scheme of the suite its key is of:
+the suite of its newest recovery or crossing, or for its document's key the
+suite the network ran on in the document's `created` epoch. Whoever breaks a
+family forges that family's signatures under any key bytes; a signature in
+another scheme than the key's says nothing.
+
+A node sends kinds 110 and 111 only to peers whose Hello lists capability 10. Kind 108 (rotation by the recovery key) is refused for
+documents of version 2.
+
+A node keeps, for each identity, the records its newest key stands on: the
+newest recovery or retirement, then every crossing after it. It keeps them
+through pruning, sends them in reconciliation and answers finds with them, so
+a node first started later can follow the identity from its document to its
+key now. A record that needs one it does not hold yet (a crossing signed by
+bridges a recovery named, an address signed by a key a crossing named) waits
+for it rather than being refused.
 
 ### 12.4 The switch and the crossing
 
 A release names a switch: an epoch `E` and the suite after it. Nothing in any
 document names that suite in advance. From `E` a node of that release:
 
-- refuses Address, Batch, Rotation and Where records signed in any scheme but
-  the new suite's, and equivocation proofs in such schemes;
-- refuses leaves at epoch `E` or later of chains of any other suite;
-- refuses rotation records and bridge records made at `E` or later.
-
-The valid bridges of an identity are those of the newest crossing it holds;
-else of its bridge record held before `E`; else its document's. A node first
-started at `E` or later (it held nothing before) takes the first bridge
-record it meets for an identity whose epoch is before `E`.
+- refuses Address, Batch and Where records signed in any scheme but the new
+  suite's, and equivocation proofs in such schemes;
+- refuses leaves at epoch `E` or later of chains of any other suite.
 
 At its first epoch at or after `E`, each node crosses each identity it runs:
-it signs a crossing (postcard, kind 111) with the first valid bridge of a
-family other than the suite it leaves. Body: `rule` (u16), `inception` (the
-document), `epoch` (`E` itself, whenever the node gets to it, so every node of
-the identity signs the same bytes), `bridge` (the bridge's 60-byte public
-key), `to`: `suite` (u16), `key` (the new signing key, bytes), `anchor` (of
+it signs a crossing with leaf 0 of every node bridge it holds. Body: `rule`
+(u16), `inception` (the document), `epoch` (`E` itself, whenever the node gets
+to it), `to`: `suite` (u16), `key` (the new signing key, bytes), `anchor` (of
 the new suite's chain of the batch `E` falls in, bytes), `bridges` (the next
-bridges, family and commitment), `recovery` (the same, for the backup). Signed by the bridge under `bound("333.v2.rec.cross",
-genesis)` with the bridge's scheme number.
+node bridges, family and commitment). The bridges sign the claim `(epoch,
+suite, key, bridges)` under `bound("333.v2.rec.cross", genesis)`; the new key
+signs the whole body under `bound("333.v2.rec.cross.key", genesis)`.
 
-The new key comes from seed `H_f("333.v2.cross.seed", root_f, suite as 2 bytes
-BE)` (generation 0 of the suite's keys), and the next root of each family `g`
-is `H_f("333.v2.cross.bridge", root_f, g as 1 byte)`: both next bridges come
-from the root that crossed, none from a root left unused. Vectors: kind
-`crossing`; the engine's record is checked against them in
-`crates/engine/tests/crossing.rs`.
+The new key comes from seed `guarded_s("333.v2.cross.seed", every root, suite
+as 2 bytes BE)` in the suite's own family `s` (generation 0 of the suite's
+keys), and the next roots are `guarded_g("333.v2.cross.bridge", every root)`
+for each bridge family `g`. Vectors: kind `crossing`; the engine's record is
+checked against them in `crates/engine/tests/crossing.rs`.
 
-A node takes a crossing when its epoch is at least `E` and at most the next
-epoch, `to.suite` is the switch's suite, the bridge's family is not the family
-of the suite the identity leaves, its commitment is one of the identity's
-valid bridges, and the signature checks. From then on the identity signs with
-`to.key` and runs `to.anchor`'s chain under its unchanged name, and its next
-crossing is signed by one of `to.bridges`. So the next switch, to whatever
-families exist then, is the same step again.
+A node takes a crossing when its epoch is at least `E`, `to.suite` is the
+switch's suite, and 12.3 holds with the node bridges the identity holds now:
+its document's, or those its newest recovery or crossing named. From then on
+the identity signs with `to.key` and runs `to.anchor`'s chain under its
+unchanged name, and its next crossing is signed by `to.bridges`. So the next
+switch, to whatever families exist then, is the same step again.
 
 `to` names everything the identity runs on after the crossing: `suite` picks
 the signature scheme, the chain's hash and the presence proof together, and
@@ -976,63 +1007,67 @@ the signature scheme, the chain's hash and the presence proof together, and
 32 for suite 2). A release that brings a suite with another signature (a
 lattice scheme, a hash family not yet made) or another proof of presence
 gives it a new number; this format carries it unchanged, and a node that does
-not know the number keeps the crossing but runs nothing from it. `recovery`
-(a list like `bridges`, empty for now) is where the commitments to the
-backup's recovery bridges go (12.6). Shown in `crates/msg/src/crossing.rs`
-(`a_crossing_can_name_any_later_suite`: suite 0x0300, a 1,952-byte key, a
-48-byte anchor).
+not know the number keeps the crossing but runs nothing from it. Shown in
+`crates/msg/src/crossing.rs` (`a_crossing_can_name_any_later_suite`: suite
+0x0300, a 1,952-byte key, a 48-byte anchor).
 
-Cost, measured (2026-12-12): a document grows from 146 to 210 bytes; making an
-identity takes 0.147 s instead of 0.131 s (median of ten, one desktop core),
-for two bridge keys of 32 one-time keys each; the nano binary grows from 1.76
-to 1.94 MB. The bytes and hashing of each epoch do not change. A bridge record
-is about 30 KB (its SLH-DSA signature) and goes once to each peer; a crossing
-is about 4.9 KB (one LMS signature of 4,464 bytes) and goes once to each peer at `E`. On the
-ESP32-S3 a SHA-3 bridge key takes about 3 s and a BLAKE2s one 0.3 s, so the
-board neither makes nor signs them: its identity and its crossing are made on
-a computer.
+### 12.5 Names, the genesis and recovery
 
-The whole switch is played with real nodes in `n333-lab switch OLD NEW DIR`
-(lab builds: `--features lab`, epochs of 20 s): four nodes on release 0.11.4
-attend, are swapped one at a time to the release that names a switch eight
-epochs ahead, a fifth node starts on the new release, and all cross at `E`.
-Run 2026-12-12: every node held the other four throughout; four epochs after
-`E` each pair's PRESENT had grown by four; names unchanged; crossings sent
-5 to 9 per node (4.9 KB each), bridge records 5 to 26 per node before `E`;
-bytes sent per node per epoch afterwards 15.6 to 16.5 KB, against 11.4 to
-21.8 KB on the old release.
+A name stays a name: it is not derived again from the new suite. A document
+of version 2 is 242 bytes: version (2), `created` (u64), `height` (u8), the
+key (64), the anchor (32), the commitments to the recovery bridges (2 × 32)
+and to the node's bridges (2 × 32), `nonce` (u64). Its name is
+`both("333.v2.ident", document)`: two documents under one name need a
+second preimage of SHA3-256 and of BLAKE2s at once.
 
-### 12.5 Names
+Documents of version 1 (146 bytes, named by SHA-256 alone) are refused,
+whatever record carries them. Version 1 identities are made again as version
+2 by the release that names a switch. The one exception is the genesis: the
+release carries its document and the commitments to its bridges and recovery
+bridges (`PINNED`, printed by `n333-sign pin-document`; a lab build reads the
+same bytes from the setting `genesis-document HEX`), so every node, running or
+first started after `E`, holds the genesis's document from the program and
+never from a first contact. The genesis crosses as every identity does, with
+the pinned bridges. The program is reproducible: whoever doubts the pin builds
+the release from its source and compares.
 
-A name stays a name: it is not re-derived from the new suite. Two documents
-under one name need a second preimage of the name's hash. For version 2 that
-is not enough: the outer SHA-256 is over a SHA-3 digest and a BLAKE2s digest
-of the document, so a SHA-256 second preimage still needs a preimage of SHA-3
-and of BLAKE2s to be a document. For version 1 it is enough, so a node that
-holds a document under a name refuses any other document under it (in
-address, rotation, bridge and crossing records alike), logging "a second
-document under the name ... was refused". Shown in
-`crates/engine/tests/impostor.rs`, where names are cut to 20 bits so the test
-can find a second document.
+A recovery (kind 110) moves an identity to a new key generation with its
+backup, or ends it. Body: `rule` (u16), `inception` (the document),
+`generation` (u8), `epoch` (u64), `to` (none for a retirement; else `suite`,
+`key`, `anchor`, `bridges`: the suite, key, chain and node bridges it moves
+to). The recovery bridges sign the claim `(generation, suite, key, bridges)`
+(generation 0 and empty fields for a retirement) with leaf `generation`, or 31
+for a retirement, under `bound("333.v2.rec.recover", genesis)`; the new key
+signs the whole body under `bound("333.v2.rec.recover.key", genesis)`. The
+claim leaves out the epoch, the anchor and the document, so one backup moves
+or retires every node of the identity with one leaf. The new node bridges'
+roots are `guarded_f("333.v2.recovery.bridge", backup, k)`: a thief who copied
+a node's roots before holds none of them. Of two recoveries the later
+generation wins, and a retirement wins over any. A node's seed alone moves
+nothing: the recovery bridges come from the backup only.
 
 ### 12.6 Everything 333 rests on
 
-Each technology, what breaks when it fails, and the way out. Three ways:
-**bridge** (state that lasts: identities, attendance, signed records; the
-crossing of 12.4, from any family to any suite the release names), **number**
-(what each connection makes anew, and formats: a new kind, capability, scheme,
-version or rule number, the old one kept until no peer needs it), **update**
-(constants that guard no secret: a new release). Nothing is left without one.
+Each technology, what breaks when it fails, and the way out. Four ways:
+**every family** (a record that says who owns something is signed or hashed
+in every family committed in advance, and a reader takes it only whole: it
+stands while one of them does), **bridge** (state that lasts: identities,
+attendance, signed records; the crossing of 12.4, from any family to any suite
+the release names), **number** (what each connection makes anew, and formats:
+a new kind, capability, scheme, version or rule number, the old one kept until
+no peer needs it), **update** (constants that guard no secret: a new release).
+Nothing is left without one.
 
 | technology | where | if it fails | way out |
 |---|---|---|---|
 | SHA-256 presence chains | section 3 | leaves forged: false attendance | bridge (suite 2: SHA-3 chains) |
 | SLH-DSA-SHA2-256s, scheme 1 | identities' records (7), serve proofs (archive), keys (2) | records forged | bridge (suite 2: SLH-DSA-SHAKE) |
-| key, chain and next-key derivations (`333.v2.key.slh`, `.chain`, `.node.chain`, `.next`, `.batch`) | 2, 3, 4.2 | a seed's keys guessed (preimages) | bridge: the new key comes from a bridge root |
-| SHA-256 names, version 1 | section 4 | a second document under a name | holders refuse it (12.5); newcomers trust first contacts |
-| SHA-256 names, version 2 | section 4 | needs a SHA-256 break with 8 free bytes after a fixed 64, or SHA-3 and BLAKE2s preimages | as version 1 |
-| recovery key (backup, scheme 1) | 4.1, 7.5 | rotations forged | before a switch: rotation as now; after: one-time recovery bridges made from the backup, published before the switch in a bridge record signed by the recovery key (a new rule number of kind 110) and carried on in `Next.recovery`; the field is in place, the record is not built |
-| bridges (LMS over SHA-3 and BLAKE2s) | 12.2 | a family broken before its crossing | the other family crosses; every crossing commits new bridges of every family the release knows |
+| key, chain and next-key derivations (`333.v2.key.slh`, `.chain`, `.node.chain`, `.batch`) | 2, 3 | a seed's keys guessed (preimages) | bridge: the new key comes from the bridge roots through the suite's family (12.4) |
+| names of version 2 `both("333.v2.ident", document)` | 12.5 | another document under a name | every family: needs SHA-3 and BLAKE2s second preimages at once |
+| names and documents of version 1 (SHA-256) | 4 | another document under a name | none taken but the genesis's, which the program carries (12.5) |
+| the genesis | 7, 12.5 | another network taken | the program carries its document and bridges; it crosses as any identity |
+| backup and recovery (recovery bridges, kind 110) | 12.5 | an identity moved by a thief | every family |
+| bridges (LMS over SHA-3 and BLAKE2s), crossings (kind 111) | 12.2 to 12.4 | a family broken before its crossing | every family; every crossing commits the next bridges of the families the release names |
 | item ids `H(kind, bytes)` | 5, 7 | two records with one id: one hidden in reconciliation | number (capability 1's successor) |
 | set reconciliation hashing | capability 1 | lost or slow reconciliation | number (new capability) |
 | 8-byte references | 5 (Pull) | a shared reference costs one answer | number (frame kind) |
@@ -1050,20 +1085,63 @@ version or rule number, the old one kept until no peer needs it), **update**
 | tag MAC `H(...)[0..8]` | 11 | tags misattributed | number (capability 8) |
 | place and word list digests `H("333.v2.list")` | 11.2 | a list swapped | number (list version) |
 | `333.txt` digest `H("333.v2.file")` | 7 | another file taken as the file (needs a preimage) | update (no secret: a release carries a new digest of the same file) |
-| genesis pin | 7, run-std | another network taken | the genesis is an identity and crosses as one |
 | epoch arithmetic (333 minutes, Unix clock) | 3, 8 | leaves near an epoch's edge refused | number (rule and counts versions) |
-| archive column and head hashes, snapshot signatures | archive | false history served | bridge for the archive's identity; heads before the switch judged by what holders kept |
-| module and update signatures (scheme byte, per-file SHA-256) | modules 1 | a false release installed | number (`333key:<scheme>:`, manifest version); the release that names a switch is signed while scheme 1 stands |
+| releases and modules: key set (SLH-DSA-SHA2, SLH-DSA-SHAKE, LMS over BLAKE2s), manifest version 2 (three digests a file) | 12.7, modules 3 | a false release installed | every family |
+| archive heads, columns, snapshot files | 12.8 | false history served | every family; the archive's signatures are its identity's, which crosses |
 | TCP, UDP, addresses as text | 7 | a transport blocked | number (address text names the transport) |
 | Tor (v3 onions: Ed25519, SHA3) | modules | onion addresses impersonated | update (module) |
 | UPnP, PCP, NAT-PMP | entry 11 | no router port | update (doors, other helpers) |
 | local API (socket, pipe name hash) | 10 | local clients misread | number (API version) |
-| operating system randomness | platform | weak seeds and session keys | update; identities made weak rotate (4.1) |
-| ESP32 firmware, flash, Wi-Fi, time servers | firmware | the board stops | update over the cable; its identity is made and crossed on the computer |
+| operating system randomness | platform | weak seeds and session keys | update; identities made weak are recovered (12.5) |
+| ESP32 firmware, flash, Wi-Fi, time servers | firmware | the board stops | update over the cable; its identity and bridges come from the computer |
 
-What is assumed: at the moment of a switch, one of the bridge families the
-identity committed to in advance still stands. Besides it, a newcomer trusts
-its first contacts for the genesis and, after a break of SHA-256, for which
-document holds a version 1 name and which bridge record came before the
-switch; and the release that names a switch reaches nodes while the scheme
-that signs releases stands.
+What is assumed: at the moment of a switch, at least one of the families
+committed in advance stands.
+
+Each record that says who owns something is shown to hold with each one family
+broken, for a node running through the switch and for one first started after
+it, in `crates/engine/tests/broken_sha2.rs`, `broken_sha3.rs`,
+`broken_blake2s.rs` (crossing, recovery before and after the switch, names,
+genesis), `crates/modkit/src/keyset_tests.rs` (releases, modules, file
+digests) and `modules/archive/src/broken_tests.rs` (archives). A broken family
+is played by `n333_crypto::broken` in test builds only: its hashes keep 20
+bits and a signature that starts with `333.forged` checks in its schemes.
+`crates/engine/tests/broken_bridges.rs` breaks both bridge families at once and
+shows the forgeries then taken: the test sees a break when there is one.
+
+### 12.7 Releases and modules
+
+The official source signs with a key set: three keys of one release seed, each
+resting on one family alone. Scheme 1 is the source key of version 1
+(`SecretKey::derive(seed, 0)`); scheme 2 is generation 0 of suite 2's keys of
+seed `H_2("333.v2.release.shake", seed)`; scheme 4 is an LMS tree of height 15
+with Winternitz parameter 2 over BLAKE2s, of seed `H_3("333.v2.release.lms",
+seed)`, one leaf a manifest. Text: `333keys:1:<hex>,2:<hex>,4:<hex>`
+(`n333-sign keys SEEDFILE`). A source key that is the first key of the set a
+build carries (`OFFICIAL_KEYS`) is read by version 2 only: no reader falls
+back to version 1 for it.
+
+Manifest version 2 (`333-manifest-2.txt`): the first line `333-manifest 2`,
+then as version 1 with two more digests on each `file` line, `file <program>
+<version> <target> <size> <sha256> <sha3-256> <blake2s-256>`, each plain over
+the file's bytes. A reader takes a file only when its size and all three
+digests match. Its signature file `333-manifest-2.sig` holds one record per
+key of the set: `scheme` (u8), length (u32 BE), signature; a reader takes the
+manifest only with a valid signature by every key of the set, under
+`333.v2.manifest`. The signer picks the LMS leaf as the day's number since
+2026-01-01 or the one after the last it used, whichever is later, and notes it
+beside the seed (`SEEDFILE.leaves`) before it signs: a leaf never signs twice.
+A source publishes versions 1 and 2 side by side while nodes before 0.12 read
+version 1.
+
+### 12.8 Archives
+
+The record chain's columns and heads hash with `both` (archive.md 3), and a
+snapshot's manifest names each file by its SHA-256, SHA3-256 and BLAKE2s-256
+(archive.md 5). An archive signs heads and manifests with the key its identity
+signs with now; a reader checks them with the scheme and key its own node
+holds for that identity (local API `key IDENTITY`), so a signature in a scheme
+the identity left says nothing. An archive written before 0.12 is sealed
+again on opening: every column whose window's bits it still holds and every
+head, in `both`; the old head signatures are dropped and the newest head is
+signed. A snapshot written before 0.12 is not taken.

@@ -52,6 +52,16 @@ impl Scheme {
             _ => None,
         }
     }
+
+    /// The hash family the scheme is built on: a break of it is a break of
+    /// the scheme.
+    #[must_use]
+    pub const fn family(self) -> crate::Family {
+        match self {
+            Self::SlhDsaSha2_256s => crate::Family::Sha2,
+            Self::SlhDsaShake256s => crate::Family::Sha3,
+        }
+    }
 }
 
 #[cfg(test)]

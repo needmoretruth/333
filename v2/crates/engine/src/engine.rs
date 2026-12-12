@@ -14,7 +14,7 @@ use n333_roll::Watch;
 use n333_rules::epoch_at;
 use n333_wire::{Frame, Identity, Inception};
 
-pub use crate::config::{Config, HISTORY_STANDARD, Switch, WATCH_PC, WATCH_SMALL};
+pub use crate::config::{Config, HISTORY_STANDARD, Pin, Switch, WATCH_PC, WATCH_SMALL};
 
 pub(crate) use crate::contact::Joining;
 pub(crate) use crate::gather::Push;
@@ -87,10 +87,14 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) checks: crate::check::Checks,
     /// What this node served to archives this epoch, and the rare rule numbers.
     pub(crate) serving: crate::share::Serving,
-    /// The newest rotation or retirement of each identity that has one.
+    /// The newest recovery, retirement or crossing of each identity that has
+    /// one.
     pub(crate) turns: BTreeMap<Identity, crate::rotate::Turn>,
-    /// The newest bridge record taken of each identity (spec/stable.md 12).
-    pub(crate) bridged: BTreeMap<Identity, crate::cross::Held>,
+    /// The records the newest turn of each identity stands on, oldest first:
+    /// its newest recovery (or retirement) and every crossing after it. A
+    /// crossing is signed by the bridges the record before it named, so a
+    /// node that never saw those takes it only after them.
+    pub(crate) chains: BTreeMap<Identity, Vec<(n333_wire::Kind, u32, u64)>>,
     /// This node's door and the identities reached through doors.
     pub(crate) doors: crate::door::Doors,
     pub(crate) moved: crate::moved::Moved,
@@ -103,7 +107,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     #[allow(clippy::too_many_lines, reason = "one line per field of the engine")]
     pub fn new(cfg: Config, journal: J, mut platform: P, now: u64) -> Self {
         let epoch = epoch_at(now, cfg.net);
-        let (watch, genesis) = (Watch::new(cfg.watch, epoch), cfg.genesis);
+        let (watch, genesis) = (Watch::new(cfg.watch, epoch), cfg.genesis.or(cfg.pin.map(|p| p.document.identity())));
         let secrets = (0..=crate::policy::SECRET_SLOTS).map(|_| platform.random()).collect();
         let entry = crate::entry::Entry::new(platform.random(), now);
         let mut e = Self {
@@ -146,7 +150,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             checks: crate::check::Checks::default(),
             serving: crate::share::Serving::default(),
             turns: BTreeMap::new(),
-            bridged: BTreeMap::new(),
+            chains: BTreeMap::new(),
             doors: crate::door::Doors::default(),
             moved: crate::moved::Moved::default(),
             tags: crate::tag::TagBook::default(),
@@ -294,6 +298,20 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     pub(crate) fn log(&mut self, event: Event) {
         self.out.push(Command::Log(event));
+    }
+
+    /// The scheme and key `id` signs with now, as this node has followed its
+    /// turns (each recovery and crossing proven by all its bridges): for a
+    /// module that checks what an identity signed outside the network, as an
+    /// archive's heads and snapshots. The scheme comes with the key, because
+    /// whoever breaks one scheme's hash forges its signatures under any key
+    /// bytes. `None` for an identity unknown, retired, or left on a retired
+    /// suite.
+    #[must_use]
+    pub fn key_now(&self, id: &Identity) -> Option<(u8, n333_crypto::PublicKey)> {
+        let (key, suite) = self.signing_key(id, &self.inception_of(id)?)?;
+        let scheme = suite.scheme().number();
+        (!self.scheme_retired(scheme)).then_some((scheme, key))
     }
 
     /// Whether `id` is one of this process's identities.

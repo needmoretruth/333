@@ -14,7 +14,7 @@ use crate::journal::{Journal, Log};
 use crate::nodes::owner_of;
 use crate::platform::Platform;
 use alloc::vec::Vec;
-use n333_crypto::{PublicKey, domain};
+use n333_crypto::{PublicKey, Suite, domain};
 use n333_msg::{Address, Batch, Equivocation, Item, bound, item_id, open_canonical, open_signed, seal};
 use n333_roll::{Admit, Entry, NONE};
 use n333_rules::known;
@@ -41,12 +41,12 @@ pub(crate) enum Outcome {
     Refused(&'static str),
 }
 
-/// The order records are taken in within one batch: rotations (which say which
+/// The order records are taken in within one batch: recoveries and crossings (which say which
 /// key the rest is signed by), addresses (which carry the identity documents),
 /// then what refers to them.
 fn priority(kind: u16) -> u8 {
     match Kind::from_number(kind) {
-        Some(Kind::Rotation | Kind::Crossing) => 0,
+        Some(Kind::Recovery | Kind::Crossing) => 0,
         Some(Kind::Address) => 1,
         Some(Kind::Batch) => 2,
         _ => 3,
@@ -110,9 +110,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             Some(Kind::Address) => self.take_address(&item.bytes),
             Some(Kind::Batch) => self.take_batch(&item.bytes),
             Some(Kind::Equivocation) => self.take_equivocation(&item.bytes),
-            Some(Kind::Rotation) => self.take_rotation(&item.bytes),
+            // One key moved an identity before 0.12: a record a break of
+            // its family forges. A recovery record moves it now.
+            Some(Kind::Rotation) => Outcome::Refused("rotation by one key"),
             Some(Kind::Where) => self.take_where(&item.bytes),
-            Some(Kind::Bridge) => self.take_bridge(&item.bytes),
+            Some(Kind::Recovery) => self.take_recovery(&item.bytes),
             Some(Kind::Crossing) => self.take_crossing(&item.bytes),
             _ => Outcome::Refused("not a record kind this build knows"),
         };
@@ -127,10 +129,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         known(number) || number == self.cfg.rule
     }
 
-    /// Whether `signed` is signed by `key` under `dom` on this node's network.
-    /// `None` while the network is not known.
-    pub(crate) fn signed_by(&mut self, key: &PublicKey, dom: &[u8], signed: &Signed) -> Option<bool> {
+    /// Whether `signed` is signed by `key` of `suite` under `dom` on this
+    /// node's network: in that suite's scheme and no other. `None` while the
+    /// network is not known.
+    pub(crate) fn signed_by(&mut self, key: &PublicKey, suite: Suite, dom: &[u8], signed: &Signed) -> Option<bool> {
         let dom = bound(dom, &self.genesis?);
+        if signed.scheme != suite.scheme().number() {
+            return Some(false);
+        }
         Some(self.platform.verify(key, &dom, &signed.body, signed.scheme, &signed.signature).is_ok())
     }
 
@@ -183,7 +189,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if inc.created < self.floor() {
             return Outcome::Refused("identity older than the network");
         }
-        if let Err(o) = self.same_document(&id, &inc) {
+        if let Err(o) = self.admit_document(&id, &inc) {
             return o;
         }
         let key = item_id(Kind::Address.number(), bytes);
@@ -208,7 +214,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         {
             return Outcome::Refused(why);
         }
-        if let Some(turn) = via {
+        for turn in via {
             self.take(&turn);
         }
         let Some(at) = self.journal.append(Log::Address, bytes) else {
@@ -235,10 +241,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         // A rotation's first batch comes in the rotation record.
         let first = self.turns.get(&b.identity).and_then(|t| t.head).map_or(0, |h| h.1);
-        let Some(signer) = self.signing_key(&b.identity, &inc).filter(|_| b.batch > first && self.rule_known(b.rule)) else {
+        let Some((signer, suite)) = self.signing_key(&b.identity, &inc).filter(|_| b.batch > first && self.rule_known(b.rule)) else {
             return Outcome::Refused("batch fails its checks");
         };
-        match self.signed_by(&signer, domain::REC_BATCH, &o.signed) {
+        match self.signed_by(&signer, suite, domain::REC_BATCH, &o.signed) {
             None => return Outcome::Pending,
             Some(false) => return Outcome::Refused("batch signature"),
             Some(true) => {}
@@ -286,11 +292,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let [a, b] = &d.signed;
         // Under the key now or the document's: a pair the old key signed before
         // a rotation is as true as ever.
-        let now = self.signing_key(&d.identity, &inc).unwrap_or(inc.key);
-        let keys = if now == inc.key { alloc::vec![now] } else { alloc::vec![now, inc.key] };
+        let born = (inc.key, self.suite_at(inc.created));
+        let now = self.signing_key(&d.identity, &inc).unwrap_or(born);
+        let keys = if now == born { alloc::vec![now] } else { alloc::vec![now, born] };
         let mut checked = false;
-        for key in keys {
-            match (self.signed_by(&key, dom, a), self.signed_by(&key, dom, b)) {
+        for (key, suite) in keys {
+            match (self.signed_by(&key, suite, dom, a), self.signed_by(&key, suite, dom, b)) {
                 (Some(true), Some(true)) => {
                     checked = true;
                     break;

@@ -92,7 +92,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// The documents of the nodes of this process's identities that run
     /// elsewhere and that this node watches: `333-nano rotate` makes their
-    /// rotation records beside the local nodes' ones.
+    /// recovery records beside the local nodes' ones.
     #[must_use]
     pub fn identity_nodes(&self) -> Vec<Inception> {
         let owners: BTreeSet<u64> = self.locals.iter().map(|l| owner_of(l.public())).collect();

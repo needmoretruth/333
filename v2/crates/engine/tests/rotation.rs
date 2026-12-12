@@ -1,16 +1,16 @@
 //! A leaked seed in simulation: a thief runs a copy of the owner's seed, the
-//! owner rotates with the recovery key and then retires the identity
-//! (spec/stable.md 7.5).
+//! owner moves the identity with its backup and then retires it
+//! (spec/stable.md 7.5 and 12.5).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs)]
 
 mod sim;
 
-use n333_crypto::{SecretKey, Seed, domain};
-use n333_engine::{Journal, Log};
-use n333_msg::{Address, Rotation, bound, open_signed, seal};
-use n333_wire::{Identity, Kind, encode};
-use sim::{Net, fake_sign};
+use n333_crypto::{Backup, Suite};
+use n333_engine::{Engine, Journal, Local, Log, MemJournal, Order, recovery_with};
+use n333_msg::{Address, open_signed};
+use n333_wire::{Identity, Kind};
+use sim::{Fake, Net, fake_sign};
 
 const NET: u32 = 64;
 
@@ -33,7 +33,7 @@ fn rotated(net: &Net, at: usize, id: Identity) -> Option<u64> {
     net.node(at).status().identities.iter().find(|s| s.id == id).and_then(|s| s.rotated)
 }
 
-/// Node `w`'s logs after the retirement: the retirement outranks the rotation,
+/// Node `w`'s logs after the retirement: the retirement outranks the recovery,
 /// which is let go; the retired identity's address and document go with it, its
 /// sample key stays as a value.
 fn keeps_what_it_uses(net: &mut Net, w: usize) {
@@ -47,7 +47,7 @@ fn keeps_what_it_uses(net: &mut Net, w: usize) {
 }
 
 #[test]
-fn a_rotation_shuts_the_thief_out_and_a_retirement_ends_the_identity() {
+fn a_recovery_shuts_the_thief_out_and_a_retirement_ends_the_identity() {
     let (mut net, first) = network();
     let id = net.id(3);
     assert!((0..3).all(|w| net.counts_now(w, id)));
@@ -64,7 +64,7 @@ fn a_rotation_shuts_the_thief_out_and_a_retirement_ends_the_identity() {
     net.rotate(3, record, local, marks);
     net.run(2);
     for w in 0..3 {
-        assert_eq!(rotated(&net, w, id), Some(epoch), "{w} took the rotation");
+        assert_eq!(rotated(&net, w, id), Some(epoch), "{w} took the recovery");
         assert!(net.counts_now(w, id), "{w} counts the owner's new chain");
     }
     assert_eq!(rotated(&net, thief, id), Some(epoch), "the thief's node took it too");
@@ -87,7 +87,7 @@ fn a_rotation_shuts_the_thief_out_and_a_retirement_ends_the_identity() {
     assert!(net.counts_now(late, id));
 
     let (retire, _) = net.turn_record(3, first, true);
-    assert!(net.node_mut(3).take_record(Kind::Rotation.number(), retire));
+    assert!(net.node_mut(3).take_record(Kind::Recovery.number(), retire));
     net.run(2);
     for w in [0, 1, 2, late, thief] {
         assert!(net.node(w).watch().find(&id).is_none(), "{w} still watches it");
@@ -103,46 +103,34 @@ fn a_rotation_shuts_the_thief_out_and_a_retirement_ends_the_identity() {
     assert_eq!(net.node_mut(1).journal_mut().positions(Log::Rotation).len(), 1);
 }
 
+/// An identity made from a backup: the node's seed (all a thief copies) makes
+/// none of the recovery bridges its document commits to.
 #[test]
-fn the_seed_alone_cannot_rotate_a_backed_identity_away() {
+fn the_seed_alone_cannot_move_a_backed_identity_away() {
     let (mut net, _) = network();
-    // The seed's own generation-0 key is not the key the document commits to.
-    let inc = net.node(3).locals()[0].inception;
-    let thief_key = SecretKey::derive(&Seed::from_bytes(net.machines[3].seed), 0).public();
-    let body = Rotation { rule: 1, inception: inc.to_bytes().to_vec(), epoch: net.epoch(), recovery: thief_key.0.to_vec(), to: None };
-    let dom = bound(domain::REC_ROTATE, &net.node(0).genesis().unwrap());
-    let forged = encode(&seal(&body, |b| (1, fake_sign(&thief_key, &dom, b))));
-    assert!(!net.node_mut(1).take_record(Kind::Rotation.number(), forged));
+    let backup = Backup::from_bytes([0x5b; 32]);
+    let (local, marks) = Local::create_from(&backup, net.epoch(), 5, Suite::One).unwrap();
+    let i = net.add(Some("k:1"));
+    let mut engine = Engine::new(net.machines[i].cfg.clone(), MemJournal::default(), Fake { n: 99 }, net.now);
+    engine.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
+    let (inc, seed) = (local.inception, *local.seed().as_bytes());
+    engine.add_local(local);
+    net.machines[i].engine = Some(engine);
+    net.join(i, 0);
+    net.run(3);
+    let genesis = net.node(0).genesis().unwrap();
+    let recovery = inc.recovery.unwrap();
+    let epoch = net.epoch();
+    let order = |generation| Order { inception: &inc, recovery: &recovery, generation, suite: Suite::One, epoch, genesis: &genesis, rule: 1 };
+    let fake = &mut |k: &n333_crypto::SecretKey, d: &[u8], b: &[u8]| Some((k.scheme().number(), fake_sign(&k.public(), d, b)));
+    assert!(recovery_with(&Backup::from_bytes(seed), &order(None), fake).is_none(), "the seed's recovery bridges are not the document's");
+    // The thief signs with the bridges its seed makes, against the document's commitments.
+    let theirs = n333_crypto::bridge::Roots::recovery(&seed).commitments();
+    let forged = recovery_with(&Backup::from_bytes(seed), &Order { recovery: &theirs, ..order(None) }, fake).unwrap().0;
+    assert!(!net.node_mut(1).take_record(Kind::Recovery.number(), forged));
     assert_eq!(net.node(1).status().retired, 0);
-}
-
-/// The `rotation` vectors of spec/vectors/v1.txt, as `key: value` maps.
-fn rotation_vectors() -> Vec<std::collections::BTreeMap<String, String>> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../spec/vectors/v1.txt");
-    let text = std::fs::read_to_string(path).unwrap();
-    let blocks = text.split("\n\n").filter(|b| b.contains("kind: rotation\n"));
-    blocks.map(|b| b.lines().filter_map(|l| l.split_once(": ")).map(|(k, v)| (k.to_string(), v.to_string())).collect()).collect()
-}
-
-fn unhex32(s: &str) -> [u8; 32] {
-    let v: Vec<u8> = (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect();
-    v.try_into().unwrap()
-}
-
-/// What `333-nano` makes from a backup (the document and the record of
-/// `rotate` and `retire`) is what the spec's vectors say, bit for bit.
-#[test]
-fn the_engine_makes_the_records_of_the_spec_vectors() {
-    let vectors = rotation_vectors();
-    assert_eq!(vectors.len(), 2);
-    for v in vectors {
-        let backup = n333_crypto::Backup::from_bytes(unhex32(&v["backup"]));
-        let (created, epoch): (u64, u64) = (v["created"].parse().unwrap(), v["epoch"].parse().unwrap());
-        let (local, _) = n333_engine::Local::create_from_v1(&backup, created, v["height"].parse().unwrap()).unwrap();
-        assert_eq!(local.id.0, unhex32(&v["identity"]));
-        let to = (v["retire"] == "0").then(|| backup.seed(epoch));
-        let genesis = Identity(unhex32(&v["genesis"]));
-        let (record, _) = n333_engine::rotation_record(&backup.recovery(), &local.inception, epoch, &genesis, 1, to).unwrap();
-        assert_eq!(n333_crypto::hash(b"", &record), unhex32(&v["record_sha256"]));
-    }
+    // The backup retires it.
+    let (record, _) = recovery_with(&backup, &order(None), fake).unwrap();
+    assert!(net.node_mut(1).take_record(Kind::Recovery.number(), record));
+    assert_eq!(net.node(1).status().retired, 1);
 }

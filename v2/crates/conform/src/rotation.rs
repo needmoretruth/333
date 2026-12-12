@@ -16,7 +16,7 @@ pub(crate) fn backed_document(backup: &Backup, created: u64, height: u8) -> Opti
     let key = SecretKey::derive(&seed, 0).public();
     let anchor = Checkpoints::build(&batch_seed(&seed, 0), &Tweak::new(&key, 0), u32::from(height))?.0;
     let next = backup.recovery().public().commitment();
-    let mut inc = Inception { created, height, key, anchor, next, bridges: None, nonce: 0 };
+    let mut inc = Inception { created, height, key, anchor, next, recovery: None, bridges: None, nonce: 0 };
     inc.nonce = inc.search(0, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful)?;
     Some(inc)
 }

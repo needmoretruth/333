@@ -21,6 +21,7 @@ mod bech32;
 mod caps;
 mod codec;
 mod frame;
+pub mod hex;
 mod identity;
 mod inception;
 mod kind;
@@ -32,7 +33,5 @@ pub use caps::{
 pub use codec::{DecodeError, decode, encode};
 pub use frame::{Frame, LENGTH_LEN, MAX_FRAME, Signed, frame_length, signed_scheme};
 pub use identity::{FAITHFUL_BYTE, HRP, Identity, Prefix, REFERENCE_LEN, TEXT_LEN};
-#[cfg(debug_assertions)]
-pub use inception::weaken_names;
 pub use inception::{Encoded, INCEPTION_LEN, INCEPTION_V2_LEN, Inception, LeafAt};
 pub use kind::Kind;

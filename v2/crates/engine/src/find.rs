@@ -267,8 +267,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         // A node that cannot be dialled looks its own identity up as its place:
         // it holds its own records, which would go back 35 KB or more a Found.
         let own = self.conns.get(&conn).and_then(Conn::peer_identity) == Some(target);
-        // A rotation first: the address and batches after it are signed by its key.
-        let rotation = self.turns.get(&target).and_then(|t| self.turn_item(t));
+        // The turns first: the address and batches after them are signed by the key they name.
+        let rotation = self.turn_items(&target);
         let record = record.map(|bytes| Item { kind: Kind::Address.number(), bytes });
         let mut items: Vec<Item> = rotation.into_iter().chain(record).chain(self.where_item(&target, 0)).collect();
         let batches: Vec<u32> = self.batches.range((target, 0)..=(target, u32::MAX)).rev().take(2).map(|(_, (_, at, _))| *at).collect();
@@ -277,7 +277,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         // it learns them all (`crate::nodes`).
         if self.is_local(&target) {
             for s in self.siblings(&target).into_iter().take(SIBLINGS_FOUND) {
-                let rotation = self.turns.get(&s).and_then(|t| self.turn_item(t));
+                let rotation = self.turn_items(&s);
                 let record = self.watch.find(&s).filter(|(_, e)| e.stated != n333_roll::NONE).and_then(|(_, e)| self.journal.read(Log::Address, e.address_at));
                 items.extend(rotation.into_iter().chain(record.map(|bytes| Item { kind: Kind::Address.number(), bytes })));
             }

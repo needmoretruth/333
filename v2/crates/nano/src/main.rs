@@ -130,7 +130,9 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
         return Ok((from.inception.identity().text(), added + "\n\n" + &say("node.made", &[&node])));
     }
     let backup = Backup::from_bytes(OsPlatform::default().random());
-    let (local, upper) = Local::create_from(&backup, epoch_at(unix_now(), s.net), s.height).ok_or_else(|| say("no_identity", &[]))?;
+    let epoch = epoch_at(unix_now(), s.net);
+    let suite = n333_engine::Switch::suite_at(s.switch.or(n333_run_std::node::RELEASED_SWITCH), epoch);
+    let (local, upper) = Local::create_from(&backup, epoch, s.height, suite).ok_or_else(|| say("no_identity", &[]))?;
     home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;

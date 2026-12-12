@@ -27,11 +27,12 @@ mod file;
 mod item;
 mod recent;
 mod records;
+mod recovery;
 mod rotation;
 mod session;
 mod tag;
 
-pub use crossing::{Bridge, Bridges, Crossing, Next, in_order, listed};
+pub use crossing::{Bridge, Crossing, Next, PROOFS, Proof, in_order, listed, proof_view, proofs, proofs_of, seal_proofs};
 pub use duplicity::{Duplicity, Equivocation};
 pub use entry::{BEACON_MAGIC, Beacon, Find, Found, MEET_MAX, Meet, Met, Peer, Punch};
 pub use file::{FILE_HASH, is_the_file};
@@ -41,6 +42,7 @@ pub use recent::{
     REFUSED_SOURCE, Recent, SERVED, Seen, Take, WINDOW, epochs_of, prove_body, runs, window_end,
 };
 pub use records::{Address, Batch, Offer, Opened, Where, bound, open_canonical, open_signed, seal};
+pub use recovery::{Claim, Moved, Recovery};
 pub use rotation::{Head, Rotation, rotation_rank};
 pub use session::{Age, Ages, Answer, Ask, Bye, Difference, File, Hello, Items, Leaf, Leaves, Pull, Range, Show, Symbol, Symbols, VERSION};
 pub use tag::{MAC_LEN, MAX_CANDIDATES, MAX_NUMBER, Said, Tag, Tagged, Tags, Told, checks, say, tag_mac};

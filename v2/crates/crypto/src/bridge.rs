@@ -4,9 +4,13 @@
 //! signature key (RFC 8554, through `hbs-lms`) built on that family alone, and
 //! publishes only the commitment `H_f("333.v2.bridge", public key)`, 32 bytes.
 //! Nothing uses a bridge from day to day. On the day the network leaves the
-//! family it runs on, the identity signs exactly once with a bridge whose family
-//! still holds: "from now on I am this configuration" (a crossing,
-//! spec/stable.md 12). What the configuration is (its hash, its signature scheme)
+//! family it runs on, the identity signs exactly once with the bridge of every
+//! family it does not leave: "from now on I am this configuration" (a crossing,
+//! spec/stable.md 12). A node takes the crossing only with all of them, so a
+//! forger must break every one of those families; while one stands, the owner
+//! alone crosses. The backup holds recovery bridges the same way
+//! ([`Roots::recovery`]): leaf `k` of each signs the move to key generation `k`,
+//! leaf [`RETIRE_LEAF`] the end of the identity. What the configuration is (its hash, its signature scheme)
 //! is not fixed in advance, so the crossing can lead to something that does not
 //! exist today; the configuration carries the next bridges, so the move repeats.
 //!
@@ -34,6 +38,13 @@ use zeroize::Zeroizing;
 /// one-time type 4, tree id 16, root 32).
 pub const BRIDGE_PUBLIC_LEN: usize = 60;
 
+/// Leaves of a bridge's tree (height 5): leaf 0 signs a crossing; a recovery
+/// bridge's leaf `k` signs the recovery to generation `k`.
+pub const LEAVES: u32 = 32;
+
+/// The recovery bridges' leaf that signs a retirement.
+pub const RETIRE_LEAF: u32 = LEAVES - 1;
+
 /// The secret one identity's bridges come from: 32 bytes per family.
 ///
 /// Kept beside the seed and as secret as it. An identity made from a backup
@@ -49,14 +60,35 @@ impl core::fmt::Debug for Roots {
 }
 
 impl Roots {
-    /// The roots made from a 32-byte secret: `H_f("333.v2.bridge.root",
-    /// secret)` in each bridge family `f`, so the bridge of a family is reached
-    /// only through the secret or by inverting that family.
+    /// The roots of the node's bridges made from a 32-byte secret (the
+    /// backup, or the seed of an identity made without one):
+    /// `guarded_f("333.v2.bridge.root", secret)` in each bridge family `f`
+    /// ([`Family::guarded`]), so breaking one family reaches neither the
+    /// secret nor the other family's root.
     #[must_use]
     pub fn from_secret(secret: &[u8; 32]) -> Self {
+        Self::derived(domain::BRIDGE_ROOT, &[secret])
+    }
+
+    /// The roots of the recovery bridges of a backup (or of the seed of an
+    /// identity made without one): `H_f("333.v2.recovery.root", secret)`.
+    #[must_use]
+    pub fn recovery(secret: &[u8; 32]) -> Self {
+        Self::derived(domain::RECOVERY_ROOT, &[secret])
+    }
+
+    /// The roots of the node's bridges after the recovery to generation `k`:
+    /// `H_f("333.v2.recovery.bridge", secret, k)`, so a thief who copied the
+    /// node's roots before it holds none of these.
+    #[must_use]
+    pub fn of_generation(secret: &[u8; 32], k: u8) -> Self {
+        Self::derived(domain::RECOVERY_BRIDGE, &[secret, &[k]])
+    }
+
+    fn derived(dom: &[u8], parts: &[&[u8]]) -> Self {
         let mut out = Zeroizing::new([[0u8; 32]; 2]);
         for (slot, f) in out.iter_mut().zip(BRIDGE_FAMILIES) {
-            *slot = f.hash_parts(domain::BRIDGE_ROOT, &[secret]);
+            *slot = f.guarded(dom, parts);
         }
         Self(out)
     }
@@ -116,18 +148,22 @@ impl Roots {
         out
     }
 
-    /// The roots of the next bridges, made when the bridge of `family` crosses:
-    /// `H_f("333.v2.cross.bridge", root, family of the next bridge)`. Only the
-    /// family that crossed (sound at that moment) stands between them and a
-    /// thief, and they are never published.
+    /// The roots of the next bridges, made when the identity crosses:
+    /// `guarded_g("333.v2.cross.bridge", every root)` for each family `g`.
+    /// Never published.
     #[must_use]
-    pub fn next(&self, family: Family) -> Option<Self> {
-        let root = self.of(family)?;
-        let mut out = Zeroizing::new([[0u8; 32]; 2]);
-        for (slot, g) in out.iter_mut().zip(BRIDGE_FAMILIES) {
-            *slot = family.hash_parts(domain::CROSS_BRIDGE, &[root, &[g.number()]]);
-        }
-        Some(Self(out))
+    pub fn next(&self) -> Self {
+        let [a, b] = &*self.0;
+        Self::derived(domain::CROSS_BRIDGE, &[a, b])
+    }
+
+    /// The seed of the key an identity crosses to in `suite`:
+    /// `guarded_f("333.v2.cross.seed", every root, suite)` in the suite's own
+    /// family `f`.
+    #[must_use]
+    pub fn cross_seed(&self, suite: crate::Suite) -> Digest {
+        let [a, b] = &*self.0;
+        suite.family().guarded(domain::CROSS_SEED, &[a, b, &suite.number().to_be_bytes()])
     }
 }
 
@@ -168,17 +204,37 @@ fn keys(family: Family, root: &[u8; 32]) -> Option<(Zeroizing<Vec<u8>>, Vec<u8>)
 }
 
 fn keys_in<H: HashChain>(seed: Digest) -> Option<(Zeroizing<Vec<u8>>, Vec<u8>)> {
-    let parameters = [HssParameter::<H>::new(LmotsAlgorithm::LmotsW2, LmsAlgorithm::LmsH5)];
+    keys_of::<H>(seed, LmsAlgorithm::LmsH5)
+}
+
+/// The secret and public key of the LMS tree of `height` made from `seed`
+/// (Winternitz parameter 2).
+pub(crate) fn keys_of<H: HashChain>(seed: Digest, height: LmsAlgorithm) -> Option<(Zeroizing<Vec<u8>>, Vec<u8>)> {
+    let parameters = [HssParameter::<H>::new(LmotsAlgorithm::LmotsW2, height)];
     let (secret, public) = hbs_lms::keygen::<H>(&parameters, &Seed::from(seed), None).ok()?;
     Some((Zeroizing::new(secret.as_slice().to_vec()), public.as_slice().to_vec()))
 }
 
-/// Signs `message` under `msg_domain` with the bridge of `family`; returns the
-/// public key and the signature. Deterministic (RFC 8554's randomizer comes out
-/// of the key), so signing the same crossing twice is one signature.
+/// Signs `message` under `msg_domain` with leaf 0 of the bridge of `family`;
+/// returns the public key and the signature. Deterministic (RFC 8554's
+/// randomizer comes out of the key), so signing the same crossing twice is one
+/// signature.
 #[must_use]
 pub fn sign(roots: &Roots, family: Family, msg_domain: &[u8], message: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
-    let (secret, public) = keys(family, roots.of(family)?)?;
+    sign_at(roots, family, 0, msg_domain, message)
+}
+
+/// [`sign`] with leaf `leaf` of the tree. A leaf must sign one message only:
+/// the callers make what a leaf signs depend on nothing but the leaf's purpose.
+#[must_use]
+pub fn sign_at(roots: &Roots, family: Family, leaf: u32, msg_domain: &[u8], message: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
+    if leaf >= LEAVES {
+        return None;
+    }
+    let (mut secret, public) = keys(family, roots.of(family)?)?;
+    // hbs-lms 0.1.1's private key starts with the count of used leaves (8 bytes
+    // BE, its reference format): signing from count `leaf` signs with that leaf.
+    secret.get_mut(..8)?.copy_from_slice(&u64::from(leaf).to_be_bytes());
     let m = crate::sign::representative(scheme_of(family)?, msg_domain, message);
     let mut keep = |_: &[u8]| Ok(());
     let sig = match family {
@@ -189,6 +245,41 @@ pub fn sign(roots: &Roots, family: Family, msg_domain: &[u8], message: &[u8]) ->
     Some((public, sig.as_ref().to_vec()))
 }
 
+/// The leaf a bridge signature was made with: its LMS `q` (after the 4-byte
+/// count of HSS levels).
+#[must_use]
+pub fn leaf_of(signature: &[u8]) -> Option<u32> {
+    Some(u32::from_be_bytes(signature.get(4..8)?.try_into().ok()?))
+}
+
+/// One bridge signature in a record: the bridge's scheme number (its family),
+/// its public key and the signature.
+pub type Proof<'a> = (u8, &'a [u8], &'a [u8]);
+
+/// Whether `proofs` hold, for each `(family, commitment)` of `required`, a
+/// signature of `message` under `msg_domain` with leaf `leaf` of the bridge
+/// that commitment names. All of them: a forger needs every family broken.
+/// An empty `required` holds nothing.
+#[must_use]
+pub fn all_signed(required: &[(Family, Digest)], proofs: &[Proof<'_>], leaf: u32, msg_domain: &[u8], message: &[u8]) -> bool {
+    !required.is_empty()
+        && required.iter().all(|(f, c)| {
+            proofs.iter().any(|(scheme, public, sig)| {
+                family_of(*scheme) == Some(*f)
+                    && commitment(*f, public) == *c
+                    && (crate::broken::forged(*f, sig) || leaf_of(sig) == Some(leaf))
+                    && verify(*f, public, msg_domain, message, sig)
+            })
+        })
+}
+
+/// Signs `message` with leaf `leaf` of the bridge of each of `families`: the
+/// proofs [`all_signed`] checks, as `(scheme, public, signature)`.
+#[must_use]
+pub fn sign_all(roots: &Roots, families: &[Family], leaf: u32, msg_domain: &[u8], message: &[u8]) -> Option<Vec<(u8, Vec<u8>, Vec<u8>)>> {
+    families.iter().map(|f| sign_at(roots, *f, leaf, msg_domain, message).and_then(|(p, s)| Some((scheme_of(*f)?, p, s)))).collect()
+}
+
 /// Whether `signature` by the bridge `public` of `family` is over `message`
 /// under `msg_domain`. That `public` is the identity's bridge is the caller's
 /// check ([`commitment`]).
@@ -197,7 +288,10 @@ pub fn verify(family: Family, public: &[u8], msg_domain: &[u8], message: &[u8], 
     let Some(scheme) = scheme_of(family) else {
         return false;
     };
-    if public.len() != BRIDGE_PUBLIC_LEN {
+    if crate::broken::forged(family, signature) {
+        return true;
+    }
+    if !well_formed(public, signature) {
         return false;
     }
     let m = crate::sign::representative(scheme, msg_domain, message);
@@ -208,9 +302,35 @@ pub fn verify(family: Family, public: &[u8], msg_domain: &[u8], message: &[u8], 
     }
 }
 
+/// Whether `signature` has exactly the shape `public`'s tree signs (RFC 8554:
+/// one level, Winternitz 2, height 5 or 15, a leaf inside the tree).
+/// `hbs-lms` 0.1.1 indexes a signature by the lengths it names and panics on a
+/// short or inconsistent one, so a signature from the network is measured
+/// here first: a node must refuse it, not stop.
+fn well_formed(public: &[u8], signature: &[u8]) -> bool {
+    let word = |b: &[u8], at: usize| b.get(at..at + 4).and_then(|w| w.try_into().ok()).map(u32::from_be_bytes);
+    // Public key: levels ‖ LMS type ‖ LM-OTS type ‖ I (16) ‖ root (32).
+    let height = match word(public, 4) {
+        Some(5) => 5,
+        Some(7) => 15,
+        _ => return false,
+    };
+    // Signature: levels below (0) ‖ q ‖ LM-OTS type ‖ C (32) ‖ y (133 × 32) ‖
+    // LMS type ‖ path (height × 32).
+    let len = 4 + 4 + 4 + 32 + 133 * 32 + 4 + height * 32;
+    public.len() == BRIDGE_PUBLIC_LEN
+        && word(public, 0) == Some(1)
+        && word(public, 8) == Some(2)
+        && signature.len() == len
+        && word(signature, 0) == Some(0)
+        && word(signature, 4).is_some_and(|q| q < 1 << height)
+        && word(signature, 8) == Some(2)
+        && word(signature, 44 + 133 * 32) == word(public, 4)
+}
+
 /// A family's hash as `hbs-lms` takes it.
 #[derive(Clone, Default)]
-struct Chain<D>(D);
+pub(crate) struct Chain<D>(D);
 
 impl<D> core::fmt::Debug for Chain<D> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -280,6 +400,18 @@ mod tests {
             assert_eq!(commitment(f, &public), c[i], "{f:?}");
             assert!(verify(f, &public, b"333.v2.test", b"next", &sig));
             assert!(!verify(f, &public, b"333.v2.test", b"other", &sig), "another message");
+            assert!(well_formed(&public, &sig), "{f:?}: the shape a real signature has");
+            // Anything shorter, longer or with another leaf count is refused,
+            // never handed to hbs-lms (which panics on it).
+            for cut in [0, 6, 8, 100, sig.len() - 1] {
+                assert!(!verify(f, &public, b"333.v2.test", b"next", sig.get(..cut).unwrap()), "{f:?} cut to {cut}");
+            }
+            let mut longer = sig.clone();
+            longer.push(0);
+            assert!(!verify(f, &public, b"333.v2.test", b"next", &longer));
+            let mut far = sig.clone();
+            far.get_mut(4..8).unwrap().copy_from_slice(&32u32.to_be_bytes());
+            assert!(!verify(f, &public, b"333.v2.test", b"next", &far), "a leaf outside the tree");
             assert!(!verify(f, &public, b"333.v2.else", b"next", &sig), "another domain");
             let other = BRIDGE_FAMILIES[1 - i];
             assert!(!verify(other, &public, b"333.v2.test", b"next", &sig), "read in the other family");
@@ -290,11 +422,27 @@ mod tests {
     }
 
     #[test]
-    fn the_next_bridges_differ_by_the_family_that_crossed() {
+    fn a_leaf_signs_with_its_number_and_all_families_are_needed() {
+        let r = roots(5);
+        let fams = BRIDGE_FAMILIES;
+        let req: Vec<(Family, Digest)> = fams.iter().copied().zip(r.commitments()).collect();
+        let proofs = sign_all(&r, &fams, 7, b"333.v2.test", b"m").unwrap();
+        let view: Vec<Proof<'_>> = proofs.iter().map(|(s, p, g)| (*s, &p[..], &g[..])).collect();
+        assert!(view.iter().all(|(_, _, g)| leaf_of(g) == Some(7)));
+        assert!(all_signed(&req, &view, 7, b"333.v2.test", b"m"));
+        assert!(!all_signed(&req, &view, 6, b"333.v2.test", b"m"), "another leaf");
+        assert!(!all_signed(&req, &view[..1], 7, b"333.v2.test", b"m"), "one family missing");
+        assert!(!all_signed(&[], &view, 7, b"333.v2.test", b"m"), "nothing required");
+        assert!(sign_at(&r, Family::Sha3, LEAVES, b"d", b"m").is_none());
+        assert_ne!(Roots::recovery(&[1; 32]).commitments(), Roots::from_secret(&[1; 32]).commitments());
+        assert_ne!(Roots::of_generation(&[1; 32], 1).commitments(), Roots::of_generation(&[1; 32], 2).commitments());
+    }
+
+    #[test]
+    fn the_next_bridges_and_key_are_new() {
         let r = roots(3);
-        let (a, b) = (r.next(Family::Sha3).unwrap(), r.next(Family::Blake2s).unwrap());
-        assert_ne!(a.commitments(), b.commitments());
-        assert_ne!(a.commitments(), r.commitments());
-        assert!(r.next(Family::Sha2).is_none());
+        assert_ne!(r.next().commitments(), r.commitments());
+        assert_ne!(r.next().next().commitments(), r.next().commitments());
+        assert_ne!(r.cross_seed(crate::Suite::One), r.cross_seed(crate::Suite::Two));
     }
 }

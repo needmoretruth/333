@@ -108,6 +108,45 @@ pub struct Config {
     /// default) while every suite holds. Set by the release that names the
     /// switch, the same on every node.
     pub switch: Option<Switch>,
+    /// The genesis's document of version 1 and what it commits to, carried
+    /// by the program (spec/stable.md 12.5): the one document of version 1 a
+    /// node takes, checked byte for byte rather than by its SHA-256 name. Set,
+    /// it names the genesis too. `None` on a network whose genesis has a
+    /// document of version 2, which names its own.
+    pub pin: Option<Pin>,
+}
+
+/// A document of version 1 the program carries with the commitments a
+/// document of version 2 would hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pin {
+    /// The document, as the genesis made it.
+    pub document: n333_wire::Inception,
+    /// The commitments to its node's bridges, in the order of
+    /// `n333_crypto::BRIDGE_FAMILIES`.
+    pub bridges: [n333_crypto::Digest; 2],
+    /// The commitments to its recovery bridges, made from its backup.
+    pub recovery: [n333_crypto::Digest; 2],
+}
+
+impl Pin {
+    /// The document's bytes, then the node bridges' and the recovery bridges'
+    /// commitments: how a lab's settings carry a pin (a released program
+    /// carries it as a constant).
+    #[must_use]
+    pub fn to_bytes(&self) -> Vec<u8> {
+        [self.document.to_bytes().as_ref(), self.bridges.as_flattened(), self.recovery.as_flattened()].concat()
+    }
+
+    /// Reads [`Pin::to_bytes`]; `None` unless it holds a document of version 1
+    /// and four commitments.
+    #[must_use]
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        let (doc, rest) = bytes.split_at_checked(bytes.len().checked_sub(4 * 32)?)?;
+        let document = n333_wire::Inception::from_bytes(doc).filter(|d| d.version() == 1)?;
+        let digest = |i: usize| -> Option<n333_crypto::Digest> { rest.get(i * 32..(i + 1) * 32)?.try_into().ok() };
+        Some(Self { document, bridges: [digest(0)?, digest(1)?], recovery: [digest(2)?, digest(3)?] })
+    }
 }
 
 /// From epoch `epoch` on, only `suite` counts: records signed in another
@@ -119,6 +158,16 @@ pub struct Switch {
     pub epoch: u64,
     /// The suite every identity moves to.
     pub suite: n333_crypto::Suite,
+}
+
+impl Switch {
+    /// The suite the network runs on in `epoch` under `switch`: suite 1
+    /// before it (or without one), its suite from its epoch on. An identity
+    /// made in `epoch` is made in this suite.
+    #[must_use]
+    pub fn suite_at(switch: Option<Self>, epoch: u64) -> n333_crypto::Suite {
+        switch.filter(|s| epoch >= s.epoch).map_or(n333_crypto::Suite::One, |s| s.suite)
+    }
 }
 
 impl Config {
@@ -152,6 +201,7 @@ impl Config {
             relay: true,
             lookups: true,
             switch: None,
+            pin: None,
         }
     }
 }

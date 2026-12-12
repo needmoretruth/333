@@ -59,7 +59,7 @@ pub const CAP_TAGS: u16 = 8;
 /// window it keeps; never in a Hello.
 pub const CAP_HISTORY: u16 = 9;
 
-/// FROZEN number: the node takes bridge and crossing records (kinds 110 and
+/// FROZEN number: the node takes recovery and crossing records (kinds 110 and
 /// 111, spec/stable.md 12). Listed in every Hello of a build that has them; a
 /// node that does not list it is sent none, in reconciliation or pushes, so an
 /// older node is not offered again and again what it refuses.

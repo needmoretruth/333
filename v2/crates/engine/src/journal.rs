@@ -31,12 +31,11 @@ pub enum Log {
     /// The leaves of one epoch this node received, with whole paths. Forgotten two
     /// epochs later: a nano node keeps its counts, an archive keeps everything.
     Leaves(u64),
-    /// Rotations and retirements (signed); the newest of an identity counts.
+    /// Recovery records: the backup's moves and retirements (spec/stable.md
+    /// 12.5); the newest of an identity counts.
     /// Kept for good: a retired identity stays retired.
     Rotation,
-    /// Bridge records (signed): the newest of an identity (spec/stable.md 12).
-    Bridge,
-    /// Crossings (signed by a bridge): the newest of an identity.
+    /// Crossings (signed by the bridges): the newest of an identity.
     Crossing,
 }
 
@@ -95,7 +94,7 @@ const fn kind_of(log: Log) -> usize {
         Log::Inception => 0,
         Log::Address => 1,
         Log::Batch => 2,
-        Log::Equivocation | Log::Rotation | Log::Bridge | Log::Crossing => 3,
+        Log::Equivocation | Log::Rotation | Log::Crossing => 3,
         Log::Leaves(_) => 4,
     }
 }

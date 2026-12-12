@@ -41,8 +41,11 @@ impl Platform for Fake {
         (key.scheme().number(), fake_sign(&key.public(), domain, body))
     }
 
-    fn verify(&mut self, key: &PublicKey, domain: &[u8], body: &[u8], _scheme: u8, signature: &[u8]) -> Result<(), Error> {
-        (signature == fake_sign(key, domain, body)).then_some(()).ok_or(Error::Invalid)
+    /// A test signature, or a forger's in a scheme whose family a test broke
+    /// (as `n333_crypto::verify` takes it).
+    fn verify(&mut self, key: &PublicKey, domain: &[u8], body: &[u8], scheme: u8, signature: &[u8]) -> Result<(), Error> {
+        let forged = n333_crypto::Scheme::from_number(scheme).is_some_and(|s| n333_crypto::broken::forged(s.family(), signature));
+        (forged || signature == fake_sign(key, domain, body)).then_some(()).ok_or(Error::Invalid)
     }
 
     /// One published snapshot file, `f`, of [`SNAPSHOT_FILE`] bytes.
@@ -68,6 +71,12 @@ pub struct Machine {
     pub engine: Option<Node>,
     pub cfg: Config,
     pub seed: [u8; 32],
+    /// The roots of its bridges it keeps beside the seed after a recovery
+    /// (`None`: they come from the seed).
+    pub roots: Option<n333_crypto::bridge::Roots>,
+    /// The newest recovery or retirement its owner made, kept beside the
+    /// seed as `333-nano rotate` keeps it in the identity file.
+    pub rotation: Option<Vec<u8>>,
     pub up: bool,
     /// Drops every leaf it would send that is not its own (an attacker that hides).
     pub hides: bool,
@@ -89,6 +98,29 @@ pub struct Machine {
     pub most_unflushed: u32,
     /// The identities it dialled through their door (spec/entry.md section 11).
     pub through: Vec<Identity>,
+}
+
+impl Machine {
+    /// A machine running `engine` on `seed`, up.
+    pub fn new(engine: Node, cfg: Config, seed: [u8; 32]) -> Self {
+        Self {
+            engine: Some(engine),
+            cfg,
+            seed,
+            roots: None,
+            rotation: None,
+            up: true,
+            hides: false,
+            events: Vec::new(),
+            sent: BTreeMap::new(),
+            dialled: Vec::new(),
+            seals: Vec::new(),
+            plain: 0,
+            unwritten: false,
+            most_unflushed: 0,
+            through: Vec::new(),
+        }
+    }
 }
 
 /// The network.
@@ -184,24 +216,11 @@ impl Net {
         let mut cfg = Config::new(self.net, listen.map(str::to_string), self.height);
         tweak(&mut cfg);
         let mut engine = Engine::new(cfg.clone(), MemJournal::default(), Fake { n: i as u64 * 1_000_000 }, self.now);
-        let (local, marks) = Local::create(Seed::from_bytes(seed), self.epoch(), self.height).unwrap();
+        let suite = n333_engine::Switch::suite_at(cfg.switch, self.epoch());
+        let (local, marks) = Local::create_in(Seed::from_bytes(seed), self.epoch(), self.height, suite).unwrap();
         engine.journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
         engine.add_local(local);
-        self.machines.push(Machine {
-            engine: Some(engine),
-            cfg,
-            seed,
-            up: true,
-            hides: false,
-            events: Vec::new(),
-            sent: BTreeMap::new(),
-            dialled: Vec::new(),
-            seals: Vec::new(),
-            plain: 0,
-            unwritten: false,
-            most_unflushed: 0,
-            through: Vec::new(),
-        });
+        self.machines.push(Machine::new(engine, cfg, seed));
         i
     }
 
@@ -236,9 +255,9 @@ impl Net {
         let old = self.machines[i].engine.take().unwrap();
         let inception = old.locals()[0].inception;
         let cfg = self.machines[i].cfg.clone();
-        let local = Local::open(Seed::from_bytes(self.machines[i].seed), inception).or_else(|| self.turned_local(i, &old, inception));
-        // An identity made before bridges holds roots its machine keeps
-        // beside the seed (`Net::add_v1`).
+        let local = Local::open(Seed::from_bytes(self.machines[i].seed), inception).or_else(|| self.turned_local(i, inception));
+        // A genesis of version 1 holds roots its machine keeps beside the
+        // seed (`Net::v1_genesis`).
         let local = local.map(|l| if l.roots().is_none() { l.with_roots(n333_crypto::bridge::Roots::from_secret(&self.machines[i].seed)) } else { l });
         let mut engine = Engine::new(cfg, old.into_journal(), Fake { n: i as u64 * 1_000_000 + self.now }, self.now);
         engine.add_local(local.unwrap());

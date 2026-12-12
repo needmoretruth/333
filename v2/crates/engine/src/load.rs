@@ -79,7 +79,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// The records kept. Of a rotated identity only those its newest key signed
     /// count, of a retired one none (`crate::rotate`).
     fn load_records(&mut self) {
-        self.load_rotations();
+        self.load_recoveries();
         self.load_crossings();
         for at in self.journal.positions(Log::Batch) {
             let Some(o) = self.journal.read(Log::Batch, at).and_then(|b| Some((item_id(Kind::Batch.number(), &b), open_signed::<Batch>(&b).ok()?))) else {

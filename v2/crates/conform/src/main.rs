@@ -86,7 +86,7 @@ Format: blocks separated by blank lines; `key: value`; hex for bytes.
 Inputs come before the line `out:`, expected outputs after it.
 Check an implementation with: n333-conform check <this file>";
 
-const BRIDGE_HEADER: &str = "333 v2 test vectors of bridges, suites and crossings (spec/stable.md 12; bridges version 1).
+const BRIDGE_HEADER: &str = "333 v2 test vectors of bridges, suites, crossings and recoveries (spec/stable.md 12; bridges version 1).
 Format: blocks separated by blank lines; `key: value`; hex for bytes.
 Inputs come before the line `out:`, expected outputs after it.
 Check an implementation with: n333-conform check <this file>";

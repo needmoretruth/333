@@ -19,21 +19,25 @@ fn anchor(chain: [u8; 32], key: &n333_crypto::PublicKey, batch: u32, height: u8)
     Ok(Checkpoints::build(&batch_seed(&Seed::from_bytes(chain), batch), &Tweak::new(key, batch), u32::from(height)).ok_or("height out of bounds")?.0)
 }
 
-/// Node `n` of the identity whose seed is `seed` and whose document commits to
-/// `next`, made in `created`: its chain seed, anchor, nonce (searched from
-/// `n * 2^32`) and identity; and, after a rotation in `epoch` to `new_seed`,
-/// the chain seed and anchor of that epoch's batch.
+/// Node `n` of the identity whose seed is `seed` and whose recovery bridges
+/// `recovery` commits to, with the bridges of `roots`, made in `created`: its
+/// chain seed, anchor, nonce (searched from `n * 2^32`) and identity; and,
+/// after a recovery in `epoch` to `new_seed` (suite 1), the chain seed and
+/// anchor of that epoch's batch.
 pub(crate) fn node(b: &Block) -> Out {
-    let (seed, next, n) = (b32(b, "seed")?, b32(b, "next")?, num::<u32>(b, "node")?);
+    let (seed, n) = (b32(b, "seed")?, num::<u32>(b, "node")?);
+    let recovery = crate::compute::pair32(b, "recovery")?;
+    let roots = n333_crypto::bridge::Roots::from_bytes(&crate::compute::bytes(b, "roots")?).ok_or("input roots is not 64 bytes")?;
     let (created, height, epoch) = (num::<u64>(b, "created")?, num::<u8>(b, "height")?, num::<u64>(b, "epoch")?);
     let key = SecretKey::derive(&Seed::from_bytes(seed), 0).public();
     let chain = chain_seed(&seed, n);
-    let mut inc = Inception { created, height, key, anchor: anchor(chain, &key, 0, height)?, next, bridges: None, nonce: 0 };
+    let (recovery, bridges) = (Some(recovery), Some(roots.commitments()));
+    let mut inc = Inception { created, height, key, anchor: anchor(chain, &key, 0, height)?, next: [0; 32], recovery, bridges, nonce: 0 };
     let from = u64::from(n) << 32;
     inc.nonce = inc.search(from, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).ok_or("no nonce found")?;
     let new_seed = b32(b, "new_seed")?;
     let new_key = SecretKey::derive(&Seed::from_bytes(new_seed), 0).public();
-    let batch = u32::try_from(epoch.checked_sub(created).ok_or("rotation before the document")? >> height).map_err(|_| "batch out of range")?;
+    let batch = u32::try_from(epoch.checked_sub(created).ok_or("recovery before the document")? >> height).map_err(|_| "batch out of range")?;
     let new_chain = chain_seed(&new_seed, n);
     Ok(vec![
         pair("chain_seed", hex(&chain)),
@@ -73,14 +77,15 @@ pub(crate) fn counts(b: &Block) -> Out {
 
 /// The inputs of the nodes and counts vectors.
 pub(crate) fn samples() -> Vec<Block> {
-    let (seed, next, new_seed) = (hex(&[0x33; 32]), hex(&[0x0e; 32]), hex(&[0x44; 32]));
+    let (seed, recovery, roots, new_seed) = (hex(&[0x33; 32]), hex(&[0x0e; 64]), hex(&[0x0f; 64]), hex(&[0x44; 32]));
     let mut out = Vec::new();
     for n in [0u32, 1, 0x9e37_79b9] {
         out.push(block(
             "node",
             &[
                 ("seed", seed.clone()),
-                ("next", next.clone()),
+                ("recovery", recovery.clone()),
+                ("roots", roots.clone()),
                 ("node", n.to_string()),
                 ("created", "28125001".into()),
                 ("height", "5".into()),

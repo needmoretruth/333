@@ -107,18 +107,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         // A retired identity left the table: its retirement goes by the sample
         // key it had, to every node whose sample holds it.
-        if bridges {
-            for (id, h) in &self.bridged {
-                if let Some(key) = keys.get(id) {
-                    out.push(Entry { id: h.item, kind: Kind::Bridge.number(), log: Log::Bridge, at: h.at, key: *key });
-                }
-            }
-        }
-        for (id, t) in self.turns.iter().filter(|(_, t)| bridges || t.next.is_none()) {
+        for (id, t) in self.turns.iter().filter(|_| bridges) {
             let retired = t.head.is_none() && (inside(range, t.key) || locals && self.is_local(id));
             if let Some(key) = keys.get(id).copied().or_else(|| retired.then_some(t.key)) {
-                let (kind, log) = t.record();
-                out.push(Entry { id: t.item, kind: kind.number(), log, at: t.at, key });
+                for &(kind, at, item) in self.chains.get(id).map_or(&[][..], Vec::as_slice) {
+                    let log = if kind == Kind::Crossing { Log::Crossing } else { Log::Rotation };
+                    out.push(Entry { id: item, kind: kind.number(), log, at, key });
+                }
             }
         }
         out

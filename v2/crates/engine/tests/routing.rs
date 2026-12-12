@@ -11,7 +11,10 @@ use sim::Net;
 
 const NET: u32 = 64;
 const K: usize = 5;
-const N: usize = 16;
+/// More than K plus the identities a node keeps past K for its neighbour
+/// choice (`policy::KEEP`, 16): with fewer, a node that heard of everyone
+/// keeps everyone, and whether one does depends on the names alone.
+const N: usize = 24;
 /// Batches of 16 epochs (the least height), so a run of 34 epochs crosses two.
 const HEIGHT: u8 = 4;
 /// More than K: whatever the record keys hash to, at most K pinned identities

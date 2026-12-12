@@ -2,14 +2,13 @@
 
 use alloc::vec::Vec;
 use n333_crypto::bridge::Roots;
-use n333_crypto::{Backup, Digest, Family, PublicKey, SecretKey, Seed, Suite, domain};
-use n333_msg::{Head, Rotation};
+use n333_crypto::{Backup, Digest, PublicKey, SecretKey, Seed, Suite};
 use n333_presence::{Checkpoints, Tweak, Value, batch_seed_in, chain_seed_in, node_number};
 use n333_wire::{Identity, Inception, Prefix};
 
 /// A local identity: its seed and signing key in memory, everything else on disk.
-/// After a rotation the seed and key are the rotation's, not the document's;
-/// after a crossing (spec/stable.md 12) they are the crossing's, in its suite.
+/// After a recovery or a crossing (spec/stable.md 12) the seed and key are the
+/// record's, in its suite, not the document's.
 ///
 /// The checkpoints of each presence chain (8 KB at the default height) are not
 /// kept: they are read from storage for the moment a value is revealed.
@@ -34,79 +33,93 @@ impl core::fmt::Debug for Local {
     }
 }
 
+/// What a new document commits to besides its first key and chain.
+#[derive(Clone, Copy, Debug)]
+pub enum Pledge {
+    /// Version 1: the commitment to a recovery key (the pinned genesis, and
+    /// the vectors of the spec).
+    V1(Digest),
+    /// Version 2: the commitments to the recovery bridges.
+    V2([Digest; 2]),
+}
+
 impl Local {
     /// Makes a new identity from the user's backup in epoch `epoch`, with
     /// presence batches of `height` (spec/stable.md 4.1 and 12): a document of
-    /// version 2. Its SHA-2 half (the node's seed, the recovery key the document
-    /// commits to, which no node holds) comes from the sealed backup, its
-    /// bridges from the backup itself, so a break of SHA-2 reaches neither the
-    /// backup nor the bridges.
+    /// version 2. The node's seed comes from the sealed backup, its bridges and
+    /// its recovery bridges from the backup through every bridge family, so a
+    /// break of one family reaches neither the backup nor the bridges.
     ///
     /// Makes presence chain 0 (tweaked with the key, so the key comes first) and
-    /// varies the nonce until the identity's hash starts with `333` (about 4,096
-    /// hashes). Returns the identity and the encoded checkpoints of chain 0 to
+    /// varies the nonce until the identity's name starts with `333` (about 4,096
+    /// tries). Returns the identity and the encoded checkpoints of chain 0 to
     /// store.
     #[must_use]
-    pub fn create_from(backup: &Backup, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
-        let sealed = backup.sealed();
-        Self::make(sealed.seed(0), sealed.recovery().public().commitment(), epoch, height, 0, Some(backup.bridge_roots()))
-    }
-
-    /// [`Self::create_from`] as builds before 0.12 made identities: a document
-    /// of version 1 whose SHA-2 half comes from the backup itself (the spec's
-    /// vectors; such an identity gets its bridges in a bridge record).
-    #[must_use]
-    pub fn create_from_v1(backup: &Backup, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
-        Self::make(backup.seed(0), backup.recovery().public().commitment(), epoch, height, 0, None)
+    /// The identity signs and runs its chains in `suite`: the suite the
+    /// network runs on in `epoch` ([`crate::Switch::suite_at`]).
+    pub fn create_from(backup: &Backup, epoch: u64, height: u8, suite: Suite) -> Option<(Self, Vec<u8>)> {
+        let recovery = backup.recovery_roots().commitments();
+        Self::make(backup.sealed().seed(0), Pledge::V2(recovery), epoch, height, 0, backup.bridge_roots(), suite)
     }
 
     /// Makes a new identity from a bare seed, without a backup (tests, labs and
     /// machines that make identities on their own): a document of version 2
-    /// whose bridges come from the seed ([`Roots::from_secret`]), so the seed
-    /// alone reopens everything. Its document commits to generation 1 of the
-    /// seed itself, so whoever holds the seed can retire it or rotate it:
-    /// nothing protects it from a leak of its seed.
+    /// whose bridges and recovery bridges come from the seed taken as a backup,
+    /// so the seed alone reopens, moves and retires everything: nothing
+    /// protects it from a leak of its seed.
     #[must_use]
     pub fn create(seed: Seed, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
-        let next = SecretKey::derive(&seed, 1).public().commitment();
-        let roots = Roots::from_secret(seed.as_bytes());
-        Self::make(seed, next, epoch, height, 0, Some(roots))
+        Self::create_in(seed, epoch, height, Suite::One)
+    }
+
+    /// [`Self::create`] in `suite`: the suite the network runs on in `epoch`.
+    #[must_use]
+    pub fn create_in(seed: Seed, epoch: u64, height: u8, suite: Suite) -> Option<(Self, Vec<u8>)> {
+        let own = Backup::from_bytes(*seed.as_bytes());
+        Self::make(seed, Pledge::V2(own.recovery_roots().commitments()), epoch, height, 0, own.bridge_roots(), suite)
     }
 
     /// [`Self::create`] as builds before 0.12 made identities: a document of
-    /// version 1, without bridges (the spec's vectors, and the tests of an
-    /// identity that gets its bridges in a bridge record).
+    /// version 1 committing to generation 1 of the seed, without bridges in it
+    /// (the genesis of a network pins its commitments, [`crate::Pin`]). The
+    /// bridges and recovery bridges come from the seed as in [`Self::create`].
     #[must_use]
     pub fn create_v1(seed: Seed, epoch: u64, height: u8) -> Option<(Self, Vec<u8>)> {
         let next = SecretKey::derive(&seed, 1).public().commitment();
-        Self::make(seed, next, epoch, height, 0, None)
+        let roots = Roots::from_secret(seed.as_bytes());
+        Self::make(seed, Pledge::V1(next), epoch, height, 0, roots, Suite::One)
     }
 
     /// Makes node number `node` (1 or more) of the identity that signs with
-    /// `seed` now and whose document commits to `next` (spec/stable.md 4.2): a
-    /// document of its own, with the identity's key and commitment and a chain of
-    /// its own, its number in the upper half of the nonce, and bridges of its own
-    /// from `roots` (the caller's fresh secret; `None` makes a document of
-    /// version 1). Every node is a believer of its own; the shared key says they
-    /// are one identity's, and the shared commitment lets the identity's backup
-    /// rotate or retire them all.
+    /// `seed` now and whose backup's recovery bridges `recovery` commits to
+    /// (spec/stable.md 4.2): a document of its own, with the identity's key and
+    /// commitments and a chain of its own, its number in the upper half of the
+    /// nonce, and bridges of its own from `roots` (the caller's fresh secret).
+    /// Every node is a believer of its own; the shared key says they are one
+    /// identity's, and the shared commitments let the identity's backup move or
+    /// retire them all.
     #[must_use]
-    pub fn create_node(seed: Seed, next: Digest, epoch: u64, height: u8, node: u32, roots: Option<Roots>) -> Option<(Self, Vec<u8>)> {
-        (node > 0).then(|| Self::make(seed, next, epoch, height, node, roots)).flatten()
+    /// `suite` is the suite the identity signs in now: `seed` is its seed in
+    /// that suite.
+    pub fn create_node(seed: Seed, recovery: [Digest; 2], epoch: u64, height: u8, node: u32, roots: Roots, suite: Suite) -> Option<(Self, Vec<u8>)> {
+        (node > 0).then(|| Self::make(seed, Pledge::V2(recovery), epoch, height, node, roots, suite)).flatten()
     }
 
-    fn make(seed: Seed, next: Digest, epoch: u64, height: u8, node: u32, roots: Option<Roots>) -> Option<(Self, Vec<u8>)> {
-        let key = SecretKey::derive(&seed, 0);
+    fn make(seed: Seed, pledge: Pledge, epoch: u64, height: u8, node: u32, roots: Roots, suite: Suite) -> Option<(Self, Vec<u8>)> {
+        let key = SecretKey::derive_in(suite, &seed, 0);
         let public = key.public();
         let from = u64::from(node) << 32;
-        let one = Suite::One;
-        let (anchor, marks) = Checkpoints::build(&batch_seed_in(one, &chain_seed_in(one, &seed, from), 0), &Tweak::new(&public, 0), u32::from(height))?;
-        let bridges = roots.as_ref().map(Roots::commitments);
-        let mut inception = Inception { created: epoch, height, key: public, anchor, next, bridges, nonce: 0 };
+        let tweak = Tweak::in_suite(suite, &public, 0);
+        let (anchor, marks) = Checkpoints::build(&batch_seed_in(suite, &chain_seed_in(suite, &seed, from), 0), &tweak, u32::from(height))?;
+        let (next, recovery, bridges) = match pledge {
+            Pledge::V1(next) => (next, None, None),
+            Pledge::V2(r) => ([0; 32], Some(r), Some(roots.commitments())),
+        };
+        let mut inception = Inception { created: epoch, height, key: public, anchor, next, recovery, bridges, nonce: 0 };
         // The search stays within the node's number: a prefix turns up in about
         // 4,096 tries, far below 2^32.
         inception.nonce = inception.search(from, 1, u64::from(u32::MAX), |id| id.prefix() == Prefix::Faithful)?;
-        Some((Self { id: inception.identity(), inception, seed, key, public, suite: one, roots }, marks.to_bytes()))
+        Some((Self { id: inception.identity(), inception, seed, key, public, suite, roots: Some(roots) }, marks.to_bytes()))
     }
 
     /// The node number of this document (0 for an identity's first node).
@@ -115,39 +128,34 @@ impl Local {
         node_number(self.inception.nonce)
     }
 
-    /// The identity of `inception` moved to `seed` by a rotation made in
-    /// `epoch`: the local half, the anchor of its chain of that epoch's batch
-    /// (for the rotation record) and that chain's checkpoints to store.
+    /// The identity of `inception` moved by a recovery made in `epoch` to
+    /// `seed` in `suite`, holding the bridges of `roots`: the local half, the
+    /// anchor of its chain of that epoch's batch (for the record) and that
+    /// chain's checkpoints to store.
     #[must_use]
-    pub fn turned(seed: Seed, inception: Inception, epoch: u64) -> Option<(Self, Digest, Vec<u8>)> {
-        let key = SecretKey::derive(&seed, 0);
-        let public = key.public();
-        let one = Suite::One;
+    pub fn recovered(seed: Seed, roots: Roots, inception: Inception, suite: Suite, epoch: u64) -> Option<(Self, Digest, Vec<u8>)> {
+        let local = Self::open_in(seed, inception, suite, Some(roots));
         let batch = inception.leaf_at(epoch)?.batch;
-        let chain = chain_seed_in(one, &seed, inception.nonce);
-        let (anchor, marks) = Checkpoints::build(&batch_seed_in(one, &chain, batch), &Tweak::new(&public, batch), u32::from(inception.height))?;
-        Some((Self { id: inception.identity(), inception, seed, key, public, suite: one, roots: None }, anchor, marks.to_bytes()))
+        let (anchor, marks) = local.build_batch(batch)?;
+        Some((local, anchor, marks.to_bytes()))
     }
 
-    /// This identity moved to `suite` by its bridge of `family`, without its
-    /// chain (spec/stable.md 12): the seed `H_f("333.v2.cross.seed", root,
-    /// suite)`, its key in the suite, and the next bridges. What a node holds
-    /// again after a restart; `None` without the root of `family`.
+    /// This identity moved to `suite` by its bridges, without its chain
+    /// (spec/stable.md 12): the seed `Roots::cross_seed`, its key in the suite,
+    /// and the next bridges. What a node holds again after a restart; `None`
+    /// without the roots.
     #[must_use]
-    pub fn crossed(&self, family: Family, suite: Suite) -> Option<Self> {
+    pub fn crossed(&self, suite: Suite) -> Option<Self> {
         let roots = self.roots.as_ref()?;
-        let seed = Seed::from_bytes(family.hash_parts(domain::CROSS_SEED, &[roots.of(family)?, &suite.number().to_be_bytes()]));
-        let key = SecretKey::derive_in(suite, &seed, 0);
-        let public = key.public();
-        Some(Self { id: self.id, inception: self.inception, seed, key, public, suite, roots: roots.next(family) })
+        Some(Self::open_in(Seed::from_bytes(roots.cross_seed(suite)), self.inception, suite, Some(roots.next())))
     }
 
     /// [`Self::crossed`] with the chain of the batch `epoch` falls in: the new
     /// local half, that chain's anchor (for the crossing record) and its
     /// checkpoints to store.
     #[must_use]
-    pub fn cross(&self, family: Family, suite: Suite, epoch: u64) -> Option<(Self, Digest, Vec<u8>)> {
-        let next = self.crossed(family, suite)?;
+    pub fn cross(&self, suite: Suite, epoch: u64) -> Option<(Self, Digest, Vec<u8>)> {
+        let next = self.crossed(suite)?;
         let batch = next.inception.leaf_at(epoch)?.batch;
         let (anchor, marks) = next.build_batch(batch)?;
         Some((next, anchor, marks.to_bytes()))
@@ -166,10 +174,15 @@ impl Local {
     /// the document's key. The bridges of a document [`Self::create`] made
     /// come back from the seed; any others are the caller's ([`Self::with_roots`]).
     #[must_use]
+    /// A document made after a switch holds a key of the new suite: the
+    /// suite whose key of the seed is the document's is the one it opens in.
     pub fn open(seed: Seed, inception: Inception) -> Option<Self> {
-        let key = SecretKey::derive(&seed, 0);
         let roots = Self::roots_of_seed(&seed, &inception);
-        Some(Self { roots, ..Self::with_key(seed, inception, key)? })
+        [Suite::One, Suite::Two].into_iter().find_map(|suite| {
+            let key = SecretKey::derive_in(suite, &seed, 0);
+            let public = key.public();
+            (public == inception.key).then(|| Self { id: inception.identity(), inception, seed: seed.clone(), key, public, suite, roots: roots.clone() })
+        })
     }
 
     /// This identity holding the roots of its bridges (kept beside its seed by
@@ -187,15 +200,14 @@ impl Local {
         (inception.bridges? == roots.commitments()).then_some(roots)
     }
 
-    /// Opens an identity from the seed its newest rotation moved it to, its
-    /// document and that rotation; `None` if the rotation is of another identity
-    /// or moves it to another key (a retirement moves it to none).
+    /// Opens an identity a recovery or crossing moved to `seed` in `suite`,
+    /// holding `roots` (unchecked: the engine takes it only when its key is the
+    /// identity's key now).
     #[must_use]
-    pub fn open_turned(seed: Seed, inception: Inception, rotation: &Rotation) -> Option<Self> {
-        let key = SecretKey::derive(&seed, 0);
+    pub fn open_in(seed: Seed, inception: Inception, suite: Suite, roots: Option<Roots>) -> Self {
+        let key = SecretKey::derive_in(suite, &seed, 0);
         let public = key.public();
-        let ours = rotation.identity() == Some(inception.identity()) && rotation.to.as_ref().and_then(Head::public) == Some(public);
-        ours.then(|| Self { id: inception.identity(), inception, seed, key, public, suite: Suite::One, roots: None })
+        Self { id: inception.identity(), inception, seed, key, public, suite, roots }
     }
 
     /// Opens an identity its owner retired: kept so that its node passes the

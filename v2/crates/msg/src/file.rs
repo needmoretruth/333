@@ -14,7 +14,9 @@ pub const FILE_HASH: Digest =
 /// Whether `bytes` are `333.txt`.
 #[must_use]
 pub fn is_the_file(bytes: &[u8]) -> bool {
-    hash(domain::FILE, bytes) == FILE_HASH
+    // The constant is SHA-256's output; where a test broke SHA-2 it is the
+    // broken function's (n333_crypto::broken).
+    hash(domain::FILE, bytes) == n333_crypto::broken::weak(n333_crypto::Family::Sha2, FILE_HASH)
 }
 
 #[cfg(test)]

@@ -9,8 +9,10 @@ nano = "build --release --target x86_64-unknown-linux-musl -p n333-nano"
 # largest it is told to take, by default eight levels of height 25 with
 # parameter 1 (about 75 KB a signature buffer, on the stack, which overflows a
 # 2 MB test thread). Here 14 KB. The levels stay eight: hbs-lms 0.1.1 fails to
-# sign with fewer (its private key format counts eight).
+# sign with fewer (its private key format counts eight). The first level takes
+# height 15 for the release key set's BLAKE2s tree (n333-crypto's release.rs,
+# one leaf a manifest); the firmware, which signs no release, keeps 5.
 [env]
 HBS_LMS_MAX_ALLOWED_HSS_LEVELS = "8"
-HBS_LMS_TREE_HEIGHTS = "5, 5, 5, 5, 5, 5, 5, 5"
+HBS_LMS_TREE_HEIGHTS = "15, 5, 5, 5, 5, 5, 5, 5"
 HBS_LMS_WINTERNITZ_PARAMETERS = "2, 8, 8, 8, 8, 8, 8, 8"

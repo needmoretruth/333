@@ -31,7 +31,7 @@ pub fn hash_parts(domain: &[u8], parts: &[&[u8]]) -> Digest {
     for part in parts {
         hasher.update(part);
     }
-    hasher.finalize().into()
+    crate::broken::weak(crate::Family::Sha2, hasher.finalize().into())
 }
 
 #[cfg(test)]

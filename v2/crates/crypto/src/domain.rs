@@ -12,14 +12,9 @@
 /// are hashed with it, so a value is useless on any other chain or at any other
 /// place of its own.
 pub const CHAIN: &[u8] = b"333.v2.chain";
-/// An identity: the hash of its identity document.
+/// An identity: the hash of its identity document (version 1 in SHA-256; version
+/// 2 half in SHA-3, half in BLAKE2s, spec/stable.md 4).
 pub const IDENTITY: &[u8] = b"333.v2.ident";
-/// The name of an identity document of version 2: the hash of its digests in
-/// SHA-3 and in BLAKE2s ([`IDENTITY_INNER`]) and its nonce (spec/stable.md 4).
-pub const IDENTITY_NESTED: &[u8] = b"333.v2.ident.nested";
-/// The digests of a document of version 2 (without its nonce) in SHA-3 and in
-/// BLAKE2s, which its name is made of.
-pub const IDENTITY_INNER: &[u8] = b"333.v2.ident.inner";
 /// The commitment to the next key bundle (pre-rotation): the hash of the public
 /// keys the identity will rotate to.
 pub const NEXT_KEYS: &[u8] = b"333.v2.next";
@@ -45,10 +40,24 @@ pub const CROSS_BRIDGE: &[u8] = b"333.v2.cross.bridge";
 /// The seed of the suite an identity crossed into, from the root of the bridge
 /// that crossed.
 pub const CROSS_SEED: &[u8] = b"333.v2.cross.seed";
-/// A signed bridge record: an identity's current key states its bridges.
-pub const REC_BRIDGE: &[u8] = b"333.v2.rec.bridge";
-/// A crossing record, signed by one bridge: the identity's next suite.
+/// The root of an identity's recovery bridge in one family, from the backup:
+/// apart from the node's bridges, so nothing a node holds signs a recovery.
+pub const RECOVERY_ROOT: &[u8] = b"333.v2.recovery.root";
+/// The seed of the key generation a recovery moves an identity to, from the
+/// sealed backup, in the family of the suite it moves to.
+pub const RECOVERY_SEED: &[u8] = b"333.v2.recovery.seed";
+/// The roots of the node's bridges after a recovery, from the backup.
+pub const RECOVERY_BRIDGE: &[u8] = b"333.v2.recovery.bridge";
+/// A recovery record: what the recovery bridges of every family sign.
+pub const REC_RECOVER: &[u8] = b"333.v2.rec.recover";
+/// The key proof in a recovery record: the new key signs the whole record.
+pub const REC_RECOVER_KEY: &[u8] = b"333.v2.rec.recover.key";
+/// A crossing's claim (its epoch and where it moves the identity), signed by
+/// every bridge the identity holds.
 pub const REC_CROSS: &[u8] = b"333.v2.rec.cross";
+/// The key proof in a crossing record: the new key signs the whole record,
+/// binding the document and the anchor the claim leaves out.
+pub const REC_CROSS_KEY: &[u8] = b"333.v2.rec.cross.key";
 /// A signed rotation record: the recovery key moves an identity to a new key and
 /// presence chain, or retires it.
 pub const REC_ROTATE: &[u8] = b"333.v2.rec.rotate";
@@ -96,6 +105,13 @@ pub const SEAL_RESUME: &[u8] = b"333.v2.seal.resume";
 /// No network record is ever signed under it, so a manifest signature can never be
 /// replayed as a record or the other way round.
 pub const MANIFEST: &[u8] = b"333.v2.manifest";
+/// The seed of a release key set's SLH-DSA-SHAKE key, made from the release
+/// seed with SHA-3 alone (`n333_modkit::keyset`): the key relies on no other
+/// family.
+pub const RELEASE_SHAKE: &[u8] = b"333.v2.release.shake";
+/// The seed of a release key set's LMS key on BLAKE2s, made from the release
+/// seed with BLAKE2s alone.
+pub const RELEASE_LMS: &[u8] = b"333.v2.release.lms";
 /// One step of an archive's record chain (spec/archive.md): the head of the epoch
 /// before, the epoch, the hash of that epoch's column and the estimate, so the
 /// newest head commits to every column the archive sealed before it.

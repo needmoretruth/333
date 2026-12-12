@@ -92,12 +92,12 @@ pub enum Kind {
     /// Record: where an identity can be reached now, when only its address changed
     /// since its address record (signed by it; it keeps the record's sample key).
     Where,
-    /// Record: the commitments to an identity's one-time bridges, signed by its
-    /// current key (spec/stable.md 12): how an identity of document version 1
-    /// gets bridges.
-    Bridge,
-    /// Record: an identity's next suite, signed once by one of its bridges
-    /// (spec/stable.md 12).
+    /// Record: the backup moves an identity of document version 2 to a new key
+    /// generation, or retires it, signed by its recovery bridge of every family
+    /// that stands (spec/stable.md 12.5).
+    Recovery,
+    /// Record: an identity's next suite, signed once by its bridge of every
+    /// family that stays (spec/stable.md 12.4).
     Crossing,
 }
 
@@ -137,7 +137,7 @@ impl Kind {
         Self::Equivocation,
         Self::Rotation,
         Self::Where,
-        Self::Bridge,
+        Self::Recovery,
         Self::Crossing,
     ];
 
@@ -178,7 +178,7 @@ impl Kind {
             Self::Equivocation => 107,
             Self::Rotation => 108,
             Self::Where => 109,
-            Self::Bridge => 110,
+            Self::Recovery => 110,
             Self::Crossing => 111,
         }
     }

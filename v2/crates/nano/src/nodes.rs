@@ -53,12 +53,19 @@ fn build(home: &Home, from: &Stored, n: u32) -> Result<Vec<(Local, Vec<u8>)>, St
     let s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
     let epoch = epoch_at(unix_now(), s.net);
     let mut os = OsPlatform::default();
+    // Every live identity signs in the suite the network runs on now: after a
+    // switch each has crossed to it.
+    let suite = n333_engine::Switch::suite_at(s.switch.or(n333_run_std::node::RELEASED_SWITCH), epoch);
+    // Every node commits to the identity's recovery bridges: the genesis's
+    // document of version 1 holds none, the program carries them.
+    let pinned = n333_run_std::node::PINNED.filter(|p| p.document == from.inception).map(|p| p.recovery);
+    let recovery = from.inception.recovery.or(pinned).ok_or_else(|| say("no_identity", &[]))?;
     (0..n)
         .map(|_| {
             // Each node's bridges are its own and fresh: no other secret of the
             // identity reaches them (spec/stable.md 12).
             let roots = Roots::from_random(os.random(), os.random());
-            Local::create_node(from.seed.clone(), from.inception.next, epoch, s.height, number(), Some(roots)).ok_or_else(|| say("no_identity", &[]))
+            Local::create_node(from.seed.clone(), recovery, epoch, s.height, number(), roots, suite).ok_or_else(|| say("no_identity", &[]))
         })
         .collect()
 }

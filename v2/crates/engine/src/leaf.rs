@@ -135,7 +135,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let mut out = Vec::new();
         let items = |item| Frame::of(Kind::Items.number(), &n333_msg::Items { items: alloc::vec![item] }).to_bytes();
         let bridges = self.takes_bridges(conn);
-        if let Some(rotation) = self.fresh_rotation(id).filter(|r| bridges || r.kind == Kind::Rotation.number()) {
+        if let Some(rotation) = self.fresh_rotation(id).filter(|_| bridges) {
             out.push(items(rotation));
         }
         let Some((_, e)) = self.watch.find(id) else {
@@ -146,9 +146,6 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             out.push(items(n333_msg::Item { kind: Kind::Address.number(), bytes }));
         }
         if let Some(item) = self.where_item(id, epoch.saturating_sub(1)) {
-            out.push(items(item));
-        }
-        if let Some(item) = self.fresh_bridge(id).filter(|_| bridges) {
             out.push(items(item));
         }
         if let Some(value) = self.value_of(e, epoch) {

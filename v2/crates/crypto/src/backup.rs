@@ -65,20 +65,44 @@ impl Backup {
     /// hash of the seed, and the seed a hash of the backup, so a break that
     /// inverts SHA-2 climbs from a public key to the backup. Sealed, it climbs to
     /// this value and stops: reaching the backup takes inverting SHA-3 and then
-    /// BLAKE2s, so the bridges ([`Self::bridge_roots`]) stay out of reach while
-    /// either of the two holds.
+    /// BLAKE2s, so the bridges ([`Self::bridge_roots`], each made through the
+    /// other family, `Family::guarded`) stay out of reach while either of the
+    /// two holds.
     #[must_use]
     pub fn sealed(&self) -> Self {
         let inner = Family::Blake2s.hash_parts(domain::BACKUP_SEALED, &[&self.0]);
         Self(Family::Sha3.hash_parts(domain::BACKUP_SEALED, &[&inner]))
     }
 
-    /// The roots of the bridges of a document of version 2:
-    /// `H_f("333.v2.bridge.root", backup)` in each bridge family `f`, so the
-    /// bridge of a family is reached only by inverting that family.
+    /// The roots of the node's bridges of a document of version 2
+    /// ([`Roots::from_secret`]).
     #[must_use]
     pub fn bridge_roots(&self) -> Roots {
         Roots::from_secret(&self.0)
+    }
+
+    /// The roots of the recovery bridges a document of version 2 commits to
+    /// ([`Roots::recovery`]): only the backup signs a recovery.
+    #[must_use]
+    pub fn recovery_roots(&self) -> Roots {
+        Roots::recovery(&self.0)
+    }
+
+    /// The seed of key generation `k` (1 or more) a recovery moves an identity
+    /// of version 2 to, in `suite`: `guarded_f("333.v2.recovery.seed", backup,
+    /// k)` in the suite's family. Named by the generation, so the recovery to
+    /// one generation is the same on every machine and in every epoch, and
+    /// its bridges sign the same bytes however often it is made.
+    #[must_use]
+    pub fn recovery_seed(&self, k: u8, suite: crate::Suite) -> Seed {
+        Seed::from_bytes(suite.family().guarded(domain::RECOVERY_SEED, &[&self.0, &[k]]))
+    }
+
+    /// The roots of the node's bridges after the recovery to generation `k`
+    /// ([`Roots::of_generation`]).
+    #[must_use]
+    pub fn roots_after(&self, k: u8) -> Roots {
+        Roots::of_generation(&self.0, k)
     }
 }
 

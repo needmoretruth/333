@@ -9,7 +9,7 @@ use n333_wire::{Signed, encode};
 /// A signed-looking address record of identity number `who`, stated in `epoch`,
 /// with a signature as long as a real one.
 fn address(who: u8, epoch: u64) -> Vec<u8> {
-    let inc = Inception { created: 1, height: 5, key: PublicKey([who; 64]), anchor: [0; 32], next: [0; 32], bridges: None, nonce: 0 };
+    let inc = Inception { created: 1, height: 5, key: PublicKey([who; 64]), anchor: [0; 32], next: [0; 32], recovery: None, bridges: None, nonce: 0 };
     let a = Address { rule: 1, epoch, inception: inc.to_bytes().to_vec(), addr: None, key: None, only: false, offers: Vec::new() };
     encode(&Signed { body: encode(&a), scheme: 1, signature: vec![who; 29_792] })
 }

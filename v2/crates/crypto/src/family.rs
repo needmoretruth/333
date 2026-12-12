@@ -65,6 +65,47 @@ impl Family {
         }
         state.finish(&[])
     }
+
+    /// The plain digest of `bytes` in this family, with no domain: what
+    /// `sha256sum`, `sha3sum -a 256` and `b2sum`-like tools print, for files
+    /// anyone checks by hand.
+    #[must_use]
+    pub fn digest(self, bytes: &[u8]) -> Digest {
+        let full: Digest = match self {
+            Self::Sha2 => <sha2::Sha256 as sha2::Digest>::digest(bytes).into(),
+            Self::Sha3 => <sha3::Sha3_256 as sha3::Digest>::digest(bytes).into(),
+            Self::Blake2s => <blake2::Blake2s256 as blake2::Digest>::digest(bytes).into(),
+        };
+        crate::broken::weak(self, full)
+    }
+
+    /// Hashes in both bridge families and joins the first half of each
+    /// ([`joined`]): what stands while either SHA-3 or BLAKE2s stands, as an
+    /// identity's name of document version 2 does. For records whose history
+    /// must outlast the suite they were made in (spec/archive.md 3).
+    #[must_use]
+    pub fn both(domain: &[u8], parts: &[&[u8]]) -> Digest {
+        joined(&BRIDGE_FAMILIES.map(|f| f.hash_parts(domain, parts)))
+    }
+
+    /// A secret of this family made from `secret`: hashed first through the
+    /// other families, then in this one (spec/stable.md 12.2). Inverting this
+    /// family gives back only a hash in another, so whoever breaks one family
+    /// climbs from a public key no further than that: the backup and the
+    /// secrets of the other families stay out of reach while one of SHA-3 and
+    /// BLAKE2s stands.
+    ///
+    /// SHA-2 and SHA-3 go through BLAKE2s (SHA-2 then through SHA-3 as well),
+    /// BLAKE2s through SHA-3.
+    #[must_use]
+    pub fn guarded(self, domain: &[u8], parts: &[&[u8]]) -> Digest {
+        let blake = || Self::Blake2s.hash_parts(domain, parts);
+        match self {
+            Self::Sha2 => Self::Sha2.hash_parts(domain, &[&Self::Sha3.hash_parts(domain, &[&blake()])]),
+            Self::Sha3 => Self::Sha3.hash_parts(domain, &[&blake()]),
+            Self::Blake2s => Self::Blake2s.hash_parts(domain, &[&Self::Sha3.hash_parts(domain, parts)]),
+        }
+    }
 }
 
 /// A hash of one family with its domain and first bytes already absorbed.
@@ -118,21 +159,33 @@ impl Prefixed {
     /// The hash of the domain, the head and `tail`.
     #[must_use]
     pub fn finish(&self, tail: &[u8]) -> Digest {
-        match self.0.clone() {
+        let (family, full) = match self.0.clone() {
             State::Sha2(mut h) => {
                 h.update(tail);
-                h.finalize().into()
+                (Family::Sha2, h.finalize().into())
             }
             State::Sha3(mut h) => {
                 h.update(tail);
-                h.finalize().into()
+                (Family::Sha3, h.finalize().into())
             }
             State::Blake2s(mut h) => {
                 h.update(tail);
-                h.finalize().into()
+                (Family::Blake2s, h.finalize().into())
             }
-        }
+        };
+        crate::broken::weak(family, full)
     }
+}
+
+/// The first half of each of two digests, joined: a version 2 name, and
+/// [`Family::both`].
+#[must_use]
+pub fn joined(halves: &[Digest; 2]) -> Digest {
+    let mut out = [0u8; 32];
+    for (slot, h) in out.chunks_exact_mut(16).zip(halves) {
+        slot.copy_from_slice(h.get(..16).unwrap_or(&[0; 16]));
+    }
+    out
 }
 
 #[cfg(test)]

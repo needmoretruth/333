@@ -20,7 +20,7 @@ use crate::journal::{Journal, Log};
 use crate::platform::Platform;
 use alloc::vec::Vec;
 use n333_roll::NONE;
-use n333_wire::Identity;
+use n333_wire::{Identity, Kind};
 
 /// The storage key of the retired identities' sample keys (identity and key, 40
 /// bytes each).
@@ -41,17 +41,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         let batches = self.batches.values().map(|(_, at, _)| *at).collect();
         let proofs = self.duplicity.values().map(|(at, _)| *at).collect();
-        let rotations = self.turns.values().filter(|t| t.next.is_none()).map(|t| t.at).collect();
-        let crossings = self.turns.values().filter(|t| t.next.is_some()).map(|t| t.at).collect();
-        let bridges = self.bridged.values().map(|h| h.at).collect();
+        let of = |log: Log| {
+            let kept = self.chains.values().flatten().filter(|(k, ..)| (*k == Kind::Crossing) == (log == Log::Crossing));
+            kept.map(|(_, at, _)| *at).collect::<Vec<u32>>()
+        };
+        let (recoveries, crossings) = (of(Log::Rotation), of(Log::Crossing));
         let logs = [
             (Log::Inception, inceptions),
             (Log::Address, addresses),
             (Log::Batch, batches),
             (Log::Equivocation, proofs),
-            (Log::Rotation, rotations),
+            (Log::Rotation, recoveries),
             (Log::Crossing, crossings),
-            (Log::Bridge, bridges),
         ];
         for (log, mut live) in logs {
             live.sort_unstable();

@@ -61,10 +61,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if self.moved.held.get(&w.identity).is_some_and(|(e, _)| *e >= w.epoch) {
             return Outcome::Known;
         }
-        let Some(signer) = self.inception_of(&w.identity).and_then(|inc| self.signing_key(&w.identity, &inc)) else {
+        let Some((signer, suite)) = self.inception_of(&w.identity).and_then(|inc| self.signing_key(&w.identity, &inc)) else {
             return Outcome::Refused("where fails its checks");
         };
-        match self.signed_by(&signer, domain::REC_WHERE, &o.signed) {
+        match self.signed_by(&signer, suite, domain::REC_WHERE, &o.signed) {
             None => return Outcome::Pending,
             Some(false) => return Outcome::Refused("where signature"),
             Some(true) => {}

@@ -31,6 +31,11 @@ pub(crate) fn num<T: core::str::FromStr>(b: &Block, key: &str) -> Result<T, Stri
     need(b, key)?.parse().map_err(|_| format!("input {key} is not a number"))
 }
 
+/// Two 32-byte values in input `key` (64 bytes of hex).
+pub(crate) fn pair32(b: &Block, key: &str) -> Result<[[u8; 32]; 2], String> {
+    commitments(b, key)?.ok_or_else(|| format!("input {key} missing"))
+}
+
 pub(crate) fn pair(k: &str, v: String) -> (String, String) {
     (k.to_string(), v)
 }
@@ -51,6 +56,7 @@ pub(crate) fn compute(b: &Block) -> Out {
         "bridges" => crate::bridge::bridges(b),
         "suite_chain" => crate::bridge::suite_chain(b),
         "crossing" => crate::bridge::crossing(b),
+        "recovery" => crate::bridge::recovery(b),
         "node" => crate::nodes::node(b),
         "counts" => crate::nodes::counts(b),
         "hello" => network::hello(b),
@@ -135,13 +141,13 @@ fn signature(b: &Block) -> Out {
     Ok(vec![pair("length", sig.0.len().to_string()), pair("signature_sha256", hex(&hash(b"", &sig.0)))])
 }
 
-/// The bridge commitments of a document of version 2 (64 bytes of hex, SHA-3's
-/// then BLAKE2s'), absent for version 1.
-fn bridges(b: &Block) -> Result<Option<[[u8; 32]; 2]>, String> {
-    let Some(text) = b.input("bridges") else {
+/// Commitments of a document of version 2 in input `key` (64 bytes of hex,
+/// SHA-3's then BLAKE2s'), absent for version 1.
+fn commitments(b: &Block, key: &str) -> Result<Option<[[u8; 32]; 2]>, String> {
+    let Some(text) = b.input(key) else {
         return Ok(None);
     };
-    let all = unhex(text).filter(|v| v.len() == 64).ok_or("input bridges is not 64 bytes of hex")?;
+    let all = unhex(text).filter(|v| v.len() == 64).ok_or_else(|| format!("input {key} is not 64 bytes of hex"))?;
     let (a, c) = all.split_at(32);
     Ok(Some([a.try_into().map_err(|_| "bridges")?, c.try_into().map_err(|_| "bridges")?]))
 }
@@ -152,8 +158,9 @@ fn inception(b: &Block) -> Out {
         height: num(b, "height")?,
         key: n333_crypto::PublicKey(bytes(b, "key")?.try_into().map_err(|_| "key is not 64 bytes")?),
         anchor: b32(b, "anchor")?,
-        next: b32(b, "next")?,
-        bridges: bridges(b)?,
+        next: if b.input("next").is_some() { b32(b, "next")? } else { [0; 32] },
+        recovery: commitments(b, "recovery")?,
+        bridges: commitments(b, "bridges")?,
         nonce: num(b, "nonce")?,
     };
     let id = inc.identity();
@@ -202,7 +209,7 @@ pub(crate) fn sample_document(s: &Seed) -> Inception {
     let key = SecretKey::derive(s, 0).public();
     let anchor = Checkpoints::build(&batch_seed(s, 0), &Tweak::new(&key, 0), 5).map(|c| c.0).unwrap_or_default();
     let next = SecretKey::derive(s, 1).public().commitment();
-    let mut inc = Inception { created: 28_125_000, height: 5, key, anchor, next, bridges: None, nonce: 0 };
+    let mut inc = Inception { created: 28_125_000, height: 5, key, anchor, next, recovery: None, bridges: None, nonce: 0 };
     inc.nonce = inc.search(0, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).unwrap_or(0);
     inc
 }
