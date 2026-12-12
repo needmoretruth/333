@@ -138,9 +138,22 @@ enum Step {
 fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
     let (lang, t) = (cx.lang, cx.t);
     let country = tr(lang, &format!("country.{}", l.code));
-    widgets::line(ui, RichText::new(tr(lang, "tor.warn.title")).size(tokens::TEXT).color(t.quiet).strong());
+    // The banner's title is the strong text colour; the icon carries the tone.
+    widgets::note(ui, RichText::new(tr(lang, "tor.warn.title")).family(crate::ui::fonts::strong()).size(tokens::TEXT).color(t.ink));
     ui.add_space(4.0);
     para(ui, &t, &say(lang, "tor.warn.body", &[country]));
+    // What it means opens under the words, as a link: a third button beside the
+    // two choices fell alone onto a line of its own.
+    if !more {
+        ui.add_space(6.0);
+        if ui
+            .add(egui::Label::new(RichText::new(tr(lang, "tor.warn.more")).size(tokens::META).color(t.seal_ink).underline()).sense(egui::Sense::click()))
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
+            return Step::To(Panel::More);
+        }
+    }
     if more {
         let zone = cx.guess.map_or("", |g| g.zone.as_str());
         let lines = [
@@ -165,18 +178,17 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
         ui.add_space(tokens::GAP);
         ui.add(egui::Label::new(RichText::new(say(lang, "tor.more.mail", &[MAIL])).size(tokens::META).color(t.dim)).wrap().selectable(true));
     }
-    ui.add_space(tokens::GAP);
+    ui.add_space(tokens::GAP * 1.5);
     let mut step = Step::Stay;
-    ui.horizontal_wrapped(|ui| {
+    // The choices under the words at the row's end, the main one last, as the
+    // shared banner stacks them in a narrow place.
+    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), tokens::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, tokens::GAP);
         if button(ui, &t, tr(lang, "tor.warn.bridge"), true, true).clicked() {
             step = Step::To(Panel::Bridge);
         }
         if button(ui, &t, tr(lang, "tor.warn.anyway"), false, true).clicked() {
             step = Step::On;
-        }
-        if !more && button(ui, &t, tr(lang, "tor.warn.more"), false, true).clicked() {
-            step = Step::To(Panel::More);
         }
     });
     step

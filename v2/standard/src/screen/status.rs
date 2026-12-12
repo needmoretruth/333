@@ -53,24 +53,26 @@ fn tor_waited(ui: &Ui, s: &Status) -> f64 {
     now - since
 }
 
-/// The state line, its colour, and the line under it.
+/// The state line, the colour of its light, and the line under it. The light
+/// takes the tokens' dot colours (`n-yellow`, `n-red`), not the text colours
+/// of the same tones, as the site's state dots do.
 fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
     let (lang, t, snap) = (cx.lang, cx.t, cx.snap);
     let text = |k: &str| tr(lang, k).to_string();
     match (&snap.node, &snap.status) {
         // The VPN lock holds everything back while its VPN is off.
-        (Node::Running, Some(Status { vpn: Some((name, false)), .. })) => (text("node.vpn_off"), t.bad, say(lang, "touch.vpn_off", &[name])),
+        (Node::Running, Some(Status { vpn: Some((name, false)), .. })) => (text("node.vpn_off"), t.dot_bad, say(lang, "touch.vpn_off", &[name])),
         (Node::Running, Some(s)) => match s.touch() {
             Touch::Dialled(a) => (text(connected(s)), t.seal, say(lang, "touch.dialled", &[&ago(lang, a)])),
             Touch::Reached(a) => (text(connected(s)), t.seal, say(lang, "touch.reached", &[&ago(lang, a)])),
-            Touch::Alone | Touch::Lost(_) if matches!(way, TorWay::Failed(_)) => (text("node.tor.failed"), t.bad, String::new()),
-            Touch::Lost(a) => (text("node.lost"), t.bad, say(lang, "touch.lost", &[&ago(lang, a)])),
-            Touch::Alone if *way != TorWay::Clear => (text("node.tor"), t.quiet, String::new()),
-            Touch::Alone => (text("node.alone"), t.quiet, text("touch.alone")),
+            Touch::Alone | Touch::Lost(_) if matches!(way, TorWay::Failed(_)) => (text("node.tor.failed"), t.dot_bad, String::new()),
+            Touch::Lost(a) => (text("node.lost"), t.dot_bad, say(lang, "touch.lost", &[&ago(lang, a)])),
+            Touch::Alone if *way != TorWay::Clear => (text("node.tor"), t.dot_wait, String::new()),
+            Touch::Alone => (text("node.alone"), t.dot_wait, text("touch.alone")),
         },
-        (Node::Starting | Node::Unknown | Node::Running, _) => (text("node.starting"), t.quiet, String::new()),
-        (Node::Restarting, _) => (text("node.restarting"), t.quiet, String::new()),
-        (Node::Failed(why), _) => (text("node.stopped"), t.bad, say(lang, "node.failed", &[why])),
+        (Node::Starting | Node::Unknown | Node::Running, _) => (text("node.starting"), t.dot_wait, String::new()),
+        (Node::Restarting, _) => (text("node.restarting"), t.dot_wait, String::new()),
+        (Node::Failed(why), _) => (text("node.stopped"), t.dot_bad, say(lang, "node.failed", &[why])),
         (Node::Stopped, _) if !snap.has_identity => (text("node.no_home"), t.faint, text("node.no_home_about")),
         (Node::Stopped, _) => (text("node.stopped"), t.faint, String::new()),
     }

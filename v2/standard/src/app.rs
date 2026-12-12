@@ -161,6 +161,8 @@ impl eframe::App for App {
         }
         let shown = CentralPanel::default().frame(Frame::new().fill(t.ground)).show(ui, |ui| {
             let shown = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                // The mark's light at the top left, scrolling away with the page as on the sites.
+                crate::ui::face::page_light(ui.painter(), ui.max_rect().min, ui.max_rect().width(), &t);
                 Frame::new().inner_margin(page).show(ui, |ui| screen::draw(ui, &mut cx));
             });
             shown.content_size.y.ceil()

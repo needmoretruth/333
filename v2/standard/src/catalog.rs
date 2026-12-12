@@ -75,20 +75,24 @@ pub fn tr(lang: Lang, key: &str) -> &'static str {
 /// The space a line does not break at.
 const NO_BREAK: char = '\u{a0}';
 
-/// The text of `key` with each `{}` replaced by the next of `values`. A value
+/// The text of `key` with each `{}` replaced by the next of `values`. A figure
 /// stays on one line with the word it belongs to: the word after it when one
-/// follows ("12 encrypted"), else the word before ("in 12 s").
+/// follows ("12 encrypted"), else the word before ("in 12 s"). A word (a
+/// country, a name) breaks as the words around it do: glued to its neighbours
+/// it made a chunk that left half a line empty before it.
 #[must_use]
 pub fn say(lang: Lang, key: &str, values: &[&str]) -> String {
     let mut parts = tr(lang, key).split("{}");
     let mut out = parts.next().unwrap_or("").to_string();
     for (i, part) in parts.enumerate() {
-        let joins_after = part.strip_prefix(' ').is_some_and(|rest| rest.starts_with(char::is_alphabetic));
-        if !joins_after && out.ends_with(' ') {
+        let value = values.get(i).copied().unwrap_or("");
+        let figure = value.starts_with(|c: char| c.is_ascii_digit() || c == '~');
+        let joins_after = figure && part.strip_prefix(' ').is_some_and(|rest| rest.starts_with(char::is_alphabetic));
+        if figure && !joins_after && out.ends_with(' ') {
             out.pop();
             out.push(NO_BREAK);
         }
-        out.push_str(&values.get(i).copied().unwrap_or("").replace(' ', "\u{a0}"));
+        out.push_str(&value.replace(' ', "\u{a0}"));
         match part.strip_prefix(' ').filter(|_| joins_after) {
             Some(rest) => {
                 out.push(NO_BREAK);
@@ -98,6 +102,35 @@ pub fn say(lang: Lang, key: &str, values: &[&str]) -> String {
         }
     }
     out
+}
+
+/// What the nano said, in `lang`. The nano speaks English only; each line that is
+/// one of its sentences the catalogue carries as `nano.KEY` (in English exactly as
+/// the nano writes it) is said again in `lang` with the values it held, after the
+/// prompt the nano printed before reading a backup. Other lines stay as written.
+#[must_use]
+pub fn from_nano(lang: Lang, said: &str) -> String {
+    let prompt = tr(Lang::En, "nano.backup.ask");
+    let known: Vec<&str> = table().keys().filter(|(l, k)| *l == "en" && k.starts_with("nano.") && *k != "nano.backup.ask").map(|(_, k)| *k).collect();
+    let line = |line: &str| {
+        let line = line.trim_start_matches(prompt).trim_start();
+        known.iter().find_map(|k| blanks(tr(Lang::En, k), line).map(|v| say(lang, k, &v))).unwrap_or_else(|| line.to_string())
+    };
+    said.lines().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// The values in `line` where `pattern` has `{}`, when the line is that sentence.
+fn blanks<'a>(pattern: &str, line: &'a str) -> Option<Vec<&'a str>> {
+    let mut parts = pattern.split("{}");
+    let mut rest = line.strip_prefix(parts.next()?)?;
+    let mut values = Vec::new();
+    let parts: Vec<&str> = parts.collect();
+    for (i, part) in parts.iter().enumerate() {
+        let at = if i + 1 == parts.len() { rest.len().checked_sub(part.len()).filter(|&a| rest.get(a..) == Some(part))? } else { rest.find(part)? };
+        values.push(rest.get(..at)?);
+        rest = rest.get(at + part.len()..)?;
+    }
+    rest.is_empty().then_some(values)
 }
 
 /// A count as the language writes it: groups of three digits.
@@ -126,14 +159,43 @@ pub fn ago(lang: Lang, s: u64) -> String {
     }
 }
 
-/// Bytes as a person reads them (KB and MB of 1,024).
+/// A span known only roughly (an average, an estimate), in one unit rounded as
+/// a person says it after "about": 25 s, 5 min, 5 hours, 3 days, never "5 h
+/// 12 min" for a figure that is not that exact.
+#[must_use]
+pub fn rough(lang: Lang, s: u64) -> String {
+    let near = |n: u64, step: u64| ((n + step / 2) / step * step).max(step);
+    match s {
+        0..60 => say(lang, "time.s", &[&near(s, 5).to_string()]),
+        60..5400 => say(lang, "time.m", &[&near(s, 60).div_ceil(60).to_string()]),
+        5400..172_800 => say(lang, "time.hours", &[&near(s, 3600).div_ceil(3600).to_string()]),
+        172_800..63_115_200 => say(lang, "time.d", &[&near(s, 86_400).div_ceil(86_400).to_string()]),
+        _ => say(lang, "time.y", &[&count(near(s, 31_557_600) / 31_557_600)]),
+    }
+}
+
+/// Bytes as every NMT product writes a size (`~/nmt/ui/lang/format.ts`,
+/// `formatBytes`): the binary scale, one decimal above bytes, no space before
+/// the unit (`812B`, `64.0MB`, `5.2GB`).
 #[must_use]
 pub fn bytes(n: u64) -> String {
-    match n {
-        0..1024 => format!("{n} B"),
-        1024..1_048_576 => format!("{} KB", n / 1024),
-        _ => format!("{} MB", n / 1_048_576),
+    const UNITS: [&str; 5] = ["KB", "MB", "GB", "TB", "PB"];
+    if n < 1024 {
+        return format!("{}B", count(n));
     }
+    #[allow(clippy::cast_precision_loss, reason = "a size shown to one decimal")]
+    let mut value = n as f64 / 1024.0;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    // 1,023.96KB rounds to 1024.0KB, which is 1.0MB.
+    if (value * 10.0).round() >= 10240.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    format!("{value:.1}{}", UNITS.get(unit).unwrap_or(&"PB"))
 }
 
 #[cfg(test)]
@@ -144,6 +206,22 @@ mod tests {
         let mut k: Vec<&str> = table().keys().filter(|(l, _)| *l == lang.code()).map(|(_, k)| *k).collect();
         k.sort_unstable();
         k
+    }
+
+    /// The window says again in its language what the nano said in English: each
+    /// `nano.KEY` is the nano's own sentence word for word, so it is recognised.
+    #[test]
+    fn the_nano_sentences_match_the_nano() {
+        let nano: HashMap<&str, &str> = include_str!("../../crates/nano/catalog.txt").lines().filter_map(|l| l.split_once(" = ")).collect();
+        for k in keys(Lang::En).into_iter().filter(|k| k.starts_with("nano.")) {
+            let theirs = nano.get(k.trim_start_matches("nano.")).map(|t| t.trim());
+            assert_eq!(theirs, Some(tr(Lang::En, k).trim()), "{k}");
+        }
+        let said = "Type your backup: That is not a backup. Check it and type it again.";
+        assert_eq!(from_nano(Lang::Ko, said), tr(Lang::Ko, "nano.backup.bad"));
+        assert_eq!(from_nano(Lang::En, said), "That is not a backup. Check it and type it again.");
+        assert_eq!(from_nano(Lang::Ko, "That backup is not for 3331abc."), "3331abc의 백업이 아닙니다.");
+        assert_eq!(from_nano(Lang::Ko, "Something else"), "Something else");
     }
 
     #[test]
@@ -230,7 +308,14 @@ mod tests {
     fn numbers_read_as_people_write_them() {
         assert_eq!((count(7), count(1_204), count(1_000_000)), ("7".into(), "1,204".into(), "1,000,000".into()));
         assert_eq!(ago(Lang::Ko, 130), "2분");
-        assert_eq!(bytes(8 << 20), "8 MB");
+        assert_eq!([bytes(812), bytes(8 << 20), bytes(5_583_457_485), bytes(1_048_575)], ["812B", "8.0MB", "5.2GB", "1.0MB"]);
+    }
+
+    #[test]
+    fn a_rough_span_is_one_rounded_unit() {
+        let plain = |s: u64| rough(Lang::Ko, s).replace(NO_BREAK, " ");
+        assert_eq!([2, 23, 95, 18_700, 19_000, 260_000].map(plain), ["5초", "25초", "2분", "5시간", "5시간", "3일"]);
+        assert_eq!(rough(Lang::En, 18_700).replace(NO_BREAK, " "), "5 hours");
     }
 
     #[test]
@@ -239,5 +324,7 @@ mod tests {
         assert_eq!(say(Lang::En, "stat.encrypt.count", &["1,420", "0"]), format!("1,420{n}encrypted, 0{n}plain"));
         assert_eq!(say(Lang::Ko, "stat.encrypt.count", &["1,420", "0"]), format!("암호화{n}1,420, 평문{n}0"));
         assert_eq!(say(Lang::En, "stat.next", &[&ago(Lang::En, 12)]), format!("Next epoch in{n}12{n}s"));
+        // A word is no figure: the country breaks as the words around it.
+        assert_eq!(say(Lang::Ko, "tor.warn.body", &["중국"]).matches(n).count(), 0);
     }
 }

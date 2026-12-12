@@ -69,7 +69,7 @@ pub(super) fn vpn_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wro
         let clicked = setting(ui, cx, "set.vpn.which", which, which_about, |ui| picker(ui, &t, &shown, 180.0, open).clicked());
         let mut open = open ^ clicked;
         if wrong.contains(&Wrong::Vpn) && !open {
-            widgets::line(ui, RichText::new(tr(lang, "set.vpn.bad")).size(tokens::META).color(t.bad));
+            widgets::note(ui, RichText::new(tr(lang, "set.vpn.bad")).size(tokens::META).color(t.bad));
             ui.add_space(8.0);
         }
         if open && list(ui, cx, d) {

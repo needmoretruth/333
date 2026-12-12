@@ -18,7 +18,7 @@ mod vpn;
 use crate::catalog::{Lang, tr};
 use crate::link::{Order, Snapshot};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, card, info, para, row, seal, segments, theme_switch};
+use crate::ui::widgets::{self, card, info, para, row, segments, theme_switch};
 use draft::Draft;
 use egui::{Align, Id, Layout, RichText, Ui};
 
@@ -78,8 +78,8 @@ pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about:
     out
 }
 
-/// The header: the 333 seal, the app's name, the theme switch and the language
-/// switch, over a hairline, as the site's header.
+/// The header: the sites' lockup (the N, 333's candles and name), the theme
+/// switch and the language switch, over a hairline, as the site's header.
 fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     let lang = cx.lang;
@@ -88,9 +88,7 @@ fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui,
         tokens::HEADER,
         |ui| {
-            seal(ui, &t);
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(RichText::new(tr(lang, "app.name")).family(crate::ui::fonts::strong()).size(tokens::TEXT).color(t.ink)).selectable(false));
+            crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"));
         },
         |ui| {
             if let Some(l) = segments(ui, &t, Id::unique("lang"), &choices, lang) {

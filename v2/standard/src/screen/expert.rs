@@ -21,7 +21,7 @@ fn wrong_line(ui: &mut Ui, lang: Lang, t: &Tokens, wrong: &[Wrong], which: Wrong
         Wrong::Neighbours => say(lang, "set.bad_number", &[&NEIGHBOURS_RANGE.0.to_string(), &NEIGHBOURS_RANGE.1.to_string()]),
         _ => tr(lang, "set.bad_address").to_string(),
     };
-    widgets::line(ui, RichText::new(text).size(tokens::META).color(t.bad));
+    widgets::note(ui, RichText::new(text).size(tokens::META).color(t.bad));
     ui.add_space(8.0);
 }
 
@@ -133,7 +133,7 @@ fn duties_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft) {
         divider(ui, &t);
         toggle(ui, cx, "set.lookups", &mut d.lookups, true);
         ui.add_space(4.0);
-        widgets::line(ui, RichText::new(tr(lang, "set.duties.note")).size(tokens::META).color(t.dim));
+        widgets::note(ui, RichText::new(tr(lang, "set.duties.note")).size(tokens::META).color(t.dim));
         ui.add_space(12.0);
     });
 }
@@ -148,7 +148,7 @@ fn serving_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft) {
         for (key, value) in [("set.period", window), ("set.caps", caps)] {
             divider(ui, &t);
             setting(ui, cx, key, tr(lang, key), "", |ui| {
-                tag(ui, &t, tr(lang, "set.fixed"), t.faint);
+                tag(ui, &t, tr(lang, "set.fixed"), t.dim);
                 ui.add(egui::Label::new(RichText::new(value).size(tokens::META).color(t.dim)).selectable(false));
             });
         }
@@ -172,7 +172,7 @@ pub(super) fn apply_bar(ui: &mut Ui, cx: &mut Cx<'_>) {
             ui,
             52.0,
             |ui| {
-                widgets::line(ui, RichText::new(tr(lang, "set.apply.note")).size(tokens::META).color(t.dim));
+                widgets::note(ui, RichText::new(tr(lang, "set.apply.note")).size(tokens::META).color(t.dim));
             },
             |ui| {
                 apply = button(ui, &t, tr(lang, "set.apply"), true, ready.is_some()).clicked();

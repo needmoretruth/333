@@ -81,6 +81,24 @@ pub const LIGHT: &[(&str, [u8; 4])] = &[
     ("tint-strong", [24, 22, 20, 28]),
 ];
 
+/// One layer of a shadow: whether it is inset, [x, y, blur, spread] in pixels, and its colour.
+pub type ShadowLayer = (bool, [f32; 4], [u8; 4]);
+
+/// Every shadow of the light ground, by its token name: its layers.
+pub const LIGHT_SHADOWS: &[(&str, &[ShadowLayer])] = &[
+    ("elev-1", &[(false, [0_f32, 1_f32, 2_f32, 0_f32], [28, 22, 19, 13]), (false, [0_f32, 2_f32, 6_f32, -2_f32], [28, 22, 19, 15])]),
+    ("elev-2", &[(false, [0_f32, 2_f32, 6_f32, -2_f32], [28, 22, 19, 26]), (false, [0_f32, 12_f32, 28_f32, -10_f32], [28, 22, 19, 46])]),
+    ("elev-3", &[(false, [0_f32, 4_f32, 8_f32, -3_f32], [28, 22, 19, 31]), (false, [0_f32, 18_f32, 40_f32, -10_f32], [28, 22, 19, 51])]),
+    ("n-face-lift", &[(true, [0_f32, 1_f32, 0_f32, 0_f32], [255, 255, 255, 71]), (false, [0_f32, 10_f32, 22_f32, -14_f32], [229, 60, 1, 191])]),
+    ("n-face-lift-press", &[(true, [0_f32, 1_f32, 0_f32, 0_f32], [255, 255, 255, 51]), (false, [0_f32, 4_f32, 10_f32, -8_f32], [229, 60, 1, 179])]),
+];
+
+/// Every share of the light ground (a percentage token), from 0 to 1.
+pub const LIGHT_SHARES: &[(&str, f32)] = &[
+    ("glow-core", 0_f32),
+    ("glow-wide", 0.05_f32),
+];
+
 /// Every colour of the dark ground, by its token name.
 pub const DARK: &[(&str, [u8; 4])] = &[
     ("accent-bg", [254, 115, 3, 255]),
@@ -156,6 +174,21 @@ pub const DARK: &[(&str, [u8; 4])] = &[
     ("surface-strong", [44, 40, 38, 255]),
     ("tint", [242, 236, 228, 15]),
     ("tint-strong", [242, 236, 228, 28]),
+];
+
+/// Every shadow of the dark ground, by its token name: its layers.
+pub const DARK_SHADOWS: &[(&str, &[ShadowLayer])] = &[
+    ("elev-1", &[(false, [0_f32, 1_f32, 2_f32, 0_f32], [0, 0, 0, 107]), (false, [0_f32, 2_f32, 8_f32, -2_f32], [0, 0, 0, 92])]),
+    ("elev-2", &[(false, [0_f32, 4_f32, 10_f32, -4_f32], [0, 0, 0, 153]), (false, [0_f32, 16_f32, 36_f32, -10_f32], [0, 0, 0, 168])]),
+    ("elev-3", &[(false, [0_f32, 6_f32, 14_f32, -4_f32], [0, 0, 0, 168]), (false, [0_f32, 26_f32, 56_f32, -12_f32], [0, 0, 0, 184])]),
+    ("n-face-lift", &[(true, [0_f32, 1_f32, 0_f32, 0_f32], [255, 255, 255, 61]), (false, [0_f32, 10_f32, 26_f32, -14_f32], [254, 84, 1, 153])]),
+    ("n-face-lift-press", &[(true, [0_f32, 1_f32, 0_f32, 0_f32], [255, 255, 255, 46]), (false, [0_f32, 4_f32, 12_f32, -8_f32], [254, 84, 1, 140])]),
+];
+
+/// Every share of the dark ground (a percentage token), from 0 to 1.
+pub const DARK_SHARES: &[(&str, f32)] = &[
+    ("glow-core", 0.11_f32),
+    ("glow-wide", 0.09_f32),
 ];
 
 /// Every length, in CSS pixels, by its token name.

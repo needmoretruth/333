@@ -6,9 +6,9 @@
 //! shows on every node and gives no power.
 
 use super::Cx;
-use crate::catalog::{ago, count, say, tr};
+use crate::catalog::{count, rough, say, tr};
 use crate::ui::tokens;
-use crate::ui::widgets::{button, option, para, section};
+use crate::ui::widgets::{button, option, para, section, wait_bar};
 use egui::{Id, Label, RichText, Ui};
 use n333_run_std::naming;
 use std::sync::{Once, OnceLock};
@@ -16,10 +16,12 @@ use std::sync::{Once, OnceLock};
 /// The counts the window offers: the one every name has, and two steps more.
 const CHOICES: [u8; 3] = [3, 6, 9];
 
+/// What [`rate`] measured.
+static RATE: OnceLock<f64> = OnceLock::new();
+
 /// Names this computer tries a second on all its threads, measured once on
-/// a thread of its own (about a fifth of a second) the first time it is asked.
+/// a thread of its own (about a third of a second) the first time it is asked.
 fn rate() -> Option<f64> {
-    static RATE: OnceLock<f64> = OnceLock::new();
     static ASKED: Once = Once::new();
     ASKED.call_once(|| {
         std::thread::spawn(|| {
@@ -29,11 +31,12 @@ fn rate() -> Option<f64> {
     RATE.get().copied()
 }
 
-/// Seconds a search for `threes` takes on average at `rate`, as a person says it.
+/// Seconds a search for `threes` takes on average at `rate`, roughly, as a
+/// person says an estimate ("about 5 hours").
 fn takes(cx: &Cx<'_>, threes: u8, rate: f64) -> String {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a span shown to a person")]
     let s = naming::expected_seconds(threes, rate).round() as u64;
-    ago(cx.lang, s.max(1))
+    rough(cx.lang, s.max(1))
 }
 
 /// The choice of how many 3s the name starts with; returns it.
@@ -44,9 +47,13 @@ pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>) -> u8 {
     // again on opening, before this window was asked anything.
     let mut picked = standing(cx.home).map(|s| s.want).or_else(|| ui.data(|d| d.get_temp::<u8>(id))).unwrap_or(CHOICES[0]);
     section(ui, &t, tr(lang, "name.title"));
-    ui.add_space(14.0);
-    // While the nano searches, the speed it measured, so the two agree.
-    let measured = standing(cx.home).map(|s| s.rate).or_else(rate);
+    // The window's own measure, also while the nano searches, so the choices
+    // keep the figure the user picked from. A search already running when the
+    // window opened has the nano's: measuring beside it would count it slow.
+    let measured = match standing(cx.home) {
+        Some(s) => Some(RATE.get().copied().unwrap_or(s.rate)),
+        None => rate(),
+    };
     if measured.is_none() {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
     }
@@ -89,17 +96,47 @@ fn standing(home: &std::path::Path) -> Option<Standing> {
     })
 }
 
-/// While the first run's search runs: how it stands and the button that stops
-/// it with the best name found. Returns whether it showed.
+/// Names a second the search really makes: the tries counted since the window
+/// first saw this search, over the time since, once that is two seconds long.
+/// Until then the speed measured before it began (the window's own, which the
+/// choices showed; the nano's if the window never measured), so the time shown
+/// keeps to what the user picked from and then settles on the true speed.
+fn speed(ui: &Ui, s: &Standing) -> f64 {
+    let id = Id::unique(("name-search-seen", s.want));
+    let now = ui.input(|i| i.time);
+    let (since, from) = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || (now, s.tried)));
+    let (secs, tried) = (now - since, s.tried.saturating_sub(from));
+    #[allow(clippy::cast_precision_loss, reason = "a rate")]
+    let real = (secs >= 2.0 && tried > 0).then(|| tried as f64 / secs);
+    real.or_else(|| RATE.get().copied()).unwrap_or(s.rate)
+}
+
+/// How far the search is, as the shared wait shows it: the chance it would have
+/// found the name by now (each try one in 16^want), kept under the end while
+/// it runs.
+fn share(s: &Standing) -> f32 {
+    #[allow(clippy::cast_precision_loss, reason = "a share")]
+    let tries = s.tried as f64 / naming::expected_seconds(s.want, 1.0);
+    #[allow(clippy::cast_possible_truncation, reason = "a share")]
+    let p = (1.0 - (-tries).exp()) as f32;
+    p.min(0.95)
+}
+
+/// While the first run's search runs: what it looks for and how long that takes
+/// on average, the shared long wait's bar, how many names it tried and the best
+/// so far, and the button that stops it with the best name found. Returns
+/// whether it showed.
 pub(super) fn searching(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     let Some(s) = standing(cx.home) else { return false };
     let (lang, t) = (cx.lang, cx.t);
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
-    let line = say(lang, "name.looking", &[&s.want.to_string(), &takes(cx, s.want, s.rate)]);
+    let line = say(lang, "name.looking", &[&s.want.to_string(), &takes(cx, s.want, speed(ui, &s))]);
     ui.add(Label::new(RichText::new(line).size(tokens::TEXT).color(t.ink)).wrap().selectable(false));
-    ui.add_space(6.0);
-    let best = say(lang, "name.best", &[&s.threes.to_string(), &count(s.tried)]);
-    ui.add(Label::new(RichText::new(best).size(tokens::META).color(t.dim)).wrap().selectable(false));
+    ui.add_space(8.0);
+    wait_bar(ui, &t, share(&s));
+    ui.add_space(8.0);
+    let tried = if s.tried == 0 { tr(lang, "name.starting").to_string() } else { say(lang, "name.tried", &[&count(s.tried), &s.threes.to_string()]) };
+    ui.add(Label::new(RichText::new(tried).size(tokens::META).color(t.dim)).wrap().selectable(false));
     ui.add_space(14.0);
     let stopping = cx.home.join("naming.stop").exists();
     if button(ui, &t, tr(lang, if stopping { "name.stopping" } else { "name.stop" }), false, !stopping).clicked() {

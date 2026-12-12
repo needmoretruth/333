@@ -3,9 +3,10 @@
 //! at the width the window opens at), the same values the333.dev and every NMT
 //! site draw with. A token changed there reaches the window at its next build;
 //! a name the window reads and the copy lacks fails to compile (the sizes) or
-//! fails a test (the colours). Flat colours only: no gradient, no shadow.
+//! fails a test (the colours). Gradients are drawn from these colours in
+//! `face.rs`; shadows and the page light are read as the shared copy gives them.
 
-use super::shared::{DARK, LIGHT, SIZES, TIMES};
+use super::shared::{DARK, DARK_SHADOWS, DARK_SHARES, LIGHT, LIGHT_SHADOWS, LIGHT_SHARES, SIZES, TIMES};
 use egui::Color32;
 use std::sync::LazyLock;
 
@@ -77,8 +78,6 @@ pub const SECTION: f32 = size("t-h4");
 pub const FIGURE: f32 = size("t-figure");
 /// The state line at the top, and the title of a first-run step.
 pub const HERO: f32 = size("t-title");
-/// The 333 mark.
-pub const MARK: f32 = 15.0;
 /// A row with a switch.
 pub const ROW: f32 = size("h-xl");
 /// Buttons and fields.
@@ -157,10 +156,38 @@ pub struct Tokens {
     pub quiet: Color32,
     /// The ground of a warning (`n-yellow-soft`).
     pub quiet_soft: Color32,
+    /// The edge of a warning's banner (`n-yellow-line`).
+    pub quiet_line: Color32,
     /// Lost, failed (`n-red-ink`).
     pub bad: Color32,
     /// The ground of a failure (`n-red-soft`).
     pub bad_soft: Color32,
+    /// The N's five oranges, lightest first (`facet-1` to `facet-5`): the face of
+    /// the one thing the screen asks for is drawn from them.
+    pub facets: [Color32; 5],
+    /// The dot of a state that is fine (`n-green`), waiting (`n-yellow`) or failed (`n-red`).
+    pub dot_good: Color32,
+    /// See [`Tokens::dot_good`].
+    pub dot_wait: Color32,
+    /// See [`Tokens::dot_good`].
+    pub dot_bad: Color32,
+}
+
+/// One layer of a shadow: inset, offset x and y, blur, spread, colour.
+pub use super::shared::ShadowLayer as Layer;
+
+/// The shadow `name` of the theme (`elev-1`, `n-face-lift`), as layers; none when the copy lacks it.
+#[must_use]
+pub fn shadow(dark: bool, name: &str) -> &'static [Layer] {
+    let all = if dark { DARK_SHADOWS } else { LIGHT_SHADOWS };
+    all.iter().find(|(n, _)| *n == name).map_or(&[], |(_, layers)| layers)
+}
+
+/// The share `name` of the theme (`glow-core`), 0 to 1; 0 when the copy lacks it.
+#[must_use]
+pub fn share(dark: bool, name: &str) -> f32 {
+    let all = if dark { DARK_SHARES } else { LIGHT_SHARES };
+    all.iter().find(|(n, _)| *n == name).map_or(0.0, |(_, v)| *v)
 }
 
 /// The colour `name` of `ground`; a name the copy lacks is magenta, which a test forbids.
@@ -195,8 +222,13 @@ fn read(dark: bool) -> Tokens {
         picked_edge: pick("edge-picked"),
         quiet: pick("n-yellow-ink"),
         quiet_soft: pick("n-yellow-soft"),
+        quiet_line: pick("n-yellow-line"),
         bad: pick("n-red-ink"),
         bad_soft: pick("n-red-soft"),
+        facets: [pick("facet-1"), pick("facet-2"), pick("facet-3"), pick("facet-4"), pick("facet-5")],
+        dot_good: pick("n-green"),
+        dot_wait: pick("n-yellow"),
+        dot_bad: pick("n-red"),
     }
 }
 
@@ -245,13 +277,29 @@ mod tests {
                 t.picked_edge,
                 t.quiet,
                 t.quiet_soft,
+                t.quiet_line,
                 t.bad,
                 t.bad_soft,
+                t.dot_good,
+                t.dot_wait,
+                t.dot_bad,
             ];
+            assert!(!t.facets.contains(&magenta), "a facet is missing from shared.rs");
             assert!(!all.contains(&magenta), "a name is missing from shared.rs");
         }
         // The page of needmoretruth.com, not white.
         assert_eq!(light().ground, Color32::from_rgb(244, 243, 241));
         assert_ne!(light().ink, dark().ink);
+    }
+
+    /// The face's lift and the cards' shadow come from the shared copy in both themes.
+    #[test]
+    fn the_shadows_come_from_the_shared_tokens() {
+        for dark in [false, true] {
+            assert!(shadow(dark, "n-face-lift").iter().any(|(inset, ..)| *inset), "the face's light along its top");
+            assert!(shadow(dark, "n-face-lift").iter().any(|(inset, ..)| !*inset), "the face's shadow under it");
+            assert!(!shadow(dark, "elev-1").is_empty());
+        }
+        assert!(share(true, "glow-core") > share(false, "glow-core"), "the page light is stronger on the dark ground");
     }
 }

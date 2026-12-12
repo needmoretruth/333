@@ -136,12 +136,15 @@ fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
     let open = typed.open == Some(which);
     let shown = name_of(id, list, lang);
     let about = tr(lang, if which == Open::Place { "tag.affiliation.about" } else { "tag.message.about" });
+    // The pickers first, at the row's end, so the two stand one over the other;
+    // the place's number before its picker.
     let clicked = setting(ui, cx, key, tr(lang, key), about, |ui| {
+        let clicked = picker(ui, &t, &shown, 150.0, open).clicked();
         if which == Open::Place {
-            field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), 84.0, 1);
             ui.add_space(6.0);
+            field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), 84.0, 1);
         }
-        picker(ui, &t, &shown, 150.0, open).clicked()
+        clicked
     });
     if clicked {
         typed.open = if open { None } else { Some(which) };
@@ -186,8 +189,12 @@ fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank) {
 fn sample(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let Some(s) = cx.snap.status.as_ref() else { return };
-    divider(ui, &t);
     let (counted, tagged) = s.tags;
+    // A node that sees no believer yet has nothing to say of their tags.
+    if counted == 0 {
+        return;
+    }
+    divider(ui, &t);
     let head = if tagged == 0 { tr(lang, "tag.none_yet").to_string() } else { say(lang, "tag.sample", &[&count(counted), &count(tagged)]) };
     widgets::row(
         ui,
@@ -225,7 +232,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         pick_row(ui, cx, &mut typed, Open::Place);
         let number = typed.number();
         if number.is_none() {
-            widgets::line(ui, RichText::new(tr(lang, "tag.bad_number")).size(tokens::META).color(t.bad));
+            widgets::note(ui, RichText::new(tr(lang, "tag.bad_number")).size(tokens::META).color(t.bad));
             ui.add_space(8.0);
         }
         divider(ui, &t);
@@ -239,7 +246,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
                     ui,
                     52.0,
                     |ui| {
-                        widgets::line(ui, RichText::new(tr(lang, "tag.save.note")).size(tokens::META).color(t.dim));
+                        widgets::note(ui, RichText::new(tr(lang, "tag.save.note")).size(tokens::META).color(t.dim));
                     },
                     |ui| save = button(ui, &t, tr(lang, "tag.save"), true, true).clicked(),
                 );

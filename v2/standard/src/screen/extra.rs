@@ -76,7 +76,8 @@ pub(super) fn install(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
     }
     if let Some(j) = job.filter(|_| open) {
-        let text = if j.running { tr(lang, "mod.install.working").to_string() } else { j.said.lines().last().unwrap_or_default().to_string() };
+        let text =
+            if j.running { tr(lang, "mod.install.working").to_string() } else { crate::catalog::from_nano(lang, j.said.lines().last().unwrap_or_default()) };
         let colour = if j.running {
             t.quiet
         } else if j.ok {

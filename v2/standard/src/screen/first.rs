@@ -58,7 +58,6 @@ fn way(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     let id = Id::unique("first-way-tor");
     let mut tor_on = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     section(ui, &t, tr(lang, "first.way"));
-    ui.add_space(14.0);
     if option(ui, &t, tr(lang, "first.direct"), tr(lang, "first.direct.about"), !tor_on).clicked() {
         tor_on = false;
         tor::close_first(ui);
@@ -99,6 +98,29 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         entry = Some(Entry { tor: tor_on, ..Entry::default() });
     }
     failed(ui, cx, KIND, "first.failed");
+    // The task of the moment first: making a node. Joining by an invitation and
+    // restoring from a backup are for the few who have one, a click away; open
+    // while a restore runs or has failed, so its state stays in sight.
+    let other = Id::unique("first-other-open");
+    let open = ui.data(|d| d.get_temp::<bool>(other)).unwrap_or(false) || restoring || ended(cx, RESTORE).is_some_and(|d| !d.ok);
+    if !open {
+        ui.add_space(16.0);
+        if button(ui, &t, tr(lang, "first.other"), false, true).clicked() {
+            ui.data_mut(|d| d.insert_temp(other, true));
+        }
+    } else if let Some(e) = others(ui, cx, running, restoring, tor_on) {
+        entry = Some(e);
+    }
+    if let Some(e) = entry {
+        cx.orders.push(Order::Enter(Entry { threes, ..e }));
+    }
+}
+
+/// Joining by an invitation and restoring from a backup, under the first task; the
+/// entry either asks for.
+fn others(ui: &mut Ui, cx: &mut Cx<'_>, running: bool, restoring: bool, tor_on: bool) -> Option<Entry> {
+    let (lang, t) = (cx.lang, cx.t);
+    let mut entry = None;
     section(ui, &t, tr(lang, "first.invite"));
     let id = Id::unique("first-invite-text");
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
@@ -122,9 +144,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if let Some(backup) = restore(ui, cx, running, restoring) {
         entry = Some(Entry { tor: tor_on, invite, backup: Some(backup), ..Entry::default() });
     }
-    if let Some(e) = entry {
-        cx.orders.push(Order::Enter(Entry { threes, ..e }));
-    }
+    entry
 }
 
 /// Why the job of kind `kind` failed, under the heading `title`, if it did.
@@ -133,7 +153,7 @@ fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str, title: &str) {
     if let Some(d) = ended(cx, kind).filter(|d| !d.ok) {
         ui.add_space(12.0);
         ui.add(Label::new(RichText::new(tr(lang, title)).family(strong()).size(tokens::META).color(t.bad)).selectable(false));
-        ui.add(Label::new(RichText::new(&d.said).size(tokens::META).color(t.bad)).wrap());
+        ui.add(Label::new(RichText::new(crate::catalog::from_nano(lang, &d.said)).size(tokens::META).color(t.bad)).wrap());
     }
 }
 
@@ -186,19 +206,25 @@ pub(super) fn backup(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
         return false;
     }
     section(ui, &t, tr(lang, "backup.title"));
-    ui.add_space(14.0);
-    ui.add(Label::new(RichText::new(&code).family(egui::FontFamily::Monospace).size(17.0).color(t.ink)).wrap());
-    ui.add_space(12.0);
-    ui.add(Label::new(RichText::new(tr(lang, "backup.about")).size(tokens::TEXT).color(t.dim)).wrap().selectable(false));
-    ui.add_space(16.0);
     let was_copied = ui.data(|d| d.get_temp::<bool>(copied)).unwrap_or(false);
     let mut copy = false;
-    let done = row(
-        ui,
-        tokens::ROW,
-        |ui| copy = button(ui, &t, tr(lang, if was_copied { "backup.copied" } else { "backup.copy" }), false, true).clicked(),
-        |ui| button(ui, &t, tr(lang, "backup.done"), true, true).clicked(),
-    );
+    // A card, as every other part of the screen: the code, why to keep it, and
+    // its two buttons.
+    let done = widgets::card(ui, &t, |ui| {
+        ui.add_space(16.0);
+        ui.add(Label::new(RichText::new(&code).family(egui::FontFamily::Monospace).size(17.0).color(t.ink)).wrap());
+        ui.add_space(12.0);
+        ui.add(Label::new(RichText::new(tr(lang, "backup.about")).size(tokens::TEXT).color(t.dim)).wrap().selectable(false));
+        ui.add_space(12.0);
+        let done = row(
+            ui,
+            tokens::ROW,
+            |ui| copy = button(ui, &t, tr(lang, if was_copied { "backup.copied" } else { "backup.copy" }), false, true).clicked(),
+            |ui| button(ui, &t, tr(lang, "backup.done"), true, true).clicked(),
+        );
+        ui.add_space(8.0);
+        done
+    });
     if copy {
         ui.ctx().copy_text(code);
         ui.data_mut(|d| d.insert_temp(copied, true));
@@ -206,7 +232,6 @@ pub(super) fn backup(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
     if done {
         ui.data_mut(|d| d.insert_temp(kept, true));
     }
-    widgets::divider(ui, &t);
     true
 }
 

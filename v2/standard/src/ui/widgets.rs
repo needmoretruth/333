@@ -3,6 +3,7 @@
 //! part of the same name is on its sites (`~/nmt/ui`, `components.css`): the
 //! button, the switch, the field, the tray of choices, the list and the card.
 
+use super::face::{Look, face, lifted_face, shadow_shapes};
 use super::fonts::{medium, strong};
 use super::tokens::{self, Tokens};
 use egui::{
@@ -35,7 +36,14 @@ pub fn switch(ui: &mut Ui, t: &Tokens, id: Id, on: bool, enabled: bool, label: &
     let share = if enabled { 1.0 } else { 0.45 };
     let p = ui.painter();
     let off_track = if response.hovered() && enabled { t.raised_strong.gamma_multiply(1.4) } else { t.raised_strong };
-    p.rect_filled(rect, round, faded(lerp_colour(off_track, t.seal, how_far), share));
+    // Off a grey track; on the N's face edged with its deep facet, fading in as the knob slides.
+    p.rect_filled(rect, round, faded(off_track, share));
+    if how_far > 0.0 {
+        let mut on = *t;
+        on.facets = t.facets.map(|c| faded(c, how_far * share));
+        on.ground = faded(t.ground, how_far * share);
+        face(p, rect, 14.0, &on, if enabled { Look::Rest } else { Look::Off });
+    }
     p.rect_stroke(rect, round, Stroke::new(1.0, faded(lerp_colour(t.control, t.seal_edge, how_far), share)), StrokeKind::Inside);
     let knob = pos2(egui::lerp(rect.left() + 14.0..=rect.right() - 14.0, how_far), rect.center().y);
     p.circle_filled(knob + vec2(0.0, 1.0), 11.5, faded(Color32::from_black_alpha(36), share));
@@ -82,13 +90,34 @@ pub fn tag(ui: &mut Ui, t: &Tokens, text: &str, colour: Color32) {
     ui.painter().galley(rect.center() - g.size() / 2.0, g, colour);
 }
 
+/// The shared long wait's bar (`.nmt-wait-bar`): a 4 px pill track the width of
+/// the column, filled to `done` (0 to 1) with the face's run of three facets
+/// laid over the whole track (`--n-face-run`), so the colour under a point stays
+/// put while the bar grows.
+pub fn wait_bar(ui: &mut Ui, t: &Tokens, done: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(2), t.raised_strong);
+    let end = rect.left() + rect.width() * done.clamp(0.0, 1.0);
+    let last = if t.dark { t.facets[3] } else { t.facets[4] };
+    let runs = [(0.0, 0.30, t.facets[1]), (0.30, 0.68, t.facets[2]), (0.68, 1.0, last)];
+    let clip = p.with_clip_rect(egui::Rect::from_min_max(rect.min, egui::pos2(end, rect.max.y)));
+    for (from, to, colour) in runs {
+        let part = egui::Rect::from_x_y_ranges(rect.left() + rect.width() * from..=rect.left() + rect.width() * to, rect.y_range());
+        // The ends of the run are the pill's own: round only the outer corners.
+        let round = CornerRadius { nw: u8::from(from == 0.0) * 2, sw: u8::from(from == 0.0) * 2, ne: 0, se: 0 };
+        clip.rect_filled(part, round, colour);
+    }
+}
+
 /// A button, as the shared one: `main` is the one thing the screen asks for,
 /// filled in the ecosystem's orange; the others are the shared secondary
 /// button, a grey fill. One that cannot be pressed is drawn faded.
 pub fn button(ui: &mut Ui, t: &Tokens, text: &str, main: bool, enabled: bool) -> Response {
     let font = FontId::new(tokens::TEXT, medium());
     let share = if enabled { 1.0 } else { 0.45 };
-    let ink = faded(if main { t.on_seal } else { t.ink }, share);
+    // The face's label stays the warm ink; off, it fades as the shared one does (--n-face-off-ink).
+    let ink = if main && !enabled { lerp_colour(t.ground, t.ink, 0.46) } else { faded(if main { t.on_seal } else { t.ink }, share) };
     let g = ui.painter().layout_no_wrap(text.into(), font, ink);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * f32::from(tokens::CARD_X), tokens::CONTROL), sense);
@@ -96,9 +125,17 @@ pub fn button(ui: &mut Ui, t: &Tokens, text: &str, main: bool, enabled: bool) ->
     let hover = response.hovered() && enabled;
     let p = ui.painter();
     if main {
-        let fill = if hover { lerp_colour(t.seal, t.seal_edge, 0.5) } else { t.seal };
-        p.rect_filled(rect, round, faded(fill, share));
-        p.rect_stroke(rect, round, Stroke::new(1.0, faded(t.seal_edge, share)), StrokeKind::Inside);
+        // The N's face: its planes, its light along the top, its orange shadow under it.
+        let look = if !enabled {
+            Look::Off
+        } else if response.is_pointer_button_down_on() {
+            Look::Press
+        } else if hover {
+            Look::Hover
+        } else {
+            Look::Rest
+        };
+        lifted_face(p, rect, f32::from(tokens::RADIUS_CONTROL), t, look);
     } else {
         p.rect_filled(rect, round, faded(if hover { t.raised_strong } else { t.raised }, share));
     }
@@ -160,8 +197,10 @@ pub fn choice(ui: &mut Ui, t: &Tokens, name: &str, second: &str, picked: bool) -
     // not every name of the lists.
     let g = p.layout_no_wrap(name.into(), FontId::new(tokens::LABEL, FontFamily::Proportional), t.ink);
     p.galley(pos2(rect.left() + 10.0, rect.center().y - g.size().y / 2.0), g, t.ink);
-    let g = p.layout_no_wrap(second.into(), FontId::new(tokens::META, FontFamily::Proportional), t.faint);
-    p.galley(pos2(rect.right() - 10.0 - g.size().x, rect.center().y - g.size().y / 2.0), g, t.faint);
+    // The muted text colour, not the hint's: on the picked row's grey the hint
+    // read at 3.7:1 (light) and 4.0:1 (dark), under the 4.5:1 a line needs.
+    let g = p.layout_no_wrap(second.into(), FontId::new(tokens::META, FontFamily::Proportional), t.dim);
+    p.galley(pos2(rect.right() - 10.0 - g.size().x, rect.center().y - g.size().y / 2.0), g, t.dim);
     focus_ring(ui, rect, &response, t, tokens::RADIUS_SM);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, picked, name));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -186,7 +225,9 @@ pub fn option(ui: &mut Ui, t: &Tokens, name: &str, about: &str, picked: bool) ->
     p.rect_stroke(rect, round, edge, StrokeKind::Inside);
     let centre = pos2(rect.left() + pad + dot / 2.0, rect.top() + pad + name_h / 2.0);
     if picked {
-        p.circle_filled(centre, dot / 2.0, t.seal);
+        // The N's face in a round mark, edged with the deep facet (`.nmt-radio:checked`).
+        let r = Rect::from_center_size(centre, vec2(dot, dot));
+        face(p, r, dot / 2.0, t, Look::Rest);
         p.circle_stroke(centre, dot / 2.0 - 0.5, Stroke::new(1.0, t.seal_edge));
         p.circle_filled(centre, 4.0, t.on_seal);
     } else {
@@ -253,13 +294,21 @@ pub fn card<R>(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui) -> R) -> R {
         top: 4,
         bottom: 4,
     });
-    frame
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 0.0;
-            add(ui)
-        })
-        .inner
+    raised(ui, t, frame, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 0.0;
+        add(ui)
+    })
+}
+
+/// Draws `frame` with `add` in it lifted a hair off the page, as the shared
+/// raised card (`--elev-1`): its shadow is laid under it once its size is known.
+fn raised<R>(ui: &mut Ui, t: &Tokens, frame: Frame, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let under = ui.painter().add(egui::Shape::Noop);
+    let shown = frame.show(ui, add);
+    let shapes = shadow_shapes(shown.response.rect, f32::from(tokens::RADIUS_CARD), tokens::shadow(t.dark, "elev-1"));
+    ui.painter().set(under, egui::Shape::Vec(shapes));
+    shown.inner
 }
 
 /// A block of its own, as the shared card: raised, a hairline edge, its
@@ -270,22 +319,38 @@ pub fn panel<R>(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui) -> R) -> R {
         .stroke(Stroke::new(1.0, t.edge))
         .corner_radius(CornerRadius::same(tokens::RADIUS_CARD))
         .inner_margin(Margin::same(tokens::CARD_X));
-    frame
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            add(ui)
-        })
-        .inner
+    raised(ui, t, frame, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui)
+    })
 }
 
-/// A notice to read before going on, as the shared banner: the warning's soft
-/// yellow ground, its content inset.
+/// A notice to read before going on, as the shared warning banner
+/// (`.nmt-banner[data-tone=warning]`): the soft yellow ground inside its line,
+/// the catalogue's warning icon in the warning's ink, the content beside it.
 pub fn banner<R>(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let frame = Frame::new().fill(t.quiet_soft).corner_radius(CornerRadius::same(tokens::RADIUS_CONTROL)).inner_margin(Margin::same(16));
+    let frame = Frame::new()
+        .fill(t.quiet_soft)
+        .stroke(egui::Stroke::new(1.0, t.quiet_line))
+        .corner_radius(CornerRadius::same(tokens::RADIUS_CARD))
+        .inner_margin(Margin::same(16));
     frame
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            add(ui)
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.vertical(|ui| {
+                    ui.add_space(1.0);
+                    super::logo::icon(ui, "triangle-alert", 20.0, t.quiet);
+                });
+                ui.add_space(12.0);
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    add(ui)
+                })
+                .inner
+            })
+            .inner
         })
         .inner
 }
@@ -324,6 +389,11 @@ pub fn line(ui: &mut Ui, text: RichText) -> Response {
     ui.add(Label::new(text).truncate().selectable(false))
 }
 
+/// A sentence in one style that wraps rather than being cut (a note, an error).
+pub fn note(ui: &mut Ui, text: RichText) -> Response {
+    ui.add(Label::new(text).wrap().selectable(false))
+}
+
 /// Text that wraps, for explanations, as the shared row's description.
 pub fn para(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.add(Label::new(RichText::new(text).size(tokens::LABEL).color(t.dim)).wrap().selectable(false));
@@ -348,34 +418,6 @@ pub fn field(ui: &mut Ui, t: &Tokens, text: &mut String, hint: &str, width: f32,
     let r = ui.add(edit);
     // A long hint (a path) is cut in the field; the pointer shows it whole.
     if text.is_empty() && hint.chars().count() > 24 { r.on_hover_text_at_pointer(hint) } else { r }
-}
-
-/// The 333 mark, the site's: three numerals drawn as one stroke each (a flat top,
-/// a diagonal, a round bowl), `height` tall in `colour`. The geometry is the
-/// path of `site/favicon.svg` in its 42 by 18 box, stroke 3.6.
-pub fn mark(ui: &mut Ui, height: f32, colour: Color32) -> Response {
-    let k = height / 18.0;
-    let (rect, response) = ui.allocate_exact_size(vec2(42.0 * k, height), Sense::hover());
-    let (s, r) = (3.6_f32, 4.032_f32);
-    for i in 0..3 {
-        let o = rect.min + vec2(15.0 * i as f32 * k, 0.0);
-        let at = |x: f32, y: f32| o + vec2(x * k, y * k);
-        let mut points = vec![at(s / 2.0, s / 2.0), at(12.0 - s / 2.0, s / 2.0)];
-        let (cx, cy) = (12.0 - s / 2.0 - r, 18.0 - s / 2.0 - r);
-        // The bowl, clockwise from its top to 160 degrees.
-        let steps = 40;
-        for n in 0..=steps {
-            let a = (-90.0 + 250.0 * n as f32 / steps as f32).to_radians();
-            points.push(at(cx + r * a.cos(), cy + r * a.sin()));
-        }
-        ui.painter().add(egui::Shape::line(points, Stroke::new(s * k, colour)));
-    }
-    response
-}
-
-/// The header's mark: the drawn 333 in ink, 18 high.
-pub fn seal(ui: &mut Ui, t: &Tokens) -> Response {
-    mark(ui, 18.0, t.ink)
 }
 
 /// The light or dark switch, as the shared theme toggle: a sun in the light
