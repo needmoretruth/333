@@ -180,7 +180,10 @@ show which identity it belongs to without telling anything about its machine.
   node number. An identity's first node has number 0 (its nonce search starts
   at 0); a further node's nonce search starts at `n * 2^32` for a number `n >= 1`
   (`333-nano` draws it at random, so nodes made on different machines do not
-  meet) and stays below `(n + 1) * 2^32`. FROZEN for document version 1.
+  meet) and stays below `(n + 1) * 2^32`. FROZEN for document version 1. A
+  search for a name with more 3s (4.4) that runs out of a number's `2^32`
+  nonces goes on at the next number with that number's chain; nothing checks
+  the number, it only picks the chain seed below.
 - **Chain seed.** Node 0 makes its chains from the seed itself; node `n >= 1`
   from `H("333.v2.node.chain", seed, n as 4 bytes BE)`, with `seed` the seed
   the identity signs with. Its batch seeds come out of the chain seed as in
@@ -254,6 +257,60 @@ document only if it watches it: in a network larger than its watch (K, section
 Equivocation proofs never change a count, so a restore costs a believer nothing.
 Tested: `crates/engine/tests/restore.rs`; in the lab: `n333-lab restore` and,
 by hand in 333 Standard, `n333-lab restore-window`.
+
+### 4.4 Marks
+
+A program default, not a rule: nothing the network decides reads it. A name's
+mark is how many hex digits `3` its hash starts with, divided by three
+(`MARK_STEP`, `n333_wire::Identity::mark`): every name the network takes has
+step 1 (`333`), one that starts with six 3s step 2, nine step 3, and so on,
+one step for every three more without end. Programs show a mark of step 2 or
+more beside the name by the count of its step ("6 threes", "3이 6개"); the
+local API gives the exact count (`threes`, section 10). A mark gives no
+power: counting, the sample, neighbours and serving treat every name the
+same. It shows that someone spent the computing to find the name, and lets a
+name be told apart at a glance (11-29 B39).
+
+Each try is one hash of the document's last block per family (section 4), so
+each 3 more takes 16 times as many tries: `16^N` on average for `N` threes.
+Measured with `cargo run --release -p n333-run-std --example naming_speed`
+(2026-12-12, names of version 2, which name in two families, as version 3):
+
+| machine | names a second | 6 threes | 9 threes | 12 threes | 15 threes |
+|---|---|---|---|---|---|
+| Ryzen 5 7500F, one thread | 2.0 million | 8 s | 9.5 h | 4.5 years | 18,000 years |
+| Ryzen 5 7500F, 12 threads (busy desktop) | 7.4 to 8.7 million | 2 s | 2.2 to 2.6 h | 1.0 to 1.2 years | 4,200 years |
+| Ryzen 5 PRO 4650G, 12 threads | 8.7 million | 2 s | 2.2 h | 1.0 year | 4,200 years |
+
+**Making one.** `333-nano --threes N` (with `begin`, `join`, `enter` or `node
+add`) and the first run of 333 Standard search on every thread of the
+machine, say first how long that takes on average at the speed they measure
+there, and stop at the user's word (Enter; Standard's button, through the file
+`naming.stop` in the home) with the best name found. The search takes nonces
+in order from the node's number times `2^32` in chunks of `2^16` that the
+threads share, and ends at the first chunk holding a name with `N` threes once
+every chunk before it is done: so a search that runs to its end finds the
+first nonce with `N` threes, whatever the threads and however often it
+stopped and went on. A number's `2^32` nonces hold too few for nine 3s (one
+chance in 16 per number), so the search goes on into the next numbers (4.2).
+
+**Across a switch.** A crossing makes a new name (12.4), which would start the
+mark over. Once a release names a switch, everything in the document a
+crossing (or the move of a document of version 1) will make is known but its
+nonce. So a running node searches ahead, on half of one thread, for each of
+its identities of step 2 or more, for a nonce that keeps the step (the threes
+of the old step, `3 * step`), keeps where it stands in its journal
+(`named-<old name>`) and goes on from there after a restart; the crossing
+takes the nonce found, the best one so far when the search has not ended.
+At the speeds above a step-3 name is found in about a day on half a thread,
+and a release names its switch weeks ahead; a name of step 4 or more keeps
+its step only if its owner searches as long again (`333-nano --threes`
+cannot do it for a crossing yet), else it crosses with the best found. A
+document of version 1 of step 2 or more makes its move once its search ended,
+or from two epochs before the switch with the best found. A board's computer
+searches for the board, on every thread, when it makes the board's steps
+(12.4). A name of step 1 needs
+no search: the first nonce that makes it start with `333` keeps its step.
 
 ## 5. Frames
 
@@ -768,7 +825,7 @@ reads until the node closes the connection. The answer starts with the line
 
 | request | answer lines |
 |---|---|
-| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `counts` (the version of the official counts below, 1), `believers` and `praying` (the official counts of section 8 by this node's sample, a count when `exact` is 1: the network's believers, and the nodes whose leaf of the current epoch came), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`, `rotated` (the epoch of its newest rotation, or `-`), `owner` (16 hex digits, the first 8 bytes of the key it signs with: lines with one owner are the nodes of one identity, section 4.2), and `retired` (how many retired identities this node knows). `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). `listens` (1 when the node was given an address to listen on, so it needs neither a router port nor a door), `mapped` (the outside address a home router forwards to this node over UPnP, PCP or NAT-PMP, or `-`), `door` (the door this node holds open and states, or `-`), `doors-held` (doors other nodes hold open at this one). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, any `module-problem <name> <text>` and `module-notice <name> <text>` it reports, and one `module-value <name> <key> <value>` line for each other value of its last State (`modules.md`). Then the tag lines of section 11.5, at most the first 5 entries of each ranking |
+| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `counts` (the version of the official counts below, 1), `believers` and `praying` (the official counts of section 8 by this node's sample, a count when `exact` is 1: the network's believers, and the nodes whose leaf of the current epoch came), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`, `rotated` (the epoch of its newest rotation, or `-`), `owner` (16 hex digits, the first 8 bytes of the key it signs with: lines with one owner are the nodes of one identity, section 4.2), `threes` (how many hex digits `3` its hash starts with, section 4.4), then one `name-ahead <old name> created=<epoch> want=<threes> threes=<threes> nonce=<nonce or -> complete=0|1 name=<name or ->` line per local identity whose crossing at a named switch searches ahead for a name that keeps its mark (section 4.4: the epoch the new document is made in, the 3s wanted, the most found, its nonce, whether the search ended, and the name it makes once it did), and `retired` (how many retired identities this node knows). `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). `listens` (1 when the node was given an address to listen on, so it needs neither a router port nor a door), `mapped` (the outside address a home router forwards to this node over UPnP, PCP or NAT-PMP, or `-`), `door` (the door this node holds open and states, or `-`), `doors-held` (doors other nodes hold open at this one). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, any `module-problem <name> <text>` and `module-notice <name> <text>` it reports, and one `module-value <name> <key> <value>` line for each other value of its last State (`modules.md`). Then the tag lines of section 11.5, at most the first 5 entries of each ranking |
 | `tags` | the tag lines of section 11.5, every entry of each ranking |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `servers` | `net`, `genesis`, `epoch`, then `server <identity> <address> <epochs>` per watched identity whose address record offers serving recent records, `snapshot ...` per one that offers a snapshot and `history ...` per one that keeps past windows (spec/archive.md) |
@@ -1042,9 +1099,14 @@ height of the old one, the key of generation 0 of seed
 suite's own family `s` and the anchor of its chain 0, the old document's
 recovery commitments, the next node bridges of roots
 `guarded_g("333.v2.cross.bridge", every root)` for each bridge family `g`,
-the generation the identity is at, the old name as `ancestor`, and the first
-nonce from `node × 2^32` (the node's number, 4.2) that makes the name start
-with `333`. Vectors: kind `crossing`
+the generation the identity is at, the old name as `ancestor`, and a nonce
+that makes the name start with `333`: by default the first from `node × 2^32`
+(the node's number, 4.2) that keeps the old name's mark, searched ahead of the
+switch (4.4), else the first that starts with `333`. The nonce is the one part
+a taker does not check, so the choice changes no rule; every machine of the
+identity whose search ended makes the same document. (Until 0.12 the nonce was
+always the first that starts with `333`: a marked name lost its mark at every
+switch.) The vectors use the first that starts with `333`. Vectors: kind `crossing`
 (`new_document`, `new_identity`); the engine's record is checked against them
 in `crates/engine/tests/crossing.rs`.
 

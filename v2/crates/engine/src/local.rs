@@ -4,7 +4,9 @@ use alloc::vec::Vec;
 use n333_crypto::bridge::Roots;
 use n333_crypto::{Backup, Digest, PublicKey, SecretKey, Seed, Suite};
 use n333_presence::{Checkpoints, Tweak, Value, batch_seed_in, chain_seed_in, node_number};
-use n333_wire::{After, Identity, Inception, Prefix};
+use n333_wire::{After, Identity, Inception};
+
+pub use crate::unnamed::Unnamed;
 
 /// A local identity: its seed and signing key in memory, everything else on disk.
 /// After a recovery (spec/stable.md 12.5) the seed and key are the record's,
@@ -17,14 +19,14 @@ pub struct Local {
     pub id: Identity,
     /// Its identity document.
     pub inception: Inception,
-    seed: Seed,
-    key: SecretKey,
+    pub(crate) seed: Seed,
+    pub(crate) key: SecretKey,
     /// The public half of `key`, which tweaks the presence chains.
-    public: PublicKey,
+    pub(crate) public: PublicKey,
     /// The suite the key signs in and the chains hash in.
-    suite: Suite,
+    pub(crate) suite: Suite,
     /// The roots of the identity's bridges, when this process holds them.
-    roots: Option<Roots>,
+    pub(crate) roots: Option<Roots>,
 }
 
 impl core::fmt::Debug for Local {
@@ -125,21 +127,33 @@ impl Local {
     }
 
     fn make(seed: Seed, pledge: Pledge, epoch: u64, height: u8, node: u32, roots: Roots, made: Made) -> Option<(Self, Vec<u8>)> {
+        Self::unnamed(seed, pledge, epoch, height, node, roots, made).named(None)
+    }
+
+    fn unnamed(seed: Seed, pledge: Pledge, epoch: u64, height: u8, node: u32, roots: Roots, made: Made) -> Unnamed {
         let Made { suite, after } = made;
         let key = SecretKey::derive_in(suite, &seed, 0);
         let public = key.public();
-        let from = u64::from(node) << 32;
-        let tweak = Tweak::in_suite(suite, &public, 0);
-        let (anchor, marks) = Checkpoints::build(&batch_seed_in(suite, &chain_seed_in(suite, &seed, from), 0), &tweak, u32::from(height))?;
         let (next, recovery, bridges) = match pledge {
             Pledge::V1(next) => (next, None, None),
             Pledge::V2(r) => ([0; 32], Some(r), Some(roots.commitments())),
         };
-        let mut inception = Inception { created: epoch, height, key: public, anchor, next, recovery, bridges, after, nonce: 0 };
-        // The search stays within the node's number: a prefix turns up in about
-        // 4,096 tries, far below 2^32.
-        inception.nonce = inception.search(from, 1, u64::from(u32::MAX), |id| id.prefix() == Prefix::Faithful)?;
-        Some((Self { id: inception.identity(), inception, seed, key, public, suite, roots: Some(roots) }, marks.to_bytes()))
+        let base = Inception { created: epoch, height, key: public, anchor: [0; 32], next, recovery, bridges, after, nonce: u64::from(node) << 32 };
+        Unnamed { seed, key, suite, roots, base }
+    }
+
+    /// [`Self::create_from`] before its nonce is chosen: what a search for a
+    /// name with more threes hashes (spec/stable.md 4.4).
+    #[must_use]
+    pub fn unnamed_from(backup: &Backup, epoch: u64, height: u8, suite: Suite) -> Unnamed {
+        let recovery = backup.recovery_roots().commitments();
+        Self::unnamed(backup.sealed().seed(0), Pledge::V2(recovery), epoch, height, 0, backup.bridge_roots(), Made::new(suite))
+    }
+
+    /// [`Self::create_node`] before its nonce is chosen.
+    #[must_use]
+    pub fn unnamed_node(seed: Seed, recovery: [Digest; 2], epoch: u64, height: u8, node: u32, roots: Roots, suite: Suite) -> Option<Unnamed> {
+        (node > 0).then(|| Self::unnamed(seed, Pledge::V2(recovery), epoch, height, node, roots, Made::new(suite)))
     }
 
     /// The node number of this document (0 for an identity's first node).
@@ -163,30 +177,45 @@ impl Local {
     /// The new document a crossing in `epoch` to `suite` makes of this
     /// identity at key generation `generation` (spec/stable.md 12.4): the seed
     /// `Roots::cross_seed`, its key in the suite, the next bridges, the same
-    /// recovery commitments, this name as the ancestor, and its first chain.
-    /// Returns the new local half and that chain's checkpoints to store.
-    /// Deterministic, so every machine of the identity makes the same one;
-    /// `None` without the roots.
+    /// recovery commitments, this name as the ancestor, and its first chain;
+    /// its nonce `nonce` when that makes a name the network takes (one a
+    /// search found ahead, [`Self::unnamed_cross`]), else the first from this
+    /// node's number that does. Returns the new local half and that chain's
+    /// checkpoints to store. Deterministic for a given nonce, so every machine
+    /// of the identity makes the same one; `None` without the roots.
     #[must_use]
-    pub fn cross(&self, suite: Suite, epoch: u64, generation: u8) -> Option<(Self, Vec<u8>)> {
+    pub fn cross(&self, suite: Suite, epoch: u64, generation: u8, nonce: Option<u64>) -> Option<(Self, Vec<u8>)> {
+        self.unnamed_cross(suite, epoch, generation)?.named(nonce)
+    }
+
+    /// [`Self::cross`] before its nonce is chosen.
+    #[must_use]
+    pub fn unnamed_cross(&self, suite: Suite, epoch: u64, generation: u8) -> Option<Unnamed> {
         let roots = self.roots.as_ref()?;
         let recovery = self.inception.recovery?;
         let seed = Seed::from_bytes(roots.cross_seed(suite));
         let made = Made { suite, after: Some(After { suite: suite.number(), generation, ancestor: self.id.0 }) };
-        Self::make(seed, Pledge::V2(recovery), epoch, self.inception.height, self.node(), roots.next(), made)
+        Some(Self::unnamed(seed, Pledge::V2(recovery), epoch, self.inception.height, self.node(), roots.next(), made))
     }
 
     /// A document of version 1 made again with bridges in `epoch`, in the
     /// suite it runs on, its name as the ancestor: the same seed and key, the
     /// bridges it holds (else those [`Self::create`] takes from the seed), and
     /// the recovery bridges of its seed, which stands for its backup (a
-    /// document of version 1 committed to a key of the seed).
+    /// document of version 1 committed to a key of the seed). Its nonce as in
+    /// [`Self::cross`].
     #[must_use]
-    pub fn upgraded(&self, epoch: u64) -> Option<(Self, Vec<u8>)> {
+    pub fn upgraded(&self, epoch: u64, nonce: Option<u64>) -> Option<(Self, Vec<u8>)> {
+        self.unnamed_upgrade(epoch).named(nonce)
+    }
+
+    /// [`Self::upgraded`] before its nonce is chosen.
+    #[must_use]
+    pub fn unnamed_upgrade(&self, epoch: u64) -> Unnamed {
         let own = Backup::from_bytes(*self.seed.as_bytes());
         let roots = self.roots.clone().unwrap_or_else(|| own.bridge_roots());
         let made = Made { suite: self.suite, after: Some(After { suite: self.suite.number(), generation: 0, ancestor: self.id.0 }) };
-        Self::make(self.seed.clone(), Pledge::V2(own.recovery_roots().commitments()), epoch, self.inception.height, self.node(), roots, made)
+        Self::unnamed(self.seed.clone(), Pledge::V2(own.recovery_roots().commitments()), epoch, self.inception.height, self.node(), roots, made)
     }
 
     /// This identity under `next`, the document its crossing made

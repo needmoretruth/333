@@ -259,7 +259,7 @@ mod tests {
             let (local, _) = if v1 { Local::create_v1(seed.clone(), 100, 4) } else { Local::create(seed.clone(), 100, 4) }.ok_or("identity")?;
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             std::fs::write(seed_file(&dir, &local.id), [&seed.as_bytes()[..], &local.inception.to_bytes()].concat()).map_err(|e| e.to_string())?;
-            let made = n333_zero::crossing::steps(&local, switch, &genesis, 100, 1, &mut n333_engine::deterministic).ok_or("steps")?;
+            let made = n333_zero::crossing::steps(&local, switch, &genesis, 100, 1, &mut n333_engine::deterministic, &mut |_, _, _| None).ok_or("steps")?;
             assert_eq!(made.len(), if v1 { 2 } else { 1 });
             let mut from = local.id;
             for (_, next, _) in &made {

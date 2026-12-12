@@ -37,6 +37,10 @@ pub struct Move<'a> {
     pub network: &'a Identity,
     /// The rule number to write.
     pub rule: u16,
+    /// The nonce of the new document, when a search found one ahead that
+    /// keeps the name's mark (spec/stable.md 4.4); else the first that makes
+    /// a name the network takes.
+    pub nonce: Option<u64>,
 }
 
 /// The crossing `local` signs: the record, the new local half and the
@@ -51,7 +55,7 @@ pub fn crossing_record(local: &Local, to: &Move<'_>) -> Option<(Vec<u8>, Local, 
 #[must_use]
 pub fn crossing_with(local: &Local, to: &Move<'_>, key_sign: KeySign<'_>) -> Option<(Vec<u8>, Local, Vec<u8>)> {
     let v1 = local.inception.version() == 1;
-    let (next, marks) = if v1 { local.upgraded(to.epoch)? } else { local.cross(to.suite, to.epoch, to.generation)? };
+    let (next, marks) = if v1 { local.upgraded(to.epoch, to.nonce)? } else { local.cross(to.suite, to.epoch, to.generation, to.nonce)? };
     let body = Crossing { rule: to.rule, inception: local.inception.to_bytes().to_vec(), epoch: to.epoch, to: next.inception.to_bytes().to_vec() };
     let claim = bound(domain::REC_CROSS, to.network);
     let mut all = if v1 {
@@ -120,11 +124,15 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 _ => continue,
             };
             let generation = self.generation(&l.id);
+            // The nonce a search found ahead keeps the name's mark (4.4).
+            let Some((epoch, nonce)) = self.nonce_for(&l.id, upgrade, to.1) else {
+                continue;
+            };
             let Self { locals, platform, cfg, .. } = self;
             let Some(l) = locals.get(i) else {
                 continue;
             };
-            let to = Move { suite: to.0, epoch: to.1, generation, network: &network, rule: cfg.rule };
+            let to = Move { suite: to.0, epoch, generation, network: &network, rule: cfg.rule, nonce };
             let Some((bytes, next, marks)) = crossing_with(l, &to, &mut |k, d, b| Some(platform.sign(k, d, b))) else {
                 continue;
             };

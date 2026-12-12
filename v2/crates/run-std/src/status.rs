@@ -39,9 +39,19 @@ pub fn status_lines(engine: &Node) -> String {
     for (source, n) in &s.first_contacts {
         out.push_str(&format!("first-contacts {} {n}\n", format!("{source:?}").to_lowercase()));
     }
-    for m in &s.identities {
+    out.push_str(&identity_lines(&s.identities));
+    out.push_str(&ahead_lines(engine));
+    out.push_str(&format!("retired {}\n", s.retired));
+    out.push_str(&crate::tags::tag_lines(engine, STATUS_TAGS));
+    out
+}
+
+/// One `identity` line per watched node (spec/stable.md 10).
+fn identity_lines(identities: &[n333_engine::IdentityStatus]) -> String {
+    let mut out = String::new();
+    for m in identities {
         out.push_str(&format!(
-            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={} owner={:016x}\n",
+            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={} owner={:016x} threes={}\n",
             m.id.text(),
             u8::from(m.local),
             m.seen_for,
@@ -52,11 +62,30 @@ pub fn status_lines(engine: &Node) -> String {
             u8::from(m.reachable),
             u8::from(m.duplicity),
             m.rotated.map_or_else(|| "-".to_string(), |e| e.to_string()),
-            m.owner
+            m.owner,
+            m.id.threes()
         ));
     }
-    out.push_str(&format!("retired {}\n", s.retired));
-    out.push_str(&crate::tags::tag_lines(engine, STATUS_TAGS));
+    out
+}
+
+/// One `name-ahead` line per name searched ahead of a named switch
+/// (spec/stable.md 4.4 and 10).
+fn ahead_lines(engine: &Node) -> String {
+    let mut out = String::new();
+    for a in engine.names_ahead() {
+        let f = a.found;
+        out.push_str(&format!(
+            "name-ahead {} created={} want={} threes={} nonce={} complete={} name={}\n",
+            a.old.text(),
+            a.created,
+            a.want,
+            f.map_or(0, |f| f.threes),
+            f.map_or_else(|| "-".to_string(), |f| f.nonce.to_string()),
+            u8::from(f.is_some_and(|f| f.complete)),
+            f.and_then(|f| f.name).map_or_else(|| "-".to_string(), |n| n.text())
+        ));
+    }
     out
 }
 

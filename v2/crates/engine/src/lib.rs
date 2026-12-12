@@ -20,6 +20,7 @@
 extern crate alloc;
 
 mod accept;
+mod ahead;
 mod answer;
 mod check;
 mod command;
@@ -59,8 +60,10 @@ mod status;
 mod tag;
 mod take;
 mod took;
+mod unnamed;
 
 pub use accept::PENDING_BYTES;
+pub use ahead::{Ahead, Named};
 pub use answer::{JOIN_BYTES, answer_node, answer_source};
 pub use command::{Command, ConnId, Event, Seal};
 pub use contact::JoinFailure;
@@ -70,7 +73,7 @@ pub use engine::{Config, Engine, HISTORY_STANDARD, RELEASED_SWITCH, Switch, WATC
 pub use entry::Source;
 pub use find::FOUND_PEERS;
 pub use journal::{Journal, Log, MemJournal};
-pub use local::{Local, Pledge};
+pub use local::{Local, Pledge, Unnamed};
 pub use outbox::FRAME_BYTES;
 pub use platform::Platform;
 pub use pledge::Pledges;
