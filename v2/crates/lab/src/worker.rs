@@ -29,7 +29,13 @@ const PAGE: &str = "127.0.0.1:8787";
 /// When the namespaces or the processes cannot be set up.
 pub(crate) fn worker_run(bin: &str, site: &str, site_dir: &str, wrangler: &str, dir: &Path) -> io::Result<()> {
     let mut run = Run::new(bin, dir)?;
-    let result = scene(&mut run, site, site_dir, wrangler);
+    let mut group = None;
+    let result = scene(&mut run, site, site_dir, wrangler, &mut group);
+    // Wrangler runs workerd as its own children, which stopping wrangler leaves
+    // running: the whole group goes.
+    if let Some(g) = group {
+        let _ = std::process::Command::new("kill").args(["-TERM", "--", &format!("-{g}")]).status();
+    }
     run.stop();
     result
 }
@@ -39,7 +45,7 @@ fn standing(run: &Run, at: usize, id: &str) -> bool {
     crate::nodes::api(run, at).lines().any(|l| l.starts_with(&format!("identity {id} ")) && l.split(' ').any(|w| w == "standing=1"))
 }
 
-fn scene(run: &mut Run, site: &str, site_dir: &str, wrangler: &str) -> io::Result<()> {
+fn scene(run: &mut Run, site: &str, site_dir: &str, wrangler: &str, group: &mut Option<u32>) -> io::Result<()> {
     let (w, _, _) = network(run, site, site_dir, &[("k", 22)])?;
     let k = run.dir.join("k");
     std::fs::create_dir_all(k.join("home"))?;
@@ -49,8 +55,12 @@ fn scene(run: &mut Run, site: &str, site_dir: &str, wrangler: &str) -> io::Resul
     let home = format!("HOME={}", k.join("home").display());
     let (toml, state) = (out.join("wrangler.toml"), k.join("state"));
     let (toml, state) = (toml.to_string_lossy(), state.to_string_lossy());
-    let args = ["env", &home, "WRANGLER_SEND_METRICS=false", wrangler, "dev", "-c", &toml, "--ip", "127.0.0.1", "--port", "8787", "--persist-to", &state];
-    run.helpers.push(spawn("k", &args, &k.join("wrangler.log"))?);
+    // In a group of its own (`setsid`), whose number is its process's.
+    let args =
+        ["setsid", "env", &home, "WRANGLER_SEND_METRICS=false", wrangler, "dev", "-c", &toml, "--ip", "127.0.0.1", "--port", "8787", "--persist-to", &state];
+    let child = spawn("k", &args, &k.join("wrangler.log"))?;
+    *group = Some(child.id());
+    run.helpers.push(child);
     let t = Instant::now();
     while !page().starts_with("333 worker") {
         if t.elapsed() > Duration::from_secs(60) {
