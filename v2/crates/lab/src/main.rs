@@ -22,6 +22,9 @@
 //!   bridges, moves them one at a time to a release naming a switch, adds a
 //!   fifth, and shows every identity crossing at the switch and staying
 //!   counted under its name (`crate::switch`; same isolation).
+//! - `n333-lab mark BIN DIR` runs a node whose name starts with six 3s and one
+//!   that shows its mark, then a switch at which the first crosses to the name
+//!   it found ahead and keeps its step (`crate::mark`; same isolation).
 //! - `n333-lab tags BIN DIR` has nodes set and change their tags and times how
 //!   long until others show them, with the bytes the tags cost (`crate::tags`).
 //! - `n333-lab nodes BIN DIR` runs one identity's three nodes, two in one
@@ -130,6 +133,8 @@ mod keep;
 mod mainline;
 #[cfg(unix)]
 mod many;
+#[cfg(unix)]
+mod mark;
 #[cfg(unix)]
 mod mixed;
 #[cfg(unix)]
@@ -343,6 +348,7 @@ fn main() -> ExitCode {
         ["switch", old, new, dir] => switch::switch_run(old, new, std::path::Path::new(dir)),
         ["restore", old, new, dir] => restore::restore_run(old, new, std::path::Path::new(dir)),
         ["restore-window", bin, dir, script] => restorewin::restore_window_run(bin, std::path::Path::new(dir), script),
+        ["mark", bin, dir] => mark::mark_run(bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["tap", listen, target, dir] => tap::run(listen, target, dir),

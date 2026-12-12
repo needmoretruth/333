@@ -165,6 +165,8 @@ struct Running {
     /// The router's port and the doors (`crate::reach`).
     reach: crate::reach::Reach,
     ctx: crate::door::Ctx,
+    /// Names searched ahead of a named switch (`crate::naming::Ahead`).
+    ahead: crate::naming::Ahead,
 }
 
 /// Runs a node until it is told to stop.
@@ -200,9 +202,9 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, tx.clone()).await;
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
-    let (writers, budget, counts) = (BTreeMap::new(), net::Budget::new(), Counts::default());
-    let logs = crate::logs::Logs::of(&home);
-    let mut r = Running { logs, home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire: WireLog::from_env(), ticks: 0, reach, ctx };
+    let (writers, budget, counts, ahead) = (BTreeMap::new(), net::Budget::new(), Counts::default(), crate::naming::Ahead::default());
+    let (logs, wire) = (crate::logs::Logs::of(&home), WireLog::from_env());
+    let mut r = Running { logs, home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let stop = tokio::select! {
@@ -268,6 +270,9 @@ impl Running {
         self.modules.tick();
         if self.ticks.is_multiple_of(120) {
             self.logs.check();
+        }
+        if self.ticks.is_multiple_of(4) {
+            self.ahead.tick(&mut self.engine);
         }
     }
 

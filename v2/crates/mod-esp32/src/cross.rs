@@ -28,6 +28,18 @@ pub(crate) fn named(home: &Path) -> Option<Switch> {
     n333_run_std::Home::new(home.to_path_buf()).settings().ok().and_then(|s| s.switch).or(n333_run_std::node::RELEASED_SWITCH)
 }
 
+/// The nonce of a board's new name that keeps its mark (spec/stable.md 4.4):
+/// searched on every thread of this computer, which says first how long that
+/// takes on average.
+fn keep_mark(unnamed: &n333_engine::Unnamed, created: u64, want: u8) -> Option<u64> {
+    use n333_run_std::naming;
+    let rate = naming::rate(naming::threads());
+    let secs = naming::expected_seconds(want, rate);
+    println!("Looking for the board's new name with {want} threes, as its name has: about {secs:.0} seconds on average.");
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    naming::search(unnamed, created, want, None, naming::How::all(), &stop, &mut |_| {}).map(|n| n.nonce)
+}
+
 /// Makes and puts in the crossings of board identity `id` to `switch`;
 /// returns the name it goes on as, or `None` when it needs none.
 ///
@@ -37,7 +49,7 @@ pub(crate) fn cross(cable: &mut Cable, dir: &Path, id: &Identity, network: &Netw
     let local = setup::kept_identity(dir, id)?;
     let genesis = Identity(network.genesis);
     let now = n333_rules::epoch_at(setup::unix_now(), network.net);
-    let made = steps(&local, switch, &genesis, now, BASE_RULE, &mut n333_engine::deterministic)
+    let made = steps(&local, switch, &genesis, now, BASE_RULE, &mut n333_engine::deterministic, &mut keep_mark)
         .ok_or_else(|| other("the board's identity holds no bridges to cross with".into()))?;
     let Some(last) = made.last().map(|(_, l, _)| l.id) else {
         return Ok(None);

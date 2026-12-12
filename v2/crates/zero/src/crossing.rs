@@ -13,8 +13,8 @@ use crate::board::Out;
 use crate::settings::{Secret, identity};
 use alloc::format;
 use alloc::vec::Vec;
-use n333_engine::{Engine, Journal, KeySign, Local, Move, Platform, Switch, crossing_with};
-use n333_wire::Inception;
+use n333_engine::{Engine, Journal, KeySign, Local, Move, Platform, Switch, Unnamed, crossing_with};
+use n333_wire::{Inception, MARK_STEP};
 use serde::{Deserialize, Serialize};
 
 /// The journal value of the kit.
@@ -63,24 +63,43 @@ impl Kit {
 /// network `network` under rule `rule`, each with the identity it goes on as
 /// and its chain's checkpoints; empty when it is on the switch's suite
 /// already, `None` when one cannot be made (no bridges held). What the
-/// computer makes; the keys' proofs by `key_sign`.
+/// computer makes; the keys' proofs by `key_sign`. A name with a mark keeps
+/// it (spec/stable.md 4.4): `name` searches each new document (made in the
+/// epoch given) for a nonce whose name starts with the 3s given, on the
+/// computer's threads; `None` from it takes the first nonce.
 #[must_use]
-pub fn steps(local: &Local, switch: Switch, network: &n333_wire::Identity, now: u64, rule: u16, key_sign: KeySign<'_>) -> Option<Vec<(Step, Local, Vec<u8>)>> {
+pub fn steps(
+    local: &Local,
+    switch: Switch,
+    network: &n333_wire::Identity,
+    now: u64,
+    rule: u16,
+    key_sign: KeySign<'_>,
+    name: Namer<'_>,
+) -> Option<Vec<(Step, Local, Vec<u8>)>> {
     let mut out: Vec<(Step, Local, Vec<u8>)> = Vec::new();
     loop {
         let at = out.last().map_or(local, |(_, l, _)| l);
-        let to = if at.inception.version() == 1 {
-            Move { suite: at.suite(), epoch: now, generation: 0, network, rule }
+        let mut to = if at.inception.version() == 1 {
+            Move { suite: at.suite(), epoch: now, generation: 0, network, rule, nonce: None }
         } else if at.suite() != switch.suite {
-            Move { suite: switch.suite, epoch: switch.epoch, generation: 0, network, rule }
+            Move { suite: switch.suite, epoch: switch.epoch, generation: 0, network, rule, nonce: None }
         } else {
             return Some(out);
         };
+        if at.id.mark() >= 2 {
+            let unnamed = if at.inception.version() == 1 { at.unnamed_upgrade(to.epoch) } else { at.unnamed_cross(to.suite, to.epoch, 0)? };
+            to.nonce = name(&unnamed, to.epoch, at.id.mark() * MARK_STEP);
+        }
         let (record, next, marks) = crossing_with(at, &to, key_sign)?;
         let secret = Secret { seed: *next.seed().as_bytes(), key: next.key().to_bytes().to_vec(), inception: next.inception.to_bytes().to_vec() };
         out.push((Step { epoch: to.epoch, record, secret }, next, marks));
     }
 }
+
+/// What searches a new document's nonces for a name with as many 3s as the
+/// one it leaves: the document, the epoch it is made in, the 3s wanted.
+pub type Namer<'a> = &'a mut dyn FnMut(&Unnamed, u64, u8) -> Option<u64>;
 
 /// The kit the journal holds.
 #[must_use]

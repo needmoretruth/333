@@ -18,10 +18,12 @@ use n333_store_fs::FsJournal;
 use std::path::Path;
 
 /// `node ...`.
-pub(crate) fn command(home: &Home, rest: &[&str]) -> Result<String, String> {
+pub(crate) fn command(home: &Home, rest: &[&str], threes: Option<u8>) -> Result<String, String> {
     match rest {
-        ["add"] => add(home, 1),
-        ["add", n] => add(home, n.parse().ok().filter(|n| (1..=MOST_AT_ONCE).contains(n)).ok_or_else(|| say("node.bad_count", &[&MOST_AT_ONCE.to_string()]))?),
+        ["add"] => add(home, 1, threes),
+        ["add", n] => {
+            add(home, n.parse().ok().filter(|n| (1..=MOST_AT_ONCE).contains(n)).ok_or_else(|| say("node.bad_count", &[&MOST_AT_ONCE.to_string()]))?, threes)
+        }
         ["copy", file] => copy(home, Path::new(file)),
         _ => Err(say("usage", &[])),
     }
@@ -48,8 +50,10 @@ fn number() -> u32 {
 }
 
 /// Makes `n` nodes of the identity in `from`, each with its document and first
-/// chain: the slow part, which needs nothing of the running node.
-fn build(home: &Home, from: &Stored, n: u32) -> Result<Vec<(Local, Vec<u8>)>, String> {
+/// chain, and a name with `threes` threes when asked: the slow part, which
+/// needs nothing of the running node. A search for more threes starts at the
+/// node's number and goes on into the next ones (spec/stable.md 4.4).
+fn build(home: &Home, from: &Stored, n: u32, threes: Option<u8>) -> Result<Vec<(Local, Vec<u8>)>, String> {
     let s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
     let epoch = epoch_at(unix_now(), s.net);
     let mut os = OsPlatform::default();
@@ -66,7 +70,12 @@ fn build(home: &Home, from: &Stored, n: u32) -> Result<Vec<(Local, Vec<u8>)>, St
             // Each node's bridges are its own and fresh: no other secret of the
             // identity reaches them (spec/stable.md 12).
             let roots = Roots::from_random(os.random(), os.random());
-            Local::create_node(from.seed.clone(), recovery, epoch, s.height, number(), roots, suite).ok_or_else(|| say("no_identity", &[]))
+            let unnamed = Local::unnamed_node(from.seed.clone(), recovery, epoch, s.height, number(), roots, suite).ok_or_else(|| say("no_identity", &[]))?;
+            let (nonce, found) = crate::name::find(&home.dir, &unnamed, epoch, threes.unwrap_or(0));
+            if !found.is_empty() {
+                eprintln!("{}", found.trim());
+            }
+            unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))
         })
         .collect()
 }
@@ -86,16 +95,16 @@ fn store(home: &Home, made: &[(Local, Vec<u8>)]) -> Result<Vec<String>, String> 
 
 /// Makes a node of the identity in `from` in `home` and stores it; returns its
 /// identity text.
-pub(crate) fn make(home: &Home, from: &Stored) -> Result<String, String> {
-    Ok(store(home, &build(home, from, 1)?)?.concat())
+pub(crate) fn make(home: &Home, from: &Stored, threes: Option<u8>) -> Result<String, String> {
+    Ok(store(home, &build(home, from, 1, threes)?)?.concat())
 }
 
 /// `node add [N]`: N more nodes of the home's identity, run by this process. A
 /// running node keeps running while they are made and stops only for the
 /// moment they are stored.
-fn add(home: &Home, n: u32) -> Result<String, String> {
+fn add(home: &Home, n: u32, threes: Option<u8>) -> Result<String, String> {
     let first = identity(home)?;
-    let made = build(home, &first, n)?;
+    let made = build(home, &first, n, threes)?;
     life::paused(home, || {
         let ids = store(home, &made)?;
         let all = home.stored().map_err(|e| io_error(&home.dir, &e))?.len();

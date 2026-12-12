@@ -135,6 +135,14 @@ fn counts(lines: &str, line: &mut impl FnMut(String)) {
     if here > 1 {
         line(say("status.your_nodes", &[&here.to_string()]));
     }
+    // The name a crossing will make, searched ahead (spec/stable.md 4.4).
+    for l in lines.lines().filter_map(|l| l.strip_prefix("name-ahead ")) {
+        let old = l.split(' ').next().unwrap_or("-");
+        match field(l, "name") {
+            "-" | "" => line(say("status.ahead", &[old, field(l, "want"), field(l, "threes")])),
+            name => line(say("status.ahead_ready", &[old, name, field(l, "threes")])),
+        }
+    }
 }
 
 /// What the record of the next epoch states instead of `old`, in `left`: the
@@ -247,6 +255,11 @@ fn table(lines: &str, out: &mut String) {
         }
         if let Some(e) = Some(field(l, "rotated")).filter(|e| !e.is_empty() && *e != "-") {
             tail.push(say("status.rotated", &[e]));
+        }
+        // A name that starts with six threes or more carries a mark, shown by
+        // its step: six, nine, twelve (spec/stable.md 4.4).
+        if let Some(step) = field(l, "threes").parse::<u8>().ok().map(|t| t / n333_wire::MARK_STEP).filter(|s| *s >= 2) {
+            tail.push(say("status.threes", &[&(step * n333_wire::MARK_STEP).to_string()]));
         }
         let owner = field(l, "owner");
         if owner != "-" && name(owner) != id {

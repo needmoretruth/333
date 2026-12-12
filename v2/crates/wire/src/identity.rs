@@ -41,6 +41,12 @@ pub const REFERENCE_LEN: usize = 8;
 /// The first byte of every faithful identity (its hex digits `33`).
 pub const FAITHFUL_BYTE: u8 = 0x33;
 
+/// How many more hex digits `3` a name's next mark takes (spec/stable.md 4.4):
+/// a mark of step `s` is a name that starts with `3 * s` of them, so each
+/// step takes 4,096 times the work of the one before. A mark of the program,
+/// not of the protocol: no rule reads it.
+pub const MARK_STEP: u8 = 3;
+
 impl Identity {
     /// The first three hex digits as a number (`0x333` for a faithful identity).
     #[must_use]
@@ -66,6 +72,32 @@ impl Identity {
     #[must_use]
     pub fn is_named_by(&self, reference: &[u8; REFERENCE_LEN]) -> bool {
         self.0.first() == Some(&FAITHFUL_BYTE) && self.reference() == *reference
+    }
+
+    /// How many hex digits `3` this identity starts with: 3 or more for every
+    /// identity a node takes, and on average 16 times the work for each one
+    /// more. The text form does not show them (spec/stable.md 4.4).
+    #[must_use]
+    pub fn threes(&self) -> u8 {
+        let mut n = 0;
+        for b in self.0 {
+            if b >> 4 != 3 {
+                break;
+            }
+            n += 1;
+            if b & 0x0f != 3 {
+                break;
+            }
+            n += 1;
+        }
+        n
+    }
+
+    /// The step of this identity's mark: one for each [`MARK_STEP`] threes it
+    /// starts with, so 1 for every identity a node takes and 2 from six on.
+    #[must_use]
+    pub fn mark(&self) -> u8 {
+        self.threes() / MARK_STEP
     }
 
     /// Which kind of prefix this identity has.
@@ -136,6 +168,20 @@ mod tests {
             (id.0[0], id.0[1]) = (a, b);
             assert_eq!(id.prefix(), Prefix::Plain);
         }
+    }
+
+    #[test]
+    fn threes_count_the_hex_digits_three_the_name_starts_with() {
+        let mut id = Identity([0x33; 32]);
+        assert_eq!((id.threes(), id.mark()), (64, 21));
+        id.0[3] = 0x34;
+        assert_eq!((id.threes(), id.mark()), (7, 2));
+        id.0[2] = 0x43;
+        assert_eq!((id.threes(), id.mark()), (4, 1), "a three after another digit does not count");
+        id.0[1] = 0x3a;
+        assert_eq!((id.threes(), id.mark()), (3, 1));
+        id.0[0] = 0x13;
+        assert_eq!((id.threes(), id.mark()), (0, 0));
     }
 
     #[test]

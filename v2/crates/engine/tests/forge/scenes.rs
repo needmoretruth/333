@@ -179,7 +179,7 @@ pub fn network_name_scene(broken: Family) {
     let late = net.late("n:1", Some(switch), 1);
     if let Some(f) = &fake {
         let at = net.epoch();
-        let moved = |e| crossing_record(f, &Move { suite: Suite::Two, epoch: e, generation: 0, network: &genesis, rule: 1 }).unwrap().0;
+        let moved = |e| crossing_record(f, &Move { suite: Suite::Two, epoch: e, generation: 0, network: &genesis, rule: 1, nonce: None }).unwrap().0;
         for w in [1, late] {
             assert!(!takes(&mut net, w, Kind::Address, own_address(f, at, &genesis)), "its own address, signed in the retired scheme");
             for e in [switch.epoch - 1, switch.epoch, at] {

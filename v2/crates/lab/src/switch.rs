@@ -18,7 +18,7 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Epoch length of the lab network, in seconds.
-const EPOCH: u64 = 20;
+pub(crate) const EPOCH: u64 = 20;
 
 /// The longest a step waits, in seconds.
 const LIMIT: u64 = 300;
@@ -38,7 +38,7 @@ pub(crate) fn switch_run(old: &str, new: &str, dir: &Path) -> io::Result<()> {
 }
 
 /// The epoch of the lab network now.
-fn epoch_now() -> u64 {
+pub(crate) fn epoch_now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()) / EPOCH
 }
 
@@ -98,7 +98,7 @@ fn network(run: &mut Run, base: &[&str]) -> io::Result<Vec<usize>> {
 }
 
 /// Seconds until `check` holds, if within [`LIMIT`].
-fn until(check: impl Fn() -> bool) -> Option<f64> {
+pub(crate) fn until(check: impl Fn() -> bool) -> Option<f64> {
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(LIMIT) {
         if check() {
@@ -109,13 +109,13 @@ fn until(check: impl Fn() -> bool) -> Option<f64> {
     None
 }
 
-fn shown(t: Option<f64>) -> String {
+pub(crate) fn shown(t: Option<f64>) -> String {
     t.map_or_else(|| format!("not within {LIMIT} s"), |s| format!("{s:.1} s"))
 }
 
 /// The name node `i` runs on now: its first name followed through the
 /// crossings its log shows (each node logs its own crossing as it takes it).
-fn now_id(run: &Run, i: usize) -> String {
+pub(crate) fn now_id(run: &Run, i: usize) -> String {
     followed(run, i, &run.id(i))
 }
 

@@ -5,6 +5,7 @@
 mod catalog;
 mod life;
 mod manage;
+mod name;
 mod nodes;
 mod recover;
 mod restore;
@@ -38,6 +39,9 @@ struct Args {
     /// The file `333-nano node copy` wrote on another computer (`--node FILE`):
     /// `join` and `enter` then make a node of that identity, not a new one.
     node: Option<PathBuf>,
+    /// How many threes the new name is to start with (`--threes N`): more
+    /// than three takes a search on every thread (spec/stable.md 4.4).
+    threes: Option<u8>,
     command: Vec<String>,
 }
 
@@ -88,6 +92,7 @@ fn parse() -> Result<Args, String> {
             "--with" => a.with.push(it.next().ok_or_else(usage)?),
             "--encrypt" => a.encrypt = Some(it.next().as_deref().and_then(Encrypt::parse).ok_or_else(usage)?),
             "--node" => a.node = Some(it.next().map(PathBuf::from).ok_or_else(usage)?),
+            "--threes" => a.threes = Some(it.next().as_deref().and_then(name::parse).ok_or_else(|| say("name.bad_threes", &[]))?),
             _ => a.command.push(w),
         }
     }
@@ -137,13 +142,15 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     let s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
     if let Some(file) = &args.node {
         let from = nodes::read(file)?;
-        let node = nodes::make(home, &from)?;
+        let node = nodes::make(home, &from, args.threes)?;
         return Ok((from.inception.identity().text(), added + "\n\n" + &say("node.made", &[&node])));
     }
     let backup = Backup::from_bytes(OsPlatform::default().random());
     let epoch = epoch_at(unix_now(), s.net);
     let suite = n333_engine::Switch::suite_at(s.switch.or(n333_run_std::node::RELEASED_SWITCH), epoch);
-    let (local, upper) = Local::create_from(&backup, epoch, s.height, suite).ok_or_else(|| say("no_identity", &[]))?;
+    let unnamed = Local::unnamed_from(&backup, epoch, s.height, suite);
+    let (nonce, found) = name::find(&home.dir, &unnamed, epoch, args.threes.unwrap_or(0));
+    let (local, upper) = unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))?;
     home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
@@ -153,7 +160,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     {
         return Err(say("begin.bad_file", &[]));
     }
-    Ok((text, added + "\n\n" + &say("backup.show", &[&recover::shown(&backup)])))
+    Ok((text, found + &added + "\n\n" + &say("backup.show", &[&recover::shown(&backup)])))
 }
 
 /// Starts a new network; `file` is the path of `333.txt`, which the program does
@@ -294,7 +301,7 @@ fn command(args: &Args) -> Result<String, String> {
         ["module", rest @ ..] => manage::command(&args.home(), rest),
         ["affiliation", rest @ ..] => tag::command(&args.home(), tag::Which::Affiliation, rest),
         ["message", rest @ ..] => tag::command(&args.home(), tag::Which::Message, rest),
-        ["node", rest @ ..] => nodes::command(&args.home(), rest),
+        ["node", rest @ ..] => nodes::command(&args.home(), rest, args.threes),
         ["restore", rest @ ..] => restoring(args, rest),
         ["seek", until] => seek(args, until),
         ["rotate"] => recover::turn(&args.home(), false),

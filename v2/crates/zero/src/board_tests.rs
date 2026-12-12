@@ -274,7 +274,7 @@ fn items_the_computer_puts_in_are_kept_by_name() {
 /// records, then the kit (`333-mod-esp32 cross`).
 fn put_kit(journal: &mut impl Journal, local: &Local, switch: Switch, genesis: Identity) {
     let now = START / u64::from(NET);
-    let made = crate::crossing::steps(local, switch, &genesis, now, 1, &mut |k, d, b| Some(Fake(0).sign(k, d, b))).unwrap();
+    let made = crate::crossing::steps(local, switch, &genesis, now, 1, &mut |k, d, b| Some(Fake(0).sign(k, d, b)), &mut |_, _, _| None).unwrap();
     let mut kit = crate::crossing::Kit { switch: switch.epoch, suite: switch.suite.number(), steps: Vec::new() };
     for (step, next, marks) in made {
         keep(journal, &Local::chain_key(&next.id, 0), &marks).unwrap();

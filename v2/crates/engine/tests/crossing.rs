@@ -176,7 +176,7 @@ fn a_crossing_fits_the_switch_and_its_window_and_moves_once() {
     while net.epoch() + 1 < switch.epoch {
         net.run(1);
     }
-    let to = |suite, epoch| Move { suite, epoch, generation: 0, network: &genesis, rule: 1 };
+    let to = |suite, epoch| Move { suite, epoch, generation: 0, network: &genesis, rule: 1, nonce: None };
     let (to_one, ..) = crossing_record(&old, &to(Suite::One, switch.epoch)).unwrap();
     assert!(!net.node_mut(0).take_record(Kind::Crossing.number(), to_one), "to another suite than the switch's");
     let (late, ..) = crossing_record(&old, &to(Suite::Two, switch.epoch + 1)).unwrap();
@@ -226,7 +226,7 @@ fn the_engine_crosses_as_the_spec_vectors_say() {
         assert_eq!(local.inception.to_bytes().to_vec(), unhex(&v["document"]));
         let suite = Suite::from_number(v["suite"].parse().unwrap()).unwrap();
         let genesis = n333_wire::Identity(unhex(&v["genesis"]).try_into().unwrap());
-        let to = Move { suite, epoch: v["epoch"].parse().unwrap(), generation: 0, network: &genesis, rule: 1 };
+        let to = Move { suite, epoch: v["epoch"].parse().unwrap(), generation: 0, network: &genesis, rule: 1, nonce: None };
         let (record, next, _) = crossing_record(&local, &to).unwrap();
         assert_eq!(next.public().0.to_vec(), unhex(&v["next_key"]));
         assert_eq!(next.inception.to_bytes().to_vec(), unhex(&v["new_document"]));
