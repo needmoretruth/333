@@ -172,6 +172,16 @@ struct Running {
 /// # Errors
 /// When the home cannot be read or the sockets cannot be opened.
 pub async fn run(home: Home) -> io::Result<()> {
+    run_until(home, None).await
+}
+
+/// Runs a node until it is told to stop or, given one, until Unix time `until`:
+/// the node `333-nano restore` starts to look for an identity ends by itself
+/// even when nobody is left to stop it.
+///
+/// # Errors
+/// When the home cannot be read or the sockets cannot be opened.
+pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let mut settings = home.settings()?;
     let mut engine = open(&home)?;
     if let Some(j) = settings.join.as_deref().filter(|_| engine.genesis().is_none()) {
@@ -199,7 +209,7 @@ pub async fn run(home: Home) -> io::Result<()> {
             _ = tick.tick() => {
                 r.tick();
                 sources.due(&r.engine, &r.tx, r.via);
-                false
+                until.is_some_and(|t| unix_now() >= t)
             }
             Some(input) = rx.recv() => match input {
                 Input::Entry(a) => { sources.arrived(&mut r.engine, a); false }
@@ -341,6 +351,13 @@ impl Running {
             // its turns (an archive checks heads and snapshots with it).
             w if let Some(id) = w.strip_prefix("key ").and_then(n333_wire::Identity::parse) => {
                 (self.engine.key_now(&id).map_or("key -\n".into(), |(s, k)| format!("key {s} {}\n", n333_wire::hex::encode(&k.0))), false)
+            }
+            // `seek VALUES`: the newest documents this node watches that a
+            // backup committed to (`n333_engine::Sought`), each with the
+            // generation its key is at: what `333-nano restore` runs again.
+            w if let Some(s) = w.strip_prefix("seek ").and_then(n333_engine::Sought::parse) => {
+                let found = self.engine.sought(&s);
+                (found.iter().map(|(d, g)| format!("document {} {g}\n", n333_wire::hex::encode(&d.to_bytes()))).collect(), false)
             }
             // `crossed IDENTITY`: the documents a local identity's crossings
             // made, oldest first (an archive signs as the newest).

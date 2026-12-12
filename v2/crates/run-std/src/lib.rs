@@ -30,7 +30,7 @@ mod upnp;
 mod wire_log;
 
 pub use home::{Home, Settings, Stored, read_identity, save_roots, write_identity};
-pub use node::{Node, invite, open, run, unix_now};
+pub use node::{Node, invite, open, run, run_until, unix_now};
 pub use platform::OsPlatform;
 pub use seal::Encrypt;
 pub use status::{nodes_lines, status_lines};

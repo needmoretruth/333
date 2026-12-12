@@ -7,6 +7,7 @@ mod life;
 mod manage;
 mod nodes;
 mod recover;
+mod restore;
 mod service;
 mod status;
 mod tag;
@@ -97,13 +98,11 @@ pub(crate) fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
     say("error", &[&what.display().to_string(), &e.to_string()])
 }
 
-/// Makes a new identity from a new backup in the home and stores its presence
-/// chain; returns its text, followed by what adding the `--with` modules said
-/// and the backup to write down (shown this once: the home keeps only the seed
-/// that comes out of it). `file` is `333.txt` for a new network, none when
-/// joining one. With `--node FILE` it makes a node of the identity in FILE
-/// instead (`crate::nodes`): no new identity, no backup.
-fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<(String, String), String> {
+/// Saves the settings a home that has no identity yet starts with (the
+/// command line's entry choices; `join` the invitation to join by) and adds
+/// the `--with` modules; returns what adding them said. Refused when the home
+/// already has an identity.
+fn prepare(args: &Args, join: Option<String>) -> Result<String, String> {
     let home = &args.home();
     if let Some((_, inc)) = home.identities().map_err(|e| io_error(&home.dir, &e))?.first() {
         return Err(say("begin.exists", &[&inc.identity().text()]));
@@ -123,7 +122,19 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     s.encrypt = args.encrypt.unwrap_or(s.encrypt);
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
     let _ = n333_modkit::os::make_private_dir(&home.dir);
-    let added = with_modules(args)?;
+    with_modules(args)
+}
+
+/// Makes a new identity from a new backup in the home and stores its presence
+/// chain; returns its text, followed by what adding the `--with` modules said
+/// and the backup to write down (shown this once: the home keeps only the seed
+/// that comes out of it). `file` is `333.txt` for a new network, none when
+/// joining one. With `--node FILE` it makes a node of the identity in FILE
+/// instead (`crate::nodes`): no new identity, no backup.
+fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<(String, String), String> {
+    let added = prepare(args, join)?;
+    let home = &args.home();
+    let s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
     if let Some(file) = &args.node {
         let from = nodes::read(file)?;
         let node = nodes::make(home, &from)?;
@@ -159,9 +170,21 @@ fn runtime() -> Result<tokio::runtime::Runtime, String> {
     tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build().map_err(|e| e.to_string())
 }
 
+/// Refuses an invitation that is not `PIN@ADDRESS`.
+fn check_invite(invite: &str) -> Result<(), String> {
+    let ok = invite.split_once('@').is_some_and(|(pin, addr)| pin.starts_with("3331") && dialable(addr));
+    ok.then_some(()).ok_or_else(|| say("join.bad_invite", &[]))
+}
+
 /// Makes a new identity that enters the network of a known genesis without an
 /// invitation, through the entry sources the user chose.
 fn enter(args: &Args) -> Result<String, String> {
+    check_entry(args)?;
+    new_identity(args, None, None).map(|(id, added)| say("enter.done", &[&id]) + &added)
+}
+
+/// Refuses to enter without a genesis or without any way to find the network.
+fn check_entry(args: &Args) -> Result<(), String> {
     let c = &args.choices;
     if c.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS).is_none() {
         return Err(say("enter.no_genesis", &[]));
@@ -171,7 +194,7 @@ fn enter(args: &Args) -> Result<String, String> {
     if !any {
         return Err(say("enter.no_source", &[]));
     }
-    new_identity(args, None, None).map(|(id, added)| say("enter.done", &[&id]) + &added)
+    Ok(())
 }
 
 /// Adds the modules of `--with` before a new identity is made, so a Tor module is
@@ -226,6 +249,34 @@ fn module_command(home: &Home, name: &str, rest: &[&str]) -> Option<Result<Strin
     })
 }
 
+/// `restore [INVITE]`: the home's settings as `enter` (or `join INVITE`)
+/// saves them, then the identity of the backup the user types.
+fn restoring(args: &Args, rest: &[&str]) -> Result<String, String> {
+    let join = match rest {
+        // The settings a home kept (or a release carries) lead to its network:
+        // a restore keeps the invitation or genesis they name.
+        [] => {
+            let saved = args.home().settings().ok();
+            let join = saved.as_ref().and_then(|s| s.join.clone());
+            if join.is_none() && saved.and_then(|s| s.genesis).is_none() {
+                check_entry(args)?;
+            }
+            join
+        }
+        [invite] => check_invite(invite).map(|()| Some((*invite).to_string()))?,
+        _ => return Err(say("usage", &[])),
+    };
+    restore::restore(&args.home(), prepare(args, join)?)
+}
+
+/// The node `restore` starts to look with: no identity, and an end of its own
+/// (Unix time `until`), so it stops even when `restore` was cut short.
+fn seek(args: &Args, until: &str) -> Result<String, String> {
+    let until = until.parse().map_err(|_| say("usage", &[]))?;
+    runtime()?.block_on(n333_run_std::run_until(args.home(), Some(until))).map_err(|e| io_error(&args.home().dir, &e))?;
+    Ok(String::new())
+}
+
 fn command(args: &Args) -> Result<String, String> {
     let words: Vec<&str> = args.command.iter().map(String::as_str).collect();
     if matches!(words.as_slice(), ["run" | "start"]) {
@@ -237,16 +288,15 @@ fn command(args: &Args) -> Result<String, String> {
         ["begin"] => begin(args, "333.txt"),
         ["begin", file] => begin(args, file),
         ["join", invite] => {
-            let ok = invite.split_once('@').is_some_and(|(pin, addr)| pin.starts_with("3331") && dialable(addr));
-            if !ok {
-                return Err(say("join.bad_invite", &[]));
-            }
+            check_invite(invite)?;
             new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added)
         }
         ["module", rest @ ..] => manage::command(&args.home(), rest),
         ["affiliation", rest @ ..] => tag::command(&args.home(), tag::Which::Affiliation, rest),
         ["message", rest @ ..] => tag::command(&args.home(), tag::Which::Message, rest),
         ["node", rest @ ..] => nodes::command(&args.home(), rest),
+        ["restore", rest @ ..] => restoring(args, rest),
+        ["seek", until] => seek(args, until),
         ["rotate"] => recover::turn(&args.home(), false),
         ["retire"] => recover::turn(&args.home(), true),
         ["update"] => life::update(&args.home(), false),

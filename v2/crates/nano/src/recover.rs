@@ -5,7 +5,8 @@
 //! bridges both come out of it one way, so the files on this computer never
 //! hold the backup or the recovery bridges: a copy of them lets a thief run the
 //! identity, not move or retire it (spec/stable.md 12.5). Losing the backup changes nothing day to day; it only
-//! takes these two commands away.
+//! takes these two commands away, and `restore` (`crate::restore`), which runs
+//! the identity again from the backup alone when this folder is lost.
 //!
 //! The nodes of the identity (spec/stable.md 4.2) all commit to the backup's
 //! recovery bridges, so one backup moves or retires them all: each node this home
@@ -32,7 +33,7 @@ pub(crate) fn shown(b: &Backup) -> String {
 }
 
 /// Shows `prompt` and reads one line from the terminal (or whatever stdin is).
-fn ask_line(prompt: &str) -> Result<String, String> {
+pub(crate) fn ask_line(prompt: &str) -> Result<String, String> {
     eprint!("{prompt} ");
     let _ = std::io::stderr().flush();
     let mut line = String::new();
