@@ -325,9 +325,11 @@ its unseen address is a second key beside it. All of it lives in one directory.
 `333-nano node copy FILE` writes what another machine needs to run nodes of the same name,
 and `--node FILE` with `join` or `enter` starts them there. The backup string shown once
 when a name is made moves the name and all its nodes to a new key (`333-nano rotate`) if
-its files got out, or ends it for good (`333-nano retire`). It does not bring back a
-lost directory, and no command does. Moving one node, with its standing, from one machine to
-another has no command of its own.
+its files got out, or ends it for good (`333-nano retire`). The same string alone brings
+back a lost directory: `333-nano restore` on any machine runs the name and all its nodes
+again, their standing kept by the nodes that saw them, and moves them to a new key so a copy
+of the lost directory falls quiet. That is also how a node moves to another machine: restore
+there, and the old machine's copy stops counting.
 
 **Fulfilled when.** A person can move a node to another machine with one command at each
 end, its standing goes with it, and the thing that would have been lost is named before it

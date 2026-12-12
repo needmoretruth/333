@@ -24,4 +24,4 @@ home-join-lede = Casi todo el mundo toma 333 Standard, la aplicación de escrito
 home-cost-title = Lo que cuesta
 home-cost-1 = Una máquina encendida, porque mientras está apagada su hoja no llega a nadie.
 home-cost-2 = La dirección desde la que habla. La ve cada nodo al que se conecta, y también cada punto de encuentro que visita. El nodo de este sitio lo sitúa en <a href="{ $base }/network#map">el mapa público</a> con precisión de un grado, salvo que tu nodo use Tor.
-home-cost-3 = Y un directorio, con el nombre dentro, que no se puede reponer si se pierde. La cadena de respaldo no lo devuelve; solo pasa el nombre a una clave nueva o le pone fin. No hay cuenta que recuperar ni nadie a quien preguntar.
+home-cost-3 = Y un directorio, con el nombre dentro. Si se pierde, la cadena de respaldo basta para volver a poner en marcha el mismo nombre; si también se pierde la cadena, nada devuelve el nombre. No hay cuenta que recuperar ni nadie a quien preguntar.

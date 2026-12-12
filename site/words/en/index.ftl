@@ -24,4 +24,4 @@ home-join-lede = Most people take 333 Standard, the desktop app for Windows, Mac
 home-cost-title = What it costs
 home-cost-1 = A machine left on, because an hour it is off is an hour nobody can count.
 home-cost-2 = The address it speaks from. Every node it connects to sees it, and so does every meeting point it visits. This site's node places it on <a href="{ $base }/network#map">the public map</a> within one degree, unless your node uses Tor.
-home-cost-3 = And one directory, holding the name, that cannot be replaced if it is lost. The backup string does not bring it back; it only moves the name to a new key or ends it. There is no account to recover and nobody to ask.
+home-cost-3 = And one directory, holding the name. If it is lost, the backup string alone runs the same name again; lose the backup string too and nothing brings the name back. There is no account to recover and nobody to ask.

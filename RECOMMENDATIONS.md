@@ -542,8 +542,8 @@ read the mistake will read the correction.
 
 **87. Say the cost in the same breath as the offer.**
 
-A machine left on, an address somebody learns, a directory that cannot be replaced if it is
-lost, not even with the backup string. Anyone who finds that out later finds out that you knew, and everything else you said
+A machine left on, an address somebody learns, a backup string that nothing replaces if it
+is lost. Anyone who finds that out later finds out that you knew, and everything else you said
 goes with it.
 
 **88. Let a no be a no the first time.**
