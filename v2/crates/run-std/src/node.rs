@@ -58,6 +58,8 @@ pub(crate) enum Input {
     Control(String, oneshot::Sender<String>),
     Entry(crate::entry::Arrival),
     Module(FromModule),
+    /// A job done on its own thread (`crate::offloop`).
+    Done(Box<n333_engine::Done>),
 }
 
 /// Unix time now.
@@ -94,6 +96,7 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.history = s.history;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
     cfg.switch = s.switch.or(RELEASED_SWITCH);
+    cfg.apart = true;
     let identities = home.stored()?;
     // A node states the key it answers sealed connections with (spec/stable.md 5.1).
     cfg.key = identities.first().filter(|_| s.encrypt != Encrypt::Off).map(|i| static_key(Some(&i.seed)).public());
@@ -167,6 +170,8 @@ struct Running {
     ctx: crate::door::Ctx,
     /// Names searched ahead of a named switch (`crate::naming::Ahead`).
     ahead: crate::naming::Ahead,
+    /// Work done on its own thread; the loop's longest hold.
+    off: crate::offloop::OffLoop,
 }
 
 /// Runs a node until it is told to stop.
@@ -203,25 +208,20 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let via = if transport.is_some() { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let (writers, budget, counts, ahead) = (BTreeMap::new(), net::Budget::new(), Counts::default(), crate::naming::Ahead::default());
-    let (logs, wire) = (crate::logs::Logs::of(&home), WireLog::from_env());
-    let mut r = Running { logs, home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead };
+    let (logs, wire, off) = (crate::logs::Logs::of(&home), WireLog::from_env(), crate::offloop::OffLoop::default());
+    let mut r = Running { logs, home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead, off };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
-        let stop = tokio::select! {
-            _ = tick.tick() => {
-                r.tick();
-                sources.due(&r.engine, &r.tx, r.via);
-                until.is_some_and(|t| unix_now() >= t)
-            }
-            Some(input) = rx.recv() => match input {
-                Input::Entry(a) => { sources.arrived(&mut r.engine, a); false }
-                Input::Control(what, reply) if what == "reload" => { r.reload(reply).await; false }
-                other => r.handle(other),
-            },
+        let woke = tokio::select! {
+            _ = tick.tick() => None,
+            Some(input) = rx.recv() => Some(input),
         };
+        let held = std::time::Instant::now();
+        let stop = r.woke(woke, &mut sources, until).await;
         for c in r.engine.drain() {
             r.apply(c);
         }
+        r.off.held(held.elapsed());
         if stop {
             r.modules.stop_all().await;
             r.reach.stop().await;
@@ -259,6 +259,31 @@ impl Running {
         let _ = reply.send(answer.into());
     }
 
+    /// Handles what woke the loop (`None`: the clock); true when the node
+    /// is to stop.
+    async fn woke(&mut self, woke: Option<Input>, sources: &mut Sources, until: Option<u64>) -> bool {
+        match woke {
+            None => {
+                self.tick();
+                sources.due(&self.engine, &self.tx, self.via);
+                until.is_some_and(|t| unix_now() >= t)
+            }
+            Some(Input::Entry(a)) => {
+                sources.arrived(&mut self.engine, a);
+                false
+            }
+            Some(Input::Control(what, reply)) if what == "reload" => {
+                self.reload(reply).await;
+                false
+            }
+            Some(Input::Done(done)) => {
+                self.off.done(&mut self.engine, *done, &self.tx);
+                false
+            }
+            Some(other) => self.handle(other),
+        }
+    }
+
     fn tick(&mut self) {
         // Every ten seconds: whether an archive beside it published a snapshot.
         if self.ticks.is_multiple_of(20) {
@@ -267,6 +292,7 @@ impl Running {
         self.ticks = self.ticks.wrapping_add(1);
         self.reach.tick(&mut self.engine, &self.ctx);
         self.engine.tick(unix_now());
+        self.off.start(&mut self.engine, &self.tx);
         self.modules.tick();
         if self.ticks.is_multiple_of(120) {
             self.logs.check();
@@ -318,7 +344,7 @@ impl Running {
                 }
             }
             Input::Failed(conn) => engine.closed(conn),
-            Input::Entry(_) => {}
+            Input::Entry(_) | Input::Done(_) => {}
             Input::Module(f) => {
                 if let Some((name, state)) = self.modules.on_frame(f) {
                     self.module_state(&name, &state);
@@ -417,10 +443,10 @@ impl Running {
                 }
             }
             Command::Log(e) => {
-                if matches!(e, n333_engine::Event::Epoch { .. })
-                    && let Some(line) = self.wire.take_line()
-                {
-                    println!("{} {line}", unix_now());
+                if let n333_engine::Event::Epoch { epoch, .. } = e {
+                    for line in [self.wire.take_line(), self.off.began(epoch)].into_iter().flatten() {
+                        println!("{} {line}", unix_now());
+                    }
                 }
                 println!("{} {e}", unix_now());
             }

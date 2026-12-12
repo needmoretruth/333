@@ -109,7 +109,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// A DHT node that showed identity `id` at `addr`, which this node dialled:
     /// it joins the table if its bucket has room.
     pub(crate) fn learn_contact(&mut self, id: Identity, addr: SocketAddr) {
-        if !self.is_local(&id) {
+        if !self.is_local(&id) && !self.crossed_from(&id) {
             self.dht.table.insert(Contact::new(id, addr));
         }
     }
@@ -268,7 +268,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         // it holds its own records, which would go back 35 KB or more a Found.
         let own = self.conns.get(&conn).and_then(Conn::peer_identity) == Some(target);
         // The turns first: the address and batches after them are signed by the key they name.
-        let rotation = self.turn_items(&target);
+        let mut rotation = self.turn_items(&target);
+        rotation.extend(self.own_crossing(&target));
         let record = record.map(|bytes| Item { kind: Kind::Address.number(), bytes });
         let mut items: Vec<Item> = rotation.into_iter().chain(record).chain(self.where_item(&target, 0)).collect();
         let batches: Vec<u32> = self.batches.range((target, 0)..=(target, u32::MAX)).rev().take(2).map(|(_, (_, at, _))| *at).collect();
@@ -307,6 +308,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 self.take_items(f.items);
             }
             self.key_answered(conn);
+            self.renamed_found(conn);
             return true;
         };
         // The answering node lists the nodes nearest the target, this one among
@@ -319,7 +321,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             .iter()
             .take(FOUND_PEERS)
             .filter_map(|p| Some(Contact::new(p.identity, socket(&p.addr)?)))
-            .filter(|c| !self.is_local(&c.id) && Some(c.addr) != own && !self.known_unreachable(&c.id))
+            .filter(|c| !self.is_local(&c.id) && Some(c.addr) != own && !self.known_unreachable(&c.id) && !self.crossed_from(&c.id))
             .collect();
         let walk = self.lookup_mut(lookup).is_some_and(|r| {
             r.lookup.answer(path, &id, &contacts);

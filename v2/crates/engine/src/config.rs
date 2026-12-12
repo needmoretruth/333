@@ -113,6 +113,14 @@ pub struct Config {
     /// minutes): its computer makes them, and it goes on as each one names
     /// ([`crate::Engine::go_on_as`]).
     pub cross_here: bool,
+    /// Whether the work that takes seconds is done on another thread
+    /// ([`crate::Engine::next_job`]): this node's crossings, made ahead and
+    /// none at the switch itself, and the signatures of its address, where and
+    /// batch records with the batch chains. Its loop never stops for them (a
+    /// signature of suite 2 takes 5 s on a loaded machine). The node's program
+    /// sets it; off (the default) the engine does the work in place, as
+    /// simulations and a board do.
+    pub apart: bool,
 }
 
 /// The switch away from the suite this release runs on, when a release names
@@ -176,6 +184,7 @@ impl Config {
             lookups: true,
             switch: None,
             cross_here: true,
+            apart: false,
         }
     }
 }

@@ -96,7 +96,7 @@ pub struct Ahead {
 /// The epochs before a switch from which a move of version 1 waiting for its
 /// search is made with the best name found: the others take a move until the
 /// switch's window ends, so two epochs leave it time to spread.
-const MOVE_LATEST: u64 = 2;
+pub(crate) const MOVE_LATEST: u64 = 2;
 
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// The names this node's crossings will need, oldest local first: one per

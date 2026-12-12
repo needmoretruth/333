@@ -15,11 +15,10 @@ use crate::nodes::owner_of;
 use crate::platform::Platform;
 use alloc::vec::Vec;
 use n333_crypto::{PublicKey, Suite, domain};
-use n333_msg::{Address, Batch, Equivocation, Item, bound, item_id, open_canonical, open_signed, seal};
+use n333_msg::{Address, Batch, Equivocation, Item, bound, item_id, open_canonical, open_signed};
 use n333_roll::{Admit, Entry, NONE};
 use n333_rules::known;
 use n333_wire::{Inception, Kind, Prefix, Signed, encode};
-use serde::Serialize;
 
 /// How many records may wait for their signer.
 const PENDING_MAX: usize = 512;
@@ -316,14 +315,5 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.duplicity.insert(d.identity, (at, item_id(Kind::Equivocation.number(), bytes)));
         self.log(Event::Equivocation { identity: d.identity });
         Outcome::Stored
-    }
-
-    /// Signs a record body as local identity `local` on this node's network; the
-    /// encoded signed record.
-    pub(crate) fn sign_record<T: Serialize>(&mut self, local: usize, dom: &[u8], body: &T) -> Option<Vec<u8>> {
-        let dom = bound(dom, &self.genesis?);
-        let Self { locals, platform, .. } = self;
-        let key = locals.get(local)?.key();
-        Some(encode(&seal(body, |b| platform.sign(key, &dom, b))))
     }
 }

@@ -1,13 +1,17 @@
 //! The switch away from SHA-2 (`n333-lab switch OLD NEW DIR`, spec/stable.md
-//! 12): nodes `a`, `b`, `c`, `d` begin on the release before bridges (`OLD`,
+//! 12): nodes `a`, `b`, `c` begin on the release before bridges (`OLD`,
 //! identity documents of version 1) and are counted. Then `NEW`, which names
 //! the switch, reaches them one by one: each moves its document of version 1
 //! to one with bridges under a new name, and the others move what they held.
 //! At the switch every node crosses its identity to suite 2 (SHA-3 chains,
 //! SLH-DSA-SHAKE) with all its bridges under a new name again, and every
 //! identity stays counted by every other; `e`, first started after the
-//! switch, knows the new names only and counts all four. The run prints the
-//! bytes and time each step took.
+//! switch, knows the new names only and counts all three. The run prints the
+//! bytes and time each step took, and the longest each node's loop was held:
+//! the crossings are made ahead and every record signed on a thread of their
+//! own, at the chain height the network runs (20), so no loop stops at the
+//! switch, nor when `c` moves to another address after it. Three nodes are as
+//! many as it takes: one still on the old release while the others move.
 
 use crate::netns::{self, LAN, link_bytes, open_host};
 use crate::run::{Run, pause};
@@ -24,7 +28,10 @@ pub(crate) const EPOCH: u64 = 20;
 const LIMIT: u64 = 300;
 
 /// The hosts: name and last address byte.
-const HOSTS: [(&str, u8); 5] = [("a", 11), ("b", 12), ("c", 13), ("d", 14), ("e", 15)];
+const HOSTS: [(&str, u8); 4] = [("a", 11), ("b", 12), ("c", 13), ("e", 15)];
+
+/// The last address byte the last node moves to after the switch.
+const MOVED: u8 = 16;
 
 /// The run; `Err` only for a broken lab or a step that never happened.
 ///
@@ -79,7 +86,7 @@ fn logged(run: &Run, i: usize, what: &str) -> usize {
     std::fs::read_to_string(run.home(i).join("log")).unwrap_or_default().lines().filter(|l| l.contains(what)).count()
 }
 
-/// `a` begins on the old release, `b`, `c` and `d` join by its invitation.
+/// `a` begins on the old release, `b` and `c` join by its invitation.
 fn network(run: &mut Run, base: &[&str]) -> io::Result<Vec<usize>> {
     netns::router(&run.dir)?;
     netns::names(&run.dir, &[])?;
@@ -91,7 +98,7 @@ fn network(run: &mut Run, base: &[&str]) -> io::Result<Vec<usize>> {
     let a = run.node("a", &[base, &["--listen", &format!("{LAN}.11:3333"), "begin", &file.to_string_lossy()]].concat())?;
     let invite = crate::invite::invitation(run, a, false)?;
     let mut all = vec![a];
-    for (name, last) in [("b", 12), ("c", 13), ("d", 14)] {
+    for (name, last) in [("b", 12), ("c", 13)] {
         all.push(run.node(name, &[base, &["--listen", &format!("{LAN}.{last}:3333"), "join", &invite]].concat())?);
     }
     Ok(all)
@@ -143,8 +150,9 @@ fn now_ids(run: &Run, nodes: &[usize]) -> Vec<String> {
 
 /// Names the switch far enough ahead and starts `NEW` on each node, an epoch
 /// apart, the switch in its settings (as the release carries it). Returns the
-/// switch's epoch and the settings line.
-fn swap(run: &mut Run, all: &[usize], new: &str) -> io::Result<(u64, String)> {
+/// switch's epoch, the settings line and the unix second each node started
+/// on `NEW`.
+fn swap(run: &mut Run, all: &[usize], new: &str) -> io::Result<(u64, String, Vec<u64>)> {
     let switch = epoch_now() + 14;
     println!("SWITCH the new release names the switch at epoch {switch} (now {})", epoch_now());
     for &i in all {
@@ -152,14 +160,16 @@ fn swap(run: &mut Run, all: &[usize], new: &str) -> io::Result<(u64, String)> {
     }
     run.bin = new.to_string();
     let lines = format!("switch {switch} 2\n");
+    let mut since = Vec::new();
     for &i in all {
         let settings = run.home(i).join("settings");
         std::fs::write(&settings, format!("{}{lines}", std::fs::read_to_string(&settings)?))?;
+        since.push(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()));
         run.resume(i, &[])?;
         println!("SWITCH {} runs the new release at epoch {}", run.name(i), epoch_now());
         pause(EPOCH);
     }
-    Ok((switch, lines))
+    Ok((switch, lines, since))
 }
 
 /// Whether each of `nodes` counts every identity of `ids` but its own.
@@ -182,7 +192,7 @@ fn scene(run: &mut Run, new: &str) -> io::Result<()> {
     let old = table(run, &all, &first);
     println!("SWITCH PRESENT on the old release [at][of]: {old:?}");
 
-    let (switch, lines) = swap(run, &all, new)?;
+    let (switch, lines, since) = swap(run, &all, new)?;
     let moved = || now_ids(run, &all).iter().zip(&first).all(|(n, f)| n != f);
     println!("SWITCH every node moved its document of version 1 under a new name {} after the last one started", shown(until(moved)));
     let ids = now_ids(run, &all);
@@ -211,7 +221,65 @@ fn scene(run: &mut Run, new: &str) -> io::Result<()> {
     let crossings: Vec<(u64, u64)> = all.iter().map(|&i| sent(run, i, Kind::Crossing)).collect();
     println!("SWITCH crossings (kind 111) sent, (count, bytes) per node: {crossings:?}");
     println!("SWITCH bytes sent per node per epoch after the switch: {bytes:?}");
-    late(run, &base, &all, &[first, ids].concat(), &next, &lines)
+    let took: Vec<usize> = all.iter().map(|&i| ids.iter().filter(|id| logged(run, i, &format!("{id} crossed to suite 2")) > 0).count()).collect();
+    println!("SWITCH crossings taken in their window, per node, of {}: {took:?}", ids.len());
+    readdress(run, &all, &next)?;
+    late(run, &base, &all, &[first, ids].concat(), &next, &lines)?;
+    holds(run, &all, switch);
+    let other = |i: usize, from: u64| logged_since(run, i, from, "not the identity it states") + logged_since(run, i, from, "goes by its new name");
+    let stale: Vec<usize> = all.iter().zip(&since).map(|(&i, &from)| other(i, from)).collect();
+    println!("SWITCH dials on the new release that met another name than the one dialled and failed, per node: {stale:?}");
+    Ok(())
+}
+
+/// Lines of node `i`'s log from unix second `from` on that contain `what`.
+fn logged_since(run: &Run, i: usize, from: u64, what: &str) -> usize {
+    let log = std::fs::read_to_string(run.home(i).join("log")).unwrap_or_default();
+    let at = |l: &str| l.split_whitespace().next().and_then(|t| t.parse::<u64>().ok()).unwrap_or(0);
+    log.lines().filter(|l| at(l) >= from && l.contains(what)).count()
+}
+
+/// After the switch the last node moves to another address: it stops, its
+/// host takes the address, and it starts again listening there, so its first
+/// record in suite 2 states a new address (a signature of five seconds, on
+/// its own thread). The others go on counting it at the new address.
+fn readdress(run: &mut Run, all: &[usize], next: &[String]) -> io::Result<()> {
+    let (Some(&c), Some(id)) = (all.last(), next.last()) else { return Ok(()) };
+    let host = run.name(c).to_string();
+    let to = format!("{LAN}.{MOVED}:3333");
+    netns::ns(&host, &["ip", "addr", "add", &format!("{LAN}.{MOVED}/24"), "dev", &format!("v{host}")])?;
+    run.halt(c)?;
+    let settings = run.home(c).join("settings");
+    let lines: Vec<String> =
+        std::fs::read_to_string(&settings)?.lines().map(|l| if l.starts_with("listen ") { format!("listen {to}") } else { l.to_string() }).collect();
+    std::fs::write(&settings, lines.join("\n") + "\n")?;
+    run.resume(c, &[])?;
+    let others: Vec<usize> = all.iter().copied().filter(|&i| i != c).collect();
+    let then: Vec<u32> = others.iter().map(|&i| run.present(i, id).unwrap_or(0)).collect();
+    let on = || others.iter().zip(&then).all(|(&i, t)| run.present(i, id).is_some_and(|p| p >= t + 2));
+    println!("SWITCH {host} moved to {to} after the switch; the others count it two more epochs there after {}", shown(until(on)));
+    Ok(())
+}
+
+/// The chain height the scene ran at and the longest each node's loop was
+/// held, around the switch and in the whole run.
+fn holds(run: &Run, all: &[usize], switch: u64) {
+    let settings = all.first().and_then(|&a| std::fs::read_to_string(run.home(a).join("settings")).ok()).unwrap_or_default();
+    let height = settings.lines().find_map(|l| l.strip_prefix("height ")).unwrap_or("20 (default)").to_string();
+    let around: Vec<u64> = all.iter().map(|&i| held(run, i, switch.saturating_sub(2), switch + 2)).collect();
+    let anywhere: Vec<u64> = all.iter().map(|&i| held(run, i, 0, u64::MAX)).collect();
+    println!(
+        "SWITCH chain height {height}; the loop held at most, per node, from two epochs before the switch to two after: {around:?} ms; in the whole run: {anywhere:?} ms"
+    );
+}
+
+/// The longest node `i`'s loop was held in one input in epochs `from` to
+/// `to`, in milliseconds, from the lines its log has each epoch.
+fn held(run: &Run, i: usize, from: u64, to: u64) -> u64 {
+    let log = std::fs::read_to_string(run.home(i).join("log")).unwrap_or_default();
+    let each = log.lines().filter_map(|l| l.split_once("loop held at most ")?.1.split_once(" ms in epoch "));
+    let numbers = each.filter_map(|(ms, e)| Some((ms.parse::<u64>().ok()?, e.trim().parse::<u64>().ok()?)));
+    numbers.filter(|(_, e)| (from..=to).contains(e)).map(|(ms, _)| ms).max().unwrap_or(0)
 }
 
 /// A node first started after the switch: it knows the new names only.
@@ -224,14 +292,12 @@ fn late(run: &mut Run, base: &[&str], all: &[usize], old: &[String], next: &[Str
     std::fs::write(run.dir.join("e").join("settings"), lines)?;
     let e = run.node("e", &[base, &["--listen", &format!("{LAN}.15:3333"), "join", &invite]].concat())?;
     let at_e = || next.iter().all(|id| run.present(e, id).is_some_and(|p| p >= 1));
-    println!("SWITCH e, started after the switch, counts all four {}", shown(until(at_e)));
+    println!("SWITCH e, started after the switch, counts all three {}", shown(until(at_e)));
     println!("SWITCH e lists no old name: {}", forgotten(run, old, &[e]));
     for i in [a, e] {
         run.nano(None, &run.home(i), &["status"])?;
     }
     let refused: usize = all.iter().chain([&e]).map(|&i| logged(run, i, "second document")).sum();
-    let stale: Vec<usize> = all.iter().map(|&i| logged(run, i, "not the identity it states")).collect();
-    println!("SWITCH dials that reached a node under another name than expected, per node: {stale:?}");
     println!("SWITCH names after the switch: {:?}; second documents refused: {refused}", next.iter().map(|n| short(n)).collect::<Vec<_>>());
     Ok(())
 }

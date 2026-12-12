@@ -75,9 +75,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Keeps where `id` is dialled (`addr`, `None`: nowhere this node gets
-    /// through) and its key; a node at its own address joins the DHT table, one
+    /// through, nor for a name that crossed) and its key; a node at its own address joins the DHT table, one
     /// behind a door does not (the door's address would give it the door's routing id).
     pub(crate) fn note_reach(&mut self, id: Identity, addr: Option<String>, key: Option<[u8; 32]>, door: bool) {
+        // A name that crossed is dialled by its new one (`Engine::redirect`).
+        let addr = addr.filter(|_| !self.crossed_from(&id));
         let socket = addr.as_deref().and_then(n333_dht::socket);
         match (addr, key) {
             (Some(a), key) => {
