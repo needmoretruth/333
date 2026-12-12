@@ -68,7 +68,9 @@ pub(crate) fn signed_modules(release: &Path, target: &str, version: &str, out: &
         let name = format!("333-mod-{m}-{version}-{target}");
         install(&release.join(&name), &out.join(&name), 0o644)?;
     }
-    for name in ["333-manifest.txt", "333-manifest.sig"] {
+    // Both manifests: builds from 0.12.1 read the one the key set signed
+    // (333-manifest-2), older builds the one of the single key.
+    for name in ["333-manifest.txt", "333-manifest.sig", "333-manifest-2.txt", "333-manifest-2.sig"] {
         install(&release.join(name), &out.join(name), 0o644)?;
     }
     Ok(())

@@ -23,7 +23,7 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
       (n333-sign) with the source key's seed SEED
   modules RELEASE TARGET VERSION OUT
       the same from the folder RELEASE of a signed release (its program files,
-      333-manifest.txt and 333-manifest.sig), for a release build: no seed
+      both manifests and their signatures), for a release build: no seed
   transports GOOS GOARCH OUT
       lyrebird and snowflake-client from source at pinned release tags (git, go)
   tree BIN MODULES TRANSPORTS BOARD OUT
