@@ -107,6 +107,9 @@ fn every_identity_crosses_at_the_switch_under_a_new_name_and_stays_a_believer() 
     net.run(5);
     let crossed: Vec<_> = (0..4).map(|i| net.id(i)).collect();
     all_crossed(&net, &ids);
+    for (i, (old, new)) in ids.iter().zip(&crossed).enumerate() {
+        assert_eq!(net.node(i).ancestor(new), Some(*old), "machine {i} keeps its own crossing for dials to its old name");
+    }
     assert_eq!(net.node(3).generation(&crossed[3]), 1, "the crossed document keeps the generation");
     assert!(all_count(&net, &crossed), "all counted after the switch");
     for (of, then) in before.iter().enumerate() {

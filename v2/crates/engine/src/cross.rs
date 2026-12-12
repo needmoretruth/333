@@ -251,13 +251,19 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
     }
 
-    /// The crossing a local identity `id` came by, while it is still offered
-    /// ([`Self::offered`]): a Find for it carries it, so a node that dialled
-    /// the old name before it held the crossing moves it on that connection
-    /// ([`Self::stated_other`]).
-    pub(crate) fn own_crossing(&self, id: &Identity) -> Option<Item> {
-        let c = self.crossings.get(id).filter(|c| self.is_local(id) && self.offered(c) && self.epoch > c.epoch + 1)?;
+    /// The crossing by which `old` became a name of this node, whenever it
+    /// came: a Find for the old name carries it, so a node that dialled the
+    /// old name before it held the crossing moves to the new one on that very
+    /// connection ([`Self::stated_other`], [`Self::find_hello`]). Only a node
+    /// that dialled a name gone by asks for it, so it costs nobody else.
+    pub(crate) fn own_crossing(&self, old: &Identity) -> Option<Item> {
+        let c = self.locals.iter().find_map(|l| self.crossings.get(&l.id).filter(|c| c.old == *old))?;
         Some(Item { kind: Kind::Crossing.number(), bytes: self.journal.read(Log::Crossing, c.at)? })
+    }
+
+    /// Whether this node took a crossing from `old` to `new`.
+    pub(crate) fn crossed_to(&self, old: &Identity, new: &Identity) -> bool {
+        self.crossings.get(new).is_some_and(|c| c.old == *old)
     }
 
     /// A pin of `old` holds `new` too.
@@ -337,22 +343,22 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// goes on under the new name. Any other name may be `t`'s new one whose
     /// crossing has not come yet (a node first started on the release that
     /// moves it dials the names it held): the connection stays, and a Find
-    /// asks the node for its records, the crossing with them
-    /// ([`Self::renamed_found`]); a node that shows a third name is a
-    /// neighbour that failed.
+    /// for the dialled name asks the node for the crossing from it
+    /// ([`Self::own_crossing`], [`Self::renamed_found`]); a node that shows
+    /// a third name is a neighbour that failed.
     pub(crate) fn stated_other(&mut self, conn: ConnId, t: Identity, h: Hello) {
         let shown = h.identity;
-        let crossed = shown.and_then(|s| self.crossings.get(&s)).is_some_and(|c| c.old == t);
-        if let (Some(s), Some(c)) = (shown, self.conns.get_mut(&conn).filter(|c| c.renamed.is_none())) {
+        let crossed = shown.is_some_and(|s| self.crossed_to(&t, &s));
+        if let (Some(_), Some(c)) = (shown, self.conns.get_mut(&conn).filter(|c| c.renamed.is_none())) {
             let reply = !c.hello_sent;
             (c.peer, c.renamed) = (Some(h), Some(t));
             if reply {
                 self.send_hello(conn);
             }
             if crossed {
-                return self.renamed_found(conn);
+                return self.renamed_found(conn, true);
             }
-            return self.send(conn, &Frame::of(Kind::Find.number(), &Find { target: s.0 }));
+            return self.send(conn, &Frame::of(Kind::Find.number(), &Find { target: t.0 }));
         }
         self.neighbour_failed(t);
         self.drop_conn(conn, "the node is not the identity it states");
@@ -361,18 +367,27 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// The node dialled as an old name showed another (and answered the Find
     /// for it): if a crossing from the old name to it came, the connection
     /// goes on as one to the new name (and every dial already goes there,
-    /// [`Self::redirect`]); else the node is not the one dialled.
-    pub(crate) fn renamed_found(&mut self, conn: ConnId) {
+    /// [`Self::redirect`]); else the node is not the one dialled (`carried`:
+    /// its answer held a crossing, for the log).
+    pub(crate) fn renamed_found(&mut self, conn: ConnId, carried: bool) {
         let Some(c) = self.conns.get_mut(&conn) else {
             return;
         };
         let (Some(t), Some(s)) = (c.renamed.take(), c.peer.as_ref().and_then(|h| h.identity)) else {
             return;
         };
-        if self.crossings.get(&s).is_none_or(|x| x.old != t) {
+        if !self.crossed_to(&t, &s) {
             self.neighbour_failed(t);
-            return self.drop_conn(conn, "the node is not the identity it states");
+            let why = if carried {
+                "the node is not the identity it states: the crossing it sent does not take"
+            } else {
+                "the node is not the identity it states: it sent no crossing from the name dialled"
+            };
+            return self.drop_conn(conn, why);
         }
+        let Some(c) = self.conns.get_mut(&conn) else {
+            return;
+        };
         c.purpose = match c.purpose {
             Purpose::Push(_) => Purpose::Push(s),
             Purpose::Reconcile(_) => Purpose::Reconcile(s),

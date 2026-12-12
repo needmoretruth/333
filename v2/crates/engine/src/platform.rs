@@ -37,4 +37,11 @@ pub trait Platform {
         let _ = (name, offset, most);
         None
     }
+
+    /// A step of the engine's work ended, `what` names it: a platform that
+    /// tells the time keeps the longest, so a loop held long says where. By
+    /// default nothing.
+    fn step(&mut self, what: &'static str) {
+        let _ = what;
+    }
 }

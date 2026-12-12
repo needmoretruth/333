@@ -47,6 +47,7 @@ fn kept_records_keep_their_positions_and_the_file_shrinks() {
     assert_eq!(j.read(Log::Address, 7), None);
     // Five of eight let go: the file holds the three kept.
     j.keep(Log::Address, &[2, 5, 6]);
+    j.compacted();
     assert_eq!(len(&d, "address.log"), full / 8 * 3);
     assert_eq!(j.file_len(Log::Address), full / 8 * 3);
     assert_eq!(j.positions(Log::Address), vec![2, 5, 6]);
@@ -67,6 +68,34 @@ fn kept_records_keep_their_positions_and_the_file_shrinks() {
     let j = FsJournal::open(&d).unwrap();
     assert_eq!(j.positions(Log::Address), vec![0]);
     assert_eq!(number_if_whole(&j.read(Log::Address, 0).unwrap()), Some(9));
+}
+
+#[test]
+fn records_appended_and_let_go_while_a_copy_is_made_come_out_right() {
+    let d = dir("compact-tail");
+    let mut j = FsJournal::open(&d).unwrap();
+    for n in 0..8 {
+        j.append(Log::Address, &record(n)).unwrap();
+    }
+    // The copy begins on its own thread; the log goes on meanwhile.
+    j.keep(Log::Address, &[2, 5, 6]);
+    for n in 8..11 {
+        j.append(Log::Address, &record(n)).unwrap();
+    }
+    j.keep(Log::Address, &[2, 6, 8, 9, 10]);
+    j.compacted();
+    assert_eq!(j.positions(Log::Address), vec![2, 6, 8, 9, 10]);
+    for at in [2, 6, 8, 9, 10] {
+        assert_eq!(number_if_whole(&j.read(Log::Address, at).unwrap()), Some(u64::from(at)));
+    }
+    assert_eq!(j.append(Log::Address, &record(11)), Some(11));
+    assert_eq!(number_if_whole(&j.read(Log::Address, 11).unwrap()), Some(11));
+    drop(j);
+    // Reopened: every record kept is whole, in order (one let go during the
+    // copy may still be in the file until the next compaction).
+    let j = FsJournal::open(&d).unwrap();
+    let back: Vec<u64> = j.positions(Log::Address).iter().filter_map(|at| j.read(Log::Address, *at).and_then(|b| number_if_whole(&b))).collect();
+    assert!(back == [2, 6, 8, 9, 10, 11] || back == [2, 5, 6, 8, 9, 10, 11], "{back:?}");
 }
 
 #[test]

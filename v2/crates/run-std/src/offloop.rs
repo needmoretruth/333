@@ -12,17 +12,29 @@
 
 use crate::node::{Input, Node};
 use crate::platform::OsPlatform;
-use n333_engine::{Done, Platform};
+use n333_engine::{Done, Job, Platform};
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
+
+/// A hold of the loop that goes to the log as it happens.
+const SLOW: Duration = Duration::from_millis(100);
+
+/// What woke the loop, said for the log: a frame with its kind number.
+fn named((what, kind): (&'static str, u16)) -> String {
+    if kind == 0 { what.to_string() } else { format!("{what} {kind}") }
+}
 
 /// Whether a job is out, and the loop's longest hold this epoch.
 #[derive(Default)]
 pub(crate) struct OffLoop {
     /// A job is being done on its thread.
     busy: bool,
-    /// The longest the loop was held since the last epoch began.
+    /// Where jobs go to the thread that does them, once it began.
+    jobs: Option<std::sync::mpsc::Sender<Job>>,
+    /// The longest the loop was held since the last epoch began, and what
+    /// woke it then.
     longest: Duration,
+    by: (&'static str, u16),
     /// The epoch that began last, once one has.
     epoch: Option<u64>,
 }
@@ -41,13 +53,33 @@ impl OffLoop {
         let Some(job) = engine.next_job() else {
             return;
         };
+        engine.platform_mut().step("next job");
+        let job = match self.jobs.as_ref() {
+            Some(jobs) => match jobs.send(job) {
+                Ok(()) => {
+                    self.busy = true;
+                    return;
+                }
+                Err(std::sync::mpsc::SendError(job)) => job,
+            },
+            None => job,
+        };
+        // The thread is made once (a new thread maps its stack, which waits
+        // on the machine's memory), and again only if it ended.
+        let (jobs, todo) = std::sync::mpsc::channel::<Job>();
         let tx = tx.clone();
-        let out = std::thread::Builder::new().name("333-apart".into()).spawn(move || {
+        let made = std::thread::Builder::new().name("333-apart".into()).spawn(move || {
             let mut platform = OsPlatform::default();
-            let done = job.run(&mut |k, d, b| Some(platform.sign(k, d, b)));
-            let _ = tx.send(Input::Done(Box::new(done)));
+            for job in todo {
+                let done = job.run(&mut |k, d, b| Some(platform.sign(k, d, b)));
+                if tx.send(Input::Done(Box::new(done))).is_err() {
+                    return;
+                }
+            }
         });
-        self.busy = out.is_ok();
+        self.busy = made.is_ok() && jobs.send(job).is_ok();
+        self.jobs = made.is_ok().then_some(jobs);
+        engine.platform_mut().step("job thread");
     }
 
     /// A job came back: the engine takes it, and the next one starts.
@@ -57,9 +89,14 @@ impl OffLoop {
         self.start(engine, tx);
     }
 
-    /// The loop was held `took` for one input.
-    pub(crate) fn held(&mut self, took: Duration) {
-        self.longest = self.longest.max(took);
+    /// The loop was held `took` for one input, woken by `what`: the line
+    /// for the log when that is a tenth of a second or more, as nobody heard
+    /// from the node meanwhile.
+    pub(crate) fn held(&mut self, took: Duration, what: (&'static str, u16)) -> Option<String> {
+        if took > self.longest {
+            (self.longest, self.by) = (took, what);
+        }
+        (took >= SLOW).then(|| format!("loop held {} ms by {}", took.as_millis(), named(what)))
     }
 
     /// Epoch `epoch` began: the line that says how long the loop was held at
@@ -67,6 +104,6 @@ impl OffLoop {
     pub(crate) fn began(&mut self, epoch: u64) -> Option<String> {
         let ended = self.epoch.replace(epoch)?;
         let longest = std::mem::take(&mut self.longest);
-        Some(format!("loop held at most {} ms in epoch {ended}", longest.as_millis()))
+        Some(format!("loop held at most {} ms in epoch {ended} by {}", longest.as_millis(), named(self.by)))
     }
 }

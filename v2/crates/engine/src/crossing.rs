@@ -15,7 +15,7 @@ use crate::making::next_move;
 use crate::platform::Platform;
 use crate::recover::{KeySign, deterministic, key_proof};
 use alloc::vec::Vec;
-use n333_crypto::bridge::{Roots, sign_all};
+use n333_crypto::bridge::sign_all;
 use n333_crypto::{BRIDGE_FAMILIES, Backup, SecretKey, Suite, domain};
 use n333_msg::{Crossing, Item, Proof, bound, open_canonical, proofs, seal_proofs};
 use n333_wire::{Identity, Inception, Kind, encode};
@@ -156,7 +156,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 continue;
             };
             let v1 = l.inception.version() == 1;
-            if !v1 && self.bridges_now(&l.id, &l.inception) != l.roots().map(Roots::commitments) {
+            if !v1 && self.bridges_now(&l.id, &l.inception) != l.bridge_commitments() {
                 continue;
             }
             let generation = self.generation(&l.id);
@@ -172,9 +172,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             };
             let old = l.id;
             self.take(&Item { kind: Kind::Crossing.number(), bytes });
+            self.platform.step("own crossing taken");
             self.journal.put(&Local::chain_key(&next.id, 0), &marks);
             self.journal.put(&crossed_key(&old), &next.inception.to_bytes());
+            self.platform.step("own crossing saved");
             self.rename_local(i, next);
+            self.platform.step("renamed");
             // Signed ahead: the address record refresh finds it stated.
             if let Some(bytes) = address {
                 self.take(&Item { kind: Kind::Address.number(), bytes });

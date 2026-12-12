@@ -47,16 +47,21 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if epoch != self.epoch || self.began != Some(epoch) {
             self.begin_epoch(epoch);
         }
+        self.platform.step("epoch");
         self.refresh_address(epoch);
         self.chain_batches(epoch);
+        self.platform.step("records");
         self.try_join();
         self.try_enter();
         self.top_up_neighbours();
+        self.platform.step("neighbours");
         self.work_pushes();
         self.due_pulls();
         self.gather();
+        self.platform.step("pushes and pulls");
         self.maybe_reconcile();
         self.drive_lookups();
+        self.platform.step("reconcile and lookups");
     }
 
     fn begin_epoch(&mut self, epoch: u64) {
@@ -79,24 +84,32 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             self.log(Event::Closed { epoch: c, present, absent });
         }
         self.began = Some(epoch);
+        self.platform.step("epoch close");
         self.cross_own(epoch);
+        self.platform.step("epoch own crossing");
         self.settle_crossings();
+        self.platform.step("epoch crossings settled");
         let keep_from = epoch.saturating_sub(2);
         for old in self.journal.epochs().into_iter().filter(|e| *e < keep_from) {
             self.journal.forget(old);
         }
+        self.platform.step("epoch forget");
         self.prune();
         self.trim_sample();
         self.prune_tags();
+        self.platform.step("epoch prune");
         self.publish_own();
+        self.platform.step("epoch own leaves");
         self.renew_neighbours(epoch);
         self.plan_pushes();
         self.plan_lookups();
         self.nb.round = 0;
+        self.platform.step("epoch plans");
         let snapshot = self.watch.snapshot();
         self.journal.put(WATCH_KEY, &snapshot);
         let values = self.watch.values();
         self.journal.put(VALUES_KEY, &values);
+        self.platform.step("epoch watch saved");
         let active = self.watch.counted(epoch.saturating_sub(1));
         self.log(Event::Epoch { epoch, active });
     }

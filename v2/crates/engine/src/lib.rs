@@ -65,7 +65,7 @@ mod took;
 mod unnamed;
 
 pub use accept::PENDING_BYTES;
-pub use ahead::{Ahead, Named};
+pub use ahead::{Ahead, Named, Unmade};
 pub use answer::{JOIN_BYTES, answer_node, answer_source};
 pub use apart::{Done, Job};
 pub use command::{Command, ConnId, Event, Seal};
