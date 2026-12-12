@@ -25,6 +25,9 @@ use std::time::{Duration, Instant};
 
 /// Epoch length of the lab network, in seconds.
 pub(crate) const EPOCH: u64 = 20;
+/// How many frames, one every 0.2 s, are taken from start on (the start to
+/// running motion).
+const FRAMES: u32 = 60;
 /// The longest a step waits, in seconds.
 const LIMIT: u64 = 300;
 /// The site's address in the lab.
@@ -113,7 +116,8 @@ fn scene(run: &mut Run, site: &str, site_dir: &str, chrome: &str) -> io::Result<
     ask(&folder, "ready", 60)?;
     shots(&folder, "ready")?;
     let t = Instant::now();
-    ask(&folder, "start", 30)?;
+    let named = ask(&folder, &format!("film 1440 {FRAMES}"), 120)?;
+    println!("TAB the page showed its name {named} after start; frames every 0.2 s in {}", folder.join("shots").display());
     let name = loop {
         let s = state(&folder);
         if let Some(n) = s.first().filter(|n| n.starts_with("333")) {
@@ -192,6 +196,30 @@ fn shots(folder: &Path, label: &str) -> io::Result<()> {
 const STATE: &str = "(() => { const p = document.querySelector('[data-tab]'); const t = (n) => (p.querySelector(`[data-${n}]`) || {}).textContent || '-'; \
 return [p.dataset.name || '-', p.dataset.state || '-', t('tab-neighbours'), t('tab-present')].join(' '); })()";
 
+/// Presses the page's start.
+const START: &str = "document.querySelector('[data-tab-start]').click(), 'ok'";
+
+/// Presses start and takes a frame of the page every 0.2 s, `count` of them,
+/// at `width`, light (`film-NN-MS.png`, MS from the press); answers when the
+/// page first showed its name, or `never`.
+fn film(b: &mut Browser, page: &str, width: u32, count: u32, folder: &Path) -> io::Result<String> {
+    b.view(page, width, 900, "light")?;
+    std::thread::sleep(Duration::from_millis(400));
+    b.eval(page, START)?;
+    let t = Instant::now();
+    let mut named = None;
+    for i in 0..count {
+        let ms = t.elapsed().as_millis();
+        b.frame(page, &folder.join("shots").join(format!("film-{i:02}-{ms:05}.png")))?;
+        if named.is_none() && b.eval(page, "document.querySelector('[data-tab]').dataset.name || ''")?.as_str().is_some_and(|n| n.starts_with("333")) {
+            named = Some(ms);
+        }
+        let next = Duration::from_millis(200 * (u64::from(i) + 1));
+        std::thread::sleep(next.saturating_sub(t.elapsed()));
+    }
+    Ok(named.map_or_else(|| "never".into(), |ms| format!("{ms} ms")))
+}
+
 /// True once the page has loaded.
 const LOADED: &str = "document.readyState === 'complete' && !!document.querySelector('[data-tab]')";
 
@@ -235,7 +263,8 @@ pub(crate) fn drive(chrome: &str, url: &str, folder: &str) -> io::Result<()> {
         let words: Vec<&str> = request.split_whitespace().collect();
         let answer = match words.as_slice() {
             ["ready"] => b.wait(&page, LOADED, 30).to_string(),
-            ["start"] => b.eval(&page, "document.querySelector('[data-tab-start]').click(), 'ok'")?.to_string(),
+            ["start"] => b.eval(&page, START)?.to_string(),
+            ["film", width, count] => film(&mut b, &page, width.parse().unwrap_or(1440), count.parse().unwrap_or(FRAMES), &folder)?,
             ["state"] => b.eval(&page, STATE)?.as_str().unwrap_or("-").to_string(),
             ["backup"] => backup(&mut b, &page, &folder)?,
             ["shot", path, width, scheme, file] => {

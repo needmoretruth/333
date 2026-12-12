@@ -160,14 +160,32 @@ impl Browser {
     /// # Errors
     /// When the browser or the file refuses.
     pub(crate) fn shot(&mut self, session: &str, width: u32, scheme: &str, path: &Path) -> io::Result<()> {
-        let mobile = width < 600;
-        let metrics = |h: u64| json!({ "width": width, "height": h, "deviceScaleFactor": 1, "mobile": mobile });
-        self.call(Some(session), "Emulation.setDeviceMetricsOverride", metrics(900))?;
-        self.call(Some(session), "Emulation.setEmulatedMedia", json!({ "features": [{ "name": "prefers-color-scheme", "value": scheme }] }))?;
+        self.view(session, width, 900, scheme)?;
         std::thread::sleep(Duration::from_millis(400));
         let height = self.eval(session, "document.documentElement.scrollHeight")?.as_u64().unwrap_or(900);
-        self.call(Some(session), "Emulation.setDeviceMetricsOverride", metrics(height))?;
+        self.view(session, width, height, scheme)?;
         std::thread::sleep(Duration::from_millis(300));
+        self.frame(session, path)
+    }
+
+    /// Lays the page out at `width` by `height` CSS pixels (a phone's layout
+    /// below 600 wide), in `scheme` (`light` or `dark`).
+    ///
+    /// # Errors
+    /// When the browser refuses.
+    pub(crate) fn view(&mut self, session: &str, width: u32, height: u64, scheme: &str) -> io::Result<()> {
+        let metrics = json!({ "width": width, "height": height, "deviceScaleFactor": 1, "mobile": width < 600 });
+        self.call(Some(session), "Emulation.setDeviceMetricsOverride", metrics)?;
+        self.call(Some(session), "Emulation.setEmulatedMedia", json!({ "features": [{ "name": "prefers-color-scheme", "value": scheme }] }))?;
+        Ok(())
+    }
+
+    /// A picture of what the page shows now, as it is laid out, written to
+    /// `path` (frames of a motion: no waiting).
+    ///
+    /// # Errors
+    /// When the browser or the file refuses.
+    pub(crate) fn frame(&mut self, session: &str, path: &Path) -> io::Result<()> {
         let png = self.call(Some(session), "Page.captureScreenshot", json!({ "format": "png" }))?;
         let data = png.get("data").and_then(Value::as_str).unwrap_or_default();
         let bytes = data_encoding::BASE64.decode(data.as_bytes()).map_err(other)?;
