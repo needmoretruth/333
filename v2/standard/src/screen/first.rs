@@ -7,12 +7,14 @@
 //! (`333-nano start`, as the program's own words say, so it runs after
 //! restarts). The backup `enter` and `join` print is shown once, with why to
 //! keep it and a copy button, until the user says it is written down; the
-//! window keeps it in memory only.
+//! window keeps it in memory only. A user whose node folder was lost types the
+//! backup instead, and `333-nano restore` runs the same identity again
+//! (spec/stable.md 4.3); the step stays while it looks for it.
 
 use super::{Cx, tor};
 use crate::catalog::tr;
-use crate::entry::{Entry, KIND};
-use crate::jobs::Done;
+use crate::entry::{Entry, KIND, RESTORE};
+use crate::jobs::{Done, Secret};
 use crate::link::{Node, Order};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
@@ -27,16 +29,22 @@ fn backup_in(said: &str) -> Option<String> {
     Some(line.to_string()).filter(|l| l.len() > 20)
 }
 
-/// The job of this run, once it has ended.
-fn ended<'a>(cx: &'a Cx<'_>) -> Option<&'a Done> {
-    cx.snap.jobs.iter().find(|j| j.kind == KIND && !j.running)
+/// The job of kind `kind` of this run, once it has ended.
+fn ended<'a>(cx: &'a Cx<'_>, kind: &str) -> Option<&'a Done> {
+    cx.snap.jobs.iter().find(|j| j.kind == kind && !j.running)
+}
+
+/// Whether a job of kind `kind` runs.
+fn running(cx: &Cx<'_>, kind: &str) -> bool {
+    cx.snap.jobs.iter().any(|j| j.kind == kind && j.running)
 }
 
 /// Whether the first-run step shows instead of the node's state: the home has
-/// no identity and nothing runs.
+/// no identity and nothing runs, or a restore looks for the identity (through
+/// a node of its own, which runs meanwhile).
 #[must_use]
 pub(super) fn wanted(cx: &Cx<'_>) -> bool {
-    !cx.snap.has_identity && cx.snap.node == Node::Stopped
+    !cx.snap.has_identity && cx.snap.node == Node::Stopped || running(cx, RESTORE)
 }
 
 /// The two ways to connect; returns whether Tor is picked. Without a carried Tor
@@ -66,7 +74,8 @@ fn way(ui: &mut Ui, cx: &Cx<'_>) -> bool {
 /// warning in its place), and joining by an invitation.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let running = cx.snap.jobs.iter().any(|j| j.kind == KIND && j.running);
+    let restoring = running(cx, RESTORE);
+    let running = running(cx, KIND) || restoring;
     ui.add_space(28.0);
     ui.add(Label::new(RichText::new(tr(lang, "first.title")).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
     ui.add_space(10.0);
@@ -75,7 +84,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add_space(22.0);
     let mut entry = None;
     if running {
-        button(ui, &t, tr(lang, "first.entering"), true, false);
+        button(ui, &t, tr(lang, if restoring { "first.enter" } else { "first.entering" }), true, false);
     } else if tor_on && tor::warned(cx) {
         match tor::first(ui, cx) {
             Some(tor::Go::On) => entry = Some(Entry { tor: true, ..Entry::default() }),
@@ -85,11 +94,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     } else if button(ui, &t, tr(lang, "first.enter"), true, true).clicked() {
         entry = Some(Entry { tor: tor_on, ..Entry::default() });
     }
-    if let Some(d) = ended(cx).filter(|d| !d.ok) {
-        ui.add_space(12.0);
-        ui.add(Label::new(RichText::new(tr(lang, "first.failed")).family(strong()).size(tokens::META).color(t.bad)).selectable(false));
-        ui.add(Label::new(RichText::new(&d.said).size(tokens::META).color(t.bad)).wrap());
-    }
+    failed(ui, cx, KIND, "first.failed");
     section(ui, &t, tr(lang, "first.invite"));
     let id = Id::unique("first-invite-text");
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
@@ -106,17 +111,67 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if join {
         entry = Some(Entry { tor: tor_on, invite: Some(text.clone()), ..Entry::default() });
     }
-    ui.data_mut(|d| d.insert_temp(id, text));
+    ui.data_mut(|d| d.insert_temp(id, text.clone()));
     para(ui, &t, tr(lang, "first.invite.about"));
+    // Restoring takes the invitation too, when one is pasted above.
+    let invite = Some(text.trim().to_string()).filter(|i| !i.is_empty());
+    if let Some(backup) = restore(ui, cx, running, restoring) {
+        entry = Some(Entry { tor: tor_on, invite, backup: Some(backup), ..Entry::default() });
+    }
     if let Some(e) = entry {
         cx.orders.push(Order::Enter(e));
+    }
+}
+
+/// Why the job of kind `kind` failed, under the heading `title`, if it did.
+fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str, title: &str) {
+    let (lang, t) = (cx.lang, cx.t);
+    if let Some(d) = ended(cx, kind).filter(|d| !d.ok) {
+        ui.add_space(12.0);
+        ui.add(Label::new(RichText::new(tr(lang, title)).family(strong()).size(tokens::META).color(t.bad)).selectable(false));
+        ui.add(Label::new(RichText::new(&d.said).size(tokens::META).color(t.bad)).wrap());
+    }
+}
+
+/// Restoring from the backup: its field and button, while it looks what it
+/// does, and why it failed. Returns the backup when the button was pressed.
+/// The field is emptied once the restore begins: the window keeps the backup
+/// no longer than the job that types it into the nano.
+fn restore(ui: &mut Ui, cx: &Cx<'_>, busy: bool, restoring: bool) -> Option<Secret> {
+    let (lang, t) = (cx.lang, cx.t);
+    section(ui, &t, tr(lang, "first.restore"));
+    let id = Id::unique("first-restore-text");
+    let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
+    let typed = text.contains("333backup1");
+    let label = tr(lang, if restoring { "first.restoring" } else { "first.restore.go" });
+    let go = row(
+        ui,
+        tokens::ROW + 8.0,
+        |ui| {
+            field(ui, &t, &mut text, "333backup1 ...", ui.available_width(), 1);
+        },
+        |ui| button(ui, &t, label, false, !busy && typed).clicked(),
+    );
+    let backup = go.then(|| Secret(std::mem::take(&mut text)));
+    ui.data_mut(|d| d.insert_temp(id, text));
+    para(ui, &t, tr(lang, if restoring { "first.restoring.about" } else { "first.restore.about" }));
+    failed(ui, cx, RESTORE, "first.restore.failed");
+    backup
+}
+
+/// After a restore: starts the node once.
+pub(super) fn restored(ui: &Ui, cx: &mut Cx<'_>) {
+    let started = Id::unique("first-restored-started");
+    if ended(cx, RESTORE).is_some_and(|d| d.ok) && !ui.data(|d| d.get_temp::<bool>(started)).unwrap_or(false) {
+        ui.data_mut(|d| d.insert_temp(started, true));
+        cx.orders.push(Order::Start);
     }
 }
 
 /// After the identity is made: starts the node once, and shows the backup
 /// until the user says it is written down. Returns whether it showed.
 pub(super) fn backup(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
-    let Some(code) = ended(cx).filter(|d| d.ok).and_then(|d| backup_in(&d.said)) else { return false };
+    let Some(code) = ended(cx, KIND).filter(|d| d.ok).and_then(|d| backup_in(&d.said)) else { return false };
     let (lang, t) = (cx.lang, cx.t);
     let (started, kept, copied) = (Id::unique("first-started"), Id::unique("first-kept"), Id::unique("first-copied"));
     if !ui.data(|d| d.get_temp::<bool>(started)).unwrap_or(false) {

@@ -155,6 +155,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                     first::show(ui, cx);
                 } else {
                     first::backup(ui, cx);
+                    first::restored(ui, cx);
                     status::card(ui, cx);
                     modules::list(ui, cx);
                     tag::show(ui, cx);

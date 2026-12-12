@@ -237,7 +237,7 @@ impl Worker {
 
     /// Runs `333-nano --home HOME <words>` without a console window ([`crate::jobs::nano`]).
     fn nano(&self, words: &[&str]) -> std::io::Result<Output> {
-        crate::jobs::nano(&self.nano, &self.home.dir, words, &[], "standard")
+        crate::jobs::nano(&self.nano, &self.home.dir, words, &[], None, "standard")
     }
 
     /// The nano's answer as a problem for the user, or `None` when it did it.
@@ -409,11 +409,12 @@ impl Worker {
     /// app carries is noted as seen and installed first, so the defaults that keep
     /// every other module off never switch it off.
     fn enter(&mut self, entry: &crate::entry::Entry) {
-        use crate::entry::{KIND, TOR};
+        use crate::entry::{KIND, RESTORE, TOR};
         let file = if entry.tor { carried(&self.nano).into_iter().find(|c| c.name == TOR).map(|c| c.file) } else { None };
         let Some(job) = crate::entry::job(entry, file.as_deref()) else {
             let said = format!("{}{TOR}: not carried", n333_modkit::PROGRAM_PREFIX);
-            self.with(|s| s.jobs.push(crate::jobs::Done { kind: KIND.into(), running: false, ok: false, said }));
+            let kind = if entry.backup.is_some() { RESTORE } else { KIND };
+            self.with(|s| s.jobs.push(crate::jobs::Done { kind: kind.into(), running: false, ok: false, said }));
             return;
         };
         if entry.tor {

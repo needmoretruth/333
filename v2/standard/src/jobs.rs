@@ -30,6 +30,19 @@ pub struct Job {
     pub after: Vec<Step>,
     /// Given to the nano's environment (a Wi-Fi name and password), never shown.
     pub env: Vec<(String, String)>,
+    /// Typed into each nano step's standard input (a backup), never shown.
+    pub input: Option<Secret>,
+}
+
+/// Text the user typed that must not be shown or logged: its `Debug` shows
+/// only its length.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Secret({} characters)", self.0.chars().count())
+    }
 }
 
 /// A job as the window shows it.
@@ -45,7 +58,8 @@ pub struct Done {
     pub said: String,
 }
 
-/// Runs `333-nano --home HOME <words>` without a console window, with `env`.
+/// Runs `333-nano --home HOME <words>` without a console window, with `env`
+/// and, given one, `input` typed into it (a line, through a pipe closed after).
 ///
 /// Its words come back through the files `stem.out` and `stem.err` in the home,
 /// not pipes: on Windows the node that `start` leaves running inherits the
@@ -54,7 +68,7 @@ pub struct Done {
 ///
 /// # Errors
 /// When the nano cannot be run or its files cannot be read.
-pub fn nano(nano: &Path, home: &Path, words: &[&str], env: &[(String, String)], stem: &str) -> std::io::Result<Output> {
+pub fn nano(nano: &Path, home: &Path, words: &[&str], env: &[(String, String)], input: Option<&str>, stem: &str) -> std::io::Result<Output> {
     // On the first run the home does not exist yet: the files below go into it, so it
     // is made first, private as the nano makes it. (0.11.0 and 0.11.1 failed here, so
     // the window's first button never reached `enter`.)
@@ -62,9 +76,16 @@ pub fn nano(nano: &Path, home: &Path, words: &[&str], env: &[(String, String)], 
     os::make_private_dir(home)?;
     let (out, err) = (home.join(format!("{stem}.out")), home.join(format!("{stem}.err")));
     let mut cmd = Command::new(nano);
-    cmd.arg("--home").arg(home).args(words).stdin(Stdio::null()).envs(env.iter().map(|(k, v)| (k, v)));
+    cmd.arg("--home").arg(home).args(words).envs(env.iter().map(|(k, v)| (k, v)));
+    cmd.stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() });
     cmd.stdout(std::fs::File::create(&out)?).stderr(std::fs::File::create(&err)?);
-    let status = os::no_window(&mut cmd).status()?;
+    let mut child = os::no_window(&mut cmd).spawn()?;
+    if let (Some(text), Some(mut pipe)) = (input, child.stdin.take()) {
+        use std::io::Write;
+        // The nano reads one line; the pipe closes as `pipe` goes.
+        pipe.write_all(format!("{text}\n").as_bytes())?;
+    }
+    let status = child.wait()?;
     let done = Output { status, stdout: std::fs::read(&out)?, stderr: std::fs::read(&err)? };
     // Not left in the home: what `enter` and `join` print holds the backup, which
     // must stay off this computer. (On Windows a node that `start` left running
@@ -102,7 +123,10 @@ pub fn start(nano_path: PathBuf, home: PathBuf, job: Job, shared: &Arc<Mutex<Sna
     std::thread::spawn(move || {
         let stem = format!("standard-job-{}", job.kind.replace('.', "-"));
         let run = |step: &Step| match step {
-            Step::Nano(words) => said(&nano_path, nano(&nano_path, &home, &words.iter().map(String::as_str).collect::<Vec<_>>(), &job.env, &stem)),
+            Step::Nano(words) => {
+                let words: Vec<&str> = words.iter().map(String::as_str).collect();
+                said(&nano_path, nano(&nano_path, &home, &words, &job.env, job.input.as_ref().map(|s| s.0.as_str()), &stem))
+            }
             Step::Pause(d) => {
                 std::thread::sleep(*d);
                 Ok(String::new())
@@ -144,7 +168,7 @@ mod tests {
         std::fs::write(&fake, "#!/bin/sh\necho \"entered $3\"\n").unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         let home = dir.join("home");
-        let out = nano(&fake, &home, &["enter"], &[], "standard-job-enter").unwrap();
+        let out = nano(&fake, &home, &["enter"], &[], None, "standard-job-enter").unwrap();
         assert!(out.status.success());
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "entered enter");
         assert_eq!(std::fs::metadata(&home).unwrap().permissions().mode() & 0o777, 0o700);
