@@ -41,10 +41,19 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         let batches = self.batches.values().map(|(_, at, _)| *at).collect();
         let proofs = self.duplicity.values().map(|(at, _)| *at).collect();
-        let rotations = self.turns.values().map(|t| t.at).collect();
-        for (log, mut live) in
-            [(Log::Inception, inceptions), (Log::Address, addresses), (Log::Batch, batches), (Log::Equivocation, proofs), (Log::Rotation, rotations)]
-        {
+        let rotations = self.turns.values().filter(|t| t.next.is_none()).map(|t| t.at).collect();
+        let crossings = self.turns.values().filter(|t| t.next.is_some()).map(|t| t.at).collect();
+        let bridges = self.bridged.values().map(|h| h.at).collect();
+        let logs = [
+            (Log::Inception, inceptions),
+            (Log::Address, addresses),
+            (Log::Batch, batches),
+            (Log::Equivocation, proofs),
+            (Log::Rotation, rotations),
+            (Log::Crossing, crossings),
+            (Log::Bridge, bridges),
+        ];
+        for (log, mut live) in logs {
             live.sort_unstable();
             live.dedup();
             self.journal.keep(log, &live);

@@ -144,7 +144,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return Err(Outcome::Refused("identity older than the network"));
         }
         let at = inc.leaf_at(epoch).ok_or(Outcome::Refused("epoch before the identity"))?;
-        let (key, first, anchor) = self.chain_start(id, &inc, epoch)?;
+        let (key, first, anchor, suite) = self.chain_start(id, &inc, epoch)?;
         let held = self.watch.find(id).and_then(|(_, e)| e.held()).and_then(|(he, hv)| Some((inc.leaf_at(he)?, hv)));
         let (base, base_at) = match held {
             Some((h, hv)) if h.batch == at.batch => (hv, position(h.index)),
@@ -155,7 +155,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if !self.checks.draw(self.epoch, payer, p.abs_diff(base_at), epoch_steps(self.cfg.watch)) {
             return Err(Outcome::Pending);
         }
-        let tweak = Tweak::new(&key, at.batch);
+        let tweak = Tweak::in_suite(suite, &key, at.batch);
         let ok = if p >= base_at { tweak.walk(*value, p, base_at) == base } else { tweak.walk(base, base_at, p) == *value };
         if ok { Ok(()) } else { Err(Outcome::Refused("chain value does not reach the one held")) }
     }

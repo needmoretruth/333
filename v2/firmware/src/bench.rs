@@ -5,6 +5,8 @@
 //! computer, `probe-vector.bin`: key, signature, message), and the leaf checks
 //! of K = 300 watched identities in one epoch: one step each (the usual case,
 //! each leaf the next of its chain) and 21 steps each (the design's worst).
+//! Then what an identity's bridges cost here (spec/stable.md 12): making each
+//! family's one-time key (an identity makes both once).
 
 use crate::chip::us;
 use esp_hal::time::Instant;
@@ -34,5 +36,22 @@ pub fn run() {
         }
         println!("#r bench leaf-checks k={K} steps={steps} us={} x={:02x}", us(t), v.first().copied().unwrap_or(0));
     }
+    bridges();
     println!("#r end");
+}
+
+/// Times the bridges: each family's key made from a root. Signing is not
+/// done here: `hbs-lms` keeps its signature buffers on the stack, more than
+/// this firmware's task has, and the board never needs to (its crossing is
+/// made on the computer, as its address records are; spec/stable.md 12.4).
+fn bridges() {
+    use n333_crypto::bridge::Roots;
+    let t = Instant::now();
+    let roots = Roots::from_secret(&[5; 32]);
+    println!("#r bench bridge-roots-us={}", us(t));
+    for f in n333_crypto::BRIDGE_FAMILIES {
+        let t = Instant::now();
+        let public = roots.public(f);
+        println!("#r bench bridge-key family={} us={} made={}", f.number(), us(t), public.is_some());
+    }
 }

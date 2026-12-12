@@ -1,7 +1,8 @@
 //! Rotations and retirements: an identity's recovery key moving it to a new key
 //! and presence chain, or ending it for good (spec/stable.md 7.5).
 //!
-//! A node keeps the newest record of each identity (`n333_msg::rotation_rank`):
+//! A node keeps the newest record of each identity (`n333_msg::rotation_rank`;
+//! a crossing, spec/stable.md 12, is kept the same way, `crate::cross`):
 //! in memory as a [`Turn`], on disk as the exact bytes. From the moment it takes
 //! a rotation it checks the identity's records and leaves against the new key and
 //! chain only, so a thief who copied the old seed signs and reveals nothing it
@@ -15,7 +16,7 @@ use crate::journal::{Journal, Log};
 use crate::local::Local;
 use crate::platform::Platform;
 use alloc::vec::Vec;
-use n333_crypto::{Digest, PublicKey, SecretKey, Seed, domain, sign};
+use n333_crypto::{Digest, PublicKey, SecretKey, Seed, Suite, domain, sign};
 use n333_msg::{Address, Head, Item, Rotation, bound, item_id, open_canonical, open_signed, rotation_rank, seal};
 use n333_roll::NONE;
 use n333_wire::{Identity, Inception, Kind, Prefix, Signed, encode};
@@ -34,11 +35,21 @@ pub(crate) struct Turn {
     /// The identity's sample key when it was taken: where reconciliation offers
     /// a retirement once the identity left the watch table.
     pub key: u64,
+    /// The suite the new key signs in and the chain hashes in.
+    pub suite: Suite,
+    /// A crossing: the bridges it names for the next one. `None`: a rotation
+    /// or retirement.
+    pub next: Option<[Digest; 2]>,
 }
 
 impl Turn {
+    /// The kind and log of the record it was made of.
+    pub(crate) const fn record(&self) -> (Kind, Log) {
+        if self.next.is_some() { (Kind::Crossing, Log::Crossing) } else { (Kind::Rotation, Log::Rotation) }
+    }
+
     /// Its rank among the records of its identity ([`rotation_rank`]).
-    const fn rank(&self) -> (bool, u64, u64) {
+    pub(crate) const fn rank(&self) -> (bool, u64, u64) {
         (self.head.is_none(), self.epoch, self.item)
     }
 }
@@ -72,7 +83,7 @@ pub fn rotation_record(recovery: &SecretKey, inception: &Inception, epoch: u64, 
     let dom = bound(domain::REC_ROTATE, genesis);
     let mut failed = false;
     let signed = seal(&body, |b| match sign(recovery, &dom, b, randomness) {
-        Ok(s) => (n333_crypto::Scheme::SlhDsaSha2_256s.number(), s.0.into_vec()),
+        Ok(s) => (recovery.scheme().number(), s.0.into_vec()),
         Err(_) => {
             failed = true;
             (0, Vec::new())
@@ -87,7 +98,7 @@ fn turn_of(r: &Rotation, inc: &Inception, at: u32, item: u64) -> Option<Turn> {
         Some(h) => Some((h.public()?, inc.leaf_at(r.epoch)?.batch, h.anchor)),
         None => None,
     };
-    Some(Turn { epoch: r.epoch, head, at, item, key: 0 })
+    Some(Turn { epoch: r.epoch, head, at, item, key: 0, suite: Suite::One, next: None })
 }
 
 impl<J: Journal, P: Platform> Engine<J, P> {
@@ -100,13 +111,19 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// The chain `id`'s leaf of `epoch` is checked on: the key that tweaks it,
     /// and the first batch with its anchor (later batches come in batch
     /// records). Refused for a retired identity and before its rotation.
-    pub(crate) fn chain_start(&self, id: &Identity, inc: &Inception, epoch: u64) -> Result<(PublicKey, u32, Digest), Outcome> {
-        match self.turns.get(id) {
-            None => Ok((inc.key, 0, inc.anchor)),
-            Some(Turn { head: None, .. }) => Err(Outcome::Refused("retired")),
-            Some(t) if epoch < t.epoch => Err(Outcome::Refused("before the rotation")),
-            Some(Turn { head: Some(h), .. }) => Ok(*h),
+    /// The suite comes too: from the switch on, a chain of any other suite is
+    /// refused (spec/stable.md 12).
+    pub(crate) fn chain_start(&self, id: &Identity, inc: &Inception, epoch: u64) -> Result<(PublicKey, u32, Digest, Suite), Outcome> {
+        let (key, batch, anchor, suite) = match self.turns.get(id) {
+            None => (inc.key, 0, inc.anchor, Suite::One),
+            Some(Turn { head: None, .. }) => return Err(Outcome::Refused("retired")),
+            Some(t) if epoch < t.epoch => return Err(Outcome::Refused("before the rotation")),
+            Some(Turn { head: Some((k, b, a)), suite, .. }) => (*k, *b, *a, *suite),
+        };
+        if self.cfg.switch.is_some_and(|s| epoch >= s.epoch && suite != s.suite) {
+            return Err(Outcome::Refused("a chain of a retired suite"));
         }
+        Ok((key, batch, anchor, suite))
     }
 
     /// Whether local identity `local` signs and reveals for its identity: its
@@ -130,6 +147,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let id = inc.identity();
         if !self.rule_known(o.body.rule) || o.body.epoch > self.epoch + 1 || id.prefix() != Prefix::Faithful || inc.created < self.floor() {
             return Outcome::Refused("rotation fails its checks");
+        }
+        if self.cfg.switch.is_some_and(|s| o.body.epoch >= s.epoch) {
+            // The recovery key signs in the suite being left: from the switch
+            // on only a crossing moves an identity.
+            return Outcome::Refused("rotation after the switch");
+        }
+        if let Err(o) = self.same_document(&id, &inc) {
+            return o;
         }
         let item = item_id(Kind::Rotation.number(), bytes);
         if let Some(t) = self.turns.get(&id) {
@@ -157,11 +182,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// Moves `id` to `t`: from now on only the new key and chain count, and a
     /// retired identity leaves the table.
-    fn turn_to(&mut self, id: Identity, mut t: Turn) {
+    pub(crate) fn turn_to(&mut self, id: Identity, mut t: Turn) {
         t.key = self.watch.find(&id).map_or_else(|| self.turns.get(&id).map_or(0, |h| h.key), |(_, m)| m.key);
         self.turns.insert(id, t);
         self.batches.retain(|(i, _), _| *i != id);
-        self.log(Event::Rotated { identity: id, retired: t.head.is_none() });
+        // A bridge record was signed by the key left behind: a crossing
+        // carries the next bridges, a rotation's new key states its own.
+        self.bridged.remove(&id);
+        if t.next.is_some() {
+            self.log(Event::Crossed { identity: id, suite: t.suite.number() });
+        } else {
+            self.log(Event::Rotated { identity: id, retired: t.head.is_none() });
+        }
         let Some((key, ..)) = t.head else {
             if let Some(e) = self.watch.remove(&id) {
                 self.forget_entry(&e);
@@ -216,6 +248,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// signed `address`. Its rotation waits for the address (which carries the
     /// sample key) and the address for the rotation (which carries the key).
     pub(crate) fn pending_rotation(&mut self, id: &Identity, address: &Signed) -> Option<Item> {
+        if let Some(crossing) = self.pending_crossing(id, address) {
+            return Some(crossing);
+        }
         let of_id = |i: &&Item| i.kind == Kind::Rotation.number() && open_signed::<Rotation>(&i.bytes).ok().and_then(|o| o.body.identity()) == Some(*id);
         let waiting: Vec<Item> = self.pending.iter().filter(of_id).cloned().collect();
         waiting.into_iter().find(|item| {
@@ -298,7 +333,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// address and leaves that follow.
     pub(crate) fn fresh_rotation(&self, id: &Identity) -> Option<Item> {
         let t = self.turns.get(id).filter(|t| t.epoch + 1 >= self.epoch)?;
-        Some(Item { kind: Kind::Rotation.number(), bytes: self.journal.read(Log::Rotation, t.at)? })
+        self.turn_item(t)
+    }
+
+    /// The record `t` was made of, as it is passed on.
+    pub(crate) fn turn_item(&self, t: &Turn) -> Option<Item> {
+        let (kind, log) = t.record();
+        Some(Item { kind: kind.number(), bytes: self.journal.read(log, t.at)? })
     }
 
     /// How many identities this node knows to be retired.

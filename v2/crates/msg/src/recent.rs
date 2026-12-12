@@ -166,7 +166,7 @@ pub struct Seen {
     pub present: Vec<u16>,
     /// Its newest chain value the node checked, and that value's epoch.
     pub value: Option<(u64, Digest)>,
-    /// Its identity document (146 bytes), when asked for.
+    /// Its identity document (146 or 210 bytes), when asked for.
     pub document: Option<Vec<u8>>,
     /// The proof that it signed two contradicting records, if the node holds one.
     pub proof: Option<Vec<u8>>,

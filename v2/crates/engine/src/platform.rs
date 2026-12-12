@@ -2,7 +2,7 @@
 //! signature scheme.
 
 use alloc::vec::Vec;
-use n333_crypto::{Error, PublicKey, Scheme, SecretKey, sign, verify};
+use n333_crypto::{Error, PublicKey, SecretKey, sign, verify};
 
 /// Randomness and signatures.
 ///
@@ -16,7 +16,8 @@ pub trait Platform {
     fn sign(&mut self, key: &SecretKey, domain: &[u8], body: &[u8]) -> (u8, Vec<u8>) {
         let r = self.random();
         match sign(key, domain, body, r) {
-            Ok(s) => (Scheme::SlhDsaSha2_256s.number(), s.0.into_vec()),
+            // The key's own scheme: a key of suite 2 signs in scheme 2.
+            Ok(s) => (key.scheme().number(), s.0.into_vec()),
             Err(_) => (0, Vec::new()),
         }
     }

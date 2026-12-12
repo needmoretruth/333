@@ -11,6 +11,10 @@ repository.workspace = true
 name = "333-nano"
 path = "src/main.rs"
 
+[features]
+# A build for the isolated lab: no genesis pinned (n333-lab).
+lab = ["n333-run-std/lab"]
+
 [dependencies]
 n333-crypto.workspace = true
 n333-wire.workspace = true

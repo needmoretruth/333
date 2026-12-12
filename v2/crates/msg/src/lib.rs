@@ -20,6 +20,7 @@
 
 extern crate alloc;
 
+mod crossing;
 mod duplicity;
 mod entry;
 mod file;
@@ -30,6 +31,7 @@ mod rotation;
 mod session;
 mod tag;
 
+pub use crossing::{Bridge, Bridges, Crossing, Next, in_order, listed};
 pub use duplicity::{Duplicity, Equivocation};
 pub use entry::{BEACON_MAGIC, Beacon, Find, Found, MEET_MAX, Meet, Met, Peer, Punch};
 pub use file::{FILE_HASH, is_the_file};

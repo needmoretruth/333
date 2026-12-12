@@ -68,7 +68,7 @@ fn a_node_serves_what_it_observed_and_says_so_in_its_record() {
     assert!(present.len() >= 8, "b counted present: {present:?}");
     assert!(b.value.is_some() && b.document.is_none());
     let with = ask(&mut net, 7, Some(Identity([5; 32])), true);
-    assert!(with.seen.iter().all(|s| s.document.as_ref().is_some_and(|d| d.len() == 146)));
+    assert!(with.seen.iter().all(|s| s.document.as_ref().is_some_and(|d| n333_wire::Inception::from_bytes(d).is_some())));
     // Its address record offers the capability with the epochs it holds, and
     // the other nodes list it as a server.
     let servers = net.node(1).servers(n333_wire::CAP_RECENT);

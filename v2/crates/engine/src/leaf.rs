@@ -91,8 +91,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let inc = self.inception_of(&e.id)?;
         let (from, to) = (inc.leaf_at(held_epoch)?, inc.leaf_at(epoch)?);
         let steps = from.index.checked_sub(to.index)?;
-        let key = self.chain_start(&e.id, &inc, epoch).ok()?.0;
-        (from.batch == to.batch && steps <= FREE_STEPS).then(|| Tweak::new(&key, to.batch).walk(held, position(from.index), position(to.index)))
+        let (key, .., suite) = self.chain_start(&e.id, &inc, epoch).ok()?;
+        (from.batch == to.batch && steps <= FREE_STEPS).then(|| Tweak::in_suite(suite, &key, to.batch).walk(held, position(from.index), position(to.index)))
     }
 
     /// Local identity `local`'s chain value of `epoch`, from the stored
@@ -134,7 +134,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let epoch = self.epoch;
         let mut out = Vec::new();
         let items = |item| Frame::of(Kind::Items.number(), &n333_msg::Items { items: alloc::vec![item] }).to_bytes();
-        if let Some(rotation) = self.fresh_rotation(id) {
+        let bridges = self.takes_bridges(conn);
+        if let Some(rotation) = self.fresh_rotation(id).filter(|r| bridges || r.kind == Kind::Rotation.number()) {
             out.push(items(rotation));
         }
         let Some((_, e)) = self.watch.find(id) else {
@@ -145,6 +146,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             out.push(items(n333_msg::Item { kind: Kind::Address.number(), bytes }));
         }
         if let Some(item) = self.where_item(id, epoch.saturating_sub(1)) {
+            out.push(items(item));
+        }
+        if let Some(item) = self.fresh_bridge(id).filter(|_| bridges) {
             out.push(items(item));
         }
         if let Some(value) = self.value_of(e, epoch) {

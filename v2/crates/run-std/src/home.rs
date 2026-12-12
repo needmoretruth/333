@@ -2,15 +2,19 @@
 //!
 //! ```text
 //! <home>/settings          key value lines (see `Settings`)
-//! <home>/identities/<n>    32-byte seed (mode 0600), the 146-byte document, then
-//!                          the newest rotation or retirement record, if any
+//! <home>/identities/<n>    32-byte seed (mode 0600), the document (146 bytes in
+//!                          version 1, 210 in version 2), then the newest
+//!                          rotation or retirement record, if any
+//! <home>/identities/<n>.bridges  the roots of its bridges, 64 bytes (mode 0600;
+//!                          spec/stable.md 12)
 //! <home>/journal/          the journal (n333-store-fs)
 //! <home>/control.sock      the local API while the node runs
 //! <home>/log               the log of a node started in the background
 //! ```
 
 use n333_crypto::Seed;
-use n333_wire::{INCEPTION_LEN, Inception};
+use n333_crypto::bridge::Roots;
+use n333_wire::{INCEPTION_LEN, INCEPTION_V2_LEN, Inception};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -24,6 +28,8 @@ pub struct Stored {
     pub inception: Inception,
     /// The newest rotation or retirement record its owner made, if any.
     pub rotation: Option<Vec<u8>>,
+    /// The roots of its bridges, if the file beside it holds them.
+    pub roots: Option<Roots>,
     /// The file.
     pub file: PathBuf,
 }
@@ -97,6 +103,10 @@ pub struct Settings {
     pub affiliation: String,
     /// The message they say, a code of the word list (`TRUTH`), empty for none.
     pub message: String,
+    /// The switch this node keeps when no release named one (`switch EPOCH
+    /// SUITE`): a lab rehearses a switch with it before a release names the
+    /// real one ([`crate::node::RELEASED_SWITCH`], spec/stable.md 12).
+    pub switch: Option<n333_engine::Switch>,
 }
 
 impl Default for Settings {
@@ -128,6 +138,7 @@ impl Default for Settings {
             history: 0,
             affiliation: String::new(),
             message: String::new(),
+            switch: None,
         }
     }
 }
@@ -241,6 +252,7 @@ impl Home {
                 "history" => s.history = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "affiliation" => s.affiliation = v.to_string(),
                 "message" => s.message = v.to_string(),
+                "switch" => s.switch = Some(parse_switch(v).ok_or(io::ErrorKind::InvalidData)?),
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
                 _ => {}
             }
@@ -265,6 +277,9 @@ impl Home {
             }
         }
         out.push_str(&format!("history {}\n", s.history));
+        if let Some(w) = s.switch {
+            out.push_str(&format!("switch {} {}\n", w.epoch, w.suite.number()));
+        }
         let one = [("genesis", &s.genesis), ("listen", &s.listen), ("bind", &s.bind), ("join", &s.join), ("contacts", &s.contacts)];
         for (k, v) in one {
             if let Some(v) = v {
@@ -287,11 +302,15 @@ impl Home {
     ///
     /// # Errors
     /// When the file cannot be written.
-    pub fn save_identity(&self, seed: &Seed, inception: &Inception) -> io::Result<()> {
+    pub fn save_identity(&self, seed: &Seed, inception: &Inception, roots: Option<&Roots>) -> io::Result<()> {
         let dir = self.dir.join("identities");
         fs::create_dir_all(&dir)?;
-        let n = fs::read_dir(&dir)?.count();
-        let mut f = n333_modkit::os::create_private(&dir.join(n.to_string()))?;
+        let n = fs::read_dir(&dir)?.filter(|e| e.as_ref().is_ok_and(|e| e.file_name().to_str().is_some_and(|n| n.parse::<u32>().is_ok()))).count();
+        let file = dir.join(n.to_string());
+        if let Some(roots) = roots {
+            save_roots(&file, roots)?;
+        }
+        let mut f = n333_modkit::os::create_private(&file)?;
         let mut bytes = seed.as_bytes().to_vec();
         bytes.extend_from_slice(&inception.to_bytes());
         f.write_all(&bytes)
@@ -341,10 +360,37 @@ pub fn read_identity(file: &Path) -> io::Result<Stored> {
     let bytes = fs::read(file)?;
     let (seed, doc) = bytes.split_at_checked(32).ok_or(io::ErrorKind::InvalidData)?;
     let seed: [u8; 32] = seed.try_into().map_err(|_| io::ErrorKind::InvalidData)?;
-    let (doc, rest) = doc.split_at_checked(INCEPTION_LEN).ok_or(io::ErrorKind::InvalidData)?;
+    let len = if doc.first() == Some(&2) { INCEPTION_V2_LEN } else { INCEPTION_LEN };
+    let (doc, rest) = doc.split_at_checked(len).ok_or(io::ErrorKind::InvalidData)?;
     let inception = Inception::from_bytes(doc).ok_or(io::ErrorKind::InvalidData)?;
     let rotation = (!rest.is_empty()).then(|| rest.to_vec());
-    Ok(Stored { seed: Seed::from_bytes(seed), inception, rotation, file: file.to_path_buf() })
+    let roots = match fs::read(roots_file(file)) {
+        Ok(b) => Some(Roots::from_bytes(&b).filter(|_| b.len() == 64).ok_or(io::ErrorKind::InvalidData)?),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    Ok(Stored { seed: Seed::from_bytes(seed), inception, rotation, roots, file: file.to_path_buf() })
+}
+
+/// The file the roots of `file`'s identity's bridges are kept in.
+fn roots_file(file: &Path) -> PathBuf {
+    file.with_extension("bridges")
+}
+
+/// Writes the roots of the bridges of the identity in `file`, readable by its
+/// owner only, whole or not at all: as secret as the seed, and what crosses the
+/// identity to the next suite on the switch day (spec/stable.md 12).
+///
+/// # Errors
+/// When the file cannot be written.
+pub fn save_roots(file: &Path, roots: &Roots) -> io::Result<()> {
+    let to = roots_file(file);
+    let next = to.with_extension("bridges-new");
+    let _ = fs::remove_file(&next);
+    let mut f = n333_modkit::os::create_private(&next)?;
+    f.write_all(roots.to_bytes().as_slice())?;
+    f.sync_all()?;
+    fs::rename(&next, to)
 }
 
 /// Writes an identity file readable by its owner only, whole or not at all
@@ -364,6 +410,12 @@ pub fn write_identity(file: &Path, seed: &Seed, inception: &Inception, record: &
     fs::rename(&next, file)
 }
 
+/// `EPOCH SUITE` of a `switch` line.
+fn parse_switch(v: &str) -> Option<n333_engine::Switch> {
+    let (epoch, suite) = v.split_once(' ')?;
+    Some(n333_engine::Switch { epoch: epoch.parse().ok()?, suite: n333_crypto::Suite::from_number(suite.trim().parse().ok()?)? })
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -372,7 +424,8 @@ mod tests {
     #[test]
     fn the_bound_address_is_kept_apart_from_the_stated_one() {
         let home = Home::new(std::env::temp_dir().join(format!("n333-home-bind-{}", std::process::id())));
-        let s = Settings { listen: Some("203.0.113.7:3333".into()), bind: Some("[::]:3333".into()), ..Settings::default() };
+        let switch = Some(n333_engine::Switch { epoch: 28_200_000, suite: n333_crypto::Suite::Two });
+        let s = Settings { listen: Some("203.0.113.7:3333".into()), bind: Some("[::]:3333".into()), switch, ..Settings::default() };
         home.save_settings(&s).unwrap();
         assert_eq!(home.settings().unwrap(), s);
         let _ = fs::remove_dir_all(&home.dir);

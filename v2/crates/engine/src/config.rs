@@ -104,6 +104,21 @@ pub struct Config {
     /// its own (program default on). Off, such a Find gets an empty Found, so
     /// the asker moves on at once; a Find for its own identity is still answered.
     pub lookups: bool,
+    /// The day the network leaves a suite (spec/stable.md 12): `None` (the
+    /// default) while every suite holds. Set by the release that names the
+    /// switch, the same on every node.
+    pub switch: Option<Switch>,
+}
+
+/// From epoch `epoch` on, only `suite` counts: records signed in another
+/// scheme and leaves of chains in another family are refused, and an identity
+/// moves over by a crossing its bridge signs, once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Switch {
+    /// The first epoch of the new suite.
+    pub epoch: u64,
+    /// The suite every identity moves to.
+    pub suite: n333_crypto::Suite,
 }
 
 impl Config {
@@ -136,6 +151,7 @@ impl Config {
             push: true,
             relay: true,
             lookups: true,
+            switch: None,
         }
     }
 }

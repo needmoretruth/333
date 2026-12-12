@@ -5,7 +5,16 @@ runner = "espflash flash --monitor --chip esp32s3 --flash-size 16mb --partition-
 rustflags = ["-C", "link-arg=-nostartfiles"]
 target = "xtensa-esp32s3-none-elf"
 
+# The one-time bridges (n333-crypto's bridge.rs) use one LMS tree of height 5
+# with Winternitz parameter 2; hbs-lms sizes its buffers at build time for the
+# largest it is told to take, by default eight levels of height 25 with
+# parameter 1 (about 75 KB a signature buffer, on the stack, which overflows a
+# 2 MB test thread). Here 14 KB. The levels stay eight: hbs-lms 0.1.1 fails to
+# sign with fewer (its private key format counts eight).
 [env]
+HBS_LMS_MAX_ALLOWED_HSS_LEVELS = "8"
+HBS_LMS_TREE_HEIGHTS = "5, 5, 5, 5, 5, 5, 5, 5"
+HBS_LMS_WINTERNITZ_PARAMETERS = "2, 8, 8, 8, 8, 8, 8, 8"
 ESP_LOG = "info"
 
 [unstable]

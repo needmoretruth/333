@@ -79,7 +79,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// too. An old record still waiting for its identity's leaf is not passed on,
     /// so a replayed one of an identity that stopped goes no farther. Reads no
     /// record: every item id is kept in memory.
-    pub(crate) fn entries(&self, range: Option<Range>, locals: bool) -> Vec<Entry> {
+    /// Bridge records and crossings go only to a peer that takes them (`bridges`,
+    /// [`n333_wire::CAP_BRIDGE`]): an older node would be offered again at
+    /// every reconciliation what it refuses.
+    pub(crate) fn entries(&self, range: Option<Range>, locals: bool, bridges: bool) -> Vec<Entry> {
         let mut out = Vec::with_capacity(self.watch.len() + self.batches.len());
         let mut keys = BTreeMap::new();
         for m in self.watch.iter().filter(|m| m.address_at != NONE && m.stated != NONE) {
@@ -104,10 +107,18 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         // A retired identity left the table: its retirement goes by the sample
         // key it had, to every node whose sample holds it.
-        for (id, t) in &self.turns {
+        if bridges {
+            for (id, h) in &self.bridged {
+                if let Some(key) = keys.get(id) {
+                    out.push(Entry { id: h.item, kind: Kind::Bridge.number(), log: Log::Bridge, at: h.at, key: *key });
+                }
+            }
+        }
+        for (id, t) in self.turns.iter().filter(|(_, t)| bridges || t.next.is_none()) {
             let retired = t.head.is_none() && (inside(range, t.key) || locals && self.is_local(id));
             if let Some(key) = keys.get(id).copied().or_else(|| retired.then_some(t.key)) {
-                out.push(Entry { id: t.item, kind: Kind::Rotation.number(), log: Log::Rotation, at: t.at, key });
+                let (kind, log) = t.record();
+                out.push(Entry { id: t.item, kind: kind.number(), log, at: t.at, key });
             }
         }
         out
@@ -121,7 +132,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(r) = range {
             self.send(conn, &Frame::of(Kind::Range.number(), &r));
         }
-        let entries = self.entries(range, true);
+        let entries = self.entries(range, true, self.takes_bridges(conn));
         let ids: Vec<u64> = entries.iter().map(|e| e.id).collect();
         let first = Symbols { start: 0, symbols: symbols(&ids, 0, FIRST_BATCH) };
         self.send(conn, &Frame::of(Kind::Symbols.number(), &first));
@@ -142,7 +153,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let fresh = self.conns.get(&conn).is_some_and(|c| matches!(c.recon, Recon::Idle));
         if fresh {
             let range = self.conns.get(&conn).and_then(|c| c.range);
-            let entries = self.entries(range, false);
+            let entries = self.entries(range, false, self.takes_bridges(conn));
             let decoder = Decoder::new(entries.iter().map(|e| e.id).collect());
             if let Some(c) = self.conns.get_mut(&conn) {
                 c.recon = Recon::Receiving { decoder, entries };

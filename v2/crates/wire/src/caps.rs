@@ -59,6 +59,12 @@ pub const CAP_TAGS: u16 = 8;
 /// window it keeps; never in a Hello.
 pub const CAP_HISTORY: u16 = 9;
 
+/// FROZEN number: the node takes bridge and crossing records (kinds 110 and
+/// 111, spec/stable.md 12). Listed in every Hello of a build that has them; a
+/// node that does not list it is sent none, in reconciliation or pushes, so an
+/// older node is not offered again and again what it refuses.
+pub const CAP_BRIDGE: u16 = 10;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);
@@ -67,7 +73,7 @@ impl Caps {
     /// The capabilities this build has, plus one GREASE value picked by `salt`.
     #[must_use]
     pub fn ours(salt: u8) -> Self {
-        Self(alloc::vec![CAP_RECONCILE, grease(salt), CAP_BUNDLE, CAP_RANGE])
+        Self(alloc::vec![CAP_RECONCILE, grease(salt), CAP_BUNDLE, CAP_RANGE, CAP_BRIDGE])
     }
 
     /// Whether both sides can use capability `cap`.

@@ -26,7 +26,7 @@ pub(crate) const MANIFEST: &str = "manifest";
 pub(crate) struct Manifest {
     pub net: u32,
     pub genesis: Identity,
-    /// The archiving identity's document (146 bytes): its key checks the signature.
+    /// The archiving identity's document (146 or 210 bytes): its key checks the signature.
     pub archiver: Vec<u8>,
     /// The last epoch sealed.
     pub epoch: u64,

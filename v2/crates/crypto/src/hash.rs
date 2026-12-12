@@ -34,38 +34,10 @@ pub fn hash_parts(domain: &[u8], parts: &[&[u8]]) -> Digest {
     hasher.finalize().into()
 }
 
-/// A hash with its domain and first bytes already absorbed.
-///
-/// The vanity search hashes the same identity document a billion times with only
-/// the nonce at the end changing, and a presence chain hashes the same domain and
-/// key before every step; starting each from this state skips the blocks that
-/// never change.
-#[derive(Clone)]
-pub struct Prefixed(Sha256);
-
-impl Prefixed {
-    /// Absorbs the domain and `head`, the part every try shares.
-    #[must_use]
-    pub fn new(domain: &[u8], head: &[u8]) -> Self {
-        let mut hasher = Sha256::new();
-        hasher.update([u8::try_from(domain.len()).unwrap_or(u8::MAX)]);
-        hasher.update(domain);
-        hasher.update(head);
-        Self(hasher)
-    }
-
-    /// The hash of the domain, the head and `tail`.
-    #[must_use]
-    pub fn finish(&self, tail: &[u8]) -> Digest {
-        let mut hasher = self.0.clone();
-        hasher.update(tail);
-        hasher.finalize().into()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::family::Prefixed;
 
     #[test]
     fn prefixed_equals_the_whole_hash() {

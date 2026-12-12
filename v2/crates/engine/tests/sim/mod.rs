@@ -14,6 +14,7 @@ use n333_rules::epoch_at;
 use n333_wire::{Frame, Identity, Kind, encode};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod cross;
 mod sealing;
 mod turn;
 
@@ -37,7 +38,7 @@ impl Platform for Fake {
     }
 
     fn sign(&mut self, key: &SecretKey, domain: &[u8], body: &[u8]) -> (u8, Vec<u8>) {
-        (1, fake_sign(&key.public(), domain, body))
+        (key.scheme().number(), fake_sign(&key.public(), domain, body))
     }
 
     fn verify(&mut self, key: &PublicKey, domain: &[u8], body: &[u8], _scheme: u8, signature: &[u8]) -> Result<(), Error> {
@@ -236,6 +237,9 @@ impl Net {
         let inception = old.locals()[0].inception;
         let cfg = self.machines[i].cfg.clone();
         let local = Local::open(Seed::from_bytes(self.machines[i].seed), inception).or_else(|| self.turned_local(i, &old, inception));
+        // An identity made before bridges holds roots its machine keeps
+        // beside the seed (`Net::add_v1`).
+        let local = local.map(|l| if l.roots().is_none() { l.with_roots(n333_crypto::bridge::Roots::from_secret(&self.machines[i].seed)) } else { l });
         let mut engine = Engine::new(cfg, old.into_journal(), Fake { n: i as u64 * 1_000_000 + self.now }, self.now);
         engine.add_local(local.unwrap());
         self.machines[i].engine = Some(engine);

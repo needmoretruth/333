@@ -29,7 +29,7 @@ mod tickets;
 mod upnp;
 mod wire_log;
 
-pub use home::{Home, Settings, Stored, read_identity, write_identity};
+pub use home::{Home, Settings, Stored, read_identity, save_roots, write_identity};
 pub use node::{Node, invite, open, run, unix_now};
 pub use platform::OsPlatform;
 pub use seal::Encrypt;

@@ -8,7 +8,9 @@
 //! retirement); without it the node runs on as before and only those two are
 //! out of reach (spec/stable.md 4.1).
 
+use crate::bridge::Roots;
 use crate::domain;
+use crate::family::Family;
 use crate::hash::hash_parts;
 use crate::keys::{SecretKey, Seed};
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -54,6 +56,32 @@ impl Backup {
     }
 }
 
+impl Backup {
+    /// The backup a document of version 2 is made from: `H_SHA3("333.v2.backup.sealed",
+    /// H_BLAKE2s("333.v2.backup.sealed", backup))`. Its seeds and recovery key
+    /// come out of it by [`Self::seed`] and [`Self::recovery`] in SHA-2 as before.
+    ///
+    /// Why: under SHA-2 every public value (a key's `PK.seed`, an anchor) is a
+    /// hash of the seed, and the seed a hash of the backup, so a break that
+    /// inverts SHA-2 climbs from a public key to the backup. Sealed, it climbs to
+    /// this value and stops: reaching the backup takes inverting SHA-3 and then
+    /// BLAKE2s, so the bridges ([`Self::bridge_roots`]) stay out of reach while
+    /// either of the two holds.
+    #[must_use]
+    pub fn sealed(&self) -> Self {
+        let inner = Family::Blake2s.hash_parts(domain::BACKUP_SEALED, &[&self.0]);
+        Self(Family::Sha3.hash_parts(domain::BACKUP_SEALED, &[&inner]))
+    }
+
+    /// The roots of the bridges of a document of version 2:
+    /// `H_f("333.v2.bridge.root", backup)` in each bridge family `f`, so the
+    /// bridge of a family is reached only by inverting that family.
+    #[must_use]
+    pub fn bridge_roots(&self) -> Roots {
+        Roots::from_secret(&self.0)
+    }
+}
+
 impl core::fmt::Debug for Backup {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str("Backup(..)")
@@ -73,5 +101,17 @@ mod tests {
         assert_ne!(r, SecretKey::derive(&b.seed(0), 0).public());
         assert_ne!(r, SecretKey::derive(&b.seed(0), 1).public());
         assert_eq!(r, Backup::from_bytes([9; 32]).recovery().public());
+    }
+
+    #[test]
+    fn the_sealed_backup_and_the_bridges_are_apart() {
+        let b = Backup::from_bytes([9; 32]);
+        let s = b.sealed();
+        assert_ne!(s.as_bytes(), b.as_bytes());
+        assert_ne!(s.seed(0).as_bytes(), b.seed(0).as_bytes());
+        let roots = b.bridge_roots();
+        assert_ne!(roots.0[0], roots.0[1]);
+        assert_ne!(roots.0[0], *s.as_bytes());
+        assert_ne!(s.bridge_roots().0[0], roots.0[0]);
     }
 }

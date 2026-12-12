@@ -28,7 +28,7 @@ pub(crate) fn node(b: &Block) -> Out {
     let (created, height, epoch) = (num::<u64>(b, "created")?, num::<u8>(b, "height")?, num::<u64>(b, "epoch")?);
     let key = SecretKey::derive(&Seed::from_bytes(seed), 0).public();
     let chain = chain_seed(&seed, n);
-    let mut inc = Inception { created, height, key, anchor: anchor(chain, &key, 0, height)?, next, nonce: 0 };
+    let mut inc = Inception { created, height, key, anchor: anchor(chain, &key, 0, height)?, next, bridges: None, nonce: 0 };
     let from = u64::from(n) << 32;
     inc.nonce = inc.search(from, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).ok_or("no nonce found")?;
     let new_seed = b32(b, "new_seed")?;

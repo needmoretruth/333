@@ -39,6 +39,19 @@ repository = "https://github.com/needmoretruth/333"
 # and ARM; no C, no assembly feature. 0.11 is the version slh-dsa uses, so the tree
 # holds one copy.
 sha2 = { version = "0.11", default-features = false }
+# The other hash families (spec/stable.md 12): SHA-3 and BLAKE2s, built on designs
+# apart from SHA-2's and from each other's (a sponge, an ARX permutation), so no one
+# break reaches two of them. 0.11 is the digest version sha2 and slh-dsa use.
+sha3 = { version = "0.11", default-features = false }
+blake2 = { version = "0.11", default-features = false }
+# The one-time bridges (spec/stable.md 12): Leighton-Micali signatures (RFC 8554)
+# over any hash family through its `HashChain` trait. Fraunhofer AISEC's
+# implementation: no_std, pure Rust, Apache-2.0. Pinned exactly, as a signature
+# format must not move under a caret. It is written against digest 0.10, so the
+# families are handed to it through that version's traits (digest010, tinyvec).
+hbs-lms = { version = "=0.1.1", default-features = false }
+digest010 = { package = "digest", version = "0.10", default-features = false }
+tinyvec = { version = "1.5", default-features = false }
 # The signature scheme (FIPS 205, SLH-DSA), hash-based like the presence chain.
 # RustCrypto's implementation: no_std, pure Rust, Apache-2.0 OR MIT. Pinned exactly:
 # it is a release candidate, and a signature format must not move under a caret.
@@ -121,6 +134,15 @@ debug = false
 opt-level = 3
 debug = false
 
+# The bridges' hash chains (hbs-lms) are generic: they are compiled in
+# n333-crypto, and unoptimised one key generation took most of a second, so
+# every simulated identity of document version 2 did.
+[profile.dev.package.n333-crypto]
+opt-level = 3
+
+[profile.test.package.n333-crypto]
+opt-level = 3
+
 # What is shipped. The binary size budget (2.5 MB) is measured on this profile.
 # The Linux nano release is `cargo nano` (.cargo/config.toml): this profile on
 # static musl. Size first ("z": fewer code pages resident, RSS under 1 MB idle),
@@ -142,6 +164,12 @@ opt-level = 3
 opt-level = 3
 
 [profile.release.package.keccak]
+opt-level = 3
+
+[profile.release.package.blake2]
+opt-level = 3
+
+[profile.release.package.hbs-lms]
 opt-level = 3
 
 [profile.release.package.slh-dsa]

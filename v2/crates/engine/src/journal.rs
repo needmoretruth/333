@@ -34,6 +34,10 @@ pub enum Log {
     /// Rotations and retirements (signed); the newest of an identity counts.
     /// Kept for good: a retired identity stays retired.
     Rotation,
+    /// Bridge records (signed): the newest of an identity (spec/stable.md 12).
+    Bridge,
+    /// Crossings (signed by a bridge): the newest of an identity.
+    Crossing,
 }
 
 /// Storage as the engine needs it.
@@ -79,7 +83,8 @@ pub struct MemJournal {
     /// Address records read so far (each about 30 KB on the main network).
     address_reads: Cell<u64>,
     /// Reads and bytes by what was read: the five logs in [`Log`] order (all
-    /// leaf logs as one, rotations with equivocations), then the named values
+    /// leaf logs as one, rotations, bridges and crossings with equivocations),
+    /// then the named values
     /// (for measurement).
     by_kind: Cell<[(u64, u64); 6]>,
 }
@@ -90,7 +95,7 @@ const fn kind_of(log: Log) -> usize {
         Log::Inception => 0,
         Log::Address => 1,
         Log::Batch => 2,
-        Log::Equivocation | Log::Rotation => 3,
+        Log::Equivocation | Log::Rotation | Log::Bridge | Log::Crossing => 3,
         Log::Leaves(_) => 4,
     }
 }

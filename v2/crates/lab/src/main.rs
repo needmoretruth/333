@@ -13,6 +13,10 @@
 //! - `n333-lab rotate BIN DIR` runs a thief with a copy of a node's files, the
 //!   owner's `333-nano rotate` and `retire`, and times how the others stop
 //!   counting the thief and then the identity (`crate::rotate`).
+//! - `n333-lab switch OLD NEW DIR` runs four nodes on the release before
+//!   bridges, moves them one at a time to a release naming a switch, adds a
+//!   fifth, and shows every identity crossing at the switch and staying
+//!   counted under its name (`crate::switch`; same isolation).
 //! - `n333-lab tags BIN DIR` has nodes set and change their tags and times how
 //!   long until others show them, with the bytes the tags cost (`crate::tags`).
 //! - `n333-lab nodes BIN DIR` runs one identity's three nodes, two in one
@@ -146,6 +150,8 @@ mod run;
 mod scene;
 #[cfg(unix)]
 mod sealing;
+#[cfg(unix)]
+mod switch;
 #[cfg(unix)]
 mod tags;
 #[cfg(unix)]
@@ -320,6 +326,7 @@ fn main() -> ExitCode {
             Ok(())
         }
         [cmd @ ("entry" | "first" | "invite" | "rotate" | "nodes" | "tags"), bin, dir] => node_scene(cmd, bin, std::path::Path::new(dir)),
+        ["switch", old, new, dir] => switch::switch_run(old, new, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["tap", listen, target, dir] => tap::run(listen, target, dir),

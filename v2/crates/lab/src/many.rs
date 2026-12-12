@@ -58,7 +58,7 @@ pub(crate) fn add_identities(home: &Path, count: usize) -> io::Result<()> {
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).map_err(|e| io::Error::other(e.to_string()))?;
         let (local, marks) = Local::create(Seed::from_bytes(seed), epoch, HEIGHT).ok_or_else(|| io::Error::other("identity"))?;
-        home.save_identity(local.seed(), &local.inception)?;
+        home.save_identity(local.seed(), &local.inception, local.roots())?;
         journal.put(&Local::chain_key(&local.id, 0), &marks);
     }
     Ok(())

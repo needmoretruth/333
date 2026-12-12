@@ -36,7 +36,8 @@ pub struct Address {
     pub rule: u16,
     /// The epoch of the statement; a newer one replaces an older one.
     pub epoch: u64,
-    /// The identity document of the signer (`Inception::to_bytes`, 146 bytes).
+    /// The identity document of the signer (`Inception::to_bytes`, 146 or 210
+    /// bytes).
     pub inception: Vec<u8>,
     /// `host:port`, or `None` for "dial me never, I will come to you".
     pub addr: Option<String>,

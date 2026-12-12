@@ -10,9 +10,10 @@
 
 use crate::catalog::say;
 use crate::{io_error, life, recover};
+use n333_crypto::bridge::Roots;
 use n333_engine::{Journal, Local, Platform};
 use n333_rules::epoch_at;
-use n333_run_std::{Home, OsPlatform, Stored, read_identity, unix_now, write_identity};
+use n333_run_std::{Home, OsPlatform, Stored, read_identity, save_roots, unix_now, write_identity};
 use n333_store_fs::FsJournal;
 use std::path::Path;
 
@@ -51,7 +52,15 @@ fn number() -> u32 {
 fn build(home: &Home, from: &Stored, n: u32) -> Result<Vec<(Local, Vec<u8>)>, String> {
     let s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
     let epoch = epoch_at(unix_now(), s.net);
-    (0..n).map(|_| Local::create_node(from.seed.clone(), from.inception.next, epoch, s.height, number()).ok_or_else(|| say("no_identity", &[]))).collect()
+    let mut os = OsPlatform::default();
+    (0..n)
+        .map(|_| {
+            // Each node's bridges are its own and fresh: no other secret of the
+            // identity reaches them (spec/stable.md 12).
+            let roots = Roots::from_random(os.random(), os.random());
+            Local::create_node(from.seed.clone(), from.inception.next, epoch, s.height, number(), Some(roots)).ok_or_else(|| say("no_identity", &[]))
+        })
+        .collect()
 }
 
 /// Stores nodes `build` made in `home` (no node running there): their files,
@@ -60,7 +69,7 @@ fn store(home: &Home, made: &[(Local, Vec<u8>)]) -> Result<Vec<String>, String> 
     let mut journal = FsJournal::open(&home.journal()).map_err(|e| io_error(&home.dir, &e))?;
     let mut ids = Vec::new();
     for (local, marks) in made {
-        home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
+        home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
         journal.put(&Local::chain_key(&local.id, 0), marks);
         ids.push(local.id.text());
     }
@@ -96,6 +105,9 @@ fn copy(home: &Home, file: &Path) -> Result<String, String> {
     }
     let record = first.rotation.clone().unwrap_or_default();
     write_identity(file, &first.seed, &first.inception, &record).map_err(|e| io_error(file, &e))?;
+    if let Some(roots) = &first.roots {
+        save_roots(file, roots).map_err(|e| io_error(file, &e))?;
+    }
     Ok(say("node.copied", &[&file.display().to_string()]))
 }
 

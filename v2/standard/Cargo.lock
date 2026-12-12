@@ -467,6 +467,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "blake2"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f"
+dependencies = [
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1672,6 +1681,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "hbs-lms"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4ce7c3ed7650d791a5403f21e5d6b5df4c9157cf173fd7d9a1a437b692aaf79"
+dependencies = [
+ "digest 0.10.7",
+ "sha2 0.10.9",
+ "sha3 0.10.9",
+ "signature 1.6.4",
+ "subtle",
+ "tinyvec",
+ "zeroize",
+]
+
+[[package]]
 name = "heck"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2171,8 +2195,13 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 name = "n333-crypto"
 version = "0.11.4"
 dependencies = [
- "sha2",
+ "blake2",
+ "digest 0.10.7",
+ "hbs-lms",
+ "sha2 0.11.2",
+ "sha3 0.11.0",
  "slh-dsa",
+ "tinyvec",
  "zeroize",
 ]
 
@@ -2213,7 +2242,7 @@ name = "n333-modkit"
 version = "0.11.4"
 dependencies = [
  "n333-crypto",
- "sha2",
+ "sha2 0.11.2",
  "tokio",
 ]
 
@@ -2282,7 +2311,7 @@ version = "0.11.4"
 dependencies = [
  "clatter",
  "n333-crypto",
- "sha2",
+ "sha2 0.11.2",
 ]
 
 [[package]]
@@ -3338,6 +3367,17 @@ dependencies = [
 
 [[package]]
 name = "sha2"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
 version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
@@ -3382,6 +3422,12 @@ dependencies = [
  "errno",
  "libc",
 ]
+
+[[package]]
+name = "signature"
+version = "1.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "74233d3b3b2f6d4b006dc19dee745e73e2a6bfb6f93607cd3b02bd5b00797d7c"
 
 [[package]]
 name = "signature"
@@ -3448,9 +3494,9 @@ dependencies = [
  "hybrid-array 0.4.15",
  "pkcs8",
  "rand_core 0.10.1",
- "sha2",
+ "sha2 0.11.2",
  "sha3 0.11.0",
- "signature",
+ "signature 3.0.0",
  "typenum",
  "zerocopy",
  "zeroize",

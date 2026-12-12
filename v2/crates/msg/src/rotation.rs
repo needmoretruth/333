@@ -32,7 +32,7 @@ pub struct Rotation {
     /// The rule number this record was made under: the version of the method,
     /// so a later standard can replace it.
     pub rule: u16,
-    /// The identity document (146 bytes): the record checks on its own.
+    /// The identity document (146 or 210 bytes): the record checks on its own.
     pub inception: Vec<u8>,
     /// The epoch the rotation was made in. Leaves of earlier epochs are not
     /// taken under it, and of two rotations the later one wins.

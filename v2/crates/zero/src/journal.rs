@@ -50,6 +50,8 @@ const fn tag(log: Log) -> (u8, u64) {
         Log::Equivocation => (3, 0),
         Log::Leaves(e) => (4, e),
         Log::Rotation => (5, 0),
+        Log::Bridge => (6, 0),
+        Log::Crossing => (7, 0),
     }
 }
 
@@ -61,6 +63,8 @@ const fn untag(t: u8, epoch: u64) -> Option<Log> {
         3 => Log::Equivocation,
         4 => Log::Leaves(epoch),
         5 => Log::Rotation,
+        6 => Log::Bridge,
+        7 => Log::Crossing,
         _ => return None,
     })
 }

@@ -46,7 +46,7 @@ pub(crate) enum Outcome {
 /// then what refers to them.
 fn priority(kind: u16) -> u8 {
     match Kind::from_number(kind) {
-        Some(Kind::Rotation) => 0,
+        Some(Kind::Rotation | Kind::Crossing) => 0,
         Some(Kind::Address) => 1,
         Some(Kind::Batch) => 2,
         _ => 3,
@@ -103,12 +103,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// Checks and stores one record.
     pub(crate) fn take(&mut self, item: &Item) -> Outcome {
+        if self.retired_scheme(item) {
+            return Outcome::Refused("signed in a retired scheme");
+        }
         let outcome = match Kind::from_number(item.kind) {
             Some(Kind::Address) => self.take_address(&item.bytes),
             Some(Kind::Batch) => self.take_batch(&item.bytes),
             Some(Kind::Equivocation) => self.take_equivocation(&item.bytes),
             Some(Kind::Rotation) => self.take_rotation(&item.bytes),
             Some(Kind::Where) => self.take_where(&item.bytes),
+            Some(Kind::Bridge) => self.take_bridge(&item.bytes),
+            Some(Kind::Crossing) => self.take_crossing(&item.bytes),
             _ => Outcome::Refused("not a record kind this build knows"),
         };
         if outcome == Outcome::Stored {
@@ -178,6 +183,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if inc.created < self.floor() {
             return Outcome::Refused("identity older than the network");
         }
+        if let Err(o) = self.same_document(&id, &inc) {
+            return o;
+        }
         let key = item_id(Kind::Address.number(), bytes);
         let (current_at, current, held_key) = self.watch.find(&id).map_or((NONE, NONE, None), |(_, m)| (m.address_at, m.stated, Some(m.key)));
         if current != NONE && (held_key == Some(key) || u64::from(current) > o.body.epoch) {
@@ -200,8 +208,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         {
             return Outcome::Refused(why);
         }
-        if let Some(rotation) = via {
-            self.take_rotation(&rotation.bytes);
+        if let Some(turn) = via {
+            self.take(&turn);
         }
         let Some(at) = self.journal.append(Log::Address, bytes) else {
             return Outcome::Refused("storage");
@@ -265,6 +273,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         if self.duplicity.contains_key(&d.identity) {
             return Outcome::Known;
+        }
+        if d.signed.iter().any(|x| self.scheme_retired(x.scheme)) {
+            // Forgeable from the switch on: a pair in the scheme left would let
+            // anyone mark anyone two-faced.
+            return Outcome::Refused("equivocation in a retired scheme");
         }
         let Some(inc) = self.inception_of(&d.identity) else {
             return Outcome::Pending;

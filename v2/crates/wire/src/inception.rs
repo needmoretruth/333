@@ -1,24 +1,22 @@
 //! The identity document.
 
 use crate::identity::Identity;
-use n333_crypto::{Digest, PUBLIC_KEY_LEN, Prefixed, PublicKey, domain, hash};
+use n333_crypto::{BRIDGE_FAMILIES, Digest, PUBLIC_KEY_LEN, Prefixed, PublicKey, domain, hash};
 use n333_presence::{MAX_HEIGHT, MIN_HEIGHT, Tweak};
 
-/// Length of an encoded identity document.
+/// Length of an encoded identity document of version 1.
 ///
 /// FROZEN: version (1) + created epoch (8) + batch height (1) + public key (64) +
 /// anchor of batch 0's presence chain (32) + next-key commitment (32) + nonce (8).
 pub const INCEPTION_LEN: usize = 1 + 8 + 1 + PUBLIC_KEY_LEN + 32 + 32 + 8;
 
-/// The only document version.
-const VERSION: u8 = 1;
-
-/// Where the nonce starts: it is the last field, so a vanity search re-hashes only
-/// the final block.
-const NONCE_AT: usize = INCEPTION_LEN - 8;
+/// Length of an encoded identity document of version 2: version 1's fields
+/// with the commitments to its two bridges (32 bytes each, in the order of
+/// [`BRIDGE_FAMILIES`]) before the nonce. FROZEN.
+pub const INCEPTION_V2_LEN: usize = INCEPTION_LEN + 2 * 32;
 
 /// What an identity is: its first key, the anchor of its first presence chain, its
-/// next-key commitment.
+/// next-key commitment and, from version 2, its bridges.
 ///
 /// Unsigned: its hash *is* the identity, so nobody can change a byte of it without
 /// becoming somebody else. The fixed layout (not postcard) is so that the identity
@@ -37,8 +35,26 @@ pub struct Inception {
     pub anchor: Digest,
     /// The commitment to the key of generation 1 (pre-rotation).
     pub next: Digest,
+    /// The commitments to the identity's one-time bridges, in the order of
+    /// [`BRIDGE_FAMILIES`] (spec/stable.md 12): a document of version 2. `None`:
+    /// version 1, whose bridges come in a bridge record.
+    pub bridges: Option<[Digest; 2]>,
     /// Varied until the identity starts with `333` (vanity, SPEC 4.1).
     pub nonce: u64,
+}
+
+/// An encoded document: 146 bytes (version 1) or 210 (version 2).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Encoded {
+    bytes: [u8; INCEPTION_V2_LEN],
+    len: usize,
+}
+
+impl core::ops::Deref for Encoded {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        self.bytes.get(..self.len).unwrap_or_default()
+    }
 }
 
 /// Where an epoch falls in an identity's presence batches.
@@ -52,17 +68,34 @@ pub struct LeafAt {
 }
 
 impl Inception {
+    /// The document's version: 2 when it carries bridges.
+    #[must_use]
+    pub const fn version(&self) -> u8 {
+        if self.bridges.is_some() { 2 } else { 1 }
+    }
+
     /// The fixed encoding.
     #[must_use]
-    pub fn to_bytes(&self) -> [u8; INCEPTION_LEN] {
-        let mut out = [0u8; INCEPTION_LEN];
-        let parts: [&[u8]; 7] = [&[VERSION], &self.created.to_be_bytes(), &[self.height], &self.key.0, &self.anchor, &self.next, &self.nonce.to_be_bytes()];
-        let mut at = 0;
+    pub fn to_bytes(&self) -> Encoded {
+        let mut out = Encoded { bytes: [0u8; INCEPTION_V2_LEN], len: 0 };
+        let [b0, b1] = self.bridges.unwrap_or_default();
+        let bridges: [&[u8]; 2] = if self.bridges.is_some() { [&b0, &b1] } else { [&[], &[]] };
+        let parts: [&[u8]; 9] = [
+            &[self.version()],
+            &self.created.to_be_bytes(),
+            &[self.height],
+            &self.key.0,
+            &self.anchor,
+            &self.next,
+            bridges[0],
+            bridges[1],
+            &self.nonce.to_be_bytes(),
+        ];
         for part in parts {
-            if let Some(slot) = out.get_mut(at..at + part.len()) {
+            if let Some(slot) = out.bytes.get_mut(out.len..out.len + part.len()) {
                 slot.copy_from_slice(part);
             }
-            at += part.len();
+            out.len += part.len();
         }
         out
     }
@@ -70,32 +103,69 @@ impl Inception {
     /// Reads the fixed encoding. `None` for a wrong length, version or height.
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        if bytes.len() != INCEPTION_LEN {
+        let (version, rest) = bytes.split_first()?;
+        let expected = match version {
+            1 => INCEPTION_LEN,
+            2 => INCEPTION_V2_LEN,
+            _ => return None,
+        };
+        if bytes.len() != expected {
             return None;
         }
-        let (version, rest) = bytes.split_first()?;
         let (created, rest) = rest.split_at_checked(8)?;
         let (height, rest) = rest.split_first()?;
         let (key, rest) = rest.split_at_checked(PUBLIC_KEY_LEN)?;
         let (anchor, rest) = rest.split_at_checked(32)?;
-        let (next, nonce) = rest.split_at_checked(32)?;
-        if *version != VERSION || !(MIN_HEIGHT..=MAX_HEIGHT).contains(&u32::from(*height)) {
+        let (next, rest) = rest.split_at_checked(32)?;
+        let (bridges, nonce) = rest.split_at_checked(rest.len().checked_sub(8)?)?;
+        if !(MIN_HEIGHT..=MAX_HEIGHT).contains(&u32::from(*height)) {
             return None;
         }
+        let bridges = match bridges.split_at_checked(32) {
+            Some((a, b)) if *version == 2 => Some([a.try_into().ok()?, b.try_into().ok()?]),
+            _ => None,
+        };
         Some(Self {
             created: u64::from_be_bytes(created.try_into().ok()?),
             height: *height,
             key: PublicKey(key.try_into().ok()?),
             anchor: anchor.try_into().ok()?,
             next: next.try_into().ok()?,
+            bridges,
             nonce: u64::from_be_bytes(nonce.try_into().ok()?),
         })
     }
 
     /// The identity this document defines.
+    ///
+    /// Version 1: `H("333.v2.ident", document)`, FROZEN. Version 2: the
+    /// document's digests in SHA-3 and in BLAKE2s ([`Self::inner`]), then
+    /// `H("333.v2.ident.nested", digests, nonce)`, FROZEN. The name is still a
+    /// SHA-256 output (the same 32 bytes, the same text), but a second
+    /// document under it must match both inner digests, which a break of
+    /// SHA-2 alone does not give (spec/stable.md 12).
     #[must_use]
     pub fn identity(&self) -> Identity {
-        Identity(hash(domain::IDENTITY, &self.to_bytes()))
+        let bytes = self.to_bytes();
+        let full = match self.inner() {
+            None => hash(domain::IDENTITY, &bytes),
+            Some(inner) => n333_crypto::hash_parts(domain::IDENTITY_NESTED, &[&inner, &self.nonce.to_be_bytes()]),
+        };
+        Identity(weak(full))
+    }
+
+    /// The digests of a document of version 2 without its nonce, in SHA-3 then
+    /// BLAKE2s: `H_f("333.v2.ident.inner", document without nonce)`.
+    #[must_use]
+    pub fn inner(&self) -> Option<[u8; 64]> {
+        self.bridges?;
+        let bytes = self.to_bytes();
+        let body = bytes.get(..bytes.len().checked_sub(8)?)?;
+        let mut out = [0u8; 64];
+        for (half, f) in out.chunks_exact_mut(32).zip(BRIDGE_FAMILIES) {
+            half.copy_from_slice(&f.hash_parts(domain::IDENTITY_INNER, &[body]));
+        }
+        Some(out)
     }
 
     /// Where `epoch` falls in the batches. `None` before the identity was made.
@@ -126,14 +196,20 @@ impl Inception {
     ///
     /// The search is the only slow part of making an identity and it parallelizes:
     /// a machine with threads gives each thread its own `from` and the same `step`.
+    /// For version 2 it hashes the inner digests once and only the outer SHA-256
+    /// per try.
     #[must_use]
     pub fn search(&self, from: u64, step: u64, count: u64, want: impl Fn(&Identity) -> bool) -> Option<u64> {
-        let bytes = self.to_bytes();
-        let head = bytes.get(..NONCE_AT)?;
-        let start = Prefixed::new(domain::IDENTITY, head);
+        let start = match self.inner() {
+            Some(inner) => Prefixed::new(domain::IDENTITY_NESTED, &inner),
+            None => {
+                let bytes = self.to_bytes();
+                Prefixed::new(domain::IDENTITY, bytes.get(..bytes.len().checked_sub(8)?)?)
+            }
+        };
         let mut nonce = from;
         for _ in 0..count {
-            if want(&Identity(start.finish(&nonce.to_be_bytes()))) {
+            if want(&Identity(weak(start.finish(&nonce.to_be_bytes())))) {
                 return Some(nonce);
             }
             nonce = nonce.wrapping_add(step);
@@ -142,13 +218,42 @@ impl Inception {
     }
 }
 
+/// Set by [`weaken_names`].
+#[cfg(debug_assertions)]
+static WEAK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// From now on, in this process, a name keeps 20 bits of its hash, so a test
+/// finds a second document under a name in about a million tries, as a break
+/// of SHA-2 would, and shows what still tells the two apart (n333-engine's
+/// tests/impostor.rs). Debug builds only: a release build has no such switch.
+#[cfg(debug_assertions)]
+pub fn weaken_names() {
+    WEAK.store(true, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// The name a hash gives: itself, unless a test weakened names.
+fn weak(full: Digest) -> Digest {
+    #[cfg(debug_assertions)]
+    if WEAK.load(core::sync::atomic::Ordering::Relaxed) {
+        let mut kept = [0u8; 3];
+        kept.copy_from_slice(full.get(..3).unwrap_or(&[0; 3]));
+        kept[2] &= 0xf0;
+        return hash(b"333.v2.weak", &kept);
+    }
+    full
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::identity::Prefix;
 
     fn doc() -> Inception {
-        Inception { created: 90_000, height: 6, key: PublicKey([4; PUBLIC_KEY_LEN]), anchor: [5; 32], next: [6; 32], nonce: 7 }
+        Inception { created: 90_000, height: 6, key: PublicKey([4; PUBLIC_KEY_LEN]), anchor: [5; 32], next: [6; 32], bridges: None, nonce: 7 }
+    }
+
+    fn doc2() -> Inception {
+        Inception { bridges: Some([[8; 32], [9; 32]]), ..doc() }
     }
 
     #[test]
@@ -158,12 +263,40 @@ mod tests {
         assert_eq!(b.len(), 146);
         assert_eq!(Inception::from_bytes(&b), Some(d));
         assert_eq!(Inception::from_bytes(&b[1..]), None);
-        let mut v = b;
+        let mut v = b.to_vec();
         v[0] = 2;
         assert_eq!(Inception::from_bytes(&v), None);
-        let mut h = b;
+        let mut h = b.to_vec();
         h[9] = 3;
         assert_eq!(Inception::from_bytes(&h), None, "height below the smallest");
+        let d2 = doc2();
+        let b2 = d2.to_bytes();
+        assert_eq!((b2.len(), b2[0]), (INCEPTION_V2_LEN, 2));
+        assert_eq!(Inception::from_bytes(&b2), Some(d2));
+        assert_eq!(
+            &b2[..INCEPTION_LEN - 8],
+            &b[..INCEPTION_LEN - 8].iter().enumerate().map(|(i, x)| if i == 0 { 2 } else { *x }).collect::<alloc::vec::Vec<u8>>()[..]
+        );
+        assert_eq!(Inception::from_bytes(&b2[..INCEPTION_LEN]), None, "a version 2 of version 1's length");
+    }
+
+    /// A document of version 2 is named through its SHA-3 and BLAKE2s
+    /// digests: each bridge and the nonce change the name, and the vanity
+    /// search finds what hashing the whole document gives.
+    #[test]
+    fn a_version_two_name_nests_both_digests() {
+        let d = doc2();
+        let mut other = d;
+        other.bridges = Some([[8; 32], [7; 32]]);
+        assert_ne!(d.identity(), other.identity());
+        assert_ne!(d.inner(), other.inner());
+        assert_eq!(doc().inner(), None);
+        let mut d = d;
+        d.nonce = d.search(0, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).unwrap();
+        assert_eq!(d.identity().prefix(), Prefix::Faithful);
+        let mut v1 = doc();
+        v1.nonce = d.nonce;
+        assert_ne!(v1.identity(), d.identity());
     }
 
     #[test]

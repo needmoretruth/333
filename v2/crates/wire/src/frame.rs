@@ -89,9 +89,25 @@ pub struct Signed {
     pub signature: Vec<u8>,
 }
 
+/// The scheme number of an encoded [`Signed`], read without copying its body
+/// or signature: a node refuses records of a retired scheme before it decodes
+/// them (spec/stable.md 12).
+#[must_use]
+pub fn signed_scheme(bytes: &[u8]) -> Option<u8> {
+    let (_, rest) = postcard::take_from_bytes::<&[u8]>(bytes).ok()?;
+    rest.first().copied()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_scheme_of_a_signed_record_is_read_in_place() {
+        let s = Signed { body: alloc::vec![1; 300], scheme: 2, signature: alloc::vec![3; 9] };
+        assert_eq!(signed_scheme(&crate::encode(&s)), Some(2));
+        assert_eq!(signed_scheme(&[]), None);
+    }
 
     #[test]
     fn frames_round_trip_and_lengths_are_bounded() {

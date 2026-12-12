@@ -93,7 +93,7 @@ fn a_node_keeps_its_past_windows_serves_them_and_drops_the_oldest() {
     assert_eq!(then(&b_kept), then(&b_then));
     assert_eq!(then(&ran_kept), then(&ran_then));
     assert!(ran_then.iter().filter(|e| **e <= window_end(w)).count() > 300);
-    assert!(kept.seen.iter().all(|s| s.document.as_ref().is_some_and(|d| d.len() == 146) && s.value.is_none()));
+    assert!(kept.seen.iter().all(|s| s.document.as_ref().is_some_and(|d| n333_wire::Inception::from_bytes(d).is_some()) && s.value.is_none()));
 
     // Window w+1 holds the night off as epochs the node did not run.
     let next = history(&mut net, 0, w + 1);

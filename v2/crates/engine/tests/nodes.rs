@@ -19,7 +19,7 @@ const NET: u32 = 64;
 /// chain stored in machine `into`'s journal.
 fn node_of(net: &mut Net, of: usize, into: usize, n: u32) -> Local {
     let (seed, next) = (net.machines[of].seed, net.node(of).locals()[0].inception.next);
-    let (local, marks) = Local::create_node(Seed::from_bytes(seed), next, net.epoch(), net.height, n).unwrap();
+    let (local, marks) = Local::create_node(Seed::from_bytes(seed), next, net.epoch(), net.height, n, None).unwrap();
     net.node_mut(into).journal_mut().put(&Local::chain_key(&local.id, 0), &marks);
     local
 }
@@ -175,9 +175,15 @@ fn the_engine_makes_the_nodes_of_the_spec_vectors() {
     let mut checked = 0;
     for v in vectors.iter().filter(|v| v["node"] != "0") {
         let (created, epoch): (u64, u64) = (v["created"].parse().unwrap(), v["epoch"].parse().unwrap());
-        let (local, _) =
-            Local::create_node(Seed::from_bytes(unhex32(v["seed"])), unhex32(v["next"]), created, v["height"].parse().unwrap(), v["node"].parse().unwrap())
-                .unwrap();
+        let (local, _) = Local::create_node(
+            Seed::from_bytes(unhex32(v["seed"])),
+            unhex32(v["next"]),
+            created,
+            v["height"].parse().unwrap(),
+            v["node"].parse().unwrap(),
+            None,
+        )
+        .unwrap();
         assert_eq!(local.inception.anchor, unhex32(v["anchor"]));
         assert_eq!(local.inception.nonce.to_string(), v["nonce"]);
         assert_eq!(local.id.0, unhex32(v["identity"]));

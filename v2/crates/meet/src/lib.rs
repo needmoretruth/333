@@ -190,7 +190,7 @@ mod tests {
     /// until the hash starts with 333).
     fn doc(k: u8) -> (Inception, PublicKey) {
         let key = SecretKey::derive(&Seed::from_bytes([k; 32]), 0).public();
-        let mut inc = Inception { created: 1, height: 5, key, anchor: [k; 32], next: [0; 32], nonce: 0 };
+        let mut inc = Inception { created: 1, height: 5, key, anchor: [k; 32], next: [0; 32], bridges: None, nonce: 0 };
         while inc.identity().prefix() != Prefix::Faithful {
             inc.nonce += 1;
         }

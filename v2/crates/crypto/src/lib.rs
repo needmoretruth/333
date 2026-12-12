@@ -1,6 +1,7 @@
 //! The cryptography of 333 v2, and the only crate that knows which algorithms exist.
 //!
-//! Two kinds of claim are made in the protocol, and both rest on SHA-2 alone:
+//! Two kinds of claim are made in the protocol, and both rest on one hash family
+//! at a time (SHA-2 today):
 //!
 //! - "This identity was alive in that epoch": the presence chain (`n333-presence`),
 //!   built from the hashing here.
@@ -12,9 +13,14 @@
 //!   sign with the same seed, which would break a stateful scheme (XMSS, LMS).
 //!
 //! The scheme number travels with every signature ([`Scheme`]), so a future scheme
-//! can be switched on by rule number without a new message format. A number this
-//! build does not know is not an error in the record; the record simply cannot be
-//! counted (see `n333-rules`).
+//! can be switched on without a new message format. A number this build does not
+//! know is not an error in the record; the record simply cannot be counted (see
+//! `n333-rules`).
+//!
+//! What 333 does when the family it runs on breaks is here too: every identity
+//! holds a one-time bridge in each other family ([`bridge`]), and crosses with one
+//! that still holds into the next suite ([`Suite`]) the network moves to
+//! (spec/stable.md 12).
 //!
 //! No I/O, no clock, no randomness of its own: signing takes its hedging randomness
 //! from the caller.
@@ -34,16 +40,21 @@
 extern crate alloc;
 
 mod backup;
+pub mod bridge;
 pub mod domain;
 mod error;
+mod family;
 mod hash;
 mod keys;
 mod scheme;
 mod sign;
+mod suite;
 
 pub use backup::Backup;
 pub use error::Error;
-pub use hash::{Digest, Prefixed, hash, hash_parts};
+pub use family::{BRIDGE_FAMILIES, Family, Prefixed};
+pub use hash::{Digest, hash, hash_parts};
 pub use keys::{PUBLIC_KEY_LEN, PublicKey, SecretKey, Seed};
 pub use scheme::Scheme;
 pub use sign::{SIGNATURE_LEN, Signature, sign, verify};
+pub use suite::Suite;

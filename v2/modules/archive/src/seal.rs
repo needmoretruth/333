@@ -29,7 +29,8 @@ impl Signer {
     pub(crate) fn sign(&self, what: &[u8], genesis: &Identity, body: &[u8]) -> Option<(u8, Vec<u8>)> {
         let mut r = [0u8; 32];
         getrandom::fill(&mut r).ok()?;
-        sign(self.0.key(), &bound(what, genesis), body, r).ok().map(|s| (1, s.0.to_vec()))
+        let key = self.0.key();
+        sign(key, &bound(what, genesis), body, r).ok().map(|s| (key.scheme().number(), s.0.to_vec()))
     }
 }
 

@@ -93,6 +93,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a"
 
 [[package]]
+name = "blake2"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f"
+dependencies = [
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -915,7 +924,7 @@ dependencies = [
  "esp-storage",
  "jiff",
  "log",
- "sha2",
+ "sha2 0.11.2",
  "strum",
 ]
 
@@ -1473,6 +1482,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 
 [[package]]
+name = "hbs-lms"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4ce7c3ed7650d791a5403f21e5d6b5df4c9157cf173fd7d9a1a437b692aaf79"
+dependencies = [
+ "digest 0.10.7",
+ "sha2 0.10.9",
+ "sha3 0.10.9",
+ "signature 1.6.4",
+ "subtle",
+ "tinyvec",
+ "zeroize",
+]
+
+[[package]]
 name = "heapless"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1732,8 +1756,13 @@ dependencies = [
 name = "n333-crypto"
 version = "0.11.4"
 dependencies = [
- "sha2",
+ "blake2",
+ "digest 0.10.7",
+ "hbs-lms",
+ "sha2 0.11.2",
+ "sha3 0.11.0",
  "slh-dsa",
+ "tinyvec",
  "zeroize",
 ]
 
@@ -1807,7 +1836,7 @@ dependencies = [
  "n333-seal",
  "n333-wire",
  "n333-zero",
- "sha2",
+ "sha2 0.11.2",
  "sntpc",
  "sntpc-net-embassy",
 ]
@@ -1839,7 +1868,7 @@ version = "0.11.4"
 dependencies = [
  "clatter",
  "n333-crypto",
- "sha2",
+ "sha2 0.11.2",
 ]
 
 [[package]]
@@ -1865,7 +1894,7 @@ dependencies = [
  "n333-wire",
  "postcard",
  "serde",
- "sha2",
+ "sha2 0.11.2",
 ]
 
 [[package]]
@@ -2243,6 +2272,17 @@ dependencies = [
 
 [[package]]
 name = "sha2"
+version = "0.10.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
 version = "0.11.2"
 dependencies = [
  "cfg-if",
@@ -2287,6 +2327,12 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "signature"
+version = "1.6.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "74233d3b3b2f6d4b006dc19dee745e73e2a6bfb6f93607cd3b02bd5b00797d7c"
+
+[[package]]
+name = "signature"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
@@ -2306,9 +2352,9 @@ dependencies = [
  "hybrid-array 0.4.15",
  "pkcs8",
  "rand_core 0.10.1",
- "sha2",
+ "sha2 0.11.2",
  "sha3 0.11.0",
- "signature",
+ "signature 3.0.0",
  "typenum",
  "zerocopy",
  "zeroize",
@@ -2531,6 +2577,12 @@ checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
 dependencies = [
  "cfg-if",
 ]
+
+[[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "toml_datetime"

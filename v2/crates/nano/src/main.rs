@@ -131,7 +131,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     }
     let backup = Backup::from_bytes(OsPlatform::default().random());
     let (local, upper) = Local::create_from(&backup, epoch_at(unix_now(), s.net), s.height).ok_or_else(|| say("no_identity", &[]))?;
-    home.save_identity(local.seed(), &local.inception).map_err(|e| io_error(&home.dir, &e))?;
+    home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     engine.journal_mut().put(&Local::chain_key(&local.id, 0), &upper);

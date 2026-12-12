@@ -106,6 +106,19 @@ pub enum Event {
         /// Retired for good, not moved.
         retired: bool,
     },
+    /// An identity crossed to a new suite with its bridge (spec/stable.md 12).
+    Crossed {
+        /// The identity.
+        identity: Identity,
+        /// The suite number it runs on now.
+        suite: u16,
+    },
+    /// A second document came under the name of one this node holds: kept
+    /// out, as only a break of the name's hash makes one.
+    Impostor {
+        /// The name.
+        identity: Identity,
+    },
     /// A connection was dropped for a protocol reason.
     Dropped {
         /// Why.
@@ -153,6 +166,8 @@ impl fmt::Display for Event {
             Self::Joined { accepted } => write!(f, "join {}", if *accepted { "done" } else { "failed" }),
             Self::Equivocation { identity } => write!(f, "{identity:?} signed two contradicting records"),
             Self::Rotated { identity, retired } => write!(f, "{identity:?} {}", if *retired { "retired" } else { "rotated to a new key" }),
+            Self::Crossed { identity, suite } => write!(f, "{identity:?} crossed to suite {suite}"),
+            Self::Impostor { identity } => write!(f, "a second document under the name {identity:?} was refused"),
             Self::Dropped { reason } => write!(f, "connection dropped: {reason}"),
             Self::FirstContact { source } => write!(f, "first contact through {source:?}"),
             Self::Looked { walk, answered } => write!(f, "DHT {} ended, {answered} nodes answered", if *walk { "walk" } else { "lookup" }),

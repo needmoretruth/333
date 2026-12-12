@@ -8,7 +8,8 @@
 use crate::Digest;
 use crate::domain;
 use crate::hash::hash_parts;
-use crate::scheme::Params;
+use crate::scheme::{Params, ParamsShake, Scheme};
+use crate::suite::Suite;
 use slh_dsa::{SigningKey, VerifyingKey};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -63,6 +64,10 @@ impl PublicKey {
     pub(crate) fn verifying(&self) -> Option<VerifyingKey<Params>> {
         VerifyingKey::<Params>::try_from(&self.0[..]).ok()
     }
+
+    pub(crate) fn verifying_shake(&self) -> Option<VerifyingKey<ParamsShake>> {
+        VerifyingKey::<ParamsShake>::try_from(&self.0[..]).ok()
+    }
 }
 
 impl core::fmt::Debug for PublicKey {
@@ -71,8 +76,14 @@ impl core::fmt::Debug for PublicKey {
     }
 }
 
-/// The secret key of one key generation (`4n` = 128 bytes, zeroized on drop).
-pub struct SecretKey(pub(crate) SigningKey<Params>);
+/// The secret key of one key generation (`4n` = 128 bytes, zeroized on drop),
+/// in the scheme of its suite.
+pub struct SecretKey(pub(crate) Inner);
+
+pub(crate) enum Inner {
+    Sha2(SigningKey<Params>),
+    Shake(SigningKey<ParamsShake>),
+}
 
 impl SecretKey {
     /// Derives generation `generation` of the key of `seed`.
@@ -83,15 +94,34 @@ impl SecretKey {
     /// the top XMSS tree of the hypertree; it is done once per identity per process.
     #[must_use]
     pub fn derive(seed: &Seed, generation: u32) -> Self {
+        Self::derive_in(Suite::One, seed, generation)
+    }
+
+    /// The same in `suite`: the parts are hashed in the suite's family and the
+    /// key is of the suite's scheme. Suite 1 is [`Self::derive`].
+    #[must_use]
+    pub fn derive_in(suite: Suite, seed: &Seed, generation: u32) -> Self {
         let g = generation.to_be_bytes();
         let mut parts = [[0u8; N]; 3];
         for (i, part) in (0u8..).zip(parts.iter_mut()) {
-            *part = hash_parts(domain::KEY_SLH, &[seed.as_bytes(), &g, &[i]]);
+            *part = suite.family().hash_parts(domain::KEY_SLH, &[seed.as_bytes(), &g, &[i]]);
         }
         let [sk_seed, sk_prf, pk_seed] = &parts;
-        let key = SigningKey::<Params>::slh_keygen_internal(sk_seed, sk_prf, pk_seed);
+        let key = match suite.scheme() {
+            Scheme::SlhDsaSha2_256s => Inner::Sha2(SigningKey::<Params>::slh_keygen_internal(sk_seed, sk_prf, pk_seed)),
+            Scheme::SlhDsaShake256s => Inner::Shake(SigningKey::<ParamsShake>::slh_keygen_internal(sk_seed, sk_prf, pk_seed)),
+        };
         parts.zeroize();
         Self(key)
+    }
+
+    /// The scheme this key signs in.
+    #[must_use]
+    pub const fn scheme(&self) -> Scheme {
+        match self.0 {
+            Inner::Sha2(_) => Scheme::SlhDsaSha2_256s,
+            Inner::Shake(_) => Scheme::SlhDsaShake256s,
+        }
     }
 
     /// The key's bytes (`4n` = 128), as secret as the seed.
@@ -101,26 +131,41 @@ impl SecretKey {
     /// a fraction of a second, so the computer hands the key over with the seed.
     #[must_use]
     pub fn to_bytes(&self) -> zeroize::Zeroizing<[u8; 4 * N]> {
-        let mut array = self.0.to_bytes();
+        let mut array = match &self.0 {
+            Inner::Sha2(k) => k.to_bytes(),
+            Inner::Shake(k) => k.to_bytes(),
+        };
         let mut bytes = zeroize::Zeroizing::new([0u8; 4 * N]);
         bytes.copy_from_slice(&array);
         array.zeroize();
         bytes
     }
 
-    /// The key from [`Self::to_bytes`]; `None` for the wrong length.
+    /// The key of scheme 1 from [`Self::to_bytes`]; `None` for the wrong length.
     #[must_use]
     pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        SigningKey::<Params>::try_from(bytes).ok().map(Self)
+        SigningKey::<Params>::try_from(bytes).ok().map(|k| Self(Inner::Sha2(k)))
     }
 
     /// The public key of this generation.
     #[must_use]
     pub fn public(&self) -> PublicKey {
-        let bytes = self.0.as_ref().to_bytes();
         let mut out = [0u8; PUBLIC_KEY_LEN];
-        out.copy_from_slice(&bytes);
+        match &self.0 {
+            Inner::Sha2(k) => out.copy_from_slice(&k.as_ref().to_bytes()),
+            Inner::Shake(k) => out.copy_from_slice(&k.as_ref().to_bytes()),
+        }
         PublicKey(out)
+    }
+
+    /// The key of scheme 1 itself, for the cross-tests against a second
+    /// implementation.
+    #[cfg(test)]
+    pub(crate) const fn sha2(&self) -> Option<&SigningKey<Params>> {
+        match &self.0 {
+            Inner::Sha2(k) => Some(k),
+            Inner::Shake(_) => None,
+        }
     }
 }
 

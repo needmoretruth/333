@@ -138,7 +138,7 @@ fn the_engine_makes_the_records_of_the_spec_vectors() {
     for v in vectors {
         let backup = n333_crypto::Backup::from_bytes(unhex32(&v["backup"]));
         let (created, epoch): (u64, u64) = (v["created"].parse().unwrap(), v["epoch"].parse().unwrap());
-        let (local, _) = n333_engine::Local::create_from(&backup, created, v["height"].parse().unwrap()).unwrap();
+        let (local, _) = n333_engine::Local::create_from_v1(&backup, created, v["height"].parse().unwrap()).unwrap();
         assert_eq!(local.id.0, unhex32(&v["identity"]));
         let to = (v["retire"] == "0").then(|| backup.seed(epoch));
         let genesis = Identity(unhex32(&v["genesis"]));

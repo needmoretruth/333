@@ -3,14 +3,14 @@
 
 use crate::control;
 use crate::entry::Sources;
-use crate::home::Home;
+use crate::home::{Home, save_roots};
 use crate::modules::{FromModule, Modules};
 use crate::net::{self, Out};
 use crate::platform::OsPlatform;
 use crate::seal::{Counts, Encrypt, Link, Sealing, static_key};
 use crate::socks::Via;
 use crate::wire_log::WireLog;
-use n333_engine::{Command, Config, ConnId, Engine, Local};
+use n333_engine::{Command, Config, ConnId, Engine, Local, Platform as _};
 use n333_modkit::{Message, Registry};
 use n333_store_fs::FsJournal;
 use n333_wire::{Frame, Identity};
@@ -24,10 +24,23 @@ use tokio::sync::oneshot;
 /// The genesis of the main network: the founder's identity
 /// `3331xvcph2vz6h4n2mag6dxs7weu2l3xch5aqwf4437uuy0y5syvj7fqq3se5r`. FROZEN: a
 /// program for one genesis refuses every other, so another value is another network.
-pub const PINNED_GENESIS: Option<Identity> = Some(Identity([
-    0x33, 0x30, 0x1b, 0xa9, 0x82, 0xd5, 0xeb, 0x35, 0x6f, 0xa8, 0xd3, 0x4d, 0x0f, 0x3b, 0x3c, 0x57, 0xe2, 0x6c, 0x5e, 0x9d, 0x03, 0x93, 0x5a, 0xc7, 0xdc, 0xe1,
-    0x1e, 0x4a, 0x40, 0x8c, 0x97, 0x92,
-]));
+/// A build with the feature `lab` pins none: the isolated lab begins networks
+/// of its own (`n333-lab`).
+pub const PINNED_GENESIS: Option<Identity> = if cfg!(feature = "lab") {
+    None
+} else {
+    Some(Identity([
+        0x33, 0x30, 0x1b, 0xa9, 0x82, 0xd5, 0xeb, 0x35, 0x6f, 0xa8, 0xd3, 0x4d, 0x0f, 0x3b, 0x3c, 0x57, 0xe2, 0x6c, 0x5e, 0x9d, 0x03, 0x93, 0x5a, 0xc7, 0xdc,
+        0xe1, 0x1e, 0x4a, 0x40, 0x8c, 0x97, 0x92,
+    ]))
+};
+
+/// The switch away from the suite this release runs on, when a release names
+/// one: from its epoch every node of this release signs and hashes in the new
+/// suite, each identity crossed once with a bridge it held before
+/// (spec/stable.md 12). `None` in a release that names no switch; a node's
+/// `switch` setting stands in for it in a lab.
+pub const RELEASED_SWITCH: Option<n333_engine::Switch> = None;
 
 /// A node over files.
 pub type Node = Engine<FsJournal, OsPlatform>;
@@ -85,17 +98,35 @@ pub fn open(home: &Home) -> io::Result<Node> {
     cfg.tag = s.tag();
     cfg.history = s.history;
     cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
+    cfg.switch = s.switch.or(RELEASED_SWITCH);
     let identities = home.stored()?;
     // A node states the key it answers sealed connections with (spec/stable.md 5.1).
     cfg.key = identities.first().filter(|_| s.encrypt != Encrypt::Off).map(|i| static_key(Some(&i.seed)).public());
     cfg.plain = s.encrypt != Encrypt::Only;
     let mut engine = Engine::new(cfg, FsJournal::open(&home.journal())?, OsPlatform::beside(&home.dir), unix_now());
     for i in identities {
+        let roots = match (i.roots, i.rotation.is_some() || i.inception.bridges.is_none()) {
+            (Some(r), _) => Some(r),
+            // An identity made before bridges, or rotated before them: fresh
+            // roots, kept beside its seed; the node states them in a bridge
+            // record before any switch (spec/stable.md 12).
+            (None, true) => {
+                let mut os = OsPlatform::beside(&home.dir);
+                let r = n333_crypto::bridge::Roots::from_random(os.random(), os.random());
+                save_roots(&i.file, &r)?;
+                Some(r)
+            }
+            (None, false) => None,
+        };
         let local = match i.rotation {
             Some(record) => turned(&mut engine, i.seed, i.inception, record),
             None => Local::open(i.seed, i.inception),
         };
-        engine.add_local(local.ok_or(io::ErrorKind::InvalidData)?);
+        let local = local.ok_or(io::ErrorKind::InvalidData)?;
+        engine.add_local(match roots {
+            Some(r) => local.with_roots(r),
+            None => local,
+        });
     }
     Ok(engine)
 }
@@ -387,7 +418,7 @@ mod tests {
         let settings = crate::home::Settings { listen: Some("10.0.0.1:3333".into()), ..Default::default() };
         home.save_settings(&settings).unwrap();
         let (local, _) = Local::create(Seed::from_bytes([7; 32]), 1, 5).unwrap();
-        home.save_identity(local.seed(), &local.inception).unwrap();
+        home.save_identity(local.seed(), &local.inception, local.roots()).unwrap();
         assert_eq!(open(&home).unwrap().listen(), Some("10.0.0.1:3333"), "without Tor the user's --listen");
         let key = SourceKey::of_seed(&Seed::from_bytes([1; 32]));
         Registry::of_home(&dir).record(Installed { name: "tor".into(), version: "0.1.0".into(), sha256: [3; 32], key }).unwrap();

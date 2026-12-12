@@ -56,6 +56,9 @@ fn recovery(seed: &n333_crypto::Seed, inc: &n333_wire::Inception, retire: bool) 
     }
     let typed = ask_line(&say("backup.ask", &[]))?;
     let backup = parse_backup(&typed).map(Backup::from_bytes).ok_or_else(|| say("backup.bad", &[]))?;
+    // A document of version 2 takes its SHA-2 half from the sealed backup
+    // (spec/stable.md 12).
+    let backup = if inc.bridges.is_some() { backup.sealed() } else { backup };
     let key = backup.recovery();
     if key.public().commitment() != inc.next {
         return Err(say("backup.other", &[&id]));
@@ -113,7 +116,14 @@ fn write_turn(home: &Home, stored: &[Stored], key: &SecretKey, backup: Option<&B
         }
     }
     drop(engine);
+    let mut os = n333_run_std::OsPlatform::default();
     for (s, seed, record) in files {
+        if !retire {
+            // The bridges the old files held may have leaked with the old
+            // seed: the new key states fresh ones in a bridge record.
+            let roots = n333_crypto::bridge::Roots::from_random(n333_engine::Platform::random(&mut os), n333_engine::Platform::random(&mut os));
+            n333_run_std::save_roots(&s.file, &roots).map_err(|e| io_error(&s.file, &e))?;
+        }
         home.replace_identity(&s.file, &seed, &s.inception, &record).map_err(|e| io_error(&s.file, &e))?;
     }
     Ok(say(if retire { "retire.done" } else { "rotate.done" }, &[&id.text()]))

@@ -14,6 +14,12 @@
 pub const CHAIN: &[u8] = b"333.v2.chain";
 /// An identity: the hash of its identity document.
 pub const IDENTITY: &[u8] = b"333.v2.ident";
+/// The name of an identity document of version 2: the hash of its digests in
+/// SHA-3 and in BLAKE2s ([`IDENTITY_INNER`]) and its nonce (spec/stable.md 4).
+pub const IDENTITY_NESTED: &[u8] = b"333.v2.ident.nested";
+/// The digests of a document of version 2 (without its nonce) in SHA-3 and in
+/// BLAKE2s, which its name is made of.
+pub const IDENTITY_INNER: &[u8] = b"333.v2.ident.inner";
 /// The commitment to the next key bundle (pre-rotation): the hash of the public
 /// keys the identity will rotate to.
 pub const NEXT_KEYS: &[u8] = b"333.v2.next";
@@ -25,6 +31,24 @@ pub const BACKUP_SEED: &[u8] = b"333.v2.backup.seed";
 /// The seed of the recovery key, from the backup: apart from every node seed, so
 /// no seed a node ever holds signs a rotation.
 pub const BACKUP_RECOVER: &[u8] = b"333.v2.backup.recover";
+/// The backup a document of version 2 is made from, sealed through SHA-3 and
+/// BLAKE2s so that inverting SHA-2 does not reach the backup.
+pub const BACKUP_SEALED: &[u8] = b"333.v2.backup.sealed";
+/// The root of an identity's bridge in one family, from the backup.
+pub const BRIDGE_ROOT: &[u8] = b"333.v2.bridge.root";
+/// The seed of a bridge's one-time key, from its root.
+pub const BRIDGE_KEY: &[u8] = b"333.v2.bridge.key";
+/// The commitment to a bridge's public key, in the bridge's family.
+pub const BRIDGE: &[u8] = b"333.v2.bridge";
+/// The roots of the next bridges, from the root of the bridge that crossed.
+pub const CROSS_BRIDGE: &[u8] = b"333.v2.cross.bridge";
+/// The seed of the suite an identity crossed into, from the root of the bridge
+/// that crossed.
+pub const CROSS_SEED: &[u8] = b"333.v2.cross.seed";
+/// A signed bridge record: an identity's current key states its bridges.
+pub const REC_BRIDGE: &[u8] = b"333.v2.rec.bridge";
+/// A crossing record, signed by one bridge: the identity's next suite.
+pub const REC_CROSS: &[u8] = b"333.v2.rec.cross";
 /// A signed rotation record: the recovery key moves an identity to a new key and
 /// presence chain, or retires it.
 pub const REC_ROTATE: &[u8] = b"333.v2.rec.rotate";

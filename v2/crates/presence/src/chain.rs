@@ -1,6 +1,6 @@
 //! The chain: one value per epoch, each the hash of the next.
 
-use n333_crypto::{Prefixed, PublicKey, Seed, domain, hash_parts};
+use n333_crypto::{Family, Prefixed, PublicKey, Seed, Suite, domain};
 
 /// One value of a presence chain.
 pub type Value = [u8; 32];
@@ -28,7 +28,14 @@ pub const DEFAULT_HEIGHT: u32 = 20;
 /// fresh chain, so revealing every value of one says nothing about the next.
 #[must_use]
 pub fn batch_seed(seed: &Seed, batch: u32) -> Seed {
-    Seed::from_bytes(hash_parts(domain::BATCH_SEED, &[seed.as_bytes(), &batch.to_be_bytes()]))
+    batch_seed_in(Suite::One, seed, batch)
+}
+
+/// [`batch_seed`] in the family of `suite` (spec/stable.md 12): a suite hashes
+/// everything of its own in its own family.
+#[must_use]
+pub fn batch_seed_in(suite: Suite, seed: &Seed, batch: u32) -> Seed {
+    Seed::from_bytes(suite.family().hash_parts(domain::BATCH_SEED, &[seed.as_bytes(), &batch.to_be_bytes()]))
 }
 
 /// The node number a document carries: the upper four bytes of its nonce (0 for
@@ -49,9 +56,15 @@ pub const fn node_number(nonce: u64) -> u32 {
 /// of the backup can make every node's rotation record.
 #[must_use]
 pub fn chain_seed(seed: &Seed, nonce: u64) -> Seed {
+    chain_seed_in(Suite::One, seed, nonce)
+}
+
+/// [`chain_seed`] in the family of `suite`.
+#[must_use]
+pub fn chain_seed_in(suite: Suite, seed: &Seed, nonce: u64) -> Seed {
     match node_number(nonce) {
         0 => seed.clone(),
-        n => Seed::from_bytes(hash_parts(domain::NODE_CHAIN, &[seed.as_bytes(), &n.to_be_bytes()])),
+        n => Seed::from_bytes(suite.family().hash_parts(domain::NODE_CHAIN, &[seed.as_bytes(), &n.to_be_bytes()])),
     }
 }
 
@@ -91,7 +104,18 @@ impl Tweak {
     /// The step function of `key`'s chain of batch `batch`.
     #[must_use]
     pub fn new(key: &PublicKey, batch: u32) -> Self {
-        Self { start: Prefixed::new(domain::CHAIN, &key.0), batch: batch.to_be_bytes() }
+        Self::in_suite(Suite::One, key, batch)
+    }
+
+    /// The same for an identity on `suite`: the steps hash in its family. The
+    /// encoding is the same in every family.
+    #[must_use]
+    pub fn in_suite(suite: Suite, key: &PublicKey, batch: u32) -> Self {
+        Self::in_family(suite.family(), key, batch)
+    }
+
+    fn in_family(family: Family, key: &PublicKey, batch: u32) -> Self {
+        Self { start: Prefixed::new_in(family, domain::CHAIN, &key.0), batch: batch.to_be_bytes() }
     }
 
     /// The value at `position - 1` from the value at `position`.
@@ -153,6 +177,18 @@ mod tests {
     }
 
     #[test]
+    fn a_suite_two_chain_is_another_chain() {
+        let (one, two) = (Tweak::new(&key(1), 0), Tweak::in_suite(Suite::Two, &key(1), 0));
+        let top = [9u8; 32];
+        assert_ne!(one.walk(top, 5, 0), two.walk(top, 5, 0));
+        let v = two.walk(top, 5, 3);
+        assert!(reaches(&two, &v, 3, &two.walk(top, 5, 0), 0));
+        assert!(!reaches(&one, &v, 3, &two.walk(top, 5, 0), 0));
+        let s = Seed::from_bytes([3; 32]);
+        assert_ne!(batch_seed(&s, 1).as_bytes(), batch_seed_in(Suite::Two, &s, 1).as_bytes());
+    }
+
+    #[test]
     fn the_tweak_ties_a_value_to_its_key_batch_and_place() {
         let v = [7u8; 32];
         let a = Tweak::new(&key(1), 0);
@@ -165,7 +201,7 @@ mod tests {
     #[test]
     fn step_is_the_frozen_formula() {
         let (k, v) = (key(3), [4u8; 32]);
-        let plain = hash_parts(domain::CHAIN, &[&k.0, &2u32.to_be_bytes(), &77u32.to_be_bytes(), &v]);
+        let plain = n333_crypto::hash_parts(domain::CHAIN, &[&k.0, &2u32.to_be_bytes(), &77u32.to_be_bytes(), &v]);
         assert_eq!(Tweak::new(&k, 2).step(77, &v), plain);
         assert_eq!(position(0), 1);
     }

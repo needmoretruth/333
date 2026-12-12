@@ -26,9 +26,13 @@ mod inception;
 mod kind;
 
 pub use backup::{BACKUP_HRP, backup_text, parse_backup};
-pub use caps::{CAP_BUNDLE, CAP_DOOR, CAP_HISTORY, CAP_RANGE, CAP_RECENT, CAP_RECONCILE, CAP_SHOW, CAP_SNAPSHOT, CAP_TAGS, Caps, grease, is_grease};
+pub use caps::{
+    CAP_BRIDGE, CAP_BUNDLE, CAP_DOOR, CAP_HISTORY, CAP_RANGE, CAP_RECENT, CAP_RECONCILE, CAP_SHOW, CAP_SNAPSHOT, CAP_TAGS, Caps, grease, is_grease,
+};
 pub use codec::{DecodeError, decode, encode};
-pub use frame::{Frame, LENGTH_LEN, MAX_FRAME, Signed, frame_length};
+pub use frame::{Frame, LENGTH_LEN, MAX_FRAME, Signed, frame_length, signed_scheme};
 pub use identity::{FAITHFUL_BYTE, HRP, Identity, Prefix, REFERENCE_LEN, TEXT_LEN};
-pub use inception::{INCEPTION_LEN, Inception, LeafAt};
+#[cfg(debug_assertions)]
+pub use inception::weaken_names;
+pub use inception::{Encoded, INCEPTION_LEN, INCEPTION_V2_LEN, Inception, LeafAt};
 pub use kind::Kind;

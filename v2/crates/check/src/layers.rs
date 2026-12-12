@@ -21,7 +21,10 @@ const ASSEMBLY: [&str; 4] = ["nano", "mod-meet", "mod-tor", "mod-esp32"];
 const TOOLS: [&str; 5] = ["check", "conform", "lab", "notices", "sign"];
 
 /// Outside crates a pure crate may use: they build for `no_std`.
-const PURE_OUTSIDE: [&str; 6] = ["sha2", "slh-dsa", "postcard", "serde", "zeroize", "clatter"];
+/// sha3, blake2, hbs-lms (with digest 0.10, renamed digest010, and tinyvec for
+/// its signatures) are the hash families and one-time bridges a crossing rests
+/// on (spec section 12); all four are `#![no_std]` and used without defaults.
+const PURE_OUTSIDE: [&str; 11] = ["sha2", "slh-dsa", "postcard", "serde", "zeroize", "clatter", "sha3", "blake2", "hbs-lms", "digest010", "tinyvec"];
 
 fn rank(dir: &str) -> Option<(u8, usize)> {
     let find = |list: &[&str]| list.iter().position(|c| *c == dir);

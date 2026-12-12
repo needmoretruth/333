@@ -7,6 +7,10 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+# A build for the isolated lab: no genesis pinned (n333-lab).
+lab = []
+
 [dependencies]
 n333-crypto.workspace = true
 n333-wire.workspace = true
