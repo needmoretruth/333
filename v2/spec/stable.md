@@ -152,7 +152,8 @@ document version 1):
 A node stores only the seed it runs on (and the identity's document and newest
 rotation record), never the backup or the recovery key, so its files give a thief
 neither. The user keeps one secret: losing it changes nothing in daily use and
-only takes rotation and retirement away. Vectors: kind `backup`.
+only takes rotation, retirement and restoring (section 4.3) away. Vectors: kind
+`backup`.
 
 An identity made before backups (document version 1 with the commitment to
 generation 1 of its own seed) has no backup: whoever holds its seed holds its
@@ -205,6 +206,54 @@ document (section 7.5), each moving the node to the one new seed and its own
 new chain from it. A node on another machine holds only the seed it was made
 from: it falls quiet when it hears of its rotation, like any node holding an
 older seed, until it is made again from the new one. Vectors: kind `node`.
+
+### 4.3 Restoring from the backup
+
+A node whose folder is lost (a failed disk, a deleted folder, a new machine)
+runs its identity again from the backup alone; the user remembers nothing else,
+not even the name. Every document of an identity carries a commitment only its
+backup makes, and the network keeps the documents:
+
+- a document of version 2 or 3 commits to the backup's recovery bridges
+  (section 12.5), and a crossed document keeps them;
+- a first document of version 1 made with a backup commits to the backup's
+  recovery key (section 4.1);
+- a further node, and the document an identity of version 1 moved to before a
+  switch (section 12.4), commits to the recovery bridges of the backup's first
+  seed (`e = 0`), which stands for the backup there.
+
+`333-nano restore` runs a node with no identity, which enters the network like
+a newcomer (by an invitation, the genesis or the home's settings) and fills its
+watch (section 7.5, Answers). It asks its local API for the documents carrying
+one of these public values (`seek`); a document that is the ancestor of another found
+one is left out. Once the set has stayed the same for 30 seconds (at most 10
+minutes), the node stops and each found document is moved by a recovery
+(kind 110) to the generation above the highest any of them is at, signed by
+the bridges of the backup (or of its first seed, as the document commits). The
+new home runs every node of the identity on the seeds and roots of that
+generation, all derived from the backup, and sends the recoveries when it
+starts.
+
+What that does to a copy of the lost folder is what a rotation does: the copy
+holds the old seed and the old roots, the nodes that hear of the recovery stop
+counting it, and it cannot move the identity back, since the recovery bridges
+come from the backup only. A node of the identity on another machine falls
+quiet too until it is made again from the restored home (`node copy`).
+Standing is what other nodes saw of the name's leaves, so it carries over: the
+name and its history stay, only the key changes. Each restore takes a
+generation, 30 at most, as each rotation does.
+
+An identity whose first document is of version 1 has no recovery bridges and
+no rotation since 0.12: its nodes run again on the backup's first seed,
+unmoved, and a copy of the lost folder runs it too until the release that names
+a switch moves the identity (section 12.4); from then on a restore moves it like
+any other. The roots of a further node of such an identity are random and not
+restored. An identity made before backups cannot be restored. A node finds a
+document only if it watches it: in a network larger than its watch (K, section
+8) it may not, and pinning the name (when known) or a larger K helps.
+Equivocation proofs never change a count, so a restore costs a believer nothing.
+Tested: `crates/engine/tests/restore.rs`; in the lab: `n333-lab restore` and,
+by hand in 333 Standard, `n333-lab restore-window`.
 
 ## 5. Frames
 

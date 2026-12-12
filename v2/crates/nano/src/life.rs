@@ -19,13 +19,20 @@ fn answers(home: &Home) -> bool {
 /// Runs the node in the background until the next boot; the old way, and the one
 /// left when there is no service manager.
 fn background(home: &Home) -> Result<String, String> {
+    let pid = spawn(home, &["run"])?;
+    Ok(say("start.done", &[&pid.to_string(), &home.log().display().to_string()]))
+}
+
+/// Starts `333-nano --home HOME WORDS...` in the background, its output in the
+/// home's log, and returns its process id once it answers its local API.
+pub(crate) fn spawn(home: &Home, words: &[&str]) -> Result<u32, String> {
     // Appended to, so the node may empty it while it runs (`n333_run_std`'s logs).
     let log = std::fs::OpenOptions::new().create(true).append(true).open(home.log()).and_then(|f| f.set_len(0).map(|()| f));
     let log = log.map_err(|e| crate::io_error(&home.log(), &e))?;
     let err = log.try_clone().map_err(|e| crate::io_error(&home.log(), &e))?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
-    cmd.arg("--home").arg(&home.dir).arg("run").stdin(Stdio::null()).stdout(log).stderr(err);
+    cmd.arg("--home").arg(&home.dir).args(words).stdin(Stdio::null()).stdout(log).stderr(err);
     let mut child = n333_modkit::os::no_window(&mut cmd).spawn().map_err(|e| e.to_string())?;
     // A node that cannot run (a broken home, a port in use) ends within moments:
     // say so with its last words instead of a start that did not happen.
@@ -36,17 +43,11 @@ fn background(home: &Home) -> Result<String, String> {
         if child.try_wait().ok().flatten().is_some() {
             let log = std::fs::read_to_string(home.log()).unwrap_or_default();
             let tail: Vec<&str> = log.lines().rev().take(5).collect();
-            return Err(say(
-                "start.ended",
-                &[&tail.into_iter().rev().collect::<Vec<_>>().join(
-                    "
-",
-                )],
-            ));
+            return Err(say("start.ended", &[&tail.into_iter().rev().collect::<Vec<_>>().join("\n")]));
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    Ok(say("start.done", &[&child.id().to_string(), &home.log().display().to_string()]))
+    Ok(child.id())
 }
 
 /// Whether `home` is the default home (`~/.333-nano`): its service has the plain name.
@@ -156,7 +157,7 @@ pub(crate) fn paused(home: &Home, f: impl FnOnce() -> Result<String, String>) ->
 }
 
 /// Waits, up to five seconds, until a node asked to stop no longer answers.
-fn wait_gone(home: &Home) {
+pub(crate) fn wait_gone(home: &Home) {
     for _ in 0..50 {
         if !answers(home) {
             break;

@@ -23,7 +23,12 @@ mod tests {
     use super::*;
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 118] = [
+    const KEYS: [&str; 123] = [
+        "restore.looking",
+        "restore.found",
+        "restore.not_found",
+        "restore.done",
+        "restore.done_kept",
         "begin.bad_file",
         "status.tag_own",
         "status.tags",
