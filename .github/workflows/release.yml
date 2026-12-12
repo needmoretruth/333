@@ -50,7 +50,8 @@ jobs:
             [ "$have" = "$want" ] || { echo "$f says $have, the tag says $want"; exit 1; }
           done
           grep -q '^pub const OFFICIAL_KEY: Option<&str> = Some(' v2/crates/modkit/src/lib.rs || { echo "no official key"; exit 1; }
-          grep -q '^pub const PINNED_GENESIS: Option<Identity> = Some(' v2/crates/run-std/src/node.rs || { echo "no pinned genesis"; exit 1; }
+          grep -q '^pub const OFFICIAL_KEYS: Option<&str> = Some(' v2/crates/modkit/src/keyset.rs || { echo "no official key set"; exit 1; }
+          sed -n '/^pub const PINNED_GENESIS/,/^};/p' v2/crates/run-std/src/node.rs | grep -q 'Some(Identity(\[' || { echo "no pinned genesis"; exit 1; }
       - name: Open the draft
         env:
           GH_TOKEN: ${{ github.token }}
