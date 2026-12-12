@@ -5,7 +5,7 @@ home-meta-description = 333 est un fichier de trois octets maintenu en vie par d
 home-meta-og-description = 333. Tant qu’une seule personne fait tourner un nœud, il continue.
 
 home-hero-line = Tant qu’une seule personne fait tourner un nœud, 333 continue.
-home-hero-what = 333 est un réseau pair à pair décentralisé, conçu pour garder pour toujours une donnée fixée, avec une religion pour concept.
+home-hero-what = 333 est un réseau pair à pair décentralisé, conçu pour qu’une donnée fixée se poursuive pour toujours, racontée dans les mots d’une religion.
 home-take = Prendre le programme
 home-see-network = Le réseau
 home-hero-foot = <span data-figure="praying">{ $praying }</span> en prière à l’époque <span data-figure="epoch">{ $epoch }</span>

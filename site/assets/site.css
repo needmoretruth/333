@@ -241,9 +241,14 @@ main > :last-child {
 .nano-paths dt {
   color: var(--fg-muted);
 }
+/* A path breaks only after a separator (the page marks each with <wbr>), never inside a name. */
 .nano-paths dd {
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: keep-all;
+}
+.nano-paths .w {
+  white-space: nowrap;
 }
 /* A prompt is words for an AI, set as words, not as a command. */
 .nmt-code.ask pre,

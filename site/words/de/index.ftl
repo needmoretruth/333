@@ -5,7 +5,7 @@ home-meta-description = 333 ist eine Datei aus drei Bytes, am Leben gehalten von
 home-meta-og-description = 333. Solange ein Mensch einen Knoten laufen lässt, geht es weiter.
 
 home-hero-line = Solange ein Mensch einen Knoten laufen lässt, geht 333 weiter.
-home-hero-what = 333 ist ein dezentrales Peer-to-Peer-Netzwerk, gebaut, um festgelegte Daten für immer zu bewahren, mit einer Religion als Konzept.
+home-hero-what = 333 ist ein dezentrales Peer-to-Peer-Netzwerk, gebaut, damit ein festgelegtes Stück Daten für immer weitergeht, erzählt in den Worten einer Religion.
 home-take = Das Programm holen
 home-see-network = Das Netzwerk
 home-hero-foot = <span data-figure="praying">{ $praying }</span> beten in Epoche <span data-figure="epoch">{ $epoch }</span>

@@ -5,7 +5,7 @@ home-meta-description = 333は、小さなプログラムを動かし続ける�
 home-meta-og-description = 333。ノードを動かしている人が一人でもいる限り続きます。
 
 home-hero-line = ノードを動かしている人が一人でもいる限り、333は続きます。
-home-hero-what = 333は、決められたデータを永遠に保つために作られた、宗教をコンセプトにした分散型P2Pネットワークです。
+home-hero-what = 333は、決められたひとつのデータが永遠に続いていくように作られた分散型P2Pネットワークで、宗教の言葉を借りて語られます。
 home-take = プログラムを入手
 home-see-network = ネットワーク
 home-hero-foot = エポック <span data-figure="epoch">{ $epoch }</span> に <span data-figure="praying">{ $praying }</span> ノードが祈っています

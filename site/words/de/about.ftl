@@ -4,7 +4,7 @@ about-meta-title = Was das ist · 333
 about-meta-description = Was 333 ist, wie Knoten einander finden, wem die Datei gehört, der Code und ein Brief des Gründers.
 
 about-heading = Was das ist
-about-what = 333 ist ein dezentrales Peer-to-Peer-Netzwerk, gebaut, um festgelegte Daten für immer zu bewahren, mit einer Religion als Konzept.
+about-what = 333 ist ein dezentrales Peer-to-Peer-Netzwerk, gebaut, damit ein festgelegtes Stück Daten für immer weitergeht, erzählt in den Worten einer Religion.
 about-toc-ask = <a href="#ask">Eine KI fragen</a>
 about-toc-1 = <a href="#finding">Einander finden</a>
 about-toc-2 = <a href="#file">Die Datei gehört niemandem</a>

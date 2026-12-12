@@ -224,6 +224,8 @@ export async function vigil(canvas, hero, net) {
     const own = canvas.getBoundingClientRect();
     const perPixel = (2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.z) / h;
     world.position.y = (own.top + h / 2 - (box.top + box.height / 2)) * perPixel;
+    // Sized by the numerals: on a phone the orbit, wider than them, runs past the screen's sides on purpose,
+    // since a scale that showed all of it would leave the numerals too small to read as 333.
     const fit = Math.min(1.25, (Math.min(w * 0.62, 560) * perPixel) / WIDTH, (box.height * 0.82 * perPixel) / digits.height);
     world.scale.setScalar(fit);
   };

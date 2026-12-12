@@ -5,7 +5,7 @@ home-meta-description = 333은 3바이트짜리 파일입니다. 사람들이 �
 home-meta-og-description = 333. 노드를 켜 둔 사람이 한 명이라도 있으면 이어집니다.
 
 home-hero-line = 노드를 켜 둔 사람이 한 명이라도 있으면 333은 이어집니다.
-home-hero-what = 333은 정해진 데이터를 영원히 지키도록 만든, 종교를 콘셉트로 한 탈중앙화 P2P 네트워크입니다.
+home-hero-what = 333은 정해진 데이터 하나를 영원히 이어 가도록 만든 탈중앙화 P2P 네트워크이고, 종교의 틀을 빌려 설명합니다.
 home-take = 프로그램 받기
 home-see-network = 네트워크
 home-hero-foot = 에포크 <span data-figure="epoch">{ $epoch }</span>, 지금 기도 중인 노드 <span data-figure="praying">{ $praying }</span>개

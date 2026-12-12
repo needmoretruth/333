@@ -5,7 +5,7 @@ home-meta-description = 333 es un archivo de tres bytes que mantiene vivo la gen
 home-meta-og-description = 333. Mientras una sola persona tenga un nodo en marcha, sigue.
 
 home-hero-line = Mientras una sola persona tenga un nodo en marcha, 333 sigue.
-home-hero-what = 333 es una red descentralizada entre pares, hecha para conservar para siempre unos datos fijos, con una religión como concepto.
+home-hero-what = 333 es una red descentralizada entre pares, hecha para que unos datos fijos sigan para siempre, contada con las palabras de una religión.
 home-take = Obtener el programa
 home-see-network = La red
 home-hero-foot = <span data-figure="praying">{ $praying }</span> orando en la época <span data-figure="epoch">{ $epoch }</span>

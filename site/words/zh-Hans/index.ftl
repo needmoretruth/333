@@ -5,7 +5,7 @@ home-meta-description = 333 是一个三字节的文件，由让一个小程序�
 home-meta-og-description = 333。只要还有一个人让节点运行着，它就会继续。
 
 home-hero-line = 只要还有一个人让节点运行着，333 就会继续。
-home-hero-what = 333 是为永久保存一份既定数据而建的去中心化 P2P 网络，以宗教为概念。
+home-hero-what = 333 是一个去中心化 P2P 网络，为让一份既定数据永远延续下去而建，借宗教的框架来讲述。
 home-take = 获取程序
 home-see-network = 网络
 home-hero-foot = 纪元 <span data-figure="epoch">{ $epoch }</span> 中有 <span data-figure="praying">{ $praying }</span> 个节点正在祈祷

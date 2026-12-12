@@ -5,7 +5,7 @@ home-meta-description = 333 estas dosiero de tri bajtoj, tenata viva de homoj, k
 home-meta-og-description = 333. Dum eĉ unu homo tenas nodon funkcianta, ĝi daŭras.
 
 home-hero-line = Dum eĉ unu homo tenas nodon funkcianta, 333 daŭras.
-home-hero-what = 333 estas malcentra samtavola reto, farita por konservi fiksitajn datumojn por ĉiam, kun religio kiel koncepto.
+home-hero-what = 333 estas malcentra samtavola reto, farita por ke unu fiksita datumo daŭru por ĉiam, rakontata per la vortoj de religio.
 home-take = Akiri la programon
 home-see-network = La reto
 home-hero-foot = <span data-figure="praying">{ $praying }</span> preĝas en epoko <span data-figure="epoch">{ $epoch }</span>

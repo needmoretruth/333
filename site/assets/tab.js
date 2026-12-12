@@ -48,13 +48,18 @@ function begin() {
 }
 
 function run() {
+  // The node takes about half a second to start: the button shows it is working until then.
+  const start = one("tab-start");
+  start.setAttribute("aria-busy", "true");
+  const done = () => start.removeAttribute("aria-busy");
   node = new Worker(new URL(`./tab-node.js${new URL(import.meta.url).search}`, import.meta.url), { type: "module" });
   node.onmessage = (e) => {
     const m = e.data;
     if (m.kind === "started") {
+      done();
       show("tab-ready", false);
       show("tab-on", true);
-      // The name's first 16 characters, as an invitation shows it; all of it on hover.
+      // All of the name, as much as the row holds (name-fit), and all of it on hover.
       one("tab-name").textContent = m.name;
       one("tab-name").title = m.name;
       page.dataset.name = m.name;
@@ -64,6 +69,7 @@ function run() {
       show("tab-backup-ask", false);
       show("tab-backup-shown", true);
     } else if (m.kind === "error") {
+      done();
       page.querySelector(`[data-tab-error="${m.error}"]`)?.removeAttribute("hidden");
       if (m.error !== "store") {
         node.terminate();
@@ -71,7 +77,10 @@ function run() {
       }
     }
   };
-  node.onerror = () => show("tab-error=browser", true);
+  node.onerror = () => {
+    done();
+    show("tab-error=browser", true);
+  };
   node.postMessage({ kind: "start", gateway });
 }
 

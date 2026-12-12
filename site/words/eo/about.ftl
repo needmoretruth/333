@@ -4,7 +4,7 @@ about-meta-title = Kio ĉi tio estas · 333
 about-meta-description = Kio estas 333, kiel nodoj trovas unu la alian, al kiu apartenas la dosiero, la kodo, kaj letero de la fondinto.
 
 about-heading = Kio ĉi tio estas
-about-what = 333 estas malcentra samtavola reto, farita por konservi fiksitajn datumojn por ĉiam, kun religio kiel koncepto.
+about-what = 333 estas malcentra samtavola reto, farita por ke unu fiksita datumo daŭru por ĉiam, rakontata per la vortoj de religio.
 about-toc-ask = <a href="#ask">Demandu AI</a>
 about-toc-1 = <a href="#finding">Trovi unu la alian</a>
 about-toc-2 = <a href="#file">La dosiero apartenas al neniu</a>

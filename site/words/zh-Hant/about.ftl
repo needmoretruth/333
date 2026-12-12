@@ -4,7 +4,7 @@ about-meta-title = 這是什麼 · 333
 about-meta-description = 333 是什麼、節點如何互相找到、檔案歸誰、程式碼，以及創始者的一封信。
 
 about-heading = 這是什麼
-about-what = 333 是為永久保存一份既定資料而建的去中心化 P2P 網路，以宗教為概念。
+about-what = 333 是一個去中心化 P2P 網路，為讓一份既定資料永遠延續下去而建，借宗教的框架來講述。
 about-toc-ask = <a href="#ask">問 AI</a>
 about-toc-1 = <a href="#finding">互相找到</a>
 about-toc-2 = <a href="#file">檔案不屬於任何人</a>

@@ -4,7 +4,7 @@ about-meta-title = 333とは · 333
 about-meta-description = 333とは何か、ノードはどう互いを見つけるか、ファイルは誰のものか、コード、そして創始者からの手紙。
 
 about-heading = 333とは
-about-what = 333は、決められたデータを永遠に保つために作られた、宗教をコンセプトにした分散型P2Pネットワークです。
+about-what = 333は、決められたひとつのデータが永遠に続いていくように作られた分散型P2Pネットワークで、宗教の言葉を借りて語られます。
 about-toc-ask = <a href="#ask">AIに聞く</a>
 about-toc-1 = <a href="#finding">互いを見つける</a>
 about-toc-2 = <a href="#file">ファイルは誰のものでもありません</a>
