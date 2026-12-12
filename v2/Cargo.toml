@@ -82,6 +82,12 @@ getrandom = { version = "0.3", default-features = false }
 crab_nat = { version = "0.8.1", default-features = false }
 # TCP keepalive times on a held door connection (MIT or Apache-2.0).
 socket2 = { version = "0.6", default-features = false }
+# The machine's network interfaces with their addresses and index, on Linux,
+# macOS and Windows, for the VPN lock (`n333_run_std::vpn`). MIT or BSD-3-Clause.
+if-addrs = { version = "0.15", default-features = false }
+# DNS messages, for names looked up through the VPN rather than the machine's
+# resolver (`n333_run_std::egress`). MIT, no dependencies.
+simple-dns = { version = "0.13", default-features = false, features = ["std"] }
 
 # --- tests only ------------------------------------------------------------------
 # A second, independent SLH-DSA implementation, used only to cross-test the first:

@@ -6,7 +6,6 @@ use n333_dht::krpc::NodeId;
 use n333_dht::mainline::Search;
 use std::net::{SocketAddr, SocketAddrV4};
 use std::time::Duration;
-use tokio::net::UdpSocket;
 use tokio::time::Instant;
 
 /// How long one round of questions waits for answers.
@@ -18,7 +17,7 @@ const ROUNDS: usize = 16;
 /// Searches for the peers announced under `info_hash`, announces `port` if given,
 /// and returns the peers met. `own` is a random node id for this search only.
 pub(crate) async fn rendezvous(bootstrap: Vec<SocketAddrV4>, info_hash: NodeId, own: NodeId, port: Option<u16>) -> Vec<SocketAddr> {
-    let Ok(sock) = UdpSocket::bind("0.0.0.0:0").await else {
+    let Ok(sock) = crate::egress::udp(SocketAddr::from(([0, 0, 0, 0], 0))) else {
         return Vec::new();
     };
     let mut search = Search::new(info_hash, own, &bootstrap);

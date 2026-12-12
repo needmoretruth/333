@@ -3,9 +3,10 @@
 //! `333-nano` carries no HTTPS of its own: TLS, certificates and proxies are the
 //! machine's business, and the node stays small. Nothing downloaded is trusted for
 //! coming over HTTPS; every byte is checked against a signed manifest afterwards
-//! (`n333_modkit::manifest`). Through a Tor transport, only `curl` is used, with
-//! `socks5h` so that Tor resolves the name and the machine's resolver never sees
-//! it; `wget` cannot do that, so it is refused there.
+//! (`n333_modkit::manifest`). Through a Tor transport or the VPN lock's proxy,
+//! only `curl` is used, with `socks5h` so that the proxy resolves the name and
+//! the machine's resolver never sees it; `wget` cannot do that, so it is refused
+//! there.
 
 use std::net::SocketAddr;
 use std::path::Path;
@@ -16,8 +17,9 @@ use std::process::{Command, Stdio};
 pub(crate) enum Route {
     /// Straight out.
     Direct,
-    /// Through the Tor transport's SOCKS port.
-    Tor(SocketAddr),
+    /// Through a SOCKS5 proxy: the Tor transport's, or the node's VPN proxy
+    /// under the VPN lock.
+    Socks(SocketAddr),
 }
 
 /// The first of `names` found on `PATH`.
@@ -30,16 +32,17 @@ fn on_path(names: &[&'static str]) -> Option<&'static str> {
 fn command(url: &str, to: &Path, max: u64, route: Route) -> Result<Command, String> {
     let tool = match route {
         Route::Direct => on_path(&["curl", "wget"]),
-        Route::Tor(_) => on_path(&["curl"]),
+        Route::Socks(_) => on_path(&["curl"]),
     };
     let mut c = match (tool, route) {
         (Some("curl"), _) => {
             let mut c = Command::new("curl");
             c.args(["-fsSL", "--proto", "=https,http", "--max-filesize", &max.to_string(), "--retry", "2", "-o"]).arg(to);
-            if let Route::Tor(p) = route {
+            if let Route::Socks(p) = route {
                 // A SOCKS user name of its own: downloads never share a circuit with the
-                // node's peers (Tor isolates by user name).
-                c.arg("--proxy").arg(format!("socks5h://dl:x@{p}"));
+                // node's peers (Tor isolates by user name). No host is let around the
+                // proxy, whatever NO_PROXY says.
+                c.arg("--proxy").arg(format!("socks5h://dl:x@{p}")).args(["--noproxy", ""]);
             }
             c
         }
@@ -48,7 +51,7 @@ fn command(url: &str, to: &Path, max: u64, route: Route) -> Result<Command, Stri
             c.args(["-q", "-O"]).arg(to);
             c
         }
-        (_, Route::Tor(_)) => return Err("Tor mode downloads need curl (wget cannot send the name to Tor)".into()),
+        (_, Route::Socks(_)) => return Err("downloads through Tor or the VPN need curl (wget cannot send the name to the proxy)".into()),
         (None, Route::Direct) => return Err("neither curl nor wget is installed".into()),
     };
     c.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
@@ -94,7 +97,7 @@ mod tests {
     fn tor_downloads_name_the_host_to_tor_and_never_use_wget() {
         let p: SocketAddr = "127.0.0.1:9050".parse().unwrap();
         if on_path(&["curl"]).is_some() {
-            let c = command("https://example.invalid/x", Path::new("/dev/null"), 9, Route::Tor(p)).unwrap();
+            let c = command("https://example.invalid/x", Path::new("/dev/null"), 9, Route::Socks(p)).unwrap();
             let args: Vec<String> = c.get_args().map(|a| a.to_string_lossy().to_string()).collect();
             assert!(args.contains(&"socks5h://dl:x@127.0.0.1:9050".to_string()), "{args:?}");
             assert!(args.contains(&"--max-filesize".to_string()));

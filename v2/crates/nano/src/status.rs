@@ -48,6 +48,10 @@ fn head(lines: &str, out: &mut String) {
     let age = |k: &str| value(k).parse::<u64>().ok();
     let (dialled, reached) = (age("contact-age"), age("reached-age"));
     let net = value("net").parse::<u64>().unwrap_or(19_980);
+    // The VPN lock first: while its VPN is off nothing else of the node moves.
+    if let Some(v) = vpn(lines) {
+        line(v);
+    }
     line(match (dialled, reached) {
         (Some(a), _) if a < 2 * net => say("status.connected", &[&ago(a)]),
         (_, Some(r)) if r < 2 * net => say("status.reached", &[&ago(r)]),
@@ -201,6 +205,13 @@ fn modules(lines: &str, out: &mut String) {
 }
 
 /// The table for the answer to `status`.
+/// The VPN lock's line, when the lock is on.
+fn vpn(lines: &str) -> Option<String> {
+    let v = lines.lines().find_map(|l| l.strip_prefix("vpn "))?;
+    let name = v.rsplit_once(" up=").map_or(v, |(n, _)| n);
+    Some(say(if v.contains(" up=1") { "status.vpn_on" } else { "status.vpn_off" }, &[name]))
+}
+
 pub(crate) fn show(lines: &str) -> String {
     let value = |k: &str| lines.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' '))).unwrap_or("-");
     let mut out = String::new();
@@ -302,6 +313,8 @@ mod tests {
         assert!(t.contains("Nodes that took your leaf: 2 this epoch, 3 in the last."), "{t}");
         assert!(t.contains("Module tor 0.1.0: ready") && t.contains("Module meet 0.1.0: stopped"), "{t}");
         assert!(t.contains("  meet: cannot listen"), "{t}");
+        assert!(show("vpn Proton VPN up=0 socks=127.0.0.1:9\n").contains("VPN lock: Proton VPN is off"), "the lock holds back");
+        assert!(show("vpn wg0 up=1 socks=127.0.0.1:9\n").contains("VPN lock: through wg0 only"), "the lock lets through");
         let waiting = show("neighbours 0\ntransport tor ready=0\n");
         assert!(waiting.contains("Through tor: waiting"), "{waiting}");
         let remembered = show("net 20\nneighbours 3\ncontact-age -\nreached-age -\n");

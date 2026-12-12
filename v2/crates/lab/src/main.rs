@@ -20,6 +20,10 @@
 //!   alone, before and after a crossing, a copy of each lost folder beside.
 //!   `n333-lab restore-window BIN DIR SCRIPT` runs SCRIPT on the lost folder
 //!   to restore it in 333 Standard by hand.
+//! - `n333-lab vpn BIN DIR [SCRIPT]` runs a node under the VPN lock behind a
+//!   WireGuard tunnel and counts its packets outside the tunnel while the VPN
+//!   is on, gone, broken at the far end and back (`crate::vpn`; same
+//!   isolation); SCRIPT takes the pictures of 333 Standard at each phase.
 //! - `n333-lab switch OLD NEW DIR` runs four nodes on the release before
 //!   bridges, moves them one at a time to a release naming a switch, adds a
 //!   fifth, and shows every identity crossing at the switch and staying
@@ -182,6 +186,7 @@ mod traffic;
 #[cfg(unix)]
 mod trial;
 #[cfg(unix)]
+mod vpn;
 mod wire;
 
 #[cfg(unix)]
@@ -350,6 +355,8 @@ fn main() -> ExitCode {
         ["rotate", bin, dir, old] => rotate::rotate_run(bin, std::path::Path::new(dir), Some(old)),
         ["switch", old, new, dir] => switch::switch_run(old, new, std::path::Path::new(dir)),
         ["restore", old, new, dir] => restore::restore_run(old, new, std::path::Path::new(dir)),
+        ["vpn", bin, dir] => vpn::vpn_run(bin, std::path::Path::new(dir), None),
+        ["vpn", bin, dir, script] => vpn::vpn_run(bin, std::path::Path::new(dir), Some(script)),
         ["restore-window", bin, dir, script] => restorewin::restore_window_run(bin, std::path::Path::new(dir), script),
         ["mark", bin, dir] => mark::mark_run(bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
@@ -385,7 +392,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | restore-window BIN DIR SCRIPT | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | restore-window BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

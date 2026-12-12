@@ -17,6 +17,9 @@ pub(crate) struct Config {
     pub forward: Option<SocketAddr>,
     pub bridges: Vec<Bridge>,
     pub programs: Programs,
+    /// The node's VPN proxy under the VPN lock: every connection tor and its
+    /// bridge programs open goes through it.
+    pub proxy: Option<SocketAddr>,
     /// This module's process id: tor ends when it ends.
     pub owner: u32,
 }
@@ -49,6 +52,9 @@ impl Config {
         let _ = writeln!(t, "SocksPort 127.0.0.1:{} IsolateSOCKSAuth", self.socks);
         t.push_str("SocksPolicy accept 127.0.0.1, reject *\nLog notice stdout\nAvoidDiskWrites 1\n");
         let _ = writeln!(t, "__OwningControllerProcess {}", self.owner);
+        if let Some(p) = self.proxy {
+            let _ = writeln!(t, "Socks5Proxy {p}");
+        }
         if let Some(f) = self.forward {
             let _ = writeln!(t, "HiddenServiceDir {}", quoted(&self.onion_dir()));
             let _ = writeln!(t, "HiddenServicePort {} {f}", ONION_PORT);
@@ -87,6 +93,7 @@ mod tests {
             data: PathBuf::from("/h/modules/tor"),
             socks: 40001,
             forward: Some("127.0.0.1:40002".parse().unwrap()),
+            proxy: None,
             bridges: bridges.iter().map(|b| n333_modkit::bridge::parse(b).unwrap()).collect(),
             programs,
             owner: 77,
@@ -105,6 +112,11 @@ mod tests {
         assert!(t.contains("DataDirectory \"/h/modules/tor/tor\"\n"));
         assert!(t.contains("__OwningControllerProcess 77\n"));
         assert!(!t.contains("UseBridges"));
+        assert!(!t.contains("Socks5Proxy"));
+        let vpn = Config { proxy: Some("127.0.0.1:40003".parse().unwrap()), ..config(&[], Programs::default()) };
+        assert!(vpn.text().unwrap().contains("Socks5Proxy 127.0.0.1:40003\n"), "under the VPN lock every connection of tor goes through the node's proxy");
+        let snowflake = [n333_modkit::bridge::parse("snowflake 192.0.2.4:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72").unwrap()];
+        assert!(n333_modkit::bridge::through_vpn(&snowflake).is_err());
     }
 
     #[test]

@@ -5,9 +5,23 @@
 //! plain GETs and no keys, so anyone can take what the founder's archive put
 //! there without loading any node.
 
+use n333_run_std::socks::Via;
 use rusty_s3::actions::ListObjectsV2;
 use rusty_s3::{Credentials, S3Action, UrlStyle};
+use std::sync::RwLock;
 use std::time::Duration;
+
+/// How the bucket is reached: as the node dials (`crate::node::status` sets it
+/// at each look), so under Tor or the VPN lock the uploads go the same way and
+/// while that way is down nothing goes.
+static ROUTE: RwLock<Via> = RwLock::new(Via::Direct);
+
+/// Sets how the bucket is reached from now on.
+pub(crate) fn set_route(via: Via) {
+    if let Ok(mut r) = ROUTE.write() {
+        *r = via;
+    }
+}
 
 /// How long a presigned request stays good: long enough for a slow upload.
 const SIGNED_FOR: Duration = Duration::from_secs(3600);
@@ -32,7 +46,6 @@ pub(crate) trait Store {
 pub(crate) struct Bucket {
     bucket: rusty_s3::Bucket,
     creds: Credentials,
-    agent: ureq::Agent,
 }
 
 impl Bucket {
@@ -41,7 +54,7 @@ impl Bucket {
     pub(crate) fn new(endpoint: &str, name: &str, region: &str, key: &str, secret: &str) -> Result<Self, String> {
         let url: url::Url = endpoint.parse().map_err(|e| format!("{endpoint}: {e}"))?;
         let bucket = rusty_s3::Bucket::new(url, UrlStyle::Path, name.to_string(), region.to_string()).map_err(|e| format!("{endpoint}: {e}"))?;
-        Ok(Self { bucket, creds: Credentials::new(key, secret), agent: agent() })
+        Ok(Self { bucket, creds: Credentials::new(key, secret) })
     }
 }
 
@@ -49,8 +62,15 @@ fn status_error(what: &str, code: u16) -> String {
     format!("{what}: HTTP {code}")
 }
 
-fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(REQUEST)).http_status_as_error(false).build().into()
+/// A client that goes the way [`ROUTE`] says now; none while that way is down.
+fn agent() -> Result<ureq::Agent, String> {
+    let proxy = match ROUTE.read().map_or(Via::Down, |r| *r) {
+        Via::Direct => None,
+        // socks5h: the name is looked up at the other end, never here.
+        Via::Socks(p) => Some(ureq::Proxy::new(&format!("socks5h://{p}")).map_err(|e| e.to_string())?),
+        Via::Down => return Err("the node's way out is down (Tor not ready, or the VPN off)".into()),
+    };
+    Ok(ureq::Agent::config_builder().timeout_global(Some(REQUEST)).http_status_as_error(false).proxy(proxy).build().into())
 }
 
 /// GETs object `key` at `url`: `None` when there is none.
@@ -66,7 +86,6 @@ fn read_object(agent: &ureq::Agent, url: &str, key: &str) -> Result<Option<Vec<u
 /// A bucket read at its public address: no keys, no listing, no writing.
 pub(crate) struct Public {
     base: String,
-    agent: ureq::Agent,
 }
 
 impl Public {
@@ -77,7 +96,7 @@ impl Public {
         if !matches!(url.scheme(), "https" | "http") || url.host_str().is_none() {
             return Err(format!("{base}: not a web address"));
         }
-        Ok(Self { base: base.trim_end_matches('/').to_string(), agent: agent() })
+        Ok(Self { base: base.trim_end_matches('/').to_string() })
     }
 }
 
@@ -91,14 +110,14 @@ impl Store for Public {
     }
 
     fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
-        read_object(&self.agent, &format!("{}/{key}", self.base), key)
+        read_object(&agent()?, &format!("{}/{key}", self.base), key)
     }
 }
 
 impl Store for Bucket {
     fn put(&self, key: &str, body: &[u8]) -> Result<(), String> {
         let url = self.bucket.put_object(Some(&self.creds), key).sign(SIGNED_FOR);
-        let r = self.agent.put(url.as_str()).send(body).map_err(|e| format!("{key}: {e}"))?;
+        let r = agent()?.put(url.as_str()).send(body).map_err(|e| format!("{key}: {e}"))?;
         if r.status().is_success() { Ok(()) } else { Err(status_error(key, r.status().as_u16())) }
     }
 
@@ -112,7 +131,7 @@ impl Store for Bucket {
                 action.with_continuation_token(t.clone());
             }
             let url = action.sign(SIGNED_FOR);
-            let mut r = self.agent.get(url.as_str()).call().map_err(|e| format!("list {prefix}: {e}"))?;
+            let mut r = agent()?.get(url.as_str()).call().map_err(|e| format!("list {prefix}: {e}"))?;
             if !r.status().is_success() {
                 return Err(status_error(&format!("list {prefix}"), r.status().as_u16()));
             }
@@ -127,7 +146,7 @@ impl Store for Bucket {
     }
 
     fn get(&self, key: &str) -> Result<Option<Vec<u8>>, String> {
-        read_object(&self.agent, self.bucket.get_object(Some(&self.creds), key).sign(SIGNED_FOR).as_str(), key)
+        read_object(&agent()?, self.bucket.get_object(Some(&self.creds), key).sign(SIGNED_FOR).as_str(), key)
     }
 }
 

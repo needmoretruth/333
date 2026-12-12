@@ -15,7 +15,6 @@ use n333_engine::Source;
 use n333_msg::Beacon;
 use n333_wire::Identity;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
-use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// FROZEN: the UDP port of same-network beacons (every node of every 333 network
@@ -41,19 +40,14 @@ pub const ANNOUNCE_EVERY: u64 = 25 * 60;
 /// The random spread of mainline announces, in seconds.
 pub const ANNOUNCE_SPREAD: u64 = 180;
 
-/// How long resolving one name may take before the source gives nothing.
-const RESOLVE: Duration = Duration::from_secs(5);
-
 /// The port of the onion service a Tor transport publishes (program default): the
 /// node's address is `<56 characters>.onion:3333`.
 pub const ONION_PORT: u16 = 3333;
 
-/// Resolves `HOST:PORT` (or reads `IP:PORT`) without blocking the event loop.
+/// Resolves `HOST:PORT` (or reads `IP:PORT`) without blocking the event loop,
+/// through the VPN under the VPN lock (`crate::egress::resolve`).
 pub(crate) async fn resolve(name: &str) -> Vec<SocketAddr> {
-    match tokio::time::timeout(RESOLVE, tokio::net::lookup_host(name)).await {
-        Ok(Ok(found)) => found.collect(),
-        _ => Vec::new(),
-    }
+    crate::egress::resolve(name).await
 }
 
 /// Seconds until the next mainline announce.
@@ -136,7 +130,10 @@ impl Sources {
             listen_beacons(tx.clone());
             // Bound to the listening address, the limited broadcast leaves by that
             // address's interface.
-            beacon_out = listen.and_then(|l| UdpSocket::bind(SocketAddr::new(l.ip(), 0)).ok()).filter(|u| u.set_broadcast(true).is_ok());
+            beacon_out = listen
+                .and_then(|l| crate::egress::udp_std(SocketAddr::new(l.ip(), 0)).ok())
+                .filter(|u| u.set_nonblocking(false).is_ok())
+                .filter(|u| u.set_broadcast(true).is_ok());
         }
         Self {
             net: s.net,
@@ -248,7 +245,7 @@ impl Sources {
 /// Listens for beacons on [`BEACON_PORT`] (if the port is free).
 fn listen_beacons(tx: UnboundedSender<Input>) {
     tokio::spawn(async move {
-        let Ok(sock) = tokio::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, BEACON_PORT)).await else {
+        let Ok(sock) = crate::egress::udp(SocketAddr::from((Ipv4Addr::UNSPECIFIED, BEACON_PORT))) else {
             println!("{} beacon port {BEACON_PORT} is taken; same-network beacons are not heard", unix_now());
             return;
         };

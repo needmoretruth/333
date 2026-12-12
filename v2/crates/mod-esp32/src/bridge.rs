@@ -4,7 +4,8 @@
 //! This is how a board reaches the isolated lab (run inside the lab's network
 //! namespace, it opens only what the lab holds), and a board with no Wi-Fi a
 //! network at all. Only addresses of a local network are opened, whatever the
-//! board asks: the bridge never gives a board a path to the internet.
+//! board asks: the bridge never gives a board a path to the internet. Under
+//! the node's VPN lock it opens nothing: the local network is outside the VPN.
 
 use crate::cable::{Cable, Writer};
 use crate::setup::unix_now;
@@ -12,14 +13,27 @@ use n333_zero::cable::{CHUNK, Line};
 use std::collections::BTreeMap;
 use std::io::{self, Read as _, Write as _};
 use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 /// How long one connection may take to open.
 const CONNECT: Duration = Duration::from_secs(5);
 
-/// Whether the bridge opens `addr`: an IP address of a local network only.
+/// Whether the node's VPN lock is on (`n333_modkit::VPN_PROXY` in the Setup).
+static LOCKED: AtomicBool = AtomicBool::new(false);
+
+/// Sets whether the node's VPN lock is on: then no connection opens.
+pub(crate) fn lock(on: bool) {
+    LOCKED.store(on, Ordering::Relaxed);
+}
+
+/// Whether the bridge opens `addr`: an IP address of a local network only,
+/// and nothing under the VPN lock.
 #[must_use]
 pub(crate) fn allowed(addr: &str) -> Option<SocketAddr> {
+    if LOCKED.load(Ordering::Relaxed) {
+        return None;
+    }
     let a: SocketAddr = addr.parse().ok()?;
     n333_zero::lab::local(a.ip()).then_some(a)
 }

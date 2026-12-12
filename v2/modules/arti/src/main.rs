@@ -44,6 +44,13 @@ fn config(setup: &Message) -> Result<TorClientConfig, String> {
         t.protocols(protocols).path(CfgPath::new_literal(path)).run_on_startup(false);
         b.bridges().transports().push(t);
     }
+    // Under the VPN lock every channel, and every bridge program through
+    // TOR_PT_PROXY, goes through the node's VPN proxy.
+    if let Some(p) = setup.get(n333_modkit::VPN_PROXY) {
+        bridge::through_vpn(&bridges)?;
+        let proxy: tor_chanmgr::ProxyProtocol = format!("socks5://{p}").parse().map_err(|e| format!("{p}: {e}"))?;
+        b.channel().outbound_proxy(Some(proxy));
+    }
     b.build().map_err(|e| e.to_string())
 }
 

@@ -13,6 +13,7 @@ mod names;
 mod status;
 mod tag;
 mod tor;
+mod vpn;
 
 use crate::catalog::{Lang, tr};
 use crate::link::{Order, Snapshot};

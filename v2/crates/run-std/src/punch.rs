@@ -42,14 +42,10 @@ pub(crate) const ANSWER: Duration = Duration::from_secs(5);
 /// The largest Punch frame: an identity or an address.
 pub(crate) const PUNCH_MAX: usize = 256;
 
-/// A TCP socket at `local` that another connection from the same port may share.
+/// A TCP socket at `local` that another connection from the same port may
+/// share (through the VPN under the VPN lock, `crate::egress`).
 fn shared(local: SocketAddr) -> io::Result<TcpSocket> {
-    let s = if local.is_ipv4() { TcpSocket::new_v4()? } else { TcpSocket::new_v6()? };
-    s.set_reuseaddr(true)?;
-    #[cfg(all(unix, not(any(target_os = "solaris", target_os = "illumos", target_os = "cygwin"))))]
-    s.set_reuseport(true)?;
-    s.bind(local)?;
-    Ok(s)
+    crate::egress::tcp_shared(local)
 }
 
 /// Opens a connection to `to` from a port another connection may share later.

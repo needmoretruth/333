@@ -113,11 +113,11 @@ pub async fn connect(via: Via, target: &str) -> io::Result<TcpStream> {
             // Names are not looked up directly: that would need a thread pool, and
             // records carry addresses.
             let addr: SocketAddr = target.parse().map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
-            tokio::time::timeout(DIAL, TcpStream::connect(addr)).await.map_err(timeout)?
+            tokio::time::timeout(DIAL, crate::egress::connect(addr)).await.map_err(timeout)?
         }
         Via::Socks(proxy) => {
             let go = async {
-                let mut s = TcpStream::connect(proxy).await?;
+                let mut s = crate::egress::connect(proxy).await?;
                 handshake(&mut s, target).await?;
                 Ok(s)
             };

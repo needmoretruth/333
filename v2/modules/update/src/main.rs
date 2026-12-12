@@ -37,6 +37,8 @@ struct Config {
     mirrors: Vec<String>,
     every: Duration,
     first: Duration,
+    /// The node's VPN proxy under the VPN lock.
+    vpn: Option<std::net::SocketAddr>,
 }
 
 fn config(setup: &Message) -> Config {
@@ -48,14 +50,17 @@ fn config(setup: &Message) -> Config {
         mirrors: setup.all("mirror").filter(|m| m.starts_with("https://") || m.starts_with("http://")).map(str::to_string).collect(),
         every: Duration::from_secs(hours * 3600),
         first: Duration::from_secs(first),
+        vpn: setup.get(n333_modkit::VPN_PROXY).and_then(|p| p.parse().ok()),
     }
 }
 
 /// How to reach the sources: through the Tor module when there is one (and
-/// only once it is ready), else straight out. `None`: wait for Tor.
-fn route(node_home: &Path) -> Option<Via> {
+/// only once it is ready), else through the node's VPN proxy under the VPN lock
+/// (which lets nothing out while the VPN is off), else straight out. `None`:
+/// wait for Tor.
+fn route(node_home: &Path, vpn: Option<std::net::SocketAddr>) -> Option<Via> {
     let transport = Registry::of_home(node_home).transport().ok().flatten();
-    let Some(t) = transport else { return Some(Via::Direct) };
+    let Some(t) = transport else { return Some(vpn.map_or(Via::Direct, Via::Socks)) };
     let text = n333_modkit::os::request(&n333_modkit::os::control_path(node_home), "status", Duration::from_secs(5))?;
     let line = text.lines().find_map(|l| l.strip_prefix(&format!("transport {t} ")))?;
     let socks = line.split(' ').find_map(|w| w.strip_prefix("socks="))?.parse().ok()?;
@@ -64,7 +69,7 @@ fn route(node_home: &Path) -> Option<Via> {
 
 /// One look, off the async thread; the lines for the node.
 async fn look(c: &Config) -> Vec<(String, String)> {
-    let Some(via) = route(&c.node_home) else {
+    let Some(via) = route(&c.node_home, c.vpn) else {
         return vec![("ready".into(), "1".into()), ("notice".into(), "waiting for Tor before looking for new versions".into())];
     };
     let (home, mirrors, version) = (c.node_home.clone(), c.mirrors.clone(), c.node_version.clone());

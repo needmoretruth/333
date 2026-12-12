@@ -4,6 +4,9 @@
 //! address, or one running through Tor, does neither: through Tor nothing may
 //! show the machine's address, and nothing falls back to a direct connection.
 //!
+//! Under the VPN lock (`crate::lock`) the node asks no router: the router is
+//! outside the VPN. It opens doors through the VPN instead.
+//!
 //! Until the router answered and a door had its chance, the node holds back its
 //! address record a few seconds (`n333_engine::Engine::hold_address`): one record
 //! stands for a whole epoch.
@@ -43,6 +46,8 @@ pub(crate) struct Reach {
     serves: bool,
     /// Whether it has an address of its own from `--listen`.
     listens: bool,
+    /// Whether the VPN lock is on: no router is asked.
+    vpn: bool,
     hold_until: Instant,
     portmap: Option<Portmap>,
     /// The router answered at least once.
@@ -55,15 +60,16 @@ pub(crate) struct Reach {
 }
 
 impl Reach {
-    /// The ways for a node with `--listen` address `listen` (or none) and a Tor
-    /// transport or none; nothing starts yet.
-    pub(crate) fn new(listen: bool, tor: bool, net: u32, doors: Arc<Doors>) -> Self {
+    /// The ways for a node with `--listen` address `listen` (or none), a Tor
+    /// transport or none, and the VPN lock or none; nothing starts yet.
+    pub(crate) fn new(listen: bool, tor: bool, vpn: bool, net: u32, doors: Arc<Doors>) -> Self {
         let now = Instant::now();
         let hold = Duration::from_secs(u64::from(net / 4).clamp(2, 15));
         Self {
             on: !listen && !tor,
             serves: !tor,
             listens: listen,
+            vpn,
             hold_until: now + hold,
             portmap: None,
             asked: false,
@@ -83,10 +89,14 @@ impl Reach {
             return;
         }
         engine.hold_address(true);
+        if self.vpn {
+            self.asked = true;
+            return;
+        }
         let any = |p| SocketAddr::from(([0, 0, 0, 0], p));
-        let port = match crate::net::listen(any(PORT), tx.clone(), sealing.clone(), self.doors.clone()).await {
+        let port = match crate::net::listen(any(PORT), tx.clone(), sealing.clone(), self.doors.clone()) {
             Ok(p) => Ok(p),
-            Err(_) => crate::net::listen(any(0), tx.clone(), sealing.clone(), self.doors.clone()).await,
+            Err(_) => crate::net::listen(any(0), tx.clone(), sealing.clone(), self.doors.clone()),
         };
         match port {
             Ok(p) => {
