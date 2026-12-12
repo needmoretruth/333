@@ -44,55 +44,13 @@ fn scene(run: &mut Run, site: &str, site_dir: &str, wrangler: &str) -> io::Resul
     let k = run.dir.join("k");
     std::fs::create_dir_all(k.join("home"))?;
     let out = k.join("333-worker");
-    let maker = Path::new(site_dir).join("worker.mjs");
     let (a, b) = (format!("{LAN}.11:3333"), format!("{LAN}.12:3333"));
-    let site_url = format!("http://{SITE}");
-    // The site takes a moment to start; the maker asks it first.
-    let t = Instant::now();
-    let said = loop {
-        let args =
-            ["node", &maker.to_string_lossy(), "--out", &out.to_string_lossy(), "--site", &site_url, "--contact", &a, "--contact", &b, "--epochs", "200"];
-        match ns("k", &args) {
-            Ok(said) => break said,
-            Err(e) if t.elapsed() > Duration::from_secs(30) => return Err(e),
-            Err(_) => pause(1),
-        }
-    };
-    // What it said, but the backup: the line after the one that announces it.
-    let mut hide = false;
-    for line in said.lines() {
-        if hide {
-            println!("WORKER   (backup, hidden, {} characters)", line.len());
-        } else {
-            println!("WORKER   {line}");
-        }
-        hide = line.starts_with("Your backup");
-    }
-    let id = said
-        .split_whitespace()
-        .find(|w| w.starts_with("333"))
-        .map(|w| w.trim_end_matches('.').to_string())
-        .ok_or_else(|| io::Error::other("the maker named no identity"))?;
+    let id = make(&Path::new(site_dir).join("worker.mjs"), &out, &[&a, &b])?;
     let home = format!("HOME={}", k.join("home").display());
-    let toml = out.join("wrangler.toml");
-    let state = k.join("state");
-    let args = [
-        "env",
-        &home,
-        "WRANGLER_SEND_METRICS=false",
-        wrangler,
-        "dev",
-        "-c",
-        &toml.to_string_lossy(),
-        "--ip",
-        "127.0.0.1",
-        "--port",
-        "8787",
-        "--persist-to",
-        &state.to_string_lossy(),
-    ];
+    let (toml, state) = (out.join("wrangler.toml"), k.join("state"));
+    let (toml, state) = (toml.to_string_lossy(), state.to_string_lossy());
+    let args = ["env", &home, "WRANGLER_SEND_METRICS=false", wrangler, "dev", "-c", &toml, "--ip", "127.0.0.1", "--port", "8787", "--persist-to", &state];
     run.helpers.push(spawn("k", &args, &k.join("wrangler.log"))?);
-    let page = || ns("k", &["curl", "-sf", &format!("http://{PAGE}/")]).unwrap_or_default();
     let t = Instant::now();
     while !page().starts_with("333 worker") {
         if t.elapsed() > Duration::from_secs(60) {
@@ -116,4 +74,44 @@ fn scene(run: &mut Run, site: &str, site_dir: &str, wrangler: &str) -> io::Resul
         println!("WORKER   {line}");
     }
     Ok(())
+}
+
+/// The worker's page, as `k` reads it.
+fn page() -> String {
+    ns("k", &["curl", "-sf", &format!("http://{PAGE}/")]).unwrap_or_default()
+}
+
+/// Makes the worker in `out` with the site's `maker`, as a person runs it,
+/// praying to `contacts`; prints what it said but the backup, and returns the
+/// identity.
+fn make(maker: &Path, out: &Path, contacts: &[&str]) -> io::Result<String> {
+    let site_url = format!("http://{SITE}");
+    let (maker, out) = (maker.to_string_lossy(), out.to_string_lossy());
+    let mut args = vec!["node", &maker, "--out", &out, "--site", &site_url, "--epochs", "200"];
+    for c in contacts {
+        args.extend(["--contact", c]);
+    }
+    // The site takes a moment to start; the maker asks it first.
+    let t = Instant::now();
+    let said = loop {
+        match ns("k", &args) {
+            Ok(said) => break said,
+            Err(e) if t.elapsed() > Duration::from_secs(30) => return Err(e),
+            Err(_) => pause(1),
+        }
+    };
+    // What it said, but the backup: the line after the one that announces it.
+    let mut hide = false;
+    for line in said.lines() {
+        if hide {
+            println!("WORKER   (backup, hidden, {} characters)", line.len());
+        } else {
+            println!("WORKER   {line}");
+        }
+        hide = line.starts_with("Your backup");
+    }
+    said.split_whitespace()
+        .find(|w| w.starts_with("333"))
+        .map(|w| w.trim_end_matches('.').to_string())
+        .ok_or_else(|| io::Error::other("the maker named no identity"))
 }

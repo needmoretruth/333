@@ -199,7 +199,7 @@ impl Tab {
     }
 
     /// The next thing the node asks of the page, if any.
-    pub fn next(&mut self) -> Option<Ask> {
+    pub fn ask(&mut self) -> Option<Ask> {
         let ask = |kind: &str, conn: u64, text: String, bytes: Vec<u8>| Some(Ask { kind: kind.to_string(), conn: conn_out(conn), text, bytes });
         loop {
             return match self.0.next_out()? {

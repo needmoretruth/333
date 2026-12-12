@@ -57,7 +57,7 @@ async function ask(gateway) {
 }
 
 function drain() {
-  for (let a = tab.next(); a; a = tab.next()) {
+  for (let a = tab.ask(); a; a = tab.ask()) {
     const { kind, conn, text, bytes } = a;
     a.free();
     if (kind === "open") open(conn);

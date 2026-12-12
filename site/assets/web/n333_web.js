@@ -142,6 +142,14 @@ export class Tab {
         wasm.__wbg_tab_free(ptr, 0);
     }
     /**
+     * The next thing the node asks of the page, if any.
+     * @returns {Ask | undefined}
+     */
+    ask() {
+        const ret = wasm.tab_ask(this.__wbg_ptr);
+        return ret === 0 ? undefined : Ask.__wrap(ret);
+    }
+    /**
      * The backup, to write down or type into a program.
      * @returns {string}
      */
@@ -262,14 +270,6 @@ export class Tab {
         } finally {
             wasm.__wbindgen_add_to_stack_pointer(16);
         }
-    }
-    /**
-     * The next thing the node asks of the page, if any.
-     * @returns {Ask | undefined}
-     */
-    next() {
-        const ret = wasm.tab_next(this.__wbg_ptr);
-        return ret === 0 ? undefined : Ask.__wrap(ret);
     }
     /**
      * The tab's node again from what it kept.

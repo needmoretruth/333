@@ -131,7 +131,13 @@ fn scene(run: &mut Run, site: &str, site_dir: &str, chrome: &str) -> io::Result<
     let after = presents(run, &w, &name);
     println!("TAB PRESENT at a, b went from {before:?} to {after:?} over 3 epochs; the page shows {:?}", state(&folder));
     shots(&folder, "running")?;
-    // The person shows the backup, closes the tab, and restores on a computer.
+    move_to_nano(run, &w, &name, &invite, &base, &folder, &before)
+}
+
+/// The person shows the backup, closes the tab and restores on `n`; `a` and
+/// `b` (`w`) go on counting the name (`before`: their PRESENT before).
+fn move_to_nano(run: &mut Run, w: &[usize], name: &str, invite: &str, base: &[&str], folder: &Path, before: &[u32]) -> io::Result<()> {
+    let (w, name, folder) = (w.to_vec(), name.to_string(), folder.to_path_buf());
     ask(&folder, "backup", 30)?;
     let backup_file = folder.join("backup");
     let backup = std::fs::read_to_string(&backup_file)?;
@@ -144,7 +150,7 @@ fn scene(run: &mut Run, site: &str, site_dir: &str, chrome: &str) -> io::Result<
     std::fs::create_dir_all(&home)?;
     let t = Instant::now();
     let listen = format!("{LAN}.13:3333");
-    let args = [&base[..], &["--listen", &listen, "restore", &invite]].concat();
+    let args = [base, &["--listen", &listen, "restore", invite]].concat();
     run.nano_input("n", &home, &args, &format!("{backup}\n"))?;
     println!("TAB restored on n in {:.0} s", t.elapsed().as_secs_f64());
     let n = run.adopt("n", &name)?;
@@ -153,7 +159,7 @@ fn scene(run: &mut Run, site: &str, site_dir: &str, chrome: &str) -> io::Result<
     let moved = presents(run, &w, &name);
     pause(EPOCH * 3);
     let later = presents(run, &w, &name);
-    let grew = later.iter().zip(&moved).all(|(l, m)| l > m) && moved.iter().zip(&before).all(|(m, b)| m >= b);
+    let grew = later.iter().zip(&moved).all(|(l, m)| l > m) && moved.iter().zip(before).all(|(m, b)| m >= b);
     println!(
         "TAB PRESENT at a, b {moved:?} at the move, {later:?} three epochs later: attendance goes on under the same name {}",
         if grew { "yes" } else { "NO" }
@@ -186,6 +192,29 @@ fn shots(folder: &Path, label: &str) -> io::Result<()> {
 const STATE: &str = "(() => { const p = document.querySelector('[data-tab]'); const t = (n) => (p.querySelector(`[data-${n}]`) || {}).textContent || '-'; \
 return [p.dataset.name || '-', p.dataset.state || '-', t('tab-neighbours'), t('tab-present')].join(' '); })()";
 
+/// True once the page has loaded.
+const LOADED: &str = "document.readyState === 'complete' && !!document.querySelector('[data-tab]')";
+
+/// Shows the backup on the page and writes it to `backup` in `folder`, for
+/// the scene to restore from (never into a log).
+fn backup(b: &mut Browser, page: &str, folder: &Path) -> io::Result<String> {
+    b.eval(page, "document.querySelector('[data-tab-backup]').click(), 'ok'")?;
+    b.wait(page, "document.querySelector('[data-tab-backup-text]').textContent.startsWith('333backup')", 20);
+    let text = b.eval(page, "document.querySelector('[data-tab-backup-text]').textContent")?;
+    std::fs::write(folder.join("backup"), text.as_str().unwrap_or_default())?;
+    Ok("ok".into())
+}
+
+/// Opens `url` in the tab itself, as a person opens the page again (a node
+/// made before starts again from what the browser kept), and takes its picture.
+fn shoot(b: &mut Browser, page: &str, url: &str, width: u32, scheme: &str, file: &Path) -> io::Result<()> {
+    b.navigate(page, url)?;
+    b.wait(page, LOADED, 30);
+    b.wait(page, "!!document.querySelector('[data-tab]').dataset.state || !document.querySelector('[data-tab-ready]').hidden", 30);
+    std::thread::sleep(Duration::from_millis(1500));
+    b.shot(page, width, scheme, file)
+}
+
 /// `n333-lab tab-drive CHROME URL FOLDER`: the browser of [`tab_run`], run in
 /// the browser's namespace. Answers each request the scene writes to `ask`.
 ///
@@ -195,9 +224,8 @@ pub(crate) fn drive(chrome: &str, url: &str, folder: &str) -> io::Result<()> {
     let folder = PathBuf::from(folder);
     std::fs::create_dir_all(folder.join("shots"))?;
     let mut b = Browser::start(chrome, &folder.join("profile"))?;
-    let (mut target, mut page) = b.open(url)?;
+    let (target, page) = b.open(url)?;
     let origin = url.split("/tab").next().unwrap_or(url).to_string();
-    let loaded = "document.readyState === 'complete' && !!document.querySelector('[data-tab]')";
     loop {
         let Ok(request) = std::fs::read_to_string(folder.join("ask")) else {
             std::thread::sleep(Duration::from_millis(100));
@@ -206,33 +234,16 @@ pub(crate) fn drive(chrome: &str, url: &str, folder: &str) -> io::Result<()> {
         let _ = std::fs::remove_file(folder.join("ask"));
         let words: Vec<&str> = request.split_whitespace().collect();
         let answer = match words.as_slice() {
-            ["ready"] => b.wait(&page, loaded, 30).to_string(),
+            ["ready"] => b.wait(&page, LOADED, 30).to_string(),
             ["start"] => b.eval(&page, "document.querySelector('[data-tab-start]').click(), 'ok'")?.to_string(),
             ["state"] => b.eval(&page, STATE)?.as_str().unwrap_or("-").to_string(),
-            ["backup"] => {
-                b.eval(&page, "document.querySelector('[data-tab-backup]').click(), 'ok'")?;
-                b.wait(&page, "document.querySelector('[data-tab-backup-text]').textContent.startsWith('333backup')", 20);
-                let text = b.eval(&page, "document.querySelector('[data-tab-backup-text]').textContent")?;
-                std::fs::write(folder.join("backup"), text.as_str().unwrap_or_default())?;
-                "ok".into()
-            }
+            ["backup"] => backup(&mut b, &page, &folder)?,
             ["shot", path, width, scheme, file] => {
-                // The tab itself goes to the page, as a person opens it again: a
-                // node made before starts again from what the browser kept.
-                b.navigate(&page, &format!("{origin}{path}"))?;
-                b.wait(&page, loaded, 30);
-                b.wait(&page, "!!document.querySelector('[data-tab]').dataset.state || !document.querySelector('[data-tab-ready]').hidden", 30);
-                std::thread::sleep(Duration::from_millis(1500));
-                let w = width.parse().unwrap_or(390);
-                b.shot(&page, w, scheme, &folder.join("shots").join(file))?;
+                shoot(&mut b, &page, &format!("{origin}{path}"), width.parse().unwrap_or(390), scheme, &folder.join("shots").join(file))?;
                 "ok".into()
             }
             ["close"] => {
                 b.close(&target)?;
-                "ok".into()
-            }
-            ["open"] => {
-                (target, page) = b.open(url)?;
                 "ok".into()
             }
             ["quit"] => {

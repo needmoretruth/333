@@ -8,11 +8,10 @@
 //! address records later (`records`).
 
 use crate::cable::Cable;
-use n333_crypto::{Seed, domain};
-use n333_engine::{Local, Platform as _};
-use n333_msg::{Address, bound, seal};
-use n333_rules::{BASE_RULE, epoch_at};
-use n333_wire::{Identity, Inception, encode};
+use n333_crypto::Seed;
+use n333_engine::Local;
+use n333_rules::epoch_at;
+use n333_wire::{Identity, Inception};
 use n333_zero::board::AHEAD;
 use n333_zero::settings::{Contact, IDENTITY, NETWORK, Network, Secret, TIME, Via, WATCH, WIFI, Wifi};
 use std::io;
@@ -216,6 +215,8 @@ fn bytes<T: serde::Serialize>(part: &T) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use n333_crypto::domain;
+    use n333_msg::{Address, bound};
     use n333_wire::{Signed, decode};
 
     /// The board cannot sign: what the computer signs for it must be what the
