@@ -34,7 +34,7 @@ pub(crate) fn rotate_run(bin: &str, dir: &Path) -> io::Result<()> {
 
 /// Copies directory `from` to `to` (a thief's copy of a home), leaving out
 /// what belongs to the running process.
-fn copy_home(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn copy_home(from: &Path, to: &Path) -> io::Result<()> {
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)?.flatten() {
         let name = e.file_name();

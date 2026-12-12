@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 const EPOCH: u64 = 20;
 
 /// The status lines of node `i` from its local API.
-fn api(run: &Run, i: usize) -> String {
+pub(crate) fn api(run: &Run, i: usize) -> String {
     use std::io::{Read, Write};
     let Ok(mut s) = std::os::unix::net::UnixStream::connect(run.home(i).join("control.sock")) else { return String::new() };
     let mut out = String::new();
@@ -132,7 +132,7 @@ fn scene(run: &mut Run) -> io::Result<()> {
 }
 
 /// The identities node `i` runs itself.
-fn rows_local(run: &Run, i: usize) -> Vec<String> {
+pub(crate) fn rows_local(run: &Run, i: usize) -> Vec<String> {
     api(run, i).lines().filter(|l| l.starts_with("identity ") && l.contains(" local=1 ")).filter_map(|l| l.split(' ').nth(1).map(str::to_string)).collect()
 }
 
@@ -247,7 +247,7 @@ fn grow(run: &mut Run, p: usize, count: usize) -> io::Result<usize> {
 
 /// The process running the node at `home`: the one whose command line is
 /// `... --home HOME run`.
-fn running(home: &Path) -> Option<u32> {
+pub(crate) fn running(home: &Path) -> Option<u32> {
     let want = format!("--home\0{}\0run\0", home.display());
     std::fs::read_dir("/proc").ok()?.flatten().find_map(|e| {
         let pid: u32 = e.file_name().to_str()?.parse().ok()?;

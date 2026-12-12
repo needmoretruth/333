@@ -116,8 +116,14 @@ fn shown(t: Option<f64>) -> String {
 /// The name node `i` runs on now: its first name followed through the
 /// crossings its log shows (each node logs its own crossing as it takes it).
 fn now_id(run: &Run, i: usize) -> String {
+    followed(run, i, &run.id(i))
+}
+
+/// The name `id`, run by node `i`, goes by now: followed through the moves and
+/// crossings node `i` logged since it last started.
+pub(crate) fn followed(run: &Run, i: usize, id: &str) -> String {
     let log = std::fs::read_to_string(run.home(i).join("log")).unwrap_or_default();
-    let mut id = run.id(i);
+    let mut id = id.to_string();
     // One move before the switch and one crossing at it.
     for _ in 0..4 {
         let from = format!("{id} crossed to suite ");
