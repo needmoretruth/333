@@ -24,8 +24,16 @@ const AGENTS: [&str; 7] = [
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
     "curl/8.11.1",
 ];
-const PAGES: [&str; 8] = [
-    "/", "/network", "/status", "/law", "/about", "/start", "/privacy", "/333",
+const PAGES: [&str; 9] = [
+    "/",
+    "/network",
+    "/status",
+    "/law",
+    "/scripture",
+    "/about",
+    "/start",
+    "/privacy",
+    "/333",
 ];
 
 fn site(name: &str) -> Arc<State> {

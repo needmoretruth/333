@@ -95,6 +95,7 @@ pub(crate) fn stage(repo: &Path, releases: &Path, commit: &str, short: &str) -> 
     std::fs::copy(&built, staging.join(BINARY))
         .with_context(|| format!("copying {}", built.display()))?;
     copy_tree(&repo.join("site"), &staging.join("site"))?;
+    copy_books(repo, &staging)?;
     super::lastmod::write(repo, &staging.join("site"));
     std::fs::write(staging.join(VERSION), format!("{short}\n")).context("writing VERSION")?;
     // Last, so its time is when the release was made; pruning goes by it.
@@ -179,6 +180,29 @@ fn copy_tree(from: &Path, to: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Copy the books the pages are made of from the repository's root to the release's,
+/// beside its `site` folder where the pages read them ([`crate::site::Text::Book`]). A
+/// language the book is not written in has no file and is skipped; a symbolic link is
+/// skipped as [`copy_tree`] skips one.
+fn copy_books(repo: &Path, release: &Path) -> anyhow::Result<()> {
+    let names = crate::site::PAGES
+        .iter()
+        .filter_map(|page| page.text)
+        .flat_map(|text| {
+            crate::site::LANGUAGES
+                .iter()
+                .filter_map(move |language| text.beside_site(language))
+        });
+    for name in names {
+        let from = repo.join(&name);
+        if std::fs::symlink_metadata(&from).is_ok_and(|meta| meta.is_file()) {
+            std::fs::copy(&from, release.join(&name))
+                .with_context(|| format!("copying {}", from.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Remove a file, symlink or directory if it is there.
 fn remove_if_there(path: &Path) -> anyhow::Result<()> {
     let Ok(meta) = std::fs::symlink_metadata(path) else {
@@ -214,5 +238,26 @@ mod tests {
         assert_eq!(gone, vec![releases.join(&commits[1])]);
         assert!(releases.join(&commits[0]).is_dir(), "the running one stays");
         std::fs::remove_dir_all(&releases).unwrap();
+    }
+
+    #[test]
+    fn a_release_reads_the_scripture_beside_its_site_as_the_repository_does() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let release = std::env::temp_dir().join(format!("n333-site-books-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&release);
+        std::fs::create_dir_all(release.join("site")).unwrap();
+        copy_books(&repo, &release).unwrap();
+        let scripture = crate::site::page_of("scripture.html").unwrap();
+        let written: Vec<&str> = crate::site::LANGUAGES
+            .iter()
+            .filter(|language| scripture.written_in(&release.join("site"), language))
+            .map(|language| language.tag)
+            .collect();
+        assert_eq!(written, ["en", "ko"]);
+        assert_eq!(
+            std::fs::read(release.join("SCRIPTURE.ko.md")).unwrap(),
+            std::fs::read(repo.join("SCRIPTURE.ko.md")).unwrap()
+        );
+        std::fs::remove_dir_all(&release).unwrap();
     }
 }

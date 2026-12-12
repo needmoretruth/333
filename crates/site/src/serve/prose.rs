@@ -1,4 +1,5 @@
-//! A page's body written as Markdown elsewhere and copied in as it is: the privacy policy.
+//! A page's body written as Markdown elsewhere and copied in as it is: the privacy policy
+//! and the scripture.
 //!
 //! The file is the one source, so it is never edited to suit the site. What the site
 //! needs is done while it is turned into HTML instead:
@@ -9,29 +10,45 @@
 //! - `**bold**` closed right before Korean, Japanese or Chinese is bold too. CommonMark
 //!   will not close it after punctuation unless a space or punctuation follows
 //!   (`**OVH Hosting Inc.**는`), so it was left as asterisks on the Korean page;
-//! - any HTML in the file is shown as text, never put into the page as markup.
+//! - any HTML in the file is shown as text, never put into the page as markup;
+//! - a book is shaped further by [`super::book`].
 
 use std::path::Path;
 
 use pulldown_cmark::{CowStr, Event, LinkType, Parser, Tag, TagEnd, TextMergeStream, html};
 
-use crate::site::{ENGLISH, Language, WORDS};
+use crate::site::{ENGLISH, Language, Text};
 
-/// The body of a page in `language`, from `file` in its folder, or else from English's:
+/// The body of a page in `language`, from its text in that language or else in English:
 /// the language whose words it is, and the HTML. `None` if neither can be read.
 pub(crate) fn read(
     site: &Path,
-    file: &str,
+    text: Text,
     language: &'static Language,
 ) -> Option<(&'static Language, String)> {
     [language, &ENGLISH].into_iter().find_map(|from| {
-        let markdown = std::fs::read_to_string(site.join(WORDS).join(from.tag).join(file)).ok()?;
-        Some((from, to_html(&markdown)))
+        let markdown = std::fs::read_to_string(text.file(site, from)).ok()?;
+        let html = if text.is_book() {
+            book_html(&markdown)
+        } else {
+            to_html(&markdown)
+        };
+        Some((from, html))
     })
 }
 
 /// Markdown as HTML, the way [this module](self) says.
 pub(crate) fn to_html(markdown: &str) -> String {
+    write_html(events(markdown), markdown.len())
+}
+
+/// A book as HTML: as [`to_html`], then shaped as [`super::book`] says.
+pub(crate) fn book_html(markdown: &str) -> String {
+    write_html(super::book::shaped(events(markdown)), markdown.len())
+}
+
+/// The events of `markdown`, changed the way [this module](self) says.
+fn events(markdown: &str) -> Vec<Event<'_>> {
     let mut events = Vec::new();
     let mut in_link = false;
     for event in TextMergeStream::new(Parser::new(markdown)) {
@@ -50,7 +67,12 @@ pub(crate) fn to_html(markdown: &str) -> String {
             other => events.push(other),
         }
     }
-    let mut out = String::with_capacity(markdown.len() * 3 / 2);
+    events
+}
+
+/// The HTML of `events`, from Markdown `length` bytes long.
+fn write_html(events: Vec<Event<'_>>, length: usize) -> String {
+    let mut out = String::with_capacity(length * 3 / 2);
     html::push_html(&mut out, events.into_iter());
     out
 }
@@ -231,22 +253,27 @@ mod tests {
     #[test]
     fn the_repository_policy_is_read_in_korean_and_falls_back_to_english() {
         let site = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site");
+        let privacy = crate::site::page_of("privacy.html").unwrap().text.unwrap();
         let korean = crate::site::language_at("ko").unwrap();
         let german = crate::site::language_at("de").unwrap();
-        let (from, html) = read(&site, "privacy.md", korean).unwrap();
+        let (from, html) = read(&site, privacy, korean).unwrap();
         assert_eq!(from.tag, "ko");
         assert!(html.starts_with("<h1>333 개인정보 처리방침</h1>"), "{html}");
-        let (from, html) = read(&site, "privacy.md", german).unwrap();
+        let (from, html) = read(&site, privacy, german).unwrap();
         assert_eq!(from.tag, "en");
         assert!(html.starts_with("<h1>333 Privacy Policy</h1>"));
         assert!(html.contains(r#"<a href="mailto:333@needmoretruth.com">"#));
         assert!(html.contains("<strong>OVH Hosting Inc.</strong>"));
-        let (_, korean) = read(&site, "privacy.md", korean).unwrap();
+        let (_, korean) = read(&site, privacy, korean).unwrap();
         let source = std::fs::read_to_string(site.join("words/ko/privacy.md")).unwrap();
         let bold = source.matches("**").count() / 2;
         assert!(bold > 0, "the Korean policy has no bold left to check");
         assert_eq!(korean.matches("<strong>").count(), bold, "{korean}");
         assert!(!korean.contains("**"));
-        assert_eq!(read(&site, "no-such.md", german), None);
+        let missing = Text::Words {
+            file: "no-such.md",
+            note: "",
+        };
+        assert_eq!(read(&site, missing, german), None);
     }
 }

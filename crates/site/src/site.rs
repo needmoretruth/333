@@ -7,7 +7,7 @@
 //! and until then its addresses answer as missing and nothing links to them.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Where the site is, for the addresses that have to be whole: canonical links, the
 /// sitemap, the alternates search engines are told about.
@@ -212,10 +212,77 @@ pub(crate) struct Page {
     pub(crate) template: &'static str,
     /// Its own catalog in each language's folder.
     pub(crate) catalog: &'static str,
-    /// The Markdown file in each language's folder that is its body (`{{html:text}}`),
-    /// for a text written elsewhere and copied in as it is. A language without the
-    /// file shows English's inside its own frame.
-    pub(crate) text: Option<&'static str>,
+    /// The Markdown that is its body (`{{html:text}}`), for a text written elsewhere and
+    /// copied in as it is. A language without its own shows English's inside its frame.
+    pub(crate) text: Option<Text>,
+}
+
+/// A page's body written as Markdown elsewhere, one file per language it is written in.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub(crate) enum Text {
+    /// `words/<tag>/<file>` in the site: a text kept for the site (the privacy policy).
+    Words {
+        /// The file in each language's folder.
+        file: &'static str,
+        /// The message said above the English where a language has no file.
+        note: &'static str,
+    },
+    /// A book at the root of the repository: `<stem>.md` in English, `<stem>.<tag>.md` in
+    /// another language (the scripture). It is one file for the repository and the site,
+    /// so a release keeps it beside its `site` folder as the repository does, and it is
+    /// shown with its contents linked and its verses numbered apart.
+    Book {
+        /// The file's name before `.md` and the language.
+        stem: &'static str,
+        /// The message said above the English where a language has no file.
+        note: &'static str,
+    },
+}
+
+impl Text {
+    /// The message said above the English where a language has no file of its own.
+    pub(crate) fn note(self) -> &'static str {
+        match self {
+            Self::Words { note, .. } | Self::Book { note, .. } => note,
+        }
+    }
+
+    /// Is it a book, shown with its contents linked and its verses numbered?
+    pub(crate) fn is_book(self) -> bool {
+        matches!(self, Self::Book { .. })
+    }
+
+    /// The book's file in `language`, as named beside the site folder; `None` for a text
+    /// kept in the site's own folders.
+    pub(crate) fn beside_site(self, language: &Language) -> Option<String> {
+        match self {
+            Self::Words { .. } => None,
+            Self::Book { stem, .. } if language.is_english() => Some(format!("{stem}.md")),
+            Self::Book { stem, .. } => Some(format!("{stem}.{}.md", language.tag)),
+        }
+    }
+
+    /// Its file in `language` for the site folder at `site`, there or not.
+    pub(crate) fn file(self, site: &Path, language: &Language) -> PathBuf {
+        match self.beside_site(language) {
+            Some(name) => site.join("..").join(name),
+            None => site.join(self.in_words(language)),
+        }
+    }
+
+    /// Its file in `language` as a path in the repository, for git.
+    pub(crate) fn in_repository(self, language: &Language) -> PathBuf {
+        match self.beside_site(language) {
+            Some(name) => PathBuf::from(name),
+            None => Path::new("site").join(self.in_words(language)),
+        }
+    }
+
+    /// Where a text kept in the site's own folders is, from the site folder.
+    fn in_words(self, language: &Language) -> PathBuf {
+        let (Self::Words { file, .. } | Self::Book { stem: file, .. }) = self;
+        Path::new(WORDS).join(language.tag).join(file)
+    }
 }
 
 impl Page {
@@ -224,14 +291,13 @@ impl Page {
     /// Only a page that is in a language is named as being in it: in its canonical
     /// link, its `hreflang` alternates and the sitemap. The others point at English.
     pub(crate) fn written_in(&self, site: &Path, language: &Language) -> bool {
-        self.text.is_none_or(|text| {
-            language.is_english() || site.join(WORDS).join(language.tag).join(text).is_file()
-        })
+        self.text
+            .is_none_or(|text| language.is_english() || text.file(site, language).is_file())
     }
 }
 
 /// Every page that is indexed, in the order the sitemap lists them.
-pub(crate) const PAGES: [Page; 8] = [
+pub(crate) const PAGES: [Page; 9] = [
     Page {
         route: "",
         template: "index.html",
@@ -263,6 +329,15 @@ pub(crate) const PAGES: [Page; 8] = [
         text: None,
     },
     Page {
+        route: "scripture",
+        template: "scripture.html",
+        catalog: "scripture.ftl",
+        text: Some(Text::Book {
+            stem: "SCRIPTURE",
+            note: "scripture-in-english",
+        }),
+    },
+    Page {
         route: "about",
         template: "about.html",
         catalog: "about.ftl",
@@ -278,7 +353,10 @@ pub(crate) const PAGES: [Page; 8] = [
         route: "privacy",
         template: "privacy.html",
         catalog: "privacy.ftl",
-        text: Some("privacy.md"),
+        text: Some(Text::Words {
+            file: "privacy.md",
+            note: "privacy-in-english",
+        }),
     },
 ];
 
@@ -345,5 +423,28 @@ mod tests {
                 .unwrap()
                 .written_in(&site, &LANGUAGES[2])
         );
+    }
+
+    #[test]
+    fn the_scripture_is_read_from_the_root_of_the_repository_in_english_and_korean() {
+        let site = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site");
+        let scripture = page_of("scripture.html").unwrap();
+        let written: Vec<&str> = LANGUAGES
+            .iter()
+            .filter(|language| scripture.written_in(&site, language))
+            .map(|language| language.tag)
+            .collect();
+        assert_eq!(written, ["en", "ko"]);
+        let text = scripture.text.unwrap();
+        let korean = language_at("ko").unwrap();
+        assert_eq!(text.in_repository(korean), Path::new("SCRIPTURE.ko.md"));
+        assert_eq!(text.in_repository(&ENGLISH), Path::new("SCRIPTURE.md"));
+        assert!(text.file(&site, &ENGLISH).is_file());
+        let privacy = page_of("privacy.html").unwrap().text.unwrap();
+        assert_eq!(
+            privacy.in_repository(korean),
+            Path::new("site/words/ko/privacy.md")
+        );
+        assert_eq!(privacy.beside_site(korean), None);
     }
 }

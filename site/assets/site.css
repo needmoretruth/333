@@ -78,7 +78,9 @@ a:hover { text-decoration-color: currentColor; }
   :root:not([data-theme="light"]) .theme .moon { display: block; }
 }
 .menu { display: none; }
-@media (max-width: 60em) {
+/* The header's six pages and the state fit in one line from 68em in every language (Spanish is the
+   longest); below that they move into the menu. */
+@media (max-width: 68em) {
   .top { gap: 12px; --header: 56px; height: 56px; }
   .top nav { display: none; }
   .top .state .word { display: none; }
@@ -275,6 +277,14 @@ details.more > div { padding: 0 0 8px; }
 .reading .verses p { color: var(--dim); font-size: 1.125rem; line-height: 1.7; }
 .reading .verses b { color: var(--ink); font-weight: 700; }
 .reading .invocation { text-align: center; font: 700 clamp(1.2rem, 1rem + .8vw, 1.5rem)/1.4 var(--sans); letter-spacing: -.015em; margin: 2.6em 0; }
+/* The scripture's verses: the number hangs in the margin, small and dim, so it is read as the
+   verse's number and the verse's words line up under one another. */
+.reading .verse { padding-left: 2.25rem; margin-bottom: .7em; }
+.reading .verse .n {
+  display: inline-block; width: 2.25rem; margin-left: -2.25rem; padding-right: .7rem; text-align: right;
+  color: var(--dim); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: pre;
+}
+.reading hr { border: 0; border-top: 1px solid var(--rule); margin: 2.6em 0; }
 .reading .where { font-family: var(--mono); font-size: .875rem; color: var(--dim); }
 .reading table { width: 100%; border-collapse: collapse; font-size: .9375rem; margin: 1em 0 1.4em; border-top: 1.5px solid var(--ink); }
 .reading th, .reading td { text-align: left; vertical-align: top; padding: 12px 10px 12px 0; border-bottom: 1px solid var(--rule); }

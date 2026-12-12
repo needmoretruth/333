@@ -5,6 +5,7 @@
 //! of it in memory and never the address.
 
 mod board_view;
+mod book;
 mod chart;
 mod counted;
 mod get_view;
@@ -127,6 +128,7 @@ pub(crate) const SAID_BY_SERVER: &[&str] = &[
     "network-tags-figures",
     "moment",
     "privacy-in-english",
+    "scripture-in-english",
     "network-join-title",
     "network-join-then",
     "figure-believers",
