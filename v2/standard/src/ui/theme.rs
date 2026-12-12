@@ -78,21 +78,27 @@ pub fn apply(ctx: &Context, t: &Tokens) {
         v.selection.stroke = Stroke::new(1.0, t.ring);
         v.text_cursor.stroke = Stroke::new(1.5, t.ink);
         v.hyperlink_color = t.seal_ink;
-        let round = CornerRadius::same(tokens::RADIUS_CONTROL);
-        let sets = [
-            (&mut v.widgets.noninteractive, Color32::TRANSPARENT, t.edge),
-            (&mut v.widgets.inactive, t.raised, t.control),
-            (&mut v.widgets.hovered, t.raised_strong, t.control),
-            (&mut v.widgets.active, t.raised_strong, t.ring),
-            (&mut v.widgets.open, t.raised_strong, t.ring),
-        ];
-        for (set, fill, line) in sets {
-            set.bg_fill = fill;
-            set.weak_bg_fill = fill;
-            set.bg_stroke = Stroke::new(1.0, line);
-            set.fg_stroke = Stroke::new(1.0, t.ink);
-            set.corner_radius = round;
-            set.expansion = 0.0;
-        }
+        controls(v, t);
     });
+}
+
+/// The controls egui draws itself (scroll bars, text fields): the shared
+/// field's grey fill, its control edge, and the ring while in use.
+fn controls(v: &mut egui::Visuals, t: &Tokens) {
+    let round = CornerRadius::same(tokens::RADIUS_CONTROL);
+    let sets = [
+        (&mut v.widgets.noninteractive, Color32::TRANSPARENT, t.edge),
+        (&mut v.widgets.inactive, t.raised, t.control),
+        (&mut v.widgets.hovered, t.raised_strong, t.control),
+        (&mut v.widgets.active, t.raised_strong, t.ring),
+        (&mut v.widgets.open, t.raised_strong, t.ring),
+    ];
+    for (set, fill, line) in sets {
+        set.bg_fill = fill;
+        set.weak_bg_fill = fill;
+        set.bg_stroke = Stroke::new(1.0, line);
+        set.fg_stroke = Stroke::new(1.0, t.ink);
+        set.corner_radius = round;
+        set.expansion = 0.0;
+    }
 }

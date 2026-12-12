@@ -11,42 +11,45 @@ use std::sync::LazyLock;
 
 /// Whether two names are the same, in a constant.
 const fn same(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut i = 0;
-    while i < a.len() {
-        if a[i] != b[i] {
-            return false;
+    let (mut a, mut b) = (a.as_bytes(), b.as_bytes());
+    loop {
+        match (a, b) {
+            ([], []) => return true,
+            ([x, rest_a @ ..], [y, rest_b @ ..]) if *x == *y => (a, b) = (rest_a, rest_b),
+            _ => return false,
         }
-        i += 1;
     }
-    true
 }
 
 /// The length token `name`, in pixels; a name the copy lacks stops the build.
 const fn size(name: &str) -> f32 {
-    let mut i = 0;
-    while i < SIZES.len() {
-        if same(SIZES[i].0, name) {
-            return SIZES[i].1;
+    let mut rest = SIZES;
+    while let [(key, value), more @ ..] = rest {
+        if same(key, name) {
+            return *value;
         }
-        i += 1;
+        rest = more;
     }
-    panic!("a length token the shared copy lacks")
+    missing()
 }
 
-/// The timing token `name`, in seconds.
+/// The timing token `name`, in seconds; a name the copy lacks stops the build.
 const fn seconds(name: &str) -> f32 {
-    let mut i = 0;
-    while i < TIMES.len() {
-        if same(TIMES[i].0, name) {
-            return TIMES[i].1 as f32 / 1000.0;
+    let mut rest = TIMES;
+    while let [(key, ms), more @ ..] = rest {
+        if same(key, name) {
+            return *ms as f32 / 1000.0;
         }
-        i += 1;
+        rest = more;
     }
-    panic!("a timing token the shared copy lacks")
+    missing()
+}
+
+/// Reached only while compiling a token the shared copy lacks: every caller
+/// is a constant, so this stops the build, never the window.
+#[allow(clippy::panic, reason = "only ever evaluated at compile time, where it is the build's error")]
+const fn missing() -> f32 {
+    panic!("a token the shared copy lacks")
 }
 
 /// A length token that is a whole number of pixels, as an inner margin takes it.
@@ -58,6 +61,9 @@ const fn margin(name: &str) -> i8 {
 const fn radius(name: &str) -> u8 {
     size(name) as u8
 }
+
+/// The inline padding of a small button (`nmt-btn` size sm).
+pub const PAD_SM: f32 = size("s-3");
 
 /// Text of a row (the shared row's name).
 pub const TEXT: f32 = size("t-row");

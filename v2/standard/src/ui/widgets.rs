@@ -108,6 +108,22 @@ pub fn button(ui: &mut Ui, t: &Tokens, text: &str, main: bool, enabled: bool) ->
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }
 
+/// A small quiet button, as the shared ghost button of size sm: words on no
+/// fill, the fill showing under the pointer. For a second action beside a
+/// list (show more, show fewer).
+pub fn quiet_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    let g = ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::LABEL, medium()), t.ink);
+    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * tokens::PAD_SM, tokens::CONTROL_SM), Sense::click());
+    let round = CornerRadius::same(tokens::RADIUS_SM);
+    if response.hovered() {
+        ui.painter().rect_filled(rect, round, t.raised);
+    }
+    ui.painter().galley(rect.center() - g.size() / 2.0, g, t.ink);
+    focus_ring(ui, rect, &response, t, tokens::RADIUS_SM);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// A box that opens a list to pick from, as the shared select: the current
 /// choice and a chevron in a field, `open` while its list shows.
 pub fn picker(ui: &mut Ui, t: &Tokens, text: &str, width: f32, open: bool) -> Response {
@@ -313,15 +329,22 @@ pub fn para(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.add(Label::new(RichText::new(text).size(tokens::LABEL).color(t.dim)).wrap().selectable(false));
 }
 
+/// The inline padding of a field's words, as the shared input's.
+const FIELD_X: f32 = 14.0;
+
 /// A text field (one line or several), `width` wide, as the shared input.
 pub fn field(ui: &mut Ui, t: &Tokens, text: &mut String, hint: &str, width: f32, rows: usize) -> Response {
+    // A short field is at least as wide as its hint, in every language
+    // ("번호" and "Number" alike), so the hint is never cut.
+    let font = FontId::new(tokens::TEXT, FontFamily::Proportional);
+    let width = if hint.chars().count() > 24 {
+        width
+    } else {
+        width.max(ui.fonts_mut(|f| f.layout_no_wrap(hint.into(), font.clone(), t.faint)).size().x + 2.0 * FIELD_X + 2.0)
+    };
     let edit = if rows > 1 { TextEdit::multiline(text).desired_rows(rows) } else { TextEdit::singleline(text) };
-    let edit = edit
-        .hint_text(RichText::new(hint).color(t.faint))
-        .font(FontId::new(tokens::TEXT, FontFamily::Proportional))
-        .desired_width(width)
-        .margin(vec2(14.0, 11.0))
-        .min_size(vec2(width, tokens::CONTROL));
+    let edit =
+        edit.hint_text(RichText::new(hint).color(t.faint)).font(font).desired_width(width).margin(vec2(FIELD_X, 11.0)).min_size(vec2(width, tokens::CONTROL));
     let r = ui.add(edit);
     // A long hint (a path) is cut in the field; the pointer shows it whole.
     if text.is_empty() && hint.chars().count() > 24 { r.on_hover_text_at_pointer(hint) } else { r }
