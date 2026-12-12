@@ -63,12 +63,20 @@ async function pray(contact, bytes) {
     const writer = socket.writable.getWriter();
     await writer.write(bytes);
     const reader = socket.readable.getReader();
-    const until = Date.now() + WAIT;
-    while (Date.now() < until) {
-      const timer = new Promise((ok) => setTimeout(() => ok({ done: true, late: true }), until - Date.now()));
-      const got = await Promise.race([reader.read(), timer]);
-      if (got.done) break;
-      heard += got.value.length;
+    // One timer for the whole wait, cleared when the node closes first: a timer left
+    // running keeps the Durable Object awake, and its time is what the plan counts.
+    let stop;
+    const late = new Promise((ok) => {
+      stop = setTimeout(() => ok({ done: true }), WAIT);
+    });
+    try {
+      for (;;) {
+        const got = await Promise.race([reader.read(), late]);
+        if (got.done) break;
+        heard += got.value.length;
+      }
+    } finally {
+      clearTimeout(stop);
     }
     return { outcome: "sent", heard, ms: Date.now() - began };
   } catch (e) {

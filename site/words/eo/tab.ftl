@@ -31,7 +31,7 @@ tab-worker-step-account = Kreu <a href="https://dash.cloudflare.com/sign-up">Clo
 tab-worker-step-make = Kreu la laboranton en terminalo sur komputilo kun Node.js.
 tab-worker-step-backup = Notu la sekurkopion, kiun ĝi montras. Ĝi aperas nur ĉi tiun unu fojon.
 tab-worker-step-deploy = Metu la laboranton supren. La unuan fojon malfermiĝas ensaluta fenestro de Cloudflare. Malfermu unufoje la adreson, kiun ĝi donas, kaj ĝi ekpreĝas.
-tab-worker-free = Ĝi faras malpli ol 10 petojn tage, sub 0,01 % de la senpagaj 100 000, kaj ĉiu vekiĝo uzas ĉirkaŭ milisekundon da procesora tempo.
+tab-worker-free = Ĝi faras malpli ol 10 petojn tage, sub 0,01 % de la senpagaj 100 000.
 tab-worker-ai-title = Lasi AI fari ĝin
 tab-worker-ai-p = Algluu la suban tekston en AI-agenton, kiu povas ruli komandojn (Claude Code, Codex kaj similaj).
 tab-worker-ai-prompt = Legu https://the333.dev/ai/worker.md kaj sekvu ĝin por meti 333-laboranton sur mian Cloudflare-konton. Montru la sekurkopion nur al mi kaj konservu ĝin nenie.

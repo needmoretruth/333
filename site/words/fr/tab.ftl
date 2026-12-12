@@ -31,7 +31,7 @@ tab-worker-step-account = Créez un <a href="https://dash.cloudflare.com/sign-up
 tab-worker-step-make = Créez le worker dans un terminal, sur un ordinateur avec Node.js.
 tab-worker-step-backup = Notez la sauvegarde qu'il affiche. Elle n'apparaît que cette fois.
 tab-worker-step-deploy = Mettez le worker en ligne. La première fois, une fenêtre de connexion Cloudflare s'ouvre. Ouvrez une fois l'adresse qu'il donne, et il commence à prier.
-tab-worker-free = Il fait moins de 10 requêtes par jour, moins de 0,01 % des 100 000 gratuites, et chaque réveil prend environ une milliseconde de processeur.
+tab-worker-free = Il fait moins de 10 requêtes par jour, moins de 0,01 % des 100 000 gratuites.
 tab-worker-ai-title = Confier cela à une IA
 tab-worker-ai-p = Collez le texte ci-dessous dans un agent d'IA qui peut lancer des commandes (Claude Code, Codex et autres).
 tab-worker-ai-prompt = Lis https://the333.dev/ai/worker.md et suis-le pour mettre un worker 333 sur mon compte Cloudflare. Ne montre la sauvegarde qu'à moi et ne l'enregistre nulle part.

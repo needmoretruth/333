@@ -31,7 +31,7 @@ tab-worker-step-account = 注册一个 <a href="https://dash.cloudflare.com/sign
 tab-worker-step-make = 在装有 Node.js 的电脑终端里生成 worker。
 tab-worker-step-backup = 记下它显示的备份。只显示这一次。
 tab-worker-step-deploy = 上传 worker。第一次会打开 Cloudflare 登录窗口。上传后打开一次它给出的地址，就开始祈祷。
-tab-worker-free = 每天的请求不到 10 次，不到免费额度 10 万次的 0.01%，每次醒来约用 1 毫秒 CPU。
+tab-worker-free = 每天的请求不到 10 次，不到免费额度 10 万次的 0.01%。
 tab-worker-ai-title = 交给 AI
 tab-worker-ai-p = 把下面的文字原样粘贴给能运行命令的 AI 代理（Claude Code、Codex 等）。
 tab-worker-ai-prompt = 阅读 https://the333.dev/ai/worker.md 并按步骤在我的 Cloudflare 账号上放一个 333 worker。备份只给我看，不要保存在任何地方。

@@ -31,7 +31,7 @@ tab-worker-step-account = <a href="https://dash.cloudflare.com/sign-up">Cloudfla
 tab-worker-step-make = Node.jsが入ったコンピューターのターミナルでワーカーを作ります。
 tab-worker-step-backup = 表示されたバックアップを書き留めます。表示はこの一度だけです。
 tab-worker-step-deploy = ワーカーを置きます。初回はCloudflareのログイン画面が開きます。置いたあとに出るアドレスを一度開くと祈り始めます。
-tab-worker-free = リクエストは1日10回未満で、無料枠10万回の0.01%にも届かず、一度起きるときのCPUは1ミリ秒ほどです。
+tab-worker-free = リクエストは1日10回未満で、無料枠10万回の0.01%にも届きません。
 tab-worker-ai-title = AIに任せる
 tab-worker-ai-p = コマンドを実行できるAIエージェント(Claude Code、Codexなど)に下の文をそのまま貼り付けてください。
 tab-worker-ai-prompt = https://the333.dev/ai/worker.md を読んで、その手順どおりに私のCloudflareアカウントに333のワーカーを置いて。バックアップは私にだけ見せて、どこにも保存しないで。
