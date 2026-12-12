@@ -9,45 +9,28 @@
 <meta property="og:description" content="{{a:start-meta-description}}">
 <meta property="og:type" content="website">
 {{html:head}}
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161412">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3f1">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1614">
 <script src="/assets/theme.js?v={{version}}"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/assets/fonts/wanted-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/tokens.css?v={{version}}">
+<link rel="preload" href="/assets/fonts/plex/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts/plex/ui-font.css?v={{version}}">
+<link rel="stylesheet" href="/assets/fonts/brand/brand-font.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/tokens.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/base.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/motion.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/chrome.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/components.css?v={{version}}">
 <link rel="stylesheet" href="/assets/site.css?v={{version}}">
 </head>
-<body>
-<a class="skip" href="#main">{{t:skip}}</a>
-<header class="top">
-  <a class="logo" href="{{base}}/" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
-  <nav aria-label="{{a:nav-label}}">
-    <a href="{{base}}/network">{{t:nav-network}}</a>
-    <a href="{{base}}/status">{{t:nav-status}}</a>
-    <a href="{{base}}/law">{{t:nav-law}}</a>
-    <a href="{{base}}/scripture">{{t:nav-scripture}}</a>
-    <a href="{{base}}/about">{{t:nav-about}}</a>
-    <a href="{{base}}/start" aria-current="page">{{t:nav-start}}</a>
-  </nav>
-  <a class="state" href="{{base}}/network" data-live="state"><span class="dot {{site_dot}}"></span><span class="word">{{site_state}}</span></a>
-  <button class="theme" type="button" data-theme-switch aria-label="{{a:theme-switch}}"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.75v2.1M12 19.15v2.1M2.75 12h2.1M19.15 12h2.1M5.46 5.46l1.48 1.48M17.06 17.06l1.48 1.48M5.46 18.54l1.48-1.48M17.06 6.94l1.48-1.48"></path></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.25 14.9A7.5 7.5 0 0 1 9.1 4.75a7.5 7.5 0 1 0 10.15 10.15Z"></path></svg></button>
-  <details class="menu">
-    <summary aria-label="{{a:nav-menu}}">{{t:nav-menu}}</summary>
-    <div class="sheet">
-      <a href="{{base}}/network">{{t:nav-network}}</a>
-      <a href="{{base}}/status">{{t:nav-status}}</a>
-      <a href="{{base}}/law">{{t:nav-law}}</a>
-      <a href="{{base}}/scripture">{{t:nav-scripture}}</a>
-      <a href="{{base}}/about">{{t:nav-about}}</a>
-      <a href="{{base}}/start">{{t:nav-start}}</a>
-    </div>
-  </details>
-</header>
+<body class="nmt-body">
+<a class="skip-link" href="#main">{{t:skip}}</a>
+{{html:top}}
 {{html:offer}}
 
 <main id="main" class="start">
   <section class="get-band" aria-labelledby="start-title">
-    <div class="wide get-grid">
+    <div class="page-box get-grid">
       <div class="get-main">
         <h1 id="start-title">{{t:start-heading}}</h1>
         <p class="lede">{{t:start-lede}}</p>
@@ -59,56 +42,56 @@
   </section>
 
   <section class="band" aria-labelledby="files">
-    <div class="wide">
+    <div class="page-box">
       <h2 id="files">{{t:start-files-title}}</h2>
       {{html:files}}
-      <p class="dim measure">{{t:start-check-p}}</p>
+      <p class="muted">{{t:start-check-p}}</p>
     </div>
   </section>
 
   <section class="band" aria-labelledby="ai">
-    <div class="wide">
+    <div class="page-box">
       <h2 id="ai">{{t:start-ai-title}}</h2>
       <div class="split">
         <div>
           <h3>{{t:start-ai-chat-title}}</h3>
           <p>{{t:start-ai-chat-p}}</p>
-          <div class="command prompt ask"><code>{{t:start-ai-question}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-          <div class="actions left">
-            <a class="button main" href="{{ask_chatgpt}}" target="_blank" rel="noopener noreferrer">{{t:start-ai-ask-chatgpt}}</a>
-            <a class="button" href="{{ask_claude}}" target="_blank" rel="noopener noreferrer">{{t:start-ai-ask-claude}}</a>
+          <div class="nmt-code wrap ask"><div class="nmt-code-head"><span>{{t:code-prompt}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>{{t:start-ai-question}}</code></pre></div>
+          <div class="actions">
+            <a class="nmt-btn" href="{{ask_chatgpt}}" target="_blank" rel="noopener noreferrer">{{t:start-ai-ask-chatgpt}}</a>
+            <a class="nmt-btn" data-variant="secondary" href="{{ask_claude}}" target="_blank" rel="noopener noreferrer">{{t:start-ai-ask-claude}}</a>
           </div>
         </div>
         <div>
           <h3>{{t:start-ai-agent-title}}</h3>
           <p>{{t:start-ai-p}}</p>
-          <div class="command prompt ask"><code>{{t:start-ai-agent-prompt}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-          <p class="dim">{{t:start-ai-after}}</p>
+          <div class="nmt-code wrap ask"><div class="nmt-code-head"><span>{{t:code-prompt}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>{{t:start-ai-agent-prompt}}</code></pre></div>
+          <p class="muted">{{t:start-ai-after}}</p>
         </div>
       </div>
     </div>
   </section>
 
   <section class="band" aria-labelledby="nano">
-    <div class="wide">
+    <div class="page-box">
       <h2 id="nano">{{t:start-nano-title}}</h2>
       <div class="split">
         <div>
           <p>{{t:start-nano-p}}</p>
-          <div class="command"><code>curl -fsSL https://the333.dev/install.sh | sh</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-          <p class="dim">{{t:start-nano-installer}}</p>
+          <div class="nmt-code"><div class="nmt-code-head"><span>{{t:js-terminal}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>curl -fsSL https://the333.dev/install.sh | sh</code></pre></div>
+          <p class="muted">{{t:start-nano-installer}}</p>
           <p>{{t:start-nano-then}}</p>
-          <div class="command"><code>333-nano enter</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-          <div class="command"><code>333-nano start</code><button type="button" data-copy>{{t:js-copy}}</button></div>
+          <div class="nmt-code"><div class="nmt-code-head"><span>{{t:js-terminal}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>333-nano enter</code></pre></div>
+          <div class="nmt-code"><div class="nmt-code-head"><span>{{t:js-terminal}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>333-nano start</code></pre></div>
           <p>{{t:start-nano-after}}</p>
         </div>
         <div>
-          <p class="dim">{{t:start-nano-invite}}</p>
-          <div class="command"><code>333-nano join {{invitation}}</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-          <p class="dim">{{t:start-nano-windows}}</p>
-          <div class="rule">
+          <p class="muted">{{t:start-nano-invite}}</p>
+          <div class="nmt-code"><div class="nmt-code-head"><span>{{t:js-terminal}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>333-nano join {{invitation}}</code></pre></div>
+          <p class="muted">{{t:start-nano-windows}}</p>
+          <div class="nmt-card" data-flat>
             <p>{{t:start-rule}}</p>
-            <p class="dim">{{t:start-rule-detail}}</p>
+            <p class="muted">{{t:start-rule-detail}}</p>
           </div>
           <h3 id="zero">{{t:start-zero-title}}</h3>
           <p>{{t:start-zero-p}}</p>
@@ -118,7 +101,7 @@
   </section>
 
   <section class="band" aria-labelledby="archive">
-    <div class="wide">
+    <div class="page-box">
       <h2 id="archive">{{t:start-archive-title}}</h2>
       <div class="split">
         <div>
@@ -131,37 +114,25 @@
         </div>
         <div>
           <p>{{t:start-archive-founder}}</p>
-          <div class="command lines"><code>333-nano module add archive
+          <div class="nmt-code wrap"><div class="nmt-code-head"><span>{{t:js-terminal}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>333-nano module add archive
 333-nano module set archive from https://pub-1b5ce4cdc06f468baf161cecdd687652.r2.dev
 333-nano module set archive trust 3331xvcph2vz6h4n2mag6dxs7weu2l3xch5aqwf4437uuy0y5syvj7fqq3se5r
-333-nano module set archive mode full</code><button type="button" data-copy>{{t:js-copy}}</button></div>
-          <p class="dim">{{t:start-archive-after}}</p>
-          <p class="dim">{{t:start-archive-standard}}</p>
-          <pre class="block">Linux    333-nano
+333-nano module set archive mode full</code></pre></div>
+          <p class="muted">{{t:start-archive-after}}</p>
+          <p class="muted">{{t:start-archive-standard}}</p>
+          <div class="nmt-code"><pre><code>Linux    333-nano
 Mac      "/Applications/333 Standard.app/Contents/MacOS/333-nano"
-Windows  "%LOCALAPPDATA%\Programs\333 Standard\333-nano.exe"</pre>
+Windows  "%LOCALAPPDATA%\Programs\333 Standard\333-nano.exe"</code></pre></div>
         </div>
       </div>
     </div>
   </section>
 </main>
 
-<footer class="foot">
-  <div class="wide">
-    <a class="logo" href="{{base}}/" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
-    <a href="{{base}}/network">{{t:foot-network}}</a>
-    <a href="{{base}}/status">{{t:foot-status}}</a>
-    <a href="{{base}}/law">{{t:foot-law}}</a>
-    <a href="{{base}}/scripture">{{t:foot-scripture}}</a>
-    <a href="{{base}}/about">{{t:foot-about}}</a>
-    <a href="{{base}}/start">{{t:foot-start}}</a>
-    <a href="{{base}}/privacy">{{t:foot-privacy}}</a>
-    <a href="https://github.com/needmoretruth/333">GitHub</a>
-  </div>
-  {{html:languages}}
-</footer>
+{{html:foot}}
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/page.js?v={{version}}"></script>
 <script type="module" src="/assets/choose.js?v={{version}}"></script>
+<script type="module" src="/assets/ui/behave.js?v={{version}}"></script>
 </body>
 </html>

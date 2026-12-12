@@ -202,7 +202,7 @@ pub(crate) fn drawn(
     let caption = summary(samples, net, words);
     chart::html(id, &words.word(title), &series, &points, net, &caption).unwrap_or_else(|| {
         format!(
-            r#"<p class="dim">{}</p>"#,
+            r#"<p class="muted">{}</p>"#,
             html_escaped(&words.word("status-chart-too-few"))
         )
     })
@@ -290,7 +290,7 @@ fn machine_rows(values: &mut Values, machine: &Machine, words: &Speaker<'_>) {
             .unwrap_or_default();
         let _ = write!(
             uptime,
-            "<div><dt>{}</dt><dd>{}</dd></div>",
+            r#"<div class="nmt-row"><dt class="nmt-row-title">{}</dt><dd class="nmt-row-end">{}</dd></div>"#,
             html_escaped(&words.word("status-uptime")),
             html_escaped(&up)
         );

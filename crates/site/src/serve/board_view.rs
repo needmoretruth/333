@@ -66,10 +66,7 @@ fn item(said: &Said, place: Option<&Place>, site: Option<&str>, words: &Speaker<
         None => {}
     }
     format!(
-        "\n    <li>\n      <div class=\"command\"><code>333 join 333:{}</code>\
-         <button type=\"button\" data-copy>{}</button></div>\n      \
-         <p class=\"dim\">{line}</p>\n    </li>",
-        html_escaped(&said.address),
-        html_escaped(&words.word("js-copy")),
+        "\n    <li>\n      {}\n      <p class=\"said\">{line}</p>\n    </li>",
+        super::get_view::command(&format!("333 join 333:{}", said.address), words),
     )
 }

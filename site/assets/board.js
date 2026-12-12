@@ -26,8 +26,8 @@ function render(lines, site) {
     else if (l.country) line += ` · ${esc(l.country)}`;
     return `
     <li>
-      <div class="command"><code>333 join 333:${esc(l.address)}</code><button type="button" data-copy>${esc(say("js-copy"))}</button></div>
-      <p class="dim">${line}</p>
+      <div class="nmt-code"><div class="nmt-code-head"><span>${esc(say("js-terminal"))}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="${esc(say("js-copy"))}" title="${esc(say("js-copy"))}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>${esc(`333 join 333:${l.address}`)}</code></pre></div>
+      <p class="said">${line}</p>
     </li>`;
   }).join("");
 }

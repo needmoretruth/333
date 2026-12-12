@@ -1,0 +1,108 @@
+/* Generated from the shared look of the NMT sites (needmoretruth.com). Do not edit this copy. */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    transition-timing-function: var(--ease-smooth);
+  }
+
+  html {
+    
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    
+    overflow-x: clip;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "kern", "liga", "calt";
+  }
+
+  body {
+    margin: 0;
+    
+    background-color: var(--page);
+    color: var(--fg);
+    font-family: var(--font-ui);
+    font-size: var(--t-body);
+    line-height: 1.6;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background: var(--n-face-tint);
+    color: var(--fg-strong);
+  }
+
+  
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--fg-strong);
+    font-weight: 500;
+    letter-spacing: -0.015em;
+    line-height: 1.15;
+  }
+
+  h1 {
+    letter-spacing: -0.025em;
+  }
+
+  
+  strong,
+  b,
+  th {
+    font-weight: 600;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+    border-radius: var(--r-sm);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  pre,
+  code {
+    max-width: 100%;
+  }
+
+  pre {
+    overflow-x: auto;
+  }
+}
+
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: var(--r-md);
+  background: var(--n-face) border-box, var(--n-face-flat);
+  color: var(--n-face-ink);
+  box-shadow: var(--n-face-lift);
+  font-size: var(--t-label);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+  outline: 2px solid var(--n-face-ink);
+  outline-offset: -4px;
+}

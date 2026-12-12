@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::respond::{IMMUTABLE, NO_CACHE};
+use super::respond::{A_DAY, IMMUTABLE, NO_CACHE};
 
 /// The file a request path names, if there is one inside `root` (already canonical).
 pub(crate) fn resolve(root: &Path, request_path: &str) -> Option<PathBuf> {
@@ -81,19 +81,40 @@ pub(crate) fn kind(path: &Path) -> &'static str {
     }
 }
 
-/// How long a file may be kept: for ever under `/assets/`, which pages name by
-/// version, and checked again every time for everything else.
+/// How long a file may be kept when asked for by its bare name: for ever where the path
+/// holds the version (`/assets/vendor/three-0.186.1/`), a day for anything else under
+/// `/assets/` (the shared design's fonts, named by its stylesheets, and a module one of
+/// its scripts imports), so a new copy reaches a reader the next day; everything else is
+/// checked again every time. A page names its own assets by version (`?v=`, see
+/// [`names_version`]), and those are kept for ever.
 pub(crate) fn cache(request_path: &str) -> &'static str {
-    if request_path.starts_with("/assets/") {
+    if request_path.starts_with("/assets/vendor/") {
         IMMUTABLE
+    } else if request_path.starts_with("/assets/") {
+        A_DAY
     } else {
         NO_CACHE
     }
 }
 
+/// Whether a query names the version of what it asks for (`?v=`).
+pub(crate) fn names_version(query: &str) -> bool {
+    query.split('&').any(|pair| pair.starts_with("v="))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_asset_is_kept_for_ever_only_when_named_by_its_version() {
+        assert_eq!(cache("/assets/vendor/three-0.186.1/three.module.js"), IMMUTABLE);
+        assert_eq!(cache("/assets/ui/ahead.js"), A_DAY);
+        assert_eq!(cache("/favicon.svg"), NO_CACHE);
+        assert!(names_version("v=abc"));
+        assert!(names_version("x=1&v=abc"));
+        assert!(!names_version("x=1"));
+    }
 
     #[test]
     fn a_path_that_climbs_out_of_the_site_is_not_found() {

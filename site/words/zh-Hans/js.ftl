@@ -10,6 +10,7 @@
 js-copy = 复制
 js-copied = 已复制
 js-selected = 已选中
+js-terminal = 终端
 js-state-awake = 本站节点醒着
 js-state-not-running = 本站节点没有运行
 js-in-hours = { $h } 小时 { $m } 分钟后

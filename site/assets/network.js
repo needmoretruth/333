@@ -18,8 +18,8 @@ const frame = document.querySelector(".stage");
 const rail = document.querySelector(".rail");
 const side = document.querySelector(".side");
 const run = document.querySelector(".epoch-run");
-const card = document.querySelector(".card");
-const empty = document.querySelector(".sky-empty");
+const card = document.querySelector(".node-card");
+const empty = document.querySelector("[data-sky-empty]");
 const said = document.getElementById("find-said");
 const range = document.querySelector('[data-zoom="range"]');
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -456,8 +456,8 @@ function select(n, centre) {
 function chips(list) {
   if (!list.length) return "—";
   const first = list.slice(0, 16);
-  const more = list.length > first.length ? `<span class="dim">${esc(say("js-network-more", { count: list.length - first.length }))}</span>` : "";
-  return `<span class="links">${first.map((m) => `<button class="chip" type="button" data-pick="${esc(m.id)}">${esc(short(m.id))}</button>`).join("")}${more}</span>`;
+  const more = list.length > first.length ? `<span class="muted">${esc(say("js-network-more", { count: list.length - first.length }))}</span>` : "";
+  return `<span class="links">${first.map((m) => `<button class="nmt-btn" data-variant="outline" data-size="sm" type="button" data-pick="${esc(m.id)}">${esc(short(m.id))}</button>`).join("")}${more}</span>`;
 }
 
 function stateLine(n) {
@@ -493,14 +493,14 @@ function renderCard() {
   ];
   if (n.kin.length) rows.push([say("js-network-row-identity"), chips(n.kin)]);
   card.innerHTML = `
-    <button class="close" type="button" data-close aria-label="${esc(say("js-network-close"))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+    <button class="nmt-icon-btn close" data-size="sm" type="button" data-close aria-label="${esc(say("js-network-close"))}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#x"></use></svg></button>
     <h3>${esc(short(n.id))}</h3>
     <p class="role">${esc(roles.join(", ") || say("js-network-role-none"))}</p>
     <p class="full">${esc(n.id)}</p>
     <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
-    <div class="row">
-      <button class="button" type="button" data-copy-name>${esc(say("js-network-copy-name"))}</button>
-      ${n.id === mine ? "" : `<button class="button" type="button" data-mine>${esc(say("js-network-mine"))}</button>`}
+    <div class="actions">
+      <button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-copy-name>${esc(say("js-network-copy-name"))}</button>
+      ${n.id === mine ? "" : `<button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-mine>${esc(say("js-network-mine"))}</button>`}
     </div>`;
   card.querySelector("[data-copy-name]").addEventListener("click", async (e) => {
     try {
@@ -549,7 +549,7 @@ function renderTable() {
     const d = n.data;
     const tags = [mark(d), n.site ? say("js-network-tag-site") : "", d.group ? say("js-network-tag-group") : "", n.id === mine ? say("js-network-tag-yours") : ""].filter(Boolean);
     return `<tr data-id="${esc(n.id)}"${n.id === mine ? ' class="mine"' : ""}>`
-      + `<td><button class="name" type="button" data-pick="${esc(n.id)}">${esc(short(n.id))}</button>${tags.length ? `<span class="tag">${esc(tags.join(", "))}</span>` : ""}</td>`
+      + `<td><button class="name" type="button" data-pick="${esc(n.id)}">${esc(short(n.id))}</button>${tags.length ? `<span class="nmt-badge">${esc(tags.join(", "))}</span>` : ""}</td>`
       + `<td>${stateLine(n)}</td>`
       + cell("created", typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: String(d.created) })) : "—")
       + cell("prayed", prayed(d))
@@ -601,8 +601,6 @@ look.onTheme(() => {
   colours = tokens();
   schedule();
 });
-// Node names are drawn in the code face, which the page loads only when something asks for it.
-document.fonts.load('11px "Martian Mono"').then(schedule, () => {});
 new ResizeObserver(resize).observe(canvas);
 resize();
 start(apply);

@@ -76,12 +76,19 @@ fn install_command(package: Package) -> String {
     )
 }
 
-/// A command in a box with its copy button.
-fn command(text: &str, words: &Speaker<'_>) -> String {
+/// A command in the shared code box, with its copy button in the box's head (the page's
+/// script copies it and says so in the page's language).
+pub(crate) fn command(text: &str, words: &Speaker<'_>) -> String {
+    named(&words.word("js-terminal"), text, words)
+}
+
+/// [`command`] with the box's head saying what the command is for.
+fn named(name: &str, text: &str, words: &Speaker<'_>) -> String {
     format!(
-        r#"<div class="command"><code>{}</code><button type="button" data-copy>{}</button></div>"#,
+        r#"<div class="nmt-code"><div class="nmt-code-head"><span>{}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{copy}" title="{copy}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>{}</code></pre></div>"#,
+        html_escaped(name),
         html_escaped(text),
-        words.word("js-copy")
+        copy = html_escaped(&words.word("js-copy")),
     )
 }
 
@@ -116,7 +123,7 @@ fn get(system: System, words: &Speaker<'_>) -> String {
     let button = |out: &mut String, file: &File, label: &str| {
         let _ = write!(
             out,
-            r#"<a class="button main get-button" href="{LATEST}{name}">{label}</a><p class="get-file"><code>{name}</code></p>"#,
+            r#"<a class="nmt-btn" data-size="xl" href="{LATEST}{name}">{label}</a><p class="get-file">{name}</p>"#,
             name = file.name,
             label = plain(words, label),
         );
@@ -128,7 +135,7 @@ fn get(system: System, words: &Speaker<'_>) -> String {
             // browser can tell, and the other one is always one link away.
             let _ = write!(
                 out,
-                r#"<a class="button main get-button" href="{LATEST}{silicon}" data-mac-swap="{LATEST}{intel}">{label}</a><p class="get-file" data-mac-swap="{intel_note}">{silicon_note}</p><p class="get-alt"><a href="{LATEST}{intel}" data-mac-swap="{LATEST}{silicon}" data-mac-text="{silicon_link}">{intel_link}</a></p>"#,
+                r#"<a class="nmt-btn" data-size="xl" href="{LATEST}{silicon}" data-mac-swap="{LATEST}{intel}">{label}</a><p class="get-file" data-mac-swap="{intel_note}">{silicon_note}</p><p class="get-alt"><a href="{LATEST}{intel}" data-mac-swap="{LATEST}{silicon}" data-mac-text="{silicon_link}">{intel_link}</a></p>"#,
                 silicon = MAC_SILICON.name,
                 intel = MAC_INTEL.name,
                 label = plain(words, "get-mac"),
@@ -145,14 +152,14 @@ fn get(system: System, words: &Speaker<'_>) -> String {
         System::Linux(None) => {
             let _ = write!(
                 out,
-                r#"<p class="get-ask">{}</p><div class="get-row">"#,
+                r#"<p class="get-ask">{}</p><div class="get-choices">"#,
                 words.word("get-linux-pick")
             );
             for which in [Package::Deb, Package::Rpm, Package::Arch] {
                 let (file, _) = package(which);
                 let _ = write!(
                     out,
-                    r#"<a class="button get-button" href="{LATEST}{}">{}</a>"#,
+                    r#"<a class="nmt-btn" data-variant="secondary" data-size="lg" href="{LATEST}{}">{}</a>"#,
                     file.name,
                     plain(words, file.computer)
                 );
@@ -214,12 +221,12 @@ fn next(system: System, words: &Speaker<'_>) -> String {
             let mut install = words.word("start-next-linux");
             for which in [Package::Deb, Package::Rpm, Package::Arch] {
                 let (file, _) = package(which);
-                let _ = write!(
-                    install,
-                    r#"<p class="cmd-for">{}</p>{}"#,
-                    words.word(file.computer),
-                    command(&install_command(which), words)
-                );
+                // Each box is named for the Linux it is for, in its head.
+                install.push_str(&named(
+                    &words.word(file.computer),
+                    &install_command(which),
+                    words,
+                ));
             }
             vec![install, words.word("start-next-open")]
         }
@@ -227,7 +234,7 @@ fn next(system: System, words: &Speaker<'_>) -> String {
         System::LinuxArm | System::Phone => return String::new(),
     };
     let mut out = format!(
-        r#"<div class="next"><h2 class="next-title">{}</h2><ol class="steps">"#,
+        r#"<div class="next nmt-prose"><h2>{}</h2><ol>"#,
         words.word("start-next-title")
     );
     for step in steps {
@@ -237,13 +244,13 @@ fn next(system: System, words: &Speaker<'_>) -> String {
     if matches!(system, System::Windows | System::Mac) {
         let _ = write!(
             out,
-            r#"<p class="dim">{}</p>"#,
+            r#"<p class="fine">{}</p>"#,
             words.word("start-next-why")
         );
     }
     let _ = write!(
         out,
-        r#"<p class="dim">{}</p></div>"#,
+        r#"<p class="fine">{}</p></div>"#,
         words.word("start-next-stuck")
     );
     out
@@ -251,11 +258,11 @@ fn next(system: System, words: &Speaker<'_>) -> String {
 
 /// Every file, one link each, named by the computer it is for.
 fn files(words: &Speaker<'_>) -> String {
-    let mut out = String::from(r#"<ul class="files">"#);
+    let mut out = String::from(r#"<ul class="files nmt-cols">"#);
     for file in FILES {
         let _ = write!(
             out,
-            r#"<li><a href="{LATEST}{name}"><span class="files-for">{computer}</span><code>{name}</code></a></li>"#,
+            r#"<li><a class="nmt-card" data-pad="sm" href="{LATEST}{name}"><span class="nmt-card-title">{computer}</span><p>{name}</p></a></li>"#,
             name = file.name,
             computer = words.word(file.computer),
         );
@@ -268,7 +275,7 @@ fn files(words: &Speaker<'_>) -> String {
 /// in the offered language, since that is the one the visitor reads.
 pub(crate) fn offer(offered: &'static Language, path: &str, words: &Speaker<'_>) -> String {
     format!(
-        r#"<div class="offer" lang="{tag}"><div class="wide"><a href="{path}" hreflang="{tag}" data-lang="{tag}">{offer}</a><button type="button" data-offer-close aria-label="{close}" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div></div>"#,
+        r#"<div class="offer page-box" lang="{tag}"><div class="nmt-banner" data-tone="info"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#languages"></use></svg><p><a href="{path}" hreflang="{tag}" data-lang="{tag}">{offer}</a></p><button class="nmt-icon-btn" data-size="sm" type="button" data-offer-close aria-label="{close}" hidden><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#x"></use></svg></button></div></div>"#,
         tag = offered.tag,
         path = html_escaped(path),
         offer = plain(words, "language-offer"),
@@ -322,7 +329,10 @@ mod tests {
             assert!(!html.contains("releases/latest\""), "{html}");
             for href in hrefs(&html) {
                 assert!(
-                    href.starts_with(LATEST) || href.starts_with('#') || href.starts_with("/start"),
+                    href.starts_with(LATEST)
+                        || href.starts_with('#')
+                        || href.starts_with("/start")
+                        || href.starts_with("/assets/ui/icons.svg#"),
                     "{href}"
                 );
             }

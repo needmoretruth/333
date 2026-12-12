@@ -10,6 +10,7 @@
 js-copy = 복사
 js-copied = 복사됨
 js-selected = 선택됨
+js-terminal = 터미널
 js-state-awake = 이 사이트의 노드가 켜져 있습니다
 js-state-not-running = 이 사이트의 노드가 꺼져 있습니다
 js-in-hours = { $h }시간 { $m }분 뒤

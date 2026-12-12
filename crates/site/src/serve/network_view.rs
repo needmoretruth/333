@@ -65,11 +65,11 @@ pub(crate) fn fill(
         "network_empty",
         if nodes.len() <= 1 {
             format!(
-                r#"<p class="sky-empty">{}</p>"#,
+                r#"<p class="nmt-state" data-sky-empty>{}</p>"#,
                 html_escaped(&words.word("js-network-empty"))
             )
         } else {
-            r#"<p class="sky-empty" hidden></p>"#.to_owned()
+            r#"<p class="nmt-state" data-sky-empty hidden></p>"#.to_owned()
         },
     );
     map::fill(values, observed, &nodes, words);
@@ -90,13 +90,12 @@ pub(crate) fn fill(
 fn join(invitation: &str, words: &Speaker<'_>) -> String {
     format!(
         concat!(
-            r#"<section class="band column" id="join" aria-labelledby="join-title"><h2 id="join-title">{}</h2>"#,
-            r#"<div class="command"><code>333-nano join {}</code><button type="button" data-copy>{}</button></div>"#,
-            r#"<p class="dim">{}</p></section>"#,
+            r#"<section class="band page-box" id="join" aria-labelledby="join-title"><div class="nmt-prose"><h2 id="join-title">{}</h2>"#,
+            "{}",
+            r#"<p class="muted">{}</p></div></section>"#,
         ),
         html_escaped(&words.word("network-join-title")),
-        html_escaped(invitation),
-        html_escaped(&words.word("js-copy")),
+        super::get_view::command(&format!("333-nano join {invitation}"), words),
         // The words hold markup of their own (`<code>`), from the repository.
         super::template::kept_whole(&words.word("network-join-then")),
     )
@@ -168,7 +167,7 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
         String::new()
     } else {
         format!(
-            r#"<span class="tag">{}</span>"#,
+            r#"<span class="nmt-badge">{}</span>"#,
             html_escaped(&marks.join(", "))
         )
     };
@@ -255,7 +254,7 @@ fn growth(
         .min();
     let Some(first) = first.filter(|f| *f < epoch) else {
         return format!(
-            r#"<p class="dim">{}</p>"#,
+            r#"<p class="muted">{}</p>"#,
             html_escaped(&words.word("network-growth-too-few"))
         );
     };
@@ -332,7 +331,7 @@ fn growth(
     )
     .unwrap_or_else(|| {
         format!(
-            r#"<p class="dim">{}</p>"#,
+            r#"<p class="muted">{}</p>"#,
             html_escaped(&words.word("network-growth-too-few"))
         )
     })

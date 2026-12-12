@@ -22,7 +22,7 @@ use super::state::State;
 use super::status_view::{self, Status};
 use super::visitor::Visitor;
 use super::{
-    board_view, counted, get_view, head, network_view, prose, sitemap, statics, template, values,
+    board_view, chrome, counted, get_view, head, network_view, prose, sitemap, statics, template, values,
 };
 use crate::history;
 use crate::site::{self, ENGLISH, Language};
@@ -256,7 +256,7 @@ fn render(state: &State, asked: &Asked<'_>, path: &Path, page: &str) -> String {
                 String::new()
             } else {
                 format!(
-                    r#"<p class="text-note" lang="{}">{}</p>"#,
+                    r#"<p class="fine" lang="{}">{}</p>"#,
                     language.tag,
                     words.word(text.note())
                 )
@@ -280,6 +280,6 @@ fn render(state: &State, asked: &Asked<'_>, path: &Path, page: &str) -> String {
             head::links(&state.words, language, page, &state.site)
         }),
     );
-    filled.html("languages", head::languages(&state.words, &words, indexed));
+    chrome::fill(&mut filled, &state.site, &state.words, &words, indexed);
     template::render(page, &filled, &words)
 }

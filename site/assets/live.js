@@ -150,9 +150,8 @@ function header(net) {
   const f = figures(net);
   const state = document.querySelector('[data-live="state"]');
   if (!state) return;
-  const dot = state.querySelector(".dot");
   const word = state.querySelector(".word");
-  dot.className = `dot ${f.running ? "ok" : "bad"}`;
+  state.dataset.tone = f.running ? "green" : "red";
   word.textContent = f.running ? say("js-state-awake") : say("js-state-not-running");
 }
 
@@ -204,10 +203,16 @@ function copies() {
   document.addEventListener("click", async (e) => {
     const button = e.target.closest && e.target.closest("[data-copy]");
     if (!button) return;
-    const code = button.parentElement.querySelector("code");
+    const code = button.closest(".nmt-code").querySelector("code");
+    // The button is the shared copy icon: it turns to a check and says what happened in its name.
+    const mark = (icon, word) => {
+      button.querySelector("use").setAttribute("href", `/assets/ui/icons.svg#${icon}`);
+      button.setAttribute("aria-label", word);
+      button.title = word;
+    };
     try {
       await navigator.clipboard.writeText(code.textContent.trim());
-      button.textContent = say("js-copied");
+      mark("check", say("js-copied"));
       button.setAttribute("data-done", "");
     } catch {
       const range = document.createRange();
@@ -215,10 +220,10 @@ function copies() {
       const selection = getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      button.textContent = say("js-selected");
+      mark("check", say("js-selected"));
     }
     setTimeout(() => {
-      button.textContent = say("js-copy");
+      mark("copy", say("js-copy"));
       button.removeAttribute("data-done");
     }, 1800);
   });

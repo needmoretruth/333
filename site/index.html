@@ -9,128 +9,93 @@
 <meta property="og:description" content="{{a:home-meta-og-description}}">
 <meta property="og:type" content="website">
 {{html:head}}
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#161412">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3f1">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1614">
 <script src="/assets/theme.js?v={{version}}"></script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/assets/fonts/wanted-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/tokens.css?v={{version}}">
+<link rel="preload" href="/assets/fonts/plex/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts/plex/ui-font.css?v={{version}}">
+<link rel="stylesheet" href="/assets/fonts/brand/brand-font.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/tokens.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/base.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/motion.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/chrome.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/components.css?v={{version}}">
 <link rel="stylesheet" href="/assets/site.css?v={{version}}">
 <link rel="stylesheet" href="/assets/home.css?v={{version}}">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://the333.dev/#organization","name":"333","url":"https://the333.dev/","logo":"https://the333.dev/favicon.svg","sameAs":["https://github.com/needmoretruth/333"]},{"@type":"WebSite","@id":"https://the333.dev/#website","name":"333","url":"https://the333.dev/","publisher":{"@id":"https://the333.dev/#organization"}}]}</script>
 </head>
-<body class="home">
-<a class="skip" href="#main">{{t:skip}}</a>
-<header class="top">
-  <a class="logo" href="{{base}}/" aria-current="page" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
-  <nav aria-label="{{a:nav-label}}">
-    <a href="{{base}}/network">{{t:nav-network}}</a>
-    <a href="{{base}}/status">{{t:nav-status}}</a>
-    <a href="{{base}}/law">{{t:nav-law}}</a>
-    <a href="{{base}}/scripture">{{t:nav-scripture}}</a>
-    <a href="{{base}}/about">{{t:nav-about}}</a>
-    <a href="{{base}}/start">{{t:nav-start}}</a>
-  </nav>
-  <a class="state" href="{{base}}/network" data-live="state"><span class="dot {{site_dot}}"></span><span class="word">{{site_state}}</span></a>
-  <button class="theme" type="button" data-theme-switch aria-label="{{a:theme-switch}}"><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.75v2.1M12 19.15v2.1M2.75 12h2.1M19.15 12h2.1M5.46 5.46l1.48 1.48M17.06 17.06l1.48 1.48M5.46 18.54l1.48-1.48M17.06 6.94l1.48-1.48"></path></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.25 14.9A7.5 7.5 0 0 1 9.1 4.75a7.5 7.5 0 1 0 10.15 10.15Z"></path></svg></button>
-  <details class="menu">
-    <summary aria-label="{{a:nav-menu}}">{{t:nav-menu}}</summary>
-    <div class="sheet">
-      <a href="{{base}}/network">{{t:nav-network}}</a>
-      <a href="{{base}}/status">{{t:nav-status}}</a>
-      <a href="{{base}}/law">{{t:nav-law}}</a>
-      <a href="{{base}}/scripture">{{t:nav-scripture}}</a>
-      <a href="{{base}}/about">{{t:nav-about}}</a>
-      <a href="{{base}}/start">{{t:nav-start}}</a>
-    </div>
-  </details>
-</header>
+<body class="nmt-body home">
+<a class="skip-link" href="#main">{{t:skip}}</a>
+{{html:top}}
 {{html:offer}}
 
 <main id="main">
   <section class="hero" aria-labelledby="hero-title">
     <canvas class="vigil" aria-hidden="true"></canvas>
-    <div class="hero-text">
+    <div class="hero-text page-box">
       <h1 id="hero-title" class="hero-mark">333</h1>
       <p class="hero-line">{{t:home-hero-line}}</p>
-      <div class="actions">
-        <a class="button main" href="{{base}}/start">{{t:home-take}}</a>
-        <a class="button" href="{{base}}/network">{{t:home-see-network}}</a>
+      <div class="hero-actions">
+        <a class="nmt-btn" data-size="xl" href="{{base}}/start">{{t:home-take}}</a>
+        <a class="nmt-btn" data-variant="secondary" data-size="xl" href="{{base}}/network">{{t:home-see-network}}</a>
       </div>
     </div>
-    <p class="hero-foot mono" data-live="hero">{{t:home-hero-foot|praying|epoch}}{{html:line_epoch}}</p>
+    <p class="hero-foot page-box"><a class="nmt-badge" data-size="lg" data-tone="{{site_tone}}" href="{{base}}/network" data-live="state"><span class="nmt-dot" data-live></span><span class="word">{{site_state}}</span></a><span class="hero-now" data-live="hero">{{t:home-hero-foot|praying|epoch}}{{html:line_epoch}}</span></p>
   </section>
 
-  <section class="band first" aria-label="{{a:home-note-label}}">
-    <div class="column">
-      <div class="note">
-        <p>{{t:home-note}}</p>
+  <section class="band page-box" aria-label="{{a:home-note-label}}">
+    <div class="nmt-banner" data-tone="neutral"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg?v={{version}}#info"></use></svg><p>{{t:home-note}}</p></div>
+  </section>
+
+  <section class="band page-box" aria-labelledby="story-title">
+    <div class="nmt-head"><h2 id="story-title">{{t:home-story-label}}</h2></div>
+    <ol class="story">
+      <li class="nmt-card"><span class="story-n">1</span><p>{{t:home-story-1}}</p></li>
+      <li class="nmt-card"><span class="story-n">2</span><p>{{t:home-story-2}}</p></li>
+      <li class="nmt-card"><span class="story-n">3</span><p>{{t:home-story-3}}</p></li>
+      <li class="nmt-card"><span class="story-n">4</span><p>{{t:home-story-4}}</p></li>
+      <li class="nmt-card"><span class="story-n">5</span><p>{{t:home-story-5}}</p></li>
+      <li class="nmt-card"><span class="story-n">6</span><p>{{t:home-story-6}}</p></li>
+    </ol>
+  </section>
+
+  <section class="band page-box" aria-labelledby="now-title">
+    <div class="nmt-head"><h2 id="now-title">{{t:home-now-title}}</h2><a href="{{base}}/network">{{t:home-see-network}}</a></div>
+    <div class="nmt-card figures" data-live="figures">
+      <div class="nmt-stat"><span class="nmt-stat-value" data-figure="praying">{{praying}}</span><span class="nmt-stat-label">{{t:figure-praying}}</span></div>
+      <div class="nmt-stat"><span class="nmt-stat-value" data-figure="believers">{{believers}}</span><span class="nmt-stat-label">{{t:figure-believers}}</span></div>
+      <div class="nmt-stat"><span class="nmt-stat-value" data-figure="epoch"><span data-epoch>{{epoch}}</span></span><span class="nmt-stat-label">{{t:figure-epoch}}{{html:line_epoch}}</span></div>
+      <div class="nmt-stat"><span class="nmt-stat-value"><time datetime="{{epoch_ends_utc}}" data-countdown>{{epoch_ends_said}}</time></span><span class="nmt-stat-label">{{t:figure-ends}}</span></div>
+    </div>
+    <p class="fine">{{t:home-now-note}}</p>
+  </section>
+
+  <section class="band page-box join" aria-labelledby="join-title">
+    <div class="nmt-card join-card">
+      <div class="join-text">
+        <h2 id="join-title">{{t:home-join-title}}</h2>
+        <p>{{t:home-join-lede}}</p>
       </div>
-    </div>
-  </section>
-
-  <section class="story" aria-label="{{a:home-story-label}}">
-    <div class="story-pin">
-      <ol class="captions">
-        <li>{{t:home-story-1}}</li>
-        <li>{{t:home-story-2}}</li>
-        <li>{{t:home-story-3}}</li>
-        <li>{{t:home-story-4}}</li>
-        <li>{{t:home-story-5}}</li>
-        <li>{{t:home-story-6}}</li>
-      </ol>
-    </div>
-  </section>
-
-  <section class="band" aria-labelledby="now-title">
-    <div class="wide">
-      <h2 id="now-title">{{t:home-now-title}}</h2>
-      <dl class="figures" data-live="figures">
-        <div><dt>{{t:figure-praying}}</dt><dd data-figure="praying">{{praying}}</dd></div>
-        <div><dt>{{t:figure-believers}}</dt><dd data-figure="believers">{{believers}}</dd></div>
-        <div><dt>{{t:figure-epoch}}</dt><dd data-figure="epoch"><span data-epoch>{{epoch}}</span>{{html:line_epoch}}</dd></div>
-        <div><dt>{{t:figure-ends}}</dt><dd data-figure="ends"><time datetime="{{epoch_ends_utc}}" data-countdown>{{epoch_ends_said}}</time></dd></div>
-      </dl>
-      <p class="center dim below">{{t:home-now-note}}</p>
-      <div class="actions"><a class="button" href="{{base}}/network">{{t:home-see-network}}</a></div>
-    </div>
-  </section>
-
-  <section class="band" aria-labelledby="join-title">
-    <div class="column join">
-      <h2 id="join-title">{{t:home-join-title}}</h2>
-      <p class="lede">{{t:home-join-lede}}</p>
       {{html:get}}
     </div>
   </section>
 
-  <section class="band" aria-labelledby="cost-title">
-    <div class="column">
-      <h2 id="cost-title">{{t:home-cost-title}}</h2>
-      <p>{{t:home-cost-1}}</p>
-      <p>{{t:home-cost-2}}</p>
-      <p>{{t:home-cost-3}}</p>
-    </div>
+  <section class="band page-box" aria-labelledby="cost-title">
+    <div class="nmt-head"><h2 id="cost-title">{{t:home-cost-title}}</h2></div>
+    <ul class="cost nmt-cols">
+      <li class="nmt-card"><span class="nmt-tile" data-tone="mark"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg?v={{version}}#zap"></use></svg></span><p>{{t:home-cost-1}}</p></li>
+      <li class="nmt-card"><span class="nmt-tile" data-tone="mark"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg?v={{version}}#globe"></use></svg></span><p>{{t:home-cost-2}}</p></li>
+      <li class="nmt-card"><span class="nmt-tile" data-tone="mark"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg?v={{version}}#key-round"></use></svg></span><p>{{t:home-cost-3}}</p></li>
+    </ul>
   </section>
 </main>
 
-<footer class="foot">
-  <div class="wide">
-    <a class="logo" href="{{base}}/" aria-label="333"><svg viewBox="0 0 42 18" aria-hidden="true"><path d="M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547"></path></svg></a>
-    <a href="{{base}}/network">{{t:foot-network}}</a>
-    <a href="{{base}}/status">{{t:foot-status}}</a>
-    <a href="{{base}}/law">{{t:foot-law}}</a>
-    <a href="{{base}}/scripture">{{t:foot-scripture}}</a>
-    <a href="{{base}}/about">{{t:foot-about}}</a>
-    <a href="{{base}}/start">{{t:foot-start}}</a>
-    <a href="{{base}}/privacy">{{t:foot-privacy}}</a>
-    <a href="https://github.com/needmoretruth/333">GitHub</a>
-  </div>
-  {{html:languages}}
-</footer>
+{{html:foot}}
 <script type="application/json" id="network-data">{{json:network}}</script>
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/home.js?v={{version}}"></script>
 <script type="module" src="/assets/choose.js?v={{version}}"></script>
+<script type="module" src="/assets/ui/behave.js?v={{version}}"></script>
 </body>
 </html>

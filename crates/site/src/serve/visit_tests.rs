@@ -129,7 +129,7 @@ async fn the_front_door_follows_the_browser_until_the_visitor_picks() {
     ];
     let (status, _, home) = visit(&state, "/", &picked).await;
     assert_eq!(status, StatusCode::OK);
-    assert!(!home.contains(r#"class="offer""#), "English was picked");
+    assert!(!home.contains(r#"class="offer "#), "English was picked");
 
     // Elsewhere the address stays and the page offers the wanted language.
     let (status, _, start) = visit(
@@ -141,12 +141,12 @@ async fn the_front_door_follows_the_browser_until_the_visitor_picks() {
     assert_eq!(status, StatusCode::OK);
     assert!(
         start.contains(
-            r#"<div class="offer" lang="ko"><div class="wide"><a href="/ko/start" hreflang="ko""#
-        ),
+            r#"<div class="offer page-box" lang="ko"><div class="nmt-banner" data-tone="info">"#
+        ) && start.contains(r#"<a href="/ko/start" hreflang="ko""#),
         "{start}"
     );
     let (_, _, korean) = visit(&state, "/ko/start", &[("accept-language", "ko")]).await;
-    assert!(!korean.contains(r#"class="offer""#));
+    assert!(!korean.contains(r#"class="offer "#));
     let (_, _, english) = visit(&state, "/ko/start", &[("cookie", "lang=en")]).await;
     assert!(english.contains(r#"<a href="/start" hreflang="en""#));
 }

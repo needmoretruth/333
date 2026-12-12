@@ -4,7 +4,7 @@
 // "333-theme" event whenever what is shown changes.
 (function () {
   var KEY = "333-theme";
-  var GROUND = { light: "#ffffff", dark: "#161412" };
+  var GROUND = { light: "#f4f3f1", dark: "#1a1614" };
   var root = document.documentElement;
   var system = matchMedia("(prefers-color-scheme: dark)");
   var chosen = null;

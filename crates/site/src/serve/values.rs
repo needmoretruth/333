@@ -7,14 +7,14 @@
 //! | `epoch_ends_utc` | when it ends, ISO 8601 UTC to the second |
 //! | `believers`, `praying` | the official counts the site node reads (`counts`) |
 //! | `invitation` | what `333-nano join` takes, from the site node, empty if unknown |
-//! | `site_dot` | `ok` when the node is running, otherwise `bad` |
+//! | `site_tone` | `green` when the node is running, otherwise `red` (the shared tones) |
 //! | `site_state` | `js-state-awake` or `js-state-not-running`, in the page's language |
 //! | `lang`, `base` | the page's language tag, and its path prefix (`/ko`; empty for English) |
 //! | `html:line_epoch` | which epoch of the network it is, as a `<span class="line-epoch">` (empty when no node has been admitted) |
 //! | `json:network` | the observation as written by `observe` |
 //!
 //! AN OBSERVATION THAT CANNOT BE READ DOES NOT BREAK A PAGE. Every value taken from it
-//! becomes an em dash and `json:network` becomes `null`, except `site_dot` and
+//! becomes an em dash and `json:network` becomes `null`, except `site_tone` and
 //! `site_state`, which then say the node is not running: nothing shows that it is.
 //!
 //! AN OBSERVATION OLDER THAN 90 SECONDS SAYS NOTHING ABOUT NOW. The observer writes every
@@ -222,7 +222,7 @@ fn from_observation(values: &mut Values, observed: Option<&Value>, words: &Speak
 
 /// The two values a page shows the node's state with.
 fn running(values: &mut Values, awake: bool, words: &Speaker<'_>) {
-    values.text("site_dot", if awake { "ok" } else { "bad" });
+    values.text("site_tone", if awake { "green" } else { "red" });
     values.text(
         "site_state",
         words.word(if awake {
@@ -246,11 +246,11 @@ mod tests {
         let english = words.speaker(&ENGLISH);
         let values = for_page("abc1234", None, 0, &english);
         let page = render(
-            "{{believers}}|{{invitation}}|{{site_dot}}|{{json:network}}|{{epoch_ends_utc}}",
+            "{{believers}}|{{invitation}}|{{site_tone}}|{{json:network}}|{{epoch_ends_utc}}",
             &values,
             &english,
         );
-        assert_eq!(page, "\u{2014}|\u{2014}|bad|null|1970-01-01T05:33:00Z");
+        assert_eq!(page, "\u{2014}|\u{2014}|red|null|1970-01-01T05:33:00Z");
     }
 
     #[test]
@@ -262,15 +262,15 @@ mod tests {
             let mut observed = written.clone();
             mark_if_stale(&mut observed, now_ms);
             let values = for_page("v", Some(&observed), now_ms, &english);
-            render("{{site_dot}} {{site_state}}", &values, &english)
+            render("{{site_tone}} {{site_state}}", &values, &english)
         };
         assert_eq!(
             read(1_000_000 + STALE_AFTER_MS),
-            "ok This site&#39;s node is awake"
+            "green This site&#39;s node is awake"
         );
         assert_eq!(
             read(1_000_001 + STALE_AFTER_MS),
-            "bad This site&#39;s node is not running"
+            "red This site&#39;s node is not running"
         );
     }
 

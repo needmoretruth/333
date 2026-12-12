@@ -1,66 +1,140 @@
-/* The home page: the vigil in 3D, then the story on a pinned stage. */
-
-:root { --caption: clamp(1.375rem, 1.1rem + 1.1vw, 2.25rem); }
+/* The home page: the vigil in 3D over the first screen, then how 333 works, the network now, the
+   program and what to know, each a band of shared cards. */
 
 .hero {
   position: relative;
-  min-height: calc(100svh - var(--header));
-  display: grid; place-items: center;
-  overflow: hidden;
   isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: min(calc(100svh - var(--hdr)), 920px);
+  overflow: hidden;
 }
-.vigil { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; touch-action: pan-y; }
-.hero-text { text-align: center; padding: 0 var(--gutter); }
+.vigil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+}
+.hero-text {
+  padding-bottom: var(--s-10);
+  text-align: center;
+}
 .hero-mark {
-  font: 900 clamp(6rem, 3rem + 16vw, 15rem)/.9 var(--sans);
-  letter-spacing: -.05em; font-variant-numeric: tabular-nums;
-  color: var(--ink);
-  margin: 0 0 .18em;
+  margin: 0 0 var(--s-4);
+  color: var(--fg-strong);
+  font: 600 clamp(6rem, 3rem + 16vw, 15rem) / 0.9 var(--font-brand);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
 }
 /* With the 3D numerals drawn, the text 333 stays for readers and machines and steps out of sight. */
-.has-3d .hero-mark { opacity: 0; height: clamp(11rem, 7rem + 18vw, 19rem); }
-.hero-line { font: 600 var(--caption)/1.3 var(--sans); letter-spacing: -.02em; max-width: 20em; margin: 0 auto 1.4em; color: var(--ink); text-wrap: balance; }
+.has-3d .hero-mark {
+  height: clamp(11rem, 7rem + 18vw, 19rem);
+  opacity: 0;
+}
+.hero-line {
+  max-width: 20em;
+  margin: 0 auto var(--s-7);
+  color: var(--fg-strong);
+  font-size: var(--t-h1);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: var(--lh-tight);
+  text-wrap: balance;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-3);
+}
 .hero-foot {
-  position: absolute; left: var(--gutter); right: var(--gutter); bottom: 22px; margin: 0;
-  text-align: center; font-size: var(--small); color: var(--faint);
+  position: absolute;
+  inset: auto 0 var(--s-6);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+  text-align: center;
 }
-.hero-foot span { color: var(--dim); }
-
-.band.first { padding-top: clamp(40px, 6vw, 80px); }
-.below { margin: 18px 0 26px; }
-.small-gap { margin-top: .8em; }
-.band h3 { text-align: left; }
-.band .lede { margin-bottom: 1.1em; }
-
-/* The story. Without a script it is a list of sentences; with one, a pinned stage that the
-   scroll position drives, one sentence over its picture at a time. */
-.story { position: relative; }
-.story .captions { list-style: none; margin: 0 auto; padding: 48px var(--gutter); max-width: 36rem; }
-.story .captions li { font: 600 var(--caption)/1.35 var(--sans); letter-spacing: -.02em; margin: 0 0 1.2em; text-align: center; text-wrap: balance; }
-.story .stage { display: none; }
-
-.story.live { height: calc(var(--beats, 6) * 85svh + 100svh); }
-.story.live .story-pin {
-  position: sticky; top: var(--header);
-  height: calc(100svh - var(--header));
-  display: grid; grid-template-rows: auto auto; justify-items: center; align-content: center;
-  padding: clamp(28px, 6vh, 64px) var(--gutter) clamp(16px, 4vh, 40px);
+.hero-foot .nmt-badge {
+  text-decoration: none;
 }
-.story.live .captions { display: grid; padding: 0; width: min(100%, 24em); max-width: none; min-height: 3.9em; font-size: var(--caption); }
-.story.live .captions li {
-  grid-area: 1 / 1; margin: 0; font-size: 1em;
-  opacity: 0; transform: translateY(12px);
-  transition: opacity .45s var(--ease), transform .45s var(--ease);
+.hero-foot .line-epoch {
+  display: inline;
+  font-size: inherit;
 }
-.story.live .captions li.now { opacity: 1; transform: none; }
-.story.live .stage { display: block; width: min(100%, 1120px); height: min(40svh, 360px); margin-top: clamp(16px, 4vh, 40px); }
-
-.progress { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; }
-.progress i { width: 18px; height: 2px; background: var(--rule-strong); }
-.progress i.on { background: var(--seal); }
-
-@media (prefers-reduced-motion: reduce) {
-  .story.live .captions li { transition: none; transform: none; }
+.hero-foot .line-epoch:not(:empty)::before {
+  content: " · ";
 }
-.hero-foot .line-epoch { display: inline; margin: 0; font: inherit; color: var(--faint); }
-.hero-foot .line-epoch:not(:empty)::before { content: " · "; }
+@media (max-width: 639px) {
+  .hero-actions > .nmt-btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* How it works: six sentences, numbered, in cards. */
+.story {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.story-n {
+  display: block;
+  margin-bottom: var(--s-3);
+  color: var(--mark-text);
+  font: 600 var(--t-title) / 1 var(--font-brand);
+  font-variant-numeric: tabular-nums;
+}
+.story p {
+  color: var(--fg);
+  font-size: var(--t-body);
+  line-height: 1.65;
+}
+
+/* The program: what it is on the left, the button for this computer on the right. */
+.join-card {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--s-6) var(--s-10);
+  padding: var(--s-8);
+}
+.join-text h2 {
+  margin: 0 0 var(--s-2);
+  font-size: var(--t-h2);
+}
+.join-text p {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--t-body-lg);
+}
+@media (max-width: 860px) {
+  .join-card {
+    grid-template-columns: minmax(0, 1fr);
+    padding: var(--s-6);
+  }
+}
+
+/* What to know: three cards, each with its picture. */
+.cost {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cost .nmt-tile {
+  margin-bottom: var(--s-4);
+}
+.cost p {
+  color: var(--fg);
+  font-size: var(--t-body);
+  line-height: 1.65;
+}

@@ -7,14 +7,14 @@
 use std::sync::Arc;
 
 use hyper::body::Body;
-use hyper::header::{ALLOW, HeaderValue};
+use hyper::header::{ALLOW, CACHE_CONTROL, HeaderValue};
 use hyper::{Method, Request, StatusCode};
 use n333_core::epoch::unix_now_millis;
 
 use super::respond::{self, Reply};
 use super::state::State;
 use super::visitor::Visitor;
-use super::{gateway, meeting, pages, values};
+use super::{gateway, meeting, pages, statics, values};
 use crate::site::ENGLISH;
 
 /// Answer one request, with the headers every answer carries.
@@ -60,7 +60,18 @@ where
         "/api/status" if readable => blocking(state, pages::status_api).await,
         "/api/board" if readable => board_api(&state),
         "/sitemap.xml" if readable => blocking(state, pages::sitemap).await,
-        _ if readable => blocking(state, move |state| pages::any(state, &path, &visitor)).await,
+        _ if readable => {
+            let versioned = path.starts_with("/assets/")
+                && request.uri().query().is_some_and(statics::names_version);
+            let mut reply = blocking(state, move |state| pages::any(state, &path, &visitor)).await;
+            // An asset the page names by version never goes stale.
+            if versioned && reply.status().is_success() {
+                reply
+                    .headers_mut()
+                    .insert(CACHE_CONTROL, HeaderValue::from_static(respond::IMMUTABLE));
+            }
+            reply
+        }
         _ => {
             let mut reply = refused("GET or HEAD\n");
             reply
@@ -394,7 +405,7 @@ mod tests {
         );
         let tor = network.split(r#"<g class="places tor">"#).nth(1).unwrap();
         assert!(tor.starts_with(r#"<circle class="ring""#), "{tor}");
-        assert!(network.contains(r#"data-pick="3331aaaaaaaaaaaaa">3331aaaaaaaa</button><span class="tag">this site</span>"#));
+        assert!(network.contains(r#"data-pick="3331aaaaaaaaaaaaa">3331aaaaaaaa</button><span class="nmt-badge">this site</span>"#));
         assert!(network.contains("<code>333-nano join 3331a@the333.dev:3333</code>"));
         assert!(!network.contains("id=\"tags\""), "no tags, no section");
         assert!(!network.contains("{{"), "every token is filled");

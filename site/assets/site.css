@@ -1,387 +1,488 @@
-/* the333.dev — the stylesheet every page shares. Values come from tokens.css (loaded first);
-   this file only arranges them. Flat: grounds, ink, fine rules, and the seal's vermilion for
-   what is alive. */
+/* the333.dev: how 333's pages are laid out on the shared look of the NMT sites. Every colour, size,
+   corner, font and part comes from assets/ui (tokens, base, chrome, components, written by the shared
+   design's `ui build`); this file only places them, and draws what is 333's own: the charts, the
+   epoch bar and the reading pages' verses. */
 
-:root {
-  --title: clamp(1.875rem, 1.25rem + 2.4vw, 3.25rem);
-  --lede: clamp(1.0625rem, 1rem + .35vw, 1.3125rem);
-  --body: clamp(1rem, .96rem + .18vw, 1.125rem);
-  --small: .875rem;
-
-  --gutter: clamp(20px, 4vw, 48px);
-  --column: 42rem;
-  --wide: 76rem;
-  --header: 64px;
+/* Words. The shared base keeps Korean words whole; Japanese and Chinese have no spaces to break at,
+   so they break between phrases (Japanese) or characters as their readers expect. */
+:lang(ja) {
+  word-break: auto-phrase;
 }
-
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header) + 16px); background: var(--ground); }
-body {
-  margin: 0;
-  min-height: 100vh;
-  background: var(--ground);
-  color: var(--ink);
-  font: 400 var(--body)/1.65 var(--sans);
-  font-feature-settings: "ss01" 0;
-  -webkit-font-smoothing: antialiased;
-  overflow-wrap: anywhere;
+:lang(zh-Hans),
+:lang(zh-Hant) {
+  word-break: normal;
 }
-/* Korean breaks lines between words, as Korean is written; a word longer than the line still wraps. */
-:lang(ko) { word-break: keep-all; }
-/* Japanese has no spaces; the browser breaks it between phrases where it can. */
-:lang(ja) { word-break: auto-phrase; }
-img, svg, canvas { display: block; max-width: 100%; }
-a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--rule-strong); }
-a:hover { text-decoration-color: currentColor; }
-:focus-visible { outline: 2px solid var(--seal); outline-offset: 3px; border-radius: 2px; }
-::selection { background: var(--seal); color: var(--on-seal); }
-.skip { position: absolute; left: -999px; top: 8px; z-index: 50; background: var(--ink); color: var(--on-ink); padding: 8px 12px; }
-.skip:focus { left: 8px; }
-.sr, .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-
-/* The mark: 333 in its own drawn numerals, a flat top and a round bowl, one stroke a fifth
-   of their height. Ink on the ground, no box. */
-.logo { display: inline-flex; align-items: center; flex: none; height: 44px; color: var(--ink); text-decoration: none; }
-.logo svg { display: block; height: 22px; width: auto; overflow: visible; }
-.logo path { fill: none; stroke: currentColor; stroke-width: 3.6; stroke-miterlimit: 10; }
-
-/* Header */
-.top {
-  position: sticky; top: 0; z-index: 30;
-  height: var(--header);
-  display: flex; align-items: center; gap: 36px;
-  padding: 0 var(--gutter);
-  background: var(--ground);
-  border-bottom: 1px solid var(--rule);
+canvas {
+  display: block;
 }
-.top nav { display: flex; gap: 28px; flex: 1; align-self: stretch; }
-.top nav a {
-  display: flex; align-items: center; text-decoration: none; color: var(--dim);
-  font-size: .9375rem; font-weight: 500; white-space: nowrap; overflow-wrap: normal;
-  border-bottom: 2px solid transparent; margin-bottom: -1px; padding-top: 2px;
+main a:not([class]) {
+  color: var(--fg-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: color-mix(in srgb, var(--fg-strong) 32%, transparent);
 }
-.top nav a:hover { color: var(--ink); }
-.top nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
-.top .state { margin-left: auto; }
-.theme {
-  flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0;
-  border: 1px solid var(--rule-strong); border-radius: var(--r-control); background: none; color: var(--ink); cursor: pointer;
-  transition: transform .2s var(--spring);
-}
-.theme:active { transform: scale(.92); }
-.theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.theme .moon { display: none; }
-:root[data-theme="dark"] .theme .sun { display: none; }
-:root[data-theme="dark"] .theme .moon { display: block; }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .theme .sun { display: none; }
-  :root:not([data-theme="light"]) .theme .moon { display: block; }
-}
-.menu { display: none; }
-/* The header's six pages and the state fit in one line from 68em in every language (Spanish is the
-   longest); below that they move into the menu. */
-@media (max-width: 68em) {
-  .top { gap: 12px; --header: 56px; height: 56px; }
-  .top nav { display: none; }
-  .top .state .word { display: none; }
-  .menu { display: block; position: relative; }
-  .menu summary {
-    list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; padding: 0 2px 0 6px;
-    color: var(--ink); font-weight: 600; font-size: .9375rem;
+@media (hover: hover) {
+  main a:not([class]):hover {
+    text-decoration-color: var(--mark-edge);
   }
-  .menu summary::-webkit-details-marker { display: none; }
-  .menu[open] .sheet { display: grid; }
-  .sheet {
-    display: none; position: fixed; left: 0; right: 0; top: 56px;
-    padding: 4px var(--gutter) 20px;
-    background: var(--ground); border-bottom: 1px solid var(--rule);
-  }
-  .sheet a { min-height: 52px; display: flex; align-items: center; text-decoration: none; font-size: 1.0625rem; font-weight: 500; border-bottom: 1px solid var(--rule); }
-  .top .state { margin-left: auto; }
 }
-
-/* A state: a small dot, always with a word beside it. The seal's colour is "alive". */
-.state { display: inline-flex; align-items: center; gap: 8px; font-size: var(--small); color: var(--dim); white-space: nowrap; text-decoration: none; }
-.state:hover .word { color: var(--ink); }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
-.dot.ok { background: var(--seal); }
-.dot.quiet { background: var(--quiet); }
-.dot.later { background: none; box-shadow: inset 0 0 0 1.5px var(--faint); }
-.dot.bad { background: var(--bad); }
-
-/* Type */
-h1, h2, h3 { font-family: var(--sans); font-weight: 700; letter-spacing: -.028em; line-height: 1.1; margin: 0; text-wrap: balance; }
-h2 { font-size: var(--title); }
-h3 { font-size: clamp(1.1875rem, 1.05rem + .5vw, 1.5rem); letter-spacing: -.018em; margin-top: 2.2em; margin-bottom: .5em; }
-p { margin: 0 0 1.1em; }
-.lede { font-size: var(--lede); line-height: 1.55; color: var(--ink); }
-.dim { color: var(--dim); }
-.mono, code, kbd, pre { font-family: var(--mono); font-size: .84em; letter-spacing: -.01em; }
-code { background: var(--raised); border-radius: 3px; padding: .12em .36em; }
-
-/* Columns and bands */
-.column { width: min(100% - 2 * var(--gutter), var(--column)); margin-inline: auto; }
-.wide { width: min(100% - 2 * var(--gutter), var(--wide)); margin-inline: auto; }
-.band { padding: clamp(56px, 7vw, 104px) 0; }
-/* A section's head: its name and one line on the left, its figures on the right, over a
-   rule; what the section is about takes the full width under it. */
-.sec-head {
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 20px 48px;
-  padding-bottom: 20px; margin-bottom: 28px; border-bottom: 1.5px solid var(--ink);
+code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
 }
-.sec-head h2 { margin: 0; font-size: clamp(1.75rem, 1.25rem + 1.5vw, 2.5rem); letter-spacing: -.035em; }
-.sec-head p { margin: .5em 0 0; max-width: 36rem; color: var(--dim); }
-.tally { display: flex; gap: clamp(24px, 3vw, 44px); margin: 0; }
-.tally dt { font-size: var(--small); color: var(--dim); }
-.tally dd { margin: 2px 0 0; font: 800 clamp(1.75rem, 1.3rem + 1.3vw, 2.5rem)/1 var(--sans); letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--ink); }
-.band + .band { border-top: 1px solid var(--rule); }
-.band > h2, .band > .column > h2, .band > .wide > h2 { margin-bottom: .55em; }
-.band > h2 + .dim { margin-top: -.2em; }
-.band .center { text-align: center; }
-
-/* Surfaces: a ruled box, never a shadow. */
-.panel { border: 1px solid var(--rule); border-radius: var(--r-panel); padding: clamp(18px, 2.4vw, 28px); }
-
-/* Buttons: the name of where they go. */
-.actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-.button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 44px; padding: 0 20px; border-radius: var(--r-control);
-  font: 600 1rem/1 var(--sans); text-decoration: none; cursor: pointer;
-  border: 1.5px solid var(--ink); background: none; color: var(--ink);
-  transition: transform .2s var(--spring), background-color .15s var(--ease), color .15s var(--ease);
+:not(pre) > code {
+  padding-inline: var(--s-1);
+  border-radius: var(--r-sm);
+  background: var(--fill);
 }
-.button:hover { background: var(--ink); color: var(--on-ink); }
-.button:active { transform: scale(.96); }
-.button.main { background: var(--seal); border-color: var(--seal); color: var(--on-seal); }
-.button.main:hover { background: var(--seal-ink); border-color: var(--seal-ink); }
-
-/* A command to copy */
-.command { display: flex; align-items: stretch; border-radius: var(--r-control); overflow: hidden; background: var(--raised); }
-/* A long command wraps at its spaces (a word only when it alone is too long), never
-   hidden past the edge of a phone; copying takes the text as written. */
-.command code { flex: 1; min-width: 0; background: none; border-radius: 0; padding: 15px 16px; font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.command button {
-  flex: none; min-width: 76px; border: 0; border-left: 1px solid var(--rule); background: none; color: var(--ink);
-  font: 600 .875rem var(--sans); cursor: pointer;
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.command button:hover { background: var(--ink); color: var(--on-ink); }
-.command button[data-done] { color: var(--seal-ink); }
-/* A prompt for an AI: several lines that wrap, copied whole. */
-.command.prompt code { white-space: pre-wrap; overflow-wrap: break-word; line-height: 1.6; font-size: .8125rem; }
-/* Narrow screens: the copy button goes under a prompt or a block of several commands, so the text has the width. */
-@media (max-width: 560px) {
-  .command.prompt, .command.lines { flex-direction: column; }
-  .command.prompt button, .command.lines button { border-left: 0; border-top: 1px solid var(--rule); min-height: 44px; }
-}
-
-pre.block {
-  background: var(--raised); border-radius: var(--r-control);
-  padding: 15px 16px; overflow-x: auto; white-space: pre; overflow-wrap: normal; line-height: 1.75; font-size: .8125rem;
-}
-
-details.more { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin: 1.4em 0; }
-details.more > summary { cursor: pointer; padding: 14px 0; font-weight: 600; min-height: 44px; }
-details.more > div { padding: 0 0 8px; }
-
-/* Numbers that change with the network: big figures over rules. */
-.figures { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; border-top: 1.5px solid var(--ink); }
-.figures > div { padding: 18px 20px 4px 0; }
-.figures > div + div { padding-left: 20px; border-left: 1px solid var(--rule); }
-.figures dt { font-size: var(--small); color: var(--dim); }
-.figures dd { margin: 6px 0 0; font: 700 clamp(1.75rem, 1.25rem + 1.6vw, 2.875rem)/1.05 var(--sans); letter-spacing: -.03em; color: var(--ink); font-variant-numeric: tabular-nums; }
-.figures dd time { font-size: .62em; letter-spacing: -.01em; }
-@media (max-width: 760px) {
-  .figures { grid-template-columns: repeat(2, 1fr); }
-  .figures > div:nth-child(odd) { padding-left: 0; border-left: 0; }
-  .figures > div:nth-child(n + 3) { border-top: 1px solid var(--rule); }
-}
-
-/* Footer */
-.foot { border-top: 1px solid var(--rule); padding: 36px 0 64px; color: var(--dim); font-size: .9375rem; }
-.foot .wide { display: flex; flex-wrap: wrap; gap: 12px 26px; align-items: center; }
-.foot a { color: var(--dim); text-decoration: none; }
-.foot a:hover { color: var(--ink); }
-.foot .logo { margin-right: 10px; }
-.foot .logo svg { height: 16px; }
-.foot .langs { display: flex; flex-wrap: wrap; gap: 8px 20px; width: min(100% - 2 * var(--gutter), var(--wide)); margin: 22px auto 0; font-size: var(--small); }
-.foot .langs a[aria-current] { color: var(--ink); font-weight: 600; }
-/* Which epoch of the network it is, counted from its first, beside the epoch number. */
-.line-epoch { display: block; margin-top: 4px; font: 400 var(--small)/1.3 var(--sans); letter-spacing: 0; color: var(--dim); white-space: normal; }
-.line-epoch:empty { display: none; }
-
-/* Long reading pages */
-.reading { padding: clamp(48px, 7vw, 96px) 0 clamp(72px, 9vw, 120px); }
-.reading h1 { font-size: clamp(2.25rem, 1.4rem + 3.4vw, 4rem); letter-spacing: -.035em; margin-bottom: .4em; }
-.reading h2 { margin: 2.2em 0 .6em; font-size: clamp(1.5rem, 1.15rem + 1.3vw, 2.25rem); }
-.reading .rule { border-top: 1.5px solid var(--ink); padding: 18px 0 4px; margin: 2em 0; }
-.reading .rule h3 { margin-top: 0; }
-.reading .rule p:last-child { margin-bottom: 0; }
-.reading ol { padding-left: 1.4em; }
-/* The law's numbered lists run past 100, so all of them leave room for three digits. */
-.reading ol[start] { padding-left: 2.2em; }
-.reading li { margin-bottom: .5em; }
-.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 1.6em 0 0; padding: 0; list-style: none; }
-.toc a {
-  display: inline-flex; min-height: 40px; align-items: center; padding: 0 14px;
-  border: 1px solid var(--rule-strong); border-radius: var(--r-control); text-decoration: none; color: var(--ink); font-size: .9375rem; font-weight: 500;
-}
-.toc a:hover { border-color: var(--ink); }
-
-.note { border-left: 3px solid var(--seal); padding: 4px 0 4px clamp(16px, 2.4vw, 24px); color: var(--dim); }
-.note b { color: var(--ink); display: block; margin-bottom: .5em; font-size: 1.0625rem; }
-.note p:last-child { margin-bottom: 0; }
-
-/* Charts the server draws as inline SVG (status, network): every look they have comes from
-   here, since the pages' policy allows no inline style. Praying now is the seal's colour,
-   believers ink, nodes a dotted dim line, so they are told apart by more than colour. */
-.chart { margin: 0 0 1.6em; }
-/* The plot stretches to its box; its numbers and dates are page text around it. */
-.chart .plot {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: clamp(180px, 22vw, 300px) auto;
-  column-gap: 14px; margin-top: 14px; color: var(--dim); font-size: var(--small); font-variant-numeric: tabular-nums; line-height: 1.3;
-}
-.chart .y { grid-column: 1; grid-row: 1; justify-self: end; }
-.chart .y.high { align-self: start; transform: translateY(-50%); }
-.chart .y.low { align-self: end; transform: translateY(50%); }
-.chart svg { grid-column: 2; grid-row: 1; width: 100%; height: 100%; overflow: visible; }
-.chart .x { grid-column: 2; display: flex; justify-content: space-between; gap: 16px; padding-top: 12px; }
-.chart .x span:last-child { text-align: right; }
-.chart .x span:nth-child(2):not(:last-child) { text-align: center; }
-.chart svg * { vector-effect: non-scaling-stroke; }
-.chart .grid { stroke: var(--rule-strong); stroke-width: 1; }
-.chart .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.chart .series.believers { stroke: var(--ink); stroke-width: 1.5; }
-.chart .series.praying { stroke: var(--seal); stroke-width: 2.5; }
-.chart .series.joined { stroke: var(--dim); stroke-width: 1.5; stroke-dasharray: 1 4; }
-.chart .point { fill: none; stroke-width: 6; stroke-linecap: round; }
-.chart .point.believers { stroke: var(--ink); }
-.chart .point.praying { stroke: var(--seal); }
-.chart .point.joined { stroke: var(--dim); }
-.chart figcaption { margin-top: .6em; color: var(--dim); font-size: .9375rem; }
-.chart-key { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 10px; padding: 0; list-style: none; color: var(--dim); font-size: .9375rem; }
-.chart-key li { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
-.chart-key .line { width: 22px; height: 0; border-top: 2.5px solid var(--seal); }
-.chart-key .line.believers { border-top: 1.5px solid var(--ink); }
-.chart-key .line.joined { border-top: 2px dotted var(--dim); }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
-}
-
-/* Pieces of the reading pages */
-.reading h2 + p, .reading h2 + div { margin-top: 0; }
-.reading .lede { margin-bottom: 1.4em; }
-.reading h3.part { font: 700 1.3125rem/1.3 var(--sans); letter-spacing: -.018em; color: var(--ink); margin: 2.4em 0 .6em; }
-.reading ol li b { color: var(--ink); }
-.reading ol { color: var(--dim); }
-.reading ol.steps { color: var(--ink); }
-.reading .verses p { color: var(--dim); font-size: 1.125rem; line-height: 1.7; }
-.reading .verses b { color: var(--ink); font-weight: 700; }
-.reading .invocation { text-align: center; font: 700 clamp(1.2rem, 1rem + .8vw, 1.5rem)/1.4 var(--sans); letter-spacing: -.015em; margin: 2.6em 0; }
-/* The scripture's verses: the number hangs in the margin, small and dim, so it is read as the
-   verse's number and the verse's words line up under one another. */
-.reading .verse { padding-left: 2.25rem; margin-bottom: .7em; }
-.reading .verse .n {
-  display: inline-block; width: 2.25rem; margin-left: -2.25rem; padding-right: .7rem; text-align: right;
-  color: var(--dim); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: pre;
-}
-.reading hr { border: 0; border-top: 1px solid var(--rule); margin: 2.6em 0; }
-.reading .where { font-family: var(--mono); font-size: .875rem; color: var(--dim); }
-.reading table { width: 100%; border-collapse: collapse; font-size: .9375rem; margin: 1em 0 1.4em; border-top: 1.5px solid var(--ink); }
-.reading th, .reading td { text-align: left; vertical-align: top; padding: 12px 10px 12px 0; border-bottom: 1px solid var(--rule); }
-.reading thead th { color: var(--dim); font-size: var(--small); font-weight: 600; }
-.reading td a { display: block; margin-bottom: 6px; font-family: var(--mono); font-size: .8125rem; }
 /* Words that are one thing (a command, a file name, a name with its particle) never break inside. */
-.w { white-space: nowrap; }
-.text-note { color: var(--dim); font-size: var(--small); margin: 0 0 1.6em; }
-.reading td .form { font-family: var(--sans); color: var(--dim); margin-right: 6px; }
-.reading .guess { display: block; margin-top: 4px; font-size: var(--small); color: var(--seal-ink); font-weight: 600; }
-.pick { margin: 1.4em 0 2em; }
-.pick p { color: var(--dim); }
-.pick label { display: block; font-weight: 600; margin: 1.1em 0 .4em; }
-.pick select {
-  width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-control);
-  background: var(--ground); color: var(--ink); border: 1.5px solid var(--rule-strong); font: inherit;
+.w {
+  white-space: nowrap;
 }
-.pick select:hover { border-color: var(--ink); }
-.invites { list-style: none; padding: 0; margin: 1.6em 0; display: grid; gap: 14px; }
-.invites li { min-width: 0; }
-.invites p { margin: 6px 2px 0; font-size: .9375rem; }
-.actions.left { justify-content: flex-start; margin-top: 1.6em; }
+.muted {
+  color: var(--fg-muted);
+}
+
+/* Bands: one subject each, in the page's width. */
+.band {
+  padding-block: var(--s-10) 0;
+}
+main > .band:last-child,
+main > :last-child {
+  padding-bottom: var(--space-foot);
+}
+.band > .nmt-head {
+  margin-bottom: var(--s-5);
+}
+/* Fine print: a line that qualifies what stands above it (how a number was counted, where a text comes
+   from, what to do if a step fails). */
+.fine {
+  margin: var(--s-3) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
+.lede {
+  color: var(--fg-muted);
+  font-size: var(--t-body-lg);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+}
+
+/* The language switch: the language being read, and a chevron for the menu of the others. */
+.lang-open {
+  gap: 2px;
+}
+.lang-chev {
+  width: 14px;
+  height: 14px;
+}
 
 /* The page offered in the visitor's own language, under the header. */
-.offer { background: var(--raised); border-bottom: 1px solid var(--rule); }
-.offer .wide { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
-.offer a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; text-decoration: none; }
-.offer a:hover { text-decoration: underline; }
-.offer button {
-  flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -10px; padding: 0;
-  border: 0; background: none; color: var(--dim); cursor: pointer;
+.offer {
+  padding-top: var(--s-3);
 }
-.offer button:hover { color: var(--ink); }
-.offer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; }
+.offer a {
+  color: var(--fg-strong);
+  font-weight: 600;
+}
 
-/* Take the program: the file for this computer on the left, what to do with it on the right. */
-.get-band { padding: clamp(40px, 6vw, 96px) 0 clamp(56px, 7vw, 104px); }
-.get-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(40px, 6vw, 112px); align-items: start; }
-.get-main h1 { font-size: clamp(2.25rem, 1.4rem + 3.4vw, 4rem); letter-spacing: -.035em; margin-bottom: .4em; }
-.get-main .lede { max-width: 34rem; margin-bottom: 1.5em; }
-.get { display: grid; justify-items: start; }
-.get .get-button.main { min-height: 56px; padding: 0 30px; font-size: 1.125rem; }
-.get-file { margin: 12px 0 0; color: var(--dim); font-size: var(--small); }
-.get-file code { background: none; padding: 0; font-size: .8125rem; }
-.get-alt { margin: 4px 0 0; font-size: .9375rem; }
-.get-ask { margin: 0 0 14px; font-size: var(--lede); font-weight: 600; }
-.get-ask a { font-weight: 600; }
-.get-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.get-more { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 28px 0 0; font-size: .9375rem; }
-.get-more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--dim); }
-.get-more a:hover { color: var(--ink); }
-.next { border-top: 1.5px solid var(--ink); padding-top: 22px; }
-.next-title { font-size: clamp(1.25rem, 1.1rem + .4vw, 1.5rem); letter-spacing: -.018em; margin: 0 0 20px; }
-.next ol.steps { list-style: none; counter-reset: step; padding: 0; margin: 0 0 1.4em; }
-.next ol.steps li { counter-increment: step; position: relative; padding: 0 0 18px 46px; margin: 0; }
-.next ol.steps li::before {
-  content: counter(step); position: absolute; left: 0; top: -1px;
-  display: grid; place-items: center; width: 30px; height: 30px; border: 1.5px solid var(--ink); border-radius: 50%;
-  font-weight: 700; font-size: .875rem; line-height: 1;
+/* Figures that change with the network, in a card: four across, two on a phone. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-6);
 }
-.next .command { margin: 10px 0 4px; }
-.next .command code { font-size: .8125rem; padding: 12px 14px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
-.next .cmd-for { margin: 14px 0 0; font-weight: 600; font-size: var(--small); }
-.next p { margin-bottom: .6em; }
-@media (max-width: 900px) {
-  .get-grid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) {
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.figures.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block: var(--s-4) var(--s-5);
+}
+.figures time {
+  font-size: 0.62em;
+  letter-spacing: -0.01em;
+}
+/* Which epoch of the network it is, counted from its first, beside the epoch number. */
+.line-epoch {
+  display: block;
+  color: var(--fg-muted);
+  font-size: var(--t-meta);
+  white-space: normal;
+}
+.line-epoch:empty {
+  display: none;
+}
+
+/* Lists of facts (status): a name and its value on one row, the value wrapping under itself when long. */
+.facts {
+  margin-block: var(--s-4) var(--s-6);
+}
+.facts dt,
+.facts dd {
+  margin: 0;
+}
+.facts .nmt-row-end {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  white-space: normal;
+  text-align: right;
+}
+.facts .line-epoch {
+  flex-basis: 100%;
+}
+/* A phone: the value under its name, so neither is squeezed into a column of single characters. */
+@media (max-width: 479px) {
+  .facts .nmt-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-1);
+  }
+  .facts .nmt-row-end {
+    justify-content: flex-start;
+    text-align: left;
+  }
+}
+
+/* Taking the program: the button for this computer, the file it gives, and the other ways. */
+.get {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-2);
+}
+.get-file,
+.get-alt {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
+.get-file {
+  font-family: var(--font-mono);
+  font-size: var(--t-meta);
+}
+.get-ask {
+  margin: 0;
+  color: var(--fg-strong);
+  font-size: var(--t-body-lg);
+  font-weight: 600;
+}
+.get-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.get-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-6);
+  margin: var(--s-3) 0 0;
+  font-size: var(--t-label);
+}
+.get-more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--h-md);
+  color: var(--fg-muted);
 }
 @media (max-width: 560px) {
-  .get .get-button.main { width: 100%; }
+  .get > .nmt-btn {
+    width: 100%;
+  }
+}
+.next h2 {
+  font-size: var(--t-h3);
+}
+.next .nmt-code {
+  margin-top: var(--s-2);
+}
+.nmt-code pre code {
+  font-size: inherit;
+}
+/* A prompt for an AI or a block of several commands: lines that wrap, copied whole. */
+.nmt-code.wrap pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* On a phone every command wraps, so none hides past the box's edge. */
+@media (max-width: 639px) {
+  .nmt-code pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+.nmt-code.ask pre {
+  font-family: var(--font-ui);
 }
 
-/* Every file, one link each. */
-.files { list-style: none; padding: 0; margin: 24px 0 28px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.files a {
-  display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 18px 20px;
-  border: 1px solid var(--rule-strong); border-radius: var(--r-control); text-decoration: none;
-  transition: border-color .15s var(--ease), transform .2s var(--spring);
+/* Every file, one card each. */
+.files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.files a:hover { border-color: var(--ink); }
-.files a:active { transform: scale(.98); }
-.files-for { font-weight: 600; font-size: 1.0625rem; }
-.files code { background: none; padding: 0; color: var(--dim); font-size: .8125rem; }
-@media (max-width: 900px) { .files { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .files { grid-template-columns: minmax(0, 1fr); } }
+.files .nmt-card {
+  height: 100%;
+}
+.files p {
+  font-family: var(--font-mono);
+  font-size: var(--t-meta);
+}
 
-/* The sections below: a name over two halves, each a readable measure, on a computer. */
-.start h2 { font-size: clamp(1.75rem, 1.25rem + 1.5vw, 2.5rem); letter-spacing: -.035em; }
-.start .measure { max-width: 46rem; }
-.split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(32px, 5vw, 96px); margin-top: 28px; }
-.split > div > h3:first-child { margin-top: 0; }
-.start .command { margin: 0 0 12px; }
-.get-band + .band { border-top: 1px solid var(--rule); }
-.start .rule { border-top: 1.5px solid var(--ink); padding: 18px 0 4px; margin: 2em 0; }
-.start ul:not(.files) { padding-left: 1.2em; }
-.start li { margin-bottom: .5em; }
-.command.ask code { font-family: var(--sans); font-size: .9375rem; letter-spacing: 0; }
-@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
+/* Reading pages: one column at a reading measure. */
+.reading {
+  padding-top: var(--s-9);
+}
+.reading > .nmt-prose,
+.reading > .page-box > .nmt-prose {
+  margin-inline: auto;
+}
+.reading h1 {
+  margin: 0 0 var(--s-4);
+  font-size: var(--t-page);
+  line-height: var(--lh-tight);
+}
+/* The page's parts, as a quiet line of links under its name. */
+.toc,
+.nmt-prose .toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-5);
+  margin: var(--s-4) 0 var(--s-8);
+  padding: 0;
+  list-style: none;
+  font-size: var(--t-nav);
+}
+.nmt-prose .toc li + li {
+  margin-top: 0;
+}
+.nmt-prose .toc a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--h-sm);
+  color: var(--fg-muted);
+  font-weight: 500;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .nmt-prose .toc a:hover {
+    color: var(--fg-strong);
+  }
+}
+/* A card in running text holds sentences of the text: they keep the text's size. */
+.nmt-prose .nmt-card > p,
+.split .nmt-card > p {
+  color: var(--fg);
+  font-size: var(--t-body);
+  line-height: var(--lh-body);
+}
+.nmt-prose .nmt-card > p.muted,
+.split .nmt-card > p.muted {
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
+.nmt-prose .muted {
+  color: var(--fg-muted);
+}
+.nmt-prose h3.part {
+  margin-top: var(--s-8);
+}
+.nmt-prose .nmt-card {
+  margin-block: var(--s-6);
+}
+.nmt-prose .nmt-card > p + p {
+  margin-top: var(--s-3);
+}
+.nmt-prose .nmt-code {
+  margin-block: var(--s-4);
+}
+/* The law's numbered lists run past 100, so all of them leave room for three digits. */
+.nmt-prose ol[start] {
+  padding-left: var(--s-8);
+}
+.where {
+  font-family: var(--font-mono);
+  font-size: var(--t-label);
+}
+.invocation {
+  margin-block: var(--s-8);
+  color: var(--fg-strong);
+  font-size: var(--t-title);
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+}
+/* The scripture's verses: the number hangs in the margin, small and quiet, so it is read as the
+   verse's number and the verse's words line up under one another. */
+.nmt-prose .verse {
+  padding-left: var(--s-8);
+}
+.nmt-prose .verse + .verse {
+  margin-top: var(--s-3);
+}
+.verse .n {
+  display: inline-block;
+  width: var(--s-8);
+  margin-left: calc(-1 * var(--s-8));
+  padding-right: var(--s-3);
+  color: var(--fg-hint);
+  font-size: var(--t-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: pre;
+}
 
+/* Two halves under one name, each a readable measure, on a computer. */
+.split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-8) var(--s-10);
+}
+@media (max-width: 900px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.split > .nmt-prose {
+  max-width: none;
+}
+
+/* Charts the server draws as inline SVG (status, network): every look they have comes from here,
+   since the pages' policy allows no inline style. Praying now is the mark's orange, believers the
+   ink, nodes a dotted quiet line, so they are told apart by more than colour. */
+.chart {
+  margin: 0;
+}
+.chart .plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: clamp(180px, 22vw, 300px) auto;
+  column-gap: var(--s-3);
+  margin-top: var(--s-3);
+  color: var(--fg-muted);
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+.chart .y {
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: end;
+}
+.chart .y.high {
+  align-self: start;
+  transform: translateY(-50%);
+}
+.chart .y.low {
+  align-self: end;
+  transform: translateY(50%);
+}
+.chart svg {
+  grid-row: 1;
+  grid-column: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.chart .x {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding-top: var(--s-3);
+}
+.chart .x span:last-child {
+  text-align: right;
+}
+.chart .x span:nth-child(2):not(:last-child) {
+  text-align: center;
+}
+.chart svg * {
+  vector-effect: non-scaling-stroke;
+}
+.chart .grid {
+  stroke: var(--edge);
+  stroke-width: 1;
+}
+.chart .series {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart .series.believers {
+  stroke: var(--fg-strong);
+  stroke-width: 1.5;
+}
+.chart .series.praying {
+  stroke: var(--facet-3);
+  stroke-width: 2.5;
+}
+.chart .series.joined {
+  stroke: var(--fg-hint);
+  stroke-width: 1.5;
+  stroke-dasharray: 1 4;
+}
+.chart .point {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+.chart .point.believers {
+  stroke: var(--fg-strong);
+}
+.chart .point.praying {
+  stroke: var(--facet-3);
+}
+.chart .point.joined {
+  stroke: var(--fg-hint);
+}
+.chart figcaption {
+  margin-top: var(--s-2);
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
+.chart-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  margin: 0 0 var(--s-2);
+  padding: 0;
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+  list-style: none;
+}
+.chart-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin: 0;
+}
+.chart-key .line {
+  width: 22px;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: var(--facet-3);
+}
+.chart-key .line.believers {
+  height: 2px;
+  background: var(--fg-strong);
+}
+.chart-key .line.joined {
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--fg-hint) 0 2px, transparent 2px 6px);
+}

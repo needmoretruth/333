@@ -1,226 +1,718 @@
-/* The network page. The graph is the stage: the whole width and most of the screen, with
-   the two official counts and the epoch on it, finding your node and the zoom as light
-   controls at its foot, and a node's card only once a node is chosen. Below it growth, the
-   map, what nodes say, and every node. A node praying now is the seal's colour; a believer
-   not praying now an ink ring; a node not yet a believer a small grey dot. */
+/* The network page. The graph is the stage: the whole width and most of the screen, with the two official
+   counts and the epoch on it, finding your node and the zoom as light controls at its foot, and a node's card
+   only once a node is chosen. Below it growth, the map, what nodes say, and every node. The graph, the epoch's
+   comb, the map and the marks are 333's own drawings, on the shared tokens: a node praying now is the brand's
+   orange, a believer not praying now an ink ring, a node not yet a believer a small quiet dot. */
 
 .stage {
   --rail: clamp(300px, 27vw, 420px);
   --run: 74px;
-  position: relative; height: calc(100svh - var(--header)); min-height: 720px; max-height: 1100px;
-  border-bottom: 1px solid var(--rule); overflow: hidden;
+  --edge-x: max(var(--gutter), (100% - var(--w-page)) / 2);
+  position: relative;
+  height: calc(100svh - var(--hdr));
+  min-height: 720px;
+  max-height: 1100px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--edge);
 }
-.sky-canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
-.sky-canvas.dragging { cursor: grabbing; }
-.sky-canvas.pointing { cursor: pointer; }
+.sky-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.sky-canvas.dragging {
+  cursor: grabbing;
+}
+.sky-canvas.pointing {
+  cursor: pointer;
+}
 
 /* What lies over the graph lets the pointer through, except where it can be used. */
-.rail, .side { position: absolute; top: 0; bottom: var(--run); pointer-events: none; }
-.rail a, .find, .zoom, .card, .side .legend { pointer-events: auto; }
+.rail,
+.side {
+  position: absolute;
+  top: 0;
+  bottom: var(--run);
+  pointer-events: none;
+}
+.rail a,
+.find,
+.zoom,
+.node-card,
+.side .legend {
+  pointer-events: auto;
+}
 
-/* The left rail: the page's name, then the two official counts at the size of the page's
-   subject, then finding your node. */
+/* The left rail: the page's name, then the two official counts at the size of the page's subject, then
+   finding your node. */
 .rail {
-  left: max(var(--gutter), (100% - var(--wide)) / 2); width: var(--rail);
-  display: flex; flex-direction: column; gap: 28px; padding: clamp(28px, 3.2vw, 48px) 0 28px;
+  left: var(--edge-x);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-7);
+  width: var(--rail);
+  padding: var(--s-9) 0 var(--s-7);
 }
-.net-title h1 { font-size: clamp(1.75rem, 1.2rem + 1.4vw, 2.5rem); letter-spacing: -.04em; margin-bottom: .35em; }
-.net-title p { margin: 0; font-size: .9375rem; line-height: 1.55; color: var(--dim); max-width: 24rem; }
-.counts { margin-top: auto; display: grid; gap: 10px; }
-.official { display: grid; gap: 18px; margin: 0; }
-.official dt { font-size: .9375rem; font-weight: 500; color: var(--dim); }
+.net-title h1 {
+  margin: 0 0 var(--s-2);
+  color: var(--fg-strong);
+  font-size: var(--t-page);
+  letter-spacing: -0.03em;
+  line-height: var(--lh-tight);
+}
+.net-title p {
+  max-width: 24rem;
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--t-nav);
+  line-height: var(--lh-body);
+}
+.counts {
+  display: grid;
+  gap: var(--s-3);
+  margin-top: auto;
+}
+.official {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0;
+}
+.official dt {
+  color: var(--fg-muted);
+  font-size: var(--t-nav);
+  font-weight: 500;
+}
 .official dd {
-  margin: 0; font: 800 clamp(4.5rem, 2rem + 6.4vw, 8.5rem)/.86 var(--sans);
-  color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.06em; margin-left: -.05em;
+  margin: 0;
+  color: var(--fg-strong);
+  font: 600 clamp(4.5rem, 2rem + 6.4vw, 8.5rem) / 0.86 var(--font-brand);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
 }
-.official div:last-child dd { color: var(--seal); }
-.counts-note { margin: 0; font-size: var(--small); color: var(--dim); max-width: 22rem; }
-.counts-note:empty { display: none; }
+.official div:last-child dd {
+  color: var(--mark-text);
+}
+.counts .fine {
+  max-width: 22rem;
+  margin: 0;
+}
+.counts .fine:empty {
+  display: none;
+}
 
-.find { width: 100%; }
-.find label { display: block; font-size: var(--small); font-weight: 500; color: var(--dim); margin-bottom: 6px; }
-.find-row { display: flex; gap: 8px; }
-.find input {
-  flex: 1; min-width: 0; height: 40px; padding: 0 12px;
-  font: 400 .8125rem var(--mono); color: var(--ink);
-  background: var(--ground); border: 1.5px solid var(--rule-strong); border-radius: var(--r-control);
+.find {
+  width: 100%;
 }
-.find input:hover { border-color: var(--ink); }
-.find input::placeholder { color: var(--faint); font-family: var(--sans); font-size: .9375rem; }
-.find .button { flex: none; min-height: 40px; padding: 0 16px; background: var(--ground); }
-.find .button:hover { background: var(--ink); }
-.find-said { margin: 6px 0 0; font-size: var(--small); color: var(--dim); min-height: 1.3em; }
-.find-said:empty { visibility: hidden; }
+.find .nmt-label {
+  display: block;
+  margin-bottom: var(--s-2);
+}
+.find-line {
+  display: flex;
+  gap: var(--s-2);
+}
+.find .nmt-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+.find .nmt-input::placeholder {
+  font-family: var(--font-ui);
+}
+.find-said {
+  min-height: 1.3em;
+  margin: var(--s-2) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
+.find-said:empty {
+  visibility: hidden;
+}
 
 /* The right side: which epoch it is, what the marks mean, and the zoom. */
 .side {
-  right: max(var(--gutter), (100% - var(--wide)) / 2); width: 260px;
-  display: flex; flex-direction: column; align-items: flex-end; gap: 24px; padding: clamp(28px, 3.2vw, 48px) 0 28px; text-align: right;
+  right: var(--edge-x);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--s-6);
+  width: 260px;
+  padding: var(--s-9) 0 var(--s-7);
+  text-align: right;
 }
-.strip { margin: 0; }
-.strip dt { font-size: var(--small); color: var(--dim); }
-.strip dd { margin: 2px 0 0; font: 700 1.375rem/1.1 var(--sans); letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: var(--ink); }
-.strip .line-epoch { margin-top: 4px; font-size: var(--small); }
-.legend { display: grid; gap: 8px; justify-items: end; margin: 0; padding: 0; list-style: none; font-size: var(--small); color: var(--dim); }
-.legend li { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 10px; }
+.strip {
+  margin: 0;
+}
+.strip dt {
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
+.strip dd {
+  margin: var(--s-1) 0 0;
+  color: var(--fg-strong);
+  font: 600 var(--t-title) / 1.1 var(--font-brand);
+  font-variant-numeric: tabular-nums;
+}
+.strip .line-epoch {
+  margin-top: var(--s-1);
+}
+.legend {
+  display: grid;
+  justify-items: end;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+  list-style: none;
+}
+.legend li {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: var(--s-3);
+}
 /* A node's state, as the graph draws it. */
-.k { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
-.k.oldest { width: 14px; height: 14px; background: var(--seal); box-shadow: 0 0 0 2px var(--ground), 0 0 0 3.5px var(--ink); margin: 0 3px; }
-.k.praying { background: var(--seal); }
-.k.believer { box-shadow: inset 0 0 0 1.75px var(--ink); }
-.k.new { width: 6px; height: 6px; margin: 0 2px; background: var(--faint); }
-.l { width: 20px; height: 0; display: inline-block; border-top: 1px solid var(--dim); }
-.l.identity { border-top: 3px solid var(--ink); }
-.zoom { margin-top: auto; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
-.zoom .button { min-width: 40px; min-height: 40px; padding: 0 12px; font-size: .9375rem; background: var(--ground); }
-.zoom .button:hover { background: var(--ink); }
-.zoom input[type="range"] { width: 88px; accent-color: var(--ink); }
+.k {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.k.oldest {
+  width: 14px;
+  height: 14px;
+  margin: 0 var(--s-1);
+  outline: 1.5px solid var(--fg-strong);
+  outline-offset: 2px;
+  background: var(--facet-3);
+}
+.k.praying {
+  background: var(--facet-3);
+}
+.k.believer {
+  border: 1.75px solid var(--fg-strong);
+}
+.k.new {
+  width: 6px;
+  height: 6px;
+  margin: 0 2px;
+  background: var(--fg-hint);
+}
+.l {
+  display: inline-block;
+  width: 20px;
+  height: 0;
+  border-top: 1px solid var(--fg-muted);
+}
+.l.identity {
+  border-top: 3px solid var(--fg-strong);
+}
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin-top: auto;
+  white-space: nowrap;
+}
+.zoom .nmt-range {
+  width: 88px;
+}
 
-/* The epoch running: one tick for each of its minutes (333 on the main network), the minutes
-   gone in ink, now in the seal's colour, along the stage's foot. */
-.epoch-run { position: absolute; left: 0; right: 0; bottom: 0; height: var(--run); padding-inline: max(var(--gutter), (100% - var(--wide)) / 2); }
-.comb { display: block; width: 100%; height: 30px; margin-top: 10px; }
+/* The epoch running: one tick for each of its minutes (333 on the main network), the minutes gone in ink,
+   now in the brand's orange, along the stage's foot. */
+.epoch-run {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: var(--run);
+  padding-inline: var(--edge-x);
+}
+.comb {
+  display: block;
+  width: 100%;
+  height: 30px;
+  margin-top: var(--s-3);
+}
 .epoch-run .now {
-  position: absolute; top: 46px; left: 0; margin: 0; white-space: nowrap; transform: translateX(-50%);
-  font-size: var(--small); color: var(--dim);
+  position: absolute;
+  top: 46px;
+  left: 0;
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+  white-space: nowrap;
+  transform: translateX(-50%);
 }
-.epoch-run .now time { color: var(--seal-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.epoch-run .now time {
+  color: var(--mark-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 
-.sky-empty {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  margin: 0; text-align: center; color: var(--dim); width: min(90%, 30rem);
+/* The shared empty state, over the middle of a graph with no nodes. */
+.stage > .nmt-state {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(90%, 30rem);
+  margin: 0;
+  transform: translate(-50%, -50%);
 }
 
-/* The chosen node: a card at the stage's right, gone when nothing is chosen. */
-.card {
-  position: absolute; right: max(var(--gutter), (100% - var(--wide)) / 2); top: clamp(28px, 3.2vw, 48px); bottom: calc(var(--run) + 12px); width: 344px;
-  padding: 20px 22px; overflow: auto; overscroll-behavior: contain;
-  background: var(--ground); border: 1px solid var(--rule-strong); border-radius: var(--r-panel);
+/* The chosen node: a shared card at the stage's right, gone when nothing is chosen. */
+.node-card {
+  position: absolute;
+  top: var(--s-9);
+  right: var(--edge-x);
+  bottom: calc(var(--run) + var(--s-3));
+  width: 344px;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
-.card[hidden] { display: none; }
-.card .close {
-  position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; display: grid; place-items: center;
-  border: 0; border-radius: var(--r-control); background: none; color: var(--dim); cursor: pointer;
+.node-card[hidden] {
+  display: none;
 }
-.card .close:hover { color: var(--ink); background: var(--raised); }
-.card .close svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; fill: none; }
-.card h3 { font: 600 1.0625rem/1.25 var(--mono); letter-spacing: -.02em; margin: 0 40px 4px 0; }
-.card .role { font-size: .9375rem; color: var(--dim); margin: 0 0 12px; }
-.card .full { font: 400 .6875rem/1.6 var(--mono); color: var(--dim); word-break: break-all; margin: 0 0 16px; user-select: all; }
-.card dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 16px; font-size: .9375rem; border-top: 1px solid var(--rule); padding-top: 14px; }
-.card dt { color: var(--dim); }
-.card dd { margin: 0; }
-.card .links { display: flex; flex-wrap: wrap; gap: 6px; }
-.card .chip {
-  font: 400 .6875rem var(--mono); min-height: 30px; padding: 0 8px; border-radius: var(--r-control);
-  border: 1px solid var(--rule-strong); background: none; color: var(--ink); cursor: pointer;
-  transition: transform .2s var(--spring), border-color .15s var(--ease);
+.node-card .close {
+  position: absolute;
+  top: var(--s-3);
+  right: var(--s-3);
 }
-.card .chip:hover { border-color: var(--ink); }
-.card .chip:active { transform: scale(.94); }
-.card .row { margin-top: 18px; display: flex; gap: 8px; flex-wrap: wrap; }
-.card .row .button { min-height: 40px; font-size: .9375rem; padding: 0 16px; }
-.state .k { margin-right: 2px; }
+.node-card h3 {
+  margin: 0 var(--s-8) var(--s-1) 0;
+  color: var(--fg-strong);
+  font: 600 var(--t-h4) / 1.25 var(--font-mono);
+}
+.node-card .role {
+  margin: 0 0 var(--s-3);
+  color: var(--fg-muted);
+  font-size: var(--t-nav);
+}
+.node-card .full {
+  margin: 0 0 var(--s-4);
+  color: var(--fg-muted);
+  font: 400 var(--t-meta) / 1.6 var(--font-mono);
+  word-break: break-all;
+  user-select: all;
+}
+.node-card dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-3) var(--s-4);
+  margin: 0;
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--edge);
+  font-size: var(--t-nav);
+}
+.node-card dt {
+  color: var(--fg-muted);
+}
+.node-card dd {
+  margin: 0;
+}
+.node-card .links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.node-card .links .nmt-btn {
+  font-family: var(--font-mono);
+}
+.node-card .actions {
+  margin-top: var(--s-5);
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* Each band's line under its name. */
+.band-lede {
+  max-width: var(--w-read);
+  margin: 0 0 var(--s-5);
+  padding: 0 var(--s-1);
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
+.growth .nmt-head {
+  flex-wrap: wrap;
+  align-items: end;
+}
+.tally {
+  display: flex;
+  gap: var(--s-7);
+  margin: 0;
+}
+.tally dt {
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
+.tally dd {
+  margin: 0;
+  color: var(--fg-strong);
+  font: 600 var(--t-title) / 1.1 var(--font-brand);
+  font-variant-numeric: tabular-nums;
+}
 
 /* The map */
-.narrow { max-width: 42rem; }
-.map { margin: 0 auto 8px; }
-.map svg { display: block; width: 100%; height: auto; }
-.land { fill: var(--land); }
-.map .ring { fill: none; stroke: var(--seal); stroke-opacity: .35; stroke-width: 1.5; }
-.map .dot { fill: var(--seal); }
-/* The onion that marks the nodes behind Tor: a 24-unit drawing, its lines kept 1.75 pixels
-   at any size of the map. */
-.map .onion { fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.map .onion path { vector-effect: non-scaling-stroke; }
+.map {
+  margin: 0 auto var(--s-2);
+}
+.map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.land {
+  fill: var(--fill);
+}
+.map .ring {
+  fill: none;
+  stroke: var(--facet-3);
+  stroke-opacity: 0.35;
+  stroke-width: 1.5;
+}
+.map .dot {
+  fill: var(--facet-3);
+}
+/* The onion that marks the nodes behind Tor: a 24-unit drawing, its lines kept 1.75 pixels at any size of
+   the map. */
+.map .onion {
+  fill: none;
+  stroke: var(--fg-strong);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.map .onion path {
+  vector-effect: non-scaling-stroke;
+}
 /* The map shrinks to a quarter on a phone; its marks shrink less, to stay visible. */
-.map .places circle, .map .onion .mark { transform-box: fill-box; transform-origin: center; }
-@media (max-width: 960px) { .map .places circle { transform: scale(1.6); } .map .onion .mark { transform: scale(1.3); } }
-@media (max-width: 600px) { .map .places circle { transform: scale(2.4); } .map .onion .mark { transform: scale(2); } .map .places.tor { transform: translateX(40px); } }
-/* Countries most first, then the nodes placed nowhere, then all: in columns, so the whole
-   spread reads at once. */
-.where { list-style: none; margin: 24px 0 0; padding: 0; columns: 3 11rem; column-gap: 40px; font-size: .9375rem; border-top: 1px solid var(--rule); }
-.where li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); break-inside: avoid; }
-.where .n { font-variant-numeric: tabular-nums; font-weight: 600; }
-.where .apart { color: var(--dim); }
-.where .sum { font-weight: 700; }
-.credit { margin: 16px 0 0; font-size: var(--small); color: var(--dim); }
+.map .places circle,
+.map .onion .mark {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+@media (max-width: 960px) {
+  .map .places circle {
+    transform: scale(1.6);
+  }
+  .map .onion .mark {
+    transform: scale(1.3);
+  }
+}
+@media (max-width: 600px) {
+  .map .places circle {
+    transform: scale(2.4);
+  }
+  .map .onion .mark {
+    transform: scale(2);
+  }
+  .map .places.tor {
+    transform: translateX(40px);
+  }
+}
+/* Countries most first, then the nodes placed nowhere, then all: in columns, so the whole spread reads at
+   once. */
+.where-counts {
+  margin: var(--s-6) 0 0;
+  padding: 0;
+  border-top: 1px solid var(--edge);
+  font-size: var(--t-nav);
+  list-style: none;
+  columns: 3 11rem;
+  column-gap: var(--s-8);
+}
+.where-counts li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--edge);
+  break-inside: avoid;
+}
+.where-counts .n {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.where-counts .apart {
+  color: var(--fg-muted);
+}
+.where-counts .sum {
+  font-weight: 700;
+}
+.credit {
+  margin: var(--s-4) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
 
-/* What nodes say: every entry, most first, one row each: its name, a bar of its share, its
-   numbers. */
-.ranks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 56px; }
-.rank h3 { margin: 0 0 4px; font-size: 1.0625rem; }
-.rank .about { margin: 0 0 12px; font-size: var(--small); color: var(--dim); }
-.rank ol { margin: 0; padding: 0; list-style: none; }
+/* What nodes say: every entry, most first, one row each: its name, a bar of its share, its numbers. */
+.ranks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-7) var(--s-10);
+}
+.rank h3 {
+  margin: 0 0 var(--s-1);
+  font-size: var(--t-h4);
+}
+.rank .about {
+  margin: 0 0 var(--s-3);
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+}
+.rank ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .entry {
-  display: grid; grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr) auto; gap: 4px 16px; align-items: center;
-  padding: 9px 0; border-bottom: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--edge);
 }
-.entry .what { font-weight: 600; }
-.entry.none .what { font-weight: 400; color: var(--dim); }
-.entry .bar { width: 100%; height: 8px; }
-.entry .bar .whole { fill: var(--raised); }
-.entry .bar .part { fill: var(--ink); }
-.entry.none .bar .part { fill: var(--faint); }
-.entry .numbers { text-align: right; font-size: var(--small); color: var(--dim); font-variant-numeric: tabular-nums; }
+.entry .what {
+  font-weight: 600;
+}
+.entry.none .what {
+  color: var(--fg-muted);
+  font-weight: 400;
+}
+.entry .bar {
+  width: 100%;
+  height: 8px;
+}
+.entry .bar .whole {
+  fill: var(--fill);
+}
+.entry .bar .part {
+  fill: var(--fg-strong);
+}
+.entry.none .bar .part {
+  fill: var(--fg-hint);
+}
+.entry .numbers {
+  color: var(--fg-muted);
+  font-size: var(--t-label);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
 /* A place's numbered affiliations, under it. */
-.rank ol.sub { grid-column: 1 / -1; margin: 2px 0 0; padding-left: 14px; border-left: 2px solid var(--rule-strong); }
-.sub .entry { padding: 5px 0; border: 0; }
-.sub .entry .what { font-weight: 500; font-size: .9375rem; }
-.sub .entry .bar { height: 5px; }
-
-/* Every node */
-#every .sec-head { margin-bottom: 0; }
-.table-wrap { overflow-x: auto; }
-table.nodes { width: 100%; border-collapse: collapse; font-size: .9375rem; }
-.nodes th, .nodes td { text-align: left; padding: 12px 20px 12px 0; border-bottom: 1px solid var(--rule); white-space: nowrap; }
-.nodes th { font-weight: 600; color: var(--dim); font-size: var(--small); }
-.nodes tr.mine td { background: var(--raised); }
-.nodes td:first-child { font-family: var(--mono); font-size: .8125rem; }
-.nodes button.name { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; min-height: 32px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--rule-strong); }
-.nodes button.name:hover { text-decoration-color: currentColor; }
-.nodes .tag { font-family: var(--sans); font-size: var(--small); color: var(--dim); margin-left: 10px; white-space: nowrap; }
-/* A phone has no room for six columns: each node becomes a block, its name and state on top
-   and the four facts below in two columns, each under its column's name. */
-@media (max-width: 600px) {
-  table.nodes, .nodes tbody { display: block; }
-  .nodes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .nodes tr { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 14px 0; border-bottom: 1px solid var(--rule); }
-  .nodes tr.mine { background: var(--raised); padding-inline: 10px; }
-  .nodes th, .nodes td, .nodes tr.mine td { padding: 0; border: 0; background: none; white-space: normal; }
-  .nodes td:nth-child(2) { justify-self: end; align-self: center; }
-  .nodes td[data-l] { font-size: var(--small); color: var(--ink); }
-  .nodes td[data-l]::before { content: attr(data-l); display: block; color: var(--dim); margin-bottom: 2px; }
+.rank ol.sub {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  padding-left: var(--s-4);
+  border-left: 2px solid var(--edge-strong);
+}
+.sub .entry {
+  padding: var(--s-1) 0;
+  border: 0;
+}
+.sub .entry .what {
+  font-size: var(--t-nav);
+  font-weight: 500;
+}
+.sub .entry .bar {
+  height: 5px;
 }
 
-@media (max-width: 860px) { .ranks { grid-template-columns: 1fr; } }
-/* A phone: each entry's name and numbers share a line when they fit, the numbers under the
-   name when they do not; the bar goes across below. A name never breaks inside. */
+/* Every node, in the shared table. */
+.nodes td:first-child {
+  font-family: var(--font-mono);
+  font-size: var(--t-meta);
+}
+.nodes tr.mine td {
+  background: var(--tint);
+}
+.nodes button.name {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-strong);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--edge-strong);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .nodes button.name:hover {
+    text-decoration-color: currentColor;
+  }
+}
+.nodes .nmt-badge {
+  margin-left: var(--s-3);
+  font-family: var(--font-ui);
+}
+/* A phone has no room for six columns: each node becomes a block, its name and state on top and the four
+   facts below in two columns, each under its column's name. */
 @media (max-width: 600px) {
-  .entry { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
-  .entry .what { white-space: nowrap; }
-  .entry .numbers { margin-left: auto; text-align: right; }
-  .entry .bar { order: 3; flex: 1 0 100%; margin-top: 4px; }
-  .entry > ol.sub { order: 4; flex: 1 0 100%; }
+  .nodes,
+  .nodes tbody {
+    display: block;
+  }
+  .nodes thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .nodes tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s-3) var(--s-4);
+    padding: var(--s-4) var(--s-4);
+    border-bottom: 1px solid var(--edge);
+  }
+  .nodes td,
+  .nodes tr.mine td {
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .nodes tr.mine {
+    background: var(--tint);
+  }
+  .nodes td:nth-child(2) {
+    align-self: center;
+    justify-self: end;
+  }
+  .nodes td[data-l] {
+    color: var(--fg-strong);
+    font-size: var(--t-label);
+  }
+  .nodes td[data-l]::before {
+    content: attr(data-l);
+    display: block;
+    margin-bottom: 2px;
+    color: var(--fg-muted);
+  }
+}
+
+@media (max-width: 860px) {
+  .ranks {
+    grid-template-columns: 1fr;
+  }
+}
+/* A phone: each entry's name and numbers share a line when they fit, the numbers under the name when they
+   do not; the bar goes across below. A name never breaks inside. */
+@media (max-width: 600px) {
+  .entry {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px var(--s-3);
+  }
+  .entry .what {
+    white-space: nowrap;
+  }
+  .entry .numbers {
+    margin-left: auto;
+    text-align: right;
+  }
+  .entry .bar {
+    flex: 1 0 100%;
+    order: 3;
+    margin-top: var(--s-1);
+  }
+  .entry > ol.sub {
+    flex: 1 0 100%;
+    order: 4;
+  }
 }
 @media (max-width: 1100px) {
-  .legend { display: none; }
+  .legend {
+    display: none;
+  }
 }
 /* A phone: the counts above the graph, the epoch and the controls under it, in the page. */
 @media (max-width: 760px) {
-  .stage { height: auto; min-height: 0; max-height: none; overflow: visible; display: flex; flex-direction: column; }
-  .rail, .side, .epoch-run { position: static; width: auto; pointer-events: auto; }
-  .rail { order: 1; display: contents; }
-  .net-title { order: 1; padding: 28px var(--gutter) 0; }
-  .counts { order: 2; padding: 20px var(--gutter) 16px; }
-  .official { grid-template-columns: auto auto; justify-content: start; gap: 28px; }
-  .official dd { font-size: clamp(3.75rem, 18vw, 5rem); }
-  .side { order: 3; display: block; padding: 0 var(--gutter) 12px; text-align: left; }
-  .side .legend, .side .zoom { display: none; }
-  .sky-canvas { order: 4; position: relative; inset: auto; height: 58svh; min-height: 340px; border-top: 1px solid var(--rule); }
-  .epoch-run { order: 5; height: 74px; position: relative; }
-  .find { order: 6; padding: 16px var(--gutter) 8px; }
-  .card { order: 7; position: static; width: auto; max-height: none; border-width: 1px 0 0; border-radius: 0; padding: 20px var(--gutter) 24px; }
-  .card dl { grid-template-columns: 1fr; gap: 2px; }
-  .card dd { margin-bottom: 10px; }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  .rail,
+  .side,
+  .epoch-run {
+    position: static;
+    width: auto;
+    pointer-events: auto;
+  }
+  .rail {
+    display: contents;
+    order: 1;
+  }
+  .net-title {
+    order: 1;
+    padding: var(--s-7) var(--gutter) 0;
+  }
+  .counts {
+    order: 2;
+    padding: var(--s-5) var(--gutter) var(--s-4);
+  }
+  .official {
+    grid-template-columns: auto auto;
+    justify-content: start;
+    gap: var(--s-7);
+  }
+  .official dd {
+    font-size: clamp(3.75rem, 18vw, 5rem);
+  }
+  .side {
+    display: block;
+    order: 3;
+    padding: 0 var(--gutter) var(--s-3);
+    text-align: left;
+  }
+  .side .legend,
+  .side .zoom {
+    display: none;
+  }
+  .sky-canvas {
+    position: relative;
+    inset: auto;
+    order: 4;
+    height: 58svh;
+    min-height: 340px;
+    border-top: 1px solid var(--edge);
+  }
+  .epoch-run {
+    position: relative;
+    order: 5;
+    height: 74px;
+  }
+  .find {
+    order: 6;
+    padding: var(--s-4) var(--gutter) var(--s-2);
+  }
+  .node-card {
+    position: static;
+    order: 7;
+    width: auto;
+    max-height: none;
+    margin: 0 var(--gutter) var(--s-6);
+  }
+  .node-card dl {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .node-card dd {
+    margin-bottom: var(--s-3);
+  }
 }

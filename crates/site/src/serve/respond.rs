@@ -16,6 +16,8 @@ pub(crate) const NO_STORE: &str = "no-store";
 
 /// Files under `/assets/` are named by version (`?v=`), so a copy never goes stale.
 pub(crate) const IMMUTABLE: &str = "public, max-age=31536000, immutable";
+/// A file named by a bare name another file says: kept a day, then asked for again.
+pub(crate) const A_DAY: &str = "public, max-age=86400";
 
 /// What a browser may do with a page from here: load from here, frame nothing.
 ///

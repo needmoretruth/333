@@ -10,6 +10,7 @@
 js-copy = コピー
 js-copied = コピーしました
 js-selected = 選択しました
+js-terminal = ターミナル
 js-state-awake = このサイトのノードは起きています
 js-state-not-running = このサイトのノードは動いていません
 js-in-hours = { $h } 時間 { $m } 分後

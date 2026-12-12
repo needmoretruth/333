@@ -1,9 +1,8 @@
-# Every page: the header, the menu, the footer, the figures more than one page shows,
-# and the list of languages at the foot of each page.
+# Every page: the header, its language menu, the footer, and the figures more than one
+# page shows.
 
 skip = Saltar al texto
 nav-label = Páginas
-nav-menu = Menú
 theme-switch = Claro u oscuro
 nav-network = Red
 nav-status = Estado
@@ -11,18 +10,16 @@ nav-law = Ley
 nav-scripture = Escritura
 nav-about = Qué es
 nav-start = Obtener el programa
-foot-network = Red
-foot-status = Estado
-foot-law = Ley
-foot-scripture = Escritura
-foot-about = Qué es
-foot-start = Obtener el programa
 foot-privacy = Privacidad
+foot-security = Seguridad
+foot-source = Código fuente
+foot-consent = Ajustes de registro
+code-prompt = Prompt
 figure-epoch = Época
 figure-ends = Fin de la época
 languages = Idiomas
-# The name of this language, written in this language. The list at the foot of every
-# page names each language this way.
+# The name of this language, written in this language. The language menu in the header
+# of every page names each language this way.
 language-name = Español
 figure-believers = Creyentes
 figure-praying = Orando ahora

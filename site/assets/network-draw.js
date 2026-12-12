@@ -11,6 +11,8 @@ const FAR = 330;
 /** How far out the newest nodes settle: wider with more nodes, so each keeps its room. */
 export const reach = (count) => Math.max(FAR, 13 * Math.sqrt(count));
 const SHORT = 12;
+/** The shared code face (the tokens' --font-mono), which node names are drawn in. */
+const MONO = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";
 
 export const short = (id) => id.slice(0, SHORT);
 
@@ -102,7 +104,7 @@ function names(ctx, s, labels, focus) {
   for (const [n, x, y] of labels) {
     const text = n.id === s.mine ? s.say("js-network-yours-label", { name: short(n.id) }) : short(n.id);
     const strong = n === focus || n.id === s.mine || n.oldest;
-    ctx.font = `${strong ? 600 : 400} 11px "Martian Mono", monospace`;
+    ctx.font = `${strong ? 600 : 400} 11px ${MONO}`;
     const wide = ctx.measureText(text).width;
     // Below the disc, else above it; a name that fits neither is left out.
     const gap = scaled(s, n) + (n.id === s.mine || n === s.selected || n.oldest ? 11 : 6);

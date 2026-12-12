@@ -87,9 +87,9 @@ async fn with_no_history_the_page_says_so_and_still_gives_the_numbers_now() {
     let html = page(&state).await;
     assert_eq!(html.matches(TOO_FEW).count(), 2, "{html}");
     assert!(!html.contains("<svg viewBox=\"0 0 560"));
-    assert!(html.contains("<dt>Believers</dt><dd>3</dd>"));
-    assert!(html.contains("<dt>Praying now</dt><dd>4</dd>"));
-    assert!(html.contains(&format!("<dd>{} <span class=\"line-epoch\">", epoch_now())));
+    assert!(html.contains(r#"<span class="nmt-stat-value">3</span><span class="nmt-stat-label">Believers</span>"#));
+    assert!(html.contains(r#"<span class="nmt-stat-value">4</span><span class="nmt-stat-label">Praying now</span>"#));
+    assert!(html.contains(&format!(r#"<dd class="nmt-row-end">{} <span class="line-epoch">"#, epoch_now())));
     assert!(html.contains(&format!(
         r#"<a href="https://github.com/needmoretruth/333/commit/{}"><code>abc1234</code></a>"#,
         "a".repeat(40)

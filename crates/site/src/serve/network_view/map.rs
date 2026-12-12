@@ -110,7 +110,7 @@ pub(super) fn fill(
         }
     }
     if nodes.is_empty() {
-        let _ = write!(rows, r#"<li class="dim">{}</li>"#, word("js-map-nobody"));
+        let _ = write!(rows, r#"<li class="muted">{}</li>"#, word("js-map-nobody"));
     } else {
         row(
             &mut rows,

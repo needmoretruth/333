@@ -163,9 +163,10 @@ fn every_key_the_server_is_listed_as_saying_is_named_in_its_code() {
         }
     }
     for key in crate::serve::SAID_BY_SERVER {
+        // A key ending in -about may be named whole or by what it is about.
         let named = key.strip_suffix("-about").unwrap_or(key);
         assert!(
-            code.contains(&format!("\"{named}\"")),
+            code.contains(&format!("\"{key}\"")) || code.contains(&format!("\"{named}\"")),
             "{key} is listed as said by the server and its code never names it"
         );
     }

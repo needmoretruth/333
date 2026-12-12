@@ -10,6 +10,7 @@
 js-copy = Kopii
 js-copied = Kopiita
 js-selected = Elektita
+js-terminal = Terminalo
 js-state-awake = La nodo de ĉi tiu retejo estas maldorma
 js-state-not-running = La nodo de ĉi tiu retejo ne ruliĝas
 js-in-hours = post { $h } h { $m } min

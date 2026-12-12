@@ -8,6 +8,7 @@
 mod board_view;
 mod book;
 mod chart;
+mod chrome;
 mod counted;
 mod gateway;
 mod get_view;
@@ -91,10 +92,23 @@ pub(crate) const SAID_BY_SERVER: &[&str] = &[
     "start-ai-question",
     "language-name",
     "languages",
+    "nav-label",
+    "nav-network",
+    "nav-status",
+    "nav-law",
+    "nav-scripture",
+    "nav-about",
+    "nav-start",
+    "theme-switch",
+    "foot-privacy",
+    "foot-security",
+    "foot-source",
+    "foot-consent",
     "js-state-awake",
     "js-state-not-running",
     "js-line-epoch",
     "js-copy",
+    "js-terminal",
     "js-board-said",
     "js-board-site",
     "js-board-tor",

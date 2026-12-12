@@ -33,7 +33,7 @@ pub(super) fn html(tags: Option<&Value>, words: &Speaker<'_>) -> String {
             .unwrap_or_default()
     };
     let mut out = format!(
-        r#"<section class="band wide" id="tags" aria-labelledby="tags-title"><header class="sec-head"><div><h2 id="tags-title">{}</h2><p>{}</p></div></header><div class="ranks">"#,
+        r#"<section class="band page-box" id="tags" aria-labelledby="tags-title"><header class="nmt-head"><h2 id="tags-title">{}</h2></header><p class="band-lede">{}</p><div class="ranks">"#,
         html_escaped(&words.word("network-tags-title")),
         html_escaped(
             &words

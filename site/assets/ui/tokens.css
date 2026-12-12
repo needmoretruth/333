@@ -1,0 +1,293 @@
+/* Generated from the shared look of the NMT sites (needmoretruth.com). Do not edit this copy. */
+@layer base {
+  :root {
+    
+    --font-ui: "IBM Plex Sans Variable", "NMT Hangul", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --font-brand: "Chakra Petch", var(--font-ui);
+    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+    
+    --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+    --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ease-out-2: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-spring: cubic-bezier(0.34, 1.4, 0.44, 1);
+    
+    --spring: linear(0, 0.055, 0.189, 0.362, 0.544, 0.714, 0.857, 0.968, 1.046, 1.094, 1.116, 1.12, 1.109, 1.091, 1.07, 1.048, 1.029, 1.013, 1, 0.992, 0.988, 0.986, 0.986, 0.987, 0.99, 0.992, 0.995, 0.997, 1);
+    --spring-dur: 440ms;
+    --settle: linear(0, 0.035, 0.117, 0.22, 0.329, 0.433, 0.528, 0.613, 0.685, 0.746, 0.797, 0.839, 0.873, 0.9, 0.922, 0.939, 0.953, 0.964, 0.972, 0.979, 0.984, 0.988, 0.991, 0.993, 0.995, 0.996, 0.997, 0.998, 1);
+    --settle-dur: 470ms;
+    --heavy: linear(0, 0.05, 0.168, 0.319, 0.475, 0.621, 0.747, 0.849, 0.927, 0.982, 1.018, 1.039, 1.048, 1.05, 1.046, 1.04, 1.032, 1.024, 1.017, 1.011, 1.006, 1.003, 1, 0.999, 0.998, 0.998, 0.998, 0.998, 1);
+    --heavy-dur: 730ms;
+    
+    --facet-1: #feae1f;
+    --facet-2: #fe970f;
+    --facet-3: #fe7303;
+    --facet-4: #fe5401;
+    --facet-5: #e53c01;
+    --facet: linear-gradient(90deg, var(--facet-1) 0 20%, var(--facet-2) 20% 40%, var(--facet-3) 40% 60%, var(--facet-4) 60% 80%, var(--facet-5) 80% 100%);
+    --facet-down: linear-gradient(180deg, var(--facet-1) 0 20%, var(--facet-2) 20% 40%, var(--facet-3) 40% 60%, var(--facet-4) 60% 80%, var(--facet-5) 80% 100%);
+    
+    --n-face-flat: var(--facet-3);
+    --n-face-cut: min(36px, 24%);
+    --n-face-heel: max(calc(100% - 44px), 72%);
+    --n-face: linear-gradient(118deg, var(--facet-2) 0 calc(var(--n-face-cut) - 0.5px), var(--facet-3) calc(var(--n-face-cut) + 0.5px) calc(var(--n-face-heel) - 0.5px), var(--facet-4) calc(var(--n-face-heel) + 0.5px));
+    --n-face-hover: linear-gradient(118deg, color-mix(in srgb, var(--facet-2) 65%, var(--facet-1)) 0 calc(var(--n-face-cut) - 0.5px), color-mix(in srgb, var(--facet-3) 65%, var(--facet-2)) calc(var(--n-face-cut) + 0.5px) calc(var(--n-face-heel) - 0.5px), color-mix(in srgb, var(--facet-4) 65%, var(--facet-3)) calc(var(--n-face-heel) + 0.5px));
+    --n-face-press: linear-gradient(118deg, color-mix(in srgb, var(--facet-2) 65%, var(--facet-3)) 0 calc(var(--n-face-cut) - 0.5px), color-mix(in srgb, var(--facet-3) 65%, var(--facet-4)) calc(var(--n-face-cut) + 0.5px) calc(var(--n-face-heel) - 0.5px), color-mix(in srgb, var(--facet-4) 65%, var(--facet-5)) calc(var(--n-face-heel) + 0.5px));
+    
+    --r-sm: 8px;
+    --r-md: 12px;
+    --r-lg: 16px;
+    --r-xl: 20px;
+    --r-2xl: 28px;
+    --r-pill: 999px;
+    
+    --w-phone: 640px;
+    --w-tablet: 1100px;
+    --w-desktop: 1440px;
+    --breakpoint-desk: 68.75rem;
+    --breakpoint-wide: 90rem;
+    
+    --gutter: clamp(20px, 4.2vw, 56px);
+    --w-page: 1240px;
+    --w-read: 44rem;
+    --space-section: clamp(72px, 9vw, 136px);
+    --space-foot: clamp(56px, 6vw, 80px);
+    --space-top: clamp(40px, 9vh, 104px);
+    --hdr: 72px;
+    
+    --t-eyebrow: 0.8125rem;
+    --t-label: 0.875rem;
+    --t-body: 1.0625rem;
+    --t-body-lg: clamp(1.0625rem, 2.6vw, 1.25rem);
+    --t-h4: 1.125rem;
+    --t-h3: 1.25rem;
+    --t-h2: clamp(1.5rem, 2.2vw, 2rem);
+    --t-h1: clamp(1.75rem, 2.78vw, 3.125rem);
+    --t-page: clamp(1.75rem, 1.39rem + 1.5vw, 2.75rem);
+    --t-display: clamp(2.125rem, 1.1rem + 3.4vw, 3.75rem);
+    --t-nav: 0.9375rem;
+    --t-row: 1rem;
+    --t-section: 1.375rem;
+    --t-lead: 1.75rem;
+    --t-wiki-h2: clamp(1.375rem, 1.1rem + 0.75vw, 1.75rem);
+    --t-meta: 0.8125rem;
+    --t-title: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+    --t-figure: clamp(2rem, 1.5rem + 2vw, 3rem);
+    --lh-ui: 1.4;
+    --lh-tight: 1.2;
+    --lh-body: 1.6;
+    
+    --s-1: 4px;
+    --s-2: 8px;
+    --s-3: 12px;
+    --s-4: 16px;
+    --s-5: 20px;
+    --s-6: 24px;
+    --s-7: 32px;
+    --s-8: 40px;
+    --s-9: 48px;
+    --s-10: 64px;
+    
+    --h-sm: 36px;
+    --h-md: 44px;
+    --h-lg: 52px;
+    --h-xl: 56px;
+    
+    --z-sticky: 30;
+    --z-menu: 50;
+    --z-sheet: 70;
+    --z-toast: 90;
+    
+    --dur-fast: 120ms;
+    --dur: 180ms;
+    --dur-slow: 280ms;
+    
+    --card-steel-a: #d6dbe1;
+    --card-steel-b: #9aa1aa;
+    --card-edge: #f4f6f8;
+    --card-sheen: #ffffff;
+    --card-line: rgba(20, 22, 26, 0.55);
+    --card-shadow: #000000;
+    --card-glow: #ff8a1f;
+    --card-glow-hi: #ffd278;
+    
+    --mark-ink: var(--fg-strong);
+    --mark-tile: color-mix(in srgb, var(--fg-strong) 8%, var(--page));
+    --mark-rim: color-mix(in srgb, var(--fg-strong) 7%, transparent);
+    
+    --accent-bg: var(--n-face-flat);
+    --accent-fg: var(--n-face-ink);
+    --accent-soft: var(--n-face-tint);
+    
+    --fg-hint: color-mix(in srgb, var(--fg) 60%, var(--page));
+    --fg-disabled: color-mix(in srgb, var(--fg) 40%, var(--page));
+    --tint: color-mix(in srgb, var(--fg-strong) 6%, transparent);
+    --tint-strong: color-mix(in srgb, var(--fg-strong) 11%, transparent);
+    --ring: var(--mark-edge);
+    --edge-picked: color-mix(in srgb, var(--edge-control) 85%, var(--fg-strong));
+    --n-red-soft: color-mix(in srgb, var(--n-red) 13%, var(--surface-raised));
+    --n-red-line: color-mix(in srgb, var(--n-red) 38%, var(--surface-raised));
+    --n-yellow-soft: color-mix(in srgb, var(--n-yellow) 13%, var(--surface-raised));
+    --n-yellow-line: color-mix(in srgb, var(--n-yellow) 38%, var(--surface-raised));
+    --n-green-soft: color-mix(in srgb, var(--n-green) 13%, var(--surface-raised));
+    --n-green-line: color-mix(in srgb, var(--n-green) 38%, var(--surface-raised));
+    --n-blue-soft: color-mix(in srgb, var(--n-blue) 13%, var(--surface-raised));
+    --n-blue-line: color-mix(in srgb, var(--n-blue) 38%, var(--surface-raised));
+    --n-purple-soft: color-mix(in srgb, var(--n-purple) 13%, var(--surface-raised));
+    --n-purple-line: color-mix(in srgb, var(--n-purple) 38%, var(--surface-raised));
+    --inverse-bg: var(--fg-strong);
+    --inverse-fg: var(--page);
+    
+    --page: #f4f3f1;
+    --surface: #faf9f8;
+    --surface-strong: #e8e7e5;
+    --edge: #d7d6d4;
+    --edge-strong: #b9b7b5;
+    --fg-strong: #181614;
+    --fg: #181614;
+    --fg-muted: #48443f;
+    --fg-faint: #4f4b46;
+    
+    --n-face-ink: #1c1208;
+    --n-face-edge: var(--facet-5);
+    --n-face-lift: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 10px 22px -14px rgb(229 60 1 / 0.75);
+    --n-face-tint: rgb(254 115 3 / 0.2);
+    --n-face-run: linear-gradient(90deg, var(--facet-2) 0 30%, var(--facet-3) 0 68%, var(--facet-5) 0);
+    --n-face-lift-press: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 4px 10px -8px rgb(229 60 1 / 0.7);
+    --n-face-off: linear-gradient(118deg, color-mix(in srgb, var(--facet-2) 26%, var(--page)) 0 calc(var(--n-face-cut) - 0.5px), color-mix(in srgb, var(--facet-3) 26%, var(--page)) calc(var(--n-face-cut) + 0.5px) calc(var(--n-face-heel) - 0.5px), color-mix(in srgb, var(--facet-4) 26%, var(--page)) calc(var(--n-face-heel) + 0.5px));
+    --n-face-off-ink: color-mix(in srgb, var(--fg) 46%, var(--page));
+    
+    --n-red: #e5484d;
+    --n-yellow: #e5b23c;
+    --n-green: #2fbf71;
+    --n-blue: #4da2ff;
+    --n-purple: #9b7bff;
+    --n-red-ink: #b42d35;
+    --n-yellow-ink: #84610d;
+    --n-green-ink: #1b7444;
+    --n-blue-ink: #1c59b1;
+    --n-purple-ink: #6341cc;
+    
+    --mark-edge: #e53c01;
+    --mark-text: color-mix(in srgb, var(--mark-edge) 68%, var(--fg-strong));
+    
+    --elev-3: 0 4px 8px -3px rgba(28, 22, 19, 0.12), 0 18px 40px -10px rgba(28, 22, 19, 0.2);
+    --elev-1: 0 1px 2px rgba(28, 22, 19, 0.05), 0 2px 6px -2px rgba(28, 22, 19, 0.06);
+    --elev-2: 0 2px 6px -2px rgba(28, 22, 19, 0.1), 0 12px 28px -10px rgba(28, 22, 19, 0.18);
+    
+    --glow-core: 0%;
+    --glow-wide: 5%;
+    
+    --surface-raised: #fdfcfb;
+    --surface-overlay: #ffffff;
+    --selected: #ffffff;
+    --selected-row: color-mix(in srgb, var(--fg-strong) 10%, var(--page));
+    --hairline: rgba(255, 255, 255, 0.85);
+    --scrim: rgba(24, 22, 20, 0.36);
+    
+    --edge-control: color-mix(in srgb, var(--fg-strong) 51%, var(--page));
+    --fill: color-mix(in srgb, var(--fg-strong) 6%, var(--page));
+    --fill-strong: color-mix(in srgb, var(--fg-strong) 11%, var(--page));
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --page: #1a1614;
+    --surface: #24201d;
+    --surface-strong: #2c2826;
+    --edge: #36322f;
+    --edge-strong: #504c48;
+    --fg-strong: #f2ece4;
+    --fg: #f2ece4;
+    --fg-muted: #bfb8b0;
+    --fg-faint: #bab3ab;
+    --n-face-ink: #1c1208;
+    --n-face-edge: var(--facet-4);
+    --n-face-lift: inset 0 1px 0 rgb(255 255 255 / 0.24), 0 10px 26px -14px rgb(254 84 1 / 0.6);
+    --n-face-tint: rgb(254 151 15 / 0.3);
+    --n-face-run: linear-gradient(90deg, var(--facet-2) 0 30%, var(--facet-3) 0 68%, var(--facet-4) 0);
+    --n-face-lift-press: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 4px 12px -8px rgb(254 84 1 / 0.55);
+    --n-face-off: linear-gradient(118deg, color-mix(in srgb, var(--facet-2) 24%, var(--page)) 0 calc(var(--n-face-cut) - 0.5px), color-mix(in srgb, var(--facet-3) 24%, var(--page)) calc(var(--n-face-cut) + 0.5px) calc(var(--n-face-heel) - 0.5px), color-mix(in srgb, var(--facet-4) 24%, var(--page)) calc(var(--n-face-heel) + 0.5px));
+    --n-face-off-ink: color-mix(in srgb, var(--fg) 46%, var(--page));
+    --n-red: #e5484d;
+    --n-yellow: #e5b23c;
+    --n-green: #2fbf71;
+    --n-blue: #4da2ff;
+    --n-purple: #9b7bff;
+    --n-red-ink: #ef9a9e;
+    --n-yellow-ink: #f0cc6e;
+    --n-green-ink: #7fd4a6;
+    --n-blue-ink: #8fc3ff;
+    --n-purple-ink: #bca6ff;
+    --mark-edge: #fe970f;
+    --mark-text: var(--mark-edge);
+    --elev-3: 0 6px 14px -4px rgba(0, 0, 0, 0.66), 0 26px 56px -12px rgba(0, 0, 0, 0.72);
+    --elev-1: 0 1px 2px rgba(0, 0, 0, 0.42), 0 2px 8px -2px rgba(0, 0, 0, 0.36);
+    --elev-2: 0 4px 10px -4px rgba(0, 0, 0, 0.6), 0 16px 36px -10px rgba(0, 0, 0, 0.66);
+    --glow-core: 11%;
+    --glow-wide: 9%;
+    --surface-raised: #25211e;
+    --surface-overlay: #2b2724;
+    --selected: color-mix(in srgb, var(--fg-strong) 20%, var(--page));
+    --selected-row: color-mix(in srgb, var(--fg-strong) 18%, var(--page));
+    --hairline: rgba(255, 245, 235, 0.06);
+    --scrim: rgba(8, 6, 5, 0.66);
+    --edge-control: color-mix(in srgb, var(--fg-strong) 48%, var(--page));
+    --fill: var(--tint);
+    --fill-strong: var(--tint-strong);
+    color-scheme: dark;
+  }
+  
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --page: #1a1614;
+      --surface: #24201d;
+      --surface-strong: #2c2826;
+      --edge: #36322f;
+      --edge-strong: #504c48;
+      --fg-strong: #f2ece4;
+      --fg: #f2ece4;
+      --fg-muted: #bfb8b0;
+      --fg-faint: #bab3ab;
+      --n-face-ink: #1c1208;
+      --n-face-edge: var(--facet-4);
+      --n-face-lift: inset 0 1px 0 rgb(255 255 255 / 0.24), 0 10px 26px -14px rgb(254 84 1 / 0.6);
+      --n-face-tint: rgb(254 151 15 / 0.3);
+      --n-face-run: linear-gradient(90deg, var(--facet-2) 0 30%, var(--facet-3) 0 68%, var(--facet-4) 0);
+      --n-face-lift-press: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 4px 12px -8px rgb(254 84 1 / 0.55);
+      --n-face-off: linear-gradient(118deg, color-mix(in srgb, var(--facet-2) 24%, var(--page)) 0 calc(var(--n-face-cut) - 0.5px), color-mix(in srgb, var(--facet-3) 24%, var(--page)) calc(var(--n-face-cut) + 0.5px) calc(var(--n-face-heel) - 0.5px), color-mix(in srgb, var(--facet-4) 24%, var(--page)) calc(var(--n-face-heel) + 0.5px));
+      --n-face-off-ink: color-mix(in srgb, var(--fg) 46%, var(--page));
+      --n-red: #e5484d;
+      --n-yellow: #e5b23c;
+      --n-green: #2fbf71;
+      --n-blue: #4da2ff;
+      --n-purple: #9b7bff;
+      --n-red-ink: #ef9a9e;
+      --n-yellow-ink: #f0cc6e;
+      --n-green-ink: #7fd4a6;
+      --n-blue-ink: #8fc3ff;
+      --n-purple-ink: #bca6ff;
+      --mark-edge: #fe970f;
+      --mark-text: var(--mark-edge);
+      --elev-3: 0 6px 14px -4px rgba(0, 0, 0, 0.66), 0 26px 56px -12px rgba(0, 0, 0, 0.72);
+      --elev-1: 0 1px 2px rgba(0, 0, 0, 0.42), 0 2px 8px -2px rgba(0, 0, 0, 0.36);
+      --elev-2: 0 4px 10px -4px rgba(0, 0, 0, 0.6), 0 16px 36px -10px rgba(0, 0, 0, 0.66);
+      --glow-core: 11%;
+      --glow-wide: 9%;
+      --surface-raised: #25211e;
+      --surface-overlay: #2b2724;
+      --selected: color-mix(in srgb, var(--fg-strong) 20%, var(--page));
+      --selected-row: color-mix(in srgb, var(--fg-strong) 18%, var(--page));
+      --hairline: rgba(255, 245, 235, 0.06);
+      --scrim: rgba(8, 6, 5, 0.66);
+      --edge-control: color-mix(in srgb, var(--fg-strong) 48%, var(--page));
+      --fill: var(--tint);
+      --fill-strong: var(--tint-strong);
+      color-scheme: dark;
+    }
+  }
+  @media (max-width: 639px) {
+    :root {
+      
+      --hdr: 60px;
+    }
+  }
+}
