@@ -264,6 +264,22 @@ export function settings()       {
   letSaidGo();
 }
 
+function showCurrentPage()       {
+  const here = document.querySelector             (".nmt-nav [aria-current=\"page\"]");
+  const nav = here?.parentElement;
+  if (!here || !nav || nav.scrollWidth <= nav.clientWidth) return;
+  const left = nav.getBoundingClientRect().left - nav.scrollLeft;
+  const at = (el         )         => el.getBoundingClientRect().left - left;
+  const want = at(here) - (nav.clientWidth - here.offsetWidth) / 2;
+  const end = at(here) + here.offsetWidth;
+  const max = nav.scrollWidth - nav.clientWidth;
+  const fits = [...nav.children].map(at).filter((x) => x <= max && end - x <= nav.clientWidth);
+  nav.scrollLeft = fits.find((x) => x >= want) ?? fits.at(-1) ?? want;
+  const mark = ()       => nav.toggleAttribute("data-scrolled", nav.scrollLeft > 1);
+  mark();
+  nav.addEventListener("scroll", mark, { passive: true });
+}
+
 let wired = false;
 export function behave()       {
   if (wired) return;
@@ -274,6 +290,7 @@ export function behave()       {
   window.addEventListener("offline", onConnection);
   window.addEventListener("online", onConnection);
   aheadLinks(document);
+  showCurrentPage();
   if (typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches) {
     for (const b of document.querySelectorAll             ("[data-nmt-share][data-sheet-only]")) b.hidden = false;
   }

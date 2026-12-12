@@ -5,7 +5,7 @@
 // Everything drawn comes from the site node's observation; nothing here guesses.
 
 const version = new URL(import.meta.url).search;
-const { start, say, lang, intlLang } = await import(`./live.js${version}`);
+const { start, say, lang, intlLang, number } = await import(`./live.js${version}`);
 const paint = await import(`./network-draw.js${version}`);
 const look = await import(`./look.js${version}`);
 const layout = await import(`./network-layout.js${version}`);
@@ -484,7 +484,7 @@ function renderCard() {
   if (mark(d)) roles.push(mark(d));
   const rows = [
     [say("js-network-col-state"), stateLine(n)],
-    [say("js-network-col-created"), typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: String(d.created) })) : "—"],
+    [say("js-network-col-created"), typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: number(d.created) })) : "—"],
     [say("js-network-col-prayed"), prayed(d)],
     [say("js-network-col-reach"), esc(REACH_WORDS[d.reach] || REACH_WORDS.none)],
     [say("js-network-col-country"), d.country ? esc(countryName(d.country)) : "—"],
@@ -494,7 +494,7 @@ function renderCard() {
   if (n.kin.length) rows.push([say("js-network-row-identity"), chips(n.kin)]);
   card.innerHTML = `
     <button class="nmt-icon-btn close" data-size="sm" type="button" data-close aria-label="${esc(say("js-network-close"))}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#x"></use></svg></button>
-    <h3>${esc(short(n.id))}</h3>
+    <h3 class="name-fit" title="${esc(n.id)}">${esc(n.id)}</h3>
     <p class="role">${esc(roles.join(", ") || say("js-network-role-none"))}</p>
     <p class="full">${esc(n.id)}</p>
     <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
@@ -549,9 +549,9 @@ function renderTable() {
     const d = n.data;
     const tags = [mark(d), n.site ? say("js-network-tag-site") : "", d.group ? say("js-network-tag-group") : "", n.id === mine ? say("js-network-tag-yours") : ""].filter(Boolean);
     return `<tr data-id="${esc(n.id)}"${n.id === mine ? ' class="mine"' : ""}>`
-      + `<td><button class="name" type="button" data-pick="${esc(n.id)}">${esc(short(n.id))}</button>${tags.length ? `<span class="nmt-badge">${esc(tags.join(", "))}</span>` : ""}</td>`
+      + `<td><span class="who"><button class="name name-fit" type="button" data-pick="${esc(n.id)}">${esc(n.id)}</button>${tags.length ? `<span class="nmt-badge">${esc(tags.join(", "))}</span>` : ""}</span></td>`
       + `<td>${stateLine(n)}</td>`
-      + cell("created", typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: String(d.created) })) : "—")
+      + cell("created", typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: number(d.created) })) : "—")
       + cell("prayed", prayed(d))
       + cell("reach", esc(REACH_WORDS[d.reach] || REACH_WORDS.none))
       + cell("country", d.country ? `<span data-c="${esc(d.country)}">${esc(countryName(d.country))}</span>` : "—") + "</tr>";

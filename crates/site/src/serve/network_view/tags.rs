@@ -2,7 +2,7 @@
 //! by its name, its count among the nodes the site node counted, its share and its
 //! weight in the whole network, most first. Nothing is picked: every entry the node
 //! gave is shown in its rank, `none` included (D-122). When the node gives no tags,
-//! the page shows nothing about them.
+//! the page shows nothing about them; when no node said anything, one line says so.
 //!
 //! An affiliation is a place, a number or both (`China 3`). The node ranks the
 //! affiliations and, apart, their places with the numbers taken together; shown as two
@@ -32,22 +32,32 @@ pub(super) fn html(tags: Option<&Value>, words: &Speaker<'_>) -> String {
             .cloned()
             .unwrap_or_default()
     };
-    let mut out = format!(
-        r#"<section class="band page-box" id="tags" aria-labelledby="tags-title"><header class="nmt-head"><h2 id="tags-title">{}</h2></header><p class="band-lede">{}</p><div class="ranks">"#,
-        html_escaped(&words.word("network-tags-title")),
-        html_escaped(
-            &words
-                .say(
-                    "network-tags-note",
-                    &[
-                        ("counted", Arg::Count(number("counted"))),
-                        ("tagged", Arg::Count(number("tagged"))),
-                        ("estimate", Arg::Count(number("estimate"))),
-                    ],
-                )
-                .unwrap_or_default()
+    let (counted, tagged, estimate) = (number("counted"), number("tagged"), number("estimate"));
+    let head = |note: String| {
+        format!(
+            r#"<section class="band page-box" id="tags" aria-labelledby="tags-title"><header class="nmt-head"><h2 id="tags-title">{}</h2></header><p class="band-lede">{}</p>"#,
+            html_escaped(&words.word("network-tags-title")),
+            html_escaped(&note)
         )
-    );
+    };
+    let counts = [
+        ("counted", Arg::Count(counted)),
+        ("tagged", Arg::Count(tagged)),
+        ("estimate", Arg::Count(estimate)),
+    ];
+    // No node said anything: one line, not two rankings of "nothing said".
+    if tagged == 0 {
+        let note = words.say("network-tags-quiet", &counts).unwrap_or_default();
+        return head(note) + "</section>";
+    }
+    // The node counted the whole network: its figures are exact, never "about".
+    let whole = counted >= estimate;
+    let note_key = if whole {
+        "network-tags-note-whole"
+    } else {
+        "network-tags-note"
+    };
+    let mut out = head(words.say(note_key, &counts).unwrap_or_default()) + r#"<div class="ranks">"#;
     let affiliations = ranking("affiliation");
     let mut lines = String::new();
     for (entry, under) in affiliation_list(&ranking("place"), &affiliations) {
@@ -61,19 +71,19 @@ pub(super) fn html(tags: Option<&Value>, words: &Speaker<'_>) -> String {
                 } else {
                     "affiliation"
                 };
-                sub.push_str(&entry_line(ranking, a, words, ""));
+                sub.push_str(&entry_line(ranking, a, words, "", whole));
             }
             sub.push_str("</ol>");
         }
-        lines.push_str(&entry_line("place", entry, words, &sub));
+        lines.push_str(&entry_line("place", entry, words, &sub, whole));
     }
     if let Some(none) = affiliations.iter().find(|a| code(a) == "none") {
-        lines.push_str(&entry_line("affiliation", none, words, ""));
+        lines.push_str(&entry_line("affiliation", none, words, "", whole));
     }
     rank(&mut out, words, "network-tags-affiliation", &lines);
     let mut lines = String::new();
     for entry in &ranking("message") {
-        lines.push_str(&entry_line("message", entry, words, ""));
+        lines.push_str(&entry_line("message", entry, words, "", whole));
     }
     rank(&mut out, words, "network-tags-message", &lines);
     out.push_str("</div></section>");
@@ -137,8 +147,15 @@ fn affiliation_list<'a>(
 
 /// One entry of a ranking (`alone`: a place given without a number, under that place):
 /// its name in the page's language, a bar as long as its
-/// share, the share and the weight, then `under` (the entries it holds, or nothing).
-fn entry_line(ranking: &str, entry: &Value, words: &Speaker<'_>, under: &str) -> String {
+/// share, the share and the weight (left out when `whole`: the count is the whole
+/// network's, and "about" it would be wrong), then `under` (the entries it holds, or nothing).
+fn entry_line(
+    ranking: &str,
+    entry: &Value,
+    words: &Speaker<'_>,
+    under: &str,
+    whole: bool,
+) -> String {
     let code = code(entry);
     let count = entry.get("count").and_then(Value::as_u64).unwrap_or(0);
     let share = entry
@@ -157,7 +174,11 @@ fn entry_line(ranking: &str, entry: &Value, words: &Speaker<'_>, under: &str) ->
     };
     let figures = words
         .say(
-            "network-tags-figures",
+            if whole {
+                "network-tags-figures-whole"
+            } else {
+                "network-tags-figures"
+            },
             &[
                 ("count", Arg::Count(count)),
                 ("share", Arg::Text(words.language.decimal(share, 1))),

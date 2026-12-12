@@ -35,13 +35,22 @@
 }
 .hero-line {
   max-width: 20em;
-  margin: 0 auto var(--s-7);
+  margin: 0 auto var(--s-4);
   color: var(--fg-strong);
   font-size: var(--t-h1);
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: var(--lh-tight);
   text-wrap: balance;
+}
+/* What 333 is, in one line under the vow (NMT's own definition, nmt/web 11-19 A68). */
+.hero-what {
+  max-width: 34em;
+  margin: 0 auto var(--s-7);
+  color: var(--fg-muted);
+  font-size: var(--t-body-lg);
+  line-height: var(--lh-body);
+  text-wrap: pretty;
 }
 .hero-actions {
   display: flex;
@@ -64,13 +73,6 @@
 }
 .hero-foot .nmt-badge {
   text-decoration: none;
-}
-.hero-foot .line-epoch {
-  display: inline;
-  font-size: inherit;
-}
-.hero-foot .line-epoch:not(:empty)::before {
-  content: " · ";
 }
 @media (max-width: 639px) {
   .hero-actions > .nmt-btn {

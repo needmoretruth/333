@@ -5,7 +5,7 @@ start-meta-description = Elŝutu 333 Standard por Windows, macOS aŭ Linukso, ru
 
 start-heading = Akiri la programon
 start-lede = 333 estas malgranda programo, kiun vi lasas funkcii en komputilo, kiun vi povas fordoni. Plej multaj prenas 333 Standard, la labortablan aplikaĵon.
-start-tab = Por unue provi sen ion instali, <a href="/tab">komencu en langeto</a>.
+start-tab = Vi povas unue provi ĝin sen ion instali.
 start-row-macos-aarch64 = Mac kun Apple Silicon
 start-row-macos-x86_64 = Mac kun Intel-ĉipo
 start-row-windows = Vindozo

@@ -5,7 +5,7 @@ start-meta-description = 下载 Windows、macOS 或 Linux 版 333 Standard，在
 
 start-heading = 获取程序
 start-lede = 333 是一个小程序，放在一台闲置的电脑上一直运行。大多数人用桌面应用 333 Standard。
-start-tab = 想先不安装试试，可以<a href="/tab">在标签页中开始</a>。
+start-tab = 可以先不安装试试。
 start-row-macos-aarch64 = Apple 芯片的 Mac
 start-row-macos-x86_64 = Intel 芯片的 Mac
 start-row-windows = Windows

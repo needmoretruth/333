@@ -155,29 +155,12 @@ function header(net) {
   word.textContent = f.running ? say("js-state-awake") : say("js-state-not-running");
 }
 
-/** Which epoch of this network it is: counted from the epoch its genesis node was created
- * in, or its oldest watched node's where the genesis node is not among them. */
-export function lineEpoch(net) {
-  const epoch = net && typeof net.epoch === "number" ? net.epoch : null;
-  const nodes = (net && net.nodes) || [];
-  const genesis = nodes.find((node) => net.genesis && node.id === net.genesis && typeof node.created === "number");
-  let first = genesis ? genesis.created : null;
-  if (first === null) {
-    for (const node of nodes) {
-      if (typeof node.created === "number" && (first === null || node.created < first)) first = node.created;
-    }
-  }
-  return epoch === null || first === null || first > epoch ? null : epoch - first + 1;
-}
-
-/** The epoch number and which of the network's it is, wherever the page shows them. */
+/** The epoch number wherever the page shows it: one number, grouped as every count is,
+ * as the tab and 333 Standard write it. */
 function epochs(net) {
   const f = figures(net);
   if (f.epoch === null) return;
-  // An epoch is a name as much as a number: written whole, as the server writes it.
-  for (const el of document.querySelectorAll("[data-epoch]")) el.textContent = String(f.epoch);
-  const n = lineEpoch(net);
-  for (const el of document.querySelectorAll(".line-epoch")) el.textContent = n === null ? "" : say("js-line-epoch", { n });
+  for (const el of document.querySelectorAll("[data-epoch]")) el.textContent = number(f.epoch);
 }
 
 /** The official counts, wherever the page shows them. */

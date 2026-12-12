@@ -29,6 +29,7 @@ network-growth-new = 30 天内新增
 # with the hour (HH:MM UTC) when the chart spans under two days;
 # $believers and $praying are numbers or a dash.
 network-growth-summary = 自 { $from } 起。现在共 { $nodes } 个节点；最后一次记录时，信徒 { $believers }，正在祈祷 { $praying }。
+network-growth-summary-nodes = 自 { $from } 起。现在共 { $nodes } 个节点。
 network-growth-too-few = 记下两个纪元后，图表就会出现。
 network-map-title = 节点在哪里
 network-map-label = 节点地图
@@ -36,6 +37,9 @@ network-map-note = 每个点代表经纬度一度范围内的节点，按每个�
 network-map-credit = IP 地理位置来自 <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = 节点说了什么
 network-tags-note = 上个纪元在场的 { $counted } 个节点中，有 { $tagged } 个说了些什么。“全部”是按各个比例推算到整个网络（约 { $estimate } 个节点）的数。
+network-tags-quiet = 上个纪元在场的 { $counted } 个节点中，还没有节点说了什么。
+network-tags-note-whole = 上个纪元在场的 { $counted } 个节点中，有 { $tagged } 个说了些什么。
+network-tags-figures-whole = { $count } 个节点，{ $share }%
 network-tags-affiliation = 归属
 network-tags-message = 留言
 network-tags-affiliation-about = 每个节点自称的归属：一个国家、一个编号，或两者都有。它的地址可能在另一个国家。

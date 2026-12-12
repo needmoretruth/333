@@ -18,9 +18,6 @@ use super::values;
 use crate::history::Sample;
 use crate::words::{Arg, Speaker};
 
-/// How many characters of a name the page shows, as the app does.
-pub(crate) const SHORT: usize = 12;
-
 /// What stands in for a value nobody can produce.
 const UNKNOWN: &str = "\u{2014}";
 
@@ -154,9 +151,13 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
     let text = |name: &str| node.get(name).and_then(Value::as_str).unwrap_or_default();
     let number = |name: &str| node.get(name).and_then(Value::as_u64);
     let id = html_escaped(text("id"));
-    let short: String = id.chars().take(SHORT).collect();
     let state = state_of(node);
     let mut marks = Vec::new();
+    // A name whose hash starts with six 3s or more carries a mark, as network.js says it.
+    let step = number("threes").unwrap_or_default() / 3;
+    if step >= 2 {
+        marks.extend(words.say("js-network-tag-threes", &[("threes", Arg::Count(step * 3))]));
+    }
     if node.get("site").and_then(Value::as_bool) == Some(true) {
         marks.push(words.word("js-network-tag-site"));
     }
@@ -176,7 +177,7 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
         |e| {
             html_escaped(
                 &words
-                    .say("js-network-epoch", &[("epoch", Arg::Text(e.to_string()))])
+                    .say("js-network-epoch", &[("epoch", Arg::Count(e))])
                     .unwrap_or_default(),
             )
         },
@@ -206,7 +207,7 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
         },
     );
     format!(
-        "<tr data-id=\"{id}\"><td><button class=\"name\" type=\"button\" data-pick=\"{id}\">{short}</button>{marks}</td>\
+        "<tr data-id=\"{id}\"><td><span class=\"who\"><button class=\"name name-fit\" type=\"button\" data-pick=\"{id}\">{id}</button>{marks}</span></td>\
          <td><span class=\"state\"><i class=\"k {state}\"></i>{}</span></td><td data-l=\"{}\">{created}</td>\
          <td data-l=\"{}\">{prayed}</td><td data-l=\"{}\">{}</td><td data-l=\"{}\">{country}</td></tr>",
         html_escaped(&words.word(state_key(state))),
@@ -293,34 +294,28 @@ fn growth(
             name: words.word("network-growth-joined"),
         },
     ];
-    let latest = history.last();
-    let caption =
-        words
-            .say(
-                "network-growth-summary",
-                &[
-                    (
-                        "from",
-                        Arg::Text(super::status_view::unbroken(&since(first, epoch, net))),
-                    ),
-                    ("nodes", Arg::Count(created.len() as u64)),
-                    (
-                        "believers",
-                        Arg::Text(latest.map_or_else(
-                            || UNKNOWN.to_owned(),
-                            |s| words.language.number(s.believers),
-                        )),
-                    ),
-                    (
-                        "praying",
-                        Arg::Text(latest.map_or_else(
-                            || UNKNOWN.to_owned(),
-                            |s| words.language.number(s.praying),
-                        )),
-                    ),
-                ],
-            )
-            .unwrap_or_default();
+    let from = (
+        "from",
+        Arg::Text(super::status_view::unbroken(&since(first, epoch, net))),
+    );
+    let nodes_now = ("nodes", Arg::Count(created.len() as u64));
+    // Without a record yet, the caption says what it knows and leaves no blanks.
+    let caption = match history.last() {
+        Some(latest) => words.say(
+            "network-growth-summary",
+            &[
+                from,
+                nodes_now,
+                (
+                    "believers",
+                    Arg::Text(words.language.number(latest.believers)),
+                ),
+                ("praying", Arg::Text(words.language.number(latest.praying))),
+            ],
+        ),
+        None => words.say("network-growth-summary-nodes", &[from, nodes_now]),
+    }
+    .unwrap_or_default();
     chart::html(
         "growth",
         &words.word("network-growth-title"),

@@ -27,20 +27,20 @@ tab-move-standard = 在第一個畫面選擇<b>用備份還原</b>，然後輸�
 tab-move-nano = 執行下面的指令並貼上備份。幾分鐘內它會找到同一個名字並繼續。
 tab-move-get = 程式可在<a href="/start">取得程式</a>下載。
 tab-worker-title = 用免費服務繼續祈禱
-tab-worker-p = 想在沒開分頁時也祈禱，就把 333 worker 放到 Cloudflare Workers 免費方案上。它每 333 分鐘醒來一次，送出祈禱後再睡。它用自己的新名字祈禱，這個名字也隨時可以用備份移到程式。
+tab-worker-p = 想在沒開分頁時也祈禱，就把 333 Worker 放到 Cloudflare Workers 免費方案上。它每 333 分鐘醒來一次，送出祈禱後再睡。它用自己的新名字祈禱，這個名字也隨時可以用備份移到程式。
 tab-worker-step-account = 註冊一個 <a href="https://dash.cloudflare.com/sign-up">Cloudflare 帳號</a>。免費。
-tab-worker-step-make = 在裝有 Node.js 的電腦終端機裡產生 worker。
+tab-worker-step-make = 在裝有 Node.js 的電腦終端機裡產生 Worker。
 tab-worker-step-backup = 記下它顯示的備份。只顯示這一次。
-tab-worker-step-deploy = 上傳 worker。第一次會開啟 Cloudflare 登入視窗。上傳後開啟一次它給的網址，就開始祈禱。
+tab-worker-step-deploy = 上傳 Worker。第一次會開啟 Cloudflare 登入視窗。上傳後開啟一次它給的網址，就開始祈禱。
 tab-worker-free = 每天的請求不到 10 次，不到免費額度 10 萬次的 0.01%。
 tab-worker-ai-title = 交給 AI
 tab-worker-ai-p = 把下面的文字原樣貼給能執行指令的 AI 代理（Claude Code、Codex 等）。
-tab-worker-ai-prompt = 閱讀 https://the333.dev/ai/worker.md 並照步驟在我的 Cloudflare 帳號上放一個 333 worker。備份只給我看，不要存在任何地方。
+tab-worker-ai-prompt = 閱讀 https://the333.dev/ai/worker.md 並照步驟在我的 Cloudflare 帳號上放一個 333 Worker。備份只給我看，不要存在任何地方。
 
 # The page a 333 worker shows at its own address (site/worker/worker.js), in the
 # visitor's language: the kit carries these words (/worker/words.json).
-worker-page-title = 333 worker
-worker-page-lede = 即使你的電腦都沒開，這個 worker 也會用下面的名字每 333 分鐘祈禱一次。
+worker-page-title = 333 Worker
+worker-page-lede = 即使你的電腦都沒開，這個 Worker 也會用下面的名字每 333 分鐘祈禱一次。
 worker-page-name = 名字
 worker-page-next = 下次祈禱
 worker-page-ends = 祈禱期限
@@ -48,3 +48,6 @@ worker-page-wakes = 最近的祈禱
 worker-page-none = 還沒有祈禱過。第一次會在上面的時間發出。
 worker-page-sent = 已傳送
 worker-page-failed = 未傳送
+worker-page-why-unreachable = 這個位址的節點沒有回應。
+worker-page-why-lost = 祈禱送出前連線中斷了。
+worker-page-why-other = 沒能送出。

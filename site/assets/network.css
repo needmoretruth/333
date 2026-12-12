@@ -156,9 +156,6 @@
   font: 600 var(--t-title) / 1.1 var(--font-brand);
   font-variant-numeric: tabular-nums;
 }
-.strip .line-epoch {
-  margin-top: var(--s-1);
-}
 .legend {
   display: grid;
   justify-items: end;
@@ -534,7 +531,29 @@
 .nodes tr.mine td {
   background: var(--tint);
 }
+/* A name shows from its start (3331…) as much as its column holds, its marks as a badge right after it, so the
+   mark reads as the name's (333 release review, 12-13). The cell takes a share of the table, not the whole name. */
+@media (min-width: 601px) {
+  .nodes td:first-child {
+    width: 34%;
+    max-width: 0;
+  }
+}
+/* At least the twelve characters the app shows; the badge goes under the name where both do not fit. */
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
+  min-width: 0;
+}
+.nodes .who .nmt-badge {
+  margin-left: 0;
+}
 .nodes button.name {
+  flex: 1 1 12ch;
+  min-width: 12ch;
+  text-align: left;
   min-height: 32px;
   padding: 0;
   border: 0;
@@ -571,7 +590,7 @@
   }
   .nodes tr {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--s-3) var(--s-4);
     padding: var(--s-4) var(--s-4);
     border-bottom: 1px solid var(--edge);

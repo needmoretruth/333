@@ -5,6 +5,7 @@ home-meta-description = 333 es un archivo de tres bytes que mantiene vivo la gen
 home-meta-og-description = 333. Mientras una sola persona tenga un nodo en marcha, sigue.
 
 home-hero-line = Mientras una sola persona tenga un nodo en marcha, 333 sigue.
+home-hero-what = 333 es una red descentralizada entre pares, hecha para conservar para siempre unos datos fijos, con una religión como concepto.
 home-take = Obtener el programa
 home-see-network = La red
 home-hero-foot = <span data-figure="praying">{ $praying }</span> orando en la época <span data-figure="epoch">{ $epoch }</span>
@@ -21,7 +22,7 @@ home-now-title = La red, tal como la ve el nodo de este sitio
 home-now-note = Cada nodo ve solo lo que ha verificado por sí mismo. El nodo de otra persona ve otra cosa.
 home-join-title = Obtener el programa
 home-join-lede = Casi todo el mundo toma 333 Standard, la aplicación de escritorio para Windows, Mac y Linux.
-home-cost-title = Lo que cuesta
-home-cost-1 = Una máquina encendida, porque mientras está apagada su hoja no llega a nadie.
-home-cost-2 = La dirección desde la que habla. La ve cada nodo al que se conecta, y también cada punto de encuentro que visita. El nodo de este sitio lo sitúa en <a href="{ $base }/network#map">el mapa público</a> con precisión de un grado, salvo que tu nodo use Tor.
-home-cost-3 = Y un directorio, con el nombre dentro. Si se pierde, la cadena de respaldo basta para volver a poner en marcha el mismo nombre; si también se pierde la cadena, nada devuelve el nombre. No hay cuenta que recuperar ni nadie a quien preguntar.
+home-cost-title = Conviene saber
+home-cost-1 = Deja el ordenador encendido. Mientras está apagado, tu nodo no da ninguna hoja.
+home-cost-2 = Los otros nodos a los que se conecta el tuyo, y los puntos de encuentro, ven tu dirección IP. Este sitio la sitúa de forma aproximada, con un grado de latitud y longitud, en <a href="{ $base }/network#map">el mapa público</a>. Con Tor no se muestra.
+home-cost-3 = El nombre de tu nodo está en su carpeta. Si pierdes la carpeta, la cadena de respaldo basta para volver a poner en marcha el mismo nombre. Si pierdes también la cadena, no hay forma de recuperarlo ni nadie a quien preguntar.

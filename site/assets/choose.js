@@ -67,3 +67,11 @@ function swap(element) {
 
 const mac = document.querySelectorAll("[data-mac-swap]");
 if (mac.length && (await intelMac())) mac.forEach(swap);
+
+// Linux: the download button of one Linux opens its install row and folds the others.
+document.addEventListener("click", (e) => {
+  const button = e.target.closest && e.target.closest(".get-choices [data-distro]");
+  if (!button) return;
+  const which = button.getAttribute("data-distro");
+  for (const row of document.querySelectorAll("details[data-distro]")) row.open = row.getAttribute("data-distro") === which;
+});

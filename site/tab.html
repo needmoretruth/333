@@ -28,10 +28,12 @@
 {{html:top}}
 {{html:offer}}
 
-<main id="main" class="reading page-box">
-  <div class="nmt-prose" data-tab>
+<main id="main" class="nmt-page tab-page" data-layout="split" data-tab>
+  <header class="nmt-page-head">
     <h1>{{t:tab-heading}}</h1>
-    <p class="lede">{{t:tab-lede}}</p>
+    <p>{{t:tab-lede}}</p>
+  </header>
+  <div class="nmt-page-main nmt-prose">
 
     <div data-tab-ready>
       <p class="muted">{{t:tab-closed}}</p>
@@ -45,7 +47,7 @@
 
     <dl class="nmt-list facts" data-tab-on hidden>
       <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-state}}</dt><dd class="nmt-row-end"><span class="nmt-badge" data-tone="yellow" data-tab-dot><span class="nmt-dot"></span><span data-tab-word="connecting">{{t:tab-state-connecting}}</span><span data-tab-word="praying" hidden>{{t:tab-state-praying}}</span><span data-tab-word="believer" hidden>{{t:tab-state-believer}}</span></span></dd></div>
-      <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-name}}</dt><dd class="nmt-row-end"><code data-tab-name></code></dd></div>
+      <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-name}}</dt><dd class="nmt-row-end"><code class="name-fit" data-tab-name></code></dd></div>
       <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-neighbours}}</dt><dd class="nmt-row-end" data-tab-neighbours>0</dd></div>
       <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-present}}</dt><dd class="nmt-row-end" data-tab-present>0</dd></div>
       <div class="nmt-row"><dt class="nmt-row-title">{{t:tab-believers}}</dt><dd class="nmt-row-end" data-tab-believers>0</dd></div>
@@ -71,6 +73,8 @@
       <p class="muted">{{t:tab-move-get}}</p>
     </section>
 
+  </div>
+  <aside class="nmt-page-side nmt-prose tab-worker" aria-labelledby="worker">
     <h2 id="worker">{{t:tab-worker-title}}</h2>
     <p>{{t:tab-worker-p}}</p>
     <ol>
@@ -89,13 +93,13 @@ npx wrangler deploy</code></pre></div>
     <h3>{{t:tab-worker-ai-title}}</h3>
     <p>{{t:tab-worker-ai-p}}</p>
     <div class="nmt-code wrap ask"><div class="nmt-code-head"><span>{{t:code-prompt}}</span><button class="nmt-icon-btn" data-size="sm" type="button" data-copy aria-label="{{a:js-copy}}" title="{{a:js-copy}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#copy"></use></svg></button></div><pre><code>{{t:tab-worker-ai-prompt}}</code></pre></div>
-  </div>
+  </aside>
 </main>
 
 {{html:foot}}
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/tab.js?v={{version}}"></script>
 <script type="module" src="/assets/choose.js?v={{version}}"></script>
-<script type="module" src="/assets/ui/behave.js?v={{version}}"></script>
+<script type="module" src="/assets/ui-start.js?v={{version}}"></script>
 </body>
 </html>

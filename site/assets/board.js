@@ -1,6 +1,6 @@
 // The board for people: every verified statement as an invitation to copy, newest first.
 // The server already wrote the list into the page; this only keeps it current.
-const { start, say, base } = await import(`./live.js${new URL(import.meta.url).search}`);
+const { start, say, base, number } = await import(`./live.js${new URL(import.meta.url).search}`);
 
 const list = document.querySelector("[data-board]");
 const empty = document.querySelector("[data-board-empty]");
@@ -20,7 +20,7 @@ function render(lines, site) {
   list.innerHTML = rows.map((l) => {
     const short = esc(l.node.slice(0, 12));
     const node = `<a href="${esc(base)}/network?node=${short}">${short}</a>`;
-    let line = say("js-board-said", { epoch: String(l.epoch), node });
+    let line = say("js-board-said", { epoch: number(l.epoch), node });
     if (l.node === site) line += ` · ${esc(say("js-board-site"))}`;
     if (l.tor) line += ` · ${esc(say("js-board-tor"))}`;
     else if (l.country) line += ` · ${esc(l.country)}`;

@@ -121,17 +121,6 @@ main > :last-child {
   font-size: 0.62em;
   letter-spacing: -0.01em;
 }
-/* Which epoch of the network it is, counted from its first, beside the epoch number. */
-.line-epoch {
-  display: block;
-  color: var(--fg-muted);
-  font-size: var(--t-meta);
-  white-space: normal;
-}
-.line-epoch:empty {
-  display: none;
-}
-
 /* Lists of facts (status): a name and its value on one row, the value wrapping under itself when long. */
 .facts {
   margin-block: var(--s-4) var(--s-6);
@@ -145,9 +134,6 @@ main > :last-child {
   flex-wrap: wrap;
   white-space: normal;
   text-align: right;
-}
-.facts .line-epoch {
-  flex-basis: 100%;
 }
 /* A phone: the value under its name, so neither is squeezed into a column of single characters. */
 @media (max-width: 479px) {
@@ -209,6 +195,22 @@ main > :last-child {
 .next h2 {
   font-size: var(--t-h3);
 }
+/* The way to try without installing: a sentence and its button on one line where it fits. */
+.try-tab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  margin-block: var(--s-5) var(--s-7);
+}
+.try-tab > p {
+  margin: 0;
+  color: var(--fg-muted);
+}
+/* Two commands one after the other stay two blocks, with the page's gap between them. */
+.split .nmt-code {
+  margin-block: var(--s-3);
+}
 .next .nmt-code {
   margin-top: var(--s-2);
 }
@@ -220,12 +222,28 @@ main > :last-child {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* On a phone every command wraps, so none hides past the box's edge. */
+/* On a phone every command wraps, so none hides past the box's edge; a wrapped part is set in, so each
+   command still reads as one line. */
 @media (max-width: 639px) {
   .nmt-code pre {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+    text-indent: 2ch each-line hanging;
   }
+}
+/* Where each system keeps the nano: the system, then its path, the paths in one column at every width. */
+.nano-paths {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-2) var(--s-4);
+  margin: var(--s-3) 0 0;
+}
+.nano-paths dt {
+  color: var(--fg-muted);
+}
+.nano-paths dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 /* A prompt is words for an AI, set as words, not as a command. */
 .nmt-code.ask pre,
@@ -430,13 +448,15 @@ main > :last-child {
   stroke-linejoin: round;
   stroke-linecap: round;
 }
+/* Believers under, wider than praying on top: where the two counts are equal (every
+   believer praying) the dark edge stays beside the orange, so neither line hides the other. */
 .chart .series.believers {
   stroke: var(--fg-strong);
-  stroke-width: 1.5;
+  stroke-width: 5;
 }
 .chart .series.praying {
   stroke: var(--facet-3);
-  stroke-width: 2.5;
+  stroke-width: 2;
 }
 .chart .series.joined {
   stroke: var(--fg-hint);
@@ -491,4 +511,84 @@ main > :last-child {
 .chart-key .line.joined {
   height: 2px;
   background: repeating-linear-gradient(90deg, var(--fg-hint) 0 2px, transparent 2px 6px);
+}
+
+/* The status page on the shared page frame, as needmoretruth.com's numbers page: the width is used
+   in two columns on a computer (the counts beside the epoch, the machine beside where to look next)
+   and the charts take the whole width. */
+.status-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-5);
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .status-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--s-8);
+  }
+}
+.status-page section + section {
+  margin-top: var(--s-7);
+}
+.status-lede {
+  max-width: 44em;
+  margin: 0 0 var(--s-4);
+  padding-inline: var(--s-1);
+}
+.status-charts > h3 {
+  margin: var(--s-5) 0 0;
+  padding-inline: var(--s-1);
+  font-size: var(--t-body);
+}
+.status-more > p {
+  margin: 0 0 var(--s-3);
+}
+
+/* The tab page on the shared split frame: starting the node is the task, keeping it running on a
+   free worker the context beside it. The side is longer than a screen, so it scrolls with the page. */
+.tab-page .nmt-page-main,
+.tab-page .nmt-page-side {
+  display: block;
+  max-width: none;
+}
+/* The worker's steps run longer than the screen, so they scroll and the tab's own node, the page's task,
+   stays in view beside them. */
+.tab-page .nmt-page-side {
+  position: static;
+}
+@media (min-width: 960px) {
+  .tab-page .nmt-page-main {
+    position: sticky;
+    top: calc(var(--hdr) + var(--s-5));
+  }
+}
+.tab-page .nmt-page-main > :first-child,
+.tab-page .nmt-page-side > h2:first-child {
+  margin-top: 0;
+}
+
+/* A node's name where a row has less room than the name: as much of it as fits, from the 333 it
+   starts with, the whole name in a title and to a copy (the network table, the tab, a worker). */
+.name-fit {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nmt-row-end:has(> .name-fit) {
+  min-width: 0;
+}
+/* A worker's prayers: on a narrow phone the time and its reason take the row and the badge goes
+   under them, rather than squeezing the words into a column a few words wide. */
+@media (max-width: 420px) {
+  .wakes .nmt-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--s-2);
+  }
+  .wakes .nmt-row-end {
+    justify-self: start;
+  }
 }

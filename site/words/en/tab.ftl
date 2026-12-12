@@ -48,3 +48,7 @@ worker-page-wakes = Recent prayers
 worker-page-none = No prayer yet. The first goes out at the time above.
 worker-page-sent = Sent
 worker-page-failed = Not sent
+# Why a prayer was not sent, said for what the worker's connection reported (kept beside it).
+worker-page-why-unreachable = The node at this address did not answer.
+worker-page-why-lost = The connection broke before the prayer went out.
+worker-page-why-other = It could not be sent.

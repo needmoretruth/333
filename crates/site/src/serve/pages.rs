@@ -22,7 +22,8 @@ use super::state::State;
 use super::status_view::{self, Status};
 use super::visitor::Visitor;
 use super::{
-    board_view, chrome, counted, get_view, head, network_view, prose, sitemap, statics, template, values,
+    board_view, chrome, counted, get_view, head, network_view, prose, sitemap, statics, template,
+    values,
 };
 use crate::history;
 use crate::site::{self, ENGLISH, Language};

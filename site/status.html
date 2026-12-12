@@ -28,39 +28,48 @@
 {{html:top}}
 {{html:offer}}
 
-<main id="main" class="reading page-box">
-  <div class="nmt-prose">
+<main id="main" class="nmt-page status-page" data-layout="stack">
+  <header class="nmt-page-head">
     <h1>{{t:status-heading}}</h1>
-    <p class="lede">{{t:status-lede}}</p>
+    <p>{{t:status-lede}}</p>
+  </header>
+  <div class="nmt-page-main">
+    <section aria-labelledby="now">
+      <header class="nmt-head"><h2 id="now">{{t:status-now-title}}</h2></header>
+      <div class="status-pair">
+        <div class="nmt-card figures two">
+          <div class="nmt-stat"><span class="nmt-stat-value">{{status_believers}}</span><span class="nmt-stat-label">{{t:figure-believers}}</span></div>
+          <div class="nmt-stat"><span class="nmt-stat-value">{{status_praying}}</span><span class="nmt-stat-label">{{t:figure-praying}}</span></div>
+        </div>
+        <dl class="nmt-list facts">
+          <div class="nmt-row"><dt class="nmt-row-title">{{t:figure-epoch}}</dt><dd class="nmt-row-end">{{epoch}}</dd></div>
+          <div class="nmt-row"><dt class="nmt-row-title">{{t:figure-ends}}</dt><dd class="nmt-row-end"><time datetime="{{epoch_ends_utc}}">{{epoch_ends_said}}</time></dd></div>
+          <div class="nmt-row"><dt class="nmt-row-title">{{t:status-site-node}}</dt><dd class="nmt-row-end"><span class="nmt-badge" data-tone="{{site_tone}}"><span class="nmt-dot"></span>{{site_state_short}}</span></dd></div>
+        </dl>
+      </div>
+    </section>
 
-    <h2 id="now">{{t:status-now-title}}</h2>
-    <div class="nmt-card figures two">
-      <div class="nmt-stat"><span class="nmt-stat-value">{{status_believers}}</span><span class="nmt-stat-label">{{t:figure-believers}}</span></div>
-      <div class="nmt-stat"><span class="nmt-stat-value">{{status_praying}}</span><span class="nmt-stat-label">{{t:figure-praying}}</span></div>
-    </div>
-    <dl class="nmt-list facts">
-      <div class="nmt-row"><dt class="nmt-row-title">{{t:figure-epoch}}</dt><dd class="nmt-row-end">{{epoch}} {{html:line_epoch}}</dd></div>
-      <div class="nmt-row"><dt class="nmt-row-title">{{t:figure-ends}}</dt><dd class="nmt-row-end"><time datetime="{{epoch_ends_utc}}">{{epoch_ends_said}}</time></dd></div>
-      <div class="nmt-row"><dt class="nmt-row-title">{{t:status-site-node}}</dt><dd class="nmt-row-end"><span class="nmt-badge" data-tone="{{site_tone}}"><span class="nmt-dot"></span>{{site_state}}</span></dd></div>
-    </dl>
+    <section aria-labelledby="over-time">
+      <header class="nmt-head"><h2 id="over-time">{{t:status-time-title}}</h2></header>
+      <p class="muted status-lede">{{t:status-time-lede}}</p>
+      <div class="status-charts">{{html:status_charts}}</div>
+    </section>
 
-    <h2 id="over-time">{{t:status-time-title}}</h2>
-    <p class="muted">{{t:status-time-lede}}</p>
-    <h3>{{t:status-chart-recent-title}}</h3>
-    {{html:status_chart_recent}}
-    <h3>{{t:status-chart-all-title}}</h3>
-    {{html:status_chart_all}}
-
-    <h2 id="machine">{{t:status-machine-title}}</h2>
-    <dl class="nmt-list facts">
-      <div class="nmt-row"><dt class="nmt-row-title">{{t:status-release}}</dt><dd class="nmt-row-end">{{html:status_release}}</dd></div>
-      <div class="nmt-row"><dt class="nmt-row-title">{{t:status-deployed}}</dt><dd class="nmt-row-end">{{html:status_deployed}}</dd></div>
-      <div class="nmt-row"><dt class="nmt-row-title">{{t:status-observed}}</dt><dd class="nmt-row-end">{{html:status_observed}}</dd></div>
-      {{html:status_uptime}}
-    </dl>
-
-    <p>{{t:status-elsewhere}}</p>
-    <p class="muted">{{t:status-json}}</p>
+    <section aria-labelledby="machine">
+      <header class="nmt-head"><h2 id="machine">{{t:status-machine-title}}</h2></header>
+      <div class="status-pair">
+        <dl class="nmt-list facts">
+          <div class="nmt-row"><dt class="nmt-row-title">{{t:status-release}}</dt><dd class="nmt-row-end">{{html:status_release}}</dd></div>
+          <div class="nmt-row"><dt class="nmt-row-title">{{t:status-deployed}}</dt><dd class="nmt-row-end">{{html:status_deployed}}</dd></div>
+          <div class="nmt-row"><dt class="nmt-row-title">{{t:status-observed}}</dt><dd class="nmt-row-end">{{html:status_observed}}</dd></div>
+          {{html:status_uptime}}
+        </dl>
+        <div class="status-more">
+          <p>{{t:status-elsewhere}}</p>
+          <p class="muted">{{t:status-json}}</p>
+        </div>
+      </div>
+    </section>
   </div>
 </main>
 
@@ -68,6 +77,6 @@
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/page.js?v={{version}}"></script>
 <script type="module" src="/assets/choose.js?v={{version}}"></script>
-<script type="module" src="/assets/ui/behave.js?v={{version}}"></script>
+<script type="module" src="/assets/ui-start.js?v={{version}}"></script>
 </body>
 </html>

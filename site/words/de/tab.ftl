@@ -48,3 +48,6 @@ worker-page-wakes = Letzte Gebete
 worker-page-none = Noch kein Gebet. Das erste geht zur Zeit oben hinaus.
 worker-page-sent = Gesendet
 worker-page-failed = Nicht gesendet
+worker-page-why-unreachable = Der Knoten unter dieser Adresse hat nicht geantwortet.
+worker-page-why-lost = Die Verbindung brach ab, bevor das Gebet hinausging.
+worker-page-why-other = Es konnte nicht gesendet werden.

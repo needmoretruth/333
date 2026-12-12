@@ -32,6 +32,10 @@ network-growth-summary = Desde { $from }. Ahora { $nodes ->
     [one] 1 nodo
    *[other] { $nodes } nodos
   }; en el último registro, { $believers } creyentes y { $praying } orando ahora.
+network-growth-summary-nodes = Desde { $from }. Ahora { $nodes ->
+    [one] 1 nodo
+   *[other] { $nodes } nodos
+  }.
 network-growth-too-few = El gráfico aparece cuando hay dos épocas anotadas.
 network-map-title = Dónde están los nodos
 network-map-label = Mapa de nodos
@@ -39,6 +43,12 @@ network-map-note = Cada punto representa los nodos que hay en un grado de latitu
 network-map-credit = Geolocalización IP de <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Lo que dicen los nodos
 network-tags-note = De { $counted } nodos presentes en la última época, { $tagged } indicaron algo. «En total» es cada proporción llevada a toda la red, unos { $estimate } nodos.
+network-tags-quiet = De { $counted } nodos presentes en la última época, ninguno ha indicado nada todavía.
+network-tags-note-whole = De { $counted } nodos presentes en la última época, { $tagged } indicaron algo.
+network-tags-figures-whole = { $count ->
+    [one] 1 nodo
+   *[other] { $count } nodos
+  }, { $share } %
 network-tags-affiliation = Afiliación
 network-tags-message = Mensaje
 network-tags-affiliation-about = A qué dice pertenecer cada nodo: un país, un número o ambos. Su dirección puede estar en otro país.

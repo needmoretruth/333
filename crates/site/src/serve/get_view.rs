@@ -159,8 +159,9 @@ fn get(system: System, words: &Speaker<'_>) -> String {
                 let (file, _) = package(which);
                 let _ = write!(
                     out,
-                    r#"<a class="nmt-btn" data-variant="secondary" data-size="lg" href="{LATEST}{}">{}</a>"#,
+                    r#"<a class="nmt-btn" data-variant="secondary" data-size="lg" href="{LATEST}{}" data-distro="{}">{}</a>"#,
                     file.name,
+                    distro(which),
                     plain(words, file.computer)
                 );
             }
@@ -192,6 +193,15 @@ fn get(system: System, words: &Speaker<'_>) -> String {
     out
 }
 
+/// The name a Linux's download button and its folded install row share.
+const fn distro(which: Package) -> &'static str {
+    match which {
+        Package::Deb => "deb",
+        Package::Rpm => "rpm",
+        Package::Arch => "arch",
+    }
+}
+
 /// What to do once the file is down, for this computer; nothing where there is no file.
 fn next(system: System, words: &Speaker<'_>) -> String {
     let steps: Vec<String> = match system {
@@ -218,16 +228,24 @@ fn next(system: System, words: &Speaker<'_>) -> String {
             vec![install, words.word("start-next-open")]
         }
         System::Linux(None) => {
-            let mut install = words.word("start-next-linux");
+            // One folded row for each Linux: the page cannot tell which one this is, and
+            // three commands in a row read as three steps. The download button of a
+            // Linux opens its row and folds the others (choose.js).
+            let mut install = format!(
+                r#"{}<div class="nmt-list distros">"#,
+                words.word("start-next-linux")
+            );
             for which in [Package::Deb, Package::Rpm, Package::Arch] {
                 let (file, _) = package(which);
-                // Each box is named for the Linux it is for, in its head.
-                install.push_str(&named(
-                    &words.word(file.computer),
-                    &install_command(which),
-                    words,
-                ));
+                let _ = write!(
+                    install,
+                    r#"<details class="nmt-details" data-distro="{}"><summary>{}</summary><div>{}</div></details>"#,
+                    distro(which),
+                    plain(words, file.computer),
+                    command(&install_command(which), words)
+                );
             }
+            install.push_str("</div>");
             vec![install, words.word("start-next-open")]
         }
         System::Unknown => vec![words.word("start-next-any"), words.word("start-next-open")],

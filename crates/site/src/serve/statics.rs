@@ -108,7 +108,10 @@ mod tests {
 
     #[test]
     fn an_asset_is_kept_for_ever_only_when_named_by_its_version() {
-        assert_eq!(cache("/assets/vendor/three-0.186.1/three.module.js"), IMMUTABLE);
+        assert_eq!(
+            cache("/assets/vendor/three-0.186.1/three.module.js"),
+            IMMUTABLE
+        );
         assert_eq!(cache("/assets/ui/ahead.js"), A_DAY);
         assert_eq!(cache("/favicon.svg"), NO_CACHE);
         assert!(names_version("v=abc"));

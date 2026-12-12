@@ -6,4 +6,4 @@ board-meta-description = 最初のプログラムである333 0.10のノード�
 board-heading = 最初の待ち合わせ場所
 board-lede = 最初のプログラムである333 0.10のノードが、ここにアドレスを残します。333-nanoと333 Standardはこのページを使わず、<code>meet.the333.dev</code>、DHT、ローカルネットワークで互いを見つけます。
 board-how = 今のプログラムは<a href="{ $base }/start">プログラムを入手</a>にあります。
-board-empty = 直近 2 エポックにここへアドレスを残したノードはありません。
+board-empty = 直近2エポックにここへアドレスを残したノードはありません。

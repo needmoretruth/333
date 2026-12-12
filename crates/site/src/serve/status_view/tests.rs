@@ -52,6 +52,19 @@ fn epoch_now() -> u64 {
     n333_core::Epoch::at_unix_seconds(unix_now_millis() / 1000).0
 }
 
+/// `n` with its digits in groups of three, as an English page writes a count.
+fn grouped(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// The epochs before now, oldest first, leaving out `gaps`; each with its own numbers.
 fn samples(count: u64, gaps: &[u64]) -> Vec<Sample> {
     let now = epoch_now();
@@ -85,18 +98,29 @@ const TOO_FEW: &str = "Fewer than two epochs are written down for this stretch";
 async fn with_no_history_the_page_says_so_and_still_gives_the_numbers_now() {
     let (state, dir) = state("none", &[]);
     let html = page(&state).await;
-    assert_eq!(html.matches(TOO_FEW).count(), 2, "{html}");
+    // Everything written down is in the last 333 epochs: one chart, not the same twice.
+    assert_eq!(html.matches(TOO_FEW).count(), 1, "{html}");
+    assert_eq!(html.matches("<h3>").count(), 1);
     assert!(!html.contains("<svg viewBox=\"0 0 560"));
-    assert!(html.contains(r#"<span class="nmt-stat-value">3</span><span class="nmt-stat-label">Believers</span>"#));
-    assert!(html.contains(r#"<span class="nmt-stat-value">4</span><span class="nmt-stat-label">Praying now</span>"#));
-    assert!(html.contains(&format!(r#"<dd class="nmt-row-end">{} <span class="line-epoch">"#, epoch_now())));
+    assert!(html.contains(
+        r#"<span class="nmt-stat-value">3</span><span class="nmt-stat-label">Believers</span>"#
+    ));
+    assert!(html.contains(
+        r#"<span class="nmt-stat-value">4</span><span class="nmt-stat-label">Praying now</span>"#
+    ));
+    // One epoch number, grouped as every count: not the network's own count beside it.
+    assert!(html.contains(&format!(
+        r#"<dd class="nmt-row-end">{}</dd>"#,
+        grouped(epoch_now())
+    )));
+    assert!(!html.contains("line-epoch"));
     assert!(html.contains(&format!(
         r#"<a href="https://github.com/needmoretruth/333/commit/{}"><code>abc1234</code></a>"#,
         "a".repeat(40)
     )));
     assert!(
         html.contains(
-            r#"<time datetime="2025-09-27T19:06:40Z">September 27, 2025, 19:06 UTC</time>"#
+            r#"<time datetime="2025-09-27T19:06:40Z">27 September 2025, 19:06 UTC</time>"#
         ),
         "a time as a person says it"
     );
@@ -111,7 +135,7 @@ async fn with_no_history_the_page_says_so_and_still_gives_the_numbers_now() {
 async fn one_sample_is_not_a_line() {
     let (state, dir) = state("one", &samples(1, &[]));
     let html = page(&state).await;
-    assert_eq!(html.matches(TOO_FEW).count(), 2);
+    assert_eq!(html.matches(TOO_FEW).count(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -129,8 +153,10 @@ async fn many_samples_are_drawn_and_written_out() {
     let latest = (2 + last % 3, last % 2);
     let said = |first: u64| {
         format!(
-            "Epochs {first} to {last}, from {} to {}. Believers: lowest 2, highest 4, latest {}. \
+            "Epochs {} to {}, from {} to {}. Believers: lowest 2, highest 4, latest {}. \
              Praying now: lowest 0, highest 1, latest {}.",
+            grouped(first),
+            grouped(last),
             super::unbroken(&super::chart::day(first, 19_980)),
             super::unbroken(&super::chart::day(last, 19_980)),
             latest.0,

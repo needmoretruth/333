@@ -149,26 +149,22 @@ pub(crate) fn fill(values: &mut Values, status: &Status, words: &Speaker<'_>) {
         .filter(|sample| sample.epoch + RECENT > now.epoch)
         .cloned()
         .collect();
-    values.html(
-        "status_chart_recent",
-        drawn(
-            "recent",
-            "status-chart-recent-title",
-            &recent,
-            now.net,
-            words,
-        ),
-    );
-    values.html(
-        "status_chart_all",
-        drawn(
-            "all",
-            "status-chart-all-title",
-            &status.history,
-            now.net,
-            words,
-        ),
-    );
+    // Each chart under its heading; one only while everything written down falls in the
+    // last 333 epochs, where the two would draw and say the same.
+    let titled = |id: &str, title: &str, samples: &[Sample]| {
+        format!(
+            "<h3>{}</h3>{}",
+            html_escaped(&words.word(title)),
+            drawn(id, title, samples, now.net, words)
+        )
+    };
+    let all = titled("all", "status-chart-all-title", &status.history);
+    let charts = if recent.len() == status.history.len() {
+        all
+    } else {
+        titled("recent", "status-chart-recent-title", &recent) + &all
+    };
+    values.html("status_charts", charts);
     machine_rows(values, &status.machine, words);
 }
 
@@ -220,8 +216,8 @@ fn summary(samples: &[Sample], net: u64, words: &Speaker<'_>) -> String {
     let first = samples.first().map_or(0, |sample| sample.epoch);
     let last = samples.last().map_or(0, |sample| sample.epoch);
     let mut args = vec![
-        ("first", Arg::Text(first.to_string())),
-        ("last", Arg::Text(last.to_string())),
+        ("first", Arg::Count(first)),
+        ("last", Arg::Count(last)),
         ("from", Arg::Text(unbroken(&chart::day(first, net)))),
         ("to", Arg::Text(unbroken(&chart::day(last, net)))),
     ];

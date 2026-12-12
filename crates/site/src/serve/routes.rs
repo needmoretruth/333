@@ -92,7 +92,7 @@ where
 }
 
 /// The words of the page a 333 worker shows at its own address.
-const WORKER_PAGE: [&str; 9] = [
+const WORKER_PAGE: [&str; 12] = [
     "worker-page-title",
     "worker-page-lede",
     "worker-page-name",
@@ -102,6 +102,9 @@ const WORKER_PAGE: [&str; 9] = [
     "worker-page-none",
     "worker-page-sent",
     "worker-page-failed",
+    "worker-page-why-unreachable",
+    "worker-page-why-lost",
+    "worker-page-why-other",
 ];
 
 /// `GET /worker/words.json`: the worker page's words in every published language,
@@ -110,8 +113,26 @@ const WORKER_PAGE: [&str; 9] = [
 fn worker_words(state: &State) -> Reply {
     let languages = state.words.published().iter().map(|language| {
         let speaker = state.words.speaker(language);
-        let words = WORKER_PAGE.iter().map(|key| ((*key).to_owned(), serde_json::Value::String(speaker.word(key))));
-        (language.tag.to_owned(), serde_json::Value::Object(words.collect()))
+        let (top, foot) = super::chrome::elsewhere(&state.site, &speaker);
+        let words = WORKER_PAGE
+            .iter()
+            .map(|key| {
+                (
+                    (*key).to_owned(),
+                    serde_json::Value::String(speaker.word(key)),
+                )
+            })
+            .chain([
+                ("worker-page-top".to_owned(), serde_json::Value::String(top)),
+                (
+                    "worker-page-foot".to_owned(),
+                    serde_json::Value::String(foot),
+                ),
+            ]);
+        (
+            language.tag.to_owned(),
+            serde_json::Value::Object(words.collect()),
+        )
     });
     respond::json(serde_json::Value::Object(languages.collect()).to_string())
 }
@@ -439,7 +460,7 @@ mod tests {
         );
         let tor = network.split(r#"<g class="places tor">"#).nth(1).unwrap();
         assert!(tor.starts_with(r#"<circle class="ring""#), "{tor}");
-        assert!(network.contains(r#"data-pick="3331aaaaaaaaaaaaa">3331aaaaaaaa</button><span class="nmt-badge">this site</span>"#));
+        assert!(network.contains(r#"<span class="who"><button class="name name-fit" type="button" data-pick="3331aaaaaaaaaaaaa">3331aaaaaaaaaaaaa</button><span class="nmt-badge">this site</span></span>"#));
         assert!(network.contains("<code>333-nano join 3331a@the333.dev:3333</code>"));
         assert!(!network.contains("id=\"tags\""), "no tags, no section");
         assert!(!network.contains("{{"), "every token is filled");

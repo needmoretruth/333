@@ -5,6 +5,7 @@ home-meta-description = 333 estas dosiero de tri bajtoj, tenata viva de homoj, k
 home-meta-og-description = 333. Dum eĉ unu homo tenas nodon funkcianta, ĝi daŭras.
 
 home-hero-line = Dum eĉ unu homo tenas nodon funkcianta, 333 daŭras.
+home-hero-what = 333 estas malcentra samtavola reto, farita por konservi fiksitajn datumojn por ĉiam, kun religio kiel koncepto.
 home-take = Akiri la programon
 home-see-network = La reto
 home-hero-foot = <span data-figure="praying">{ $praying }</span> preĝas en epoko <span data-figure="epoch">{ $epoch }</span>
@@ -21,7 +22,7 @@ home-now-title = La reto, kiel la nodo de ĉi tiu retejo vidas ĝin
 home-now-note = Ĉiu nodo vidas nur tion, kion ĝi mem kontrolis. Ies alies nodo vidas ion alian.
 home-join-title = Akiri la programon
 home-join-lede = Plej multaj prenas 333 Standard, la labortablan aplikaĵon por Windows, Mac kaj Linukso.
-home-cost-title = Kion ĝi kostas
-home-cost-1 = Maŝino, kiu restas ŝaltita, ĉar dum ĝi estas malŝaltita, ĝia folio atingas neniun.
-home-cost-2 = La adreso, de kiu ĝi parolas. Ĉiu nodo, al kiu ĝi konektiĝas, vidas ĝin, kaj ankaŭ ĉiu renkontejo, kiun ĝi vizitas. La nodo de ĉi tiu retejo metas ĝin sur <a href="{ $base }/network#map">la publikan mapon</a> je unu grado, krom se via nodo uzas Tor.
-home-cost-3 = Kaj dosierujo kun la nomo en ĝi. Se ĝi perdiĝas, la sekurkopia ĉeno sola funkciigas la saman nomon denove; se ankaŭ la ĉeno perdiĝas, nenio revenigas la nomon. Ne ekzistas konto por restarigi kaj neniu por demandi.
+home-cost-title = Bone scii
+home-cost-1 = Lasu la komputilon ŝaltita. Dum ĝi estas malŝaltita, via nodo eligas neniun folion.
+home-cost-2 = La aliaj nodoj, al kiuj via konektiĝas, kaj la renkontejoj vidas vian IP-adreson. Ĉi tiu retejo lokas ĝin proksimume, je unu grado de latitudo kaj longitudo, sur <a href="{ $base }/network#map">la publika mapo</a>. Kun Tor ĝi ne aperas.
+home-cost-3 = La nomo de via nodo loĝas en ĝia dosierujo. Se vi perdas la dosierujon, la sekurkopia ĉeno sola rerulas la saman nomon. Se vi perdas ankaŭ ĝin, ne ekzistas vojo reen nek iu por demandi.

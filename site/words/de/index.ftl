@@ -5,6 +5,7 @@ home-meta-description = 333 ist eine Datei aus drei Bytes, am Leben gehalten von
 home-meta-og-description = 333. Solange ein Mensch einen Knoten laufen lässt, geht es weiter.
 
 home-hero-line = Solange ein Mensch einen Knoten laufen lässt, geht 333 weiter.
+home-hero-what = 333 ist ein dezentrales Peer-to-Peer-Netzwerk, gebaut, um festgelegte Daten für immer zu bewahren, mit einer Religion als Konzept.
 home-take = Das Programm holen
 home-see-network = Das Netzwerk
 home-hero-foot = <span data-figure="praying">{ $praying }</span> beten in Epoche <span data-figure="epoch">{ $epoch }</span>
@@ -21,7 +22,7 @@ home-now-title = Das Netzwerk, wie der Knoten dieser Seite es sieht
 home-now-note = Jeder Knoten sieht nur, was er selbst geprüft hat. Der Knoten eines anderen sieht etwas anderes.
 home-join-title = Das Programm holen
 home-join-lede = Die meisten nehmen 333 Standard, die Desktop-App für Windows, Mac und Linux.
-home-cost-title = Was es kostet
-home-cost-1 = Eine Maschine, die an bleibt, denn solange sie aus ist, erreicht ihr Blatt niemanden.
-home-cost-2 = Die Adresse, von der er spricht. Jeder Knoten, mit dem er sich verbindet, sieht sie, und jeder Treffpunkt, den er besucht, ebenso. Der Knoten dieser Seite setzt ihn auf <a href="{ $base }/network#map">die öffentliche Karte</a>, auf ein Grad genau, außer dein Knoten nutzt Tor.
-home-cost-3 = Und ein Verzeichnis mit dem Namen darin. Geht es verloren, lässt allein der Sicherungscode denselben Namen wieder laufen; ist auch der Sicherungscode verloren, holt nichts den Namen zurück. Es gibt kein Konto zum Wiederherstellen und niemanden zu fragen.
+home-cost-title = Gut zu wissen
+home-cost-1 = Lass den Computer an. Solange er aus ist, treibt dein Knoten kein Blatt.
+home-cost-2 = Die anderen Knoten, mit denen sich deiner verbindet, und die Treffpunkte sehen deine IP-Adresse. Diese Seite verortet sie grob, auf ein Grad Breite und Länge genau, auf <a href="{ $base }/network#map">der öffentlichen Karte</a>. Mit Tor wird sie nicht gezeigt.
+home-cost-3 = Der Name deines Knotens liegt in seinem Ordner. Verlierst du den Ordner, startet der Sicherungscode allein denselben Namen wieder. Verlierst du auch ihn, gibt es keinen Weg zurück und niemanden zu fragen.

@@ -32,6 +32,10 @@ network-growth-summary = Depuis le { $from }. { $nodes ->
     [one] 1 nœud
    *[other] { $nodes } nœuds
   } aujourd’hui ; au dernier relevé, { $believers } croyants et { $praying } en prière.
+network-growth-summary-nodes = Depuis le { $from }. { $nodes ->
+    [one] 1 nœud
+   *[other] { $nodes } nœuds
+  } aujourd’hui.
 network-growth-too-few = Le graphique apparaît dès que deux époques sont notées.
 network-map-title = Où sont les nœuds
 network-map-label = Carte des nœuds
@@ -39,6 +43,12 @@ network-map-note = Chaque point représente les nœuds situés dans un même deg
 network-map-credit = Géolocalisation IP par <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Ce que disent les nœuds
 network-tags-note = Sur { $counted } nœuds présents à la dernière époque, { $tagged } ont indiqué quelque chose. « Au total » étend chaque part à tout le réseau, soit environ { $estimate } nœuds.
+network-tags-quiet = Sur { $counted } nœuds présents à la dernière époque, aucun n’a encore rien indiqué.
+network-tags-note-whole = Sur { $counted } nœuds présents à la dernière époque, { $tagged } ont indiqué quelque chose.
+network-tags-figures-whole = { $count ->
+    [one] 1 nœud
+   *[other] { $count } nœuds
+  }, { $share } %
 network-tags-affiliation = Appartenance
 network-tags-message = Message
 network-tags-affiliation-about = Ce à quoi chaque nœud dit appartenir : un pays, un numéro, ou les deux. Son adresse peut se trouver dans un autre pays.

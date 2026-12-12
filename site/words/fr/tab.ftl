@@ -48,3 +48,6 @@ worker-page-wakes = Prières récentes
 worker-page-none = Pas encore de prière. La première part à l'heure ci-dessus.
 worker-page-sent = Envoyée
 worker-page-failed = Non envoyée
+worker-page-why-unreachable = Le nœud à cette adresse n’a pas répondu.
+worker-page-why-lost = La connexion a été coupée avant l’envoi de la prière.
+worker-page-why-other = L’envoi a échoué.

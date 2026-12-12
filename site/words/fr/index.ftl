@@ -5,6 +5,7 @@ home-meta-description = 333 est un fichier de trois octets maintenu en vie par d
 home-meta-og-description = 333. Tant qu’une seule personne fait tourner un nœud, il continue.
 
 home-hero-line = Tant qu’une seule personne fait tourner un nœud, 333 continue.
+home-hero-what = 333 est un réseau pair à pair décentralisé, conçu pour garder pour toujours une donnée fixée, avec une religion pour concept.
 home-take = Prendre le programme
 home-see-network = Le réseau
 home-hero-foot = <span data-figure="praying">{ $praying }</span> en prière à l’époque <span data-figure="epoch">{ $epoch }</span>
@@ -21,7 +22,7 @@ home-now-title = Le réseau, tel que le voit le nœud de ce site
 home-now-note = Chaque nœud ne voit que ce qu’il a vérifié lui-même. Le nœud de quelqu’un d’autre voit autre chose.
 home-join-title = Prendre le programme
 home-join-lede = La plupart des gens prennent 333 Standard, l’application de bureau pour Windows, Mac et Linux.
-home-cost-title = Ce que cela coûte
-home-cost-1 = Une machine laissée allumée, car tant qu’elle est éteinte, sa feuille n’atteint personne.
-home-cost-2 = L’adresse depuis laquelle il parle. Chaque nœud auquel il se connecte la voit, et chaque point de rencontre qu’il visite aussi. Le nœud de ce site le place sur <a href="{ $base }/network#map">la carte publique</a> à un degré près, sauf si votre nœud utilise Tor.
-home-cost-3 = Et un répertoire, qui contient le nom. S’il est perdu, la chaîne de secours suffit à faire tourner de nouveau le même nom ; si la chaîne est perdue aussi, rien ne ramène le nom. Il n’y a pas de compte à récupérer ni personne à qui demander.
+home-cost-title = Bon à savoir
+home-cost-1 = Laissez l’ordinateur allumé. Tant qu’il est éteint, votre nœud ne donne aucune feuille.
+home-cost-2 = Les autres nœuds auxquels le vôtre se connecte, et les points de rencontre, voient votre adresse IP. Ce site la place à peu près, au degré de latitude et de longitude près, sur <a href="{ $base }/network#map">la carte publique</a>. Avec Tor, elle n’y figure pas.
+home-cost-3 = Le nom de votre nœud se trouve dans son dossier. Si vous perdez le dossier, la chaîne de secours suffit à relancer le même nom. Si vous la perdez aussi, il n’y a aucun moyen de revenir en arrière ni personne à qui demander.

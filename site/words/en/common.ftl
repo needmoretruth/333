@@ -23,7 +23,7 @@ languages = Languages
 language-name = English
 figure-believers = Believers
 figure-praying = Praying now
-moment = { $month ->
+moment = { $day } { $month ->
     [1] January
     [2] February
     [3] March
@@ -36,6 +36,6 @@ moment = { $month ->
     [10] October
     [11] November
    *[12] December
-  } { $day }, { $year }, { $hour }:{ $minute } UTC
+  } { $year }, { $hour }:{ $minute } UTC
 language-offer = Read in English
 language-offer-close = Close

@@ -48,3 +48,6 @@ worker-page-wakes = Oraciones recientes
 worker-page-none = Aún no ha rezado. La primera oración sale a la hora de arriba.
 worker-page-sent = Enviada
 worker-page-failed = No enviada
+worker-page-why-unreachable = El nodo en esta dirección no respondió.
+worker-page-why-lost = La conexión se cortó antes de enviar la oración.
+worker-page-why-other = No se pudo enviar.

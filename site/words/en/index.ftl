@@ -5,6 +5,7 @@ home-meta-description = 333 is a three-byte file kept alive by people who leave 
 home-meta-og-description = 333. As long as one person keeps a node running, it goes on.
 
 home-hero-line = As long as one person keeps a node running, 333 goes on.
+home-hero-what = 333 is a decentralised peer-to-peer network built to keep one fixed piece of data forever, with a religion as its concept.
 home-take = Take the program
 home-see-network = The network
 home-hero-foot = <span data-figure="praying">{ $praying }</span> praying in epoch <span data-figure="epoch">{ $epoch }</span>
@@ -21,7 +22,7 @@ home-now-title = The network, as this site's node sees it
 home-now-note = Every node sees only what it has verified itself. Somebody else's node sees something else.
 home-join-title = Take the program
 home-join-lede = Most people take 333 Standard, the desktop app for Windows, Mac and Linux.
-home-cost-title = What it costs
-home-cost-1 = A machine left on, because an hour it is off is an hour nobody can count.
-home-cost-2 = The address it speaks from. Every node it connects to sees it, and so does every meeting point it visits. This site's node places it on <a href="{ $base }/network#map">the public map</a> within one degree, unless your node uses Tor.
-home-cost-3 = And one directory, holding the name. If it is lost, the backup string alone runs the same name again; lose the backup string too and nothing brings the name back. There is no account to recover and nobody to ask.
+home-cost-title = Good to know
+home-cost-1 = Keep the computer on. While it is off, your node puts out no leaf.
+home-cost-2 = The other nodes yours connects to, and the meeting points, see your IP address. This site places it roughly, within one degree of latitude and longitude, on <a href="{ $base }/network#map">the public map</a>. With Tor it is not shown.
+home-cost-3 = Your node's name lives in its folder. If you lose the folder, the backup string alone runs the same name again. Lose the backup string too and there is no way back and nobody to ask.

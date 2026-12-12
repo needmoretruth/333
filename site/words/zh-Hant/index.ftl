@@ -5,6 +5,7 @@ home-meta-description = 333 是一個三位元組的檔案，由讓一個小程�
 home-meta-og-description = 333。只要還有一個人讓節點執行著，它就會繼續。
 
 home-hero-line = 只要還有一個人讓節點執行著，333 就會繼續。
+home-hero-what = 333 是為永久保存一份既定資料而建的去中心化 P2P 網路，以宗教為概念。
 home-take = 取得程式
 home-see-network = 網路
 home-hero-foot = 紀元 <span data-figure="epoch">{ $epoch }</span> 中有 <span data-figure="praying">{ $praying }</span> 個節點正在祈禱
@@ -21,7 +22,7 @@ home-now-title = 本站節點眼中的網路
 home-now-note = 每個節點只看到自己驗證過的東西。別人的節點看到的是別的。
 home-join-title = 取得程式
 home-join-lede = 大多數人用 333 Standard，它是 Windows、Mac 和 Linux 上的桌面應用程式。
-home-cost-title = 代價
-home-cost-1 = 一臺一直開著的機器，因為關著的時候，它的葉子到達不了任何人。
-home-cost-2 = 它說話時用的位址。它連線的每個節點都看得到，它造訪的每個會面點也看得到。本站的節點依這個位址把它標在<a href="{ $base }/network#map">公開地圖</a>上，精確到一度，除非你的節點使用 Tor。
-home-cost-3 = 還有一個裝著名字的目錄。目錄丟了，只憑備份字串就能讓同一個名字重新運行；備份字串也丟了，名字就再也回不來。沒有可恢復的賬戶，也沒有人可問。
+home-cost-title = 須知
+home-cost-1 = 請讓電腦一直開著。關機期間，你的節點不會長出葉子。
+home-cost-2 = 你的節點連線的其他節點和會面點能看到你的 IP 位址。本站據此估出大致位置，以經緯度 1 度為單位顯示在<a href="{ $base }/network#map">公開地圖</a>上。使用 Tor 時不顯示。
+home-cost-3 = 節點的名字存在節點資料夾裡。資料夾遺失了，只要有備份字串就能讓同一個名字再次執行。連備份字串也遺失了，就沒有辦法找回，也無處可問。

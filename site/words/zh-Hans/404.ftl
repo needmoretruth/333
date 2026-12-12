@@ -4,5 +4,5 @@ notfound-meta-title = 这里什么都没有 · 333
 notfound-meta-description = 这个地址下没有保存任何东西。
 
 notfound-heading = 这里什么都没有
-notfound-lede = 这个地址下没有保存任何东西。
+notfound-lede = 请检查地址，或从下面继续。
 notfound-network = 网络

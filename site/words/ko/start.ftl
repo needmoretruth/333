@@ -5,7 +5,7 @@ start-meta-description = Windows, macOS, Linux용 333 Standard를 받거나 터�
 
 start-heading = 프로그램 받기
 start-lede = 333은 안 쓰는 컴퓨터에 켜 두는 작은 프로그램입니다. 보통은 데스크톱 앱 333 Standard를 받으시면 됩니다.
-start-tab = 설치 없이 먼저 해 보려면 <a href="/tab">탭으로 시작</a>하세요.
+start-tab = 설치 없이 먼저 해 볼 수 있습니다.
 start-row-macos-aarch64 = Apple 실리콘 Mac
 start-row-macos-x86_64 = Intel 칩 Mac
 start-row-windows = Windows

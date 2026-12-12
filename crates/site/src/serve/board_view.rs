@@ -46,7 +46,7 @@ fn item(said: &Said, place: Option<&Place>, site: Option<&str>, words: &Speaker<
         r#"<a href="{}/network?node={short}">{short}</a>"#,
         words.language.base()
     );
-    let epoch = Arg::Text(said.epoch.to_string());
+    let epoch = Arg::Count(said.epoch);
     let mut line = words
         .say(
             "js-board-said",

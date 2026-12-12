@@ -35,7 +35,7 @@
         <h1 id="start-title">{{t:start-heading}}</h1>
         <p class="lede">{{t:start-lede}}</p>
         {{html:get}}
-        <p class="muted">{{t:start-tab}}</p>
+        <div class="try-tab"><p>{{t:start-tab}}</p><a class="nmt-btn" data-variant="secondary" href="{{base}}/tab">{{t:tab-heading}}</a></div>
       </div>
       {{html:next}}
     </div>
@@ -43,7 +43,7 @@
 
   <section class="band" aria-labelledby="files">
     <div class="page-box">
-      <h2 id="files">{{t:start-files-title}}</h2>
+      <header class="nmt-head"><h2 id="files">{{t:start-files-title}}</h2></header>
       {{html:files}}
       <p class="muted">{{t:start-check-p}}</p>
     </div>
@@ -51,7 +51,7 @@
 
   <section class="band" aria-labelledby="ai">
     <div class="page-box">
-      <h2 id="ai">{{t:start-ai-title}}</h2>
+      <header class="nmt-head"><h2 id="ai">{{t:start-ai-title}}</h2></header>
       <div class="split">
         <div>
           <h3>{{t:start-ai-chat-title}}</h3>
@@ -74,7 +74,7 @@
 
   <section class="band" aria-labelledby="nano">
     <div class="page-box">
-      <h2 id="nano">{{t:start-nano-title}}</h2>
+      <header class="nmt-head"><h2 id="nano">{{t:start-nano-title}}</h2></header>
       <div class="split">
         <div>
           <p>{{t:start-nano-p}}</p>
@@ -102,7 +102,7 @@
 
   <section class="band" aria-labelledby="archive">
     <div class="page-box">
-      <h2 id="archive">{{t:start-archive-title}}</h2>
+      <header class="nmt-head"><h2 id="archive">{{t:start-archive-title}}</h2></header>
       <div class="split">
         <div>
           <p>{{t:start-archive-p}}</p>
@@ -120,9 +120,7 @@
 333-nano module set archive mode full</code></pre></div>
           <p class="muted">{{t:start-archive-after}}</p>
           <p class="muted">{{t:start-archive-standard}}</p>
-          <div class="nmt-code"><pre><code>Linux    333-nano
-Mac      "/Applications/333 Standard.app/Contents/MacOS/333-nano"
-Windows  "%LOCALAPPDATA%\Programs\333 Standard\333-nano.exe"</code></pre></div>
+          <dl class="nano-paths"><dt>Linux</dt><dd><code>333-nano</code></dd><dt>Mac</dt><dd><code>"/Applications/333 Standard.app/Contents/MacOS/333-nano"</code></dd><dt>Windows</dt><dd><code>"%LOCALAPPDATA%\Programs\333 Standard\333-nano.exe"</code></dd></dl>
         </div>
       </div>
     </div>
@@ -133,6 +131,6 @@ Windows  "%LOCALAPPDATA%\Programs\333 Standard\333-nano.exe"</code></pre></div>
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/page.js?v={{version}}"></script>
 <script type="module" src="/assets/choose.js?v={{version}}"></script>
-<script type="module" src="/assets/ui/behave.js?v={{version}}"></script>
+<script type="module" src="/assets/ui-start.js?v={{version}}"></script>
 </body>
 </html>

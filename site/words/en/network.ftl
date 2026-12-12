@@ -27,11 +27,15 @@ network-growth-nodes = Nodes
 network-growth-new = New in 30 days
 # Under the growth chart, the same numbers as text. $from is a date (YYYY-MM-DD, UTC),
 # with the hour (HH:MM UTC) when the chart spans under two days;
-# $believers and $praying are numbers or a dash.
+# $believers and $praying are numbers; without a record the next line stands instead.
 network-growth-summary = Since { $from }. { $nodes ->
     [one] 1 node
    *[other] { $nodes } nodes
   } now; at the last record, { $believers } believers and { $praying } praying now.
+network-growth-summary-nodes = Since { $from }. { $nodes ->
+    [one] 1 node
+   *[other] { $nodes } nodes
+  } now.
 network-growth-too-few = The chart appears once two epochs are written down.
 network-map-title = Where the nodes are
 network-map-label = Map of nodes
@@ -39,6 +43,12 @@ network-map-note = Each dot stands for the nodes in one degree of latitude and l
 network-map-credit = IP geolocation by <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = What nodes say
 network-tags-note = Of { $counted } nodes present last epoch, { $tagged } said something. “In all” scales each share up to the whole network, about { $estimate } nodes.
+network-tags-quiet = Of { $counted } nodes present last epoch, none has said anything yet.
+network-tags-note-whole = Of { $counted } nodes present last epoch, { $tagged } said something.
+network-tags-figures-whole = { $count ->
+    [one] 1 node
+   *[other] { $count } nodes
+  }, { $share }%
 network-tags-affiliation = Affiliation
 network-tags-message = Message
 network-tags-affiliation-about = What each node says it belongs to: a country, a number, or both. Its address may be in another country.

@@ -134,6 +134,31 @@ fn top(site: &Path, words: &Words, here: &Speaker<'_>, page: Option<&Page>) -> S
     out
 }
 
+/// The header and the footer for a page this site does not serve (a 333 worker's own page
+/// at its own address): the lockup with 333's name, and the footer, every link and file
+/// on this site's origin since the page's origin has none of them.
+pub(crate) fn elsewhere(site: &Path, here: &Speaker<'_>) -> (String, String) {
+    let home = PAGES.first().unwrap_or(&crate::site::NOT_FOUND);
+    // The shared start links 333's name to the English or Korean home; here it goes to
+    // the home in the language being read.
+    let start = fragment(site, here.language, "start.html");
+    let start = ["/ko/", "/"].iter().fold(start, |html, path| {
+        html.replacen(
+            &format!(r#"class="nmt-product" href="{ORIGIN}{path}""#),
+            &format!(r#"class="nmt-product" href="{}""#, here.language.url(home)),
+            1,
+        )
+    });
+    let absolute = |html: String| {
+        html.replace(r#"href="/"#, &format!(r#"href="{ORIGIN}/"#))
+            .replace(r#"src="/"#, &format!(r#"src="{ORIGIN}/"#))
+    };
+    let top = format!(
+        r#"<header class="nmt-top"><div class="page-box nmt-top-row">{start}</div></header>"#
+    );
+    (absolute(top), absolute(foot(site, here, None)))
+}
+
 /// The language switch: a cell naming the language being read that opens a menu of every
 /// published language, each linking to the same page in it (home for a page that is not
 /// one of [`PAGES`]). The links are in the page as it is sent, so a reader without
@@ -179,7 +204,11 @@ fn foot(site: &Path, here: &Speaker<'_>, page: Option<&Page>) -> String {
         }
     }
     if let Some(privacy) = PAGES.iter().find(|p| p.route == "privacy") {
-        let shared = if shared_tag(language) == "ko" { language } else { &ENGLISH };
+        let shared = if shared_tag(language) == "ko" {
+            language
+        } else {
+            &ENGLISH
+        };
         out = out.replace(
             &format!(r#"href="{}""#, shared.url(privacy)),
             &format!(r#"href="{}""#, language.path(privacy)),
@@ -221,13 +250,32 @@ mod tests {
     fn the_shared_footer_still_says_what_other_languages_translate() {
         let english = fragment(&site(), &ENGLISH, "foot.html");
         for (word, _) in FOOT_WORDS {
-            assert!(english.contains(word), "the shared footer no longer says {word}");
+            assert!(
+                english.contains(word),
+                "the shared footer no longer says {word}"
+            );
         }
-        let privacy = PAGES.iter().find(|p| p.route == "privacy").expect("a privacy page");
-        assert!(english.contains(&ENGLISH.url(privacy)), "the footer leads to 333's own privacy page");
-        assert!(english.contains(FOOT_LEAD), "the shared footer has no place for 333's pages");
-        for other in ["needmoretruth.com/terms", "needmoretruth.com/security", "needmoretruth.com/brand"] {
-            assert!(!english.contains(other), "the footer leads to {other}, which does not cover 333");
+        let privacy = PAGES
+            .iter()
+            .find(|p| p.route == "privacy")
+            .expect("a privacy page");
+        assert!(
+            english.contains(&ENGLISH.url(privacy)),
+            "the footer leads to 333's own privacy page"
+        );
+        assert!(
+            english.contains(FOOT_LEAD),
+            "the shared footer has no place for 333's pages"
+        );
+        for other in [
+            "needmoretruth.com/terms",
+            "needmoretruth.com/security",
+            "needmoretruth.com/brand",
+        ] {
+            assert!(
+                !english.contains(other),
+                "the footer leads to {other}, which does not cover 333"
+            );
         }
     }
 
@@ -235,9 +283,13 @@ mod tests {
     /// home, which the header turns into the home of the language being read.
     #[test]
     fn the_shared_start_names_333_home() {
-        for (tag, home) in [("en", "https://the333.dev/"), ("ko", "https://the333.dev/ko/")] {
-            let start = std::fs::read_to_string(site().join(FRAGMENTS).join(tag).join("start.html"))
-                .expect("ui build wrote the start");
+        for (tag, home) in [
+            ("en", "https://the333.dev/"),
+            ("ko", "https://the333.dev/ko/"),
+        ] {
+            let start =
+                std::fs::read_to_string(site().join(FRAGMENTS).join(tag).join("start.html"))
+                    .expect("ui build wrote the start");
             assert!(
                 start.contains(&format!(r#"class="nmt-product" href="{home}""#)),
                 "{tag}: the shared start does not link 333's home"

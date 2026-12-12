@@ -178,15 +178,21 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const SITE = "https://the333.dev";
 
 // The page in the look of the333.dev: its shared stylesheets and fonts, taken from
-// there. Times are written in UTC and the visitor's browser puts them in its own.
+// there. Times are written in UTC, as every NMT page writes them.
 function page(lang, { next, rows, ends }) {
   const w = (k) => esc(words[lang][`worker-page-${k}`]);
-  const when = (ms, day) => `<time datetime="${new Date(ms).toISOString()}"${day ? " data-day" : ""}>${new Date(ms).toISOString().slice(0, day ? 10 : 16).replace("T", " ")}${day ? "" : " UTC"}</time>`;
+  // As the shared look writes times in a list (lang/format.ts): `2026-12-13 14:00 UTC`, a
+  // day whose hour means nothing `2029-12-16 UTC`. A time with no zone beside it is no value.
+  const when = (ms, day) => `<time datetime="${new Date(ms).toISOString()}">${new Date(ms).toISOString().slice(0, day ? 10 : 16).replace("T", " ")} UTC</time>`;
   const row = (title, end) => `<div class="nmt-row"><dt class="nmt-row-title">${title}</dt><dd class="nmt-row-end">${end}</dd></div>`;
+  // What the connection reported is in English and technical: the row says it in the
+  // visitor's words and keeps the report itself as the row's title.
+  const reason = (said) =>
+    /refused|cannot connect|unreachable|timed? ?out|timeout|no route/i.test(said) ? "unreachable" : /lost|reset|closed|aborted|broken/i.test(said) ? "lost" : "other";
   const wake = (r) => {
     const ok = r.outcome === "sent";
     const badge = `<span class="nmt-badge" data-tone="${ok ? "green" : "red"}"><span class="nmt-dot"></span>${ok ? w("sent") : w("failed")}</span>`;
-    const why = ok ? "" : `<span class="nmt-row-desc">${esc(r.outcome)}</span>`;
+    const why = ok ? "" : `<span class="nmt-row-desc" title="${esc(r.outcome)}">${w(`why-${reason(r.outcome)}`)}</span>`;
     return `<div class="nmt-row"><div class="nmt-row-text"><span class="nmt-row-title">${when(r.at)}</span>${why}</div><span class="nmt-row-end">${badge}</span></div>`;
   };
   const css = ["ui/tokens.css", "ui/base.css", "ui/chrome.css", "ui/components.css", "site.css"].map((f) => `<link rel="stylesheet" href="${SITE}/assets/${f}">`).join("");
@@ -200,27 +206,25 @@ function page(lang, { next, rows, ends }) {
 <link rel="stylesheet" href="${SITE}/assets/fonts/plex/ui-font.css">${css}
 </head>
 <body class="nmt-body">
-<main class="reading page-box">
-<div class="nmt-prose">
+${words[lang]["worker-page-top"] || ""}
+<main class="nmt-page worker-page" data-layout="stack">
+<header class="nmt-page-head">
 <h1>${w("title")}</h1>
-<p class="lede">${w("lede")}</p>
+<p>${w("lede")}</p>
+</header>
+<div class="nmt-page-main status-pair">
 <dl class="nmt-list facts">
-${row(w("name"), `<code>${esc(kit.identity.slice(0, 18))}…</code>`)}
+${row(w("name"), `<code class="name-fit">${esc(kit.identity)}</code>`)}
 ${row(w("next"), when(next))}
 ${row(w("ends"), when(ends, true))}
 </dl>
-<h2>${w("wakes")}</h2>
-${rows.length ? `<div class="nmt-list">${rows.map(wake).join("")}</div>` : `<p class="muted">${w("none")}</p>`}
+<section>
+<header class="nmt-head"><h2>${w("wakes")}</h2></header>
+${rows.length ? `<div class="nmt-list wakes">${rows.map(wake).join("")}</div>` : `<p class="muted">${w("none")}</p>`}
+</section>
 </div>
 </main>
-<script>
-for (const t of document.querySelectorAll("time")) {
-  const d = new Date(t.dateTime);
-  t.textContent = t.hasAttribute("data-day")
-    ? d.toLocaleDateString(document.documentElement.lang, { dateStyle: "long" })
-    : d.toLocaleString(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" });
-}
-</script>
+${words[lang]["worker-page-foot"] || ""}
 </body>
 </html>
 `;

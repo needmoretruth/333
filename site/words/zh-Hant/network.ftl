@@ -29,6 +29,7 @@ network-growth-new = 30 天內新增
 # with the hour (HH:MM UTC) when the chart spans under two days;
 # $believers and $praying are numbers or a dash.
 network-growth-summary = 自 { $from } 起。現在共 { $nodes } 個節點；最後一次記錄時，信徒 { $believers }，正在祈禱 { $praying }。
+network-growth-summary-nodes = 自 { $from } 起。現在共 { $nodes } 個節點。
 network-growth-too-few = 記下兩個紀元後，圖表就會出現。
 network-map-title = 節點在哪裡
 network-map-label = 節點地圖
@@ -36,6 +37,9 @@ network-map-note = 每個點代表經緯度一度範圍內的節點，依每個�
 network-map-credit = IP 地理位置來自 <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = 節點說了什麼
 network-tags-note = 上個紀元在場的 { $counted } 個節點中，有 { $tagged } 個說了些什麼。「全部」是按各個比例推算到整個網路（約 { $estimate } 個節點）的數。
+network-tags-quiet = 上個紀元在場的 { $counted } 個節點中，還沒有節點說了什麼。
+network-tags-note-whole = 上個紀元在場的 { $counted } 個節點中，有 { $tagged } 個說了些什麼。
+network-tags-figures-whole = { $count } 個節點，{ $share }%
 network-tags-affiliation = 歸屬
 network-tags-message = 留言
 network-tags-affiliation-about = 每個節點自稱的歸屬：一個國家、一個編號，或兩者都有。它的位址可能在另一個國家。

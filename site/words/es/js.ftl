@@ -15,9 +15,6 @@ js-state-awake = El nodo de este sitio está despierto
 js-state-not-running = El nodo de este sitio no está en marcha
 js-in-hours = en { $h } h { $m } min
 js-in-minutes = en { $m } min
-# Beside the epoch number: which epoch of the network it is, counted from the epoch
-# its oldest node was created in, which is the first.
-js-line-epoch = época n.º { $n } de la red
 
 ## The network
 

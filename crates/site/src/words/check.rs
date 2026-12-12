@@ -208,8 +208,6 @@ fn every_script_message_can_be_said_by_a_script() {
         );
     }
     let json: serde_json::Value = serde_json::from_str(words.speaker(&ENGLISH).script()).unwrap();
-    assert_eq!(json["js-line-epoch"]["two"], "the network's {$n}nd epoch");
-    assert_eq!(json["js-line-epoch"]["type"], "ordinal");
     assert_eq!(json["js-copy"], "Copy");
 }
 

@@ -9,8 +9,8 @@
 //! | `invitation` | what `333-nano join` takes, from the site node, empty if unknown |
 //! | `site_tone` | `green` when the node is running, otherwise `red` (the shared tones) |
 //! | `site_state` | `js-state-awake` or `js-state-not-running`, in the page's language |
+//! | `site_state_short` | `status-site-running` or `status-site-stopped`, beside a row that already names the node |
 //! | `lang`, `base` | the page's language tag, and its path prefix (`/ko`; empty for English) |
-//! | `html:line_epoch` | which epoch of the network it is, as a `<span class="line-epoch">` (empty when no node has been admitted) |
 //! | `json:network` | the observation as written by `observe` |
 //!
 //! AN OBSERVATION THAT CANNOT BE READ DOES NOT BREAK A PAGE. Every value taken from it
@@ -28,7 +28,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use serde::Serialize;
 use serde_json::Value;
 
-use super::template::{Values, html_escaped};
+use super::template::Values;
 use crate::board::Board;
 use crate::place::Place;
 use crate::words::{Arg, Speaker};
@@ -120,7 +120,12 @@ pub(crate) fn for_page(
     values.text("version", version);
     values.text("lang", words.language.tag);
     values.text("base", words.language.base());
-    values.text("epoch", epoch.to_string());
+    // Grouped as every count, as the tab and 333 Standard write it.
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "an epoch number is far below 2^53"
+    )]
+    values.text("epoch", words.language.decimal(epoch as f64, 0));
     values.text(
         "epoch_ends_utc",
         humantime::format_rfc3339_seconds(ends).to_string(),
@@ -129,13 +134,13 @@ pub(crate) fn for_page(
         "epoch_ends_said",
         moment((epoch + 1).saturating_mul(net).saturating_mul(1000), words),
     );
-    values.html("line_epoch", line_epoch(observed, epoch, words));
     from_observation(&mut values, observed, words);
     values
 }
 
-/// A moment as a person reads it in the page's language, to the minute, in UTC:
-/// `December 5, 2026, 20:15 UTC`, `2026년 12월 5일 20:15 UTC`.
+/// A moment as a person reads it in the page's language, to the minute, in UTC, as the
+/// shared look writes one (`formatAsOf` in `lang/format.ts`): `5 December 2026, 20:15 UTC`,
+/// `2026년 12월 5일 20:15 UTC`.
 pub(crate) fn moment(ms: u64, words: &Speaker<'_>) -> String {
     let iso = humantime::format_rfc3339_seconds(UNIX_EPOCH + Duration::from_millis(ms)).to_string();
     let part = |from: usize, to: usize| iso.get(from..to).unwrap_or_default().to_owned();
@@ -164,19 +169,7 @@ pub(crate) fn net_of(observed: Option<&Value>) -> u64 {
         .max(1)
 }
 
-/// Which epoch of this network `epoch` is: counted from the epoch its first node, the
-/// genesis node, was created in. Empty, but there for a script to fill, when that is not known.
-pub(crate) fn line_epoch(observed: Option<&Value>, epoch: u64, words: &Speaker<'_>) -> String {
-    let said = line_number(observed, epoch)
-        .and_then(|n| words.say("js-line-epoch", &[("n", Arg::Count(n))]));
-    format!(
-        "<span class=\"line-epoch\">{}</span>",
-        said.map(|said| html_escaped(&said)).unwrap_or_default()
-    )
-}
-
-/// Which epoch of this network `epoch` is, counting its first as 1, as [`line_epoch`]
-/// counts: from the genesis node's created epoch, or the oldest watched node's where the
+/// Which epoch of this network `epoch` is, counting its first as 1: from the genesis node's created epoch, or the oldest watched node's where the
 /// genesis node is not among them; `None` while no node's created epoch is known.
 pub(crate) fn line_number(observed: Option<&Value>, epoch: u64) -> Option<u64> {
     let nodes = observed
@@ -231,6 +224,14 @@ fn running(values: &mut Values, awake: bool, words: &Speaker<'_>) {
             "js-state-not-running"
         }),
     );
+    values.text(
+        "site_state_short",
+        words.word(if awake {
+            "status-site-running"
+        } else {
+            "status-site-stopped"
+        }),
+    );
 }
 
 #[cfg(test)]
@@ -276,43 +277,23 @@ mod tests {
 
     #[test]
     fn the_network_numbers_its_epochs_from_its_genesis_node() {
-        let words = Words::repository();
-        let english = words.speaker(&ENGLISH);
         let observed = serde_json::json!({ "nodes": [
             { "id": "a", "created": null },
             { "id": "b", "created": 100 },
             { "id": "c", "created": 140 },
         ] });
-        let said = |epoch| line_epoch(Some(&observed), epoch, &english);
+        let said = |epoch| line_number(Some(&observed), epoch);
         assert_eq!(
-            said(100),
-            "<span class=\"line-epoch\">the network&#39;s 1st epoch</span>"
-        );
-        assert_eq!(
-            said(102),
-            "<span class=\"line-epoch\">the network&#39;s 3rd epoch</span>"
-        );
-        assert_eq!(
-            said(110),
-            "<span class=\"line-epoch\">the network&#39;s 11th epoch</span>"
-        );
-        assert_eq!(
-            said(121),
-            "<span class=\"line-epoch\">the network&#39;s 22nd epoch</span>"
+            [100, 102, 110, 121].map(said),
+            [Some(1), Some(3), Some(11), Some(22)]
         );
         // The genesis node's epoch counts even where a node claims an older one.
         let named = serde_json::json!({ "genesis": "c", "nodes": [
             { "id": "b", "created": 100 },
             { "id": "c", "created": 140 },
         ] });
-        assert_eq!(
-            line_epoch(Some(&named), 141, &english),
-            "<span class=\"line-epoch\">the network&#39;s 2nd epoch</span>"
-        );
+        assert_eq!(line_number(Some(&named), 141), Some(2));
         let nobody = serde_json::json!({ "nodes": [{ "id": "a" }] });
-        assert_eq!(
-            line_epoch(Some(&nobody), 5, &english),
-            "<span class=\"line-epoch\"></span>"
-        );
+        assert_eq!(line_number(Some(&nobody), 5), None);
     }
 }

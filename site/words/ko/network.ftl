@@ -29,6 +29,7 @@ network-growth-new = 최근 30일 새 노드
 # with the hour (HH:MM UTC) when the chart spans under two days;
 # $believers and $praying are numbers or a dash.
 network-growth-summary = { $from }부터. 지금 노드 { $nodes }개, 마지막 기록에서 신자 { $believers }, 지금 기도 중 { $praying }.
+network-growth-summary-nodes = { $from }부터. 지금 노드 { $nodes }개.
 network-growth-too-few = 에포크 두 개가 기록되면 그래프가 나옵니다.
 network-map-title = 노드가 있는 곳
 network-map-label = 노드 지도
@@ -36,6 +37,9 @@ network-map-note = 점 하나는 위도와 경도 1도 범위 안에 있는 노�
 network-map-credit = IP 위치 정보: <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = 노드가 밝힌 것
 network-tags-note = 지난 에포크에 있던 노드 { $counted }개 가운데 { $tagged }개가 무언가를 밝혔습니다. 「전체」는 이 비율로 네트워크 전체 약 { $estimate }개를 추정한 수입니다.
+network-tags-quiet = 지난 에포크에 있던 노드 { $counted }개 가운데 아직 무언가를 밝힌 노드가 없습니다.
+network-tags-note-whole = 지난 에포크에 있던 노드 { $counted }개 가운데 { $tagged }개가 무언가를 밝혔습니다.
+network-tags-figures-whole = 노드 { $count }개, { $share }%
 network-tags-affiliation = 소속
 network-tags-message = 메시지
 network-tags-affiliation-about = 노드가 스스로 밝힌 소속으로 나라나 번호, 또는 둘 다입니다. 노드의 실제 주소는 다른 나라일 수 있습니다.

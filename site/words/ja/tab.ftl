@@ -39,7 +39,7 @@ tab-worker-ai-prompt = https://the333.dev/ai/worker.md を読んで、その手�
 
 # The page a 333 worker shows at its own address (site/worker/worker.js), in the
 # visitor's language: the kit carries these words (/worker/words.json).
-worker-page-title = 333 ワーカー
+worker-page-title = 333ワーカー
 worker-page-lede = このワーカーは、パソコンをつけていなくても、下の名前で333分ごとに一度祈ります。
 worker-page-name = 名前
 worker-page-next = 次の祈り
@@ -48,3 +48,6 @@ worker-page-wakes = 最近の祈り
 worker-page-none = まだ祈っていません。上の時刻に最初の祈りを送ります。
 worker-page-sent = 送信済み
 worker-page-failed = 送信失敗
+worker-page-why-unreachable = このアドレスのノードが応答しませんでした。
+worker-page-why-lost = 祈りを送る前に接続が切れました。
+worker-page-why-other = 送れませんでした。

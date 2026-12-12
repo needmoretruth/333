@@ -48,3 +48,6 @@ worker-page-wakes = Lastaj preĝoj
 worker-page-none = Ankoraŭ neniu preĝo. La unua foriras je la supra horo.
 worker-page-sent = Sendita
 worker-page-failed = Ne sendita
+worker-page-why-unreachable = La nodo ĉe ĉi tiu adreso ne respondis.
+worker-page-why-lost = La konekto rompiĝis antaŭ ol la preĝo eliris.
+worker-page-why-other = Ne eblis sendi.

@@ -32,6 +32,10 @@ network-growth-summary = Ekde { $from }. Nun { $nodes ->
     [one] 1 nodo
    *[other] { $nodes } nodoj
   }; ĉe la lasta registro, { $believers } kredantoj kaj { $praying } preĝantaj nun.
+network-growth-summary-nodes = Ekde { $from }. Nun { $nodes ->
+    [one] 1 nodo
+   *[other] { $nodes } nodoj
+  }.
 network-growth-too-few = La diagramo aperas, kiam du epokoj estas notitaj.
 network-map-title = Kie la nodoj estas
 network-map-label = Mapo de la nodoj
@@ -39,6 +43,12 @@ network-map-note = Ĉiu punkto montras la nodojn en unu grado de latitudo kaj lo
 network-map-credit = IP-geolokado de <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Kion nodoj diras
 network-tags-note = El { $counted } nodoj ĉeestintaj en la lasta epoko, { $tagged } indikis ion. „Entute“ estas ĉiu parto kalkulita por la tuta reto, ĉirkaŭ { $estimate } nodoj.
+network-tags-quiet = El { $counted } nodoj ĉeestintaj en la lasta epoko, neniu ankoraŭ indikis ion.
+network-tags-note-whole = El { $counted } nodoj ĉeestintaj en la lasta epoko, { $tagged } indikis ion.
+network-tags-figures-whole = { $count ->
+    [one] 1 nodo
+   *[other] { $count } nodoj
+  }, { $share } %
 network-tags-affiliation = Aparteno
 network-tags-message = Mesaĝo
 network-tags-affiliation-about = Al kio ĉiu nodo diras aparteni: lando, numero aŭ ambaŭ. Ĝia adreso povas esti en alia lando.

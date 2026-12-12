@@ -36,12 +36,13 @@
     <div class="hero-text page-box">
       <h1 id="hero-title" class="hero-mark">333</h1>
       <p class="hero-line">{{t:home-hero-line}}</p>
+      <p class="hero-what">{{t:home-hero-what}}</p>
       <div class="hero-actions">
         <a class="nmt-btn" data-size="xl" href="{{base}}/start">{{t:home-take}}</a>
-        <a class="nmt-btn" data-variant="secondary" data-size="xl" href="{{base}}/network">{{t:home-see-network}}</a>
+        <a class="nmt-btn" data-variant="secondary" data-size="xl" href="{{base}}/tab">{{t:tab-heading}}</a>
       </div>
     </div>
-    <p class="hero-foot page-box"><a class="nmt-badge" data-size="lg" data-tone="{{site_tone}}" href="{{base}}/network" data-live="state"><span class="nmt-dot" data-live></span><span class="word">{{site_state}}</span></a><span class="hero-now" data-live="hero">{{t:home-hero-foot|praying|epoch}}{{html:line_epoch}}</span></p>
+    <p class="hero-foot page-box"><a class="nmt-badge" data-size="lg" data-tone="{{site_tone}}" href="{{base}}/network" data-live="state"><span class="nmt-dot" data-live></span><span class="word">{{site_state}}</span></a><span class="hero-now" data-live="hero">{{t:home-hero-foot|praying|epoch}}</span></p>
   </section>
 
   <section class="band page-box" aria-label="{{a:home-note-label}}">
@@ -65,7 +66,7 @@
     <div class="nmt-card figures" data-live="figures">
       <div class="nmt-stat"><span class="nmt-stat-value" data-figure="praying">{{praying}}</span><span class="nmt-stat-label">{{t:figure-praying}}</span></div>
       <div class="nmt-stat"><span class="nmt-stat-value" data-figure="believers">{{believers}}</span><span class="nmt-stat-label">{{t:figure-believers}}</span></div>
-      <div class="nmt-stat"><span class="nmt-stat-value" data-figure="epoch"><span data-epoch>{{epoch}}</span></span><span class="nmt-stat-label">{{t:figure-epoch}}{{html:line_epoch}}</span></div>
+      <div class="nmt-stat"><span class="nmt-stat-value" data-figure="epoch"><span data-epoch>{{epoch}}</span></span><span class="nmt-stat-label">{{t:figure-epoch}}</span></div>
       <div class="nmt-stat"><span class="nmt-stat-value"><time datetime="{{epoch_ends_utc}}" data-countdown>{{epoch_ends_said}}</time></span><span class="nmt-stat-label">{{t:figure-ends}}</span></div>
     </div>
     <p class="fine">{{t:home-now-note}}</p>
@@ -96,6 +97,6 @@
 <script type="application/json" id="words">{{json:words}}</script>
 <script type="module" src="/assets/home.js?v={{version}}"></script>
 <script type="module" src="/assets/choose.js?v={{version}}"></script>
-<script type="module" src="/assets/ui/behave.js?v={{version}}"></script>
+<script type="module" src="/assets/ui-start.js?v={{version}}"></script>
 </body>
 </html>

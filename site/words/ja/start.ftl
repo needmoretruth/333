@@ -5,7 +5,7 @@ start-meta-description = Windows、macOS、Linux向けの333 Standardをダウ�
 
 start-heading = プログラムを入手
 start-lede = 333は、使っていないコンピューターで動かしておく小さなプログラムです。ほとんどの人はデスクトップアプリの333 Standardを使います。
-start-tab = まずインストールなしで試すなら、<a href="/tab">タブで始める</a>ことができます。
+start-tab = インストールなしで先に試せます。
 start-row-macos-aarch64 = AppleシリコンのMac
 start-row-macos-x86_64 = IntelチップのMac
 start-row-windows = Windows
@@ -29,10 +29,10 @@ start-ai-title = AIに聞く
 start-ai-p = Claude Code、Codex、opencodeのように、あなたのコンピューターでコマンドを実行するAIに貼り付けてください。AIがコンピューターを調べ、StandardとNanoのどちらを入れるか、直接つなぐかTorを通すかを尋ねてから、インストールしてノードを起動し、つながったか確かめます。
 start-ai-agent-prompt =
     このコンピューターに333をインストールして、333のネットワークにつないでください。https://the333.dev/ai/install.md を読んで、その手順どおりに進めてください。
-    1. このコンピューターのOS、CPU、WSLかどうかを確認してください。
-    2. このコンピューターで333 Standardと333-nanoがどう違うかを説明し、どちらを入れるか私に聞いてください。
-    3. 直接つなぐ方法とTorを通す方法を説明し、どちらにするか私に聞いてください。
-    4. 私が選んだものをインストールしてノードを作り、再起動しても自動で起動するようにしてください。
+    1.このコンピューターのOS、CPU、WSLかどうかを確認してください。
+    2.このコンピューターで333 Standardと333-nanoがどう違うかを説明し、どちらを入れるか私に聞いてください。
+    3.直接つなぐ方法とTorを通す方法を説明し、どちらにするか私に聞いてください。
+    4.私が選んだものをインストールしてノードを作り、再起動しても自動で起動するようにしてください。
     5. 333につながったか確かめて、私に見せてください。
 start-ai-after = AIはあなたが書いた言語か、あなたが指定した言語で答えます。AIがたどる手順は<a href="/ai/install.md">こちら</a>です。
 start-archive-title = アーカイブ

@@ -48,3 +48,6 @@ worker-page-wakes = 최근 기도
 worker-page-none = 아직 기도하지 않았습니다. 위 시각에 처음 기도합니다.
 worker-page-sent = 보냄
 worker-page-failed = 못 보냄
+worker-page-why-unreachable = 이 주소의 노드가 응답하지 않았습니다.
+worker-page-why-lost = 기도를 보내기 전에 연결이 끊겼습니다.
+worker-page-why-other = 보내지 못했습니다.

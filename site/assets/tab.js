@@ -1,6 +1,6 @@
 // /tab: starts the node of this tab (tab-node.js, in a worker) and shows what it sees.
 // It reaches the network through the site's own gateway, /gateway.
-const { start } = await import(`./live.js${new URL(import.meta.url).search}`);
+const { number, start } = await import(`./live.js${new URL(import.meta.url).search}`);
 start();
 
 const page = document.querySelector("[data-tab]");
@@ -23,7 +23,7 @@ function view(v) {
   one("tab-neighbours").textContent = v.neighbours;
   one("tab-present").textContent = v.present;
   one("tab-believers").textContent = v.believers;
-  one("tab-epoch").textContent = v.epoch;
+  one("tab-epoch").textContent = number(v.epoch);
 }
 
 function begin() {
@@ -55,7 +55,7 @@ function run() {
       show("tab-ready", false);
       show("tab-on", true);
       // The name's first 16 characters, as an invitation shows it; all of it on hover.
-      one("tab-name").textContent = `${m.name.slice(0, 16)}…`;
+      one("tab-name").textContent = m.name;
       one("tab-name").title = m.name;
       page.dataset.name = m.name;
     } else if (m.kind === "view") view(m.view);

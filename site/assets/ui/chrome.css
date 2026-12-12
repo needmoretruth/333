@@ -387,11 +387,23 @@ button.nmt-cell {
   
   .nmt-nav {
     order: 99;
-    flex-wrap: wrap;
-    width: 100%;
+    flex-wrap: nowrap;
+    width: calc(100% + 6px + var(--gutter));
     margin-top: -8px;
     margin-left: -6px;
+    margin-right: calc(-1 * var(--gutter));
+    padding-right: var(--gutter);
     padding-bottom: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--gutter) - 8px), transparent);
+  }
+  .nmt-nav[data-scrolled] {
+    mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - var(--gutter) - 8px), transparent);
+  }
+  .nmt-nav::-webkit-scrollbar {
+    display: none;
   }
   .nmt-tools {
     margin-left: auto;

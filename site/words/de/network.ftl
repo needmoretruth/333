@@ -29,6 +29,7 @@ network-growth-new = Neu in 30 Tagen
 # with the hour (HH:MM UTC) when the chart spans under two days;
 # $believers and $praying are numbers or a dash.
 network-growth-summary = Seit { $from }. Jetzt { $nodes } Knoten; beim letzten Eintrag { $believers } Gläubige und { $praying } Knoten, die gerade beten.
+network-growth-summary-nodes = Seit { $from }. Jetzt { $nodes } Knoten.
 network-growth-too-few = Das Diagramm erscheint, sobald zwei Epochen aufgeschrieben sind.
 network-map-title = Wo die Knoten sind
 network-map-label = Karte der Knoten
@@ -36,6 +37,9 @@ network-map-note = Jeder Punkt steht für die Knoten in einem Feld von einem Bre
 network-map-credit = IP-Geolokalisierung von <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Was Knoten sagen
 network-tags-note = Von { $counted } Knoten, die in der letzten Epoche da waren, haben { $tagged } etwas gesagt. „Insgesamt“ rechnet jeden Anteil auf das ganze Netzwerk hoch, etwa { $estimate } Knoten.
+network-tags-quiet = Von { $counted } Knoten, die in der letzten Epoche da waren, hat noch keiner etwas gesagt.
+network-tags-note-whole = Von { $counted } Knoten, die in der letzten Epoche da waren, haben { $tagged } etwas gesagt.
+network-tags-figures-whole = { $count } Knoten, { $share } %
 network-tags-affiliation = Zugehörigkeit
 network-tags-message = Botschaft
 network-tags-affiliation-about = Wozu ein Knoten nach eigener Angabe gehört: ein Land, eine Nummer oder beides. Seine Adresse kann in einem anderen Land liegen.
