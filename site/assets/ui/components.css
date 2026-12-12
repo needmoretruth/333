@@ -262,9 +262,10 @@
     --_lift: none;
     --_lift-press: none;
   }
+  
   .nmt-btn[data-variant="danger-solid"] {
     --_bg: var(--n-red-ink);
-    --_fg: #fff;
+    --_fg: var(--n-on-red);
     --_hover: color-mix(in srgb, var(--n-red-ink) 88%, #000);
     --_sheen: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0) 55%);
     --_sheen-hover: var(--_sheen);
@@ -989,12 +990,20 @@
   }
 
   
+  
   .nmt-tabs {
     display: flex;
     gap: var(--s-1);
     overflow-x: auto;
     border-bottom: 1px solid var(--edge);
     scrollbar-width: none;
+    mask-image: linear-gradient(to right, transparent, #000 var(--_fade-l), #000 calc(100% - var(--_fade-r)), transparent);
+  }
+  @supports (animation-timeline: scroll()) {
+    .nmt-tabs {
+      animation: nmt-tabs-fade linear both;
+      animation-timeline: scroll(self inline);
+    }
   }
   .nmt-tabs > [role="tab"],
   .nmt-tabs > a {
@@ -1037,6 +1046,27 @@
     background: transparent;
     accent-color: var(--n-face-edge);
     cursor: pointer;
+  }
+}
+
+@property --_fade-l {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --_fade-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes nmt-tabs-fade {
+  from {
+    --_fade-l: 0px;
+    --_fade-r: 40px;
+  }
+  to {
+    --_fade-l: 40px;
+    --_fade-r: 0px;
   }
 }
 
