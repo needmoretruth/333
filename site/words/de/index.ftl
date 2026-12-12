@@ -24,4 +24,4 @@ home-join-lede = Die meisten nehmen 333 Standard, die Desktop-App für Windows, 
 home-cost-title = Was es kostet
 home-cost-1 = Eine Maschine, die an bleibt, denn solange sie aus ist, erreicht ihr Blatt niemanden.
 home-cost-2 = Die Adresse, von der er spricht. Jeder Knoten, mit dem er sich verbindet, sieht sie, und jeder Treffpunkt, den er besucht, ebenso. Der Knoten dieser Seite setzt ihn auf <a href="{ $base }/network#map">die öffentliche Karte</a>, auf ein Grad genau, außer dein Knoten nutzt Tor.
-home-cost-3 = Und ein Verzeichnis mit dem Namen darin, das sich nicht ersetzen lässt, wenn es verloren geht. Der Sicherungscode holt es nicht zurück; er zieht den Namen nur auf einen neuen Schlüssel um oder beendet ihn. Es gibt kein Konto zum Wiederherstellen und niemanden zu fragen.
+home-cost-3 = Und ein Verzeichnis mit dem Namen darin. Geht es verloren, lässt allein der Sicherungscode denselben Namen wieder laufen; ist auch der Sicherungscode verloren, holt nichts den Namen zurück. Es gibt kein Konto zum Wiederherstellen und niemanden zu fragen.

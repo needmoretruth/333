@@ -24,4 +24,4 @@ home-join-lede = Plej multaj prenas 333 Standard, la labortablan aplikaĵon por 
 home-cost-title = Kion ĝi kostas
 home-cost-1 = Maŝino, kiu restas ŝaltita, ĉar dum ĝi estas malŝaltita, ĝia folio atingas neniun.
 home-cost-2 = La adreso, de kiu ĝi parolas. Ĉiu nodo, al kiu ĝi konektiĝas, vidas ĝin, kaj ankaŭ ĉiu renkontejo, kiun ĝi vizitas. La nodo de ĉi tiu retejo metas ĝin sur <a href="{ $base }/network#map">la publikan mapon</a> je unu grado, krom se via nodo uzas Tor.
-home-cost-3 = Kaj dosierujo kun la nomo en ĝi, kiu ne anstataŭigeblas, se ĝi perdiĝas. La sekurkopia ĉeno ne revenigas ĝin; ĝi nur movas la nomon al nova ŝlosilo aŭ finas ĝin. Ne ekzistas konto por restarigi kaj neniu por demandi.
+home-cost-3 = Kaj dosierujo kun la nomo en ĝi. Se ĝi perdiĝas, la sekurkopia ĉeno sola funkciigas la saman nomon denove; se ankaŭ la ĉeno perdiĝas, nenio revenigas la nomon. Ne ekzistas konto por restarigi kaj neniu por demandi.

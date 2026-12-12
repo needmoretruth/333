@@ -24,4 +24,4 @@ home-join-lede = La plupart des gens prennent 333 Standard, l’application de b
 home-cost-title = Ce que cela coûte
 home-cost-1 = Une machine laissée allumée, car tant qu’elle est éteinte, sa feuille n’atteint personne.
 home-cost-2 = L’adresse depuis laquelle il parle. Chaque nœud auquel il se connecte la voit, et chaque point de rencontre qu’il visite aussi. Le nœud de ce site le place sur <a href="{ $base }/network#map">la carte publique</a> à un degré près, sauf si votre nœud utilise Tor.
-home-cost-3 = Et un répertoire, qui contient le nom, impossible à remplacer s’il est perdu. La chaîne de secours ne le ramène pas ; elle sert seulement à passer le nom à une nouvelle clé ou à y mettre fin. Il n’y a pas de compte à récupérer ni personne à qui demander.
+home-cost-3 = Et un répertoire, qui contient le nom. S’il est perdu, la chaîne de secours suffit à faire tourner de nouveau le même nom ; si la chaîne est perdue aussi, rien ne ramène le nom. Il n’y a pas de compte à récupérer ni personne à qui demander.

@@ -44,7 +44,7 @@ curl -fsSL https://the333.dev/install.sh | sh
 
 `enter` makes a new identity and finds its way into the network. If someone gave you an invitation (`PIN@IP:PORT`), use `333-nano join INVITATION` instead. `start` runs the node now and every time the computer starts. `333-nano status` shows whether the node is connected.
 
-When your node is made, you are shown a backup string once. Write it down: if your node's files ever get out, it lets you move your identity to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use. It does not bring back a lost node folder, and nothing does.
+When your node is made, you are shown a backup string once. Write it down and keep it off the computer. If the node's folder is lost (a dead disk, a deleted folder, a new computer), `333-nano restore` with the backup string alone runs the same identity again, with all its nodes. If your node's files ever get out, it lets you move your identity to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use; only those three are lost.
 
 If installing is hard, paste this into an AI that runs commands on your computer, such as Claude Code, Codex or opencode. It asks you to choose Standard or Nano and a direct connection or Tor, installs what you chose and checks that the node connected. It follows [these steps](https://the333.dev/ai/install.md).
 
