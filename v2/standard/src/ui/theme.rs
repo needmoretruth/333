@@ -1,6 +1,6 @@
 //! Which theme applies, and the toolkit's defaults set to it.
 
-use super::fonts::strong;
+use super::fonts::{medium, strong};
 use super::tokens::{self, Tokens};
 use egui::{Color32, Context, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
 
@@ -29,7 +29,7 @@ impl Theme {
 }
 
 /// The colours for `theme` now: the desktop's choice when it says one, else
-/// light, as the 333 site.
+/// light, as the NMT sites.
 #[must_use]
 pub fn tokens_for(ctx: &Context, theme: Theme) -> Tokens {
     let dark = match theme {
@@ -47,39 +47,44 @@ pub fn apply(ctx: &Context, t: &Tokens) {
         style.text_styles = [
             (Small, FontId::new(tokens::META, FontFamily::Proportional)),
             (Body, FontId::new(tokens::TEXT, FontFamily::Proportional)),
-            (Button, FontId::new(tokens::TEXT, strong())),
+            (Button, FontId::new(tokens::TEXT, medium())),
             (Heading, FontId::new(tokens::HERO, strong())),
             (Monospace, FontId::new(tokens::META, FontFamily::Monospace)),
         ]
         .into();
         style.spacing.item_spacing = egui::vec2(tokens::GAP, tokens::GAP);
-        style.spacing.button_padding = egui::vec2(14.0, 7.0);
+        style.spacing.button_padding = egui::vec2(f32::from(tokens::CARD_X), 10.0);
         style.spacing.interact_size.y = tokens::CONTROL;
         style.spacing.scroll.floating = true;
         style.spacing.scroll.bar_width = 6.0;
-        style.animation_time = 0.12;
+        style.animation_time = tokens::DUR;
         let v = &mut style.visuals;
         *v = if t.dark { egui::Visuals::dark() } else { egui::Visuals::light() };
         v.panel_fill = t.ground;
-        v.window_fill = t.ground;
-        v.window_stroke = Stroke::new(1.0, t.edge_strong);
+        v.window_fill = t.surface;
+        v.window_stroke = Stroke::new(1.0, t.edge);
+        v.window_corner_radius = CornerRadius::same(tokens::RADIUS_CONTROL);
+        v.menu_corner_radius = CornerRadius::same(tokens::RADIUS_CONTROL);
         v.window_shadow = egui::epaint::Shadow::NONE;
         v.popup_shadow = egui::epaint::Shadow::NONE;
+        // Fields: the shared input's grey fill on the page.
         v.extreme_bg_color = t.raised;
+        v.text_edit_bg_color = Some(t.raised);
         v.faint_bg_color = t.raised;
         v.override_text_color = Some(t.ink);
         v.weak_text_color = Some(t.dim);
-        v.selection.bg_fill = t.seal.gamma_multiply(0.3);
-        v.selection.stroke = Stroke::new(1.0, t.ink);
-        v.text_cursor.stroke = Stroke::new(1.5, t.seal);
+        v.selection.bg_fill = t.seal_tint;
+        // A field being typed in takes the shared ring.
+        v.selection.stroke = Stroke::new(1.0, t.ring);
+        v.text_cursor.stroke = Stroke::new(1.5, t.ink);
         v.hyperlink_color = t.seal_ink;
         let round = CornerRadius::same(tokens::RADIUS_CONTROL);
         let sets = [
             (&mut v.widgets.noninteractive, Color32::TRANSPARENT, t.edge),
-            (&mut v.widgets.inactive, t.raised, t.edge_strong),
-            (&mut v.widgets.hovered, t.raised, t.faint),
-            (&mut v.widgets.active, t.raised, t.ink),
-            (&mut v.widgets.open, t.raised, t.ink),
+            (&mut v.widgets.inactive, t.raised, t.control),
+            (&mut v.widgets.hovered, t.raised_strong, t.control),
+            (&mut v.widgets.active, t.raised_strong, t.ring),
+            (&mut v.widgets.open, t.raised_strong, t.ring),
         ];
         for (set, fill, line) in sets {
             set.bg_fill = fill;

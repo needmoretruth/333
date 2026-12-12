@@ -1,10 +1,16 @@
-//! The fonts 333 Standard carries, made from the same OFL sources as the 333
-//! site. Wanted Sans is the text face, Latin and Hangul drawn as one family, so
-//! the window reads like the site; Martian Mono draws node names and addresses.
-//! The Latin faces are instances of the site's variable files at weight 400 and
-//! 600, and the figures' digits at 800. The Hangul regular keeps every syllable and the semibold only the
-//! syllables of the window's own words, both instances of the whole variable
-//! Wanted Sans (the site carries only the syllables of its own pages).
+//! The fonts 333 Standard carries, the NMT ecosystem's faces as its sites draw
+//! them (the shared design's `--font-ui` and `--font-mono`), so the window reads
+//! like the333.dev and every NMT product. IBM Plex Sans draws Latin text and
+//! IBM Plex Sans KR the Hangul (the sites' "NMT Hangul" is the same face, cut
+//! into pages); Liberation Mono, the monospace the sites fall to on Linux,
+//! draws node names and addresses. The Latin faces are instances of the sites'
+//! variable file at weight 400, 500 and 600; the Hangul regular keeps every
+//! syllable, the medium and semibold only the syllables of the window's own
+//! words.
+//!
+//! Every face is cut, and a cut face carries no name table: the faces reserve
+//! their names under the OFL (Plex, Liberation), which a modified copy may not
+//! use, and the window finds its faces by the names it gives them itself.
 
 use crate::util::{Result, at, put};
 use allsorts::binary::read::ReadScope;
@@ -13,6 +19,7 @@ use allsorts::font_data::{DynamicFontTableProvider, FontData};
 use allsorts::subset::{CmapTarget, SubsetProfile, subset};
 use allsorts::tables::variable_fonts::fvar::FvarTable;
 use allsorts::tables::{Fixed, FontTableProvider, OpenTypeFont};
+use allsorts::tag;
 use std::path::Path;
 
 fn read(path: &Path) -> Result<Vec<u8>> {
@@ -36,8 +43,11 @@ fn instance(provider: &impl FontTableProvider, at: &[(&[u8; 4], f32)]) -> Result
     allsorts::variations::instance(provider, &tuple).map(|(bytes, _)| bytes).map_err(|e| e.to_string())
 }
 
+/// The tables a cut face keeps: what a valid font needs, less its name.
+const KEPT: [u32; 6] = [tag::CMAP, tag::HEAD, tag::HHEA, tag::HMTX, tag::MAXP, tag::POST];
+
 /// `font` cut to the characters of `wanted`, keeping the tables a valid font
-/// needs and a Unicode character map.
+/// needs and a Unicode character map, and no name.
 fn cut(font: &[u8], wanted: impl Iterator<Item = char>) -> Result<Vec<u8>> {
     let scope = ReadScope::new(font).read::<OpenTypeFont<'_>>().map_err(|e| e.to_string())?;
     let p = scope.table_provider(0).map_err(|e| e.to_string())?;
@@ -46,15 +56,15 @@ fn cut(font: &[u8], wanted: impl Iterator<Item = char>) -> Result<Vec<u8>> {
     glyphs.push(0);
     glyphs.sort_unstable();
     glyphs.dedup();
-    subset(&f.font_table_provider, &glyphs, &SubsetProfile::Minimal, CmapTarget::Unicode).map_err(|e| e.to_string())
+    subset(&f.font_table_provider, &glyphs, &SubsetProfile::Custom(KEPT.to_vec()), CmapTarget::Unicode).map_err(|e| e.to_string())
 }
 
 /// The window's words.
 const CATALOG: &str = include_str!("../../catalog.txt");
 
-/// The Hangul syllables of the window's own words. The semibold face draws only
-/// those (names, the state line, buttons); a syllable it lacks falls back to the
-/// regular face, and the window's test of its fonts fails on any word of the
+/// The Hangul syllables of the window's own words. The medium and semibold faces
+/// draw only those (names, the state line, buttons); a syllable they lack falls
+/// back to the regular face, and the window's test of its fonts fails on any word of the
 /// catalogue the semibold cannot draw, so a new word means running this again.
 fn catalog_syllables() -> Vec<char> {
     let mut s: Vec<char> = CATALOG.chars().filter(|c| ('\u{AC00}'..='\u{D7A3}').contains(c)).collect();
@@ -63,27 +73,31 @@ fn catalog_syllables() -> Vec<char> {
     s
 }
 
-/// Makes every font into `out`: `site` is the site's font folder, `wanted` the
-/// whole variable Wanted Sans (WantedSansVariable.ttf).
+/// Latin text: Basic Latin, Latin-1, and the punctuation the window's words use.
+fn latin() -> impl Iterator<Item = char> {
+    (' '..='~').chain('\u{A0}'..='\u{FF}').chain('\u{2010}'..='\u{205E}').chain(['\u{20AC}', '\u{2122}', '\u{2190}', '\u{2192}', '\u{2212}', '\u{FFFD}'])
+}
+
+/// Makes every font into `out`: `site` is the site's font folder (the shared
+/// design's copy, `site/assets/fonts`), `korean` a folder holding the whole IBM
+/// Plex Sans KR (`IBMPlexSansKR-Regular.ttf`, `-Medium.ttf`, `-SemiBold.ttf`)
+/// and `mono` the whole Liberation Mono regular (`LiberationMono-Regular.ttf`).
 ///
 /// # Errors
 /// When a source font is missing or cannot be read.
-pub(crate) fn make(site: &Path, wanted: &Path, out: &Path) -> Result {
-    let latin = read(&site.join("wanted-sans-latin.woff2"))?;
-    for (weight, name) in [(400.0, "WantedSans-400.ttf"), (600.0, "WantedSans-600.ttf")] {
-        put(&out.join(name), &instance(&provider(&latin, 0)?, &[(b"wght", weight)])?, 0o644)?;
+pub(crate) fn make(site: &Path, korean: &Path, mono: &Path, out: &Path) -> Result {
+    let plex = read(&site.join("plex/ibm-plex-sans-latin-wght-normal.woff2"))?;
+    for (weight, name) in [(400.0, "Plex-400.ttf"), (500.0, "Plex-500.ttf"), (600.0, "Plex-600.ttf")] {
+        put(&out.join(name), &cut(&instance(&provider(&plex, 0)?, &[(b"wght", weight)])?, latin())?, 0o644)?;
     }
-    // The figures (believers, neighbours) at the weight the site gives its counts.
-    let heavy = instance(&provider(&latin, 0)?, &[(b"wght", 800.0)])?;
-    put(&out.join("WantedSans-Figure.ttf"), &cut(&heavy, ('0'..='9').chain(",.%~\u{2013} ".chars()))?, 0o644)?;
-    let mono = read(&site.join("martian-mono.woff2"))?;
-    put(&out.join("MartianMono-400.ttf"), &instance(&provider(&mono, 0)?, &[(b"wght", 400.0), (b"wdth", 100.0)])?, 0o644)?;
+    put(&out.join("Mono-400.ttf"), &cut(&read(mono)?, latin())?, 0o644)?;
     let marks: Vec<char> = ('\u{3000}'..'\u{3040}').chain('\u{3131}'..'\u{3190}').chain(['\u{2026}', '\u{b7}', '\u{203b}']).collect();
-    let whole = read(wanted)?;
-    let regular = instance(&provider(&whole, 0)?, &[(b"wght", 400.0)])?;
-    put(&out.join("WantedSans-Hangul-400.ttf"), &cut(&regular, ('\u{AC00}'..='\u{D7A3}').chain(marks.iter().copied()))?, 0o644)?;
-    let semibold = instance(&provider(&whole, 0)?, &[(b"wght", 600.0)])?;
-    put(&out.join("WantedSans-Hangul-600.ttf"), &cut(&semibold, catalog_syllables().into_iter().chain(marks))?, 0o644)
+    let regular = read(&korean.join("IBMPlexSansKR-Regular.ttf"))?;
+    put(&out.join("PlexKR-400.ttf"), &cut(&regular, ('\u{AC00}'..='\u{D7A3}').chain(marks.iter().copied()))?, 0o644)?;
+    for (file, name) in [("IBMPlexSansKR-Medium.ttf", "PlexKR-500.ttf"), ("IBMPlexSansKR-SemiBold.ttf", "PlexKR-600.ttf")] {
+        put(&out.join(name), &cut(&read(&korean.join(file))?, catalog_syllables().into_iter().chain(marks.iter().copied()))?, 0o644)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

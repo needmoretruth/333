@@ -96,7 +96,7 @@ pub(super) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, on: bool) {
     if let Some(j) = job {
         let (text, colour) = match (j.running, j.ok) {
             (true, _) => (tr(lang, "board.working").to_string(), t.quiet),
-            (false, true) => (j.said.lines().last().unwrap_or_default().to_string(), t.seal),
+            (false, true) => (j.said.lines().last().unwrap_or_default().to_string(), t.seal_ink),
             (false, false) => (j.said.lines().last().unwrap_or_default().to_string(), t.quiet),
         };
         ui.add_space(tokens::GAP);

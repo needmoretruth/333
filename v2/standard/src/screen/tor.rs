@@ -112,13 +112,10 @@ fn drawn(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str) -> Option<Go> {
     let shown = ui.data(|d| d.get_temp::<Option<Panel>>(panel_id(key))).flatten()?;
     let l = place(cx)?;
     let t = cx.t;
-    let frame = egui::Frame::new().stroke(egui::Stroke::new(1.0, t.quiet)).corner_radius(tokens::RADIUS_CONTROL).inner_margin(12);
-    let next = frame
-        .show(ui, |ui| match shown {
-            Panel::Warning | Panel::More => warning(ui, cx, l, shown == Panel::More),
-            Panel::Bridge => bridge(ui, cx, key, l, save),
-        })
-        .inner;
+    let next = crate::ui::widgets::banner(ui, &t, |ui| match shown {
+        Panel::Warning | Panel::More => warning(ui, cx, l, shown == Panel::More),
+        Panel::Bridge => bridge(ui, cx, key, l, save),
+    });
     let (next, go) = match next {
         Step::Stay => (Some(shown), None),
         Step::To(p) => (Some(p), None),

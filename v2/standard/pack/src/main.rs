@@ -36,10 +36,11 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
       the Windows installer; ISCC is the compiler's command (iscc, or wine ISCC.exe)
   macos BIN MODULES TRANSPORTS BOARD VERSION OUT
       the macOS app (sips, iconutil and codesign, on a Mac)
-  fonts SITE WANTED OUT
-      the window's fonts: Wanted Sans and Martian Mono from the site's font
-      folder SITE, the Hangul faces from the whole variable Wanted Sans WANTED
-      (WantedSansVariable.ttf)";
+  fonts SITE KOREAN MONO OUT
+      the window's fonts, the NMT ecosystem's: IBM Plex Sans from the site's
+      font folder SITE (site/assets/fonts), the Hangul faces from the folder
+      KOREAN holding the whole IBM Plex Sans KR (Regular, Medium, SemiBold), and
+      the monospace from MONO (LiberationMono-Regular.ttf)";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -60,7 +61,7 @@ fn main() -> ExitCode {
         ["macos", bin, modules, transports, board, version, out] => {
             other::macos(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), version, p(out))
         }
-        ["fonts", site, wanted, out] => fonts::make(p(site), p(wanted), p(out)),
+        ["fonts", site, korean, mono, out] => fonts::make(p(site), p(korean), p(mono), p(out)),
         _ => Err(USAGE.to_string()),
     };
     match done {

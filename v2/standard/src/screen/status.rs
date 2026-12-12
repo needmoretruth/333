@@ -11,7 +11,7 @@ use crate::link::Node;
 use crate::status::{Status, Touch};
 use crate::ui::fonts::{self, strong};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, button, light, row, rule};
+use crate::ui::widgets::{self, button, light, row};
 use egui::{Color32, RichText, Ui, vec2};
 
 /// How a node that goes through Tor stands with it.
@@ -124,7 +124,7 @@ fn figure(ui: &mut Ui, t: &Tokens, name: &str, value: &str, under: &str) {
 
 /// The epoch running, as the site's network page draws it: a ruler of 333
 /// minutes (every third drawn, every 33rd longer), the minutes gone in ink, now
-/// a bar in the seal's colour, the minutes to come in a hairline grey.
+/// a bar in the ecosystem's orange, the minutes to come in a hairline grey.
 fn epoch_ruler(ui: &mut Ui, t: &Tokens, done: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::hover());
     let p = ui.painter();
@@ -191,8 +191,8 @@ fn guidance(ui: &mut Ui, cx: &Cx<'_>, s: &Status, way: &TorWay) -> bool {
     button(ui, &t, tr(lang, "button.retry"), true, true).clicked()
 }
 
-/// The state: the light and the state line, the line under it, what happens
-/// next, then the figures over an ink rule. Flat on the ground, no card around it.
+/// The state, in a card as the shared one: the light and the state line, the
+/// line under it, what happens next, then the figures under a hairline.
 pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let status = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running);
@@ -201,39 +201,41 @@ pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
     let can_start = matches!(cx.snap.node, Node::Stopped | Node::Failed(_)) && cx.snap.has_identity;
     let ring = cx.ring;
     let (mut start, mut retry) = (false, false);
-    ui.add_space(20.0);
-    row(
-        ui,
-        40.0,
-        |ui| {
-            light(ui, colour, ring);
-            ui.add_space(6.0);
-            widgets::line(ui, RichText::new(&title).family(strong()).size(tokens::HERO).color(t.ink));
-        },
-        |ui| {
-            if can_start {
-                start = button(ui, &t, tr(lang, "button.start"), true, true).clicked();
-            }
-        },
-    );
-    if !under.is_empty() {
-        ui.horizontal(|ui| {
-            ui.add_space(28.0);
-            widgets::line(ui, RichText::new(&under).size(tokens::TEXT).color(t.dim));
-        });
-    }
-    if let Some(s) = status {
-        ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            ui.add_space(28.0);
-            ui.vertical(|ui| retry = guidance(ui, cx, s, &way));
-        });
-    }
-    ui.add_space(24.0);
-    rule(ui, &t);
-    ui.add_space(14.0);
-    figures(ui, lang, &t, cx.snap.status.as_ref(), cx.snap.settings.neighbours);
-    ui.add_space(4.0);
+    ui.add_space(f32::from(tokens::CARD_X));
+    widgets::panel(ui, &t, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        row(
+            ui,
+            40.0,
+            |ui| {
+                light(ui, colour, ring);
+                ui.add_space(6.0);
+                widgets::line(ui, RichText::new(&title).family(strong()).size(tokens::HERO).color(t.ink));
+            },
+            |ui| {
+                if can_start {
+                    start = button(ui, &t, tr(lang, "button.start"), true, true).clicked();
+                }
+            },
+        );
+        if !under.is_empty() {
+            ui.horizontal(|ui| {
+                ui.add_space(28.0);
+                widgets::line(ui, RichText::new(&under).size(tokens::TEXT).color(t.dim));
+            });
+        }
+        if let Some(s) = status {
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                ui.add_space(28.0);
+                ui.vertical(|ui| retry = guidance(ui, cx, s, &way));
+            });
+        }
+        ui.add_space(20.0);
+        widgets::divider(ui, &t);
+        ui.add_space(16.0);
+        figures(ui, lang, &t, cx.snap.status.as_ref(), cx.snap.settings.neighbours);
+    });
     if start {
         cx.orders.push(crate::link::Order::Start);
     }

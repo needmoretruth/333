@@ -206,7 +206,7 @@ pub(super) fn backup(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
     if done {
         ui.data_mut(|d| d.insert_temp(kept, true));
     }
-    widgets::rule(ui, &t);
+    widgets::divider(ui, &t);
     true
 }
 

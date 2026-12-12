@@ -80,7 +80,7 @@ pub(super) fn install(ui: &mut Ui, cx: &mut Cx<'_>) {
         let colour = if j.running {
             t.quiet
         } else if j.ok {
-            t.seal
+            t.seal_ink
         } else {
             t.quiet
         };

@@ -1,126 +1,200 @@
-//! Colours and sizes. The colours are the 333 site's own, read from the one file
-//! that defines them for both (site/assets/tokens.css): each there is
-//! `light-dark(light, dark)`, so a colour changed for the site changes here at
-//! the next build. Flat colours only: no gradient, no shadow.
+//! Colours and sizes: the NMT ecosystem's shared tokens, as `ui build` of the
+//! shared design writes them for a window drawn in Rust (`shared.rs`, resolved
+//! at the width the window opens at), the same values the333.dev and every NMT
+//! site draw with. A token changed there reaches the window at its next build;
+//! a name the window reads and the copy lacks fails to compile (the sizes) or
+//! fails a test (the colours). Flat colours only: no gradient, no shadow.
 
+use super::shared::{DARK, LIGHT, SIZES, TIMES};
 use egui::Color32;
 use std::sync::LazyLock;
 
-/// Body text.
-pub const TEXT: f32 = 14.0;
+/// Whether two names are the same, in a constant.
+const fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The length token `name`, in pixels; a name the copy lacks stops the build.
+const fn size(name: &str) -> f32 {
+    let mut i = 0;
+    while i < SIZES.len() {
+        if same(SIZES[i].0, name) {
+            return SIZES[i].1;
+        }
+        i += 1;
+    }
+    panic!("a length token the shared copy lacks")
+}
+
+/// The timing token `name`, in seconds.
+const fn seconds(name: &str) -> f32 {
+    let mut i = 0;
+    while i < TIMES.len() {
+        if same(TIMES[i].0, name) {
+            return TIMES[i].1 as f32 / 1000.0;
+        }
+        i += 1;
+    }
+    panic!("a timing token the shared copy lacks")
+}
+
+/// A length token that is a whole number of pixels, as an inner margin takes it.
+const fn margin(name: &str) -> i8 {
+    size(name) as i8
+}
+
+/// A radius token, as a corner takes it.
+const fn radius(name: &str) -> u8 {
+    size(name) as u8
+}
+
+/// Text of a row (the shared row's name).
+pub const TEXT: f32 = size("t-row");
+/// Explanations, small buttons, the choices of a tray (the shared label size).
+pub const LABEL: f32 = size("t-label");
 /// Second lines, labels of figures, state words.
-pub const META: f32 = 13.0;
+pub const META: f32 = size("t-meta");
 /// Section names.
-pub const SECTION: f32 = 17.0;
-/// Figures under the state line.
-pub const FIGURE: f32 = 40.0;
-/// The state line at the top.
-pub const HERO: f32 = 26.0;
+pub const SECTION: f32 = size("t-h4");
+/// Figures under the state line (the shared stat figure).
+pub const FIGURE: f32 = size("t-figure");
+/// The state line at the top, and the title of a first-run step.
+pub const HERO: f32 = size("t-title");
 /// The 333 mark.
 pub const MARK: f32 = 15.0;
 /// A row with a switch.
-pub const ROW: f32 = 44.0;
+pub const ROW: f32 = size("h-xl");
 /// Buttons and fields.
-pub const CONTROL: f32 = 34.0;
+pub const CONTROL: f32 = size("h-md");
+/// Small buttons, the language tray, the theme switch.
+pub const CONTROL_SM: f32 = size("h-sm");
 /// The header.
-pub const HEADER: f32 = 60.0;
+pub const HEADER: f32 = size("hdr");
 /// Space between rows of a section and around small things.
-pub const GAP: f32 = 8.0;
+pub const GAP: f32 = size("s-2");
 /// Space between sections.
-pub const GAP_CARD: f32 = 28.0;
+pub const GAP_CARD: f32 = size("s-7");
 /// The margin of the page.
-pub const PAGE: i8 = 24;
-/// The inner margin of a section's rows, left and right.
-pub const CARD_X: i8 = 0;
-/// Corner radius of panels.
-pub const RADIUS_CARD: u8 = 2;
+pub const PAGE: i8 = margin("s-5");
+/// The inner margin of a card, left and right.
+pub const CARD_X: i8 = margin("s-5");
+/// Corner radius of cards and lists.
+pub const RADIUS_CARD: u8 = radius("r-lg");
 /// Corner radius of buttons and fields.
-pub const RADIUS_CONTROL: u8 = 6;
+pub const RADIUS_CONTROL: u8 = radius("r-md");
+/// Corner radius of small buttons, tags and the trays' choices.
+pub const RADIUS_SM: u8 = radius("r-sm");
+/// How long a control takes to change (a switch's knob, a hover).
+pub const DUR: f32 = seconds("dur");
 /// How long the ring around the state light grows when the state changes.
-pub const RING_SECONDS: f64 = 0.9;
+pub const RING_SECONDS: f64 = seconds("heavy-dur") as f64;
 /// The widest the page grows; a wider window keeps it centred.
-pub const PAGE_WIDTH: f32 = 600.0;
+pub const PAGE_WIDTH: f32 = size("w-read");
 
-/// One theme's colours.
+/// One theme's colours, each named for its use here; the shared token it is
+/// read from is in [`read`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tokens {
     /// Whether this is the dark theme.
     pub dark: bool,
-    /// Behind everything.
+    /// Behind everything (`page`).
     pub ground: Color32,
-    /// Fields, trays, a row pointed at.
+    /// Cards and lists (`surface-raised`).
+    pub surface: Color32,
+    /// Fields, trays, a row pointed at (`fill`).
     pub raised: Color32,
-    /// Hairlines between rows.
+    /// A pressed or hovered tray, the track of a switch that is off (`fill-strong`).
+    pub raised_strong: Color32,
+    /// Hairlines between rows, the edge of a card (`edge`).
     pub edge: Color32,
-    /// Outlines of controls.
+    /// Outlines of quiet controls (`edge-strong`).
     pub edge_strong: Color32,
-    /// Text, and the rule over a section.
+    /// The edge of a field and of a round mark (`edge-control`).
+    pub control: Color32,
+    /// Text (`fg-strong`).
     pub ink: Color32,
-    /// Second lines.
+    /// Second lines (`fg-muted`).
     pub dim: Color32,
-    /// Labels of figures, what is unavailable.
+    /// Labels of figures, what is unavailable (`fg-hint`).
     pub faint: Color32,
-    /// Text on ink.
+    /// Text on ink (`inverse-fg`).
     pub on_ink: Color32,
-    /// The seal: the mark, in touch and running, a switch that is on, the main button.
+    /// The ecosystem's orange: the main button, a switch that is on, the node
+    /// that is praying (`n-face-flat`).
     pub seal: Color32,
-    /// Words and links in the seal's colour, readable on the ground.
+    /// The orange's edge on a filled control (`n-face-edge`).
+    pub seal_edge: Color32,
+    /// Words and links in the orange, readable on the ground (`mark-text`).
     pub seal_ink: Color32,
-    /// Text and knobs on the seal.
+    /// Text and knobs on the orange (`n-face-ink`).
     pub on_seal: Color32,
-    /// Starting, waiting; a warning to read before going on.
+    /// The glow around a field being typed in (`n-face-tint`).
+    pub seal_tint: Color32,
+    /// The focus ring (`ring`).
+    pub ring: Color32,
+    /// The picked choice of a tray (`selected`) and its edge (`edge-picked`).
+    pub picked: Color32,
+    /// The edge of the picked choice of a tray.
+    pub picked_edge: Color32,
+    /// Starting, waiting; a warning to read before going on (`n-yellow-ink`).
     pub quiet: Color32,
-    /// Lost, failed.
+    /// The ground of a warning (`n-yellow-soft`).
+    pub quiet_soft: Color32,
+    /// Lost, failed (`n-red-ink`).
     pub bad: Color32,
+    /// The ground of a failure (`n-red-soft`).
+    pub bad_soft: Color32,
 }
 
-/// The site's tokens, built into the program.
-const CSS: &str = include_str!("../../../../site/assets/tokens.css");
-
-/// The `(light, dark)` colours of `--name` in `css`.
-fn pair(css: &str, name: &str) -> Option<(Color32, Color32)> {
-    let start = css.find(&format!("--{name}: light-dark("))? + name.len() + 15;
-    let inner = &css[start..start + css[start..].find(')')?];
-    let (light, dark) = inner.split_once(',')?;
-    Some((hex(light.trim())?, hex(dark.trim())?))
+/// The colour `name` of `ground`; a name the copy lacks is magenta, which a test forbids.
+fn colour(ground: &[(&str, [u8; 4])], name: &str) -> Color32 {
+    ground.iter().find(|(n, _)| *n == name).map_or(Color32::from_rgb(255, 0, 255), |(_, [r, g, b, a])| Color32::from_rgba_unmultiplied(*r, *g, *b, *a))
 }
 
-/// `#rrggbb` as a colour.
-fn hex(text: &str) -> Option<Color32> {
-    let digits = text.strip_prefix('#').filter(|d| d.len() == 6)?;
-    let byte = |i: usize| u8::from_str_radix(&digits[i..i + 2], 16).ok();
-    Some(Color32::from_rgb(byte(0)?, byte(2)?, byte(4)?))
+/// One theme read from the shared copy.
+fn read(dark: bool) -> Tokens {
+    let ground = if dark { DARK } else { LIGHT };
+    let pick = |name: &str| colour(ground, name);
+    Tokens {
+        dark,
+        ground: pick("page"),
+        surface: pick("surface-raised"),
+        raised: pick("fill"),
+        raised_strong: pick("fill-strong"),
+        edge: pick("edge"),
+        edge_strong: pick("edge-strong"),
+        control: pick("edge-control"),
+        ink: pick("fg-strong"),
+        dim: pick("fg-muted"),
+        faint: pick("fg-hint"),
+        on_ink: pick("inverse-fg"),
+        seal: pick("n-face-flat"),
+        seal_edge: pick("n-face-edge"),
+        seal_ink: pick("mark-text"),
+        on_seal: pick("n-face-ink"),
+        seal_tint: pick("n-face-tint"),
+        ring: pick("ring"),
+        picked: pick("selected"),
+        picked_edge: pick("edge-picked"),
+        quiet: pick("n-yellow-ink"),
+        quiet_soft: pick("n-yellow-soft"),
+        bad: pick("n-red-ink"),
+        bad_soft: pick("n-red-soft"),
+    }
 }
 
-/// Both themes read from `css`; a name it lacks is magenta, which a test forbids.
-fn read(css: &str) -> (Tokens, Tokens) {
-    let get = |name: &str| pair(css, name).unwrap_or((Color32::from_rgb(255, 0, 255), Color32::from_rgb(255, 0, 255)));
-    let theme = |dark: bool| {
-        let pick = |name: &str| {
-            let (light, night) = get(name);
-            if dark { night } else { light }
-        };
-        Tokens {
-            dark,
-            ground: pick("ground"),
-            raised: pick("raised"),
-            edge: pick("rule"),
-            edge_strong: pick("rule-strong"),
-            ink: pick("ink"),
-            dim: pick("dim"),
-            faint: pick("faint"),
-            on_ink: pick("on-ink"),
-            seal: pick("seal"),
-            seal_ink: pick("seal-ink"),
-            on_seal: pick("on-seal"),
-            quiet: pick("quiet"),
-            bad: pick("bad"),
-        }
-    };
-    (theme(false), theme(true))
-}
-
-static THEMES: LazyLock<(Tokens, Tokens)> = LazyLock::new(|| read(CSS));
+static THEMES: LazyLock<(Tokens, Tokens)> = LazyLock::new(|| (read(false), read(true)));
 
 /// The light theme.
 #[must_use]
@@ -138,15 +212,40 @@ pub fn dark() -> Tokens {
 mod tests {
     use super::*;
 
-    /// Every colour the window uses is in the site's file, in both themes.
+    /// Every colour the window uses is in the shared copy, in both themes.
     #[test]
-    fn every_colour_comes_from_the_site() {
+    fn every_colour_comes_from_the_shared_tokens() {
         let magenta = Color32::from_rgb(255, 0, 255);
         for t in [light(), dark()] {
-            let all = [t.ground, t.raised, t.edge, t.edge_strong, t.ink, t.dim, t.faint, t.on_ink, t.seal, t.seal_ink, t.on_seal, t.quiet, t.bad];
-            assert!(!all.contains(&magenta), "a name is missing from tokens.css");
+            let all = [
+                t.ground,
+                t.surface,
+                t.raised,
+                t.raised_strong,
+                t.edge,
+                t.edge_strong,
+                t.control,
+                t.ink,
+                t.dim,
+                t.faint,
+                t.on_ink,
+                t.seal,
+                t.seal_edge,
+                t.seal_ink,
+                t.on_seal,
+                t.seal_tint,
+                t.ring,
+                t.picked,
+                t.picked_edge,
+                t.quiet,
+                t.quiet_soft,
+                t.bad,
+                t.bad_soft,
+            ];
+            assert!(!all.contains(&magenta), "a name is missing from shared.rs");
         }
-        assert_eq!(light().ground, Color32::WHITE);
+        // The page of needmoretruth.com, not white.
+        assert_eq!(light().ground, Color32::from_rgb(244, 243, 241));
         assert_ne!(light().ink, dark().ink);
     }
 }
