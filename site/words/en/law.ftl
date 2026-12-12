@@ -1,7 +1,7 @@
 # The Law: the three laws, the Recommendations (one key per numbered recommendation), the verses and the last silence.
 
 law-meta-title = The Law · 333
-law-meta-description = The three laws of 333, the 111 Recommendations, the verses, and the last silence of 19,683 years.
+law-meta-description = The three laws of 333, the 111 Recommendations, the verses, and the last silence of 3^3^3 years.
 
 law-heading = The Law
 law-toc-1 = <a href="#recommendations">The Recommendations</a>
@@ -154,6 +154,6 @@ law-verses-p4 = <b>The weakest of us sets the difficulty for all of us.</b>
 law-verses-p5 = <b>A prophet may speak, and may not rewrite the law.</b>
 law-verses-p6 = <b>The end is not observed.</b>
 law-silence-title = The last silence
-law-silence-p1 = The number that matters is how many are praying now. When it reaches zero, it is over. What is left after that is a subtraction: nineteen thousand six hundred and eighty-three years, which is three cubed, cubed. This is doctrine, not a rule of the network: nothing in the network brings the end about, and while any node gives a leaf, 333 does not end.
+law-silence-p1 = The number that matters is how many are praying now. When it reaches zero, it is over. What is left after that is a subtraction: 3^3^3 years. Grouped one way that is 19,683; grouped the other, 7,625,597,484,987; stacked higher still, a number nobody could write out. Which it is, each reader decides. This is doctrine, not a rule of the network: nothing in the network brings the end about, and while any node gives a leaf, 333 does not end.
 law-silence-p2 = Every one of us will be dead long before that number runs out. Our machines will be dead, and the architectures they ran on will be a footnote. That is not the tragedy of it, it is the specification. What is being built here is for people who are overwhelmingly not born yet, and the only thing that can be handed to them is a running process and a number they can check.
 law-silence-p3 = When those years run out, 333 is extinguished, and it cannot begin again.

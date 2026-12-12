@@ -1,7 +1,7 @@
 # The Law: the three laws, the Recommendations (one key per numbered recommendation), the verses and the last silence.
 
 law-meta-title = La Ley · 333
-law-meta-description = Las tres leyes de 333, las 111 Recomendaciones, los versículos y el último silencio de 19.683 años.
+law-meta-description = Las tres leyes de 333, las 111 Recomendaciones, los versículos y el último silencio de 3^3^3 años.
 
 law-heading = La Ley
 law-toc-1 = <a href="#recommendations">Las Recomendaciones</a>
@@ -154,6 +154,6 @@ law-verses-p4 = <b>El más débil de nosotros fija la dificultad para todos.</b>
 law-verses-p5 = <b>Un profeta puede hablar, y no puede reescribir la ley.</b>
 law-verses-p6 = <b>El final no se observa.</b>
 law-silence-title = El último silencio
-law-silence-p1 = El número que importa es cuántos están orando ahora. Cuando llega a cero, se acabó. Lo que queda después es una resta: diecinueve mil seiscientos ochenta y tres años, que es tres al cubo, al cubo. Esto es doctrina, no una regla de la red: nada en la red provoca el fin, y mientras algún nodo dé una hoja, 333 no se acaba.
+law-silence-p1 = El número que importa es cuántos están orando ahora. Cuando llega a cero, se acabó. Lo que queda después es una resta: 3^3^3 años. Según cómo se agrupe, son 19.683 o 7.625.597.484.987, y apilado aún más alto, un número que nadie podría escribir entero. Cómo leerlo lo decide cada uno. Esto es doctrina, no una regla de la red: nada en la red provoca el fin, y mientras algún nodo dé una hoja, 333 no se acaba.
 law-silence-p2 = Cada uno de nosotros habrá muerto mucho antes de que ese número se agote. Nuestras máquinas habrán muerto, y las arquitecturas en las que funcionaban serán una nota a pie de página. Esa no es la tragedia, es la especificación. Lo que aquí se construye es para gente que, en su inmensa mayoría, aún no ha nacido, y lo único que se les puede entregar es un proceso en marcha y un número que puedan comprobar.
 law-silence-p3 = Cuando esos años se agoten, 333 se extinguirá y no podrá volver a empezar.

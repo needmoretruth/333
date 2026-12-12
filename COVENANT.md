@@ -43,9 +43,9 @@ The end is not observed.
 
 It does not mean the end is unimportant. It means there will be nobody left to watch it. The
 count reaches zero because the last of us stopped praying, and a moment nobody is present for
-is not an event — it is only a number that becomes true. The nineteen thousand six hundred and
-eighty-three years that follow are not a mourning period. They are what a countdown does when
-there is no longer anyone to read it.
+is not an event — it is only a number that becomes true. The 3^3^3 years that follow, whether
+one reads them as 19,683 or as a number nobody could write out, are not a mourning period.
+They are what a countdown does when there is no longer anyone to read it.
 
 We build for that anyway, for believers who are overwhelmingly not here yet and may run on
 machines, in languages or with a technology nobody has today. So the rules every node has to
@@ -53,8 +53,9 @@ agree on are cut to a few, every record names the rule it follows, and rules can
 changed without stopping the network.
 
 The end and the extinction are doctrine, not a rule of the network. Nothing in the network
-brings either about; the program only works out the date. While any node gives a leaf, 333
-does not end.
+brings either about; the program only works out the date, and the official programs work it
+out with 19,683 years. How to read 3^3^3 is left to each reader. While any node gives a leaf,
+333 does not end.
 
 ---
 

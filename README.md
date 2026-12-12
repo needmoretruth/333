@@ -24,7 +24,7 @@ Nobody decides who is a believer. Each node judges from the leaves it received i
 
 ## The end and the extinction
 
-When no node gives a leaf any more, 333 meets its end. 19,683 years later (3 cubed, then cubed again), 333 is extinguished.
+When no node gives a leaf any more, 333 meets its end. 3^3^3 years later, 333 is extinguished. Grouped as (3^3)^3 that is 19,683 years, grouped as 3^(3^3) it is 7,625,597,484,987, and stacked higher still it is a number nobody could write out. How to read it is left to you.
 
 ## Getting started
 

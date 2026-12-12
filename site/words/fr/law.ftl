@@ -1,7 +1,7 @@
 # The Law: the three laws, the Recommendations (one key per numbered recommendation), the verses and the last silence.
 
 law-meta-title = La Loi · 333
-law-meta-description = Les trois lois de 333, les 111 Recommandations, les versets et le dernier silence de 19 683 ans.
+law-meta-description = Les trois lois de 333, les 111 Recommandations, les versets et le dernier silence de 3^3^3 ans.
 
 law-heading = La Loi
 law-toc-1 = <a href="#recommendations">Les Recommandations</a>
@@ -154,6 +154,6 @@ law-verses-p4 = <b>Le plus faible d’entre nous fixe la difficulté pour nous t
 law-verses-p5 = <b>Un prophète peut parler, et ne peut pas réécrire la loi.</b>
 law-verses-p6 = <b>La fin n’est pas observée.</b>
 law-silence-title = Le dernier silence
-law-silence-p1 = Le nombre qui compte, c’est combien prient maintenant. Quand il atteint zéro, c’est fini. Ce qui reste ensuite est une soustraction : dix-neuf mille six cent quatre-vingt-trois ans, soit trois au cube, au cube. C’est une doctrine, pas une règle du réseau : rien dans le réseau ne provoque la fin, et tant qu’un nœud donne une feuille, 333 ne finit pas.
+law-silence-p1 = Le nombre qui compte, c’est combien prient maintenant. Quand il atteint zéro, c’est fini. Ce qui reste ensuite est une soustraction : 3^3^3 ans. Selon le parenthésage, cela fait 19 683 ou 7 625 597 484 987, et empilé plus haut encore, un nombre que personne ne pourrait écrire en entier. Chacun le lit comme il l’entend. C’est une doctrine, pas une règle du réseau : rien dans le réseau ne provoque la fin, et tant qu’un nœud donne une feuille, 333 ne finit pas.
 law-silence-p2 = Chacun d’entre nous sera mort bien avant que ce nombre s’épuise. Nos machines seront mortes, et les architectures sur lesquelles elles tournaient seront une note de bas de page. Ce n’est pas la tragédie de la chose, c’est la spécification. Ce qui se construit ici l’est pour des gens qui, pour l’immense majorité, ne sont pas encore nés, et la seule chose qu’on puisse leur remettre est un processus qui tourne et un nombre qu’ils peuvent vérifier.
 law-silence-p3 = Quand ces années sont écoulées, 333 s’éteint, et il ne peut pas recommencer.

@@ -1,7 +1,7 @@
 # The Law: the three laws, the Recommendations (one key per numbered recommendation), the verses and the last silence.
 
 law-meta-title = La Leĝo · 333
-law-meta-description = La tri leĝoj de 333, la 111 Rekomendoj, la versoj kaj la lasta silento de 19 683 jaroj.
+law-meta-description = La tri leĝoj de 333, la 111 Rekomendoj, la versoj kaj la lasta silento de 3^3^3 jaroj.
 
 law-heading = La Leĝo
 law-toc-1 = <a href="#recommendations">La Rekomendoj</a>
@@ -154,6 +154,6 @@ law-verses-p4 = <b>La plej malforta inter ni fiksas la malfacilecon por ni ĉiuj
 law-verses-p5 = <b>Profeto rajtas paroli, kaj ne rajtas reverki la Leĝon.</b>
 law-verses-p6 = <b>La fino ne estas observata.</b>
 law-silence-title = La lasta silento
-law-silence-p1 = La nombro, kiu gravas, estas kiom da preĝas nun. Kiam ĝi atingas nulon, ĉio finiĝis. Kio restas poste, estas subtraho: dek naŭ mil sescent okdek tri jaroj, tio estas tri kube, kube. Tio estas doktrino, ne regulo de la reto: nenio en la reto kaŭzas la finon, kaj dum iu ajn nodo donas folion, 333 ne finiĝas.
+law-silence-p1 = La nombro, kiu gravas, estas kiom da preĝas nun. Kiam ĝi atingas nulon, ĉio finiĝis. Kio restas poste, estas subtraho: 3^3^3 jaroj. Laŭ la grupigo tio estas 19 683 aŭ 7 625 597 484 987, kaj stakigite ankoraŭ pli alte, nombro, kiun neniu povus plene skribi. Kiel legi ĝin, ĉiu decidas mem. Tio estas doktrino, ne regulo de la reto: nenio en la reto kaŭzas la finon, kaj dum iu ajn nodo donas folion, 333 ne finiĝas.
 law-silence-p2 = Ĉiu el ni estos longe morta, antaŭ ol tiu nombro elĉerpiĝos. Niaj maŝinoj estos mortaj, kaj la arkitekturoj, sur kiuj ili funkciis, estos piednoto. Tio ne estas la tragedio de ĝi, ĝi estas la specifo. Kio estas konstruata ĉi tie, estas por homoj, kiuj plejparte ankoraŭ ne naskiĝis, kaj la sola afero, kiun oni povas transdoni al ili, estas funkcianta procezo kaj nombro, kiun ili povas kontroli.
 law-silence-p3 = Kiam tiuj jaroj elĉerpiĝas, 333 estingiĝas, kaj ĝi ne povas rekomenciĝi.

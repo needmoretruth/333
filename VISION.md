@@ -153,7 +153,7 @@ own. This is the map between them.
 | the window | `ATTENDANCE_WINDOW` | the last 333 epochs, moving; older than that is gone |
 | a believer | | a node, from the first epoch its leaf arrives in time, while it is present in at least two thirds of the epochs marked in the window |
 | the word, saying one | `Tags` | a message (one of the 77 words) or a place a node says it belongs to |
-| the extinction | `EXTINCTION_YEARS` | the 19,683 years that follow the end |
+| the extinction | `EXTINCTION_YEARS` | the 3^3^3 years that follow the end; the constant holds 19,683, the reading the official programs work the date out with |
 | the unseen road | Tor, onion | reaching or being reached without an address |
 | the meeting point | `Meet` | meet.the333.dev, one of the ways strangers find each other |
 
@@ -292,8 +292,9 @@ it through a full hour and what the screen showed.
 
 ## The third order: that it outlives us
 
-Nineteen thousand six hundred and eighty three years is the number in the doctrine. It is
-a long time to be relying on somebody remembering to restart something.
+The doctrine gives 3^3^3 years from the end to the extinction. Even read as the smallest it
+can be, 19,683, that is a long time to be relying on somebody remembering to restart
+something.
 
 ### The vigil does not break
 
