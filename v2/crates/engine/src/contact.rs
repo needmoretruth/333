@@ -55,7 +55,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return false;
         }
         self.set_genesis(id);
+        // Signed in place even with `Config::apart`: the program that begins a
+        // network (`333-nano begin`) has no loop to hand the job to and ends
+        // right after, and nobody waits on the first record.
+        let apart = core::mem::replace(&mut self.cfg.apart, false);
         self.publish_own();
+        self.cfg.apart = apart;
         // A Tor node is watched from its first record, signed with its onion.
         self.watch.find(&id).is_some() || self.cfg.address_later && self.cfg.listen.is_none()
     }
