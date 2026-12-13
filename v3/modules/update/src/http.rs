@@ -1,5 +1,6 @@
 //! A small HTTP/1.1 client for one job: GET a file, or the rest of one from a
-//! byte offset, following redirects, over TLS (rustls with the Mozilla roots) or
+//! byte offset, following redirects, over TLS (rustls, the server's certificate
+//! checked by the operating system's own store of authorities) or
 //! plain HTTP, straight out or through a SOCKS5 proxy that is handed the name
 //! (Tor: the machine's resolver never sees it).
 //!
@@ -12,6 +13,8 @@ use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+
+use rustls_platform_verifier::BuilderVerifierExt;
 
 /// How long a connection or a read may stall.
 const STALL: Duration = Duration::from_secs(30);
@@ -77,11 +80,14 @@ fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
     static CONFIG: OnceLock<Result<Arc<rustls::ClientConfig>, String>> = OnceLock::new();
     CONFIG
         .get_or_init(|| {
-            let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+            // The system's store, not a list built into this program: a list fixed
+            // at release goes stale as authorities are added and retired, and then
+            // the updater could never reach the release that would bring a new one.
             let c = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
                 .with_safe_default_protocol_versions()
                 .map_err(|e| e.to_string())?
-                .with_root_certificates(roots)
+                .with_platform_verifier()
+                .map_err(|e| format!("the system's certificate store: {e}"))?
                 .with_no_client_auth();
             Ok(Arc::new(c))
         })
@@ -311,5 +317,22 @@ mod tests {
         let mut r = BufReader::new(&big[..]);
         let head = read_head(&mut r).unwrap();
         assert!(body(r, &head, &mut Vec::new(), 10).unwrap_err().contains("larger"));
+    }
+
+    /// The release's manifest from GitHub, which redirects to its file server
+    /// (release-assets.githubusercontent.com), its chain checked by the system's
+    /// store; and the control: certificates no store should take are refused.
+    /// Over the internet, so only on asking: `cargo test -- --ignored`.
+    #[test]
+    #[ignore = "reaches github.com and badssl.com"]
+    fn release_files_come_over_tls_the_system_checks() {
+        let scratch = std::env::temp_dir().join(format!("333-update-tls-{}", std::process::id()));
+        let url = "https://github.com/needmoretruth/333/releases/download/v0.33.3/333-manifest.txt";
+        let bytes = read(url, Via::Direct, 1 << 20, &scratch).unwrap();
+        assert!(bytes.starts_with(b"333-manifest 1\n"), "{}", String::from_utf8_lossy(&bytes));
+        for bad in ["https://expired.badssl.com/", "https://self-signed.badssl.com/", "https://untrusted-root.badssl.com/", "https://wrong.host.badssl.com/"] {
+            let e = read(bad, Via::Direct, 1 << 20, &scratch).unwrap_err();
+            assert!(e.contains("certificate") || e.contains("Certificate"), "{bad}: {e}");
+        }
     }
 }

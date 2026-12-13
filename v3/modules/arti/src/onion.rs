@@ -38,7 +38,7 @@ pub(crate) fn launch(client: &TorClient<PreferredRuntime>, forward: SocketAddr) 
 }
 
 async fn forward_one(req: StreamRequest, to: SocketAddr) {
-    let wanted = matches!(req.request(), IncomingStreamRequest::Begin(b) if b.port() == ONION_PORT);
+    let wanted = matches!(req.request(), IncomingStreamRequest::Begin(b) if b.port().get() == ONION_PORT);
     if !wanted {
         let _ = req.reject(End::new_misc()).await;
         return;

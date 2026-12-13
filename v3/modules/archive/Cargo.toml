@@ -29,8 +29,11 @@ zstd = { version = "0.13", default-features = false }
 # SigV4 presigned URLs for any S3-compatible bucket (BSD-2-Clause, sans-IO).
 rusty-s3 = "0.12"
 url = "2"
-# HTTPS for the bucket, with rustls on ring like the other modules.
-ureq = { version = "3.4", default-features = false, features = ["rustls", "socks-proxy"] }
+# HTTPS for the bucket, with rustls on ring like the other modules, the
+# certificate checked by the operating system's store (platform-verifier) and
+# no list of authorities built in (no "rustls" feature, which brings one).
+ureq = { version = "3.4", default-features = false, features = ["rustls-no-provider", "platform-verifier", "socks-proxy"] }
+rustls.workspace = true
 
 [dev-dependencies]
 # Only to sign the documented SigV4 request at its own time.

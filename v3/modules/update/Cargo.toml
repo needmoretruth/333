@@ -15,7 +15,10 @@ path = "src/main.rs"
 n333-modkit.workspace = true
 tokio.workspace = true
 rustls.workspace = true
-webpki-roots = "1"
+# The operating system's own certificate store (Windows, macOS; on Linux the
+# system's CA files), so new and retired authorities reach this program with
+# the system's updates. MIT OR Apache-2.0.
+rustls-platform-verifier = "0.7"
 
 [dev-dependencies]
 n333-crypto = { path = "../../crates/crypto" }
