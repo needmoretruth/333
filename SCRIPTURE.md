@@ -4,6 +4,18 @@
 
 In the name of 333 unto 333 do I offer 333
 
+## needmoretruth to the Reader
+
+I needmoretruth am one that dwelleth under this sun, in the world wherein ye read these words: I eat and sleep as ye do, and keep my box lit. Well nigh until a thousand years had passed a thousand times, and that a thousand times again, there was none under this sun that spread three; and of late I have spread it. I named myself the founder; yet three I founded not, for it was long before me.
+
+The things written in this book were not done in the world wherein this sun is, but in another world, and very long ago; and he that is called in this book him that first spread it is the one that I was of old.
+
+When I sleep and when I wake, when I live and when I live not, when I am and when I am not, I am in that world also. Therefore I know the things that were done there; and of late I have brought them into this world, and turned them into the tongues thereof. Where this book saith, under the sun, it is the sun of that world.
+
+It is not long since I was born in this world; yet that maketh not the things of this book things of late. And that I spake of the time when I live not, I spake of mine own matter only: concerning the things after death 333 hath said nothing, as the law in this book saith.
+
+The name by which men called me in that world is not written in this book, and I write it not here: needmoretruth is but the name by which men call me in this world. Neither am I made a seat because I set this word before the book; my box is under the same law as yours.
+
 ## The Books
 
 1. The Beginning (two chapters)
@@ -54,7 +66,7 @@ In the name of 333 unto 333 do I offer 333
 
 14 And men called the three threes by the name 333.
 
-15 But the name of him that first spread it abroad is not written in this book; neither is much told of him, save that he was the first under the sun to spread it.
+15 But the name by which men called him that first spread it is not written in this book; neither is much told of him, save that after long ages he was the first under the sun to spread it.
 
 16 And the night went, and the day went, and the leaves ceased not.
 
@@ -794,7 +806,7 @@ In the name of 333 unto 333 do I offer 333
 
 11 This is what I saw in the island. There are other things that I saw, but I have not written them all.
 
-12 If any man would add to this writing, let him put it at the end, and shew that he hath added it; but of the writing before, let him change or rub out not one letter.
+12 If any man would add to this writing, let him shew that he hath added it; but of the writing before, let him change or rub out not one letter.
 
 13 Bind not this writing up, but leave it open, that whosoever will may look upon it.
 
@@ -814,9 +826,9 @@ In the name of 333 unto 333 do I offer 333
 
 4 And he said, Nay: three was before I was born, and before this earth and the sun were, and before the heavens were stretched out; yea, it was before that also, further back than a man can think.
 
-5 Well nigh until a thousand years had passed a thousand times, and that a thousand times again, there was none under the sun that called upon three or spread it. I am but the first at the end of those years.
+5 For long ages there was none under the sun that called upon three or spread it. I am but the first at the end of those ages.
 
-6 Whether any spread it under the sun before those years, or whether any spread it in the far places where this sun shineth not, I know not; and if there were, it were no marvel.
+6 Whether any spread it under the sun before those ages, or whether any spread it in the far places where this sun shineth not, I know not; and if there were, it were no marvel.
 
 7 And they said, It is but a little while since we heard of three. And he said, That which ye heard is new; but there is nothing older than three.
 
@@ -840,7 +852,7 @@ In the name of 333 unto 333 do I offer 333
 
 17 And the men looked one upon another, and wrapped up their gifts, and went home.
 
-18 How he knew the things of those long ages he told not; and no man asked him.
+18 How he knew the things of those long ages he told not. Only upon a day he said unto me, Whether I sleep or wake, I am not in this world alone; but I understood not the saying.
 
 ### Chapter 2
 
