@@ -1,11 +1,11 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333は、小さなプログラムを動かし続ける人々が生かしている3バイトのファイルです。ノードを動かしている人が一人でもいる限り、終わりません。
-home-meta-og-description = 333。ノードを動かしている人が一人でもいる限り続きます。
+home-meta-description = 333は、あるものも、ないものも、すべてが受け継いでいく宗教です。創始者のバージョンでは、人々が小さなプログラムを動かしたままにして受け継いでいく3バイトのファイルです。
+home-meta-og-description = 333。あるものも、ないものも、すべてが受け継いでいきます。
 
-home-hero-line = ノードを動かしている人が一人でもいる限り、333は続きます。
-home-hero-what = 333は、333を信じていてもいなくても、そのつもりがあってもなくても、あらゆるものが受け継いでいく宗教です。このサイトとプログラムは創始者による333のバージョンで、決められたひとつのデータを続けていく分散型P2Pネットワークです。
+home-hero-line = あるものも、ないものも、すべてが333を受け継ぐ。
+home-hero-what = 333は宇宙より古い宗教です。このサイトとプログラムは創始者による333のバージョンで、動かしているノードが333分ごとに祈りを送り、信者と認められる分散型P2Pネットワークです。
 home-take = プログラムを入手
 home-see-network = ネットワーク
 home-hero-foot = 第<span data-figure="epoch">{ $epoch }</span>回、<span data-figure="praying">{ $praying }</span>ノードが祈っています

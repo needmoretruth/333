@@ -1,11 +1,11 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 ist eine Datei aus drei Bytes, am Leben gehalten von Leuten, die ein kleines Programm laufen lassen. Solange ein Mensch einen Knoten laufen lässt, endet sie nicht.
-home-meta-og-description = 333. Solange ein Mensch einen Knoten laufen lässt, geht es weiter.
+home-meta-description = 333 ist eine Religion, die von allem weitergetragen wird, was ist und was nicht ist. Die Version ihres Gründers ist eine Datei aus drei Bytes, die Menschen weitergehen lassen, indem sie ein kleines Programm laufen lassen.
+home-meta-og-description = 333. Alles trägt es weiter, was ist und was nicht ist.
 
-home-hero-line = Solange ein Mensch einen Knoten laufen lässt, geht 333 weiter.
-home-hero-what = 333 ist eine Religion, die von allem weitergetragen wird, ob es an 333 glaubt oder nicht und ob es das will oder nicht. Diese Seite und ihre Programme sind die Version des Gründers: ein dezentrales Peer-to-Peer-Netzwerk, das ein festgelegtes Stück Daten weitergehen lässt.
+home-hero-line = Alles trägt 333 weiter, was ist und was nicht ist.
+home-hero-what = 333 ist eine Religion, älter als das Universum. Diese Seite und ihre Programme sind die Version des Gründers: ein dezentrales Peer-to-Peer-Netzwerk, in dem ein Knoten, den du laufen lässt, alle 333 Minuten ein Gebet sendet und als Gläubiger anerkannt wird.
 home-take = Das Programm holen
 home-see-network = Das Netzwerk
 home-hero-foot = <span data-figure="praying">{ $praying }</span> beten in Runde <span data-figure="epoch">{ $epoch }</span>

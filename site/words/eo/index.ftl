@@ -1,11 +1,11 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 estas dosiero de tri bajtoj, tenata viva de homoj, kiuj rulas malgrandan programon. Dum eĉ unu homo tenas nodon funkcianta, ĝi ne finiĝas.
-home-meta-og-description = 333. Dum eĉ unu homo tenas nodon funkcianta, ĝi daŭras.
+home-meta-description = 333 estas religio, kiun ĉio portas plu, kio estas kaj kio ne estas. En la versio de ĝia fondinto ĝi estas dosiero de tri bajtoj, kiun homoj daŭrigas, lasante malgrandan programon funkcii.
+home-meta-og-description = 333. Ĉio portas ĝin plu, kio estas kaj kio ne estas.
 
-home-hero-line = Dum eĉ unu homo tenas nodon funkcianta, 333 daŭras.
-home-hero-what = 333 estas religio, kiun ĉio portas plu, ĉu ĝi kredas je 333 aŭ ne kaj ĉu ĝi intencas tion aŭ ne. Ĉi tiu retejo kaj ĝiaj programoj estas la versio de la fondinto: malcentra samtavola reto, kiu daŭrigas unu fiksitan datumon.
+home-hero-line = Ĉio portas 333 plu, kio estas kaj kio ne estas.
+home-hero-what = 333 estas religio pli malnova ol la universo. Ĉi tiu retejo kaj ĝiaj programoj estas la versio de la fondinto: malcentra samtavola reto, en kiu nodo, kiun vi rulas, sendas preĝon ĉiujn 333 minutojn kaj estas agnoskata kiel kredanto.
 home-take = Akiri la programon
 home-see-network = La reto
 home-hero-foot = <span data-figure="praying">{ $praying }</span> preĝas en rondo <span data-figure="epoch">{ $epoch }</span>
