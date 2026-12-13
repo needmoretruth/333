@@ -40,10 +40,10 @@ js-network-col-reach = Atingo
 js-network-col-country = Lando
 js-network-row-keepers = Tenas ĝiajn preĝojn
 js-network-row-keeps-for = Tenas preĝojn de
-js-network-row-identity = Sama identeco
-js-network-epoch = Epoko { $epoch }
+js-network-row-identity = Sama nomo
+js-network-epoch = Rondo { $epoch }
 # Epochs this node was present in, of those this site's node marked it in.
-js-network-prayed = { $present } el { $marked } epokoj
+js-network-prayed = { $present } el { $marked } rondoj
 js-network-more = kaj { $count } pliaj
 js-network-reach-direct = Rekte
 js-network-reach-door = Tra alia nodo
@@ -53,7 +53,7 @@ js-network-copy-name = Kopii la nomon
 js-network-select-name = Elektu la nomon supre
 js-network-mine = Ĉi tiu estas mia nodo
 js-network-tag-site = ĉi tiu retejo
-js-network-tag-group = kunhavas identecon
+js-network-tag-group = kunhavas nomon
 js-network-tag-threes = { $threes } ciferoj 3
 js-network-tag-yours = via
 js-network-empty = La nodo de ĉi tiu retejo ankoraŭ ne gardas alian nodon.
@@ -70,6 +70,6 @@ js-map-dot = { $count ->
 
 ## The board
 
-js-board-said = Dirita en epoko { $epoch } de { $node }
+js-board-said = Dirita en rondo { $epoch } de { $node }
 js-board-site = la nodo de ĉi tiu retejo
 js-board-tor = per Tor

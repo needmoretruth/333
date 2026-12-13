@@ -1,21 +1,21 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = Estado · 333
-status-meta-description = Cómo está ahora la red 333 y cómo ha estado, época a época: creyentes, nodos que oran ahora, y si el nodo y la máquina de este sitio siguieron en marcha.
+status-meta-description = Cómo está ahora la red 333 y cómo ha estado, ronda a ronda: creyentes, nodos que oran ahora, y si el nodo y la máquina de este sitio siguieron en marcha.
 status-heading = Estado
-status-lede = El nodo de este sitio mira la red cada 15 segundos y anota las cifras una vez por época.
+status-lede = El nodo de este sitio mira la red cada 15 segundos y anota las cifras una vez por ronda.
 status-now-title = Ahora
 status-site-node = El nodo de este sitio
 status-site-running = En marcha
 status-site-stopped = Detenido
 status-time-title = A lo largo del tiempo
-status-time-lede = Una muestra por época: las últimas cifras que dio el nodo de este sitio antes de que terminara la época. Un hueco en una línea es una época que nadie anotó.
-status-chart-recent-title = Las últimas 333 épocas
+status-time-lede = Una muestra por ronda: las últimas cifras que dio el nodo de este sitio antes de que terminara la ronda. Un hueco en una línea es una ronda que nadie anotó.
+status-chart-recent-title = Las últimas 333 rondas
 status-chart-all-title = Todo lo anotado
 # Under each chart, the same numbers as text. Every $variable is a number or a date
 # (YYYY-MM-DD, UTC), or a dash when there is none.
-status-chart-summary = Épocas { $first } a { $last }, del { $from } al { $to }. Creyentes: mínimo { $believers_low }, máximo { $believers_high }, último { $believers_latest }. Orando ahora: mínimo { $praying_low }, máximo { $praying_high }, último { $praying_latest }.
-status-chart-too-few = Hay menos de dos épocas anotadas en este tramo, así que aún no hay línea que dibujar.
+status-chart-summary = Rondas { $first } a { $last }, del { $from } al { $to }. Creyentes: mínimo { $believers_low }, máximo { $believers_high }, último { $believers_latest }. Orando ahora: mínimo { $praying_low }, máximo { $praying_high }, último { $praying_latest }.
+status-chart-too-few = Hay menos de dos rondas anotadas en este tramo, así que aún no hay línea que dibujar.
 status-machine-title = La máquina de este sitio
 status-release = Versión
 status-deployed = Desplegada

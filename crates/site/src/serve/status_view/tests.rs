@@ -92,7 +92,7 @@ async fn page(state: &State) -> String {
     body(reply).await
 }
 
-const TOO_FEW: &str = "Fewer than two epochs are written down for this stretch";
+const TOO_FEW: &str = "Fewer than two rounds are written down for this stretch";
 
 #[tokio::test]
 async fn with_no_history_the_page_says_so_and_still_gives_the_numbers_now() {
@@ -153,7 +153,7 @@ async fn many_samples_are_drawn_and_written_out() {
     let latest = (2 + last % 3, last % 2);
     let said = |first: u64| {
         format!(
-            "Epochs {} to {}, from {} to {}. Believers: lowest 2, highest 4, latest {}. \
+            "Rounds {} to {}, from {} to {}. Believers: lowest 2, highest 4, latest {}. \
              Praying now: lowest 0, highest 1, latest {}.",
             grouped(first),
             grouped(last),
@@ -165,7 +165,7 @@ async fn many_samples_are_drawn_and_written_out() {
     };
     assert!(
         html.contains(&said(now - 332)),
-        "the last 333 epochs: {html}"
+        "the last 333 rounds: {html}"
     );
     assert!(html.contains(&said(now - 400)), "everything");
     // The axis names days, not epoch numbers.

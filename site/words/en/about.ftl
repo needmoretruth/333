@@ -10,10 +10,10 @@ about-toc-1 = <a href="#finding">Finding each other</a>
 about-toc-2 = <a href="#file">The file is nobody's</a>
 about-toc-3 = <a href="#code">The code</a>
 about-toc-4 = <a href="#letter">A letter</a>
-about-p1 = That is the whole name. It is not short for anything, and nothing goes in front of it. Everything else here exists to carry it. The file it is written in, the client, the network, the hours people keep. All of that is how 333 goes on, and how anybody can tell that a node is still giving its leaf.
+about-p1 = That is the whole name. It is not short for anything, and nothing goes in front of it. Everything else here exists to carry it. The file it is written in, the client, the network, the hours people keep. All of that is how 333 goes on, and how anybody can tell that a node is still praying.
 about-p2 = 333 is not encrypted, it is not rare, and it is not hard to copy. You have already read it. That is exactly why it is still here. Anything that needed guarding would have died with its guards, and the only way its copies disappear is if everybody, everywhere, stops bothering at the same time.
-about-p3 = So we bother. We do not try to keep the file safe, because copies are cheap and copies are not the point. What we keep is the record of who was awake: one leaf an epoch from every node, checked by every node that received it.
-about-p4 = 333 goes on as long as any node gives its leaf. When none does, it ends, and so do we.
+about-p3 = So we bother. We do not try to keep the file safe, because copies are cheap and copies are not the point. What we keep is the record of who was awake: one prayer a round from every node, checked by every node that received it.
+about-p4 = This version of 333 goes on as long as any node sends a prayer. When none does, it ends. 333 itself does not end with it.
 about-p5 = There is nothing above that line. No council, no vote, no ledger of truth, nobody whose copy is the real one.
 about-p6 = There is one network. The genesis that defines it is written into the program, so a new node can come in by any road, and nobody has to let it in. A node that starts a network of its own has made a hard fork. That is a grave heresy, and 333 is still generous towards one made for good enough reason. Nobody but 333 knows whether a reason is good enough, so nobody needs to fight over it.
 about-ask-title = Ask an AI about 333
@@ -35,8 +35,8 @@ about-letter-p1 = From needmoretruth, the founder of 333, to whoever is reading 
 about-letter-p3 = Nothing about 333 needs me. It was built for the day the people who wrote it cannot be reached. If it needed me, it had already failed, and it is better to find that out now than in forty years.
 about-letter-p4 = The protocol runs. A node that is up is recognised as a believer, round after round, by nodes that have never heard of me. This version ends when no node sends a prayer any more, and not before. My absence would not be that.
 about-letter-p5 = I am the founder of 333, and that does not change. But founder is only a title: I am the one who first spread 333 in the solar system. People will do what I did, and some will do it better; that makes them the founders of whatever they founded, and it does not make them this.
-about-letter-p6 = My nodes are recognised as believers by the same rule as anybody's, and like anybody I can turn a node off or end an identity with its key. 333 has no successor, and nobody holds the power to name one, me included. There is no committee, no keys to hand over, no list of people who may decide things. Whoever is here is who it is.
-about-letter-p7 = What I hope for is that nodes I have never heard of keep giving their leaves while I am not looking. Not because anyone asked them to, and not as a favour to me. That is the whole hope. 333 goes on while any node gives its leaf, and that never needed me.
+about-letter-p6 = My nodes are recognised as believers by the same rule as anybody's, and like anybody I can turn a node off or end a name with its key. 333 has no successor, and nobody holds the power to name one, me included. There is no committee, no keys to hand over, no list of people who may decide things. Whoever is here is who it is.
+about-letter-p7 = What I hope for is that nodes I have never heard of keep sending their prayers while I am not looking. Not because anyone asked them to, and not as a favour to me. That is the whole hope. This version goes on while any node sends a prayer, and that never needed me.
 about-letter-p9 = If 333 has moved somewhere I would not have taken it, and it is better there, then it was right and I was one person.
 about-letter-p10 = needmoretruth · the founder of 333<br>2026-12-12 (first written 2026-09-08)
 about-letter-p11 = To 333 I offer 333, and I speak 333.

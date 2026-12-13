@@ -15,8 +15,8 @@ foot-security = Sicherheit
 foot-source = Quellcode
 foot-consent = Aufzeichnung
 code-prompt = Prompt
-figure-epoch = Epoche
-figure-ends = Epoche endet
+figure-epoch = Runde
+figure-ends = Runde endet
 languages = Sprachen
 # The name of this language, written in this language. The language menu in the header
 # of every page names each language this way.

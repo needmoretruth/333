@@ -40,10 +40,10 @@ js-network-col-reach = 연결 방식
 js-network-col-country = 나라
 js-network-row-keepers = 이 노드의 기도를 보관하는 노드
 js-network-row-keeps-for = 이 노드가 기도를 보관해 주는 노드
-js-network-row-identity = 같은 신원
-js-network-epoch = 에포크 { $epoch }
+js-network-row-identity = 같은 이름
+js-network-epoch = { $epoch }회차
 # Epochs this node was present in, of those this site's node marked it in.
-js-network-prayed = 에포크 { $marked }개 중 { $present }개
+js-network-prayed = { $marked }회차 중 { $present }회차
 js-network-more = 외 { $count }개
 js-network-reach-direct = 직접
 js-network-reach-door = 다른 노드를 거쳐
@@ -53,7 +53,7 @@ js-network-copy-name = 이름 복사
 js-network-select-name = 위의 이름을 선택하세요
 js-network-mine = 내 노드로 표시
 js-network-tag-site = 이 사이트
-js-network-tag-group = 신원 공유
+js-network-tag-group = 이름 공유
 js-network-tag-threes = 3이 { $threes }개
 js-network-tag-yours = 내 노드
 js-network-empty = 이 사이트의 노드가 아직 지켜보는 노드가 없습니다.
@@ -67,6 +67,6 @@ js-map-dot = 노드 { $count }개
 
 ## The board
 
-js-board-said = 에포크 { $epoch }, { $node }
+js-board-said = { $epoch }회차, { $node }
 js-board-site = 이 사이트의 노드
 js-board-tor = Tor로

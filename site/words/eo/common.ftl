@@ -15,8 +15,8 @@ foot-security = Sekureco
 foot-source = Fontkodo
 foot-consent = Agordoj de registrado
 code-prompt = Instrukcio
-figure-epoch = Epoko
-figure-ends = Epoko finiĝas
+figure-epoch = Rondo
+figure-ends = Rondo finiĝas
 languages = Lingvoj
 # The name of this language, written in this language. The language menu in the header
 # of every page names each language this way.

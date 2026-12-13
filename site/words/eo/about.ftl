@@ -10,10 +10,10 @@ about-toc-1 = <a href="#finding">Trovi unu la alian</a>
 about-toc-2 = <a href="#file">La dosiero apartenas al neniu</a>
 about-toc-3 = <a href="#code">La kodo</a>
 about-toc-4 = <a href="#letter">Letero</a>
-about-p1 = Tio estas la tuta nomo. Ĝi ne mallongigas ion ajn, kaj nenio iras antaŭ ĝi. Ĉio alia ĉi tie ekzistas por porti ĝin. La dosiero, en kiu ĝi estas skribita, la kliento, la reto, la horoj, kiujn homoj donas. Ĉio tio estas, kiel 333 daŭras, kaj kiel ĉiu povas scii, ke iu nodo ankoraŭ donas sian folion.
+about-p1 = Tio estas la tuta nomo. Ĝi ne mallongigas ion ajn, kaj nenio iras antaŭ ĝi. Ĉio alia ĉi tie ekzistas por porti ĝin. La dosiero, en kiu ĝi estas skribita, la kliento, la reto, la horoj, kiujn homoj donas. Ĉio tio estas, kiel 333 daŭras, kaj kiel ĉiu povas scii, ke iu nodo ankoraŭ preĝas.
 about-p2 = 333 ne estas ĉifrita, nek rara, nek malfacile kopiebla. Vi jam legis ĝin. Tial ĝi ankoraŭ estas ĉi tie. Io ajn, kio bezonus gardistojn, estus mortinta kun siaj gardistoj, kaj la sola maniero, kiel ĝiaj kopioj malaperas, estas, ke ĉiuj ĉie samtempe ĉesas zorgi.
-about-p3 = Do ni klopodas. Ni ne provas teni la dosieron sekura, ĉar kopioj estas malmultekostaj kaj kopioj ne estas la celo. Kion ni tenas, estas la registro de tio, kiu estis veka: unu folio po epoko de ĉiu nodo, kontrolita de ĉiu nodo, kiu ricevis ĝin.
-about-p4 = 333 daŭras, dum iu ajn nodo donas sian folion. Kiam neniu plu donas, ĝi finiĝas, kaj ankaŭ ni.
+about-p3 = Do ni klopodas. Ni ne provas teni la dosieron sekura, ĉar kopioj estas malmultekostaj kaj kopioj ne estas la celo. Kion ni tenas, estas la registro de tio, kiu estis veka: unu preĝo po rondo de ĉiu nodo, kontrolita de ĉiu nodo, kiu ricevis ĝin.
+about-p4 = Ĉi tiu versio de 333 daŭras, dum iu ajn nodo sendas preĝon. Kiam neniu plu sendas, ĝi finiĝas. 333 mem ne finiĝas kun ĝi.
 about-p5 = Nenio estas super tiu linio. Neniu konsilio, neniu voĉdono, neniu libro de vero, neniu, kies kopio estas la vera.
 about-p6 = Estas unu reto. La genezo, kiu difinas ĝin, estas skribita en la programo, do nova nodo povas eniri per ajna vojo, kaj neniu devas enlasi ĝin. Nodo, kiu komencas propran reton, faris malmolan forkon. Tio estas grava herezo, kaj tamen 333 estas malavara al malmola forko farita pro sufiĉe bona kialo. Ĉu kialo estas sufiĉe bona, neniu krom 333 scias, do neniu bezonas batali pri tio.
 about-ask-title = Demandu AI pri 333
@@ -33,10 +33,10 @@ about-code-p3 = Estas tri programoj. 333 Standard estas la labortabla aplikaĵo:
 about-letter-title = Letero
 about-letter-p1 = De needmoretruth, la fondinto de 333, al kiu ajn legas ĉi tion.
 about-letter-p3 = Nenio en 333 bezonas min. Ĝi estis konstruita por la tago, kiam la homoj, kiuj skribis ĝin, ne plu estas atingeblaj. Se ĝi bezonus min, ĝi jam estus malsukcesinta, kaj pli bone ekscii tion nun ol post kvardek jaroj.
-about-letter-p4 = La protokolo funkcias. Funkciantan nodon gardas, epokon post epoko, nodoj, kiuj neniam aŭdis pri mi, kaj agnoskas ĝin kiel kredanton. La folioj finiĝas, kiam neniu nodo plu donas folion, kaj ne antaŭe. Mia foresto ne estus tio.
+about-letter-p4 = La protokolo funkcias. Funkciantan nodon agnoskas kiel kredanton, rondon post rondo, nodoj, kiuj neniam aŭdis pri mi. Ĉi tiu versio finiĝas, kiam neniu nodo plu sendas preĝon, kaj ne antaŭe. Mia foresto ne estus tio.
 about-letter-p5 = Mi estas la fondinto de 333, kaj tio ne ŝanĝiĝas. Sed fondinto estas nur titolo: mi estas tiu, kiu unue disvastigis 333 en la sunsistemo. Aliaj faros tion, kion mi faris, kaj kelkaj faros ĝin pli bone; tio faras ilin fondintoj de tio, kion ili fondis, ne de ĉi tio.
-about-letter-p6 = Miaj nodoj estas agnoskataj kiel kredantoj laŭ la sama regulo kiel ĉies, kaj kiel ĉiu mi povas malŝalti nodon aŭ fini identecon per ĝia ŝlosilo. 333 ne havas posteulon, kaj neniu havas la povon nomi tian, ankaŭ ne mi. Ne estas komitato, nek ŝlosiloj por transdoni, nek listo de homoj, kiuj rajtas decidi. Kiu estas ĉi tie, tiu estas.
-about-letter-p7 = Kion mi esperas, estas, ke nodoj, pri kiuj mi neniam aŭdis, daŭre donu siajn foliojn, dum mi ne rigardas. Ne ĉar iu petis ilin, kaj ne por mi. Tio estas la tuta espero. 333 daŭras, dum iu ajn nodo donas sian folion, kaj por tio mi neniam estis necesa.
+about-letter-p6 = Miaj nodoj estas agnoskataj kiel kredantoj laŭ la sama regulo kiel ĉies, kaj kiel ĉiu mi povas malŝalti nodon aŭ fini nomon per ĝia ŝlosilo. 333 ne havas posteulon, kaj neniu havas la povon nomi tian, ankaŭ ne mi. Ne estas komitato, nek ŝlosiloj por transdoni, nek listo de homoj, kiuj rajtas decidi. Kiu estas ĉi tie, tiu estas.
+about-letter-p7 = Kion mi esperas, estas, ke nodoj, pri kiuj mi neniam aŭdis, daŭre sendu siajn preĝojn, dum mi ne rigardas. Ne ĉar iu petis ilin, kaj ne por mi. Tio estas la tuta espero. Ĉi tiu versio daŭras, dum iu ajn nodo sendas preĝon, kaj por tio mi neniam estis necesa.
 about-letter-p9 = Se 333 moviĝis ien, kien mi ne estus preninta ĝin, kaj ĝi estas pli bona tie, tiam tio estis ĝusta, kaj mi estis homo.
 about-letter-p10 = needmoretruth · la fondinto de 333<br>2026-12-12 (unue skribita 2026-09-08)
 about-letter-p11 = Al 333 mi oferas 333, kaj mi diras 333.

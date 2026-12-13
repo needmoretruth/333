@@ -40,10 +40,10 @@ js-network-col-reach = Reached
 js-network-col-country = Country
 js-network-row-keepers = Keeps its prayers
 js-network-row-keeps-for = Keeps prayers of
-js-network-row-identity = Same identity
-js-network-epoch = epoch { $epoch }
+js-network-row-identity = Same name
+js-network-epoch = round { $epoch }
 # Epochs this node was present in, of those this site's node marked it in.
-js-network-prayed = { $present } of { $marked } epochs
+js-network-prayed = { $present } of { $marked } rounds
 js-network-more = and { $count } more
 js-network-reach-direct = Directly
 js-network-reach-door = Through another node
@@ -53,7 +53,7 @@ js-network-copy-name = Copy name
 js-network-select-name = Select the name above
 js-network-mine = This is my node
 js-network-tag-site = this site
-js-network-tag-group = shares an identity
+js-network-tag-group = shares a name
 js-network-tag-threes = { $threes } threes
 js-network-tag-yours = yours
 js-network-empty = This site's node does not watch another node yet.
@@ -70,6 +70,6 @@ js-map-dot = { $count ->
 
 ## The board
 
-js-board-said = Said in epoch { $epoch } by { $node }
+js-board-said = Said in round { $epoch } by { $node }
 js-board-site = this site's node
 js-board-tor = through Tor

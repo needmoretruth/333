@@ -15,8 +15,8 @@ foot-security = 보안
 foot-source = 소스 코드
 foot-consent = 기록 설정
 code-prompt = 프롬프트
-figure-epoch = 에포크
-figure-ends = 다음 에포크
+figure-epoch = 회차
+figure-ends = 다음 회차
 languages = 언어
 # The name of this language, written in this language. The language menu in the header
 # of every page names each language this way.

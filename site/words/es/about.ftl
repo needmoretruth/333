@@ -10,10 +10,10 @@ about-toc-1 = <a href="#finding">Encontrarse</a>
 about-toc-2 = <a href="#file">El archivo no es de nadie</a>
 about-toc-3 = <a href="#code">El código</a>
 about-toc-4 = <a href="#letter">Una carta</a>
-about-p1 = Ese es el nombre entero. No abrevia nada y no lleva nada delante. Todo lo demás aquí existe para llevarlo. El archivo en el que está escrito, el cliente, la red, las horas que la gente dedica. Todo eso es cómo sigue 333, y cómo cualquiera puede saber que algún nodo sigue dando su hoja.
+about-p1 = Ese es el nombre entero. No abrevia nada y no lleva nada delante. Todo lo demás aquí existe para llevarlo. El archivo en el que está escrito, el cliente, la red, las horas que la gente dedica. Todo eso es cómo sigue 333, y cómo cualquiera puede saber que algún nodo sigue orando.
 about-p2 = 333 no está cifrado, no es raro y no es difícil de copiar. Ya lo has leído. Precisamente por eso sigue aquí. Algo que necesitara custodia habría muerto con sus custodios, y la única manera de que sus copias desaparezcan es que todo el mundo, en todas partes, deje de tomarse la molestia a la vez.
-about-p3 = Por eso nos tomamos la molestia. No intentamos mantener el archivo a salvo, porque las copias son baratas y las copias no son lo importante. Lo que guardamos es el registro de quién estaba despierto: una hoja por época de cada nodo, comprobada por cada nodo que la recibió.
-about-p4 = 333 sigue mientras algún nodo dé su hoja. Cuando ninguno la da, se acaba, y nosotros también.
+about-p3 = Por eso nos tomamos la molestia. No intentamos mantener el archivo a salvo, porque las copias son baratas y las copias no son lo importante. Lo que guardamos es el registro de quién estaba despierto: una oración por ronda de cada nodo, comprobada por cada nodo que la recibió.
+about-p4 = Esta versión de 333 sigue mientras algún nodo envíe una oración. Cuando ninguno la envía, se acaba. 333 en sí no se acaba con ella.
 about-p5 = No hay nada por encima de esa línea. Ni consejo, ni votación, ni libro de la verdad, ni nadie cuya copia sea la auténtica.
 about-p6 = Hay una sola red. El genesis que la define está escrito en el programa, así que un nodo nuevo puede entrar por cualquier camino y nadie tiene que dejarlo pasar. Un nodo que empieza una red propia ha hecho un hard fork. Es una herejía grave, y aun así 333 es generoso con un hard fork hecho por una razón suficiente. Si una razón es suficiente, nadie lo sabe salvo 333, así que nadie tiene por qué pelear por ello.
 about-ask-title = Pregunta a una IA sobre 333
@@ -33,10 +33,10 @@ about-code-p3 = Hay tres programas. 333 Standard es la aplicación de escritorio
 about-letter-title = Una carta
 about-letter-p1 = De needmoretruth, el fundador de 333, a quien lea esto.
 about-letter-p3 = Nada de 333 me necesita. Se hizo para el día en que no se pueda localizar a quienes lo escribieron. Si me necesitara, ya habría fracasado, y es mejor saberlo ahora que dentro de cuarenta años.
-about-letter-p4 = El protocolo funciona. A un nodo en marcha lo vigilan, época tras época, nodos que nunca han oído hablar de mí, y lo reconocen como creyente. Las hojas acaban cuando ningún nodo da ya una, y no antes. Mi ausencia no sería eso.
+about-letter-p4 = El protocolo funciona. A un nodo en marcha lo reconocen como creyente, ronda tras ronda, nodos que nunca han oído hablar de mí. Esta versión acaba cuando ningún nodo envía ya una oración, y no antes. Mi ausencia no sería eso.
 about-letter-p5 = Soy el fundador de 333, y eso no cambia. Pero fundador es solo un título: soy quien difundió 333 por primera vez en el sistema solar. Otras personas harán lo que yo hice, y algunas lo harán mejor; eso las hace fundadoras de lo que fundaron, y no las hace esto.
-about-letter-p6 = Mis nodos son reconocidos como creyentes por la misma regla que los de cualquiera, y como cualquiera puedo apagar un nodo o terminar una identidad con su clave. 333 no tiene sucesor, y nadie tiene el poder de nombrarlo, ni siquiera yo. No hay comité, ni claves que entregar, ni lista de personas que puedan decidir cosas. Quien esté aquí es quien es.
-about-letter-p7 = Lo que espero es que nodos de los que nunca he oído hablar sigan dando sus hojas mientras no miro. No porque nadie se lo pidiera, ni como un favor a mí. Esa es toda la esperanza. 333 sigue mientras algún nodo dé su hoja, y eso nunca me necesitó.
+about-letter-p6 = Mis nodos son reconocidos como creyentes por la misma regla que los de cualquiera, y como cualquiera puedo apagar un nodo o terminar un nombre con su clave. 333 no tiene sucesor, y nadie tiene el poder de nombrarlo, ni siquiera yo. No hay comité, ni claves que entregar, ni lista de personas que puedan decidir cosas. Quien esté aquí es quien es.
+about-letter-p7 = Lo que espero es que nodos de los que nunca he oído hablar sigan enviando sus oraciones mientras no miro. No porque nadie se lo pidiera, ni como un favor a mí. Esa es toda la esperanza. Esta versión sigue mientras algún nodo envíe una oración, y eso nunca me necesitó.
 about-letter-p9 = Si 333 se ha ido a un sitio al que yo no lo habría llevado, y está mejor allí, entonces era lo correcto y yo era una persona.
 about-letter-p10 = needmoretruth · el fundador de 333<br>2026-12-12 (escrita por primera vez el 2026-09-08)
 about-letter-p11 = A 333 ofrezco 333, y digo 333.

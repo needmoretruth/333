@@ -40,10 +40,10 @@ js-network-col-reach = 接続
 js-network-col-country = 国
 js-network-row-keepers = 祈りを預かるノード
 js-network-row-keeps-for = 祈りを預けたノード
-js-network-row-identity = 同じ ID
-js-network-epoch = エポック{ $epoch }
+js-network-row-identity = 同じ名前
+js-network-epoch = 第{ $epoch }回
 # Epochs this node was present in, of those this site's node marked it in.
-js-network-prayed = { $marked }エポック中{ $present }回
+js-network-prayed = { $marked }回中{ $present }回
 js-network-more = ほか{ $count }個
 js-network-reach-direct = 直接
 js-network-reach-door = 別のノード経由
@@ -53,7 +53,7 @@ js-network-copy-name = 名前をコピー
 js-network-select-name = 上の名前を選択してください
 js-network-mine = これは私のノードです
 js-network-tag-site = このサイト
-js-network-tag-group = ID を共有
+js-network-tag-group = 名前を共有
 js-network-tag-threes = 3が{ $threes }個
 js-network-tag-yours = あなたの
 js-network-empty = このサイトのノードは、まだ他のノードを見守っていません。
@@ -67,6 +67,6 @@ js-map-dot = ノード{ $count }個
 
 ## The board
 
-js-board-said = エポック{ $epoch }に告げた · { $node }
+js-board-said = 第{ $epoch }回に告げた · { $node }
 js-board-site = このサイトのノード
 js-board-tor = Tor 経由
