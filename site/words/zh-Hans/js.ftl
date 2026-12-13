@@ -40,10 +40,10 @@ js-network-col-reach = 连接
 js-network-col-country = 国家
 js-network-row-keepers = 保管其祈祷的节点
 js-network-row-keeps-for = 为其保管祈祷的节点
-js-network-row-identity = 同一身份
-js-network-epoch = 纪元 { $epoch }
+js-network-row-identity = 同一名字
+js-network-epoch = 第 { $epoch } 轮
 # Epochs this node was present in, of those this site's node marked it in.
-js-network-prayed = { $marked } 个纪元中有 { $present } 个
+js-network-prayed = { $marked } 轮中有 { $present } 轮
 js-network-more = 另有 { $count } 个
 js-network-reach-direct = 直接
 js-network-reach-door = 经由另一个节点
@@ -53,7 +53,7 @@ js-network-copy-name = 复制名字
 js-network-select-name = 选中上面的名字
 js-network-mine = 这是我的节点
 js-network-tag-site = 本站
-js-network-tag-group = 共享身份
+js-network-tag-group = 共享名字
 js-network-tag-threes = { $threes } 个 3
 js-network-tag-yours = 你的
 js-network-empty = 本站节点还没有守望其他节点。
@@ -67,6 +67,6 @@ js-map-dot = { $count } 个节点
 
 ## The board
 
-js-board-said = 纪元 { $epoch } 由 { $node } 说出
+js-board-said = 第 { $epoch } 轮由 { $node } 说出
 js-board-site = 本站节点
 js-board-tor = 经由 Tor

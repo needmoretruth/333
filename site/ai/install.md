@@ -104,7 +104,7 @@ In the commands below, `333-nano` is the node program from step 4.
 - Tor: `333-nano --with arti enter`
 - If the user has an invitation (`PIN@IP:PORT` or `PIN@NAME.onion:PORT`), use `join INVITATION` in place of `enter`.
 
-This makes a new identity and prints a backup once. Show the backup to the user and tell them to write it down and keep it away from this computer. Do not write it into any file, note or later message. Without it the node runs as before; only `rotate` and `retire` need it.
+This makes a new name and prints a backup once. Show the backup to the user and tell them to write it down and keep it away from this computer. Do not write it into any file, note or later message. Without it the node runs as before; only `rotate` and `retire` need it.
 
 ## 6. Start it and check
 

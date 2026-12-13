@@ -323,7 +323,7 @@ mod tests {
         let n = NO_BREAK;
         assert_eq!(say(Lang::En, "stat.encrypt.count", &["1,420", "0"]), format!("1,420{n}encrypted, 0{n}plain"));
         assert_eq!(say(Lang::Ko, "stat.encrypt.count", &["1,420", "0"]), format!("암호화{n}1,420, 평문{n}0"));
-        assert_eq!(say(Lang::En, "stat.next", &[&ago(Lang::En, 12)]), format!("Next epoch in{n}12{n}s"));
+        assert_eq!(say(Lang::En, "stat.next", &[&ago(Lang::En, 12)]), format!("Next round in{n}12{n}s"));
         // A word is no figure: the country breaks as the words around it.
         assert_eq!(say(Lang::Ko, "tor.warn.body", &["중국"]).matches(n).count(), 0);
     }

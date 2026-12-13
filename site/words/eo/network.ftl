@@ -19,7 +19,7 @@ network-zoom-in = Zomi
 network-zoom-fit = Adapti
 network-legend-oldest = Plej malnova nodo
 network-legend-keepers = Tenas ĝiajn preĝojn
-network-legend-identity = Unu identeco
+network-legend-identity = Unu nomo
 network-needs-script = La grafeo bezonas JavaScript. Ĉiuj nodoj estas en la tabelo sube.
 network-growth-title = Kresko
 network-growth-joined = Nodoj kreitaj ĝis tiam
@@ -36,15 +36,15 @@ network-growth-summary-nodes = Ekde { $from }. Nun { $nodes ->
     [one] 1 nodo
    *[other] { $nodes } nodoj
   }.
-network-growth-too-few = La diagramo aperas, kiam du epokoj estas notitaj.
+network-growth-too-few = La diagramo aperas, kiam du rondoj estas notitaj.
 network-map-title = Kie la nodoj estas
 network-map-label = Mapo de la nodoj
 network-map-note = Ĉiu punkto montras la nodojn en unu grado de latitudo kaj longitudo, lokitajn laŭ la adreso, kiun ĉiu nodo donas, kaj neniam pli precize. Nodoj malantaŭ Tor aperas apud la cepo, ĉiu en sia propra loko.
 network-map-credit = IP-geolokado de <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Kion nodoj diras
-network-tags-note = El { $counted } nodoj ĉeestintaj en la lasta epoko, { $tagged } indikis ion. „Entute“ estas ĉiu parto kalkulita por la tuta reto, ĉirkaŭ { $estimate } nodoj.
-network-tags-quiet = El { $counted } nodoj ĉeestintaj en la lasta epoko, neniu ankoraŭ indikis ion.
-network-tags-note-whole = El { $counted } nodoj ĉeestintaj en la lasta epoko, { $tagged } indikis ion.
+network-tags-note = El { $counted } nodoj ĉeestintaj en la lasta rondo, { $tagged } indikis ion. „Entute“ estas ĉiu parto kalkulita por la tuta reto, ĉirkaŭ { $estimate } nodoj.
+network-tags-quiet = El { $counted } nodoj ĉeestintaj en la lasta rondo, neniu ankoraŭ indikis ion.
+network-tags-note-whole = El { $counted } nodoj ĉeestintaj en la lasta rondo, { $tagged } indikis ion.
 network-tags-figures-whole = { $count ->
     [one] 1 nodo
    *[other] { $count } nodoj

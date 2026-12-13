@@ -294,7 +294,7 @@ mod tests {
         assert_eq!(
             render(page, &values, &english),
             "<b title=\"This site&#39;s node is awake\">Pick your computer from <a href=\"/start#files\">the list of files</a>.</b>\
-             <span data-figure=\"praying\">&lt;3&gt;</span> praying in epoch \
+             <span data-figure=\"praying\">&lt;3&gt;</span> praying in round \
              <span data-figure=\"epoch\">9</span>{{t:no-such-key}}"
         );
     }

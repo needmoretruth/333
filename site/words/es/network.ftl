@@ -19,7 +19,7 @@ network-zoom-in = Acercar
 network-zoom-fit = Ajustar
 network-legend-oldest = Nodo más antiguo
 network-legend-keepers = Guarda sus oraciones
-network-legend-identity = Una identidad
+network-legend-identity = Un nombre
 network-needs-script = El grafo necesita JavaScript. Todos los nodos están en la tabla de abajo.
 network-growth-title = Crecimiento
 network-growth-joined = Nodos creados hasta entonces
@@ -36,15 +36,15 @@ network-growth-summary-nodes = Desde { $from }. Ahora { $nodes ->
     [one] 1 nodo
    *[other] { $nodes } nodos
   }.
-network-growth-too-few = El gráfico aparece cuando hay dos épocas anotadas.
+network-growth-too-few = El gráfico aparece cuando hay dos rondas anotadas.
 network-map-title = Dónde están los nodos
 network-map-label = Mapa de nodos
 network-map-note = Cada punto representa los nodos que hay en un grado de latitud y longitud, situados según la dirección que da cada nodo y nunca con más precisión. Los nodos detrás de Tor aparecen junto a la cebolla, cada uno en su propio sitio.
 network-map-credit = Geolocalización IP de <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Lo que dicen los nodos
-network-tags-note = De { $counted } nodos presentes en la última época, { $tagged } indicaron algo. «En total» es cada proporción llevada a toda la red, unos { $estimate } nodos.
-network-tags-quiet = De { $counted } nodos presentes en la última época, ninguno ha indicado nada todavía.
-network-tags-note-whole = De { $counted } nodos presentes en la última época, { $tagged } indicaron algo.
+network-tags-note = De { $counted } nodos presentes en la última ronda, { $tagged } indicaron algo. «En total» es cada proporción llevada a toda la red, unos { $estimate } nodos.
+network-tags-quiet = De { $counted } nodos presentes en la última ronda, ninguno ha indicado nada todavía.
+network-tags-note-whole = De { $counted } nodos presentes en la última ronda, { $tagged } indicaron algo.
 network-tags-figures-whole = { $count ->
     [one] 1 nodo
    *[other] { $count } nodos

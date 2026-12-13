@@ -15,8 +15,8 @@ foot-security = 安全
 foot-source = 源代码
 foot-consent = 记录设置
 code-prompt = 提示词
-figure-epoch = 纪元
-figure-ends = 纪元结束
+figure-epoch = 轮次
+figure-ends = 本轮结束
 languages = 语言
 # The name of this language, written in this language. The language menu in the header
 # of every page names each language this way.

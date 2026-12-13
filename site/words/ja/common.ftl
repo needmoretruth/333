@@ -15,8 +15,8 @@ foot-security = セキュリティ
 foot-source = ソースコード
 foot-consent = 記録の設定
 code-prompt = プロンプト
-figure-epoch = エポック
-figure-ends = エポック終了
+figure-epoch = 今の回
+figure-ends = この回の終わり
 languages = 言語
 # The name of this language, written in this language. The language menu in the header
 # of every page names each language this way.

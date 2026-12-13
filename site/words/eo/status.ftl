@@ -1,21 +1,21 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = Stato · 333
-status-meta-description = Kiel fartas la reto 333 nun kaj kiel ĝi fartis, epoko post epoko: kredantoj, nodoj preĝantaj nun, kaj ĉu la nodo kaj maŝino de ĉi tiu retejo daŭre funkciis.
+status-meta-description = Kiel fartas la reto 333 nun kaj kiel ĝi fartis, rondo post rondo: kredantoj, nodoj preĝantaj nun, kaj ĉu la nodo kaj maŝino de ĉi tiu retejo daŭre funkciis.
 status-heading = Stato
-status-lede = La nodo de ĉi tiu retejo rigardas la reton ĉiujn 15 sekundojn kaj notas la nombrojn unufoje en ĉiu epoko.
+status-lede = La nodo de ĉi tiu retejo rigardas la reton ĉiujn 15 sekundojn kaj notas la nombrojn unufoje en ĉiu rondo.
 status-now-title = Nun
 status-site-node = La nodo de ĉi tiu retejo
 status-site-running = Funkcias
 status-site-stopped = Ne funkcias
 status-time-title = Laŭ la tempo
-status-time-lede = Unu specimeno por ĉiu epoko: la lastaj nombroj, kiujn la nodo de ĉi tiu retejo donis antaŭ la fino de la epoko. Breĉo en linio estas epoko, kiun neniu notis.
-status-chart-recent-title = La lastaj 333 epokoj
+status-time-lede = Unu specimeno por ĉiu rondo: la lastaj nombroj, kiujn la nodo de ĉi tiu retejo donis antaŭ la fino de la rondo. Breĉo en linio estas rondo, kiun neniu notis.
+status-chart-recent-title = La lastaj 333 rondoj
 status-chart-all-title = Ĉio notita
 # Under each chart, the same numbers as text. Every $variable is a number or a date
 # (YYYY-MM-DD, UTC), or a dash when there is none.
-status-chart-summary = Epokoj { $first } ĝis { $last }, de { $from } ĝis { $to }. Kredantoj: plej malmulte { $believers_low }, plej multe { $believers_high }, laste { $believers_latest }. Preĝas nun: plej malmulte { $praying_low }, plej multe { $praying_high }, laste { $praying_latest }.
-status-chart-too-few = Malpli ol du epokoj estas notitaj por ĉi tiu periodo, do ankoraŭ ne estas linio por desegni.
+status-chart-summary = Rondoj { $first } ĝis { $last }, de { $from } ĝis { $to }. Kredantoj: plej malmulte { $believers_low }, plej multe { $believers_high }, laste { $believers_latest }. Preĝas nun: plej malmulte { $praying_low }, plej multe { $praying_high }, laste { $praying_latest }.
+status-chart-too-few = Malpli ol du rondoj estas notitaj por ĉi tiu periodo, do ankoraŭ ne estas linio por desegni.
 status-machine-title = La maŝino de ĉi tiu retejo
 status-release = Eldono
 status-deployed = Instalita

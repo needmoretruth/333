@@ -1,21 +1,21 @@
 # Status: the network now, how it has been one epoch at a time, and this site's machine.
 
 status-meta-title = 状态 · 333
-status-meta-description = 333 网络现在怎样，以及每个纪元过去怎样：信徒、此刻在祈祷的节点，以及本站的节点和机器是否一直在运行。
+status-meta-description = 333 网络现在怎样，以及过去每一轮怎样：信徒、此刻在祈祷的节点，以及本站的节点和机器是否一直在运行。
 status-heading = 状态
-status-lede = 本站节点每 15 秒查看一次网络，每个纪元记下一次数字。
+status-lede = 本站节点每 15 秒查看一次网络，每轮记下一次数字。
 status-now-title = 现在
 status-site-node = 本站节点
 status-site-running = 运行中
 status-site-stopped = 未运行
 status-time-title = 历来
-status-time-lede = 每个纪元一个样本：纪元结束前本站节点给出的最后数字。线上的缺口是没有人记下的纪元。
-status-chart-recent-title = 最近 333 个纪元
+status-time-lede = 每轮一个样本：该轮结束前本站节点给出的最后数字。线上的缺口是没有人记下的那一轮。
+status-chart-recent-title = 最近 333 轮
 status-chart-all-title = 记下的全部
 # Under each chart, the same numbers as text. Every $variable is a number or a date
 # (YYYY-MM-DD, UTC), or a dash when there is none.
-status-chart-summary = 纪元 { $first } 至 { $last }，{ $from } 至 { $to }。信徒：最低 { $believers_low }，最高 { $believers_high }，最近 { $believers_latest }。正在祈祷：最低 { $praying_low }，最高 { $praying_high }，最近 { $praying_latest }。
-status-chart-too-few = 这段时间记下的纪元不到两个，所以还没有线可画。
+status-chart-summary = 第 { $first } 至 { $last } 轮，{ $from } 至 { $to }。信徒：最低 { $believers_low }，最高 { $believers_high }，最近 { $believers_latest }。正在祈祷：最低 { $praying_low }，最高 { $praying_high }，最近 { $praying_latest }。
+status-chart-too-few = 这段时间记下的不到两轮，所以还没有线可画。
 status-machine-title = 本站的机器
 status-release = 版本
 status-deployed = 部署于

@@ -19,7 +19,7 @@ network-zoom-in = Zoomer
 network-zoom-fit = Ajuster
 network-legend-oldest = Nœud le plus ancien
 network-legend-keepers = Garde ses prières
-network-legend-identity = Une identité
+network-legend-identity = Un nom
 network-needs-script = Le graphe a besoin de JavaScript. Tous les nœuds sont dans le tableau ci-dessous.
 network-growth-title = Croissance
 network-growth-joined = Nœuds créés à cette date
@@ -36,15 +36,15 @@ network-growth-summary-nodes = Depuis le { $from }. { $nodes ->
     [one] 1 nœud
    *[other] { $nodes } nœuds
   } aujourd’hui.
-network-growth-too-few = Le graphique apparaît dès que deux époques sont notées.
+network-growth-too-few = Le graphique apparaît dès que deux tours sont notés.
 network-map-title = Où sont les nœuds
 network-map-label = Carte des nœuds
 network-map-note = Chaque point représente les nœuds situés dans un même degré de latitude et de longitude, placés d’après l’adresse que donne chaque nœud, jamais plus précisément. Les nœuds derrière Tor sont montrés près de l’oignon, chacun à sa propre place.
 network-map-credit = Géolocalisation IP par <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = Ce que disent les nœuds
-network-tags-note = Sur { $counted } nœuds présents à la dernière époque, { $tagged } ont indiqué quelque chose. « Au total » étend chaque part à tout le réseau, soit environ { $estimate } nœuds.
-network-tags-quiet = Sur { $counted } nœuds présents à la dernière époque, aucun n’a encore rien indiqué.
-network-tags-note-whole = Sur { $counted } nœuds présents à la dernière époque, { $tagged } ont indiqué quelque chose.
+network-tags-note = Sur { $counted } nœuds présents au dernier tour, { $tagged } ont indiqué quelque chose. « Au total » étend chaque part à tout le réseau, soit environ { $estimate } nœuds.
+network-tags-quiet = Sur { $counted } nœuds présents au dernier tour, aucun n’a encore rien indiqué.
+network-tags-note-whole = Sur { $counted } nœuds présents au dernier tour, { $tagged } ont indiqué quelque chose.
 network-tags-figures-whole = { $count ->
     [one] 1 nœud
    *[other] { $count } nœuds

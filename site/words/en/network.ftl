@@ -19,7 +19,7 @@ network-zoom-in = Zoom in
 network-zoom-fit = Fit
 network-legend-oldest = Oldest node
 network-legend-keepers = Keeps its prayers
-network-legend-identity = One identity
+network-legend-identity = One name
 network-needs-script = The graph needs JavaScript. Every node is in the table below.
 network-growth-title = Growth
 network-growth-joined = Nodes created by then
@@ -36,15 +36,15 @@ network-growth-summary-nodes = Since { $from }. { $nodes ->
     [one] 1 node
    *[other] { $nodes } nodes
   } now.
-network-growth-too-few = The chart appears once two epochs are written down.
+network-growth-too-few = The chart appears once two rounds are written down.
 network-map-title = Where the nodes are
 network-map-label = Map of nodes
 network-map-note = Each dot stands for the nodes in one degree of latitude and longitude, placed from the address each node gives and never more precisely. Nodes behind Tor are shown beside the onion, each at a spot of its own.
 network-map-credit = IP geolocation by <a href="https://db-ip.com">DB-IP</a>
 network-tags-title = What nodes say
-network-tags-note = Of { $counted } nodes present last epoch, { $tagged } said something. “In all” scales each share up to the whole network, about { $estimate } nodes.
-network-tags-quiet = Of { $counted } nodes present last epoch, none has said anything yet.
-network-tags-note-whole = Of { $counted } nodes present last epoch, { $tagged } said something.
+network-tags-note = Of { $counted } nodes present last round, { $tagged } said something. “In all” scales each share up to the whole network, about { $estimate } nodes.
+network-tags-quiet = Of { $counted } nodes present last round, none has said anything yet.
+network-tags-note-whole = Of { $counted } nodes present last round, { $tagged } said something.
 network-tags-figures-whole = { $count ->
     [one] 1 node
    *[other] { $count } nodes

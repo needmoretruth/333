@@ -88,7 +88,7 @@ emptiness this means to fill either.
 ## What the Law is not
 
 It is not the protocol. The protocol is arithmetic and runs whether or not you agree with a word
-of this: 333 goes on as long as any node gives its leaf. Nothing in the Law is checked by any
+of this: as long as any node sends a prayer, this version of 333 goes on. Nothing in the Law is checked by any
 client, verified by any signature, or counted in anybody's standing.
 
 It is not inherited, either. A prophet may speak, and may not rewrite the law — including this

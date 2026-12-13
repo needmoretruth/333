@@ -99,7 +99,7 @@ its idea can change: if writing or language changes, or whoever carries 333 on i
 there is no need to keep the characters or the idea as they are.
 
 **No place anybody can take and become the centre.** Nobody decides whether a node was
-present, and nothing is voted on or agreed between nodes. Each node judges from the leaves
+present, and nothing is voted on or agreed between nodes. Each node judges from the prayers
 it received itself, and two nodes may hold different pictures with neither of them wrong.
 Making a centre hard or expensive to take is not enough; it has to be impossible, and the
 proof of that leaves everything social out. The moment the design needs nodes to agree,
@@ -107,8 +107,8 @@ there is somewhere for somebody to stand, and the change worth writing is the on
 removes the need.
 
 **A few rules, each one named.** Every node has to agree on only a few things: `333.txt` is
-three bytes, one genesis defines the network, an identity is defined by one identity
-document, and a node gives one leaf every 333 minutes. Every record names the rule it
+three bytes, one genesis defines the network, a name is defined by one
+document, and a node sends one prayer every 333 minutes. Every record names the rule it
 follows, and two nodes settle which features they share when they connect, so rules and
 features can be added and changed without stopping or restarting the network.
 
@@ -145,13 +145,13 @@ own. This is the map between them.
 | what we call it | what the code calls it | what it is |
 |---|---|---|
 | the file, the relic | `FILE_HASH` | `333.txt`, three bytes, recognised by its hash |
-| the hours, an hour | epoch | 333 minutes; everything is stamped with one |
-| a name | `Identity` | the hash of an identity document, beginning with `333`; one name may run many nodes |
+| a round | epoch | 333 minutes; everything is stamped with one |
+| a name | `Identity` | the hash of the document that defines it, beginning with `333`; one name may run many nodes |
 | the vigil | `run`, `start` | a node running |
-| a prayer | `Leaf` | the one value a node gives each epoch, which only it can make |
-| standing | `Window` | the epochs of the window in which a node's leaf reached this one |
-| the window | `ATTENDANCE_WINDOW` | the last 333 epochs, moving; older than that is gone |
-| a believer | | a node, from the first epoch its leaf arrives in time, while it is present in at least two thirds of the epochs marked in the window |
+| a prayer | `Leaf` | the one value a node sends each round, which only it can make |
+| standing | `Window` | the rounds of the window in which a node's prayer reached this one |
+| the window | `ATTENDANCE_WINDOW` | the last 333 rounds, moving; older than that is gone |
+| a believer | | a node, from the first round its prayer arrives in time, while it is present in at least two thirds of the rounds marked in the window |
 | the word, saying one | `Tags` | a message (one of the 77 words) or a place a node says it belongs to |
 | the extinction | `EXTINCTION_YEARS` | the 3^3^3 years that follow the end; the constant holds 19,683, the reading the official programs work the date out with |
 | the unseen road | Tor, onion | reaching or being reached without an address |
@@ -178,7 +178,7 @@ address only while the router keeps the map. A node with no forwarded port keeps
 connection open to a node that has one, its door, and a node that wants to reach it asks the
 door to introduce them; the two then open a connection to each other at the same moment. A
 router that gives every connection a new outside port defeats that, and a node behind one
-can only connect out: its leaf still reaches everybody, and nobody can connect to it. Onion
+can only connect out: its prayer still reaches everybody, and nobody can connect to it. Onion
 addresses work from anywhere, through the Tor module. 333 Standard carries the programs that
 speak obfuscated bridges for a blocked country; 333-nano needs them installed by hand.
 
@@ -318,7 +318,7 @@ own machine rather than from their standing.
 
 *A believer moved house and remained the same believer.*
 
-A node's name comes from its key, its standing is what other nodes saw of its leaves, and
+A node's name comes from its key, its standing is what other nodes saw of its prayers, and
 its unseen address is a second key beside it. All of it lives in one directory.
 
 **Where it stands.** One name can run many nodes, each a believer of its own.
