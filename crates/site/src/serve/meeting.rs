@@ -40,12 +40,21 @@ pub(crate) fn read_the_board(state: &State) -> Reply {
     respond::with(StatusCode::OK, "application/octet-stream", NO_STORE, framed)
 }
 
-/// Does the caller want a page rather than frames?
-pub(crate) fn wants_html(headers: &HeaderMap) -> bool {
-    headers
-        .get(hyper::header::ACCEPT)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|accept| accept.contains("text/html"))
+/// Does the caller want the board's frames rather than its page?
+///
+/// Only a node of version 0.10 reads the frames, and it asks with ureq's own
+/// User-Agent. Everybody else gets the page, whatever it accepts: a search engine or
+/// an AI crawler that asks for `*/*` used to get an empty octet stream at an address
+/// the sitemap names as a page.
+pub(crate) fn wants_frames(headers: &HeaderMap) -> bool {
+    let header = |name| {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+    };
+    header(hyper::header::USER_AGENT).starts_with("ureq/")
+        || header(hyper::header::ACCEPT).contains("application/octet-stream")
 }
 
 /// `PUT /333/<name>`: take one statement and put it in the slot its own key names.

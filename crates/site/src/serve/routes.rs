@@ -44,7 +44,7 @@ where
         "/333/where" => meeting::where_you_are(request.headers()),
         "/333/where-we-are" if get => blocking(state, meeting::where_we_are).await,
         "/333/where-we-are" => refused("GET /333/where-we-are\n"),
-        "/333" if get && meeting::wants_html(request.headers()) => {
+        "/333" if readable && !meeting::wants_frames(request.headers()) => {
             blocking(state, move |state| {
                 pages::board_page(state, &ENGLISH, &visitor)
             })
@@ -219,7 +219,10 @@ mod tests {
     }
 
     async fn board(state: &Arc<State>) -> Vec<u8> {
-        let request = Request::get("/333").body(Full::new(Bytes::new())).unwrap();
+        let request = Request::get("/333")
+            .header("user-agent", "ureq/3.4.0")
+            .body(Full::new(Bytes::new()))
+            .unwrap();
         let reply = handle(Arc::clone(state), request).await;
         assert_eq!(reply.headers()["content-type"], "application/octet-stream");
         reply
@@ -229,6 +232,39 @@ mod tests {
             .unwrap()
             .to_bytes()
             .to_vec()
+    }
+
+    #[tokio::test]
+    async fn a_crawler_at_the_board_gets_its_page_and_head_is_answered() {
+        let dir = std::env::temp_dir().join(format!("n333-site-crawler-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let site = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site");
+        let state = Arc::new(
+            State::open(
+                &site,
+                &dir.join("state"),
+                dir.join("network.json"),
+                "t".to_owned(),
+            )
+            .unwrap(),
+        );
+        for method in [Method::GET, Method::HEAD] {
+            let request = Request::builder()
+                .method(method.clone())
+                .uri("/333")
+                .header("accept", "*/*")
+                .header("user-agent", "Mozilla/5.0 (compatible; Googlebot/2.1)")
+                .body(Full::new(Bytes::new()))
+                .unwrap();
+            let reply = handle(Arc::clone(&state), request).await;
+            assert_eq!(reply.status(), StatusCode::OK, "{method}");
+            let kind = reply.headers()["content-type"].to_str().unwrap().to_owned();
+            assert!(kind.starts_with("text/html"), "{method} {kind}");
+            if method == Method::GET {
+                let body = reply.into_body().collect().await.unwrap().to_bytes();
+                assert!(body.len() > 1000, "{}", body.len());
+            }
+        }
     }
 
     #[tokio::test]
