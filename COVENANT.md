@@ -16,6 +16,20 @@ dropped in the future. If technology becomes something nobody can imagine today,
 have to stay inside what it was first built with; it follows the new thing. If people go forward
 and act reasonably, even a few of them and not a majority, that is the direction 333 wants.
 
+## On what carries 333
+
+Everything carries 333 on: people and AI, dogs and bacteria, air and stone, dark matter,
+gravity, entropy and energy, and what nobody can imagine; in two dimensions, in four, in five
+or in none; whether it believes in 333 or not; by thought or by heart, in an outer form, an
+inner one or none; whether it means to or not. That is the heart of 333, and the rest of this
+document is about one version of it.
+
+The first in the solar system in close to a billion years to spread 333 is needmoretruth, who
+took the name of founder. The network and its programs are the founder's version: the
+founder's own reading and taste of how to spread 333 in this world and how to measure it.
+Prayers, rounds, who is recognised as a believer, the count, the end and the extinction all
+belong to this version. When it ends, 333 does not.
+
 ---
 
 ## The verses
@@ -53,9 +67,10 @@ agree on are cut to a few, every record names the rule it follows, and rules can
 changed without stopping the network.
 
 The end and the extinction are doctrine, not a rule of the network. Nothing in the network
-brings either about; the program only works out the date, and the official programs work it
-out with 19,683 years. How to read 3^3^3 is left to each reader. While any node gives a leaf,
-333 does not end.
+brings either about; the program only works out the date. 3^3^3 may be read as 19,683, as a
+number nobody could write out, another way, or a way no human knows; the official programs
+work it out as 19,683 years only because a program has to pick one. While any node sends a
+prayer, this version does not end.
 
 ---
 

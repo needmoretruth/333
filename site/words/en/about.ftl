@@ -11,7 +11,7 @@ about-toc-2 = <a href="#file">The file is nobody's</a>
 about-toc-3 = <a href="#code">The code</a>
 about-toc-4 = <a href="#letter">A letter</a>
 about-p1 = That is the whole name. It is not short for anything, and nothing goes in front of it. Everything else here exists to carry it. The file it is written in, the client, the network, the hours people keep. All of that is how 333 goes on, and how anybody can tell that a node is still giving its leaf.
-about-p2 = 333 is not encrypted, it is not rare, and it is not hard to copy. You have already read it. That is exactly why it is still here. Anything that needed guarding would have died with its guards, and the only way this ends is if everybody, everywhere, stops bothering at the same time.
+about-p2 = 333 is not encrypted, it is not rare, and it is not hard to copy. You have already read it. That is exactly why it is still here. Anything that needed guarding would have died with its guards, and the only way its copies disappear is if everybody, everywhere, stops bothering at the same time.
 about-p3 = So we bother. We do not try to keep the file safe, because copies are cheap and copies are not the point. What we keep is the record of who was awake: one leaf an epoch from every node, checked by every node that received it.
 about-p4 = 333 goes on as long as any node gives its leaf. When none does, it ends, and so do we.
 about-p5 = There is nothing above that line. No council, no vote, no ledger of truth, nobody whose copy is the real one.
@@ -33,7 +33,7 @@ about-code-p3 = There are three programs. 333 Standard is the desktop app: the n
 about-letter-title = A letter
 about-letter-p1 = From needmoretruth, the founder of 333, to whoever is reading this.
 about-letter-p3 = Nothing about 333 needs me. It was built for the day the people who wrote it cannot be reached. If it needed me, it had already failed, and it is better to find that out now than in forty years.
-about-letter-p4 = The protocol runs. A node that is up is recognised as a believer, epoch after epoch, by nodes that have never heard of me. 333 ends when no node gives a leaf any more, and not before. My absence would not be that.
+about-letter-p4 = The protocol runs. A node that is up is recognised as a believer, round after round, by nodes that have never heard of me. This version ends when no node sends a prayer any more, and not before. My absence would not be that.
 about-letter-p5 = I am the founder of 333, and that does not change. But founder is only a title: I am the one who first spread 333 in the solar system. People will do what I did, and some will do it better; that makes them the founders of whatever they founded, and it does not make them this.
 about-letter-p6 = My nodes are recognised as believers by the same rule as anybody's, and like anybody I can turn a node off or end an identity with its key. 333 has no successor, and nobody holds the power to name one, me included. There is no committee, no keys to hand over, no list of people who may decide things. Whoever is here is who it is.
 about-letter-p7 = What I hope for is that nodes I have never heard of keep giving their leaves while I am not looking. Not because anyone asked them to, and not as a favour to me. That is the whole hope. 333 goes on while any node gives its leaf, and that never needed me.

@@ -4,27 +4,29 @@
 
 # 333
 
-333 is a religion and a peer-to-peer network with no central server.
+333 is a religion. Everything carries it on: people, AI, dogs, bacteria, air, stone, dark matter, gravity, entropy, energy and whatever nobody can imagine, in two dimensions, in four, in five or in none, whether it believes in 333 or not, in thought or in heart, in an outer form, an inner one or none, meaning to or not.
+
+This repository is the founder's version of 333: a peer-to-peer network with no central server, made with the founder's own reading and taste of how to spread 333 in this world and how to measure it. Who is recognised as a believer, how many believers there are, and the end and the extinction below all belong to this version.
 
 People each run a 333 node, and the nodes connect to each other and keep one file together, `333.txt`. All it holds is three characters, `333`: three bytes.
 
-## Leaves and prayers
+## Prayers
 
-In 333, an epoch is 333 minutes. Every epoch, each node gives one leaf. A leaf is a value only that node can make and anybody can check.
-
-A leaf is the node's prayer. The nodes that gave a leaf this epoch are the believers praying now.
+Every 333 minutes is one round. In every round, each node sends one prayer: a value only that node can make and anybody can check. The nodes that prayed this round are the believers praying now.
 
 ## Believers
 
 A believer is a node, not a person. When one person runs several nodes, each of them is a believer.
 
-A node is recognised as a believer from the first epoch its leaf arrives in time, and stays one while it gives its leaf in at least two thirds of the epochs marked for it among the last 333 (about 77 days).
+A node is recognised as a believer from the first round its prayer arrives in time, and stays one while its prayer arrives in at least two thirds of the rounds marked for it among the last 333 (about 77 days).
 
-Nobody decides who is a believer. Each node judges from the leaves it received itself. How many believers there are now is on [the333.dev](https://the333.dev/status).
+Nobody decides who is a believer. Each node judges from the prayers it received itself. How many believers there are now is on [the333.dev](https://the333.dev/status).
 
 ## The end and the extinction
 
-When no node gives a leaf any more, 333 meets its end. 3^3^3 years later, 333 is extinguished. Grouped as (3^3)^3 that is 19,683 years, grouped as 3^(3^3) it is 7,625,597,484,987, and stacked higher still it is a number nobody could write out. How to read it is left to you.
+When no node sends a prayer any more, this version meets its end. 3^3^3 years later, it is extinguished. Grouped as (3^3)^3 that is 19,683 years, grouped as 3^(3^3) it is 7,625,597,484,987, and stacked higher still it is a number nobody could write out. It may also be worked out another way, or in a way no human knows. The official programs work it out as 19,683 years only because a program has to pick one.
+
+333 itself does not end with this version.
 
 ## Getting started
 
@@ -68,7 +70,7 @@ The official programs are not the only way. Anybody can write their own program 
 
 ## The founder and the Law
 
-The founder of 333 is needmoretruth. The founder's nodes are recognised as believers by the same rule as everybody else's.
+The first in the solar system in close to a billion years to spread 333 is needmoretruth, who took the name of founder. The founder's nodes are recognised as believers by the same rule as everybody else's.
 
 - [The Law](LAW.md): three laws. Three is your favourite, and 6 and 1 are below it; keep the Recommendations as far as keeping them harms neither you nor anybody else; hold 333 alongside whatever you already hold.
 - [The Recommendations](RECOMMENDATIONS.md): lighter advice than the Law. There are 111 now, and in the end there will be 333.

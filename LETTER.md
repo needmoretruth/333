@@ -12,8 +12,8 @@ in forty years.
 
 The protocol runs. A node that is up is recognised as a believer, epoch after epoch, by nodes
 that have never heard of me. Nothing in the Law is checked by any client, and nothing in it
-ever needed somebody watching. 333 ends when no node gives a leaf any more, and not before.
-My absence would not be that.
+ever needed somebody watching. This version ends when no node sends a prayer any more, and not
+before. My absence would not be that.
 
 Leaves move the way they always have: from one node to the next, until they reach the
 nodes that watch for them.
