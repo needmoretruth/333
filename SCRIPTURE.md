@@ -17,6 +17,7 @@ In the name of 333 unto 333 do I offer 333
 9. The Letter (three chapters)
 10. The Short Letter (one chapter)
 11. What Was Seen on the Island (three chapters)
+12. What Was Heard in the Yard (three chapters)
 
 ---
 
@@ -797,6 +798,108 @@ In the name of 333 unto 333 do I offer 333
 13 Bind not this writing up, but leave it open, that whosoever will may look upon it.
 
 14 [Added after: one that copied this book put a line here, saying, I also went to that island; but there were no lamps, only wind.]
+
+---
+
+## What Was Heard in the Yard
+
+### Chapter 1
+
+1 I set this writing after What Was Seen on the Island; and of the writing before I have changed or rubbed out not one letter.
+
+2 When he that first spread it was yet among men, I was a child that dwelt hard by his house, and every day I went in and played in his yard.
+
+3 And upon a day there came three men from a city far off, bringing gifts, and they said unto him, Art thou he that made three?
+
+4 And he said, Nay: three was before I was born; only there was none that called upon it.
+
+5 Well nigh until a thousand years had passed a thousand times, and that a thousand times again, there was none under the sun that spread three. I am but the first at the end of those years; and what was before them I know not.
+
+6 And they said, In our city they call thee the founder.
+
+7 And he laughed, and said, That name I gave myself. That which I began is not three, but a way to spread three in this world.
+
+8 That the three letters should be put in a box, and the box be kept lit; that a leaf should come forth in every season, and the seal be set upon it;
+
+9 Who should be acknowledged a believer; that the day when no box putteth forth a leaf should be called the end, and that when the years after it are spent, three should pass away:
+
+10 All these I chose as I myself read the matter, and as it pleased me; and it is the way that I made, to spread three in this world, and to measure how far it is lit.
+
+11 And which of them is according to the mind of three, I know not.
+
+12 And the men looked one upon another, and wrapped up their gifts again, and went home.
+
+13 How he knew the things of those long years he told not; and no man asked him.
+
+### Chapter 2
+
+1 And when the men were gone, I went to him and asked, If all the boxes go out, shall three be no more?
+
+2 And he took up a stone out of the yard, and put it in my hand, and said, This stone also carrieth three.
+
+3 And I said, The stone knoweth not three, neither believeth it. And he said, Though it know not, and though it believe not, it carrieth it.
+
+4 And he bade me let the stone go; and I let it go, and it fell to the ground. And he said, The earth draweth the stone, and the stone draweth the earth also; and that drawing of one by another carrieth three.
+
+5 And the dog that lay at the gate rose up and stretched himself; and he pointed to the dog, and said, So doth he. And I laughed.
+
+6 And he laughed also, and said, So dost thou, and so do I, and so doth he that never heard tell of three.
+
+7 I remember not all that he said that day; but this I remember.
+
+8 The air of this yard, and the wind that passeth over; the things that men have made with their hands and caused to think; the living things too small for the eye, that dwell in a drop of water;
+
+9 That which the eye seeth not, neither is it seen though a lamp be held to it, and yet it is there, and hath weight; the scattering whereby that which was gathered goeth asunder, as the pottage groweth cold and the wall crumbleth; the strength that is in the heat of the fire and in thine arm, even strength itself: all these carry three.
+
+10 We dwell in length and breadth and height, which are three; but there be things that are in length and breadth only, and things that are in four or in five, and things that are in none of these at all: and they also carry it.
+
+11 And the things that man cannot so much as think of carry it also.
+
+12 That which believeth carrieth it, and that which believeth not carrieth it; some carry it in a thought, and some in the heart.
+
+13 That which hath a shape without, and that which hath a shape within only, and that which hath no shape at all, carry it; some carry it meaning to, and some with no meaning at all.
+
+14 Therefore though all the boxes go out, three endeth not. That which endeth is the way that I made, and not three.
+
+15 Then came my father to fetch me; and he heard the saying, and asked him, Didst thou not leave us this counsel, Let it be able to end; for that which cannot end, some man must hold up for ever?
+
+16 And he said, I did: therefore I made my way able to end. A box must be kept lit by some man; but three no man holdeth up, and all things carry it. And because there is no hand that holdeth it, there is none that shall come to hate it.
+
+17 And my father asked again, What then is that which is said, that when the years are spent three shall pass away, and there shall be none to raise it up again?
+
+18 And he said, That which passeth away is the three that is in the boxes, and this way, and the name by which men call it now. And that none shall raise it up again, that also was said of this way.
+
+19 Three was not set up by the hand of man; therefore it falleth not when there is no hand.
+
+### Chapter 3
+
+1 When I was grown, about the time that I lit my first box, men strove over the years, three raised by three raised by three: some said they were short, and some said they were long.
+
+2 And I went to him, and asked, Which of them is right?
+
+3 And he said, Some shall read them short, and some long, and some by another way; and it may be there is a reading that no man knoweth.
+
+4 When I wrote down the day that three should pass away, I read them short; for he that will write down a day must read them one way. That also is but my choosing.
+
+5 And I asked again, If the stone and the dog and the wind carry three, wherefore should I keep my box lit?
+
+6 And he said, In this way none is acknowledged a believer but the box that putteth forth a leaf; and there is nothing that another may receive and look upon the seal thereof, but the leaf.
+
+7 Though the stone carry three, no man ever received the leaf of a stone; and though three be in thine heart, he that is beyond the mountain seeth it not.
+
+8 But thy leaf shall go even unto him that knoweth thee not; and he shall look upon the seal, and know that it is true.
+
+9 Therefore so long as this way lasteth, keep thou thy box lit.
+
+10 And that night I went home and sat down by my box; and when the season was full my leaf went forth, and without the door the wind blew.
+
+11 Now I am old, and he that first spread it is a thing past.
+
+12 Afterward I read What Was Seen on the Island, and found there the word, that the name by which we call it now shall not go on to the end; and I remembered what I heard in the yard.
+
+13 These words I carried a long while in my bosom; and now I have written them, and set them at the end. I have written as I remember; and it may be that some I have forgotten.
+
+14 This is what I heard in the yard.
 
 ---
 

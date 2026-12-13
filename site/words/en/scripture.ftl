@@ -2,5 +2,5 @@
 # repository, or SCRIPTURE.<language>.md; a language without one shows English's.
 
 scripture-meta-title = The Scripture · 333
-scripture-meta-description = The whole Scripture of 333: eleven books in twenty-eight chapters, from The Beginning to What Was Seen on the Island.
+scripture-meta-description = The whole Scripture of 333: twelve books in thirty-one chapters, from The Beginning to What Was Heard in the Yard.
 scripture-in-english = The Scripture is given in English and in <a href="/ko/scripture">Korean</a>.
