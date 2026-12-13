@@ -189,7 +189,7 @@ fn rotation(run: &mut Run, w: &[usize], (o, t): (usize, usize), id: &str, backup
     run.resume(o, &[])?;
     let now = crate::nodes::rows_local(run, o).into_iter().next().unwrap_or_else(|| id.to_string());
     let rotated = |i: usize| match now == id {
-        true => run.row(i, id).is_some_and(|r| r.contains("new key since epoch")),
+        true => run.row(i, id).is_some_and(|r| r.contains("new key since round")),
         false => crate::switch::followed(run, i, id) == now,
     };
     if now != id {

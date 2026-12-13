@@ -53,11 +53,11 @@ const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
   (with no command and started by 333-nano: look for the board and carry its
   connections while the module is on)
   flash [IMAGE]        write the whole firmware (zero-full.bin, zero-screen-full.bin with the screen)
-  update [IMAGE]       write a new app, keeping identity and journal (zero-app.bin)
+  update [IMAGE]       write a new app, keeping its name and journal (zero-app.bin)
   add screen|ko        add the screen (OLED and BOOT button), or a language for it
   remove screen|ko     take one out again
   setup [--watch K] [--via cable|wifi]
-                       put in this computer's network and a new identity
+                       put in this computer's network and a new name
   records ID [COUNT]   sign and put in more address records
   cross ID             put in the crossings to the switch the node names
   wifi [--from FILE] [--time HOST:PORT]...
@@ -164,7 +164,7 @@ fn write(port: &Path, file: &Path, offset: u32) -> Result<String, String> {
     println!("Written and checked in {} s. Restarting the board...", start.elapsed().as_secs());
     std::thread::sleep(Duration::from_secs(2));
     let (build, id) = Cable::open(port).and_then(|mut c| c.hello()).map_err(|e| e.to_string())?;
-    Ok(format!("The board runs build {build}, identity {}.", id.as_deref().unwrap_or("none yet (run setup)")))
+    Ok(format!("The board runs build {build}, name {}.", id.as_deref().unwrap_or("none yet (run setup)")))
 }
 
 fn run(a: &Args) -> Result<String, String> {
@@ -180,7 +180,7 @@ fn run(a: &Args) -> Result<String, String> {
         Some(verb @ ("add" | "remove")) => module(a, verb == "add", rest.get(1).map_or("", String::as_str)),
         Some("setup") => set_up(a),
         Some("records") => {
-            let id = rest.get(1).and_then(|i| Identity::parse(i)).ok_or("records needs the board's identity")?;
+            let id = rest.get(1).and_then(|i| Identity::parse(i)).ok_or("records needs the board's name")?;
             let count = rest.get(2).and_then(|c| c.parse().ok()).unwrap_or(RECORDS);
             let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
             let local = setup::kept_identity(&keep(&a.home), &id).map_err(e)?;
@@ -222,14 +222,14 @@ fn run(a: &Args) -> Result<String, String> {
 /// node names.
 fn cross_board(a: &Args, port: &Path) -> Result<String, String> {
     let e = |e: std::io::Error| e.to_string();
-    let id = a.rest.get(1).and_then(|i| Identity::parse(i)).ok_or("cross needs the board's identity")?;
+    let id = a.rest.get(1).and_then(|i| Identity::parse(i)).ok_or("cross needs the board's name")?;
     let switch = cross::named(&a.home).ok_or("the node names no switch")?;
     let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
     let mut cable = Cable::open(port).map_err(e)?;
     let to = cross::cross(&mut cable, &keep(&a.home), &id, &network, switch).map_err(e)?;
     // The board starts again to run under the switch the crossing names.
     cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
-    Ok(to.map_or_else(|| "The board is on the switch's suite already.".into(), |to| format!("The board goes on as {} at epoch {}.", to.text(), switch.epoch)))
+    Ok(to.map_or_else(|| "The board is on the switch's suite already.".into(), |to| format!("The board goes on as {} from round {}.", to.text(), switch.epoch)))
 }
 
 /// Puts this computer's network and a new identity into the board, and the
@@ -246,7 +246,7 @@ fn set_up(a: &Args) -> Result<String, String> {
     if let Some(s) = switch
         && let Some(to) = cross::cross(&mut cable, &keep(&a.home), &id, &network, s).map_err(e)?
     {
-        println!("The board goes on as {} at epoch {}.", to.text(), s.epoch);
+        println!("The board goes on as {} from round {}.", to.text(), s.epoch);
     }
     // Emptying the board kept the language pack but not the choice of it.
     if let Some(code) = parts::language(&keep(&a.home)) {

@@ -162,7 +162,7 @@ fn glance(p: &mut Picture, info: &Info, w: Words) {
     p.text_before(RIGHT, NUMBERS, &format!("{}", info.praying), Font::Big, ROOM);
     let (into, net) = info.into_epoch;
     let time = left(net.saturating_sub(into), w);
-    p.text_before(0, 46, &w.form("next", format!("Next epoch in {time}"), &[&time]), Font::Regular, ROOM);
+    p.text_before(0, 46, &w.form("next", format!("Next round in {time}"), &[&time]), Font::Regular, ROOM);
     p.bar(58, 4, into, net);
 }
 
@@ -184,8 +184,8 @@ fn detail(p: &mut Picture, info: &Info, w: Words) {
     let watching = w.form("watching", format!("Watching {watched} of {most}"), &[&watched, &most]);
     let neighbours = w.form("neighbours", format!("Neighbours {neighbours}"), &[&neighbours]);
     let lines = [
-        w.form("id", format!("ID {id}"), &[id]),
-        w.form("epoch", format!("Epoch {epoch}"), &[&epoch]),
+        w.form("id", format!("Name {id}"), &[id]),
+        w.form("epoch", format!("Round {epoch}"), &[&epoch]),
         watching,
         neighbours,
         w.form("memory", format!("RAM {ram} PSRAM {psram}"), &[&ram, &psram]),

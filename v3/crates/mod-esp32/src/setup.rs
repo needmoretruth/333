@@ -41,12 +41,12 @@ pub(crate) fn network_of(home: &Path, watch: u16, via: Via) -> io::Result<Networ
     let control = n333_run_std::Home::new(home.to_path_buf()).control();
     let status = rt.block_on(n333_run_std::control::request(&control, "status")).ok_or_else(|| other(format!("no node runs at {}", home.display())))?;
     let get = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(' ')).map(str::trim);
-    let net = get("net").and_then(|n| n.parse().ok()).ok_or_else(|| other("the node said no epoch length".into()))?;
+    let net = get("net").and_then(|n| n.parse().ok()).ok_or_else(|| other("the node said no round length".into()))?;
     let genesis = get("genesis").and_then(Identity::parse).ok_or_else(|| other("the node is on no network yet".into()))?;
     let addr = get("address").filter(|a| *a != "-").ok_or_else(|| other("the node has no address a board can dial (--listen)".into()))?;
     // The node's first identity is the one its Hello shows.
     let first = n333_run_std::Home::new(home.to_path_buf()).identities()?.into_iter().next();
-    let id = first.map(|(_, inc)| inc.identity()).ok_or_else(|| other("the node has no identity".into()))?;
+    let id = first.map(|(_, inc)| inc.identity()).ok_or_else(|| other("the node has no name".into()))?;
     Ok(Network { net, genesis: genesis.0, contacts: vec![Contact { addr: addr.to_string(), id: id.0 }], via, watch: if watch == 0 { WATCH } else { watch } })
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn make_identity(dir: &Path, epoch: u64, switch: Option<n333_engine::
     let mut seed = [0u8; 32];
     getrandom::fill(&mut seed).map_err(|e| other(e.to_string()))?;
     let suite = n333_engine::Switch::suite_at(switch, epoch);
-    let (local, marks) = Local::create_in(Seed::from_bytes(seed), epoch, HEIGHT, suite).ok_or_else(|| other("no identity".into()))?;
+    let (local, marks) = Local::create_in(Seed::from_bytes(seed), epoch, HEIGHT, suite).ok_or_else(|| other("no name".into()))?;
     let secret = Secret { seed, key: local.key().to_bytes().to_vec(), inception: local.inception.to_bytes().to_vec() };
     std::fs::create_dir_all(dir)?;
     let file = seed_file(dir, &local.id);
@@ -98,12 +98,12 @@ pub(crate) fn kept_identity(dir: &Path, id: &Identity) -> io::Result<Local> {
     let (seed, inc) = bytes.split_at_checked(32).ok_or_else(|| other("seed file too short".into()))?;
     let seed: [u8; 32] = seed.try_into().map_err(|_| other("seed file".into()))?;
     let inc = Inception::from_bytes(inc).ok_or_else(|| other("seed file".into()))?;
-    let mut local = Local::open(Seed::from_bytes(seed), inc).ok_or_else(|| other("seed file of another identity".into()))?;
+    let mut local = Local::open(Seed::from_bytes(seed), inc).ok_or_else(|| other("seed file of another name".into()))?;
     for doc in docs(dir, id) {
         let doc = Inception::from_bytes(&doc).ok_or_else(|| other("documents file".into()))?;
         local = local.reopen(doc).ok_or_else(|| other("a document the seed does not open".into()))?;
     }
-    (local.id == *id).then_some(local).ok_or_else(|| other("seed file of another identity".into()))
+    (local.id == *id).then_some(local).ok_or_else(|| other("seed file of another name".into()))
 }
 
 /// Keeps board identity `next`, which `from` crosses to: its seed file (the
@@ -144,7 +144,7 @@ pub(crate) fn records(local: &Local, genesis: &Identity, from: u64, count: u64) 
 pub(crate) fn setup(cable: &mut Cable, dir: &Path, network: &Network, count: u64, switch: Option<n333_engine::Switch>) -> io::Result<Identity> {
     let epoch = epoch_at(unix_now(), network.net);
     let (local, marks, secret) = make_identity(dir, epoch, switch)?;
-    println!("Made the board's identity {}.", local.id.text());
+    println!("Made the board's name {}.", local.id.text());
     // A new identity starts on an empty board: nothing of an earlier one stays.
     println!("Emptying the board...");
     cable.forget()?;
@@ -162,7 +162,7 @@ pub(crate) fn setup(cable: &mut Cable, dir: &Path, network: &Network, count: u64
 /// # Errors
 /// When signing fails or the board refuses one.
 pub(crate) fn put_records(cable: &mut Cable, local: &Local, genesis: &Identity, from: u64, count: u64) -> io::Result<()> {
-    println!("Signing {count} address records for epochs {from} to {}...", from + count.saturating_sub(1) * AHEAD);
+    println!("Signing {count} address records for rounds {from} to {}...", from + count.saturating_sub(1) * AHEAD);
     for r in records(local, genesis, from, count)? {
         say(cable.put("signed", &r)?);
     }

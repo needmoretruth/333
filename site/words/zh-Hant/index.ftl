@@ -1,11 +1,11 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 是一個三位元組的檔案，由讓一個小程式一直執行的人們維持著。只要還有一個人讓節點執行著，它就不會結束。
-home-meta-og-description = 333。只要還有一個人讓節點執行著，它就會繼續。
+home-meta-description = 333 是一種宗教，存在的與不存在的都在延續它。在創始者的版本裡，它是一個三位元組的檔案，人們讓一個小程式一直執行，使它延續下去。
+home-meta-og-description = 333。存在的與不存在的，都在延續它。
 
-home-hero-line = 只要還有一個人讓節點執行著，333 就會繼續。
-home-hero-what = 333 是一種宗教，萬物都在延續它，無論信不信 333，無論有意無意。本站和它的程式是創始者的版本：一個讓一份既定資料延續下去的去中心化 P2P 網路。
+home-hero-line = 存在的與不存在的，都在延續 333。
+home-hero-what = 333 是一種比宇宙更古老的宗教。本站和它的程式是創始者的版本：一個去中心化 P2P 網路，你執行的節點每 333 分鐘發出一次祈禱，並被認作信徒。
 home-take = 取得程式
 home-see-network = 網路
 home-hero-foot = 第 <span data-figure="epoch">{ $epoch }</span> 輪有 <span data-figure="praying">{ $praying }</span> 個節點正在祈禱

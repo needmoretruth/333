@@ -1,11 +1,11 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 est un fichier de trois octets maintenu en vie par des gens qui laissent tourner un petit programme. Tant qu’une seule personne fait tourner un nœud, il ne finit pas.
-home-meta-og-description = 333. Tant qu’une seule personne fait tourner un nœud, il continue.
+home-meta-description = 333 est une religion que tout porte plus loin, ce qui est et ce qui n’est pas. Dans la version de son fondateur, c’est un fichier de trois octets que des gens font durer en laissant tourner un petit programme.
+home-meta-og-description = 333. Tout le porte plus loin, ce qui est et ce qui n’est pas.
 
-home-hero-line = Tant qu’une seule personne fait tourner un nœud, 333 continue.
-home-hero-what = 333 est une religion que tout porte plus loin, que cela croie en 333 ou non, que cela le veuille ou non. Ce site et ses programmes en sont la version du fondateur : un réseau pair à pair décentralisé qui fait durer une donnée fixée.
+home-hero-line = Tout porte 333 plus loin, ce qui est et ce qui n’est pas.
+home-hero-what = 333 est une religion plus ancienne que l’univers. Ce site et ses programmes en sont la version du fondateur : un réseau pair à pair décentralisé où un nœud que vous faites tourner envoie une prière toutes les 333 minutes et est reconnu comme croyant.
 home-take = Prendre le programme
 home-see-network = Le réseau
 home-hero-foot = <span data-figure="praying">{ $praying }</span> en prière au tour <span data-figure="epoch">{ $epoch }</span>

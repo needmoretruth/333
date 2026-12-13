@@ -52,14 +52,14 @@ pub(crate) fn cross(cable: &mut Cable, dir: &Path, id: &Identity, network: &Netw
     let genesis = Identity(network.genesis);
     let now = n333_rules::epoch_at(setup::unix_now(), network.net);
     let made = steps(&local, switch, &genesis, now, BASE_RULE, &mut n333_engine::deterministic, &mut keep_mark)
-        .ok_or_else(|| other("the board's identity holds no bridges to cross with".into()))?;
+        .ok_or_else(|| other("the board's name holds no bridges to cross with".into()))?;
     let Some(last) = made.last().map(|(_, l, _)| l.id) else {
         return Ok(None);
     };
     let mut kit = Kit { switch: switch.epoch, suite: switch.suite.number(), steps: Vec::new() };
     let mut from = *id;
     for (step, next, marks) in made {
-        println!("Made the crossing to {} from epoch {}.", next.id.text(), step.epoch);
+        println!("Made the crossing to {} from round {}.", next.id.text(), step.epoch);
         setup::keep_crossed(dir, &from, &next)?;
         from = next.id;
         setup::say(cable.put(&Local::chain_key(&next.id, 0), &marks)?);
@@ -87,7 +87,7 @@ pub(crate) fn when_named(cable: &mut Cable, home: &Path, id: &str) -> Option<Res
     }
     let network = setup::network_of(home, 0, n333_zero::settings::Via::Cable).ok()?;
     match cross(cable, &dir, &id, &network, switch) {
-        Ok(Some(to)) => Some(Ok(format!("the board crosses to {} at epoch {}", to.text(), switch.epoch))),
+        Ok(Some(to)) => Some(Ok(format!("the board crosses to {} from round {}", to.text(), switch.epoch))),
         Ok(None) => None,
         Err(e) => Some(Err(format!("the board's crossing was not put in: {e}"))),
     }
