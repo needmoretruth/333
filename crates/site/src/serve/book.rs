@@ -192,11 +192,11 @@ mod tests {
                 !html.contains(".md\""),
                 "{file} still links to the other file"
             );
-            assert_eq!(html.matches("<h2 id=\"book-").count(), 11, "{file}");
-            assert!(html.contains(r#"<h2 id="book-11">"#), "{file}");
-            assert_eq!(html.matches("<a href=\"#book-").count(), 11, "{file}");
-            assert_eq!(html.matches("<h3>").count(), 28, "{file}");
-            assert_eq!(html.matches(r#"<p class="verse">"#).count(), 335, "{file}");
+            assert_eq!(html.matches("<h2 id=\"book-").count(), 13, "{file}");
+            assert!(html.contains(r#"<h2 id="book-13">"#), "{file}");
+            assert_eq!(html.matches("<a href=\"#book-").count(), 13, "{file}");
+            assert_eq!(html.matches("<h3>").count(), 34, "{file}");
+            assert_eq!(html.matches(r#"<p class="verse">"#).count(), 423, "{file}");
             assert_eq!(
                 html.matches(r#"<p class="invocation">"#).count(),
                 2,
