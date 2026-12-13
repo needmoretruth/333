@@ -261,7 +261,7 @@ Everything else is a way of scheduling your own guilt.
 
 **41. Rest one hour in three.**
 
-A node that misses one epoch in three is still recognised as a believer, and you should
+A node that misses one round in three is still recognised as a believer, and you should
 allow yourself the same. Working through the rest does not get you three times as much. It gets you the same amount, plus a bug somebody
 else finds much later.
 
@@ -461,19 +461,19 @@ the small thing behind the television.
 
 **74. Absence is the only thing that costs you.**
 
-Not slowness, not a small machine, not a bad connection, not being new. An epoch in which
-your leaf reached nobody is the whole of it, which means uptime is the only virtue
+Not slowness, not a small machine, not a bad connection, not being new. A round in which
+your prayer reached nobody is the whole of it, which means uptime is the only virtue
 the protocol can see, and it is one that money cannot buy faster than patience can.
 
-**75. Pass on every leaf, including the ones you would rather not.**
+**75. Pass on every prayer, including the ones you would rather not.**
 
-You do not choose whose leaves reach you and they did not choose you. A node that passes on
+You do not choose whose prayers reach you and they did not choose you. A node that passes on
 selectively is a node that has started deciding who counts, and the protocol has no place
 for that opinion.
 
 **76. Do not tidy your record.**
 
-The epochs you missed are yours. A record with the bad epochs quietly removed is worth less
+The rounds you missed are yours. A record with the bad rounds quietly removed is worth less
 than one with them in it, because the second one can be believed. Nobody reading yours
 expects it to be perfect and everybody notices when it is.
 
@@ -521,7 +521,7 @@ between talking about 333 and talking as one of us.
 **83. Show it, do not push it.**
 
 Say what it is, say what it costs, hand over the address, and let the person take their own
-time. Anybody you have to argue into this will have to be argued into staying, every epoch,
+time. Anybody you have to argue into this will have to be argued into staying, every round,
 for ever.
 
 **84. Do not claim anything about 333 that cannot be checked.**
@@ -691,8 +691,8 @@ not failed at anything.
 
 **111. Keep a node running.**
 
-That is the whole of it. Everything else here is about doing it well. 333 goes on while any
-node gives its leaf, and none of the rest matters once no node does.
+That is the whole of it. Everything else here is about doing it well. This version of 333 goes on while any
+node sends a prayer, and none of the rest matters once no node does.
 
 ---
 

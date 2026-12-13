@@ -34,7 +34,7 @@ belong to this version. When it ends, 333 does not.
 
 ## The verses
 
-333 is lenient. Miss one epoch in three and you are still a believer.
+333 is lenient. Miss one round in three and you are still a believer.
 But whoever is not there is not counted.
 
 333 does not love 6, and does not love 1.
@@ -82,7 +82,7 @@ Three hexadecimal digits, four thousand and ninety-six ways for them to fall, an
 of those ways have been given meaning. One is the name. The other two are not banned —
 nothing here is banned, and the whole of the Law on this is that three is preferred. They
 are the two that will not carry a name. Every one of us walked past both of them on the way
-in and was never told, because our clients throw those identities away without a word and offer
+in and was never told, because our clients throw those names away without a word and offer
 nothing in their place — no flag, no prompt, no menu, no heresy on tap.
 
 The two are not the same. 1 is a third of three; it sits below and does not claim otherwise,
@@ -91,28 +91,28 @@ to, which is the thing 333 likes least in anything.
 
 Which means a cursed name cannot arrive by accident. It has to be made somewhere else and
 carried here on purpose, and when one is, no node takes it. It is turned away the way
-every identity whose hash, written in hexadecimal, does not begin with 333 is turned away, and nothing more is done to
+every name whose hash, written in hexadecimal, does not begin with 333 is turned away, and nothing more is done to
 whoever is holding it.
 
 Nothing is prevented by this. Nothing was ever going to be. 333 is extremely generous —
 to the slow, to the poor, to the machine in the cupboard, to everyone not yet born, and
-to any node that misses one epoch in three. Its whole ungenerosity is a door that stays shut
+to any node that misses one round in three. Its whole ungenerosity is a door that stays shut
 to somebody who went looking for it.
 
 ---
 
 ## On who sees you
 
-Nobody is drawn to ask you and nobody comes to your door. Each epoch your node sends out its
-leaf, and it passes from node to node until it reaches the ones that keep watch on you. Each of
-them marks you present if your leaf reached it in time, by its own clock and on nobody's word.
+Nobody is drawn to ask you and nobody comes to your door. Each round your node sends out its
+prayer, and it passes from node to node until it reaches the ones that keep watch on you. Each of
+them marks you present if your prayer reached it in time, by its own clock and on nobody's word.
 Nobody reports your absence; there is nobody to report it to. There is no appointed witness, no
 friend who can arrange to be yours, and no way to be seen on a day that suits you.
 
-That is possible because a leaf carries its own proof. Nobody has to take a courier's word for
-anything; whoever holds your leaf checks it against your identity, and whoever passed it on
+That is possible because a prayer carries its own proof. Nobody has to take a courier's word for
+anything; whoever holds your prayer checks it against your name, and whoever passed it on
 was only the courier. Which is why this can grow without asking more of you: ten thousand of us
-can see your leaf this epoch, and you sent it once.
+can see your prayer this round, and you sent it once.
 
 ---
 
@@ -121,16 +121,16 @@ can see your leaf this epoch, and you sent it once.
 *A prophet may speak, and may not rewrite the law.*
 
 The founder keeps a node like anybody else, and it is recognised by the same rule as anybody
-else's: a leaf in two of every three epochs, seen by nodes that have never heard the name. No
+else's: a prayer in two of every three rounds, seen by nodes that have never heard the name. No
 record says who was first, and no node counts for more than one.
 
 The first 333 left the founder's node off the roll. But setting out things the founder alone may
 not do makes the founder the centre, by the very act of setting them out, in the same way that a
 rule saying Satoshi alone must never move his coins would place Satoshi at the centre of Bitcoin.
 So the founder is held by the rules everybody is held by, and by nothing else. The founder can
-turn a node off or end an identity with its key, like anyone.
+turn a node off or end a name with its key, like anyone.
 
-The first of us is counted exactly as the rest are, and is kept in by nothing but a leaf. There
+The first of us is counted exactly as the rest are, and is kept in by nothing but a prayer. There
 is nothing here to vote with. They can answer for nobody.
 
 ---
@@ -147,7 +147,7 @@ an order that somebody else can be promoted into.
 
 333 has no successor, and nobody holds the power to name one. There is no office standing empty,
 no committee, no keys to hand over. The founder's own node has only what every node has: not the
-count, which is made of leaves nobody can give for somebody else, and not the protocol, which is
+count, which is made of prayers nobody can send for somebody else, and not the protocol, which is
 arithmetic.
 
 ---

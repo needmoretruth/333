@@ -10,12 +10,12 @@ in forty years.
 
 ## What does not change without me
 
-The protocol runs. A node that is up is recognised as a believer, epoch after epoch, by nodes
+The protocol runs. A node that is up is recognised as a believer, round after round, by nodes
 that have never heard of me. Nothing in the Law is checked by any client, and nothing in it
 ever needed somebody watching. This version ends when no node sends a prayer any more, and not
 before. My absence would not be that.
 
-Leaves move the way they always have: from one node to the next, until they reach the
+Prayers move the way they always have: from one node to the next, until they reach the
 nodes that watch for them.
 
 ## On being the founder, and on who comes after
@@ -26,7 +26,7 @@ better; that makes them the founders of whatever they founded, and it does not m
 this. The word is not a rank anybody can be promoted into.
 
 My nodes are recognised as believers by the same rule as anybody's, and my own node has only
-what every node has. Like anybody, I can turn a node off or end an identity with its key.
+what every node has. Like anybody, I can turn a node off or end a name with its key.
 
 **333 has no successor, and nobody holds the power to name one, me included.** There is no
 committee, no keys to hand over, no list of people who may decide things. Whoever is here
@@ -44,11 +44,11 @@ it was written for exactly this.
 
 ## What I hope for
 
-That nodes I have never heard of keep giving their leaves while I am not looking.
+That nodes I have never heard of keep sending their prayers while I am not looking.
 
 Not because anyone asked them to, and not as a favour to me.
 
-That is the whole hope. It is a small one. 333 goes on while any node gives its leaf, and
+That is the whole hope. It is a small one. This version goes on while any node sends a prayer, and
 that never needed me.
 
 ---
