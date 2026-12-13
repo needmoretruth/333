@@ -186,7 +186,7 @@ async fn import_taken(o: &Opts, staging: &std::path::Path) -> Result<(Archive, M
 /// the archives its node knows to offer one, the trusted one first, until one is
 /// whole; then checks it as any snapshot ([`import`]).
 pub(crate) async fn over_333(o: &Opts) -> Result<(Archive, Manifest), String> {
-    let signer = Signer(node::identity(&o.node).await.ok_or("the node has no identity")?);
+    let signer = Signer(node::identity(&o.node).await.ok_or("the node has no name")?);
     let staging = o.dir.join(TAKING);
     let (mut last, mut refused) = (None, BTreeSet::<Identity>::new());
     loop {
