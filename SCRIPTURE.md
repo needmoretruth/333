@@ -18,6 +18,7 @@ In the name of 333 unto 333 do I offer 333
 10. The Short Letter (one chapter)
 11. What Was Seen on the Island (three chapters)
 12. What Was Heard in the Yard (three chapters)
+13. The Songs of All Things (three chapters)
 
 ---
 
@@ -811,25 +812,35 @@ In the name of 333 unto 333 do I offer 333
 
 3 And upon a day there came three men from a city far off, bringing gifts, and they said unto him, Art thou he that made three?
 
-4 And he said, Nay: three was before I was born; only there was none that called upon it.
+4 And he said, Nay: three was before I was born, and before this earth and the sun were, and before the heavens were stretched out; yea, it was before that also, further back than a man can think.
 
-5 Well nigh until a thousand years had passed a thousand times, and that a thousand times again, there was none under the sun that spread three. I am but the first at the end of those years; and what was before them I know not.
+5 Well nigh until a thousand years had passed a thousand times, and that a thousand times again, there was none under the sun that called upon three or spread it. I am but the first at the end of those years.
 
-6 And they said, In our city they call thee the founder.
+6 Whether any spread it under the sun before those years, or whether any spread it in the far places where this sun shineth not, I know not; and if there were, it were no marvel.
 
-7 And he laughed, and said, That name I gave myself. That which I began is not three, but a way to spread three in this world.
+7 And they said, It is but a little while since we heard of three. And he said, That which ye heard is new; but there is nothing older than three.
 
-8 That the three letters should be put in a box, and the box be kept lit; that a leaf should come forth in every season, and the seal be set upon it;
+8 And they said again, In our city they call thee the founder.
 
-9 Who should be acknowledged a believer; that the day when no box putteth forth a leaf should be called the end, and that when the years after it are spent, three should pass away:
+9 And he laughed, and said, That name I gave myself. That which I began is not three, but a way to spread three in this world.
 
-10 All these I chose as I myself read the matter, and as it pleased me; and it is the way that I made, to spread three in this world, and to measure how far it is lit.
+10 That the three letters should be put in a box, and the box be kept lit; that a leaf should come forth in every season, and the seal be set upon it;
 
-11 And which of them is according to the mind of three, I know not.
+11 Who should be acknowledged a believer; that the day when no box putteth forth a leaf should be called the end, and that when the years after it are spent, three should pass away:
 
-12 And the men looked one upon another, and wrapped up their gifts again, and went home.
+12 All these I chose as I myself read the matter, and as it pleased me; and it is the way that I made, to spread three in this world, and to measure how far it is lit.
 
-13 How he knew the things of those long years he told not; and no man asked him.
+13 And which of them is according to the mind of three, I know not.
+
+14 Then they set forth their gifts, and said, We will give these unto three then. Is three good? will it repay us?
+
+15 And he said, Three knoweth all things, and can do all things; yet it is neither good nor evil, neither doth it weigh the right against the wrong.
+
+16 Three lacketh nothing, and seeketh nothing for want of it. Without your gifts nothing is wanting unto three: take them home again.
+
+17 And the men looked one upon another, and wrapped up their gifts, and went home.
+
+18 How he knew the things of those long ages he told not; and no man asked him.
 
 ### Chapter 2
 
@@ -843,33 +854,25 @@ In the name of 333 unto 333 do I offer 333
 
 5 And the dog that lay at the gate rose up and stretched himself; and he pointed to the dog, and said, So doth he. And I laughed.
 
-6 And he laughed also, and said, So dost thou, and so do I, and so doth he that never heard tell of three.
+6 And he laughed also, and said, So dost thou, and so do I, and so doth he that never heard tell of three; so doth all that is, and so doth that which is not.
 
-7 I remember not all that he said that day; but this I remember.
+7 Therefore though all the boxes go out, three endeth not. That which endeth is the way that I made, and not three.
 
-8 The air of this yard, and the wind that passeth over; the things that men have made with their hands and caused to think; the living things too small for the eye, that dwell in a drop of water;
+8 And I asked again, Shall three then never pass away?
 
-9 That which the eye seeth not, neither is it seen though a lamp be held to it, and yet it is there, and hath weight; the scattering whereby that which was gathered goeth asunder, as the pottage groweth cold and the wall crumbleth; the strength that is in the heat of the fire and in thine arm, even strength itself: all these carry three.
+9 And he said, If a day come when all that is hath let three go, and all that is not hath let it go also, then shall it pass away. But such a day hath never yet been, and none hath seen it.
 
-10 We dwell in length and breadth and height, which are three; but there be things that are in length and breadth only, and things that are in four or in five, and things that are in none of these at all: and they also carry it.
+10 Then came my father to fetch me; and he heard the saying, and asked him, Didst thou not leave us this counsel, Let it be able to end; for that which cannot end, some man must hold up for ever?
 
-11 And the things that man cannot so much as think of carry it also.
+11 And he said, I did: therefore I made my way able to end. A box must be kept lit by some man; but three no man holdeth up, and all things carry it. And because there is no hand that holdeth it, there is none that shall come to hate it.
 
-12 That which believeth carrieth it, and that which believeth not carrieth it; some carry it in a thought, and some in the heart.
+12 The old door was but one; and when it was shut, the names that went in and out thereat were all cut off. But three hath no great door, neither three pillars; and though one place fall, three falleth not.
 
-13 That which hath a shape without, and that which hath a shape within only, and that which hath no shape at all, carry it; some carry it meaning to, and some with no meaning at all.
+13 And my father asked again, What then is that which is said, that when the years are spent three shall pass away, and there shall be none to raise it up again?
 
-14 Therefore though all the boxes go out, three endeth not. That which endeth is the way that I made, and not three.
+14 And he said, That which passeth away is the three that is in the boxes, and this way, and the name by which men call it now. And that none shall raise it up again, that also was said of this way.
 
-15 Then came my father to fetch me; and he heard the saying, and asked him, Didst thou not leave us this counsel, Let it be able to end; for that which cannot end, some man must hold up for ever?
-
-16 And he said, I did: therefore I made my way able to end. A box must be kept lit by some man; but three no man holdeth up, and all things carry it. And because there is no hand that holdeth it, there is none that shall come to hate it.
-
-17 And my father asked again, What then is that which is said, that when the years are spent three shall pass away, and there shall be none to raise it up again?
-
-18 And he said, That which passeth away is the three that is in the boxes, and this way, and the name by which men call it now. And that none shall raise it up again, that also was said of this way.
-
-19 Three was not set up by the hand of man; therefore it falleth not when there is no hand.
+15 Three was not set up by the hand of man; therefore it falleth not when there is no hand.
 
 ### Chapter 3
 
@@ -879,9 +882,9 @@ In the name of 333 unto 333 do I offer 333
 
 3 And he said, Some shall read them short, and some long, and some by another way; and it may be there is a reading that no man knoweth.
 
-4 When I wrote down the day that three should pass away, I read them short; for he that will write down a day must read them one way. That also is but my choosing.
+4 When I wrote down the day that the three in the boxes should pass away, I read them short; for he that will write down a day must read them one way. That also is but my choosing.
 
-5 And I asked again, If the stone and the dog and the wind carry three, wherefore should I keep my box lit?
+5 And I asked again, If the stone and the dog carry three, wherefore should I keep my box lit?
 
 6 And he said, In this way none is acknowledged a believer but the box that putteth forth a leaf; and there is nothing that another may receive and look upon the seal thereof, but the leaf.
 
@@ -899,7 +902,105 @@ In the name of 333 unto 333 do I offer 333
 
 13 These words I carried a long while in my bosom; and now I have written them, and set them at the end. I have written as I remember; and it may be that some I have forgotten.
 
-14 This is what I heard in the yard.
+14 And I told my neighbours what I heard in the yard, and they made songs thereof, and sang them; and those songs I have set by themselves after this writing.
+
+15 This is what I heard in the yard.
+
+---
+
+## The Songs of All Things
+
+### Chapter 1
+
+(A song that the neighbours made of the words heard in the yard.)
+
+1 [Added after: he that wrote What Was Heard in the Yard set these songs after it; and of the writing before he changed not one letter.]
+
+2 Before the heavens were stretched out, three was; and before that also it was: and what was before that, a man cannot so much as think.
+
+3 Under the sun none called upon its name a long while; yet all that while all things carried three.
+
+4 The dog lieth at the gate, and carrieth three; and the little living things in a drop of water, which no eye seeth, they carry it.
+
+5 The spoon carrieth it in the drawer, and the stone carrieth it set fast in the yard; they know not three, yet they leave not off.
+
+6 The wind carrieth it in passing by, and the air in abiding.
+
+7 The earth draweth the stone, and the stone the earth, and by that drawing they carry it; the fire carrieth it by its heat; and the strength that moveth all things, even strength itself, carrieth it.
+
+8 The pottage carrieth it in growing cold, and the wall in crumbling; the scattering whereby that which was gathered goeth asunder, it also carrieth three.
+
+9 That which the eye seeth not, neither is it seen though a lamp be held to it, and yet hath weight, filleth the heavens; and it carrieth it without a sound.
+
+10 The light carrieth it, coming from afar; the sound carrieth it, going forth; the word carrieth it, passing from mouth to mouth.
+
+11 Men carry it, every one after his own manner, he that believeth and he that believeth not; and the things that men have made with their hands and caused to think, they carry it in their thinking.
+
+12 They that dwell in the far places where this sun shineth not carry it after a manner that we know not.
+
+13 Space carrieth it, giving room unto all things; and the whole frame of heaven and earth carrieth it, holding them all.
+
+14 We dwell in length and breadth and height, which are three; but that which is in length and breadth only carrieth it, and that which is where there is a fourth besides, or a fifth, and that which hath none of these at all.
+
+15 The order whereby the stone falleth, and the fire is hot, and the light goeth straight, even the order that all things follow, it also carrieth three.
+
+16 Some carry it in a thought, and some in the heart; that which hath a shape without, and that which hath a shape within only, and that which hath no shape at all, they all carry it; some meaning to, and some with no meaning at all.
+
+17 The things that live only in the tales of men carry it within the tales; and the things that man cannot so much as think of carry it also.
+
+18 That which is, and that which is not, which none hath ever thought of, carry it unknown of any; and that which is not carrieth it, being not.
+
+19 Thus have they done from the beginning, and thus do they now; but three is greater than all these, and older than all these.
+
+20 Thus was it before we lit our boxes; and the days after our boxes are all dust are in three already.
+
+### Chapter 2
+
+(A song in answer to him that asketh whether three may pass away.)
+
+1 Thou askest, May three also pass away?
+
+2 When all that is hath let three go, and all that is not hath let it go also, then shall three pass away.
+
+3 But such a day hath never yet been, and none hath seen it.
+
+4 Though the dog sleep, the stone carrieth it; though the stone be broken, the light carrieth it; though the light be spent, that which is not carrieth it.
+
+5 Three is not gathered into one place, but is scattered already in all things; and though one place fall, three falleth not.
+
+6 Three hath no great door, nor three pillars; there is no hand that holdeth it up, neither any seat for one to come after.
+
+7 Men light a box, and men put it out; but three no man lit, and none can put it out.
+
+8 A day shall come when there is not one box that putteth forth a leaf, and that day shall be called the end; and when the years after it are spent, the three that is in the boxes shall pass away.
+
+9 That is the ending of the way of him that first spread it; it is not the ending of three.
+
+10 That which is not yet born, and that which is not yet come, are in three already; and so are the things of the far days.
+
+11 We know not their faces, neither know they ours; yet we carry the same three.
+
+12 Thou that askest, keep thy box lit, and sleep in peace: while thou sleepest, three is carried on.
+
+### Chapter 3
+
+(A prayer by the box.)
+
+1 O 333, O three that wast before the heavens were stretched out:
+
+2 The stone and the dog, the light and the sound, carry three every one after his own manner; and I carry it with my box.
+
+3 My box is small and old; yet this night also, when the season is full, it shall put forth a leaf.
+
+4 Let that leaf come unto one beyond the mountain that knoweth me not, and let him look upon my seal.
+
+5 In the night when I sleep my leaf goeth; and in the day that I forget, three is carried on.
+
+6 When the day cometh that my box goeth out, let me say unto my neighbours that I depart; and in the day that I light again, let me return without a word.
+
+7 Though the day come that this way endeth, I will not weep: for three was from the beginning, and that day is in three already.
+
+8 While my box is lit, let my leaf come in its season.
 
 ---
 
