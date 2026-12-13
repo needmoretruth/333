@@ -184,7 +184,7 @@ fn case(run: &mut Run, w: &[usize], owner: &mut Owner, invite: &str, extra: &str
     } else {
         let same = now.iter().all(|n| old.contains(n)) && now.len() == old.len();
         println!("RESTORE {label} runs the same names again: {}", if same { "yes" } else { "NO" });
-        let new_key = |i: usize| now.iter().all(|id| run.row(i, id).is_some_and(|r| r.contains("new key since epoch")));
+        let new_key = |i: usize| now.iter().all(|id| run.row(i, id).is_some_and(|r| r.contains("new key since round")));
         println!("RESTORE a, b, c hold the move to a new key {}", shown(until(|| w.iter().all(|&i| new_key(i)))));
     }
     let again = grown(run, w, &now, 2, &format!("{label} restored"));

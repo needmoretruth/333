@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn the_backup_is_found_in_any_language() {
-        let said = "Your identity: 3331abc\nRun it.\n\n\nYour backup: 333backup1 qqqq wwww eeee rrrr\nWrite it down.";
+        let said = "Your name: 3331abc\nRun it.\n\n\nYour backup: 333backup1 qqqq wwww eeee rrrr\nWrite it down.";
         assert_eq!(backup_in(said).as_deref(), Some("333backup1 qqqq wwww eeee rrrr"));
         assert_eq!(backup_in("백업: 333backup1 qqqq wwww eeee rrrr\n적어 두세요."), Some("333backup1 qqqq wwww eeee rrrr".into()));
         assert_eq!(backup_in("no backup here"), None);

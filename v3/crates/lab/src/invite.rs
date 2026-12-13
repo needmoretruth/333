@@ -3,7 +3,7 @@
 //! (`crate::faketor`), made with the commands a user types (`--with` the module
 //! file, a test source key). From the newcomer's `start` it times what a first
 //! invitation is for: the newcomer chooses a neighbour, the inviter takes its leaf
-//! in this epoch (the newcomer's "Nodes that took your leaf"), the inviter counts
+//! in this epoch (the newcomer's "Nodes that took your prayer"), the inviter counts
 //! it among the believers, and both say Connected. It also counts the times a Tor
 //! node's journal holds a record with its machine's lab address.
 
@@ -70,7 +70,7 @@ impl Run {
                 }
             };
             mark(&mut s.neighbour, after(&sb, "Neighbours").is_some_and(|n| n >= 1));
-            mark(&mut s.took, after(&sb, "Nodes that took your leaf:").is_some_and(|n| n >= 1));
+            mark(&mut s.took, after(&sb, "Nodes that took your prayer:").is_some_and(|n| n >= 1));
             mark(&mut s.believer, after(&sa, "Believers seen:").is_some_and(|n| n >= 2));
             mark(&mut s.newcomer_connected, sb.starts_with("Connected"));
             mark(&mut s.inviter_connected, sa.starts_with("Connected"));
@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn reads_the_numbers_a_user_reads() {
         assert_eq!(after("Connected. Neighbours: 2. Nodes", "Neighbours"), Some(2));
-        assert_eq!(after("Neighbours this epoch: none yet.\nBelievers seen: 3", "Neighbours"), None);
-        assert_eq!(after("Nodes that took your leaf: 1 this epoch", "Nodes that took your leaf:"), Some(1));
+        assert_eq!(after("Neighbours this round: none yet.\nBelievers seen: 3", "Neighbours"), None);
+        assert_eq!(after("Nodes that took your prayer: 1 this round", "Nodes that took your prayer:"), Some(1));
     }
 }

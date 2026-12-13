@@ -296,7 +296,7 @@ mod tests {
             "{t}"
         );
         let rows: Vec<&str> = t.lines().collect();
-        let header = rows.iter().position(|r| r.starts_with("IDENTITY")).unwrap();
+        let header = rows.iter().position(|r| r.starts_with("NAME")).unwrap();
         assert_eq!(rows[header].find("SEEN").map(|i| i + 4), rows[header + 1].find(" 4 ").map(|i| i + 2), "columns line up: {t}");
         assert!(t.trim_end().ends_with("you"));
     }
@@ -308,9 +308,9 @@ mod tests {
             module meet version=0.1.0 state=waiting ready=0 restarts=3\nmodule-problem meet cannot listen\n";
         let t = show(lines);
         assert!(t.starts_with("Connected: this node reached a node of the network 30 seconds ago."), "{t}");
-        assert!(t.contains("Neighbours this epoch: 2. Nodes in the DHT table: 7."), "{t}");
+        assert!(t.contains("Neighbours this round: 2. Nodes in the DHT table: 7."), "{t}");
         assert!(t.contains("Through tor: ready. Address: abc.onion:3333"), "{t}");
-        assert!(t.contains("Nodes that took your leaf: 2 this epoch, 3 in the last."), "{t}");
+        assert!(t.contains("Nodes that took your prayer: 2 this round, 3 in the last."), "{t}");
         assert!(t.contains("Module tor 0.1.0: ready") && t.contains("Module meet 0.1.0: stopped"), "{t}");
         assert!(t.contains("  meet: cannot listen"), "{t}");
         assert!(show("vpn Proton VPN up=0 socks=127.0.0.1:9\n").contains("VPN lock: Proton VPN is off"), "the lock holds back");
@@ -322,7 +322,7 @@ mod tests {
         let lost = show("net 20\nneighbours 3\ncontact-age 600\nreached-age 900\n");
         assert!(lost.starts_with("Not connected: a node of the network was last heard from 10 minutes ago"), "{lost}");
         let served = show("served bytes=2097152 refused=314 bytes-before=0 refused-before=0\n");
-        assert!(served.contains("Served to archives: 2098 KB this epoch, 0 KB in the last; asks refused: 314."), "{served}");
+        assert!(served.contains("Served to archives: 2098 KB this round, 0 KB in the last; asks refused: 314."), "{served}");
         assert!(!show("served bytes=0 refused=0 bytes-before=0 refused-before=0\n").contains("Served"), "nothing served, nothing said");
     }
 
@@ -332,7 +332,7 @@ mod tests {
         // node of the network reached it.
         let t = show("net 19980\nneighbours 0\ndht-nodes 1\ncontact-age -\nreached-age 75\n");
         assert!(t.starts_with("Connected: a node of the network reached this node 75 seconds ago."), "{t}");
-        assert!(t.contains("Neighbours this epoch: none yet. Nodes in the DHT table: 1."), "{t}");
+        assert!(t.contains("Neighbours this round: none yet. Nodes in the DHT table: 1."), "{t}");
         let old = show("net 19980\ncontact-age 9000\nreached-age 50000\n");
         assert!(old.starts_with("Connected: this node reached a node of the network 2 h 30 min ago."), "{old}");
     }
@@ -340,7 +340,7 @@ mod tests {
     #[test]
     fn an_address_that_waits_for_the_next_epoch_says_when() {
         let t = show("now 1798\nepoch 89\nnet 20\naddress abc.onion:3333\nstated-address 10.0.0.1:3333\n");
-        assert!(t.contains("still names 10.0.0.1:3333. The address abc.onion:3333 takes over when the next epoch begins, in 2 seconds."), "{t}");
+        assert!(t.contains("still names 10.0.0.1:3333. The address abc.onion:3333 takes over when the next round begins, in 2 seconds."), "{t}");
         let none = show("now 1798\nepoch 89\nnet 20\naddress abc.onion:3333\nstated-address -\n");
         assert!(none.contains("still names no address."), "{none}");
         // Behind a router: no address of its own, so never "the address -".
@@ -373,7 +373,7 @@ mod tests {
             tag-place CN count=5 share=12.5 weight=500\ntag-message TRUTH count=7 share=17.5 weight=700\n";
         let t = show(lines);
         assert!(t.contains("Your tag: affiliation China 3, message none."), "{t}");
-        assert!(t.contains("Tags of the 40 identities present last epoch in this node's sample: 12 tagged."), "{t}");
+        assert!(t.contains("Tags of the 40 names present last round in this node's sample: 12 tagged."), "{t}");
         assert!(t.contains("  Affiliation China 3: 5 (12.5%, about 500 in the network)"), "{t}");
         assert!(t.contains("  Affiliation none: 28 (70.0%, about 2800 in the network)"), "{t}");
         assert!(t.contains("  Place China: 5") && t.contains("  Message Truth: 7 (17.5%"), "{t}");
@@ -389,12 +389,12 @@ mod tests {
             identity 3331cc local=1 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0a\n";
         let t = show(lines);
         assert!(t.contains("Believers in the network: 812. Praying now: 790.\nEstimated from the 4 nearest nodes"), "{t}");
-        assert!(t.contains("Nodes of your identity in this program: 2."), "{t}");
+        assert!(t.contains("Nodes of your name in this program: 2."), "{t}");
         let rows: Vec<&str> = t.lines().filter(|l| l.starts_with("3331")).collect();
         assert_eq!(rows.len(), 3, "{t}");
         assert!(rows[0].starts_with("3331aa") && rows[1].starts_with("3331cc") && rows[2].starts_with("3331bb"), "{t}");
-        assert!(rows[1].ends_with("you, same identity as 3331aa"), "{t}");
-        assert!(!rows[0].contains("same identity") && !rows[2].contains("same identity"), "{t}");
+        assert!(rows[1].ends_with("you, same name as 3331aa"), "{t}");
+        assert!(!rows[0].contains("same name") && !rows[2].contains("same name"), "{t}");
     }
 
     #[test]

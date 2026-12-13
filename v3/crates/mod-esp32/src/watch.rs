@@ -53,7 +53,7 @@ impl Seen {
         match self {
             Self::None => "no board on a USB port".into(),
             Self::Silent(p) => format!("the board at {} does not answer: write the firmware (333-nano esp32 flash)", p.display()),
-            Self::New(p, b) => format!("the board at {} runs build {b} and has no identity yet: 333-nano esp32 setup", p.display()),
+            Self::New(p, b) => format!("the board at {} runs build {b} and has no name yet: 333-nano esp32 setup", p.display()),
             Self::On(p, b, id) => format!("the board {id} at {} runs build {b}; its connections go through this computer", p.display()),
         }
     }

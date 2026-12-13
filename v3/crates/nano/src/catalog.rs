@@ -178,6 +178,6 @@ mod tests {
             assert_ne!(say(k, &[]), k, "{k} missing from catalog.txt");
         }
         assert_eq!(say("stop.done", &[]), "The node stopped.");
-        assert!(say("status.head", &["5", "60"]).starts_with("Epoch 5 (60 seconds)"));
+        assert!(say("status.head", &["5", "60"]).starts_with("Round 5 (60 seconds)"));
     }
 }

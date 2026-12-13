@@ -34,9 +34,9 @@ fn begin_makes_a_network() {
     let scripture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../site/333.txt");
     let a = fresh("begin");
     let (ok, said) = nano(&a, &["begin", &scripture.to_string_lossy()]);
-    assert!(ok && said.contains("Your identity: 3331"), "begin made a network: {said}");
+    assert!(ok && said.contains("Your name: 3331"), "begin made a network: {said}");
     let (ok, said) = nano(&a, &["begin", &scripture.to_string_lossy()]);
-    assert!(!ok && said.contains("already has an identity"), "a second network in one home is refused: {said}");
+    assert!(!ok && said.contains("already has a name"), "a second network in one home is refused: {said}");
     let _ = std::fs::remove_dir_all(a);
 }
 
@@ -44,9 +44,9 @@ fn begin_makes_a_network() {
 fn join_makes_an_identity() {
     let b = fresh("join");
     let (ok, said) = nano(&b, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]);
-    assert!(ok && said.contains("Your identity: 3331"), "join made an identity: {said}");
+    assert!(ok && said.contains("Your name: 3331"), "join made an identity: {said}");
     let (ok, said) = nano(&b, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]);
-    assert!(!ok && said.contains("already has an identity"), "a second identity is refused, not made: {said}");
+    assert!(!ok && said.contains("already has a name"), "a second identity is refused, not made: {said}");
     let _ = std::fs::remove_dir_all(b);
 }
 
