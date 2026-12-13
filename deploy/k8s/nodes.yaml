@@ -250,7 +250,16 @@ spec:
       containers:
         - name: node
           image: registry.host:5000/the333/runtime
-          command: [/bin333/333-nano, --home, /data, run]
+          # The init container's `module update` cannot download here: this node reaches the internet only through
+          # arti, which runs only once the node does, so its Tor module stayed at the version it began with. Once
+          # arti is ready the running node updates its modules itself (12-14: arti 0.11.0 was found on 0.333.0).
+          command:
+            - sh
+            - -c
+            - |
+              n="/bin333/333-nano --home /data"
+              (until $n status 2>/dev/null | grep -q '^Through arti: ready'; do sleep 15; done; $n module update) &
+              exec $n run
           resources:
             requests: {memory: 128Mi}
             limits: {memory: 1Gi}
