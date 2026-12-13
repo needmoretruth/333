@@ -10,8 +10,8 @@ use n333_run_std::socks::Via;
 use rusty_s3::actions::ListObjectsV2;
 use rusty_s3::{Credentials, S3Action, UrlStyle};
 use std::sync::{Arc, RwLock};
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use std::time::Duration;
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 /// How the bucket is reached: as the node dials (`crate::node::status` sets it
 /// at each look), so under Tor or the VPN lock the uploads go the same way and
