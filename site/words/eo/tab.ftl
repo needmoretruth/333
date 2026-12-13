@@ -27,12 +27,12 @@ tab-move-standard = Sur la unua ekrano elektu <b>Restarigi per via sekurkopio</b
 tab-move-nano = Rulu la suban komandon kaj algluu la sekurkopion. Ene de kelkaj minutoj ĝi trovas la saman nomon kaj daŭrigas.
 tab-move-get = Akiru la programon ĉe <a href="/start">Akiri la programon</a>.
 tab-worker-title = Daŭre preĝi per senpaga servo
-tab-worker-p = Por preĝi dum neniu langeto estas malfermita, metu 333-laboranton sur la senpagan planon de Cloudflare Workers. Ĝi vekiĝas unufoje ĉiujn 333 minutojn, sendas sian preĝon kaj denove dormas. Ĝi preĝas sub propra nova nomo, kiun ĝia sekurkopio povas iam ajn movi al la programo.
+tab-worker-p = Por preĝi dum neniu langeto estas malfermita, metu 333-laboranton sur servon, kiu rulas kodon laŭ horaro. La paŝoj sube uzas la senpagan planon de Cloudflare Workers kiel ekzemplon; ĉiu simila servo, kiu povas ruli ĝin, taŭgas. Ĝi vekiĝas unufoje ĉiujn 333 minutojn, sendas sian preĝon kaj denove dormas. Ĝi preĝas sub propra nova nomo, kiun ĝia sekurkopio povas iam ajn movi al la programo.
 tab-worker-step-account = Kreu <a href="https://dash.cloudflare.com/sign-up">Cloudflare-konton</a>. Ĝi estas senpaga.
 tab-worker-step-make = Kreu la laboranton en terminalo sur komputilo kun Node.js.
 tab-worker-step-backup = Notu la sekurkopion, kiun ĝi montras. Ĝi aperas nur ĉi tiun unu fojon.
 tab-worker-step-deploy = Metu la laboranton supren. La unuan fojon malfermiĝas ensaluta fenestro de Cloudflare. Malfermu unufoje la adreson, kiun ĝi donas, kaj ĝi ekpreĝas.
-tab-worker-free = Ĝi faras malpli ol 10 petojn tage, sub 0,01 % de la senpagaj 100 000.
+tab-worker-terms = Ĉu la kondiĉoj de la servo permesas tion, vi mem eltrovu kaj respondecu.
 tab-worker-ai-title = Lasi AI fari ĝin
 tab-worker-ai-p = Algluu la suban tekston en AI-agenton, kiu povas ruli komandojn (Claude Code, Codex kaj similaj).
 tab-worker-ai-prompt = Legu https://the333.dev/ai/worker.md kaj sekvu ĝin por meti 333-laboranton sur mian Cloudflare-konton. Montru la sekurkopion nur al mi kaj konservu ĝin nenie.

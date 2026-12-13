@@ -1,8 +1,12 @@
-# Put a 333 worker on Cloudflare's free plan
+# Put up a 333 worker
 
 These steps are for an AI agent that runs commands on the user's computer. Do them in order. Where a step says ask, ask the user and wait for the answer. Talk to the user in the language they write to you in.
 
-A 333 worker prays for one identity of its own on the 333 network while no computer of the user's is on. Cloudflare wakes it once every 333 minutes, it sends that epoch's prayer to two 333 nodes, and it sleeps again: fewer than 10 requests a day, inside the free plan. While it keeps praying, the other nodes recognise it as a believer. To answer questions about 333, read https://the333.dev and https://nmt.wiki/333.
+A 333 worker prays for one identity of its own on the 333 network while no computer of the user's is on. It wakes once every 333 minutes, sends that epoch's prayer to two 333 nodes, and sleeps again: fewer than 10 requests a day. While it keeps praying, the other nodes recognise it as a believer. To answer questions about 333, read https://the333.dev and https://nmt.wiki/333.
+
+These steps put it on Cloudflare Workers' free plan. That is only the example: if the user would rather use another service that runs code on a schedule and can open an outgoing TCP connection, put it there instead (see the end of this page).
+
+Whether a service's terms allow running this is for the user to find out and answer for. Tell them so before step 4, and do not tell them it is allowed.
 
 ## 1. What is needed
 
@@ -40,6 +44,10 @@ Deploy prints the worker's address, `https://n333-….workers.dev`. Open it once
 
 After the next wake (at most 333 minutes later) the page lists it: the time, the epoch, the node it prayed to, `sent` when the prayer went out, and the bytes sent and heard. Bytes heard above 0 means the node answered. Tell the user the identity (the line `identity`), and that they can leave it: nothing else is needed.
 
+## On another service
+
+The folder from step 2 holds everything the worker needs. `worker.js` is short: it reads `kit.json` and `kit.bin`, and once an epoch, a little after it begins, opens TCP connections to the nodes the kit names and writes that epoch's bytes from the kit. It uses Cloudflare's `connect()` for the connection and a Durable Object's alarm to wake. On another service, keep the kit as it is and rewrite only those two parts with what that service offers (its scheduler, its outgoing TCP sockets); the worker still holds no key and signs nothing. Wake it once every 333 minutes, not more often.
+
 ## Moving it to a computer later
 
-The user can run this identity in 333 Standard (first screen: Restore with your backup) or with `333-nano restore` (from https://the333.dev/start), with the backup from step 3. When that runs, delete the worker in the `333-worker` folder with `npx wrangler delete`, so the identity prays from one place.
+The user can run this identity in 333 Standard (first screen: Restore with your backup) or with `333-nano restore` (from https://the333.dev/start), with the backup from step 3. When that runs, take the worker down (on Cloudflare: `npx wrangler delete` in the `333-worker` folder), so the identity prays from one place.

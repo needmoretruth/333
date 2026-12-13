@@ -1501,9 +1501,10 @@ signed. A snapshot written before 0.12 is not taken.
 
 ## 13. Nodes without TCP
 
-A browser tab and a Cloudflare Worker cannot listen, and a tab cannot open
-TCP at all. Both run nodes all the same; nothing in sections 1 to 12 changes
-for them, and no capability number is new.
+A browser tab and a worker on a service such as Cloudflare Workers cannot
+listen, and a tab cannot open TCP at all. Both run nodes all the same;
+nothing in sections 1 to 12 changes for them, and no capability number is
+new.
 
 ### 13.1 The WebSocket gateway
 
