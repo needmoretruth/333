@@ -1,5 +1,6 @@
 //! An S3-compatible bucket (R2, AWS S3, B2, MinIO): SigV4 presigned requests
-//! (rusty-s3) over HTTPS (ureq on rustls). The archive puts, gets and lists; it
+//! (rusty-s3) over HTTPS (ureq on rustls, the bucket's certificate checked by
+//! the operating system's own store of authorities). The archive puts, gets and lists; it
 //! has no way to delete, so nothing it uploaded can be lost by its hand. A
 //! bucket's public address (R2's r2.dev or a domain of its own) is read with
 //! plain GETs and no keys, so anyone can take what the founder's archive put
@@ -8,7 +9,8 @@
 use n333_run_std::socks::Via;
 use rusty_s3::actions::ListObjectsV2;
 use rusty_s3::{Credentials, S3Action, UrlStyle};
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use std::time::Duration;
 
 /// How the bucket is reached: as the node dials (`crate::node::status` sets it
@@ -70,7 +72,14 @@ fn agent() -> Result<ureq::Agent, String> {
         Via::Socks(p) => Some(ureq::Proxy::new(&format!("socks5h://{p}")).map_err(|e| e.to_string())?),
         Via::Down => return Err("the node's way out is down (Tor not ready, or the VPN off)".into()),
     };
-    Ok(ureq::Agent::config_builder().timeout_global(Some(REQUEST)).http_status_as_error(false).proxy(proxy).build().into())
+    // The system's store of authorities rather than a list fixed in this
+    // program, which goes stale as authorities are added and retired.
+    let tls = TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .root_certs(RootCerts::PlatformVerifier)
+        .build();
+    Ok(ureq::Agent::config_builder().timeout_global(Some(REQUEST)).http_status_as_error(false).proxy(proxy).tls_config(tls).build().into())
 }
 
 /// GETs object `key` at `url`: `None` when there is none.
@@ -167,5 +176,19 @@ mod tests {
         let signed = bucket.get_object(Some(&creds), "test.txt").sign_with_time(Duration::from_secs(86400), &time);
         let sig = signed.query_pairs().find(|(k, _)| k == "X-Amz-Signature").map(|(_, v)| v.to_string()).unwrap();
         assert_eq!(sig, "aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404");
+    }
+
+    /// A public address read over TLS the system's store checks: the release's
+    /// manifest on GitHub, through its redirect to the file server; and a
+    /// certificate no store should take, refused. Over the internet, so only on
+    /// asking: `cargo test -- --ignored`.
+    #[test]
+    #[ignore = "reaches github.com and badssl.com"]
+    fn public_addresses_come_over_tls_the_system_checks() {
+        let release = Public::new("https://github.com/needmoretruth/333/releases/download/v0.33.3").unwrap();
+        let bytes = release.get("333-manifest.txt").unwrap().unwrap();
+        assert!(bytes.starts_with(b"333-manifest 1\n"), "{}", String::from_utf8_lossy(&bytes));
+        let e = Public::new("https://untrusted-root.badssl.com").unwrap().get("x").unwrap_err();
+        assert!(e.to_lowercase().contains("certificate"), "{e}");
     }
 }
