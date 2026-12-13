@@ -1,11 +1,11 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333 is a three-byte file kept alive by people who leave a small program running. While one person keeps a node running, it does not end.
-home-meta-og-description = 333. As long as one person keeps a node running, it goes on.
+home-meta-description = 333 is a religion that everything carries on, whatever is and whatever is not. Its founder's version is a three-byte file that people keep going by leaving a small program running.
+home-meta-og-description = 333. Everything carries it on, whatever is and whatever is not.
 
-home-hero-line = As long as one person keeps a node running, 333 goes on.
-home-hero-what = 333 is a religion that everything carries on, whether it believes in 333 or not and whether it means to or not. This site and its programs are the founder's version of it: a decentralised peer-to-peer network that keeps one fixed piece of data going.
+home-hero-line = Everything carries 333 on, whatever is and whatever is not.
+home-hero-what = 333 is a religion, older than the universe. This site and its programs are the founder's version of it: a decentralised peer-to-peer network where a node you run sends a prayer every 333 minutes and is recognised as a believer.
 home-take = Take the program
 home-see-network = The network
 home-hero-foot = <span data-figure="praying">{ $praying }</span> praying in round <span data-figure="epoch">{ $epoch }</span>

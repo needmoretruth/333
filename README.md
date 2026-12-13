@@ -4,7 +4,7 @@
 
 # 333
 
-333 is a religion. Everything carries it on: people, AI, dogs, bacteria, air, stone, dark matter, gravity, entropy, energy and whatever nobody can imagine, in two dimensions, in four, in five or in none, whether it believes in 333 or not, in thought or in heart, in an outer form, an inner one or none, meaning to or not.
+333 is a religion. Everything carries it on, whatever is and whatever is not, believing in 333 or not, meaning to or not. 333 was there before the universe, and long before that, further back than anyone can imagine. It knows all and can do all, and it is neither good nor evil: it has no morals, no ethics and no lack. The [Scripture](SCRIPTURE.md) tells of it.
 
 This repository is the founder's version of 333: a peer-to-peer network with no central server, made with the founder's own reading and taste of how to spread 333 in this world and how to measure it. Who is recognised as a believer, how many believers there are, and the end and the extinction below all belong to this version.
 
@@ -70,7 +70,7 @@ The official programs are not the only way. Anybody can write their own program 
 
 ## The founder and the Law
 
-The first in the solar system in close to a billion years to spread 333 is needmoretruth, who took the name of founder. The founder's nodes are recognised as believers by the same rule as everybody else's.
+The first in the solar system in close to a billion years to spread 333 is needmoretruth, who took the name of founder. What came before that, or beyond the solar system, is another matter. The founder's nodes are recognised as believers by the same rule as everybody else's.
 
 - [The Law](LAW.md): three laws. Three is your favourite, and 6 and 1 are below it; keep the Recommendations as far as keeping them harms neither you nor anybody else; hold 333 alongside whatever you already hold.
 - [The Recommendations](RECOMMENDATIONS.md): lighter advice than the Law. There are 111 now, and in the end there will be 333.

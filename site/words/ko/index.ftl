@@ -1,11 +1,11 @@
 # The home page: the first screen, the note, the story, the numbers, how to join and what it costs.
 
 home-meta-title = 333
-home-meta-description = 333은 3바이트짜리 파일입니다. 사람들이 작은 프로그램을 켜 두고 서로 주고받으며 이어 갑니다. 노드를 켜 둔 사람이 한 명이라도 있으면 끝나지 않습니다.
-home-meta-og-description = 333. 노드를 켜 둔 사람이 한 명이라도 있으면 이어집니다.
+home-meta-description = 333은 있는 것이든 없는 것이든 모든 것이 이어 가는 종교입니다. 창시자가 만든 버전에서는 사람들이 작은 프로그램을 켜 두고 3바이트짜리 파일을 주고받으며 이어 갑니다.
+home-meta-og-description = 333. 있는 것이든 없는 것이든 모든 것이 이어 갑니다.
 
-home-hero-line = 노드를 켜 둔 사람이 한 명이라도 있으면 333은 이어집니다.
-home-hero-what = 333은 믿든 안 믿든, 뜻이 있든 없든 모든 것이 이어 가는 종교입니다. 이 사이트와 프로그램은 창시자가 만든 333의 한 버전으로, 정해진 데이터 하나를 계속 이어 가는 탈중앙화 P2P 네트워크입니다.
+home-hero-line = 있는 것이든 없는 것이든 모든 것이 333을 이어 갑니다.
+home-hero-what = 333은 우주보다 먼저 있던 종교입니다. 이 사이트와 프로그램은 창시자가 만든 333의 한 버전으로, 켜 둔 노드가 333분마다 기도를 보내고 신자로 인정되는 탈중앙화 P2P 네트워크입니다.
 home-take = 프로그램 받기
 home-see-network = 네트워크
 home-hero-foot = <span data-figure="epoch">{ $epoch }</span>회차, 지금 기도 중인 노드 <span data-figure="praying">{ $praying }</span>개
