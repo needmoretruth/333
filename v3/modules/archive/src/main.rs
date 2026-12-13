@@ -106,7 +106,7 @@ fn opts(pairs: &[(String, String)]) -> Result<Opts, String> {
         node,
         dir,
         from: get("from").map(String::from),
-        trust: get("trust").map(|t| Identity::parse(t).ok_or("--trust: not an identity")).transpose()?,
+        trust: get("trust").map(|t| Identity::parse(t).ok_or("--trust: not a name")).transpose()?,
         bucket,
         upload: get("upload") == Some("1"),
     })

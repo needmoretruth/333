@@ -82,7 +82,7 @@ impl Runner {
     /// starts a new one at the node's epoch.
     pub(crate) async fn open(opts: Opts, st: &Status) -> Result<Self, String> {
         let genesis = st.genesis.ok_or("the node is on no network yet")?;
-        let signer = Signer(node::identity(&opts.node).await.ok_or("the node has no identity")?);
+        let signer = Signer(node::identity(&opts.node).await.ok_or("the node has no name")?);
         std::fs::create_dir_all(&opts.dir).map_err(|e| format!("{}: {e}", opts.dir.display()))?;
         let bucket = match &opts.bucket {
             Some(b) => Some(Bucket::new(&b.endpoint, &b.name, &b.region, &b.key, &b.secret)?),
