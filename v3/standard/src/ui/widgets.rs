@@ -384,6 +384,40 @@ pub fn section(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.add_space(12.0);
 }
 
+/// How wide [`button`] draws `text`.
+fn button_width(ui: &Ui, text: &str) -> f32 {
+    let g = ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::TEXT, medium()), Color32::PLACEHOLDER);
+    g.size().x + 2.0 * f32::from(tokens::CARD_X)
+}
+
+/// The two choices at the end of a banner: `main` (if there is one) last at the
+/// row's right end, `other` before it, as the shared banner; one over the other
+/// where a narrow window has no room for both in a row. Whether the main one was
+/// pressed, or the other (`Some(false)`).
+pub fn choices(ui: &mut Ui, t: &Tokens, main: Option<&str>, other: &str) -> Option<bool> {
+    let mut chosen = None;
+    let need = main.map_or(0.0, |m| button_width(ui, m) + tokens::GAP) + button_width(ui, other);
+    let stacked = need > ui.available_width();
+    let (tall, layout) =
+        if stacked { (2.0 * tokens::CONTROL + tokens::GAP, Layout::top_down(Align::Max)) } else { (tokens::CONTROL, Layout::right_to_left(Align::Center)) };
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), tall), layout, |ui| {
+        ui.spacing_mut().item_spacing = vec2(tokens::GAP, tokens::GAP);
+        if main.is_some_and(|m| button(ui, t, m, true, true).clicked()) {
+            chosen = Some(true);
+        }
+        if button(ui, t, other, false, true).clicked() {
+            chosen = Some(false);
+        }
+    });
+    chosen
+}
+
+/// Words that act when pressed, under a text: for a way on beside the buttons.
+pub fn word_link(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    ui.add(Label::new(RichText::new(text).size(tokens::META).color(t.seal_ink).underline()).sense(Sense::click()))
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Text in one line, cut with an ellipsis when it does not fit.
 pub fn line(ui: &mut Ui, text: RichText) -> Response {
     ui.add(Label::new(text).truncate().selectable(false))

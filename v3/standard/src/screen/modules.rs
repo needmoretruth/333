@@ -4,7 +4,7 @@
 //! A module the node does not carry is not listed: the window promises nothing
 //! that is not there.
 
-use super::{Cx, board, extra, setting, tor};
+use super::{Cx, board, extra, leave, setting, tor};
 use crate::catalog::{say, tr};
 use crate::link::{Node, Order};
 use crate::modules::{self, KNOWN};
@@ -76,10 +76,12 @@ fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, t: &Tokens, name: &str) {
         r.clicked()
     });
     problems(ui, cx, name);
-    // Switching Tor on where it is blocked shows the warning first.
-    if clicked && (on || !tor::holds(ui, cx, name)) {
+    // Switching Tor on where it is blocked shows the warning first; switching off
+    // the one the node goes through asks first, as others then see this computer.
+    if clicked && if on { !leave::holds(ui, cx, name) } else { !tor::holds(ui, cx, name) } {
         cx.orders.push(Order::Switch(name.to_string(), !on));
     }
+    leave::panel(ui, cx, name);
     tor::panel(ui, cx, name);
     match name {
         "archive" => extra::archive_mode(ui, cx),

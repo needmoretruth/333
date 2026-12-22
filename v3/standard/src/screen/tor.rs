@@ -146,11 +146,7 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
     // two choices fell alone onto a line of its own.
     if !more {
         ui.add_space(6.0);
-        if ui
-            .add(egui::Label::new(RichText::new(tr(lang, "tor.warn.more")).size(tokens::META).color(t.seal_ink).underline()).sense(egui::Sense::click()))
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
-        {
+        if widgets::word_link(ui, &t, tr(lang, "tor.warn.more")).clicked() {
             return Step::To(Panel::More);
         }
     }
@@ -180,17 +176,9 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
     }
     ui.add_space(tokens::GAP * 1.5);
     let mut step = Step::Stay;
-    // The choices under the words at the row's end, the main one last, as the
-    // shared banner stacks them in a narrow place.
-    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), tokens::CONTROL), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, tokens::GAP);
-        if button(ui, &t, tr(lang, "tor.warn.bridge"), true, true).clicked() {
-            step = Step::To(Panel::Bridge);
-        }
-        if button(ui, &t, tr(lang, "tor.warn.anyway"), false, true).clicked() {
-            step = Step::On;
-        }
-    });
+    if let Some(main) = widgets::choices(ui, &t, Some(tr(lang, "tor.warn.bridge")), tr(lang, "tor.warn.anyway")) {
+        step = if main { Step::To(Panel::Bridge) } else { Step::On };
+    }
     step
 }
 

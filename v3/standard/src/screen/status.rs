@@ -5,7 +5,7 @@
 //! The epoch's own number and the connection counts mean nothing to a newcomer
 //! and live in expert mode.
 
-use super::Cx;
+use super::{Cx, leave};
 use crate::catalog::{Lang, ago, count, say, tr};
 use crate::link::Node;
 use crate::status::{Status, Touch};
@@ -60,6 +60,8 @@ fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
     let (lang, t, snap) = (cx.lang, cx.t, cx.snap);
     let text = |k: &str| tr(lang, k).to_string();
     match (&snap.node, &snap.status) {
+        // Tor off in a home that ran through it: nothing leaves.
+        (Node::Running, Some(s)) if s.held => (text("node.held"), t.dot_bad, String::new()),
         // The VPN lock holds everything back while its VPN is off.
         (Node::Running, Some(Status { vpn: Some((name, false)), .. })) => (text("node.vpn_off"), t.dot_bad, say(lang, "touch.vpn_off", &[name])),
         (Node::Running, Some(s)) => match s.touch() {
@@ -83,11 +85,13 @@ fn connected(s: &Status) -> &'static str {
     if s.vpn.is_some() { "node.connected.vpn" } else { "node.connected" }
 }
 
-/// What happens next, as the catalogue says it, while the node runs: the VPN
-/// of the VPN lock off, Tor
-/// connecting, slow, or unable to start (a folder others can change, or
+/// What happens next, as the catalogue says it, while the node runs: Tor off in a
+/// home that ran through it, the VPN of the VPN lock off, Tor connecting, slow, or unable to start (a folder others can change, or
 /// another reason), nodes being found, the first leaf on its way, or a believer.
 fn next(s: &Status, way: &TorWay) -> &'static str {
+    if s.held {
+        return "next.held";
+    }
     if matches!(s.vpn, Some((_, false))) {
         return "next.vpn_off";
     }
@@ -178,13 +182,17 @@ fn figures(ui: &mut Ui, lang: Lang, t: &Tokens, s: Option<&Status>, most: usize)
     }
 }
 
-/// What happens next, in a sentence; when Tor cannot start, a
-/// button to try again (whether it was pressed).
-fn guidance(ui: &mut Ui, cx: &Cx<'_>, s: &Status, way: &TorWay) -> bool {
+/// What happens next, in a sentence; for a node held back the ways on under it;
+/// when Tor cannot start, a button to try again (whether it was pressed).
+fn guidance(ui: &mut Ui, cx: &mut Cx<'_>, s: &Status, way: &TorWay) -> bool {
     let (lang, t) = (cx.lang, cx.t);
     let key = next(s, way);
     let text = if key == "next.tor.folder" { say(lang, key, &[&cx.home.display().to_string()]) } else { tr(lang, key).to_string() };
     ui.add(egui::Label::new(RichText::new(text).size(tokens::TEXT).color(t.ink)).wrap().selectable(false));
+    if s.held {
+        leave::ways(ui, cx);
+        return false;
+    }
     // What Tor said stays under its row in Modules, a few lines below.
     if !matches!(way, TorWay::Failed(_)) {
         return false;
@@ -263,6 +271,7 @@ mod tests {
         assert_eq!(at(&touched, 0.0), "next.new");
         assert_eq!(at(&Status { own_standing: true, ..touched.clone() }, 0.0), "next.new", "no node took its leaf yet");
         assert_eq!(at(&Status { own_standing: true, took_leaf: (0, 2), ..touched.clone() }, 0.0), "next.believer");
+        assert_eq!(at(&Status { held: true, ..tor.clone() }, 600.0), "next.held", "Tor is off, not slow");
         let off = Status { vpn: Some(("wg0".into(), false)), ..touched.clone() };
         assert_eq!(at(&off, 0.0), "next.vpn_off", "the VPN lock holds everything back");
         assert_eq!(connected(&Status { vpn: Some(("wg0".into(), true)), ..touched }), "node.connected.vpn");
