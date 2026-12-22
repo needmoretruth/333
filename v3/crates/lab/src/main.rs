@@ -24,6 +24,10 @@
 //!   WireGuard tunnel and counts its packets outside the tunnel while the VPN
 //!   is on, gone, broken at the far end and back (`crate::vpn`; same
 //!   isolation); SCRIPT takes the pictures of 333 Standard at each phase.
+//! - `n333-lab tor-off BIN DIR [OLD]` takes Tor away from a node that ran
+//!   through it, in every way a user or a fault can, and counts what then leaves
+//!   it: nothing, until its user chooses to connect without Tor
+//!   (`crate::toroff`; same isolation).
 //! - `n333-lab collide BIN DIR` (with `N333_LAB_BROKEN=sha2` and a
 //!   `333-nano` built with `--features lab`) raises a signature under the
 //!   canary key of the broken SHA-2 at one node of three that no release told
@@ -202,10 +206,11 @@ mod tags;
 #[cfg(unix)]
 mod tap;
 #[cfg(unix)]
+mod toroff;
+#[cfg(unix)]
 mod traffic;
 #[cfg(unix)]
 mod trial;
-#[cfg(unix)]
 mod vpn;
 #[cfg(unix)]
 mod wire;
@@ -379,6 +384,7 @@ fn main() -> ExitCode {
         ["switch", old, new, dir] => switch::switch_run(old, new, std::path::Path::new(dir)),
         ["collide", bin, dir] => collide::collide_run(bin, std::path::Path::new(dir)),
         ["restore", old, new, dir] => restore::restore_run(old, new, std::path::Path::new(dir)),
+        ["tor-off", bin, dir, rest @ ..] => toroff::tor_off_run(bin, std::path::Path::new(dir), rest.first().copied()),
         ["vpn", bin, dir] => vpn::vpn_run(bin, std::path::Path::new(dir), None),
         ["vpn", bin, dir, script] => vpn::vpn_run(bin, std::path::Path::new(dir), Some(script)),
         ["tab", bin, site, site_dir, chrome, dir] => tab::tab_run(bin, site, site_dir, chrome, std::path::Path::new(dir)),
@@ -419,7 +425,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | tab BIN SITE SITEDIR CHROME DIR | worker BIN SITE SITEDIR WRANGLER DIR | restore-window BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | tab BIN SITE SITEDIR CHROME DIR | worker BIN SITE SITEDIR WRANGLER DIR | restore-window BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tor-off BIN DIR [OLD] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

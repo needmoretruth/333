@@ -105,13 +105,16 @@ pub(crate) fn invite_run(bin: &str, dir: &Path) -> io::Result<()> {
     result
 }
 
-/// Signs the module file beside `333-nano` with a key made for this run; returns
-/// the file to add and the key.
+/// Signs the Tor module beside `333-nano`, and the update module when it is there
+/// too, with a key made for this run; returns the Tor module's file and the key.
 pub(crate) fn sign_module(run: &Run) -> io::Result<(String, String)> {
     let mods = run.dir.join("mods");
     std::fs::create_dir_all(&mods)?;
     let beside = |n: &str| Path::new(&run.bin).with_file_name(n).to_string_lossy().into_owned();
     std::fs::copy(beside("333-mod-tor"), mods.join(TOR_FILE))?;
+    if Path::new(&beside("333-mod-update")).is_file() {
+        std::fs::copy(beside("333-mod-update"), mods.join(TOR_FILE.replace("mod-tor", "mod-update")))?;
+    }
     let seed = run.dir.join("source.seed").to_string_lossy().into_owned();
     let key = netns::sh(&[&beside("n333-sign"), "keygen", &seed])?.trim().to_string();
     netns::sh(&[&beside("n333-sign"), "manifest", &seed, &mods.to_string_lossy()])?;

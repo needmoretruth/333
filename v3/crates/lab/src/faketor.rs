@@ -65,6 +65,20 @@ fn splice(a: TcpStream, b: TcpStream) {
     let _ = a.shutdown(Shutdown::Write);
 }
 
+/// The mark on every connection the stand-in opens as an exit, so a scene that
+/// counts what a node sends by itself tells the two apart (`crate::toroff`).
+pub(crate) const EXIT_MARK: u32 = 333;
+
+/// Opens a connection as the exit does.
+fn exit_to(to: &SocketAddr) -> io::Result<TcpStream> {
+    use socket2::{Domain, Socket, Type};
+    let s = Socket::new(Domain::for_address(*to), Type::STREAM, None)?;
+    #[cfg(target_os = "linux")]
+    s.set_mark(EXIT_MARK)?;
+    s.connect_timeout(&(*to).into(), Duration::from_secs(10))?;
+    Ok(s.into())
+}
+
 /// Where a SOCKS5 CONNECT goes, or the SOCKS reply code for why not.
 fn target(lab: &Path, atyp: u8, s: &mut TcpStream) -> io::Result<Result<SocketAddr, u8>> {
     let mut port = [0u8; 2];
@@ -121,7 +135,7 @@ fn socks_client(lab: &Path, mut s: TcpStream) -> io::Result<()> {
         Ok(to) => to,
         Err(code) => return s.write_all(&reply(code)),
     };
-    match TcpStream::connect_timeout(&to, Duration::from_secs(10)) {
+    match exit_to(&to) {
         Ok(out) => {
             s.write_all(&reply(0))?;
             splice(s, out);
