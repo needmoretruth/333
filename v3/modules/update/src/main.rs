@@ -10,7 +10,7 @@
 //! previous version back.
 //!
 //! In Tor mode it reaches the sources only through the Tor module's SOCKS port,
-//! and waits while Tor is not ready.
+//! and waits while Tor is not ready, or off in a home that ran through it.
 //!
 //! Settings: `mirror URL` (any number), `every HOURS` (default 24), `first
 //! SECONDS` (the first look after start, default 120).
@@ -24,7 +24,7 @@ mod tests;
 
 use http::Via;
 use n333_modkit::link::Order;
-use n333_modkit::{Link, Message, Registry};
+use n333_modkit::{Link, Message, Registry, Way};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -56,11 +56,15 @@ fn config(setup: &Message) -> Config {
 
 /// How to reach the sources: through the Tor module when there is one (and
 /// only once it is ready), else through the node's VPN proxy under the VPN lock
-/// (which lets nothing out while the VPN is off), else straight out. `None`:
-/// wait for Tor.
+/// (which lets nothing out while the VPN is off), else straight out, unless the
+/// node ran through Tor and its Tor is off (`n333_modkit::way`). `None`: wait
+/// for Tor.
 fn route(node_home: &Path, vpn: Option<std::net::SocketAddr>) -> Option<Via> {
-    let transport = Registry::of_home(node_home).transport().ok().flatten();
-    let Some(t) = transport else { return Some(vpn.map_or(Via::Direct, Via::Socks)) };
+    let t = match n333_modkit::way(node_home).ok()? {
+        Way::Tor(t) => t,
+        Way::Held(_) => return vpn.map(Via::Socks),
+        Way::Direct => return Some(vpn.map_or(Via::Direct, Via::Socks)),
+    };
     let text = n333_modkit::os::request(&n333_modkit::os::control_path(node_home), "status", Duration::from_secs(5))?;
     let line = text.lines().find_map(|l| l.strip_prefix(&format!("transport {t} ")))?;
     let socks = line.split(' ').find_map(|w| w.strip_prefix("socks="))?.parse().ok()?;

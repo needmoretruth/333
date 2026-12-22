@@ -15,14 +15,14 @@ use crate::catalog::say;
 use crate::life::ask;
 use fetch::Route;
 use n333_modkit::manifest::{Entry, newer, sha256};
-use n333_modkit::{Installed, Registry, SourceKey, TRANSPORTS, target_here, valid_name};
+use n333_modkit::{Installed, Registry, SourceKey, TRANSPORTS, Way, target_here, valid_name, way};
 use n333_run_std::Home;
 use source::Source;
 use std::path::{Path, PathBuf};
 
 /// Tells a running node the modules or their settings changed; it restarts when
 /// a transport came or went. The line for the user, if a node runs.
-fn tell(home: &Home) -> Option<String> {
+pub(crate) fn tell(home: &Home) -> Option<String> {
     let answer = ask(home, "reload")?;
     if answer.trim() != "restart" {
         return Some(say("module.node_told", &[]));
@@ -33,15 +33,17 @@ fn tell(home: &Home) -> Option<String> {
     })
 }
 
-/// How downloads leave: through Tor once a transport is installed (and only
-/// then), else under the VPN lock through the node's VPN proxy (only while the
-/// node runs and the VPN is on), else directly. `first_transport`: the download
-/// is the first transport itself, which cannot go through Tor.
-fn route(home: &Home, reg: &Registry, first_transport: bool) -> Result<Route, String> {
-    let transport = reg.transport().map_err(|e| e.to_string())?.filter(|_| !first_transport);
-    let Some(t) = transport else {
-        let vpn = home.settings().ok().and_then(|s| s.vpn);
-        let Some(vpn) = vpn else { return Ok(Route::Direct) };
+/// How downloads leave: through Tor once a transport is on (and only then),
+/// else under the VPN lock through the node's VPN proxy (only while the node runs
+/// and the VPN is on), else directly, unless the home keeps to Tor and its Tor is
+/// off: then not at all (`n333_modkit::way`).
+fn route(home: &Home) -> Result<Route, String> {
+    let way = way(&home.dir).map_err(|e| e.to_string())?;
+    let Way::Tor(t) = way else {
+        let vpn = home.settings().map_err(|e| e.to_string())?.vpn;
+        let Some(vpn) = vpn else {
+            return if way == Way::Direct { Ok(Route::Direct) } else { Err(say("module.held", &[])) };
+        };
         let status = ask(home, "status").unwrap_or_default();
         let line = status.lines().find(|l| l.starts_with("vpn ")).unwrap_or_default();
         let socks = line.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|s| s.parse().ok());
@@ -84,12 +86,17 @@ fn keep_previous(reg: &Registry, name: &str, version: &str) -> Result<(), String
     prev.record(old).map_err(|e| e.to_string())
 }
 
+/// The version of `name` kept in `modules/previous/`, if one is.
+fn kept(reg: &Registry, name: &str) -> Result<Option<Installed>, String> {
+    Ok(reg.previous().modules().map_err(|e| e.to_string())?.into_iter().find(|m| m.name == name))
+}
+
 /// `module rollback NAME`: the version the last update replaced comes back, and
 /// the replaced one is kept in turn (a second rollback goes forward again).
 fn rollback(home: &Home, name: &str) -> Result<String, String> {
     let reg = Registry::of_home(&home.dir);
     let prev = reg.previous();
-    let old = prev.modules().map_err(|e| e.to_string())?.into_iter().find(|m| m.name == name).ok_or_else(|| say("module.no_previous", &[name]))?;
+    let old = kept(&reg, name)?.ok_or_else(|| say("module.no_previous", &[name]))?;
     let bytes = std::fs::read(prev.program(name)).map_err(|e| e.to_string())?;
     if sha256(&bytes) != old.sha256 {
         return Err(say("module.file_changed", &[&prev.program(name).display().to_string()]));
@@ -162,8 +169,12 @@ fn fetch_module(home: &Home, name: &str, how: How) -> Result<String, String> {
         // A module updates only from the key it was installed with.
         (Some(m), _) => Some(m.key),
     };
-    let first_transport = TRANSPORTS.contains(&name) && have.is_none() && reg.transport().ok().flatten().is_none();
-    let route = route(home, &reg, first_transport)?;
+    if have.is_none() && TRANSPORTS.contains(&name) && matches!(way(&home.dir), Ok(Way::Held(_))) {
+        // Tor's own program cannot come through Tor: the copy kept when it was
+        // removed comes back without a download.
+        return if kept(&reg, name)?.is_some() { rollback(home, name) } else { Err(say("module.held_tor", &[])) };
+    }
+    let route = route(home)?;
     let (src, entry) = find(&reg, &format!("{}{name}", n333_modkit::PROGRAM_PREFIX), key, route)?;
     if let (Some(m), How::Update) = (&have, how)
         && !newer(&entry.version, &m.version)
@@ -206,12 +217,21 @@ fn add_file(home: &Home, path: &Path) -> Result<String, String> {
 
 fn remove(home: &Home, name: &str) -> Result<String, String> {
     let reg = Registry::of_home(&home.dir);
+    if TRANSPORTS.contains(&name) {
+        crate::direct::leaving(home, &reg)?;
+        // Kept as an update keeps the version it replaces: a home that keeps to
+        // Tor can bring it back without a download, which would show its address.
+        keep_previous(&reg, name, "")?;
+    }
     if !reg.forget(name).map_err(|e| e.to_string())? {
         return Err(say("module.not_installed", &[name]));
     }
+    // The switch goes with the module: added again, it is on.
+    let _ = reg.set_off(name, false);
     let _ = std::fs::remove_file(reg.program(name));
     let told = tell(home).map(|t| format!("\n{t}")).unwrap_or_default();
-    Ok(format!("{}{told}", say("module.removed", &[name, &reg.data(name).display().to_string()])))
+    let held = crate::direct::held_line(home);
+    Ok(format!("{}{told}{held}", say("module.removed", &[name, &reg.data(name).display().to_string()])))
 }
 
 fn list(home: &Home) -> Result<String, String> {
@@ -253,9 +273,13 @@ fn switch(home: &Home, name: &str, on: bool) -> Result<String, String> {
     if !reg.modules().map_err(|e| e.to_string())?.iter().any(|m| m.name == name) {
         return Err(say("module.not_installed", &[name]));
     }
+    if !on && TRANSPORTS.contains(&name) {
+        crate::direct::leaving(home, &reg)?;
+    }
     reg.set_off(name, !on).map_err(|e| e.to_string())?;
     let told = tell(home).map(|t| format!("\n{t}")).unwrap_or_default();
-    Ok(format!("{}{told}", say(if on { "module.on" } else { "module.off" }, &[name])))
+    let held = if TRANSPORTS.contains(&name) { crate::direct::held_line(home) } else { String::new() };
+    Ok(format!("{}{told}{held}", say(if on { "module.on" } else { "module.off" }, &[name])))
 }
 
 fn add_source(home: &Home, url: &str, key: &str) -> Result<String, String> {
@@ -307,7 +331,7 @@ pub(crate) fn command(home: &Home, words: &[&str]) -> Result<String, String> {
 /// the first source that has one. Returns the message and whether it changed.
 pub(crate) fn update_self(home: &Home) -> Result<(String, bool), String> {
     let reg = Registry::of_home(&home.dir);
-    let route = route(home, &reg, false)?;
+    let route = route(home)?;
     let (src, entry) = find(&reg, "333-nano", None, route)?;
     let here = env!("CARGO_PKG_VERSION");
     if !newer(&entry.version, here) {
@@ -346,11 +370,12 @@ pub(crate) fn rollback_self(home: &Home) -> Result<(String, bool), String> {
     let (Ok(bytes), Ok(version)) = (std::fs::read(&program), std::fs::read_to_string(&version_file)) else {
         return Err(say("update.no_previous", &[]));
     };
+    crate::direct::rolls_back_to(home, version.trim())?;
     let exe: PathBuf = std::env::current_exe().map_err(|e| e.to_string())?;
     let here = env!("CARGO_PKG_VERSION");
     keep_self(&reg, &exe, here)?;
     put(&exe, &bytes)?;
-    Ok((say("update.rolled_back", &[here, version.trim()]), true))
+    Ok((say("update.rolled_back", &[here, version.trim()]) + &crate::direct::rolled_back_to(home, version.trim()), true))
 }
 
 #[cfg(test)]

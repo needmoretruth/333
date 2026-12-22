@@ -1,6 +1,8 @@
 //! Where this process's connections may go: anywhere, only through the user's
 //! VPN while it is up, or nowhere while it is down (the VPN lock, `vpn` in the
-//! settings). Every socket the runtime opens toward another machine is made here,
+//! settings). Nowhere, too, for a node that runs through Tor (its Tor module is
+//! a program of its own, reached on loopback) and for one held back because its
+//! Tor is off (`crate::hold`). Every socket the runtime opens toward another machine is made here,
 //! and every name it looks up is looked up here, so no path goes around the lock
 //! (`n333-check` holds the rest of the crate to that). A socket to this machine's
 //! own loopback is free: nothing of it leaves the machine.
@@ -29,11 +31,11 @@ use tokio::net::{TcpListener, TcpSocket, TcpStream, UdpSocket};
 /// Where connections may go now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Egress {
-    /// No VPN chosen: anywhere, as the machine's routes say.
+    /// No VPN chosen and no Tor: anywhere, as the machine's routes say.
     Open,
     /// Only through this VPN.
     Vpn(Tunnel),
-    /// A VPN is chosen and it is down: nowhere.
+    /// A VPN is chosen and it is down, or the node keeps to Tor: nowhere.
     Shut,
 }
 
@@ -75,7 +77,7 @@ fn resolvers() -> Vec<SocketAddr> {
 }
 
 fn shut() -> io::Error {
-    io::Error::new(io::ErrorKind::NotConnected, "the VPN is off: nothing leaves")
+    io::Error::new(io::ErrorKind::NotConnected, "the VPN or Tor is off: nothing leaves")
 }
 
 /// The VPN's own address of `local`'s family, with `local`'s port.

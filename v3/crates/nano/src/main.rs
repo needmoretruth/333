@@ -4,6 +4,7 @@
 
 mod catalog;
 mod collide;
+mod direct;
 mod life;
 mod manage;
 mod name;
@@ -305,6 +306,7 @@ fn command(args: &Args) -> Result<String, String> {
         ["message", rest @ ..] => tag::command(&args.home(), tag::Which::Message, rest),
         ["node", rest @ ..] => nodes::command(&args.home(), rest, args.threes),
         ["vpn", rest @ ..] => vpn::command(&args.home(), rest),
+        ["direct", rest @ ..] => direct::command(&args.home(), rest),
         ["restore", rest @ ..] => restoring(args, rest),
         ["seek", until] => seek(args, until),
         ["collision", a, b] => collide::command(&args.home(), a, b),

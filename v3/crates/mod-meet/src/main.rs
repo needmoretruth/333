@@ -74,9 +74,10 @@ async fn as_module() -> io::Result<()> {
     let mut link = Link::from_stdio()?;
     let setup = link.hello("meet", env!("CARGO_PKG_VERSION"), &["meet"]).await?;
     // A meeting point answers whoever reaches its address, on whatever network:
-    // under the node's VPN lock it does not run.
+    // under the node's VPN lock it does not run, nor while the node is held back
+    // because its Tor is off.
     if setup.get(n333_modkit::VPN_PROXY).is_some() {
-        link.state(&[("ready", "0"), ("problem", "a meeting point does not run under the VPN lock")]).await?;
+        link.state(&[("ready", "0"), ("problem", "a meeting point does not run under the VPN lock or while the node waits for Tor")]).await?;
         while !matches!(link.order().await, Order::Stop) {}
         return Ok(());
     }

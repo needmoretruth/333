@@ -68,8 +68,9 @@ pub(crate) struct Modules {
     settings: Vec<(String, String)>,
     /// Where a transport module forwards the onion service (the node's own port).
     forward: Option<u16>,
-    /// The VPN lock's proxy port (`crate::proxy`): every module that reaches
-    /// outside goes through it.
+    /// The port of the proxy (`crate::proxy`) every module that reaches outside
+    /// goes through: under the VPN lock, and in a node held back because its Tor
+    /// is off, where it refuses everything.
     proxy: Option<u16>,
     slots: BTreeMap<String, Slot>,
     tx: UnboundedSender<Input>,

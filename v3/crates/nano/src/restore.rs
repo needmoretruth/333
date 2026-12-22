@@ -33,6 +33,8 @@ const SETTLE: Duration = Duration::from_secs(30);
 
 /// `restore`: `added` is what adding the `--with` modules said.
 pub(crate) fn restore(home: &Home, added: String) -> Result<String, String> {
+    // A node held back would look for ten minutes and reach nobody.
+    crate::direct::not_held(home)?;
     let typed = recover::ask_line(&say("backup.ask", &[]))?;
     let backup = n333_wire::parse_backup(&typed).map(Backup::from_bytes).ok_or_else(|| say("backup.bad", &[]))?;
     let sought = Sought::of(&backup);
@@ -41,7 +43,7 @@ pub(crate) fn restore(home: &Home, added: String) -> Result<String, String> {
         return Err(say("restore.not_found", &[]));
     }
     let done = write(home, &backup, &sought, found)?;
-    Ok(format!("{done}{added}"))
+    Ok(format!("{done}{added}{}", crate::direct::held_line(home)))
 }
 
 /// Runs a node without an identity until it holds the documents `sought`
@@ -100,6 +102,12 @@ fn documents(lines: &str) -> Vec<(Inception, u8)> {
 fn write(home: &Home, backup: &Backup, sought: &Sought, found: Vec<(Inception, u8)>) -> Result<String, String> {
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     let genesis = engine.genesis().ok_or_else(|| say("rotate.no_network", &[]))?;
+    // The lost folder ran the name through Tor, as the address its records state
+    // says: here too it goes out without Tor only when its owner chooses so.
+    let ids: Vec<Identity> = found.iter().map(|(d, _)| d.identity()).collect();
+    if engine.drawing().iter().any(|d| ids.contains(&d.id) && d.address.as_deref().is_some_and(n333_modkit::way::is_onion)) {
+        n333_run_std::keep_to_tor(home).map_err(|e| io_error(&home.dir, &e))?;
+    }
     let epoch = epoch_at(unix_now(), home.settings().map_err(|e| io_error(&home.dir, &e))?.net);
     // A first document of version 1 moves by the backup's recovery key to a
     // new name (spec/stable.md 4.3).

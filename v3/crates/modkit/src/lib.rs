@@ -21,6 +21,8 @@
 //! - [`link`]: the module's side of the link.
 //! - [`bridge`]: Tor bridge lines and their transport programs, for both Tor
 //!   modules.
+//! - [`way`]: how the node of a home may reach the network: through Tor,
+//!   directly, or not at all until its user chooses.
 //! - [`os`]: what differs between Unix and Windows (the local API's address,
 //!   private files, program names).
 
@@ -35,12 +37,14 @@ pub mod keyset;
 pub mod link;
 pub mod manifest;
 pub mod os;
+pub mod way;
 
 pub use frame::Message;
 pub use installed::{Installed, Registry};
 pub use key::SourceKey;
 pub use link::Link;
 pub use manifest::{Entry, Manifest};
+pub use way::{Way, way};
 
 /// FROZEN: the prefix of every module program's name; the node runs
 /// `333-mod-<name>` and nothing else.
@@ -53,7 +57,9 @@ pub const TRANSPORTS: [&str; 2] = ["tor", "arti"];
 /// The Setup key that names the node's VPN proxy (`IP:PORT`, SOCKS5) under the
 /// VPN lock: a module reaches outside through it alone, names included
 /// (`socks5h`), and while the VPN is off the proxy refuses, so nothing of the
-/// module leaves.
+/// module leaves. A node held back because its Tor is off ([`Way::Held`]) gives
+/// its modules the same key, with a proxy that refuses everything, so a module
+/// made before [`way`] keeps still too.
 pub const VPN_PROXY: &str = "vpn-proxy";
 
 /// The official source (program default): the files of the latest release.

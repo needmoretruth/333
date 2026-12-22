@@ -326,17 +326,16 @@ pub(crate) fn listen_held(
 /// shows this machine's address runs). Without one, also the WebSocket gateway
 /// the settings name, answering with `gateway_of`: the node's first identity,
 /// the epoch's length and the genesis.
-/// Returns the transport and that port.
+/// `tor`: the node keeps to Tor, ready or not (`crate::hold`). Returns that port.
 pub(crate) async fn bind(
-    home: &crate::home::Home,
+    tor: bool,
     settings: &mut crate::home::Settings,
     tx: &UnboundedSender<Input>,
     sealing: &Arc<Sealing>,
     doors: &Arc<crate::door::Doors>,
     gateway_of: Option<(String, u32, Option<n333_wire::Identity>)>,
-) -> io::Result<(Option<String>, Option<u16>)> {
-    let transport = n333_modkit::Registry::of_home(&home.dir).transport()?;
-    if transport.is_none() {
+) -> io::Result<Option<u16>> {
+    if !tor {
         // Under the VPN lock the lock listens, on the VPN's address while it is up.
         if let Some(l) = settings.listen.as_ref().filter(|_| settings.vpn.is_none()) {
             let local: SocketAddr = settings.bind.as_ref().unwrap_or(l).parse().map_err(|_| io::ErrorKind::InvalidInput)?;
@@ -347,11 +346,10 @@ pub(crate) async fn bind(
                 crate::gateway::start(ws, local, crate::gateway::answer(&format!("{id}@{l}"), net, genesis)).await?;
             }
         }
-        return Ok((None, None));
+        return Ok(None);
     }
     // Nothing of this run sees the machine's address: no beacons, no BitTorrent
     // DHT, no --listen, no router asked for a port, no door.
     (settings.nearby, settings.mainline_dht, settings.listen, settings.bind) = (false, false, None, None);
-    let forward = listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone(), doors.clone())?;
-    Ok((transport, Some(forward)))
+    listen(SocketAddr::from(([127, 0, 0, 1], 0)), tx.clone(), sealing.clone(), doors.clone()).map(Some)
 }

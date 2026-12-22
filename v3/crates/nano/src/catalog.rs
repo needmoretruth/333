@@ -23,7 +23,20 @@ mod tests {
     use super::*;
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 146] = [
+    const KEYS: [&str; 159] = [
+        "vpn.off_held",
+        "vpn.not_one",
+        "module.held",
+        "module.held_tor",
+        "direct.held",
+        "direct.what",
+        "direct.back",
+        "direct.stays",
+        "direct.now",
+        "direct.done",
+        "direct.old",
+        "direct.old_tor",
+        "node.copied_tor",
         "restore.looking",
         "restore.found",
         "restore.not_found",

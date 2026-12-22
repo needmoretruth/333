@@ -12,6 +12,7 @@ pub mod egress;
 pub mod entry;
 mod fallen;
 pub mod gateway;
+mod hold;
 pub mod home;
 mod lock;
 mod logs;
@@ -37,6 +38,7 @@ mod upnp;
 pub mod vpn;
 mod wire_log;
 
+pub use hold::{held, keep_to_tor, through_vpn};
 pub use home::{Home, Settings, Stored, read_identity, save_roots, write_identity};
 pub use node::{Node, invite, open, run, run_until, unix_now};
 pub use platform::OsPlatform;

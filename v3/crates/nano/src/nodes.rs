@@ -125,7 +125,13 @@ fn copy(home: &Home, file: &Path) -> Result<String, String> {
     if let Some(roots) = &first.roots {
         save_roots(file, roots).map_err(|e| io_error(file, &e))?;
     }
-    Ok(say("node.copied", &[&file.display().to_string()]))
+    let mut out = say("node.copied", &[&file.display().to_string()]);
+    // The other computer cannot tell from the file that the name keeps to Tor.
+    if n333_modkit::way(&home.dir).is_ok_and(|w| w != n333_modkit::Way::Direct) {
+        out.push('\n');
+        out.push_str(&say("node.copied_tor", &[]));
+    }
+    Ok(out)
 }
 
 /// The identity in a file `node copy` wrote, for `--node FILE`.

@@ -3,6 +3,7 @@
 
 use crate::control;
 use crate::entry::Sources;
+use crate::hold::Hold;
 use crate::home::Home;
 use crate::modules::{FromModule, Modules};
 use crate::net::{self, Out};
@@ -11,7 +12,7 @@ use crate::seal::{Counts, Encrypt, Link, Sealing, static_key};
 use crate::socks::Via;
 use crate::wire_log::WireLog;
 use n333_engine::{Command, Config, ConnId, Engine, Local, Platform};
-use n333_modkit::{Message, Registry};
+use n333_modkit::{Message, way};
 use n333_store_fs::FsJournal;
 use n333_wire::{Frame, Identity};
 use std::collections::BTreeMap;
@@ -112,20 +113,32 @@ pub fn open(home: &Home) -> io::Result<Node> {
 /// running node's loop does.
 fn open_engine(home: &Home, apart: bool) -> io::Result<Node> {
     let s = home.settings()?;
+    let tor = Hold::of(home, &s)?.tor;
+    let engine = engine_of(home, s, tor.as_deref(), apart)?;
+    // A home that never says it used Tor, whose name does: a restored backup, a
+    // copied home. The name keeps to Tor there too.
+    if tor.is_none() && crate::hold::told_by_name(home, engine.stated_address().as_deref())? {
+        drop(engine);
+        return open_engine(home, apart);
+    }
+    Ok(engine)
+}
+
+/// The engine of a home with settings `s`, through Tor module `tor` or not.
+fn engine_of(home: &Home, s: crate::home::Settings, tor: Option<&str>, apart: bool) -> io::Result<Node> {
     let pinned = s.pinned.iter().filter_map(|p| Identity::parse(p)).collect();
     // Through a Tor transport the node states only its onion address: the one its
     // transport last reported, or none until the transport reports one (design
     // 11.2). The user's --listen never reaches a record then, nor under the
     // VPN lock: it names this machine outside the VPN, which the lock hides; the
     // node is dialled through a door then (`crate::reach`).
-    let transport = Registry::of_home(&home.dir).transport()?;
-    let listen = match &transport {
-        Some(t) => std::fs::read_to_string(onion_file(home, t)).ok().map(|o| o.trim().to_string()).filter(|o| o.ends_with(".onion:3333")),
+    let listen = match tor {
+        Some(t) => std::fs::read_to_string(way::onion_file(&home.dir, t)).ok().map(|o| o.trim().to_string()).filter(|o| o.ends_with(".onion:3333")),
         None => s.listen.clone().filter(|_| s.vpn.is_none()),
     };
     let mut cfg = Config::new(s.net, listen, s.height);
     // A Tor transport reaches onion addresses; nothing else does.
-    (cfg.address_later, cfg.onion) = (transport.is_some(), transport.is_some());
+    (cfg.address_later, cfg.onion) = (tor.is_some(), tor.is_some());
     cfg.pinned = pinned;
     cfg.watch = s.watch;
     cfg.inherit_age = s.inherit_age;
@@ -192,8 +205,8 @@ struct Running {
     writers: BTreeMap<ConnId, UnboundedSender<Out>>,
     tx: UnboundedSender<Input>,
     modules: Modules,
-    /// The Tor transport module, when one is installed (design 11.2).
-    transport: Option<String>,
+    /// The way the node may go: its Tor transport (design 11.2), held or not.
+    hold: Hold,
     via: Via,
     /// What the readers of all connections may hold unhandled (`net::Budget`).
     budget: net::Budget,
@@ -224,6 +237,15 @@ pub async fn run(home: Home) -> io::Result<()> {
     run_until(home, None).await
 }
 
+/// Joins by the invitation of the settings, while the node knows no network.
+fn join_first(engine: &mut Node, s: &crate::home::Settings) -> io::Result<()> {
+    if let Some(j) = s.join.as_deref().filter(|_| engine.genesis().is_none()) {
+        let (pin, addr) = j.split_once('@').ok_or(io::ErrorKind::InvalidInput)?;
+        engine.join(addr.to_string(), pin.to_string());
+    }
+    Ok(())
+}
+
 /// Runs a node until it is told to stop or, given one, until Unix time `until`:
 /// the node `333-nano restore` starts to look for an identity ends by itself
 /// even when nobody is left to stop it.
@@ -233,10 +255,7 @@ pub async fn run(home: Home) -> io::Result<()> {
 pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let mut settings = home.settings()?;
     let mut engine = open_engine(&home, true)?;
-    if let Some(j) = settings.join.as_deref().filter(|_| engine.genesis().is_none()) {
-        let (pin, addr) = j.split_once('@').ok_or(io::ErrorKind::InvalidInput)?;
-        engine.join(addr.to_string(), pin.to_string());
-    }
+    join_first(&mut engine, &settings)?;
     let (tx, mut rx) = unbounded_channel::<Input>();
     let first = home.identities()?.into_iter().next().map(|(seed, _)| seed);
     let sealing = Arc::new(Sealing::new(settings.encrypt, static_key(first.as_ref())));
@@ -245,18 +264,22 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     settings.nearby &= settings.vpn.is_none();
     // The gateway answers with the node's first identity and its network (`crate::gateway`).
     let gateway_of = engine.locals().first().map(|l| (l.id.text(), settings.net, engine.genesis()));
-    let (transport, forward) = net::bind(&home, &mut settings, &tx, &sealing, &doors, gateway_of).await?;
-    let lock = settings.vpn.clone().map(|c| crate::lock::Lock::start(c, &settings, tx.clone(), sealing.clone(), doors.clone())).transpose()?;
-    let mut reach = crate::reach::Reach::new(settings.listen.is_some() && lock.is_none(), transport.is_some(), lock.is_some(), settings.net, doors.clone());
+    // Before anything is opened: a node that keeps to Tor shuts its own way out.
+    let hold = Hold::begin(&home, &settings)?;
+    let tor = hold.tor.is_some();
+    let forward = net::bind(tor, &mut settings, &tx, &sealing, &doors, gateway_of).await?;
+    let lock = settings.vpn.clone().map(|c| crate::lock::Lock::start(c, hold.held(), &settings, tx.clone(), sealing.clone(), doors.clone())).transpose()?;
+    let mut reach = crate::reach::Reach::new(settings.listen.is_some() && lock.is_none(), tor, lock.is_some(), settings.net, doors.clone());
     reach.start(&mut engine, &tx, &sealing).await;
     let ctx = crate::door::Ctx { sealing: sealing.clone(), to_node: tx.clone(), doors };
     control::serve(&home.control(), tx.clone())?;
-    let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, lock.as_ref().map(|l| l.proxy), tx.clone()).await;
-    let via = if transport.is_some() { Via::Down } else { Via::Direct };
+    let proxy = hold.proxy(lock.as_ref())?;
+    let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, proxy, tx.clone()).await;
+    let via = if tor { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let (writers, budget, counts, ahead) = (BTreeMap::new(), net::Budget::new(), Counts::default(), crate::naming::Ahead::default());
     let (logs, wire, off) = (crate::logs::Logs::of(&home), WireLog::from_env(), crate::offloop::OffLoop::default());
-    let mut r = Running { logs, home, engine, writers, tx, modules, transport, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead, off, lock };
+    let mut r = Running { logs, home, engine, writers, tx, modules, hold, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead, off, lock };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let woke = tokio::select! {
@@ -284,23 +307,16 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     }
 }
 
-/// Where the node keeps the onion address its transport last reported, so the
-/// first address record after a restart already names it.
-fn onion_file(home: &Home, transport: &str) -> std::path::PathBuf {
-    Registry::of_home(&home.dir).data(transport).join("onion")
-}
-
 impl Running {
-    /// Rereads the tag and the module settings. A transport added or removed
-    /// changes how the node listens and dials: that takes a restart, which the
-    /// caller does.
+    /// Rereads the tag and the module settings. A transport added or removed, or
+    /// a choice to connect without one, changes how the node listens and dials:
+    /// that takes a restart, which the caller does.
     async fn reload(&mut self, reply: oneshot::Sender<String>) {
         let settings = self.home.settings().ok();
         if let Some(s) = &settings {
             self.engine.set_tag(s.tag());
         }
-        let transport = Registry::of_home(&self.home.dir).transport().ok().flatten();
-        let answer = if transport == self.transport {
+        let answer = if way::way(&self.home.dir).is_ok_and(|w| w == self.hold.way) {
             self.modules.reload(settings.map(|s| s.modules).unwrap_or_default()).await;
             "reloaded\n"
         } else {
@@ -469,9 +485,12 @@ impl Running {
                 if let Some(l) = &self.lock {
                     out.push_str(&l.line());
                 }
-                if let Some(t) = &self.transport {
+                if let Some(t) = &self.hold.tor {
                     let socks = if let Via::Socks(p) = self.via { format!(" socks={p}") } else { String::new() };
                     out.push_str(&format!("transport {t} ready={}{socks}\n", u8::from(self.via != Via::Down)));
+                }
+                if let Some(t) = self.hold.last().filter(|_| self.lock.as_ref().is_none_or(|l| l.refused)) {
+                    out.push_str(&format!("tor-held {t}\n"));
                 }
                 out.push_str(&self.modules.status_lines());
                 (out, false)
@@ -506,7 +525,7 @@ impl Running {
     /// A module's new state. Only the transport's changes the node: its SOCKS port
     /// carries every dial, and its onion address is the one the node states.
     fn module_state(&mut self, name: &str, state: &Message) {
-        if self.transport.as_deref() != Some(name) {
+        if self.hold.tor.as_deref() != Some(name) {
             return;
         }
         let socks = state.get("socks").and_then(|s| s.parse().ok());
@@ -525,7 +544,7 @@ impl Running {
         if let Some(o) = onion
             && self.engine.listen() != Some(o)
         {
-            let _ = std::fs::write(onion_file(&self.home, name), o);
+            let _ = std::fs::write(way::onion_file(&self.home.dir, name), o);
             self.engine.set_listen(Some(o.to_string()));
         }
     }
@@ -562,7 +581,7 @@ impl Running {
 mod tests {
     use super::*;
     use n333_crypto::Seed;
-    use n333_modkit::{Installed, SourceKey};
+    use n333_modkit::{Installed, Registry, SourceKey};
 
     #[test]
     fn a_tor_home_states_only_its_onion() {
@@ -581,7 +600,7 @@ mod tests {
         let key = SourceKey::of_seed(&Seed::from_bytes([1; 32]));
         Registry::of_home(&dir).record(Installed { name: "tor".into(), version: "0.1.0".into(), sha256: [3; 32], key }).unwrap();
         assert_eq!(open(&home).unwrap().listen(), None, "with Tor nothing until the onion");
-        let onion = onion_file(&home, "tor");
+        let onion = way::onion_file(&dir, "tor");
         std::fs::create_dir_all(onion.parent().unwrap()).unwrap();
         std::fs::write(&onion, "abc.onion:3333\n").unwrap();
         assert_eq!(open(&home).unwrap().listen(), Some("abc.onion:3333"), "the onion the transport reported last");

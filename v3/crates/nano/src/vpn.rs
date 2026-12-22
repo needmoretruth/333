@@ -52,7 +52,15 @@ pub(crate) fn command(home: &Home, rest: &[&str]) -> Result<String, String> {
     } else {
         say("vpn.not_running", &[])
     };
-    Ok(shown(s.vpn.as_ref(), &seen) + "\n" + &node)
+    let held = crate::direct::held_line(home);
+    let lock = match &s.vpn {
+        _ if held.is_empty() => shown(s.vpn.as_ref(), &seen),
+        // The interface picked is the home network's own: with Tor off in a home
+        // that ran through it, the node does not go through that one either.
+        Some(c) => say("vpn.not_one", &[&c.name]),
+        None => say("vpn.off_held", &[]),
+    };
+    Ok(lock + "\n" + &node + &held)
 }
 
 #[cfg(test)]

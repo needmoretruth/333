@@ -67,8 +67,12 @@ fn shown(kind: Kind) -> &'static str {
 }
 
 /// `start`: registers the node with the machine's service manager, so it runs
-/// again after every reboot, and starts it.
+/// again after every reboot, and starts it; says so when it starts held back.
 pub(crate) fn start(home: &Home) -> Result<String, String> {
+    launch(home).map(|out| out + &crate::direct::held_line(home))
+}
+
+fn launch(home: &Home) -> Result<String, String> {
     if ask(home, "status").is_some() {
         return Ok(say("start.running", &[]));
     }
