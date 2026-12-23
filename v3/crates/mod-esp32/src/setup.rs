@@ -223,7 +223,7 @@ pub(crate) fn setup(
     if let Some(w) = by_wifi {
         wifi(cable, w)?;
     }
-    say(cable.put(NETWORK, &bytes(network)?)?);
+    self::network(cable, network)?;
     say(cable.put(IDENTITY, &bytes(&secret)?)?);
     say(cable.put(&Local::chain_key(&local.id, 0), &marks)?);
     // Before a switch, the name runs only until it: the crossing brings the next one's.
@@ -267,6 +267,15 @@ pub(crate) fn wifi_given(file: Option<&Path>, time: &[String]) -> Result<Wifi, S
     }
     let time = if time.is_empty() { vec![TIME.to_string()] } else { time.to_vec() };
     Ok(Wifi { ssid, password, time })
+}
+
+/// Puts the network in.
+///
+/// # Errors
+/// When the board refuses it.
+pub(crate) fn network(cable: &mut Cable, network: &Network) -> io::Result<()> {
+    say(cable.put(NETWORK, &bytes(network)?)?);
+    Ok(())
 }
 
 /// Puts the Wi-Fi in.

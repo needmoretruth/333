@@ -135,6 +135,7 @@ fn words(cx: &Cx<'_>, board: &Board) -> (String, String) {
                 "screen-off" => "board.busy.screen_off",
                 "language" => "board.busy.language",
                 "setup" => "board.busy.setup",
+                "wifi" => "board.busy.wifi",
                 _ => "board.busy",
             };
             (text(key), text("board.keep"))
@@ -242,7 +243,7 @@ pub(super) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, on: bool) {
     }
     if wifi_open
         && settable
-        && let Some(j) = wifi(ui, cx)
+        && let Some(j) = wifi(ui, cx, matches!(board, Board::On(..)))
     {
         asked = Some(j);
         wifi_open = false;
@@ -309,8 +310,15 @@ fn actions(ui: &mut Ui, cx: &Cx<'_>, board: &Board, wifi_open: &mut bool) -> Opt
     asked
 }
 
-/// The Wi-Fi name and password, then setting the board up to use it.
-fn wifi(ui: &mut Ui, cx: &Cx<'_>) -> Option<Job> {
+/// The command that puts a Wi-Fi in: `setup` empties the board and names it
+/// anew, so a `named` one takes only the Wi-Fi.
+const fn wifi_words(named: bool) -> &'static [&'static str] {
+    if named { &["wifi"] } else { &["setup", "--via", "wifi"] }
+}
+
+/// The Wi-Fi name and password, then the board's move to it. A board that is
+/// `named` keeps its name and what it prayed; a new one is set up.
+fn wifi(ui: &mut Ui, cx: &Cx<'_>, named: bool) -> Option<Job> {
     let (lang, t) = (cx.lang, cx.t);
     let (ssid_id, pass_id) = (Id::unique("board-ssid"), Id::unique("board-pass"));
     let mut ssid: String = ui.data(|d| d.get_temp(ssid_id)).unwrap_or_default();
@@ -323,8 +331,7 @@ fn wifi(ui: &mut Ui, cx: &Cx<'_>) -> Option<Job> {
     widgets::password(ui, &t, &mut pass, tr(lang, "board.password"), ui.available_width());
     ui.add_space(tokens::GAP);
     let go = button(ui, &t, tr(lang, "board.wifi_go"), true, !ssid.trim().is_empty()).clicked();
-    let job = go
-        .then(|| board_job(&["setup", "--via", "wifi"], vec![("N333_WIFI_SSID".into(), ssid.trim().to_string()), ("N333_WIFI_PASSWORD".into(), pass.clone())]));
+    let job = go.then(|| board_job(wifi_words(named), vec![("N333_WIFI_SSID".into(), ssid.trim().to_string()), ("N333_WIFI_PASSWORD".into(), pass.clone())]));
     if go {
         pass.clear();
     }
@@ -344,6 +351,12 @@ mod tests {
         let j = board_job(&["setup", "--via", "wifi"], Vec::new());
         assert_eq!(j.steps, [Step::Nano(["esp32", "setup", "--via", "wifi"].map(String::from).to_vec())]);
         assert!(j.after.is_empty());
+    }
+
+    #[test]
+    fn a_new_wifi_leaves_a_named_board_its_name() {
+        assert_eq!(wifi_words(true), ["wifi"]);
+        assert_eq!(wifi_words(false), ["setup", "--via", "wifi"]);
     }
 
     #[test]

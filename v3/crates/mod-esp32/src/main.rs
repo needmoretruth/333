@@ -13,7 +13,8 @@
 //! - `cross ID`: puts in the crossings to the switch this computer's node
 //!   names (the module does it by itself each time it finds the board);
 //! - `wifi`: puts in the Wi-Fi (from a file, or `N333_WIFI_SSID` and
-//!   `N333_WIFI_PASSWORD`) and its time servers; the board then runs on its own;
+//!   `N333_WIFI_PASSWORD`) and its time servers; the board keeps its name and
+//!   runs on its own;
 //! - `bridge`: carries the board's connections through this computer;
 //! - `log`: shows what the board prints, sending it nothing;
 //! - `status`: what the board says of itself;
@@ -262,9 +263,18 @@ fn run(a: &Args) -> Result<String, String> {
         Some("wifi") => {
             let wifi = wifi_of(rest)?;
             let mut cable = cable(port)?;
+            let said = cable.ask("status").map_err(e)?;
+            // A board that went through this computer is on its node's network:
+            // it keeps its name and goes its own way from now on. One on a Wi-Fi
+            // already keeps its network, which need not be this node's.
+            if value(&said, "settings").contains("via=cable") {
+                let watch = value(&said, "watched").rsplit(' ').next().and_then(|k| k.parse().ok()).unwrap_or(0);
+                let network = setup::network_of(&a.home, watch, Via::Wifi).map_err(e)?;
+                setup::network(&mut cable, &network).map_err(e)?;
+            }
             setup::wifi(&mut cable, &wifi).map_err(e)?;
-            cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
-            Ok("The Wi-Fi is in. The board restarts and joins it.".into())
+            restart(cable, port, true)?;
+            Ok("The board is on the Wi-Fi.".into())
         }
         Some("bridge") => {
             let every = opt(rest, "--every").and_then(|s| s.parse().ok()).unwrap_or(0);
@@ -307,6 +317,36 @@ fn wifi_of(rest: &[String]) -> Result<n333_zero::settings::Wifi, String> {
     setup::wifi_given(opt(rest, "--from").map(Path::new), &all(rest, "--time"))
 }
 
+/// What a `status` answer says of `key`, or nothing.
+fn value<'a>(said: &'a [(String, String)], key: &str) -> &'a str {
+    said.iter().find(|(k, _)| k == key).map_or("", |(_, v)| v)
+}
+
+/// How long the board has to join its Wi-Fi after it starts again: some ten
+/// seconds when the password is right, and it tries again when it is not.
+const JOIN: Duration = Duration::from_secs(45);
+
+/// Starts the board again to run by its new settings; `by_wifi`, waits until it
+/// is on its Wi-Fi. A wrong password shows only there: the board takes any.
+fn restart(cable: Cable, port: &Path, by_wifi: bool) -> Result<(), String> {
+    let e = |e: std::io::Error| e.to_string();
+    cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
+    if !by_wifi {
+        return Ok(());
+    }
+    drop(cable);
+    std::thread::sleep(Duration::from_secs(2));
+    let (mut cable, ..) = reach(port)?;
+    let until = std::time::Instant::now() + JOIN;
+    while std::time::Instant::now() < until {
+        if value(&cable.ask("status").map_err(e)?, "wifi").starts_with("joined=1") {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    Err("The board could not join the Wi-Fi. Check its name and password. The board uses 2.4 GHz.".into())
+}
+
 /// Puts this computer's network and a new identity into the board, and the
 /// language back if one was added.
 fn set_up(a: &Args) -> Result<String, String> {
@@ -315,7 +355,8 @@ fn set_up(a: &Args) -> Result<String, String> {
     let via = if opt(rest, "--via") == Some("wifi") { Via::Wifi } else { Via::Cable };
     let wifi = (via == Via::Wifi).then(|| wifi_of(rest)).transpose()?;
     let network = setup::network_of(&a.home, watch, via).map_err(e)?;
-    let mut cable = cable(a.port()?)?;
+    let port = a.port()?;
+    let mut cable = cable(port)?;
     let switch = cross::named(&a.home);
     let id = setup::setup(&mut cable, &keep(&a.home), &network, wifi.as_ref(), RECORDS, switch).map_err(e)?;
     // Before the switch, the crossing the board takes at it goes in now.
@@ -328,7 +369,7 @@ fn set_up(a: &Args) -> Result<String, String> {
     if let Some(code) = parts::language(&keep(&a.home)) {
         println!("  board: {}", parts::put_language(&mut cable, Some(&code)).map_err(e)?);
     }
-    cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
+    restart(cable, port, via == Via::Wifi)?;
     println!(
         "It joins the network of {} and reaches first: {}.",
         Identity(network.genesis).text(),
