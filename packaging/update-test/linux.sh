@@ -99,11 +99,14 @@ for wait in $(seq 0.2 0.2 4); do
   # What a person does next: the same button.
   if [ $kind = arch ] && ! /usr/lib/333/333-install --version >/dev/null 2>&1; then
     say "its installer is half written too: the package by hand, as after any cut of pacman"
-    pacman -U --noconfirm --overwrite '*' "$D/$file" >/dev/null || die "by hand it does not go in either"
+    # The three commands of spec/modules.md, section 8.
+    rm -f /var/lib/pacman/db.lck; rm -rf /var/lib/pacman/local/333-standard-*
+    pacman -U --noconfirm --overwrite 'usr/*' "$D/$file" >/tmp/hand 2>&1 || die "by hand it does not go in either: $(cat /tmp/hand)"
     /usr/lib/333/333-install back >/dev/null 2>&1 || true
     [ "$(known)" = $old ] || pacman -U --noconfirm $site/download/v$old/$file >/dev/null
   fi
-  $update "$D" "$O" >/tmp/cut 2>&1 || { [ "$(known)" = $new ] && grep -q "trouble older" /tmp/cut; } || die "it cannot be finished: $(cat /tmp/cut)"
+  again=$update; [ -e $update ] || again="/usr/lib/333/333-install put"
+  $again "$D" "$O" >/tmp/cut 2>&1 || { [ "$(known)" = $new ] && grep -q "trouble older" /tmp/cut; } || die "it cannot be finished: $(cat /tmp/cut)"
   is $new
 done
 is $new; say "$old to $new"

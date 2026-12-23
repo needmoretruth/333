@@ -412,8 +412,16 @@ by itself and the other systems offer it. The node starts again as the new versi
 home is not touched by any of this: a name, its keys, its backup and the settings are
 in no installer and in no place an installer writes to, so a power cut on the way costs
 at most the change of version, which the next try finishes. rpm and dpkg put the files in
-place at once, so the programs run after any cut; pacman writes them one by one, and a cut
-in that fraction of a second can leave one to install again by hand (`pacman -U FILE`).
+place at once, so the programs run after any cut. pacman takes the old files away and
+writes the new ones one by one, and a cut in that moment can leave the app without its
+programs, the name and the settings untouched. Then, as root, with the installer that was
+downloaded or a new one:
+
+```sh
+rm -f /var/lib/pacman/db.lck
+rm -rf /var/lib/pacman/local/333-standard-*
+pacman -U --overwrite 'usr/*' 333-standard-x86_64.pkg.tar.zst
+```
 
 **Going back.** The installer of the version before is kept, and its signature checked
 again when it is used. A version gone back from or put off is not offered again; the

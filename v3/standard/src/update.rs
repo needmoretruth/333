@@ -180,12 +180,15 @@ impl<'a> Change<'a> {
     fn install(&self, put: Option<(&Path, Option<&Path>)>, unseen: bool) -> Result<(), String> {
         match self.kind {
             Kind::Rpm | Kind::Deb | Kind::Arch => {
-                let mut words: Vec<&std::ffi::OsStr> = Vec::new();
-                match put {
-                    Some((new, old)) => words.extend([Some(new), old].into_iter().flatten().map(Path::as_os_str)),
-                    None => words.push("back".as_ref()),
+                let Some((new, old)) = put else { return as_root(PROGRAM, &["back".as_ref()]) };
+                let mut words: Vec<&std::ffi::OsStr> = [Some(new), old].into_iter().flatten().map(Path::as_os_str).collect();
+                if Path::new(LINUX_DIR).join(MODULE).is_file() {
+                    return as_root(MODULE, &words);
                 }
-                as_root(if put.is_some() { MODULE } else { PROGRAM }, &words)
+                // pacman writes the files one by one, and a power cut can come
+                // between them: what `update` runs does without it.
+                words.insert(0, "put".as_ref());
+                as_root(PROGRAM, &words)
             }
             Kind::Mac => self.mac(put.map(|(new, _)| new)),
             Kind::Windows => self.windows(put, unseen),
