@@ -198,7 +198,7 @@ fn way(ui: &Ui, ink: &mut Ink, cx: &Cx<'_>, rect: Rect) {
     let write = |at: Pos2, align: egui::Align2, text: &str, colour: Color32| {
         ui.painter().text(at, align, text, FontId::new(t.look.meta, FontFamily::Proportional), colour);
     };
-    let (key, vpn) = super::way::now(cx);
+    let (key, vpn) = super::chrome::goes(cx, &stage);
     let (points, stops) = route(key, from, to);
     if trouble.is_some() || !there {
         // It ends before the first place on its way, and the rest lies dark.

@@ -25,6 +25,8 @@ pub(super) fn is_line(t: &Tokens) -> bool {
 
 /// What the line says.
 struct Said {
+    /// Whether nothing goes across.
+    broken: bool,
     state: String,
     /// What the others see of this computer, or what goes out of it.
     seen: String,
@@ -43,6 +45,20 @@ fn through(cx: &Cx<'_>, s: &Status) -> (&'static str, String) {
         (_, Some((_, true)), _) => ("line.tor", tr(lang, "line.hidden").into()),
         (_, _, Some((name, true))) => ("line.by_vpn", say(lang, "line.vpn_named", &[name])),
         _ => ("line.direct", tr(lang, "line.seen").into()),
+    }
+}
+
+/// The way the prayers go at this moment, which may not be the one chosen: its
+/// name, and the VPN's.
+pub(super) fn goes(cx: &Cx<'_>, stage: &Stage) -> (&'static str, String) {
+    let (chosen, vpn) = super::way::now(cx);
+    let Some(s) = cx.snap.status.as_ref().filter(|_| stage.connected()) else { return (chosen, vpn) };
+    match (&s.round, &s.transport, &s.vpn) {
+        (Some(Round::Direct), ..) => ("way.direct", String::new()),
+        (Some(Round::Vpn), ..) => ("way.vpn", vpn),
+        (_, Some((_, true)), _) => ("way.tor", vpn),
+        (_, _, Some((name, true))) => ("way.vpn", name.clone()),
+        _ => ("way.direct", String::new()),
     }
 }
 
@@ -72,8 +88,17 @@ fn said(cx: &Cx<'_>, stage: &Stage) -> Said {
         Stage::Sending | Stage::Arrived => s.map_or(("home.starting", String::new()), |s| through(cx, s)),
     };
     let for_now = s.is_some_and(|s| matches!(s.round, Some(Round::Direct | Round::Vpn)));
-    Said { state: tr(lang, key).into(), seen, alarm: stage.alarm().or_else(|| for_now.then_some(false)), seeking: stage.seeking() }
+    Said {
+        broken: stage.alarm().is_some(),
+        state: tr(lang, key).into(),
+        seen,
+        alarm: stage.alarm().or_else(|| for_now.then_some(false)),
+        seeking: stage.seeking(),
+    }
 }
+
+/// Narrower than this the words stand in two lines.
+const NARROW: f32 = 700.0;
 
 /// The line under the words: whole while the node is among the others, open where
 /// it is broken off, a light going along it while it looks for them.
@@ -81,7 +106,7 @@ fn rule(ui: &Ui, t: &Tokens, said: &Said, bar: Rect, [from, to]: [f32; 2], ink: 
     let p = ui.painter();
     let y = bar.bottom() - 0.5;
     let quiet = Stroke::new(1.0, t.edge_strong);
-    if said.alarm.is_none() {
+    if !said.broken {
         p.hline(bar.x_range(), y, quiet);
         if said.seeking {
             if motion::less() {
@@ -99,11 +124,13 @@ fn rule(ui: &Ui, t: &Tokens, said: &Said, bar: Rect, [from, to]: [f32; 2], ink: 
     }
     // Its ends turn away from each other and nothing goes across.
     let (a, b) = (to + 6.0, to + 40.0);
+    // Under two lines of words there is less room.
+    let up = if bar.width() < NARROW { 5.0 } else { 9.0 };
     p.hline(bar.left()..=from, y, quiet);
     p.hline(from..=a, y, Stroke::new(2.0, ink));
-    p.line_segment([pos2(a, y), pos2(a + 9.0, y - 9.0)], Stroke::new(2.0, ink));
-    p.line_segment([pos2(b - 9.0, y + 0.0), pos2(b, y)], Stroke::new(1.0, ink));
-    p.line_segment([pos2(b - 9.0, y), pos2(b - 15.0, y - 6.0)], Stroke::new(1.0, ink));
+    p.line_segment([pos2(a, y), pos2(a + up, y - up)], Stroke::new(2.0, ink));
+    p.hline(b - 9.0..=b, y, Stroke::new(1.0, ink));
+    p.line_segment([pos2(b - 9.0, y), pos2(b - 9.0 - up * 0.67, y - up * 0.67)], Stroke::new(1.0, ink));
     p.hline(b..=bar.right(), y, quiet);
 }
 
@@ -114,7 +141,7 @@ pub(super) fn line(ui: &mut Ui, cx: &mut Cx<'_>) {
     let first = super::first::wanted(cx);
     let bar = ui.max_rect();
     let inner = bar.shrink2(vec2(f32::from(super::side(bar.width())), 0.0));
-    let narrow = bar.width() < 700.0;
+    let narrow = bar.width() < NARROW;
     let mut right = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::right_to_left(egui::Align::Center)));
     right.spacing_mut().item_spacing.x = 4.0;
     if first {
@@ -165,15 +192,25 @@ fn state(ui: &Ui, t: &Tokens, said: &Said, [from, edge]: [f32; 2], bar: Rect, in
         job.wrap = egui::text::TextWrapping::truncate_at_width(wide.max(40.0));
         p.layout_job(job)
     };
-    let state = cut(&said.state, t.look.label, ink, edge - from);
+    // `text` at `size`, or a little smaller to fit: the size it takes, and how wide it is at `size`.
+    let fit = |text: &str, size: f32, least: f32| {
+        let whole = p.layout_no_wrap(text.into(), FontId::new(size, FontFamily::Proportional), ink).size().x;
+        let size = (size * (edge - from) / whole.max(1.0)).clamp(least, size);
+        (size, whole)
+    };
+    let label = if narrow { fit(&said.state, t.look.label, 12.0).0 } else { t.look.label };
+    let state = cut(&said.state, label, ink, edge - from + 2.0);
     let end = from + state.size().x;
     let spoken = format!("{}. {}", said.state, said.seen);
     let whole = Rect::from_min_max(pos2(from, bar.top()), pos2(edge.max(end), bar.bottom()));
     ui.interact(whole, Id::unique("line-state"), Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &spoken));
     let mid = bar.center().y;
     if narrow {
-        let seen = cut(&said.seen, 12.5, t.dim, edge - from);
-        let two = !said.seen.is_empty();
+        // A little smaller where it would not fit; when a break was is said below as well.
+        let (size, whole) = fit(&said.seen, 12.5, 11.0);
+        let fits = whole * size / 12.5 <= edge - from + 1.0;
+        let seen = cut(&said.seen, size, t.dim, edge - from + 2.0);
+        let two = !said.seen.is_empty() && (fits || said.alarm != Some(true));
         let top = if two { mid - state.size().y + 1.0 } else { mid - state.size().y / 2.0 };
         p.galley(pos2(from, top.round()), state, ink);
         if two {
@@ -181,7 +218,7 @@ fn state(ui: &Ui, t: &Tokens, said: &Said, [from, edge]: [f32; 2], bar: Rect, in
         }
     } else {
         p.galley(pos2(from, (mid - state.size().y / 2.0).round()), state, ink);
-        let after = end + if said.alarm.is_some() { 52.0 } else { 18.0 };
+        let after = end + if said.broken { 52.0 } else { 18.0 };
         if edge - after > 120.0 {
             let seen = cut(&said.seen, t.look.meta, t.dim, edge - after);
             p.galley(pos2(after, (mid - seen.size().y / 2.0).round()), seen, t.dim);
@@ -268,17 +305,26 @@ pub(super) fn below(ui: &mut Ui, cx: &mut Cx<'_>) {
     let now = here(ui, cx);
     ui.painter().hline(bar.x_range(), bar.top() + 0.5, Stroke::new(1.0, t.edge_strong));
     let ways = std::iter::once((To::Picture(*cx.mine), "app.name")).chain(PAGES.into_iter().filter(|(to, _)| *to != To::Manual));
-    let one = bar.width() / 5.0;
+    let named = |key: &str| if key == "app.name" { NAME } else { tr(lang, key) };
+    // Each as wide as its word and an equal part of what is left.
+    let ways: Vec<(To, &str, f32)> = ways
+        .map(|(to, key)| {
+            let word = ui.painter().layout_no_wrap(named(key).into(), FontId::new(t.look.meta, FontFamily::Proportional), t.ink);
+            (to, key, word.size().x.max(36.0))
+        })
+        .collect();
+    let spare = (bar.width() - ways.iter().map(|w| w.2).sum::<f32>()) / 5.0;
     let mut left = bar.left();
-    for (to, key) in ways {
+    for (to, key, word) in ways {
+        let one = word + spare;
         let on = now == to;
-        let name = if key == "app.name" { NAME } else { tr(lang, key) };
+        let name = named(key);
         let rect = Rect::from_min_size(pos2(left, bar.top()), vec2(one, bar.height()));
         let r = ui.interact(rect, Id::unique(("below", key)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, name));
         let ink = if on || r.hovered() { t.ink } else { t.dim };
         let mut job = egui::text::LayoutJob::simple_singleline(name.into(), FontId::new(t.look.meta, FontFamily::Proportional), ink);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(one - 4.0);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(one - 2.0);
         let g = ui.painter().layout_job(job);
         ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
         if on {

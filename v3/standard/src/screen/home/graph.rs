@@ -469,7 +469,9 @@ impl Graph {
             return false;
         }
         self.left += gone.clamp(0.0, 0.06);
-        let mut moving = false;
+        // A frame shorter than a step cannot tell yet: the next one is drawn to
+        // see, or a quick screen would stop the movement halfway.
+        let mut moving = self.left < STEP;
         while self.left >= STEP {
             self.left -= STEP;
             moving = self.pull(STEP);
@@ -636,6 +638,18 @@ mod tests {
         g.hold(None);
         assert!(!run(&mut g, 6.0), "nothing moves for ever");
         assert!(g.others.first().is_some_and(|c| (c.at - home).length() < 0.005));
+    }
+
+    #[test]
+    fn a_quick_screen_sees_a_movement_to_its_end() {
+        for look in [&STANDARD, &ANON] {
+            let mut g = graph_of(look);
+            g.take(&shown(&names(4, 3), 7));
+            g.take(&shown(&names(4, 0), 8));
+            assert!((0..240).all(|_| g.step(1.0 / 240.0, false)), "asks for the next frame all the while");
+            assert!(!run(&mut g, 40.0), "and rests after it");
+            assert!(!g.step(0.05, false));
+        }
     }
 
     #[test]

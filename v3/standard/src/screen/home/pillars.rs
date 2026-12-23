@@ -102,6 +102,8 @@ pub(super) struct Board<'a> {
 
 /// The layers of a frame, from the ground up.
 struct Sheet {
+    /// How much of its glow each arrival keeps, so many at once do not burn out.
+    calm: f32,
     pools: Mesh,
     rings: Ink,
     floor: Ink,
@@ -210,6 +212,7 @@ impl Board<'_> {
     pub(super) fn draw(&self, graph: &Graph, own: &Seats, record: &[Prayer]) {
         let few = graph.standing() <= WORDED;
         let mut sheet = Sheet {
+            calm: 1.0,
             pools: Mesh::with_texture(self.glow),
             rings: Ink::new(self.pixels),
             floor: Ink::new(self.pixels),
@@ -351,6 +354,8 @@ impl Board<'_> {
         all.push((self.sight.away(graph.me.at), &graph.me, true));
         all.sort_by(|a, b| b.0.total_cmp(&a.0));
         let last = graph.others.len().max(1);
+        let arriving: f32 = graph.others.iter().map(|c| c.flash.powi(2)).sum();
+        sheet.calm = (150.0 / arriving.max(150.0)).sqrt();
         for (_, c, me) in all {
             // Going over to its own prayers the others sink where they stand, one after another.
             #[allow(clippy::cast_precision_loss, reason = "a turn among the lights")]
@@ -403,12 +408,13 @@ impl Board<'_> {
         let lit = near * (c.high / height(0)).min(1.0);
         sheet.up.square(tip, wide * if ours { 0.85 } else { 0.72 + 0.6 * hot }, thin(head, lit));
         if ours || hot > 0.02 {
+            let calm = sheet.calm;
             let reach = if me { 58.0 } else { 20.0 + 14.0 * hot };
             quad(
                 &mut sheet.glows,
                 tip,
                 reach,
-                self.shine(self.stone.mine, there * if ours { 0.55 } else { 0.0_f32 }.max(hot * 0.5) * if self.t.dark { 1.0 } else { 0.7 }),
+                self.shine(self.stone.mine, there * if ours { 0.55 } else { 0.0_f32 }.max(hot * 0.5 * calm) * if self.t.dark { 1.0 } else { 0.7 }),
             );
         }
         if me {
