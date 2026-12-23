@@ -132,6 +132,13 @@ pub(crate) fn names(dir: &Path, map: &[(&str, &str)]) -> io::Result<()> {
     std::fs::write(&h, hosts)?;
     std::fs::write(&r, "nameserver 127.0.0.1\n")?;
     sh(&["mount", "--bind", &h.to_string_lossy(), "/etc/hosts"])?;
+    // Often a link into the `/run` the lab covered: an older mount refuses a link to nowhere.
+    if let Ok(to) = std::fs::read_link("/etc/resolv.conf").map(|l| Path::new("/etc").join(l))
+        && !to.exists()
+    {
+        std::fs::create_dir_all(to.parent().unwrap_or(Path::new("/")))?;
+        std::fs::write(&to, "")?;
+    }
     sh(&["mount", "--bind", &r.to_string_lossy(), "/etc/resolv.conf"]).map(drop)
 }
 
