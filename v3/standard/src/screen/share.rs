@@ -190,6 +190,14 @@ fn still_refused(mut refused: Vec<Refused>, here: &Here) -> Vec<Refused> {
     refused
 }
 
+/// The copies still refused once a good one was taken: it took the place of the
+/// kept one, and a folder chosen by hand is done with. One on a drive that is
+/// still plugged in stays, so nobody opens it.
+fn after_a_good_one(mut refused: Vec<Refused>) -> Vec<Refused> {
+    refused.retain(|r| r.seen);
+    refused
+}
+
 fn refused_id() -> Id {
     Id::unique("share-refused")
 }
@@ -221,6 +229,8 @@ fn refused(ui: &Ui, cx: &Cx<'_>, here: &Here) -> Vec<Refused> {
         ui.data_mut(|d| d.insert_temp(Id::unique("share-check"), None::<Check>));
         if !j.ok && refuses(&j.said) {
             all.push(Refused { path: c.path, seen: false, said: j.said.clone() });
+        } else if j.ok && c.path.is_some() {
+            all = after_a_good_one(all);
         }
     }
     let all = still_refused(all, here);
@@ -737,6 +747,9 @@ mod tests {
         assert!(still_refused(drive, &gone).is_empty());
         // A folder no drive holds was written by hand, and stays refused.
         assert_eq!(still_refused(r(Some("/tmp/x")), &gone).len(), 1);
+        // A good one taken after it leaves only the one still on the drive.
+        assert!(after_a_good_one([r(Some("/tmp/x")), r(None)].concat()).is_empty());
+        assert_eq!(after_a_good_one(still_refused(r(Some("/media/A/333-0.333.0")), &with)).len(), 1);
         // The kept copy is refused until it is deleted.
         assert_eq!(still_refused(r(None), &Here::read("copy 0.333.0 9 9\n")).len(), 1);
         assert!(still_refused(r(None), &gone).is_empty());
