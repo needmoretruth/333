@@ -83,11 +83,6 @@ jobs:
         run: |
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked --no-fail-fast
-      - name: The Keychain or the Credential Manager takes a backup and gives it back
-        if: ${{ !cancelled() }}
-        working-directory: v3
-        shell: bash
-        run: N333_KEYRING_TEST=1 cargo test -p n333-keyring --locked
       - if: ${{ !cancelled() }}
         working-directory: v3/modules
         shell: bash

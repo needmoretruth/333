@@ -11,7 +11,6 @@
 #             no I/O, no clock, no randomness of their own. The whole protocol
 #             lives here.
 #   platform  n333-store-fs, n333-run-std. Files, sockets, the OS clock.
-#             n333-keyring: the operating system's password store.
 #             n333-zero: what the ESP32-S3 firmware (v3/firmware, its own
 #             workspace) and the computer that sets it up share.
 #   assembly  n333-nano (the `333-nano` binary) and its modules (n333-mod-*,
@@ -97,16 +96,6 @@ if-addrs = { version = "0.15", default-features = false }
 # DNS messages, for names looked up through the VPN rather than the machine's
 # resolver (`n333_run_std::egress`). MIT, no dependencies.
 simple-dns = { version = "0.13", default-features = false, features = ["std"] }
-# The operating system's password store (`n333-keyring`). On Linux it is a
-# service on the session's D-Bus, spoken to with rustbus (MIT): 90 KB of
-# program, against 1.0 MB for the zbus client the ready-made Secret Service
-# crates sit on (release profile, static musl, 2026-12-23). macOS and Windows
-# take the keyring project's own stores (MIT or Apache-2.0); Windows without
-# its search, which brings a regular expression engine.
-rustbus = "0.19"
-keyring-core = "1.1"
-apple-native-keyring-store = { version = "1.0", features = ["keychain"] }
-windows-native-keyring-store = { version = "1.1", default-features = false }
 
 # --- tests only ------------------------------------------------------------------
 # A second, independent SLH-DSA implementation, used only to cross-test the first:
@@ -126,7 +115,6 @@ n333-roll = { path = "crates/roll" }
 n333-engine = { path = "crates/engine" }
 n333-store-fs = { path = "crates/store-fs" }
 n333-modkit = { path = "crates/modkit" }
-n333-keyring = { path = "crates/keyring" }
 n333-run-std = { path = "crates/run-std" }
 n333-zero = { path = "crates/zero" }
 # The browser's side of n333-web (MIT or Apache-2.0). Pinned exactly: the

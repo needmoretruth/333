@@ -16,16 +16,24 @@ use std::process::Command;
 /// and nothing is listened on (`--listen` is only stated in the record).
 fn nano(home: &Path, args: &[&str]) -> (bool, String) {
     let base = ["--home", &home.to_string_lossy(), "--listen", "10.33.0.1:3333", "--no-default-sources", "--no-nearby", "--no-mainline"];
-    let out = Command::new(env!("CARGO_BIN_EXE_333-nano")).args(base).args(args).output();
+    // The home folder of a user of its own: the backup of a name is saved there.
+    let user = user(home);
+    let _ = std::fs::create_dir_all(&user);
+    let out = Command::new(env!("CARGO_BIN_EXE_333-nano")).args(base).args(args).env("HOME", &user).output();
     // Without the binary there is nothing to test: say so.
     let out = out.unwrap_or_else(|e| panic!("333-nano did not run: {e}"));
     (out.status.success(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
 }
 
+/// The home folder of the user whose node's folder is `home`.
+fn user(home: &Path) -> PathBuf {
+    home.parent().unwrap_or(home).to_path_buf()
+}
+
 fn fresh(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    dir
+    dir.join(".333-nano")
 }
 
 #[cfg(feature = "lab")]
@@ -37,7 +45,7 @@ fn begin_makes_a_network() {
     assert!(ok && said.contains("Your name: 3331"), "begin made a network: {said}");
     let (ok, said) = nano(&a, &["begin", &scripture.to_string_lossy()]);
     assert!(!ok && said.contains("already has a name"), "a second network in one home is refused: {said}");
-    let _ = std::fs::remove_dir_all(a);
+    let _ = std::fs::remove_dir_all(user(&a));
 }
 
 #[test]
@@ -49,7 +57,38 @@ fn join_makes_an_identity() {
     assert!(way.starts_with("direct ") && way.lines().count() == 1 && said.contains("IP address"), "it connects as was said, and says so: {way:?} {said}");
     let (ok, said) = nano(&b, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]);
     assert!(!ok && said.contains("already has a name"), "a second identity is refused, not made: {said}");
-    let _ = std::fs::remove_dir_all(b);
+    let _ = std::fs::remove_dir_all(user(&b));
+}
+
+/// What the user of a computer does with a backup, on the system this runs on:
+/// it is saved outside the node's folder when the name is made, shown again,
+/// moved, offered to `restore` once the folder is gone, and erased when asked.
+#[cfg(not(feature = "lab"))]
+#[test]
+fn the_backup_is_saved_shown_moved_and_erased() {
+    let home = fresh("backup");
+    let made = nano(&home, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]).1;
+    let code = made.lines().find_map(|l| l.strip_prefix("Your backup: ")).unwrap_or_else(|| panic!("no backup shown: {made}")).to_string();
+    let name = made.lines().find_map(|l| l.strip_prefix("Your name: ")).unwrap_or_else(|| panic!("no name shown: {made}")).to_string();
+    let file = user(&home).join("333-backups").join(format!("{name}.txt"));
+    let holds = |p: &Path| std::fs::read_to_string(p).is_ok_and(|t| t.contains(&code));
+    assert!(holds(&file) && made.contains(&file.display().to_string()), "it is saved, and says where: {made}");
+    assert!(!holds(&home.join("backup")), "the node's folder does not hold it");
+    let (ok, said) = nano(&home, &["backup"]);
+    assert!(ok && said.contains(&code), "it is shown again: {said}");
+    let (ok, said) = nano(&home, &["backup", "keep", "folder"]);
+    assert!(ok && holds(&home.join("backup")) && !file.exists(), "it moved to the node's folder: {said}");
+    let (ok, said) = nano(&home, &["backup", "keep", "computer"]);
+    assert!(ok && !holds(&home.join("backup")) && holds(&file), "and back: {said}");
+    let away = home.with_extension("away");
+    assert!(std::fs::rename(&home, &away).is_ok(), "the node's folder is gone");
+    assert_eq!(nano(&home, &["backup", "list"]).1.trim(), name, "its name is offered to restore");
+    assert!(std::fs::rename(&away, &home).is_ok());
+    let (ok, said) = nano(&home, &["backup", "keep", "none"]);
+    assert!(ok && said.contains(&code) && !file.exists() && !holds(&home.join("backup")), "it is erased, shown a last time: {said}");
+    let (ok, said) = nano(&home, &["backup"]);
+    assert!(!ok && !said.contains(&code), "and is not on this computer: {said}");
+    let _ = std::fs::remove_dir_all(user(&home));
 }
 
 /// A name search the window runs ends with the window: its input is the
@@ -66,6 +105,7 @@ fn a_search_ends_with_the_window_that_ran_it() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_333-nano"))
         .args(base)
         .args(["--threes", "15", "join", "3331xva3gh05d89r@10.33.0.1:3333"])
+        .env("HOME", user(&home))
         .env("N333_WINDOW_INPUT", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -96,5 +136,5 @@ fn a_search_ends_with_the_window_that_ran_it() {
     assert!(!status.success(), "no name is made: {said}");
     assert!(!home.join("identities").exists() || std::fs::read_dir(home.join("identities")).is_ok_and(|mut d| d.next().is_none()), "no identity was saved");
     assert!(!home.join("naming").exists(), "nothing says a search runs");
-    let _ = std::fs::remove_dir_all(home);
+    let _ = std::fs::remove_dir_all(user(&home));
 }

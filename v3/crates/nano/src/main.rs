@@ -53,7 +53,7 @@ struct Args {
     vpn: Option<String>,
     direct: bool,
     /// Where the backup of a name made or restored here is kept
-    /// (`--backup keyring|folder|none`).
+    /// (`--backup computer|folder|none`).
     backup: Option<Place>,
     command: Vec<String>,
 }

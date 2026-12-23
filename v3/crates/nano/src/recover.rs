@@ -106,13 +106,7 @@ pub(crate) fn turn(home: &Home, retire: bool) -> Result<String, String> {
     }
     drop(engine);
     let keeper = Keeper::of(home);
-    // A password store that will not open does not stand in the way: the user
-    // types the backup.
-    let kept = keeper.fitting(&inc).unwrap_or_else(|e| {
-        eprintln!("{e}");
-        None
-    });
-    let (backup, key) = secret(&first.seed, &inc, retire, kept)?;
+    let (backup, key) = secret(&first.seed, &inc, retire, keeper.fitting(&inc))?;
     let done = life::paused(home, || write_turn(home, &stored, &backup, key, retire))?;
     if let Some(now) = home.stored().ok().as_deref().and_then(<[Stored]>::first) {
         keeper.renamed(&backup, &now.inception.identity().text());

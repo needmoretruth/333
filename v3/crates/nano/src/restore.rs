@@ -11,8 +11,8 @@
 //! a new name the backup alone makes, and the others carry what they saw of
 //! the old name over to it (spec/stable.md 12.4).
 //!
-//! The user types the backup, or the name when this computer's password store
-//! still has its backup, and it is kept here from then on (`crate::keep`).
+//! The user types the backup, or the name when its backup is still saved on this
+//! computer, and it is kept here from then on (`crate::keep`).
 
 use crate::catalog::say;
 use crate::keep::Keeper;

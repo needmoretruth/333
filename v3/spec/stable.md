@@ -156,9 +156,11 @@ record) and never needs the backup or the recovery key. Where the backup is kept
 is the program's and its user's choice, and no other node can tell. Whoever holds
 it can rotate, retire and restore the identity, so a copy of a node's files that
 does not have it gives a thief none of the three. `333-nano` and 333 Standard
-offer three places, changed at any time (`333-nano backup keep`): the operating
-system's password store, which a copy of the folder leaves behind (the default);
-the node's folder (what is used where there is no such store); and nowhere on the
+offer three places, changed at any time (`333-nano backup keep`): a file of its
+own outside the node's folder, `333-backups/NAME.txt` in the user's home folder,
+readable by that user only (the default: a copy of the node's folder leaves it
+behind, and it is still there to restore from when that folder is lost); the
+node's folder (what is used where no such file can be written); and nowhere on the
 computer. The user has one secret to look after: losing it changes nothing in
 daily use and only takes rotation, retirement and restoring (section 4.3) away.
 Vectors: kind `backup`.

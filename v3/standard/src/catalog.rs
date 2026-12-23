@@ -232,8 +232,11 @@ mod tests {
         assert_eq!(from_nano(Lang::Ko, said), tr(Lang::Ko, "nano.backup.bad"));
         assert_eq!(from_nano(Lang::En, said), "That is not a backup. Check it and type it again.");
         assert_eq!(from_nano(Lang::Ko, "That backup is for another name. This node's name:\n3331abc"), "다른 이름의 백업입니다. 이 노드의 이름:\n3331abc");
-        let closed = "This computer's password store did not open.\nThe password store stayed locked.";
-        assert_eq!(from_nano(Lang::Ko, closed), "이 컴퓨터의 비밀번호 보관함을 열지 못했습니다.\n비밀번호 보관함이 잠긴 채로 있습니다.");
+        let taken = "It could not be saved. Nothing changed.\nThis file already holds another backup:\n/home/a/333-backups/3331abc.txt";
+        assert_eq!(
+            from_nano(Lang::Ko, taken),
+            "저장하지 못했습니다. 바뀐 것은 없습니다.\n이 파일에 이미 다른 백업이 있습니다.\n/home/a/333-backups/3331abc.txt"
+        );
         assert_eq!(from_nano(Lang::Ko, "Something else"), "Something else");
     }
 

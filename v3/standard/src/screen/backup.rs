@@ -15,7 +15,8 @@ use crate::link::Order;
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, card, field, option, para, row, section};
-use egui::{FontFamily, Id, Label, RichText, Ui};
+use egui::text::LayoutJob;
+use egui::{FontFamily, FontId, Id, Label, RichText, Ui};
 use n333_modkit::kept::Place;
 
 /// The job that reads the backup.
@@ -85,7 +86,7 @@ pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {
         code(ui, cx, &text, false);
         ui.add_space(12.0);
         let (words, ink) = match cx.snap.backup {
-            Some(Place::Keyring) => ("backup.kept.keyring", t.ink),
+            Some(Place::Computer) => ("backup.kept.computer", t.ink),
             Some(Place::Folder) => ("backup.kept.folder", t.ink),
             Some(Place::Nowhere) | None => ("backup.kept.none", t.bad),
         };
@@ -137,7 +138,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     ui.add(Label::new(RichText::new(tr(lang, "backup.title")).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
     ui.add_space(20.0);
-    let here = matches!(cx.snap.backup, Some(Place::Keyring | Place::Folder));
+    let here = matches!(cx.snap.backup, Some(Place::Computer | Place::Folder));
     let text = ended(cx, SHOW).filter(|d| d.ok).and_then(|d| backup_in(&d.said));
     if here && ended(cx, SHOW).is_none() && !running(cx, SHOW) && !open_state(ui, asked()) {
         ui.data_mut(|d| d.insert_temp(asked(), true));
@@ -173,17 +174,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 fn places(ui: &mut Ui, cx: &mut Cx<'_>, text: &str) {
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "backup.where"));
-    let store = if cfg!(target_os = "macos") {
-        "backup.keyring.mac"
-    } else if cfg!(windows) {
-        "backup.keyring.windows"
-    } else {
-        "backup.keyring"
-    };
+    file(ui, cx);
     let now = cx.snap.backup.unwrap_or(Place::Nowhere);
     let busy = running(cx, KEEP);
     for (place, name, about) in [
-        (Place::Keyring, store, "backup.keyring.about"),
+        (Place::Computer, "backup.computer", "backup.computer.about"),
         (Place::Folder, "backup.folder", "backup.folder.about"),
         (Place::Nowhere, "backup.nowhere", "backup.nowhere.about"),
     ] {
@@ -196,6 +191,29 @@ fn places(ui: &mut Ui, cx: &mut Cx<'_>, text: &str) {
         ui.add_space(tokens::GAP);
     }
     failed(ui, cx, KEEP);
+}
+
+/// The file it is in, whole, with a button that copies where that is.
+fn file(ui: &mut Ui, cx: &Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let Some(at) = cx.snap.backup_file.as_ref().map(|p| p.display().to_string()) else { return };
+    card(ui, &t, |ui| {
+        ui.add_space(6.0);
+        row(
+            ui,
+            tokens::CONTROL,
+            |ui| {
+                widgets::line(ui, RichText::new(tr(lang, "backup.file")).size(tokens::TEXT));
+            },
+            |ui| widgets::copy(ui, &t, &at, (tr(lang, "copy"), tr(lang, "copied"))),
+        );
+        // Broken where a line is full: a path has no words to keep whole.
+        let mut job = LayoutJob::simple(at.clone(), FontId::monospace(tokens::META), t.dim, ui.available_width());
+        job.wrap.break_anywhere = true;
+        ui.add(Label::new(job));
+        ui.add_space(16.0);
+    });
+    ui.add_space(tokens::GAP);
 }
 
 /// Why the job of kind `kind` failed, if it did.
@@ -222,8 +240,11 @@ fn missing(ui: &mut Ui, cx: &mut Cx<'_>, here: bool) {
             again = button(ui, &t, tr(lang, "backup.again"), false, true).clicked();
             ui.add_space(16.0);
         }
-        para(ui, &t, tr(lang, if here { "backup.put_back" } else { "backup.missing" }));
-        ui.add_space(12.0);
+        // Why it is not here says what to do as well.
+        if !here {
+            para(ui, &t, tr(lang, "backup.missing"));
+            ui.add_space(12.0);
+        }
         go = row(
             ui,
             tokens::CONTROL,

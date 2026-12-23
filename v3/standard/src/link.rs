@@ -81,6 +81,8 @@ pub struct Snapshot {
     /// Where the home keeps the backup of its name, `None` when it has none
     /// (`n333_modkit::kept`).
     pub backup: Option<Place>,
+    /// The file it is in.
+    pub backup_file: Option<PathBuf>,
 }
 
 /// What the user asked for.
@@ -342,7 +344,7 @@ impl Worker {
             };
             (s.status, s.installed, s.off, s.settings, s.contacts, s.has_identity) = (status, installed, off, settings, contacts, has_identity);
             s.way = way;
-            s.backup = backup;
+            (s.backup, s.backup_file) = backup.map_or((None, None), |(p, at)| (Some(p), at));
         });
     }
 
