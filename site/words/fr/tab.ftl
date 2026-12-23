@@ -30,12 +30,12 @@ tab-worker-title = Continuer à prier avec un service gratuit
 tab-worker-p = Pour prier sans onglet ouvert, mettez un worker 333 sur un service qui exécute du code à heures fixes. Les étapes ci-dessous prennent l'offre gratuite de Cloudflare Workers comme exemple ; tout service semblable capable de l'exécuter convient. Il se réveille une fois toutes les 333 minutes, envoie sa prière et se rendort. Il prie sous un nouveau nom à lui, que sa sauvegarde peut déplacer vers le programme à tout moment.
 tab-worker-step-account = Créez un <a href="https://dash.cloudflare.com/sign-up">compte Cloudflare</a>. C'est gratuit.
 tab-worker-step-make = Créez le worker dans un terminal, sur un ordinateur avec Node.js.
-tab-worker-step-backup = Notez la sauvegarde qu'il affiche. Elle n'apparaît que cette fois.
+tab-worker-step-backup = Notez la sauvegarde qu'il affiche. Elle est aussi dans <code>backup.txt</code>, dans le dossier du worker.
 tab-worker-step-deploy = Mettez le worker en ligne. La première fois, une fenêtre de connexion Cloudflare s'ouvre. Ouvrez une fois l'adresse qu'il donne, et il commence à prier.
 tab-worker-terms = C'est à vous de vérifier si les conditions du service le permettent, et d'en répondre.
 tab-worker-ai-title = Confier cela à une IA
 tab-worker-ai-p = Collez le texte ci-dessous dans un agent d'IA qui peut lancer des commandes (Claude Code, Codex et autres).
-tab-worker-ai-prompt = Lis https://the333.dev/ai/worker.md et suis-le pour mettre un worker 333 sur mon compte Cloudflare. Ne montre la sauvegarde qu'à moi et ne l'enregistre nulle part.
+tab-worker-ai-prompt = Lis https://the333.dev/ai/worker.md et suis-le pour mettre un worker 333 sur mon compte Cloudflare. Ne montre la sauvegarde qu'à moi.
 
 # The page a 333 worker shows at its own address (site/worker/worker.js), in the
 # visitor's language: the kit carries these words (/worker/words.json).

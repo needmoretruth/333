@@ -1,5 +1,6 @@
 //! The window's first card: who this node is. Its name's 3s large, then the name,
-//! then the affiliation, number and message it shows the others (`super::tag`).
+//! then the affiliation, number and message it shows the others (`super::tag`),
+//! and the way to its backup.
 //!
 //! A name's 3s are the hex digits its hash starts with (spec/stable.md 4.4);
 //! its text begins `3331` whatever their count. So the digits themselves are
@@ -100,6 +101,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             divider(ui, &t);
         }
         super::tag::rows(ui, cx);
+        super::backup::door(ui, cx);
     });
 }
 

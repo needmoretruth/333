@@ -30,12 +30,12 @@ tab-worker-title = 무료 서비스로 계속 기도하기
 tab-worker-p = 탭을 닫아 두어도 기도하게 하려면 정해진 때에 코드를 돌려 주는 서비스에 333 워커를 올리세요. 아래 순서는 Cloudflare Workers 무료 플랜을 예로 든 것이고 비슷한 서비스에서 돌릴 수 있다면 그것을 써도 됩니다. 333분마다 한 번 깨어나 기도를 보내고 다시 잡니다. 워커는 따로 새 이름으로 기도하고, 이 이름도 백업으로 언제든 프로그램으로 옮길 수 있습니다.
 tab-worker-step-account = <a href="https://dash.cloudflare.com/sign-up">Cloudflare 계정</a>을 만듭니다. 무료입니다.
 tab-worker-step-make = Node.js가 있는 컴퓨터의 터미널에서 워커를 만듭니다.
-tab-worker-step-backup = 화면에 나온 백업을 적어 둡니다. 딱 한 번만 나옵니다.
+tab-worker-step-backup = 화면에 나온 백업을 적어 둡니다. 워커 폴더의 <code>backup.txt</code>에도 들어 있습니다.
 tab-worker-step-deploy = 워커를 올립니다. 처음에는 Cloudflare 로그인 창이 열립니다. 올린 뒤 나오는 주소를 한 번 열면 기도를 시작합니다.
 tab-worker-terms = 그 서비스의 약관이 이렇게 쓰는 것을 허용하는지는 올리는 사람이 직접 찾아보고 책임집니다.
 tab-worker-ai-title = AI에게 맡기기
 tab-worker-ai-p = 명령을 실행할 수 있는 AI 에이전트(Claude Code, Codex 등)에 아래 글을 그대로 붙여 넣으세요.
-tab-worker-ai-prompt = https://the333.dev/ai/worker.md 를 읽고 순서대로 해서 내 Cloudflare 계정에 333 워커를 올려 줘. 백업은 나한테만 보여 주고 어디에도 저장하지 마.
+tab-worker-ai-prompt = https://the333.dev/ai/worker.md 를 읽고 순서대로 해서 내 Cloudflare 계정에 333 워커를 올려 줘. 백업은 나한테만 보여 줘.
 
 # The page a 333 worker shows at its own address (site/worker/worker.js), in the
 # visitor's language: the kit carries these words (/worker/words.json).

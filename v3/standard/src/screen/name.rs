@@ -39,14 +39,14 @@ fn takes(cx: &Cx<'_>, threes: u8, rate: f64) -> String {
     rough(cx.lang, s.max(1))
 }
 
-/// The choice of how many 3s the name starts with; returns it.
-pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>) -> u8 {
+/// The choice of how many 3s the name starts with, under `title`; returns it.
+pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>, title: &str) -> u8 {
     let (lang, t) = (cx.lang, cx.t);
     let id = Id::unique("first-name-threes");
     // While a search runs, its count is the choice: also one the window started
     // again on opening, before this window was asked anything.
     let mut picked = standing(cx.home).map(|s| s.want).or_else(|| ui.data(|d| d.get_temp::<u8>(id))).unwrap_or(CHOICES[0]);
-    section(ui, &t, tr(lang, "name.title"));
+    section(ui, &t, tr(lang, title));
     // The window's own measure, also while the nano searches, so the choices
     // keep the figure the user picked from. A search already running when the
     // window opened has the nano's: measuring beside it would count it slow.

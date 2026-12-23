@@ -30,12 +30,12 @@ tab-worker-title = 無料サービスで祈り続ける
 tab-worker-p = タブを閉じていても祈るように、決まった時刻にコードを動かせるサービスに333のワーカーを置きましょう。下の手順はCloudflare Workersの無料プランを例にしたもので、同じように動かせる似たサービスなら何を使ってもかまいません。333分ごとに一度起きて祈りを送り、また眠ります。ワーカーは自分の新しい名前で祈り、その名前もバックアップでいつでもプログラムへ移せます。
 tab-worker-step-account = <a href="https://dash.cloudflare.com/sign-up">Cloudflareのアカウント</a>を作ります。無料です。
 tab-worker-step-make = Node.jsが入ったコンピューターのターミナルでワーカーを作ります。
-tab-worker-step-backup = 表示されたバックアップを書き留めます。表示はこの一度だけです。
+tab-worker-step-backup = 表示されたバックアップを書き留めます。ワーカーのフォルダーの<code>backup.txt</code>にも入っています。
 tab-worker-step-deploy = ワーカーを置きます。初回はCloudflareのログイン画面が開きます。置いたあとに出るアドレスを一度開くと祈り始めます。
 tab-worker-terms = そのサービスの規約がこの使い方を認めているかは、置く人が自分で調べ、自分で責任を持ちます。
 tab-worker-ai-title = AIに任せる
 tab-worker-ai-p = コマンドを実行できるAIエージェント(Claude Code、Codexなど)に下の文をそのまま貼り付けてください。
-tab-worker-ai-prompt = https://the333.dev/ai/worker.md を読んで、その手順どおりに私のCloudflareアカウントに333のワーカーを置いて。バックアップは私にだけ見せて、どこにも保存しないで。
+tab-worker-ai-prompt = https://the333.dev/ai/worker.md を読んで、その手順どおりに私のCloudflareアカウントに333のワーカーを置いて。バックアップは私にだけ見せて。
 
 # The page a 333 worker shows at its own address (site/worker/worker.js), in the
 # visitor's language: the kit carries these words (/worker/words.json).

@@ -18,7 +18,7 @@ start-nano-title = 333-nano
 start-nano-p = 只有節點的程式，適合終端機、伺服器或小型機器。在 Linux 或 Mac 上，打開終端機：
 start-nano-installer = 安裝指令稿會為它所在的機器選好檔案，對照發布版本的 <code>SHA256SUMS</code> 檢查，然後放到 <code>~/.local/bin/333-nano</code>。它不啟動任何東西，也不需要密碼。<a href="/install.sh">先讀一讀</a>，它很短。
 start-nano-then = 然後建立你的節點並啟動：
-start-nano-after = <code>enter</code> 會建立你的節點並自己找到網路，同時只顯示一次備份字串，請記下來。<code>start</code> 讓節點現在執行，並在每次開機時再次執行。<code>333-nano status</code> 顯示是否已連線，<code>333-nano stop</code> 讓它停止，<code>333-nano help</code> 列出所有指令。
+start-nano-after = <code>enter</code> 會建立你的節點並自己找到網路，同時顯示備份字串。電腦丟了，憑它也能找回你的名字，請在別處也記一份。<code>333-nano backup</code> 可以隨時再看。<code>start</code> 讓節點現在執行，並在每次開機時再次執行。<code>333-nano status</code> 顯示是否已連線，<code>333-nano stop</code> 讓它停止，<code>333-nano help</code> 列出所有指令。
 start-nano-invite = 如果有人給了你邀請，就用它代替 <code>enter</code>。本站節點的邀請：
 start-nano-windows = 在 Windows 上，可以在 WSL2 裡執行 333-nano，或者使用內含 333-nano 的 333 Standard。
 start-zero-title = nano zero

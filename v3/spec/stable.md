@@ -140,7 +140,7 @@ copy does not hold (a rotation), or end the identity for good (a retirement).
 Both need a key no node holds.
 
 **The backup** is 32 random bytes from the operating system, made with the
-identity and shown to the user once, as bech32m text with the human-readable part
+identity and shown to the user as bech32m text with the human-readable part
 `333backup` (68 characters; shown in groups of four, spaces and case are ignored
 when it is typed back). Everything else comes out of it one way (FROZEN for
 document version 1):
@@ -151,11 +151,21 @@ document version 1):
   `H("333.v2.backup.recover", backup)`. The document's commitment to the next key
   is `H("333.v2.next", recovery public key)`.
 
-A node stores only the seed it runs on (and the identity's document and newest
-rotation record), never the backup or the recovery key, so its files give a thief
-neither. The user keeps one secret: losing it changes nothing in daily use and
-only takes rotation, retirement and restoring (section 4.3) away. Vectors: kind
-`backup`.
+A node runs on its seed (with the identity's document and newest rotation
+record) and never needs the backup or the recovery key. Where the backup is kept
+is the program's and its user's choice, and no other node can tell. Whoever holds
+it can rotate, retire and restore the identity, so a copy of a node's files that
+does not have it gives a thief none of the three. `333-nano` and 333 Standard
+offer three places, changed at any time (`333-nano backup keep`): a file of its
+own outside the node's folder, `333-backups/NAME.txt` in the user's home folder,
+readable by that user only (the default: a copy of the node's folder leaves it
+behind, and it is still there to restore from when that folder is lost, so both
+offer the names saved there when a computer without a node is to get one; the
+file of a retired name becomes `NAME-retired.txt` and is not offered); the
+node's folder (what is used where no such file can be written); and nowhere on the
+computer. The user has one secret to look after: losing it changes nothing in
+daily use and only takes rotation, retirement and restoring (section 4.3) away.
+Vectors: kind `backup`.
 
 Since 0.12 the recovery key no longer moves a key under the same document
 (kind 108 is refused, 12.3). It moves the identity once, to a new name with a
@@ -1548,7 +1558,8 @@ A Worker prays from a kit made ahead (`/worker.mjs` on the site, with the
 tab's WebAssembly): one identity, its address records signed every 90 epochs
 (as `n333_zero::ahead` signs a board's) and, for each epoch of the kit, its
 Hello and its Leaf, framed. The Worker holds no key or backup, signs and
-hashes nothing; the backup is shown once to the person who made the kit.
+hashes nothing; the backup is shown to the person who made the kit and stays in
+`backup.txt` beside it, which is not part of the worker.
 `kit.json` (format 1, FROZEN) names `identity`, `net` (epoch seconds),
 `genesis`, `made`, `first` and `count` (the epochs held), `records` (each
 `[epoch, offset, length]` in `kit.bin`), `bye` (`[offset, length]`), `table`

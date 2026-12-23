@@ -34,6 +34,7 @@ pub mod bridge;
 pub mod copy;
 pub mod frame;
 pub mod installed;
+pub mod kept;
 pub mod key;
 pub mod keyset;
 pub mod link;

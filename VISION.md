@@ -323,8 +323,8 @@ its unseen address is a second key beside it. All of it lives in one directory.
 
 **Where it stands.** One name can run many nodes, each a believer of its own.
 `333-nano node copy FILE` writes what another machine needs to run nodes of the same name,
-and `--node FILE` with `join` or `enter` starts them there. The backup string shown once
-when a name is made moves the name and all its nodes to a new key (`333-nano rotate`) if
+and `--node FILE` with `join` or `enter` starts them there. The backup string shown
+when a name is made, and again with `333-nano backup`, moves the name and all its nodes to a new key (`333-nano rotate`) if
 its files got out, or ends it for good (`333-nano retire`). The same string alone brings
 back a lost directory: `333-nano restore` on any machine runs the name and all its nodes
 again, their standing kept by the nodes that saw them, and moves them to a new key so a copy

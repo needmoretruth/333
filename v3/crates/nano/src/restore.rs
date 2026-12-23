@@ -11,12 +11,15 @@
 //! a new name the backup alone makes, and the others carry what they saw of
 //! the old name over to it (spec/stable.md 12.4).
 //!
-//! The backup stays in this process's memory only, as with `rotate`.
+//! The user types the backup, or the name when its backup is still saved on this
+//! computer, and it is kept here from then on (`crate::keep`).
 
 use crate::catalog::say;
+use crate::keep::Keeper;
 use crate::{io_error, life, recover};
 use n333_crypto::Backup;
 use n333_engine::{Owner, Sought};
+use n333_modkit::kept::Place;
 use n333_rules::epoch_at;
 use n333_run_std::{Home, open, save_roots, unix_now, write_identity};
 use n333_wire::{Identity, Inception};
@@ -32,16 +35,17 @@ const LIMIT: Duration = Duration::from_secs(600);
 const SETTLE: Duration = Duration::from_secs(30);
 
 /// `restore`: `added` is what adding the `--with` modules said.
-pub(crate) fn restore(home: &Home, added: String) -> Result<String, String> {
-    let typed = recover::ask_line(&say("backup.ask", &[]))?;
-    let backup = n333_wire::parse_backup(&typed).map(Backup::from_bytes).ok_or_else(|| say("backup.bad", &[]))?;
+pub(crate) fn restore(home: &Home, added: String, keep: Option<Place>) -> Result<String, String> {
+    let keeper = Keeper::of(home);
+    let backup = keeper.ask()?;
     let sought = Sought::of(&backup);
     let found = look(home, &sought)?;
     if found.is_empty() {
         return Err(say("restore.not_found", &[]));
     }
-    let done = write(home, &backup, &sought, found)?;
-    Ok(format!("{done}{added}{}", crate::direct::held_line(home)))
+    let (name, done) = write(home, &backup, &sought, found)?;
+    let kept = keeper.settle(&backup, &name.text(), keep);
+    Ok(format!("{done}\n{kept}{added}{}", crate::direct::held_line(home)))
 }
 
 /// Runs a node without an identity until it holds the documents `sought`
@@ -49,7 +53,7 @@ pub(crate) fn restore(home: &Home, added: String) -> Result<String, String> {
 fn look(home: &Home, sought: &Sought) -> Result<Vec<(Inception, u8)>, String> {
     let until = unix_now() + LIMIT.as_secs();
     life::spawn(home, &["seek", &until.to_string()])?;
-    eprintln!("{}", say("restore.looking", &[]));
+    println!("{}", say("restore.looking", &[]));
     let request = format!("seek {}", sought.to_text());
     let (started, mut changed) = (Instant::now(), Instant::now());
     let mut found: Vec<(Inception, u8)> = Vec::new();
@@ -62,7 +66,7 @@ fn look(home: &Home, sought: &Sought) -> Result<Vec<(Inception, u8)>, String> {
             found = now;
             changed = Instant::now();
             if !found.is_empty() {
-                eprintln!("{}", say("restore.found", &[&found.len().to_string()]));
+                println!("{}", say("restore.found", &[&found.len().to_string()]));
             }
         }
         if !found.is_empty() && changed.elapsed() >= SETTLE {
@@ -96,8 +100,8 @@ fn documents(lines: &str) -> Vec<(Inception, u8)> {
 }
 
 /// Makes what each found node runs on from now on and writes the home's
-/// identity files (the home has none); returns what to tell the user.
-fn write(home: &Home, backup: &Backup, sought: &Sought, found: Vec<(Inception, u8)>) -> Result<String, String> {
+/// identity files (the home has none); returns its name now and what to tell the user.
+fn write(home: &Home, backup: &Backup, sought: &Sought, found: Vec<(Inception, u8)>) -> Result<(Identity, String), String> {
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     let genesis = engine.genesis().ok_or_else(|| say("rotate.no_network", &[]))?;
     // The lost folder ran the name through Tor, as the address its records state
@@ -131,7 +135,7 @@ fn write(home: &Home, backup: &Backup, sought: &Sought, found: Vec<(Inception, u
     let was = found.first().map(|(d, _)| d.identity()).unwrap_or(Identity([0; 32]));
     let now = files.first().map_or(was, |m| m.inc.identity());
     let count = found.len().to_string();
-    Ok(if now == was { say("restore.done", &[&was.text(), &count]) } else { say("restore.done_moved", &[&was.text(), &now.text(), &count]) })
+    Ok((now, if now == was { say("restore.done", &[&was.text(), &count]) } else { say("restore.done_moved", &[&was.text(), &now.text(), &count]) }))
 }
 
 #[cfg(test)]

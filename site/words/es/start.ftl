@@ -18,7 +18,7 @@ start-nano-title = 333-nano
 start-nano-p = El nodo solo, para una terminal, un servidor o una máquina pequeña. En Linux o en un Mac, en una terminal:
 start-nano-installer = El instalador elige el archivo para la máquina en la que se ejecuta, lo comprueba con el <code>SHA256SUMS</code> de la versión y lo deja en <code>~/.local/bin/333-nano</code>. No pone nada en marcha ni pide contraseña. <a href="/install.sh">Léelo antes</a>; es corto.
 start-nano-then = Después, crea tu nodo y ponlo en marcha:
-start-nano-after = <code>enter</code> crea tu nodo y encuentra la red por sí solo, y muestra una vez una cadena de respaldo; anótala. <code>start</code> pone el nodo en marcha ahora y cada vez que arranca el ordenador. <code>333-nano status</code> muestra si está conectado, <code>333-nano stop</code> lo detiene y <code>333-nano help</code> lista todas las órdenes.
+start-nano-after = <code>enter</code> crea tu nodo y encuentra la red por sí solo, y muestra una cadena de respaldo, que te devuelve tu nombre si pierdes este ordenador; guarda una copia en otro sitio. <code>333-nano backup</code> la vuelve a mostrar. <code>start</code> pone el nodo en marcha ahora y cada vez que arranca el ordenador. <code>333-nano status</code> muestra si está conectado, <code>333-nano stop</code> lo detiene y <code>333-nano help</code> lista todas las órdenes.
 start-nano-invite = Si alguien te dio una invitación, úsala en lugar de <code>enter</code>. El nodo de este sitio tiene una:
 start-nano-windows = En Windows, ejecuta 333-nano en WSL2, o toma 333 Standard, que lo incluye.
 start-zero-title = nano zero

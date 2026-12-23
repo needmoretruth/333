@@ -1,16 +1,18 @@
-//! Surviving a leaked key: the backup shown once when an identity is made, and
-//! the two things it does later, `rotate` and `retire` (spec/stable.md 4.1, 7.5).
+//! Surviving a leaked key: the backup an identity is made from, and the two
+//! things it does later, `rotate` and `retire` (spec/stable.md 4.1, 7.5).
 //!
 //! A document of version 1 moves to a new name with a document the backup
 //! alone makes, signed by the backup's recovery key (spec/stable.md 12.4);
 //! its nodes go on under it as after a crossing.
 //!
-//! The user keeps one thing, the backup. The node's seed and the recovery
-//! bridges both come out of it one way, so the files on this computer never
-//! hold the backup or the recovery bridges: a copy of them lets a thief run the
-//! identity, not move or retire it (spec/stable.md 12.5). Losing the backup changes nothing day to day; it only
-//! takes these two commands away, and `restore` (`crate::restore`), which runs
-//! the identity again from the backup alone when this folder is lost.
+//! There is one thing to keep, the backup, and `crate::keep` keeps it where its
+//! owner chose. The node's seed and the recovery bridges both come out of it one
+//! way, so the files the node runs on hold neither: a copy of them lets a thief
+//! run the identity, not move or retire it (spec/stable.md 12.5), unless the
+//! owner keeps the backup among them. Losing the backup changes nothing day to
+//! day; it only takes these two commands away, and `restore`
+//! (`crate::restore`), which runs the identity again from the backup alone when
+//! this folder is lost.
 //!
 //! The nodes of the identity (spec/stable.md 4.2) all commit to the backup's
 //! recovery bridges, so one backup moves or retires them all: each node this home
@@ -19,6 +21,7 @@
 //! `333-nano node copy`).
 
 use crate::catalog::say;
+use crate::keep::{Keeper, filed};
 use crate::{io_error, life};
 use n333_crypto::bridge::Roots;
 use n333_crypto::{Backup, SecretKey, Seed, Suite};
@@ -26,7 +29,7 @@ use n333_engine::{Journal, Local, Move, Order, Owner, Sought, move_record, recov
 use n333_rules::{BASE_RULE, epoch_at};
 use n333_run_std::{Home, Node, Stored, open, unix_now};
 use n333_wire::{Identity, Inception, Kind, parse_backup};
-use std::io::{BufRead, Write};
+use std::io::{BufRead, IsTerminal, Write};
 
 /// The backup's text to write down: its name, then the rest in groups of four
 /// (spaces are ignored when it is typed back).
@@ -34,10 +37,13 @@ pub(crate) fn shown(b: &Backup) -> String {
     n333_wire::backup_grouped(b.as_bytes())
 }
 
-/// Shows `prompt` and reads one line from the terminal (or whatever stdin is).
+/// Reads one line, shown `prompt` where a person types it; a program that
+/// writes the line (333 Standard) reads only the answer.
 pub(crate) fn ask_line(prompt: &str) -> Result<String, String> {
-    eprint!("{prompt} ");
-    let _ = std::io::stderr().flush();
+    if std::io::stdin().is_terminal() {
+        eprint!("{prompt} ");
+        let _ = std::io::stderr().flush();
+    }
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line).map_err(|e| e.to_string())?;
     Ok(line)
@@ -47,8 +53,9 @@ pub(crate) fn ask_line(prompt: &str) -> Result<String, String> {
 /// before backups, its seed taken as one), and for a document of version 1
 /// the key its `next` commits to. An identity made before backups can only be
 /// retired, and anyone who copied the seed can do the same, so the user
-/// confirms by typing the identity.
-fn secret(seed: &Seed, inc: &Inception, retire: bool) -> Result<(Backup, Option<SecretKey>), String> {
+/// confirms by typing the identity, as they do when this computer keeps the
+/// backup (`kept`). A rotation takes a kept backup unasked.
+fn secret(seed: &Seed, inc: &Inception, retire: bool, kept: Option<Backup>) -> Result<(Backup, Option<SecretKey>), String> {
     let id = inc.identity().text();
     let own = Backup::from_bytes(*seed.as_bytes());
     let legacy = match inc.recovery {
@@ -63,8 +70,15 @@ fn secret(seed: &Seed, inc: &Inception, retire: bool) -> Result<(Backup, Option<
         let key = inc.recovery.is_none().then(|| SecretKey::derive(seed, 1));
         return if typed.trim() == id { Ok((own, key)) } else { Err(say("retire.not_confirmed", &[])) };
     }
-    let typed = ask_line(&say("backup.ask", &[]))?;
-    let backup = parse_backup(&typed).map(Backup::from_bytes).ok_or_else(|| say("backup.bad", &[]))?;
+    let backup = match kept {
+        Some(b) if !retire => b,
+        Some(b) => {
+            let typed = ask_line(&say("retire.confirm", &[&id]))?;
+            let agreed = typed.trim() == id || parse_backup(&typed).is_some_and(|t| &t == b.as_bytes());
+            if agreed { b } else { return Err(say("retire.not_confirmed", &[])) }
+        }
+        None => parse_backup(&ask_line(&say("backup.ask", &[]))?).map(Backup::from_bytes).ok_or_else(|| say("backup.bad", &[]))?,
+    };
     let fits = match inc.recovery {
         Some(pledged) => backup.recovery_roots().commitments() == pledged,
         None => backup.recovery().public().commitment() == inc.next,
@@ -91,8 +105,13 @@ pub(crate) fn turn(home: &Home, retire: bool) -> Result<String, String> {
         return Err(say("retire.already", &[&inc.identity().text()]));
     }
     drop(engine);
-    let (backup, key) = secret(&first.seed, &inc, retire)?;
-    life::paused(home, || write_turn(home, &stored, &backup, key, retire))
+    let keeper = Keeper::of(home);
+    let (backup, key) = secret(&first.seed, &inc, retire, keeper.fitting(&inc))?;
+    let done = life::paused(home, || write_turn(home, &stored, &backup, key, retire))?;
+    if let Some(now) = home.stored().ok().as_deref().and_then(<[Stored]>::first) {
+        keeper.renamed(&backup, &filed(&now.inception.identity().text(), retire));
+    }
+    Ok(done)
 }
 
 /// What a backup does to the documents of one identity in one epoch: moves

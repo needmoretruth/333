@@ -67,7 +67,9 @@ pub struct Done {
 /// Its words come back through the files `stem.out` and `stem.err` in the home,
 /// not pipes: on Windows the node that `start` leaves running inherits the
 /// nano's pipe handles, so a pipe would stay open, and the window wait, until
-/// that node ends.
+/// that node ends. What `enter`, `join` and `backup` print holds the backup, so
+/// it comes through a pipe and is never in a file of the home; none of the three
+/// leaves a node running.
 ///
 /// # Errors
 /// When the nano cannot be run or its files cannot be read.
@@ -81,7 +83,8 @@ pub fn nano(nano: &Path, home: &Path, words: &[&str], env: &[(String, String)], 
     let mut cmd = Command::new(nano);
     cmd.arg("--home").arg(home).args(words).envs(env.iter().map(|(k, v)| (k, v)));
     cmd.stdin(if input.is_some() || held { Stdio::piped() } else { Stdio::null() });
-    cmd.stdout(std::fs::File::create(&out)?).stderr(std::fs::File::create(&err)?);
+    let secret = says_the_backup(words);
+    cmd.stdout(if secret { Stdio::piped() } else { std::fs::File::create(&out)?.into() }).stderr(std::fs::File::create(&err)?);
     let mut child = os::no_window(&mut cmd).spawn()?;
     let mut pipe = child.stdin.take();
     if let (Some(text), Some(p)) = (input, pipe.as_mut()) {
@@ -92,15 +95,23 @@ pub fn nano(nano: &Path, home: &Path, words: &[&str], env: &[(String, String)], 
     if !held {
         drop(pipe.take());
     }
+    let mut said = Vec::new();
+    if let Some(mut p) = child.stdout.take() {
+        std::io::Read::read_to_end(&mut p, &mut said)?;
+    }
     let status = child.wait()?;
     drop(pipe);
-    let done = Output { status, stdout: std::fs::read(&out)?, stderr: std::fs::read(&err)? };
-    // Not left in the home: what `enter` and `join` print holds the backup, which
-    // must stay off this computer. (On Windows a node that `start` left running
-    // still holds the files open; they go with the next run.)
+    let done = Output { status, stdout: if secret { said } else { std::fs::read(&out)? }, stderr: std::fs::read(&err)? };
+    // On Windows a node that `start` left running still holds the files open;
+    // they go with the next run.
     let _ = std::fs::remove_file(&out);
     let _ = std::fs::remove_file(&err);
     Ok(done)
+}
+
+/// Whether what the nano prints for `words` can hold the backup.
+fn says_the_backup(words: &[&str]) -> bool {
+    words.iter().any(|w| matches!(*w, "enter" | "join" | "backup"))
 }
 
 /// The name of the files in the home a job of `kind` writes its words to while
@@ -177,14 +188,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let fake = dir.join("333-nano");
-        std::fs::write(&fake, "#!/bin/sh\necho \"entered $3\"\n").unwrap();
+        std::fs::write(&fake, "#!/bin/sh\nls \"$2\"\necho \"entered $3\"\n").unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
         let home = dir.join("home");
         let out = nano(&fake, &home, &["enter"], &[], None, false, "standard-job-enter").unwrap();
         assert!(out.status.success());
-        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "entered enter");
+        // While it runs, no file waits for what it prints: that holds the backup.
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "standard-job-enter.err\nentered enter");
         assert_eq!(std::fs::metadata(&home).unwrap().permissions().mode() & 0o777, 0o700);
-        assert!(!home.join("standard-job-enter.out").exists(), "what enter prints holds the backup");
+        assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -46,7 +46,7 @@ curl -fsSL https://the333.dev/install.sh | sh
 
 `enter` makes a new name and finds its way into the network. If someone gave you an invitation (`PIN@IP:PORT`), use `333-nano join INVITATION` instead. `start` runs the node now and every time the computer starts. `333-nano status` shows whether the node is connected.
 
-When your node is made, you are shown a backup string once. Write it down and keep it off the computer. If the node's folder is lost (a dead disk, a deleted folder, a new computer), `333-nano restore` with the backup string alone runs the same name again, with all its nodes. If your node's files ever get out, it lets you move your name to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use; only those three are lost.
+When your node is made, you are shown a backup string, and `333-nano backup` shows it again whenever you want it. It is saved in `333-backups` in your home folder, a file for each name, apart from the node's folder; `333-nano backup keep folder` puts it in the node's folder instead, `none` keeps it off the computer, and `computer` puts it back. Keep a copy somewhere other than this computer too. If the node's folder is lost (a dead disk, a deleted folder, a new computer), `333-nano restore` with the backup string alone runs the same name again, with all its nodes. If your node's files ever get out, it lets you move your name to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use; only those three are lost.
 
 ### Giving 333 to someone without the internet
 
