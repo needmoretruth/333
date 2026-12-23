@@ -8,9 +8,16 @@ use crate::ui::fonts::strong;
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, field, note, option_beside, panel, para, section, segments};
 use egui::{Id, Label, RichText, Ui};
+use std::sync::LazyLock;
 
 /// What can be handed on, by the module's words.
 pub(super) const WORDS: [&str; 6] = ["same", "windows", "mac", "linux", "nano", "all"];
+
+/// The kinds of computer the app itself is made for.
+pub(super) const SYSTEMS: [&str; 5] = ["x86_64-linux", "aarch64-linux", "x86_64-windows", "aarch64-macos", "x86_64-macos"];
+
+/// The kind of this one.
+static THIS: LazyLock<String> = LazyLock::new(|| format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS));
 
 /// The kinds of computer, the places, and the button.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
@@ -60,7 +67,11 @@ fn whom(ui: &mut Ui, cx: &Cx<'_>, here: &Here) -> &'static str {
         picked = "windows";
     }
     for w in WORDS.into_iter().filter(|w| *w != "same" || same) {
-        let about = tr(lang, &format!("share.for.{w}.about"));
+        let mut about = tr(lang, &format!("share.for.{w}.about")).to_string();
+        // An app for one kind of Mac does not run on every Mac: said by name.
+        if w == "same" && SYSTEMS.contains(&THIS.as_str()) {
+            about = format!("{} · {about}", tr(lang, &format!("share.system.{}", THIS.as_str())));
+        }
         let more = match here.choice(w).and_then(|c| c.has.as_ref()) {
             Some((_, 0, _)) => String::new(),
             Some((_, all, _)) if w == "same" => say(lang, "share.about.size", &[&size(*all)]),
@@ -68,7 +79,7 @@ fn whom(ui: &mut Ui, cx: &Cx<'_>, here: &Here) -> &'static str {
             Some((_, all, _)) => say(lang, "share.fetch", &[&size(*all)]),
             None => tr(lang, "share.fetch.some").to_string(),
         };
-        if option_beside(ui, &t, tr(lang, &format!("share.for.{w}")), about, &more, picked == w).clicked() {
+        if option_beside(ui, &t, tr(lang, &format!("share.for.{w}")), &about, &more, picked == w).clicked() {
             picked = w;
         }
         ui.add_space(8.0);

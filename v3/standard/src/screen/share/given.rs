@@ -34,7 +34,14 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
     section(ui, &t, tr(lang, "share.given"));
     // A newer 333 than any known here, on a drive that is plugged in.
     let known = here.choice("all").and_then(|c| c.has.as_ref()).map(|(v, _, lack)| (v.clone(), *lack == 0));
-    let found = here.found.iter().find(|(v, _)| known.as_ref().is_none_or(|(k, whole)| n333_modkit::manifest::newer(v, k) || (!whole && v == k))).cloned();
+    // What this window just wrote there is nobody else's.
+    let ours = find(cx, EXPORT).and_then(|j| value(&j.said, "gave").or_else(|| value(&j.said, "there"))).unwrap_or_default();
+    let found = here
+        .found
+        .iter()
+        .filter(|(_, p)| p != ours)
+        .find(|(v, _)| known.as_ref().is_none_or(|(k, whole)| n333_modkit::manifest::newer(v, k) || (!whole && v == k)))
+        .cloned();
     let shown = panel(ui, &t, |ui| {
         if runs(cx, TAKE) {
             working(ui, cx, TAKE);
@@ -115,7 +122,7 @@ fn came(ui: &mut Ui, cx: &Cx<'_>, j: &Done) {
         }
         // Not checked is not wrong.
         let open = value(&j.said, "trouble").is_some_and(|r| r.starts_with("unproven") || r.starts_with("no-list"));
-        ui.add(Label::new(RichText::new(trouble(cx, &j.said)).size(tokens::LABEL).color(if open { t.ink } else { t.bad })).wrap());
+        ui.add(Label::new(RichText::new(trouble(cx, &j.said, false)).size(tokens::LABEL).color(if open { t.ink } else { t.bad })).wrap());
         return;
     }
     let version = |key: &str| value(&j.said, key).map(|v| v.split(' ').next().unwrap_or_default().to_string());
