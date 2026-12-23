@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/core", "crates/net", "crates/store", "crates/cli", "crates/notices", "crates/site"]
+# A bare `cargo test` here is about the site. The rest is the 0.10 program, whose tests start nodes
+# and ask the router of the network they run on: they are asked for by name (--workspace, as CI does).
+default-members = ["crates/site"]
 
 [workspace.package]
 version = "0.10.3"
