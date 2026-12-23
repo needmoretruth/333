@@ -12,6 +12,7 @@
 //! ```text
 //! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang en|ko]
 //!              [--theme system|dark|light] [--expert on|off] [--size WxH]
+//!              [--manual PAGE]
 //! ```
 
 #![forbid(unsafe_code)]
@@ -42,6 +43,7 @@ struct Args {
     theme: Option<Theme>,
     expert: Option<bool>,
     size: Option<[f32; 2]>,
+    manual: Option<String>,
 }
 
 /// The `333-nano` beside this program, else the one on the PATH.
@@ -57,7 +59,7 @@ fn size(word: &str) -> Option<[f32; 2]> {
 
 fn args() -> Result<Args, String> {
     let home = n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"));
-    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None };
+    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None, manual: None };
     let mut it = std::env::args().skip(1);
     while let Some(w) = it.next() {
         let mut value = || it.next().ok_or_else(|| w.clone());
@@ -69,6 +71,7 @@ fn args() -> Result<Args, String> {
             "--theme" => a.theme = Some(Theme::of_word(&value()?).ok_or_else(|| w.clone())?),
             "--expert" => a.expert = Some(value()? == "on"),
             "--size" => a.size = Some(size(&value()?).ok_or_else(|| w.clone())?),
+            "--manual" => a.manual = Some(value()?),
             _ => return Err(w),
         }
     }
@@ -106,6 +109,9 @@ fn main() -> ExitCode {
         title,
         options,
         Box::new(move |cc| {
+            if let Some(page) = a.manual {
+                n333_standard::screen::manual::open_at(&cc.egui_ctx, &page);
+            }
             let ctx = cc.egui_ctx.clone();
             let link = link::Link::start(home.clone(), nano, start, Box::new(move || ctx.request_repaint()));
             Ok(Box::new(app::App::new(link, home, prefs)))

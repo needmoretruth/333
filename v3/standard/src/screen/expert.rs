@@ -4,7 +4,7 @@
 //! apply when the node starts, so Apply saves them and restarts it.
 
 use super::draft::{Draft, NEIGHBOURS_RANGE, WATCH_RANGE, Wrong};
-use super::{Cx, setting};
+use super::{Cx, explained, setting};
 use crate::catalog::{Lang, bytes, count, say, tr};
 use crate::clock;
 use crate::link::Order;
@@ -32,7 +32,7 @@ fn toggle(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &mut bool, enabled: bool) 
     let t = cx.t;
     let (name, about) = (tr(lang, key), about_of(lang, key));
     let on = *value;
-    if setting(ui, cx, name, about, |ui| switch(ui, &t, Id::unique(("set", key)), on, enabled, name).clicked()) {
+    if explained(ui, cx, key, name, about, |ui| switch(ui, &t, Id::unique(("set", key)), on, enabled, name).clicked()) {
         *value = !on;
     }
 }
@@ -47,14 +47,14 @@ fn about_of(lang: Lang, key: &str) -> &'static str {
 fn short_field(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &mut String, hint: &str, width: f32) {
     let t = cx.t;
     let lang = cx.lang;
-    setting(ui, cx, tr(lang, key), about_of(lang, key), |ui| field(ui, &t, value, hint, width, 1));
+    explained(ui, cx, key, tr(lang, key), about_of(lang, key), |ui| field(ui, &t, value, hint, width, 1));
 }
 
 /// A row with its name, then a field of several lines across the card.
 fn long_field(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &mut String, hint: &str) {
     let t = cx.t;
     let lang = cx.lang;
-    setting(ui, cx, tr(lang, key), about_of(lang, key), |_| ());
+    explained(ui, cx, key, tr(lang, key), about_of(lang, key), |_| ());
     field(ui, &t, value, hint, ui.available_width(), 2);
     ui.add_space(12.0);
 }
@@ -119,7 +119,7 @@ fn node_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
     let connections = s.map_or("–".to_string(), |s| say(lang, "set.connections.value", &[&count(s.sealed), &count(s.plain)]));
     card(ui, &t, |ui| {
         for (key, value) in [("set.epoch", epoch), ("set.watching", watching), ("set.connections", connections)] {
-            setting(ui, cx, tr(lang, key), about_of(lang, key), |ui| {
+            explained(ui, cx, key, tr(lang, key), about_of(lang, key), |ui| {
                 ui.add(egui::Label::new(RichText::new(value).size(tokens::TEXT).color(t.dim)).selectable(false));
             });
             divider(ui, &t);

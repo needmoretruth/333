@@ -42,6 +42,7 @@ Default layout in the node's home:
 | `modules/off` | `off <name>` per module the user switched off (`333-nano module off NAME`): it stays installed with its data and settings, the node does not start it, and a Tor module switched off does not carry the node, which then does not connect at all until its user chooses (section 4, "The way of a home") |
 | `modules/previous/` | the version the last update of each module (and of `333-nano`) replaced, laid out as `modules/` |
 | `way` (in the home itself, outside `modules/`) | how the node connects, one line per change, the last whole one in force: `tor <module> <unix ms>` with the VPN Tor itself goes through after it if any, `vpn <unix ms> <interface> [<address>]`, `direct <unix ms>`, or `unknown <unix ms>` where a held node could not read how it had connected (section 4, "The way of a home") |
+| `kill-switch` (beside `way`) | whether the kill switch is off, in one line: `off <unix ms> <the last line of way>`, or `on <unix ms>`; anything else, and no file, is on (section 4, "The kill switch") |
 | `modules/share/copy.zip` | the whole copy of 333 the module `share` keeps to hand on (section 6) |
 | `modules/staged/` | checked files `333-mod-update` brought; installed only by a user's command |
 
@@ -153,6 +154,32 @@ before 0.12 read it.
   (`vpn-proxy` in their Setup). `333-nano status` and 333 Standard say why and what
   ends it. A home that ran through Tor is held also while a VPN is there: its name
   would be tied to the VPN's address.
+- **The kill switch.** That a node whose Tor or VPN is gone is held is its kill
+  switch: on in every home, and its user's to turn off for the way the home goes
+  now (`333-nano kill-switch off`; through Tor `off` only says what others can see
+  then, and `off yes` does it; 333 Standard asks in its window). Off, the node goes
+  on directly while its Tor or VPN is gone, and back to it once it is there. It is
+  off only while the file `kill-switch` is one whole line that repeats the last line
+  of `way` byte for byte: a file missing, cut short or broken, a `way` that is
+  missing or changed, and another way chosen all mean on, also in a node that is
+  going directly at that moment, which reads both files at every tick (500 ms). A
+  release that knows no kill switch does not read the file and holds.
+- The node waits before it goes directly, so a short break does not show the
+  address: 10 seconds for a VPN, 20 for a Tor module that was ready in this run, 180
+  for one that is starting, none where no Tor module is on. Meanwhile its own sockets
+  stay shut as in a held node, so it asks no router, sends no beacon, searches no
+  BitTorrent DHT and takes no connection from outside. What goes out goes through
+  one SOCKS5 port of the node on loopback, which its own dials and the programs
+  beside it use as they use Tor's (`way-now` in `status`, `stable.md` 10). Names are
+  asked of the resolvers of the VPN lock, not of the machine's, and an onion address
+  of nobody. Tor through a VPN goes through that VPN alone while only Tor is gone.
+- Turning the kill switch on shuts that port, ends every connection, dial and
+  question in it, and then answers `reloaded`: from then on nothing leaves. The same
+  happens within a tick when either file is lost.
+- One rule says how a program beside the node reaches outside
+  (`n333_modkit::way::out`): directly only in a home whose way is direct; else through
+  the proxy of its Tor module or VPN; else, with the kill switch off, through the port
+  the running node names; else not at all.
 - A home without the file (made by 0.333.0 or before) is read once and the file
   written: a Tor module that is on, or the VPN lock, is its way. It is held, and
   its user asked once, where Tor was ever set up in it (`modules/tor/` or

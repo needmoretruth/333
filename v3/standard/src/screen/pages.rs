@@ -4,7 +4,7 @@
 //! name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, me, names, read, setting, share, tag, way};
+use super::{Cx, backup, manual, me, names, read, setting, share, tag, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
@@ -114,17 +114,28 @@ const DOORS: [(Page, &str); 4] = [(Page::Name, "names.own"), (Page::Believers, "
 
 /// The words of the header that lead to the pages, from the right.
 pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let reading = manual::reading(ui.ctx());
     let open_page = current(ui, cx);
     let tight = ui.ctx().content_rect().width() < 560.0;
+    let pad = if tight { 4.0 } else { 13.0 };
     let between = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
+    // A narrow window has the manual among the answers of the first screen.
+    if !tight && widgets::menu_word(ui, &cx.t, tr(cx.lang, "manual.title"), reading, pad).clicked() {
+        if reading {
+            manual::leave(ui.ctx());
+        } else {
+            manual::go(ui.ctx(), None, 0);
+        }
+    }
     for (page, key) in DOORS.into_iter().rev() {
-        let here =
+        let on =
             page == open_page || matches!(open_page, Page::Share | Page::Read) && page == Page::Settings || open_page == Page::Backup && page == Page::Name;
-        if widgets::menu_word(ui, &cx.t, tr(cx.lang, key), here, if tight { 4.0 } else { 13.0 }).clicked() {
+        if widgets::menu_word(ui, &cx.t, tr(cx.lang, key), on && !reading, pad).clicked() {
             if open_page == Page::Backup {
                 backup::close(ui, cx);
             }
-            open(ui, if page == open_page { Page::Main } else { page });
+            manual::leave(ui.ctx());
+            open(ui, if page == open_page && !reading { Page::Main } else { page });
         }
     }
     ui.spacing_mut().item_spacing.x = between;

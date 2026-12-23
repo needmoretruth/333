@@ -50,6 +50,7 @@ resvg = { version = "0.50", default-features = false }
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 
 [dev-dependencies]
+n333-rules = { path = "../crates/rules" }
 # Reads the carried fonts' character maps in a test (already in the build through
 # egui's text; MIT or Apache-2.0).
 skrifa = "0.44"

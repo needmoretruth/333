@@ -17,6 +17,17 @@ pub enum Touch {
     Alone,
 }
 
+/// Where a node whose own way is gone goes instead, its kill switch off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Round {
+    /// Nowhere yet: it waits a little for its way to come back.
+    Soon,
+    /// Straight out.
+    Direct,
+    /// Through the VPN that Tor went through, without Tor.
+    Vpn,
+}
+
 /// One module as the node reports it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ModuleState {
@@ -107,6 +118,8 @@ pub struct Status {
     pub held: Option<String>,
     /// The VPN lock, when it is on: the VPN's name and whether it is up.
     pub vpn: Option<(String, bool)>,
+    /// Where it goes while its way is gone and the kill switch is off (`way-now`).
+    pub round: Option<Round>,
     /// Whether this node's own identity is standing by its own record: present in
     /// at least two thirds of its marked epochs, and in one at least.
     pub own_standing: bool,
@@ -182,6 +195,7 @@ impl Status {
     pub fn parse(text: &str) -> Self {
         let mut s = Self { net: 19_980, ..Self::default() };
         let mut sealed_plain = [0u64; 4];
+        let mut kill_switch = true;
         for line in text.lines() {
             let (key, rest) = line.split_once(' ').unwrap_or((line, ""));
             let number = || rest.trim().parse::<u64>().ok();
@@ -216,6 +230,15 @@ impl Status {
                     s.transport = Some((name, field(rest, "ready") == Some("1")));
                 }
                 "way-held" => s.held = Some(rest.trim().trim_matches('-').to_string()),
+                "kill-switch" => kill_switch = rest.trim() != "off",
+                "way-now" => {
+                    s.round = match rest.split(' ').next() {
+                        Some("none") => Some(Round::Soon),
+                        Some("direct") => Some(Round::Direct),
+                        Some("vpn") if s.transport.is_some() => Some(Round::Vpn),
+                        _ => None,
+                    }
+                }
                 // `vpn NAME up=0|1 socks=...`: a name may hold spaces.
                 "vpn" => {
                     let name = rest.rsplit_once(" up=").map_or(rest, |(n, _)| n).to_string();
@@ -233,6 +256,7 @@ impl Status {
                 _ => {}
             }
         }
+        s.round = s.round.filter(|_| !kill_switch);
         let [si, so, pi, po] = sealed_plain;
         (s.sealed, s.plain) = (si + so, pi + po);
         s
@@ -349,6 +373,12 @@ mod tests {
         assert_eq!((s.held, held("held 4\nway-held arti\n"), held("way-held -\n")), (None, Some("arti".into()), Some(String::new())));
         assert_eq!(Status::parse("vpn Proton VPN up=0 socks=127.0.0.1:9\n").vpn, Some(("Proton VPN".to_string(), false)));
         assert_eq!(Status::parse("vpn wg0 up=1 socks=127.0.0.1:9\n").vpn, Some(("wg0".to_string(), true)));
+        let round = |t: &str| Status::parse(t).round;
+        assert_eq!(round("vpn wg0 up=0 socks=127.0.0.1:9\nkill-switch off\nway-now direct socks=127.0.0.1:8\n"), Some(Round::Direct));
+        assert_eq!(round("vpn wg0 up=0 socks=127.0.0.1:9\nkill-switch on\nway-now none\n"), None, "held, not about to go out");
+        assert_eq!(round("vpn wg0 up=1 socks=127.0.0.1:9\nkill-switch off\nway-now vpn\n"), None, "its own way");
+        assert_eq!(round("transport arti ready=0\nkill-switch off\nway-now vpn socks=127.0.0.1:9\n"), Some(Round::Vpn));
+        assert_eq!(round("transport arti ready=0\nkill-switch off\nway-now none\n"), Some(Round::Soon));
         assert!(!s.own_standing, "standing with no epoch present is no believer yet, and another's line is not its own");
         assert!(Status::parse("identity 3331aa local=1 seen=2 present=1 absent=0 standing=1 now=1\n").own_standing);
         assert!(!Status::parse("identity 3331aa local=1 seen=9 present=2 absent=6 standing=0 now=1\n").own_standing);

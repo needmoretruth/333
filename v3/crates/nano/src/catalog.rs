@@ -23,7 +23,7 @@ mod tests {
     use super::*;
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 192] = [
+    const KEYS: [&str; 205] = [
         "backup.ask",
         "backup.ask_or_name",
         "backup.bad",
@@ -216,6 +216,19 @@ mod tests {
         "status.refused.pin",
         "status.refused.genesis",
         "status.refused.no-network",
+        "kill.on_tor",
+        "kill.on_vpn",
+        "kill.off_tor",
+        "kill.off_vpn",
+        "kill.ask",
+        "kill.none",
+        "status.direct_tor",
+        "status.direct_held",
+        "status.direct_vpn",
+        "status.vpn_for_tor",
+        "status.soon_tor",
+        "status.soon_vpn",
+        "vpn.on_down_open",
     ];
 
     #[test]

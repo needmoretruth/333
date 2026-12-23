@@ -5,12 +5,12 @@
 //! name carries them and nothing is searched. This node's own are on top
 //! (`super::me`).
 
-use super::Cx;
 use super::me::threes;
+use super::{Cx, section_explained};
 use crate::catalog::{say, tr};
 use crate::status::Name;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, card, divider, section};
+use crate::ui::widgets::{self, card, divider};
 use egui::{RichText, Ui};
 use n333_wire::MARK_STEP;
 
@@ -49,7 +49,7 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>) {
     if marked.is_empty() && ahead.is_none() {
         return;
     }
-    section(ui, &t, tr(lang, "names.title"));
+    section_explained(ui, cx, /* i */ "names.title");
     card(ui, &t, |ui| {
         if let Some((want, best, done)) = ahead {
             ui.add_space(8.0);

@@ -209,6 +209,19 @@ pub fn bytes(n: u64) -> String {
     format!("{value:.1}{}", UNITS.get(unit).unwrap_or(&"PB"))
 }
 
+/// Every text of the window in `lang` (the manual's test of what it quotes).
+#[cfg(test)]
+pub(crate) fn texts(lang: Lang) -> Vec<&'static str> {
+    table().iter().filter(|((l, _), _)| *l == lang.code()).map(|(_, text)| *text).collect()
+}
+
+/// Whether Korean `text` has what marks a machine's: see the test below.
+#[cfg(test)]
+pub(crate) fn machine_korean(text: &str) -> bool {
+    const ENDINGS: [&str; 16] = ["지만", "고", "며", "는데", "은데", "ㄴ데", "면서", "어서", "아서", "니까", "으나", "거나", "든지", "도록", "과", "와"];
+    ENDINGS.iter().any(|e| text.contains(&format!("{e},"))) || text.contains(['\u{2014}', '\u{2013}', '\u{b7}', '\u{30fb}']) || text.contains(" - ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,10 +346,7 @@ mod tests {
     /// and dashes or middle dots. The plain sentence has none of them.
     #[test]
     fn korean_lines_read_as_people_write() {
-        const ENDINGS: [&str; 16] = ["지만", "고", "며", "는데", "은데", "ㄴ데", "면서", "어서", "아서", "니까", "으나", "거나", "든지", "도록", "과", "와"];
-        let machine = |text: &str| {
-            ENDINGS.iter().any(|e| text.contains(&format!("{e},"))) || text.contains(['\u{2014}', '\u{2013}', '\u{b7}', '\u{30fb}']) || text.contains(" - ")
-        };
+        let machine = machine_korean;
         assert!(machine("환영하지만, 지금") && machine("막혀 있고, 쓰는") && machine("노드 \u{2014} 연결") && machine("A \u{b7} B"));
         assert!(!machine("암호화 {}, 평문 {}") && !machine("333-nano begin, join, enter"));
         let wrong: Vec<String> = keys(Lang::Ko).into_iter().filter(|k| machine(tr(Lang::Ko, k))).map(|k| format!("{k}: {}", tr(Lang::Ko, k))).collect();

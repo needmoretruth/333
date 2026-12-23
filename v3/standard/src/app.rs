@@ -113,6 +113,34 @@ impl App {
     }
 }
 
+/// The window of the first screen, a page, or the manual over them.
+fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let t = cx.t;
+    let side = if ui.available_width() >= 700.0 { tokens::PAGE * 2 } else { tokens::PAGE };
+    let page = Margin { left: side, right: side, top: 0, bottom: 0 };
+    // The picture stands in the dark, its own light in the middle.
+    let reading = screen::manual::reading(ui.ctx());
+    let picture = !reading && screen::on_picture(ui, cx);
+    if screen::has_foot(cx) && !reading {
+        let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
+        Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, cx));
+    }
+    CentralPanel::default().frame(Frame::new().fill(if picture { screen::home::ground(&t) } else { t.ground })).show(ui, |ui| {
+        // The manual has a scroll of its own, so the page behind it stays where it was.
+        if reading {
+            screen::manual::window(ui, cx);
+            return;
+        }
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            // The mark's light at the top left, scrolling away with the page as on the sites.
+            if !picture {
+                crate::ui::face::page_light(ui.painter(), ui.max_rect().min, ui.max_rect().width(), &t);
+            }
+            Frame::new().inner_margin(page).show(ui, |ui| screen::draw(ui, cx));
+        });
+    });
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -144,23 +172,7 @@ impl eframe::App for App {
             ring,
             guess: self.guess.as_ref(),
         };
-        let side = if ui.available_width() >= 700.0 { tokens::PAGE * 2 } else { tokens::PAGE };
-        let page = Margin { left: side, right: side, top: 0, bottom: 0 };
-        // The picture stands in the dark, its own light in the middle.
-        let picture = screen::on_picture(ui, &cx);
-        if screen::has_foot(&cx) {
-            let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
-            Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, &mut cx));
-        }
-        CentralPanel::default().frame(Frame::new().fill(if picture { screen::home::ground(&t) } else { t.ground })).show(ui, |ui| {
-            ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                // The mark's light at the top left, scrolling away with the page as on the sites.
-                if !picture {
-                    crate::ui::face::page_light(ui.painter(), ui.max_rect().min, ui.max_rect().width(), &t);
-                }
-                Frame::new().inner_margin(page).show(ui, |ui| screen::draw(ui, &mut cx));
-            });
-        });
+        window(ui, &mut cx);
         let (orders, new_lang, new_theme) = (std::mem::take(&mut cx.orders), cx.new_lang, cx.new_theme);
         self.hand_on(orders, (expert, mine), new_lang, new_theme);
         if ring.is_some() {

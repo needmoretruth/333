@@ -448,11 +448,33 @@ fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, area: Rect, r: &Reco
     }
 }
 
+/// A line of words `tall` high after a small light.
+fn after_light(ui: &mut Ui, colour: Color32, tall: f32, words: impl FnOnce(&mut Ui)) {
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        let r = 5.0;
+        let (rect, _) = ui.allocate_exact_size(vec2(2.0 * r + 10.0, tall), Sense::hover());
+        ui.painter().circle_filled(pos2(rect.left() + r, rect.center().y), r, colour);
+        ui.vertical(words);
+    });
+}
+
 /// The words under the picture, and what to press.
 fn say_it(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, wide: bool) {
     let (lang, t) = (cx.lang, cx.t);
     ui.spacing_mut().item_spacing.y = 0.0;
-    note(ui, RichText::new(&words.title).family(strong()).size(if wide { 32.0 } else { 24.0 }).color(t.ink));
+    if let Some((name, why)) = &words.notice {
+        after_light(ui, t.dot_wait, 26.0, |ui| {
+            note(ui, RichText::new(name).family(strong()).size(tokens::SECTION).line_height(Some(26.0)).color(t.ink));
+        });
+        note(ui, RichText::new(why).size(15.0).line_height(Some(23.0)).color(t.ink));
+        ui.add_space(if wide { 18.0 } else { 14.0 });
+    }
+    let title = |ui: &mut Ui| drop(note(ui, RichText::new(&words.title).family(strong()).size(if wide { 32.0 } else { 24.0 }).color(t.ink)));
+    match words.alarm {
+        Some(bad) => after_light(ui, if bad { t.dot_bad } else { t.dot_wait }, if wide { 42.0 } else { 32.0 }, title),
+        None => title(ui),
+    }
     if words.prayer {
         ui.add_space(6.0);
         note(
@@ -532,9 +554,14 @@ fn about(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, button: &egui::Response) {
                     ui.add_space(2.0);
                     note(ui, RichText::new(tr(lang, a)).size(tokens::LABEL).line_height(Some(21.0)).color(t.dim));
                 }
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(-tokens::PAD_SM);
+                    super::manual::door(ui, cx);
+                });
             });
         });
-    if ui.input(|i| i.pointer.any_click()) && !shown.response.contains_pointer() && !button.contains_pointer() {
+    if super::manual::reading(ui.ctx()) || ui.input(|i| i.pointer.any_click()) && !shown.response.contains_pointer() && !button.contains_pointer() {
         scene.about = false;
     }
 }
@@ -558,7 +585,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (area, _) = ui.allocate_exact_size(vec2(whole, tall), Sense::hover());
     picture(ui, cx, &mut scene, area, &record, &words, wide);
     let from = ui.cursor().top();
-    ui.add_space(if wide { 4.0 } else { 14.0 });
+    ui.add_space(if wide && words.notice.is_none() { 4.0 } else { 14.0 });
     let pressed = if wide {
         let row = ui.cursor().min;
         let side = 128.0;
