@@ -135,32 +135,32 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             .collect()
     }
 
+    /// What this node knows of one identity it watches.
+    fn watched(&self, e: &n333_roll::Entry) -> IdentityStatus {
+        let (epoch, base) = (self.epoch, self.watch.base());
+        let (present, absent) = (self.watch.present(e), self.watch.absent(e));
+        IdentityStatus {
+            id: e.id,
+            local: self.local_index(&e.id).is_some(),
+            seen_for: epoch.saturating_sub(u64::from(e.first_seen)) + 1,
+            present,
+            absent,
+            standing: standing(present, absent),
+            now: e.present.get(base, epoch) || epoch.checked_sub(1).is_some_and(|p| e.present.get(base, p)),
+            praying: e.present.get(base, epoch),
+            took: self.has_taken(&e.id),
+            reachable: self.reachable.contains_key(&e.id),
+            duplicity: self.duplicity.contains_key(&e.id),
+            rotated: self.rotated(&e.id),
+            owner: e.owner,
+        }
+    }
+
     /// The node's state now.
     #[must_use]
     pub fn status(&self) -> Status {
-        let (epoch, base) = (self.epoch, self.watch.base());
-        let mut identities: Vec<IdentityStatus> = self
-            .watch
-            .iter()
-            .map(|e| {
-                let (present, absent) = (self.watch.present(e), self.watch.absent(e));
-                IdentityStatus {
-                    id: e.id,
-                    local: self.local_index(&e.id).is_some(),
-                    seen_for: epoch.saturating_sub(u64::from(e.first_seen)) + 1,
-                    present,
-                    absent,
-                    standing: standing(present, absent),
-                    now: e.present.get(base, epoch) || epoch.checked_sub(1).is_some_and(|p| e.present.get(base, p)),
-                    praying: e.present.get(base, epoch),
-                    took: self.has_taken(&e.id),
-                    reachable: self.reachable.contains_key(&e.id),
-                    duplicity: self.duplicity.contains_key(&e.id),
-                    rotated: self.rotated(&e.id),
-                    owner: e.owner,
-                }
-            })
-            .collect();
+        let epoch = self.epoch;
+        let mut identities: Vec<IdentityStatus> = self.watch.iter().map(|e| self.watched(e)).collect();
         identities.extend(self.unwatched_own());
         Status {
             now: self.now,
