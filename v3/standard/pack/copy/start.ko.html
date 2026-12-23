@@ -7,8 +7,8 @@
 
 <details data-os="win"><summary>Windows <i>10, 11</i></summary><div><ol>
 <li>이 폴더를 준 사람에게 333에서 <b>333 건네기</b>를 열고 Windows용 번호를 보여 달라고 하세요.</li>
-<li>이 폴더 안의 <code>install</code> 폴더를 여세요. 창 위쪽에 폴더 위치가 적힌 칸이 있습니다. 그 칸의 빈 곳을 누르고 <code>powershell</code>을 입력한 뒤 Enter를 누르면 글자를 입력하는 창이 열립니다.</li>
-<li>그 창에 아래를 붙여 넣고 Enter를 누르세요.
+<li>시작 메뉴를 열고 <code>powershell</code>을 입력한 뒤 Enter를 누르세요. 열린 창에 <code>cd</code>와 빈칸 하나를 입력하고, 이 폴더 안의 <code>install</code> 폴더를 끌어다 놓은 뒤 Enter를 누르세요.</li>
+<li>아래를 Ctrl+V로 붙여 넣고 Enter를 누르세요.
 <pre><code>(Get-FileHash 333-Standard-windows-x86_64-setup.exe).Hash -replace '....','$&amp; '</code></pre>
 333 화면의 번호와 똑같은 번호가 나와야 합니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지운 다음 새로 받으세요. 되도록 다른 사람에게 받는 것이 좋습니다.</li>
 <li>번호가 같으면 파일을 여세요.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>

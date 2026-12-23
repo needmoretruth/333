@@ -46,7 +46,9 @@ details li::before{content:counter(s);position:absolute;left:0;top:1px;width:25p
 .books li:first-child a{border-top:0}
 .books a:hover{color:var(--mark)}
 .quiet{color:var(--dim);font-size:15.5px}
-article{max-width:44em;margin:0 auto}
+/* A page to read is one column: its header and foot keep to the text. */
+body:has(article)>*{max-width:808px}
+article{max-width:760px;margin:0 auto;padding-top:16px}
 article h1{font-size:clamp(28px,4.5vw,40px)}
 article blockquote{margin:0 0 16px;padding-left:18px;border-left:3px solid var(--edge);color:var(--dim)}
 article table{border-collapse:collapse;display:block;overflow-x:auto}
