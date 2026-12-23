@@ -35,7 +35,8 @@ pub fn switch(ui: &mut Ui, t: &Tokens, id: Id, on: bool, enabled: bool, label: &
     let round = CornerRadius::same(14);
     let share = if enabled { 1.0 } else { 0.45 };
     let p = ui.painter();
-    let off_track = if response.hovered() && enabled { t.raised_strong.gamma_multiply(1.4) } else { t.raised_strong };
+    // Towards the ink, so the white knob stays seen on it in both themes.
+    let off_track = if response.hovered() && enabled { t.raised_strong.lerp_to_gamma(t.ink, 0.12) } else { t.raised_strong };
     // Off a grey track; on the N's face edged with its deep facet, fading in as the knob slides.
     p.rect_filled(rect, round, faded(off_track, share));
     if how_far > 0.0 {
