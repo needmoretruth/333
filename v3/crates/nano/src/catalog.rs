@@ -23,7 +23,29 @@ mod tests {
     use super::*;
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 168] = [
+    const KEYS: [&str; 190] = [
+        "backup.ask",
+        "backup.ask_or_name",
+        "backup.bad",
+        "backup.closed",
+        "backup.gone",
+        "backup.in_folder",
+        "backup.in_folder_instead",
+        "backup.in_keyring",
+        "backup.in_none",
+        "backup.legacy",
+        "backup.no_keyring",
+        "backup.none_here",
+        "backup.not_kept",
+        "backup.not_read_back",
+        "backup.other",
+        "backup.places",
+        "backup.retired",
+        "backup.show",
+        "backup.why_locked",
+        "backup.why_missing",
+        "backup.why_other",
+        "retire.confirm",
         "vpn.not_one",
         "vpn.off_asks",
         "module.held",

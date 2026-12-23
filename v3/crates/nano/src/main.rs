@@ -5,6 +5,7 @@
 mod catalog;
 mod collide;
 mod direct;
+mod keep;
 mod life;
 mod manage;
 mod name;
@@ -17,8 +18,10 @@ mod tag;
 mod vpn;
 
 use catalog::say;
+use keep::Keeper;
 use n333_crypto::Backup;
 use n333_engine::{Journal, Local, Platform};
+use n333_modkit::kept::Place;
 use n333_rules::epoch_at;
 use n333_run_std::node::PINNED_GENESIS;
 use n333_run_std::{Encrypt, Home, OsPlatform, Settings, open, run, unix_now};
@@ -49,6 +52,9 @@ struct Args {
     /// (`--vpn NAME`, `--direct`; Tor is `--with arti`).
     vpn: Option<String>,
     direct: bool,
+    /// Where the backup of a name made or restored here is kept
+    /// (`--backup keyring|folder|none`).
+    backup: Option<Place>,
     command: Vec<String>,
 }
 
@@ -102,6 +108,7 @@ fn parse() -> Result<Args, String> {
             "--threes" => a.threes = Some(it.next().as_deref().and_then(name::parse).ok_or_else(|| say("name.bad_threes", &[]))?),
             "--vpn" => a.vpn = Some(it.next().ok_or_else(usage)?),
             "--direct" => a.direct = true,
+            "--backup" => a.backup = Some(it.next().as_deref().and_then(Place::parse).ok_or_else(|| say("backup.places", &[]))?),
             _ => a.command.push(w),
         }
     }
@@ -109,7 +116,7 @@ fn parse() -> Result<Args, String> {
         return Err(say("direct.one_way", &[]));
     }
     // Only a new name takes them: elsewhere they would be read and do nothing.
-    if (a.direct || a.vpn.is_some()) && !matches!(a.command.first().map(String::as_str), Some("begin" | "join" | "enter" | "restore")) {
+    if (a.direct || a.vpn.is_some() || a.backup.is_some()) && !matches!(a.command.first().map(String::as_str), Some("begin" | "join" | "enter" | "restore")) {
         return Err(usage());
     }
     Ok(a)
@@ -166,8 +173,7 @@ fn prepare(args: &Args, join: Option<String>, used: bool) -> Result<String, Stri
 
 /// Makes a new identity from a new backup in the home and stores its presence
 /// chain; returns its text, followed by what adding the `--with` modules said
-/// and the backup to write down (shown this once: the home keeps only the seed
-/// that comes out of it). `file` is `333.txt` for a new network, none when
+/// and the backup, with where it is kept (`crate::keep`). `file` is `333.txt` for a new network, none when
 /// joining one. With `--node FILE` it makes a node of the identity in FILE
 /// instead (`crate::nodes`): no new identity, no backup.
 fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<(String, String), String> {
@@ -187,6 +193,8 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     let (local, upper) = unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))?;
     // Its way before its name: a name in a home that says no way is one brought there.
     let said = direct::first_way(home)?;
+    // Before the name is: a name whose backup went nowhere could not be shown it again.
+    let kept = Keeper::of(home).settle(&backup, &local.id.text(), args.backup);
     home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
@@ -196,7 +204,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     {
         return Err(say("begin.bad_file", &[]));
     }
-    Ok((text, found + &added + "\n\n" + &say("backup.show", &[&recover::shown(&backup)]) + &said))
+    Ok((text, found + &added + "\n\n" + &say("backup.show", &[&recover::shown(&backup)]) + "\n" + &kept + &said))
 }
 
 /// Starts a new network; `file` is the path of `333.txt`, which the program does
@@ -313,7 +321,7 @@ fn restoring(args: &Args, rest: &[&str]) -> Result<String, String> {
         [invite] => check_invite(invite).map(|()| Some((*invite).to_string()))?,
         _ => return Err(say("usage", &[])),
     };
-    restore::restore(&args.home(), prepare(args, join, true)?)
+    restore::restore(&args.home(), prepare(args, join, true)?, args.backup)
 }
 
 /// The node `restore` starts to look with: no identity, and an end of its own
@@ -351,6 +359,7 @@ fn command(args: &Args) -> Result<String, String> {
         ["vpn", rest @ ..] => vpn::command(&args.home(), rest),
         ["direct", rest @ ..] => direct::command(&args.home(), rest),
         ["restore", rest @ ..] => restoring(args, rest),
+        ["backup", rest @ ..] => Keeper::of(&args.home()).command(rest),
         ["seek", until] => seek(args, until),
         ["collision", a, b] => collide::command(&args.home(), a, b),
         ["canary", m, s] => collide::canary(&args.home(), m, s),

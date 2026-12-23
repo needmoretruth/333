@@ -4,6 +4,15 @@
 [alias]
 nano = "build --release --target x86_64-unknown-linux-musl -p n333-nano"
 
+# The static Linux programs abort on a panic and carry no symbols, so nothing
+# looks an address up in the unwind tables: without that index 333-nano is 41 KB
+# smaller.
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-Clink-arg=-Wl,--no-eh-frame-hdr"]
+
+[target.aarch64-unknown-linux-musl]
+rustflags = ["-Clink-arg=-Wl,--no-eh-frame-hdr"]
+
 # The one-time bridges (n333-crypto's bridge.rs) use one LMS tree of height 5
 # with Winternitz parameter 2; hbs-lms sizes its buffers at build time for the
 # largest it is told to take, by default eight levels of height 25 with
