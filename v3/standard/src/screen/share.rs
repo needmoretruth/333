@@ -11,7 +11,7 @@ use crate::jobs::{Done, Job, Step};
 use crate::link::Order;
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, choice, danger_button, edge_button, field, note, option, panel, para, picker, section, segments, wait_bar};
+use crate::ui::widgets::{self, button, card, choice, danger_button, edge_button, field, note, option, panel, para, picker, section, segments, wait_bar};
 use egui::{FontId, Id, Label, RichText, Ui};
 
 /// How often the page looks for a drive plugged in meanwhile, in seconds.
@@ -338,6 +338,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             keep(ui, cx, &here, &version, bytes);
         }
     }
+    // The module fetches by itself while it is on: its switch belongs with the
+    // files it fetches, not among what the node does.
+    ui.add_space(tokens::GAP_CARD);
+    card(ui, &t, |ui| super::modules::module_row(ui, cx, MODULE));
 }
 
 /// No copy yet: one lying on a drive is taken, or the newest is downloaded.

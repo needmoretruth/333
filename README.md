@@ -32,9 +32,9 @@ When no node sends a prayer any more, this version meets its end. 3^3^3 years la
 
 You start by running a node. There are three official programs; [the333.dev/start](https://the333.dev/start) gives you the one for your computer.
 
-- **333 Standard**: the desktop app, for Windows, macOS and Linux (Ubuntu, Fedora, Arch). Install it, open it, and make your node in its window.
+- **333 Standard**: the desktop app, for Windows, macOS and Linux (Ubuntu, Fedora, Arch). Install it, open it, and press **Begin** in its window.
 - **333-nano**: a small program for the terminal. It runs on Linux and macOS, and on Windows in WSL2.
-- **nano zero**: runs on an ESP32-S3 board (16 MB flash, 8 MB PSRAM). 333 Standard or 333-nano writes it to the board.
+- **nano zero**: runs on an ESP32-S3 board (16 MB flash, 8 MB PSRAM). 333 Standard or 333-nano writes it to the board: plug the board in, and 333 Standard shows it.
 
 To install and start 333-nano:
 

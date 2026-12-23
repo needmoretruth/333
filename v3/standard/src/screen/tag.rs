@@ -2,7 +2,8 @@
 //! (spec/stable.md 11), picked from the built-in lists and set without a
 //! restart, and what the node's sample says, each ranked under its own
 //! heading. The first is part of the top card (`super::me`), the second a card of
-//! its own. Empty by default; each row's "i" says who sees it.
+//! its own. Empty by default. The window has no word for a tag: it is what a
+//! believer says of itself, and both parts have names of their own.
 
 use super::{Cx, setting};
 use crate::catalog::{Lang, count, say, tr};
@@ -126,66 +127,82 @@ fn list_panel(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, list: &List, picked: 
     out
 }
 
-/// How wide both pickers are: what the longer row, the affiliation's with its
-/// number, leaves beside its whole label and its "i". A set width cut the
-/// English label in a narrow window and the place's name in a wide one.
+/// How wide both pickers are: what the longer row, the affiliation's, leaves
+/// beside its whole label.
 fn picker_width(ui: &Ui, lang: Lang) -> f32 {
     let font = egui::FontId::proportional(tokens::TEXT);
     let label = ui.painter().layout_no_wrap(tr(lang, "tag.affiliation").to_string(), font, egui::Color32::WHITE).size().x;
-    let beside = label + 48.0 + NUMBER + 6.0 + 24.0;
-    (ui.available_width() - beside).clamp(96.0, 200.0)
+    (ui.available_width() - label - 24.0).clamp(96.0, 200.0)
 }
 
-/// The least width of the number's field.
-const NUMBER: f32 = 84.0;
+/// The width of the number's field.
+const NUMBER: f32 = 120.0;
 
-/// The picker row of `which`, with the number field beside the place.
+/// The number a group within the place goes by, under the open list of places,
+/// with how the two read together.
+fn group(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed) {
+    let (lang, t) = (cx.lang, cx.t);
+    // With no place picked, one everyone knows shows how it reads.
+    let place = if typed.place == 0 { SHOWN_PLACE } else { typed.place };
+    let example = affiliation_name(place, Some(3), &lists().0, lang_of(lang));
+    let about = say(lang, "tag.number.about", &[&example]);
+    setting(ui, cx, tr(lang, "tag.number"), &about, |ui| field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), NUMBER, 1));
+}
+
+/// The place the example of a group shows while none is picked: the Earth.
+const SHOWN_PLACE: u32 = 254;
+
+/// The picker row of `which`; its list opens under it, the place's with the
+/// number of a group.
 fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
     let (lang, t) = (cx.lang, cx.t);
     let (p, w) = lists();
-    let (key, list, id) = match which {
-        Open::Place => ("tag.affiliation", p, typed.place),
-        Open::Word => ("tag.message", w, typed.word),
+    let (key, about, list, id) = match which {
+        Open::Place => ("tag.affiliation", "tag.affiliation.about", p, typed.place),
+        Open::Word => ("tag.message", "tag.message.about", w, typed.word),
     };
     let open = typed.open == Some(which);
-    let shown = name_of(id, list, lang);
-    let about = tr(lang, if which == Open::Place { "tag.affiliation.about" } else { "tag.message.about" });
+    let number = typed.number().flatten().filter(|_| which == Open::Place);
+    let shown = match (id, number) {
+        (0, None) => tr(lang, "tag.pick").to_string(),
+        (0, Some(n)) => n.to_string(),
+        (_, Some(n)) if list.get(id).is_some() => affiliation_name(id, Some(n), list, lang_of(lang)),
+        _ => name_of(id, list, lang),
+    };
     let width = picker_width(ui, lang);
-    // The pickers first, at the row's end, so the two stand one over the other;
-    // the place's number before its picker.
-    let clicked = setting(ui, cx, key, tr(lang, key), about, |ui| {
-        let clicked = picker(ui, &t, &shown, width, open).clicked();
-        if which == Open::Place {
-            ui.add_space(6.0);
-            field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), NUMBER, 1);
-        }
-        clicked
-    });
-    if clicked {
+    if setting(ui, cx, tr(lang, key), tr(lang, about), |ui| picker(ui, &t, &shown, width, open).clicked()) {
         typed.open = if open { None } else { Some(which) };
         typed.search.clear();
     }
-    if typed.open == Some(which)
-        && let Some(picked) = list_panel(ui, cx, typed, list, id)
-    {
-        match which {
-            Open::Place => typed.place = picked,
-            Open::Word => typed.word = picked,
+    if typed.open != Some(which) {
+        return;
+    }
+    let picked = list_panel(ui, cx, typed, list, id);
+    match (which, picked) {
+        // The list of places stays: a number can go with the one picked.
+        (Open::Place, Some(picked)) => typed.place = picked,
+        (Open::Word, Some(picked)) => (typed.word, typed.open) = (picked, None),
+        _ => {}
+    }
+    if which == Open::Place {
+        group(ui, cx, typed);
+        if typed.number().is_none() {
+            widgets::note(ui, RichText::new(tr(lang, "tag.bad_number")).size(tokens::META).color(t.bad));
+            ui.add_space(8.0);
         }
-        typed.open = None;
     }
 }
 
-/// One row of a ranking: the name at the left, what its numbers are at the
-/// right.
-fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank) {
+/// One row of a ranking: the name at the left, how many believers show it at the
+/// right, in `expert` mode with the sample's own figures.
+fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank, expert: bool) {
     let (p, w) = lists();
     let name = match r.kind.as_str() {
         "message" => parse_word(&r.code, w).map(|id| word_name(id, w, lang_of(lang))),
         _ => parse_affiliation(&r.code, p).map(|(place, n)| affiliation_name(place, n, p, lang_of(lang))),
     }
     .unwrap_or_else(|_| r.code.clone());
-    let figures = say(lang, "tag.figures", &[&count(r.count), &r.share, &count(r.weight)]);
+    let figures = if expert { say(lang, "tag.figures", &[&count(r.count), &r.share, &count(r.weight)]) } else { count(r.weight) };
     widgets::row(
         ui,
         30.0,
@@ -198,15 +215,14 @@ fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank) {
     );
 }
 
-/// What the sample says: how many believers it holds and how many of them
-/// show a tag, then the first entries of the affiliation and the message
-/// rankings, each under its heading. No card before the node sees a believer.
+/// What others say: the affiliations and the messages most believers of the
+/// sample show, with how many do; in expert mode also how many it holds. No card
+/// before one of them says something, which leaves nothing to show.
 pub(super) fn sample(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let Some(s) = cx.snap.status.as_ref() else { return };
-    let (counted, _) = s.tags;
-    // A node that sees no believer yet has nothing to say of their tags.
-    if counted == 0 {
+    let (counted, tagged) = s.tags;
+    if counted == 0 || (tagged == 0 && !*cx.expert) {
         return;
     }
     section(ui, &t, tr(lang, "section.tags"));
@@ -217,27 +233,32 @@ pub(super) fn sample(ui: &mut Ui, cx: &Cx<'_>) {
 fn ranks(ui: &mut Ui, cx: &Cx<'_>, s: &crate::status::Status) {
     let (lang, t) = (cx.lang, cx.t);
     let (counted, tagged) = s.tags;
-    let head = if tagged == 0 { tr(lang, "tag.none_yet").to_string() } else { say(lang, "tag.sample", &[&count(counted), &count(tagged)]) };
-    widgets::row(
-        ui,
-        tokens::ROW,
-        |ui| {
-            widgets::line(ui, RichText::new(head).size(tokens::META).color(t.dim));
-        },
-        |_| (),
-    );
-    for (kind, key) in [("affiliation", "tag.ranking.affiliation"), ("message", "tag.ranking.message")] {
+    ui.add_space(10.0);
+    if *cx.expert {
+        let head = if tagged == 0 { tr(lang, "tag.none_yet").to_string() } else { say(lang, "tag.sample", &[&count(counted), &count(tagged)]) };
+        widgets::para(ui, &t, &head);
+        ui.add_space(6.0);
+    }
+    for (kind, key) in [("affiliation", "tag.ranks"), ("message", "tag.message")] {
         let rows: Vec<&Rank> = s.ranks.iter().filter(|r| r.kind == kind && r.code != "none").take(SHOWN).collect();
         if rows.is_empty() {
             continue;
         }
-        ui.add_space(6.0);
-        widgets::line(ui, RichText::new(tr(lang, key)).size(tokens::META).color(t.faint));
+        ui.add_space(2.0);
+        // The figures of expert mode are said in the sentence above.
+        let small = |key: &str| RichText::new(tr(lang, key)).size(tokens::META).color(t.dim);
+        let left = |ui: &mut Ui| drop(widgets::line(ui, small(key)));
+        widgets::row(ui, 20.0, left, |ui| {
+            if !*cx.expert {
+                widgets::line(ui, small("tag.believers"));
+            }
+        });
         for r in rows {
-            rank_row(ui, lang, &t, r);
+            rank_row(ui, lang, &t, r, *cx.expert);
         }
+        ui.add_space(6.0);
     }
-    ui.add_space(8.0);
+    ui.add_space(4.0);
 }
 
 /// The rows that set this node's own tags.
@@ -252,10 +273,6 @@ pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.scope(|ui| {
         pick_row(ui, cx, &mut typed, Open::Place);
         let number = typed.number();
-        if number.is_none() {
-            widgets::note(ui, RichText::new(tr(lang, "tag.bad_number")).size(tokens::META).color(t.bad));
-            ui.add_space(8.0);
-        }
         divider(ui, &t);
         pick_row(ui, cx, &mut typed, Open::Word);
         let (p, w) = lists();
@@ -272,6 +289,7 @@ pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
                     |ui| save = button(ui, &t, tr(lang, "tag.save"), true, true).clicked(),
                 );
                 if save {
+                    typed.open = None;
                     cx.orders.push(Order::Tag(codes.0, codes.1));
                 }
             }

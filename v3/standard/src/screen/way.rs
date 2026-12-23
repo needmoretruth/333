@@ -37,6 +37,9 @@ pub(super) enum Asked {
     Now(Pick),
 }
 
+/// The key of the choice in the first run.
+const FIRST: &str = "first";
+
 fn kind_id(key: &str) -> Id {
     Id::unique(("way-kind", key))
 }
@@ -138,7 +141,15 @@ fn which_vpn(ui: &mut Ui, cx: &Cx<'_>, key: &str) -> Asked {
 /// The three choices of the first run.
 pub(super) fn first(ui: &mut Ui, cx: &Cx<'_>) -> Asked {
     section(ui, &cx.t, tr(cx.lang, "way.title"));
-    choices(ui, cx, "first", "first.bridge.save", |_, _| ())
+    para(ui, &cx.t, tr(cx.lang, "way.first"));
+    ui.add_space(12.0);
+    choices(ui, cx, FIRST, "first.bridge.save", |_, _| ())
+}
+
+/// Nothing is picked in the first run yet. A VPN that is off is picked without
+/// being whole, and says so itself.
+pub(super) fn untouched(ui: &Ui) -> bool {
+    ui.data(|d| d.get_temp::<Option<Kind>>(kind_id(FIRST))).flatten().is_none()
 }
 
 /// What others see once the node leaves the way it goes now for `to`: the title
@@ -222,7 +233,7 @@ fn tor_vpn(ui: &mut Ui, cx: &mut Cx<'_>, vpn: &str) {
     let on = !vpn.is_empty() || open;
     divider(ui, &t);
     let (name, about) = (tr(lang, "tor.vpn"), tr(lang, "tor.vpn.about"));
-    if setting(ui, cx, "tor.vpn", name, about, |ui| switch(ui, &t, Id::unique(("set", "tor.vpn")), on, true, name).clicked()) {
+    if setting(ui, cx, name, about, |ui| switch(ui, &t, Id::unique(("set", "tor.vpn")), on, true, name).clicked()) {
         open = !on;
         if !vpn.is_empty() {
             cx.orders.push(Order::TorVpn(None));
@@ -245,7 +256,7 @@ fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
     let on = !matches!(cx.snap.node, Node::Stopped | Node::Stopping | Node::Failed(_));
     let steady = matches!(cx.snap.node, Node::Running | Node::Stopped | Node::Failed(_));
     let running = cx.snap.node == Node::Running;
-    let (off_on, again) = setting(ui, cx, "way.node", name, about, |ui| {
+    let (off_on, again) = setting(ui, cx, name, about, |ui| {
         let r = switch(ui, &t, Id::unique("node-switch"), on, steady, name).clicked();
         ui.add_space(4.0);
         (r, running && quiet_button(ui, &t, tr(lang, "button.restart")).clicked())

@@ -64,7 +64,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     } else if !matches!(asked, Asked::Panel) {
         let pick = picked(&asked);
         if button(ui, &t, tr(lang, "first.enter"), true, pick.is_some()).clicked() {
-            entry = pick.map(Entry::by);
+            entry = pick.clone().map(Entry::by);
+        }
+        if way::untouched(ui) {
+            ui.add_space(tokens::GAP);
+            para(ui, &t, tr(lang, "first.pick"));
         }
     }
     failed(ui, cx, KIND, "first.failed");

@@ -382,13 +382,13 @@ mod tests {
             tag-affiliation CN-3 count=5 share=12.5 weight=500\ntag-affiliation none count=28 share=70.0 weight=2800\n\
             tag-place CN count=5 share=12.5 weight=500\ntag-message TRUTH count=7 share=17.5 weight=700\n";
         let t = show(lines);
-        assert!(t.contains("Your tag: affiliation China 3, message none."), "{t}");
-        assert!(t.contains("Tags of the 40 names present last round in this node's sample: 12 tagged."), "{t}");
+        assert!(t.contains("Your affiliation: China 3. Your message: none."), "{t}");
+        assert!(t.contains("Of the 40 names present last round in this node's sample, 12 show an affiliation or a message."), "{t}");
         assert!(t.contains("  Affiliation China 3: 5 (12.5%, about 500 in the network)"), "{t}");
         assert!(t.contains("  Affiliation none: 28 (70.0%, about 2800 in the network)"), "{t}");
         assert!(t.contains("  Place China: 5") && t.contains("  Message Truth: 7 (17.5%"), "{t}");
         let quiet = show("tag affiliation=- message=-\ntags counted=40 tagged=0 estimate=40 places=1 words=1\n");
-        assert!(!quiet.contains("tag"), "nothing tagged, nothing said: {quiet}");
+        assert!(!quiet.contains("ffiliation"), "nothing tagged, nothing said: {quiet}");
     }
 
     #[test]

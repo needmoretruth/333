@@ -2,11 +2,10 @@
 //! writings ([`super::read`]) and the name's backup ([`super::backup`]). Each takes the window over, with a way back at
 //! its top.
 
-use super::{Cx, backup, read, share};
+use super::{Cx, backup, read, setting, share};
 use crate::catalog::tr;
-use crate::ui::tokens;
-use crate::ui::widgets::{self, button, card, divider, edge_button, section};
-use egui::{Align, Id, Rect, RichText, Ui, vec2};
+use crate::ui::widgets::{button, card, divider, edge_button, section};
+use egui::{Align, Id, Rect, Ui, vec2};
 
 /// What the window shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,18 +83,13 @@ pub(super) fn doors(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "section.whole"));
     card(ui, &t, |ui| {
-        for (i, (page, name, press)) in [(Page::Share, "share.title", "share.open"), (Page::Read, "read.scripture", "read.open")].into_iter().enumerate() {
+        for (i, (page, name, about, press)) in
+            [(Page::Share, "share.title", "share.about", "share.open"), (Page::Read, "read.scripture", "read.by", "read.open")].into_iter().enumerate()
+        {
             if i > 0 {
                 divider(ui, &t);
             }
-            let pressed = widgets::row(
-                ui,
-                tokens::ROW,
-                |ui| {
-                    widgets::line(ui, RichText::new(tr(lang, name)).size(tokens::TEXT));
-                },
-                |ui| button(ui, &t, tr(lang, press), false, true).clicked(),
-            );
+            let pressed = setting(ui, cx, tr(lang, name), tr(lang, about), |ui| button(ui, &t, tr(lang, press), false, true).clicked());
             if pressed {
                 open(ui, page);
             }

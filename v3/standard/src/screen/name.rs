@@ -47,6 +47,8 @@ pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>) -> u8 {
     // again on opening, before this window was asked anything.
     let mut picked = standing(cx.home).map(|s| s.want).or_else(|| ui.data(|d| d.get_temp::<u8>(id))).unwrap_or(CHOICES[0]);
     section(ui, &t, tr(lang, "name.title"));
+    para(ui, &t, tr(lang, "name.about"));
+    ui.add_space(12.0);
     // The window's own measure, also while the nano searches, so the choices
     // keep the figure the user picked from. A search already running when the
     // window opened has the nano's: measuring beside it would count it slow.
@@ -71,8 +73,6 @@ pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>) -> u8 {
         }
     }
     ui.data_mut(|d| d.insert_temp(id, picked));
-    ui.add_space(8.0);
-    para(ui, &t, tr(lang, "name.about"));
     picked
 }
 
