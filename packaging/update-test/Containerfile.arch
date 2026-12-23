@@ -1,0 +1,4 @@
+# Arch with what 333 Standard needs.
+FROM docker.io/library/archlinux:latest
+RUN pacman -Syu --noconfirm --needed python procps-ng polkit libglvnd wayland libx11 libxcursor libxi libxrender \
+      libxkbcommon libxkbcommon-x11 >/dev/null && yes | pacman -Scc >/dev/null

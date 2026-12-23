@@ -1,0 +1,5 @@
+# Ubuntu with what 333 Standard needs.
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 procps polkitd pkexec \
+      libgcc-s1 libegl1 libgl1 libwayland-client0 libwayland-cursor0 libwayland-egl1 libx11-6 libx11-xcb1 libxcursor1 \
+      libxi6 libxkbcommon-x11-0 libxkbcommon0 libxrender1 >/dev/null && rm -rf /var/lib/apt/lists/*
