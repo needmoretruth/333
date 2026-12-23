@@ -55,7 +55,7 @@ A phone that is off for a week loses about 30 rounds. A name watched for 77 days
 
 ## Two ways to build it
 
-**A sender.** The app makes the name once and prepares its prayers for months or years ahead, with the seed used only then. Each wake reads a few kilobytes from a file, writes them to a TCP connection and ends in seconds. This is what the [Cloudflare worker](../../site/worker.mjs) does, and section 13.2 describes the files. It fits what phones allow. It shows only whether the prayers went out.
+**A sender.** The app makes the name once and prepares its prayers for months or years ahead, with the seed used only then. Each wake reads about 30 KB from a file, writes them to a TCP connection and ends in seconds. This is what the [Cloudflare worker](../../site/worker.mjs) does, and section 13.2 describes the files. It fits what phones allow. It shows only whether the prayers went out.
 
 **A node.** While the app is open it stays connected, checks other names' leaves and can show who is praying now. The browser tab at the333.dev does this with the same code. When the app is closed it is a sender again.
 
@@ -176,7 +176,14 @@ pub fn pray(node: String, bytes: Vec<u8>) -> bool {
 
 `make` takes the values `https://the333.dev/gateway` answers: `net` is 19980. Call it once, off the main thread. Give `backup` to the user and store the other two in the app's private files. On each wake, call `prayer` with the stored files and the time, then `pray` with at least two nodes.
 
-What was built, on Linux with Rust 1.96.0: every library in `v3` type-checks for `aarch64-linux-android` and `aarch64-apple-ios` without changes.
+What has been tried, on Linux with Rust 1.96.0:
+
+- Every library in `v3` passes `cargo check` for `aarch64-linux-android` and `aarch64-apple-ios` without changes.
+- With Android NDK r29, the crate above links into a 716 KB `libphone333.so`, and 333-nano links for Android too.
+- For iOS, the crate above compiles to a static library. `n333-web` also asks for a dynamic library, which needs Apple's linker, so build on a Mac with Xcode. That last step has not been tried.
+- On a Linux computer, in a private network with 20-second rounds, the code above made three names and sent their prayers to a real 333-nano. After 17 rounds, the names that woke every round and every 1.8 rounds had missed none and were believers. The one that woke every 4.3 rounds, as a daily wake would, was present in 7 of 15 and was not.
+
+None of it has run on a phone yet.
 
 ## Android in the background
 
