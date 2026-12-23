@@ -230,7 +230,7 @@ fn damaged(ui: &mut Ui, cx: &Cx<'_>, saved: &Saved) {
 /// The names to go on with, and a new one beside them.
 fn names(ui: &mut Ui, cx: &Cx<'_>, saved: &Saved, choice: &mut Option<Choice>) {
     let (lang, t) = (cx.lang, cx.t);
-    super::section_explained(ui, cx, /* i */ "name.title");
+    section(ui, &t, tr(lang, "first.saved.names"));
     let since = |name: &str| {
         let at = std::fs::metadata(kept::dir()?.join(format!("{name}.txt"))).ok()?.modified().ok()?;
         Some(say(lang, "first.saved.when", &[&ago(lang, at.elapsed().ok()?.as_secs())]))
