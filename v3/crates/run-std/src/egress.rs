@@ -7,6 +7,10 @@
 //! (`n333-check` holds the rest of the crate to that). A socket to this machine's
 //! own loopback is free: nothing of it leaves the machine.
 //!
+//! One way goes round a VPN or Tor that is gone: the bare one, for the door of
+//! `crate::fallback`, open only while the user has the kill switch off and shut
+//! otherwise. What the node itself opens stays bound as above even then.
+//!
 //! Through the VPN a socket is bound to the VPN's interface and leaves from its
 //! address. On Linux the binding is `SO_BINDTOIFINDEX` and on macOS `IP_BOUND_IF`:
 //! the system then sends the socket's packets out of that interface only,
@@ -25,6 +29,7 @@ use socket2::{Domain, Socket, Type};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpSocket, TcpStream, UdpSocket};
 
@@ -47,6 +52,9 @@ static RESOLVERS: RwLock<Vec<SocketAddr>> = RwLock::new(Vec::new());
 /// a meeting point's or a bootstrap node's name, nothing of this machine.
 pub const VPN_RESOLVERS: [&str; 4] = ["9.9.9.9:53", "1.1.1.1:53", "[2620:fe::fe]:53", "[2606:4700:4700::1111]:53"];
 
+/// Whether the bare way is open; shut unless `crate::fallback` opened it.
+static BARE: AtomicBool = AtomicBool::new(false);
+
 /// How long the resolvers may take to answer.
 const RESOLVE: Duration = Duration::from_secs(3);
 
@@ -62,6 +70,45 @@ pub fn set(e: Egress) {
 #[must_use]
 pub fn now() -> Egress {
     NOW.read().map_or(Egress::Shut, |e| *e)
+}
+
+/// Opens or shuts the bare way.
+pub(crate) fn open_bare(open: bool) {
+    BARE.store(open, Ordering::SeqCst);
+}
+
+/// A socket of the bare way, bound to nothing: refused while it is shut.
+fn bare(ty: Type, v4: bool) -> io::Result<Socket> {
+    if !BARE.load(Ordering::SeqCst) {
+        return Err(shut());
+    }
+    let s = Socket::new(if v4 { Domain::IPV4 } else { Domain::IPV6 }, ty, None)?;
+    s.set_nonblocking(true)?;
+    Ok(s)
+}
+
+/// Opens a TCP connection to `to` by the bare way. Closing it ends it at once:
+/// what was not sent yet is dropped, so nothing of it is sent again later.
+///
+/// # Errors
+/// While the bare way is shut, or when the connection fails.
+pub(crate) async fn connect_bare(to: SocketAddr) -> io::Result<TcpStream> {
+    let s = bare(Type::STREAM, to.is_ipv4())?;
+    s.set_linger(Some(Duration::ZERO))?;
+    TcpSocket::from_std_stream(std::net::TcpStream::from(s)).connect(to).await
+}
+
+/// Resolves `HOST:PORT` by the bare way. It asks as through the VPN, not the
+/// machine's resolver: a question given to that one is asked again for seconds
+/// after the way is shut. An onion address is asked of nobody.
+pub(crate) async fn resolve_bare(name: &str) -> Vec<SocketAddr> {
+    if let Ok(a) = name.parse::<SocketAddr>() {
+        return vec![a];
+    }
+    let Some((host, port)) = host_port(name).filter(|_| !n333_modkit::way::is_onion(name)) else { return Vec::new() };
+    let own: Vec<SocketAddr> = VPN_RESOLVERS.iter().filter_map(|r| r.parse().ok()).collect();
+    let sock = |v4| UdpSocket::from_std(std::net::UdpSocket::from(bare(Type::DGRAM, v4)?));
+    ask((true, true), sock, host, &own).await.into_iter().map(|ip| SocketAddr::new(ip, port)).collect()
 }
 
 /// Sets the resolvers asked through the VPN; none means [`VPN_RESOLVERS`].
@@ -235,7 +282,9 @@ pub async fn resolve(name: &str) -> Vec<SocketAddr> {
         },
         Egress::Shut => Vec::new(),
         Egress::Vpn(t) => match host_port(name) {
-            Some((host, port)) => ask(&t, host, &resolvers()).await.into_iter().map(|ip| SocketAddr::new(ip, port)).collect(),
+            Some((host, port)) => {
+                ask((t.v4.is_some(), t.v6.is_some()), |v4| udp(any(v4, 0)), host, &resolvers()).await.into_iter().map(|ip| SocketAddr::new(ip, port)).collect()
+            }
             None => Vec::new(),
         },
     }
@@ -265,14 +314,15 @@ fn answers(bytes: &[u8], ids: &[u16]) -> Option<Vec<IpAddr>> {
     })
 }
 
-/// Asks `resolvers` the VPN can reach for `host`'s addresses (IPv4, and IPv6 when
-/// the VPN has an IPv6 address), each in turn until one answers.
-async fn ask(t: &Tunnel, host: &str, resolvers: &[SocketAddr]) -> Vec<IpAddr> {
-    let reachable = resolvers.iter().filter(|r| if r.is_ipv4() { t.v4.is_some() } else { t.v6.is_some() });
+/// Asks `resolvers` for `host`'s addresses, each in turn until one answers, from
+/// a socket `open` makes (true: IPv4). A way with no address of a family
+/// (`v4`, `v6`) neither asks over it nor, without IPv6, for addresses of it.
+async fn ask((v4, v6): (bool, bool), open: impl Fn(bool) -> io::Result<UdpSocket>, host: &str, resolvers: &[SocketAddr]) -> Vec<IpAddr> {
+    let reachable = resolvers.iter().filter(|r| if r.is_ipv4() { v4 } else { v6 });
     for server in reachable {
-        let Ok(sock) = udp(any(server.is_ipv4(), 0)) else { continue };
+        let Ok(sock) = open(server.is_ipv4()) else { continue };
         let mut kinds = vec![simple_dns::TYPE::A];
-        if t.v6.is_some() {
+        if v6 {
             kinds.push(simple_dns::TYPE::AAAA);
         }
         let mut ids = Vec::new();
@@ -341,10 +391,10 @@ mod tests {
             let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
             let at = server.local_addr().unwrap();
             tokio::spawn(resolver(server));
-            let found = ask(&lo(), "meet.example", &[at]).await;
+            let from = |v4| udp(any(v4, 0));
+            let found = ask((true, false), from, "meet.example", &[at]).await;
             assert_eq!(found, vec![IpAddr::V4(Ipv4Addr::new(10, 33, 0, 9))]);
-            let none = Tunnel { v4: None, ..lo() };
-            assert!(ask(&none, "meet.example", &[at]).await.is_empty(), "a VPN without IPv4 does not ask an IPv4 resolver");
+            assert!(ask((false, false), from, "meet.example", &[at]).await.is_empty(), "a VPN without IPv4 does not ask an IPv4 resolver");
         });
     }
 

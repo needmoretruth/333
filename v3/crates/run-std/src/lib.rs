@@ -10,6 +10,7 @@ pub mod control;
 mod door;
 pub mod egress;
 pub mod entry;
+mod fallback;
 mod fallen;
 pub mod gateway;
 mod hold;
