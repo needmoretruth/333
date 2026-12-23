@@ -34,7 +34,7 @@ mod writings;
 
 use copy::Copy;
 use n333_fetch::{Via, route};
-use n333_modkit::copy::{APP_SIG_NAME, APP_TEXT_NAME};
+use n333_modkit::copy::{APP_SIG_NAME, APP_TEXT_NAME, MAX_SIG, MAX_TEXT};
 use n333_modkit::keyset::{KeySet, OFFICIAL_KEYS};
 use n333_modkit::link::Order;
 use n333_modkit::manifest::{SIG_NAME, SIG_NAME_2, TEXT_NAME, TEXT_NAME_2};
@@ -130,11 +130,15 @@ impl Share {
         out
     }
 
-    /// The signed list of the apps' files of `version`, when it is here.
+    /// The signed list of the apps' files of `version`, when it is here: among
+    /// the lists kept, or where the app that runs here was handed over with it,
+    /// so whoever gets it next can check it without the internet too.
     fn app_list(&self, version: &str) -> Option<AppList> {
-        let dir = self.lists_dir().join(version);
-        let read = |n: &str| std::fs::read(dir.join(n)).ok();
-        AppList::of(read(APP_TEXT_NAME)?, read(APP_SIG_NAME)?, &self.keys)
+        let beside = self.nano.iter().flat_map(|(nano, _)| nano.ancestors().skip(1).take(2)).map(Path::to_path_buf);
+        std::iter::once(self.lists_dir().join(version)).chain(beside).find_map(|dir| {
+            let read = |n: &str, max| read_up_to(File::open(dir.join(n)).ok()?, max).ok();
+            AppList::of(read(APP_TEXT_NAME, MAX_TEXT)?, read(APP_SIG_NAME, MAX_SIG)?, &self.keys).filter(|a| a.list.version == version)
+        })
     }
 
     /// The 333 this computer runs.
