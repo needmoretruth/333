@@ -38,7 +38,7 @@ current. Do not edit it by hand.
 | IBM Plex Sans | Latin, instances at weight 400, 500 and 600 | OFL-1.1 | 333 Standard: the window's Latin text, the NMT ecosystem's face |
 | IBM Plex Sans KR | regular, medium, semibold | OFL-1.1 | 333 Standard: the window's Hangul, the NMT ecosystem's face |
 | Liberation Mono | 2.1.5, regular | OFL-1.1 | 333 Standard: node names and addresses |
-| Orbit | 1.000, regular | OFL-1.1 | 333 Standard: Latin and Hangul in a second set of fonts |
+| Orbit | 1.000, regular | OFL-1.1 | 333 Standard: the Hangul of a second set of fonts |
 | lyrebird | 0.10.0 (59ac7e400c38) | BSD-2-Clause AND BSD-3-Clause | 333 Standard: Tor bridges (obfs4, webtunnel, meek), a program of its own beside the node |
 | snowflake-client | v2.15.4 (1c644981fb56) | BSD-3-Clause | 333 Standard: Tor's Snowflake bridge, a program of its own beside the node |
 

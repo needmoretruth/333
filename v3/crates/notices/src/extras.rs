@@ -68,7 +68,7 @@ pub(crate) const EXTRAS: [Extra; 9] = [
         name: "Orbit",
         version: "1.000, regular",
         licence: "OFL-1.1",
-        carried: "333 Standard: Latin and Hangul in a second set of fonts",
+        carried: "333 Standard: the Hangul of a second set of fonts",
         text: "standard/fonts/LICENSE-Orbit.txt",
     },
     Extra {
