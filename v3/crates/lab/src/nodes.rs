@@ -103,7 +103,7 @@ fn scene(run: &mut Run) -> io::Result<()> {
     let added = run.nano(Some("p"), &run.home(p), &["node", "add"])?;
     let copy = run.dir.join("p.node");
     run.nano(None, &run.home(p), &["node", "copy", &copy.to_string_lossy()])?;
-    let q = run.node("q", &[&base[..], &["--listen", &format!("{LAN}.15:3333"), "--node", &copy.to_string_lossy(), "join", &invite]].concat())?;
+    let q = run.node("q", &[&base[..], &["--listen", &format!("{LAN}.15:3333"), "--direct", "--node", &copy.to_string_lossy(), "join", &invite]].concat())?;
     let _ = std::fs::remove_file(&copy);
     let t = Instant::now();
     let mut third = rows_local(run, q);

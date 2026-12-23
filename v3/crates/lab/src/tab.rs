@@ -154,7 +154,7 @@ fn move_to_nano(run: &mut Run, w: &[usize], name: &str, invite: &str, base: &[&s
     std::fs::create_dir_all(&home)?;
     let t = Instant::now();
     let listen = format!("{LAN}.13:3333");
-    let args = [base, &["--listen", &listen, "restore", invite]].concat();
+    let args = [base, &["--listen", &listen, "--direct", "restore", invite]].concat();
     run.nano_input("n", &home, &args, &format!("{backup}\n"))?;
     println!("TAB restored on n in {:.0} s", t.elapsed().as_secs_f64());
     let n = run.adopt("n", &name)?;

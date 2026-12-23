@@ -144,7 +144,7 @@ fn restore(run: &mut Run, owner: &Owner, invite: &str, extra: &str) -> io::Resul
     let (epoch, listen) = (EPOCH.to_string(), format!("{LAN}.{}:3333", owner.last));
     let name = run.name(owner.node).to_string();
     let t = Instant::now();
-    let args = ["--epoch-seconds", &epoch, NO_DEFAULTS, "--no-nearby", "--listen", &listen, "restore", invite];
+    let args = ["--epoch-seconds", &epoch, NO_DEFAULTS, "--no-nearby", "--listen", &listen, "--direct", "restore", invite];
     run.nano_input(&name, &home, &args, &format!("{backup}\n"))?;
     let took = t.elapsed().as_secs_f64();
     run.resume(owner.node, &[])?;

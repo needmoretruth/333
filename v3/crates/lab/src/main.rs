@@ -24,10 +24,10 @@
 //!   WireGuard tunnel and counts its packets outside the tunnel while the VPN
 //!   is on, gone, broken at the far end and back (`crate::vpn`; same
 //!   isolation); SCRIPT takes the pictures of 333 Standard at each phase.
-//! - `n333-lab tor-off BIN DIR [OLD]` takes Tor away from a node that ran
-//!   through it, in every way a user or a fault can, and counts what then leaves
-//!   it: nothing, until its user chooses to connect without Tor
-//!   (`crate::toroff`; same isolation).
+//! - `n333-lab tor-off BIN DIR [OLD]` takes Tor and the VPN away from nodes
+//!   that ran through them, in every way a user or a fault can, and fails when
+//!   anything then leaves them before their user chose to connect directly;
+//!   with OLD, from homes that release made (`crate::toroff`; same isolation).
 //! - `n333-lab collide BIN DIR` (with `N333_LAB_BROKEN=sha2` and a
 //!   `333-nano` built with `--features lab`) raises a signature under the
 //!   canary key of the broken SHA-2 at one node of three that no release told
@@ -211,6 +211,7 @@ mod toroff;
 mod traffic;
 #[cfg(unix)]
 mod trial;
+#[cfg(unix)]
 mod vpn;
 #[cfg(unix)]
 mod wire;

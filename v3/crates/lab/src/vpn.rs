@@ -16,7 +16,7 @@
 //! (`wg0` deleted, as `wg-quick down` does: no leak, the node says so), the
 //! VPN that looks on (`wg0` up, its far end gone: no leak), the VPN back (made
 //! again with a new interface number, as `wg-quick up` does: counted again).
-//! Last, the control: the lock off with the VPN gone, where the counter must
+//! Last, the control: `direct yes` with the VPN gone, where the counter must
 //! see the node's packets on the link, so a zero above means nothing left.
 //!
 //! With SCRIPT, `SCRIPT STAGE HOME BIN DIR` runs in `v`'s namespace at each
@@ -33,10 +33,10 @@ use std::time::{Duration, Instant};
 const EPOCH: u64 = 20;
 
 /// The tunnel's addresses: the router's end and `v`'s.
-const TUNNEL: (&str, &str) = ("10.34.0.1", "10.34.0.2");
+pub(crate) const TUNNEL: (&str, &str) = ("10.34.0.1", "10.34.0.2");
 
 /// The tunnel's UDP port at the router.
-const PORT: &str = "51820";
+pub(crate) const PORT: &str = "51820";
 
 /// The run; `Err` only for a broken lab or a step that never happened.
 ///
@@ -51,7 +51,7 @@ pub(crate) fn vpn_run(bin: &str, dir: &Path, script: Option<&str>) -> io::Result
 
 /// WireGuard keys (private, public) made by `wg`, kept in files readable by
 /// the owner only; nothing prints them.
-fn keys(dir: &Path, name: &str) -> io::Result<(String, String)> {
+pub(crate) fn keys(dir: &Path, name: &str) -> io::Result<(String, String)> {
     let private = netns::sh(&["wg", "genkey"])?.trim().to_string();
     let file = dir.join(format!("{name}.key"));
     std::fs::write(&file, format!("{private}\n"))?;
@@ -61,7 +61,7 @@ fn keys(dir: &Path, name: &str) -> io::Result<(String, String)> {
 }
 
 /// The router's end: `wgr`, whose traffic leaves masqueraded.
-fn far_end(key: &str, peer: &str) -> io::Result<()> {
+pub(crate) fn far_end(key: &str, peer: &str) -> io::Result<()> {
     let r = |a: &[&str]| netns::ns(ROUTER, a).map(drop);
     r(&["ip", "link", "add", "wgr", "type", "wireguard"])?;
     r(&["wg", "set", "wgr", "listen-port", PORT, "private-key", key, "peer", peer, "allowed-ips", &format!("{}/32", TUNNEL.1)])?;
@@ -70,9 +70,9 @@ fn far_end(key: &str, peer: &str) -> io::Result<()> {
     r(&["nft", "add", "rule", "ip", "nat", "out", "ip", "saddr", "10.34.0.0/24", "oifname", "br0", "masquerade"])
 }
 
-/// `v`'s end, made as `wg-quick up` makes it: `wg0` with a default route.
-fn near_end(key: &str, peer: &str) -> io::Result<()> {
-    let v = |a: &[&str]| netns::ns("v", a).map(drop);
+/// The end of host `at`, made as `wg-quick up` makes it: `wg0` with a default route.
+pub(crate) fn near_end(at: &str, key: &str, peer: &str) -> io::Result<()> {
+    let v = |a: &[&str]| netns::ns(at, a).map(drop);
     v(&["ip", "link", "add", "wg0", "type", "wireguard"])?;
     let endpoint = format!("{LAN}.1:{PORT}");
     v(&["wg", "set", "wg0", "private-key", key, "peer", peer, "endpoint", &endpoint, "allowed-ips", "0.0.0.0/0", "persistent-keepalive", "5"])?;
@@ -151,7 +151,7 @@ fn network(run: &mut Run) -> io::Result<(String, String)> {
     }
     let ((rkey, rpub), (vkey, vpub)) = (keys(&run.dir, "r")?, keys(&run.dir, "v")?);
     far_end(&rkey, &vpub)?;
-    near_end(&vkey, &rpub)?;
+    near_end("v", &vkey, &rpub)?;
     counter()?;
     // Every packet on `v`'s link, to tell what a leak was.
     let cap = run.dir.join("vv.pcap");
@@ -191,7 +191,7 @@ fn scene(run: &mut Run, script: Option<&str>) -> io::Result<()> {
     record("gone", from);
     println!("VPN gone: v's own table {}", run.row(v, &id).unwrap_or_default());
 
-    near_end(&vkey, &rpub)?;
+    near_end("v", &vkey, &rpub)?;
     netns::ns(ROUTER, &["ip", "link", "set", "wgr", "down"])?;
     let from = begin();
     until_lock(run, &home, true, 10);
@@ -201,7 +201,7 @@ fn scene(run: &mut Run, script: Option<&str>) -> io::Result<()> {
     netns::ns(ROUTER, &["ip", "link", "set", "wgr", "up"])?;
     netns::ns("v", &["ip", "link", "del", "wg0"])?;
     pause(2);
-    near_end(&vkey, &rpub)?;
+    near_end("v", &vkey, &rpub)?;
     let from = begin();
     let back = until_lock(run, &home, true, 10);
     println!("VPN back: the node saw it after {}; {}", back.map_or_else(|| "more than 10 s".into(), |s| format!("{s:.1} s")), lock_line(run, &home));
@@ -220,8 +220,8 @@ fn scene(run: &mut Run, script: Option<&str>) -> io::Result<()> {
 fn control(run: &Run, home: &Path) -> io::Result<()> {
     netns::ns("v", &["ip", "link", "del", "wg0"])?;
     let from = begin();
-    run.nano(Some("v"), home, &["vpn", "off"])?;
+    run.nano(Some("v"), home, &["direct", "yes"])?;
     pause(EPOCH);
-    record("control, lock off and VPN gone", from);
+    record("control, direct chosen and VPN gone", from);
     Ok(())
 }

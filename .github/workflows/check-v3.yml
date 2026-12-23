@@ -49,6 +49,25 @@ jobs:
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked --no-fail-fast
 
+  # Real nodes on links of their own, with no way out of the runner: every road
+  # on which Tor or the VPN goes away, and what the node then sends (crates/lab).
+  leaks:
+    name: Nothing leaves a node whose Tor or VPN is gone
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y nftables tcpdump wireguard-tools iproute2
+      - working-directory: v3
+        run: |
+          cargo build --release --locked -p n333-lab -p n333-sign -p n333-mod-tor
+          cargo build --release --locked -p n333-nano --features lab
+          (cd modules && cargo build --release --locked -p n333-mod-update)
+          mkdir "$RUNNER_TEMP/bin"
+          cp target/release/{333-nano,333-mod-tor,n333-lab,n333-sign} modules/target/release/333-mod-update "$RUNNER_TEMP/bin/"
+      - run: sudo unshare -nm --pid --fork --kill-child --mount-proc sh -c 'mount -t tmpfs none /run/systemd/resolve; mount -t tmpfs none /run/dbus; ip link set lo up; exec "$0" "$@"' "$RUNNER_TEMP/bin/n333-lab" tor-off "$RUNNER_TEMP/bin/333-nano" "$RUNNER_TEMP/lab"
+      - if: failure()
+        run: sudo tail -n 40 "$RUNNER_TEMP"/lab/*/log || true
+
   other:
     name: ${{ matrix.os }}, clippy and tests
     runs-on: ${{ matrix.os }}
