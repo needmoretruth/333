@@ -8,6 +8,7 @@
 //! the node's VPN lock it opens nothing: the local network is outside the VPN.
 
 use crate::cable::{Cable, Writer};
+use crate::parts::Parts;
 use crate::setup::unix_now;
 use n333_zero::cable::{CHUNK, Line};
 use std::collections::BTreeMap;
@@ -18,6 +19,16 @@ use std::time::{Duration, Instant};
 
 /// How long one connection may take to open.
 const CONNECT: Duration = Duration::from_secs(5);
+
+/// How long the board may say nothing before it is asked for a Hello, and how
+/// long until it is taken as hung. A board with older firmware answers nothing
+/// while its node works, 21 seconds at a time on a full watch.
+const QUIET: Duration = Duration::from_secs(20);
+const HUNG: Duration = Duration::from_secs(90);
+
+/// How often the board is told the time: it also tells it that this computer's
+/// 333 is there, which its screen shows.
+const BEAT: Duration = Duration::from_secs(5);
 
 /// Whether the node's VPN lock is on (`n333_modkit::VPN_PROXY` in the Setup).
 static LOCKED: AtomicBool = AtomicBool::new(false);
@@ -61,14 +72,48 @@ fn open(conn: u64, addr: &str, cable: &Writer) -> Option<TcpStream> {
     Some(stream)
 }
 
-/// Runs the bridge until the cable fails. Prints the board's log with the
-/// time, and its status every `every` (none for zero).
+/// Runs the bridge until the cable fails or the board hangs. Prints the board's log with the
+/// time, and its status every `every` (none for zero), and tells `has` what the
+/// firmware has beside the node, once the board says it.
 ///
 /// # Errors
-/// When the cable fails.
-pub(crate) fn run(mut cable: Cable, every: Duration) -> io::Result<()> {
+/// When the cable fails or the board says nothing for [`HUNG`].
+pub(crate) fn run(mut cable: Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<()> {
+    let ended = carry(&mut cable, every, has);
+    cable.drop_unread();
+    ended
+}
+
+/// Does what the board says of one of its connections.
+fn relay(line: Line, conns: &mut BTreeMap<u64, TcpStream>, writer: &crate::cable::Writer) -> io::Result<()> {
+    match line {
+        Line::Open { conn, addr } => {
+            if let Some(s) = open(conn, &addr, writer) {
+                conns.insert(conn, s);
+            }
+        }
+        Line::Data { conn, bytes } => {
+            let failed = conns.get_mut(&conn).is_some_and(|s| s.write_all(&bytes).is_err());
+            if failed {
+                conns.remove(&conn);
+                writer.send(&Line::Close(conn))?;
+            }
+        }
+        Line::Close(conn) => {
+            if let Some(s) = conns.remove(&conn) {
+                let _ = s.shutdown(Shutdown::Both);
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn carry(cable: &mut Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<()> {
     let writer = cable.writer();
     writer.send(&Line::Time(unix_now()))?;
+    writer.send(&Line::Do("status".into()))?;
+    let mut said = Vec::new();
     if !every.is_zero() {
         let w = writer.clone();
         std::thread::spawn(move || {
@@ -78,29 +123,36 @@ pub(crate) fn run(mut cable: Cable, every: Duration) -> io::Result<()> {
         });
     }
     let mut conns: BTreeMap<u64, TcpStream> = BTreeMap::new();
+    let (mut heard, mut asked, mut beat) = (Instant::now(), Instant::now(), Instant::now());
     loop {
-        let Some(text) = cable.line(Instant::now() + Duration::from_secs(1))? else { continue };
+        if beat.elapsed() > BEAT {
+            beat = Instant::now();
+            writer.send(&Line::Time(unix_now()))?;
+        }
+        let Some(text) = cable.line(Instant::now() + Duration::from_secs(1))? else {
+            if heard.elapsed() > HUNG {
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "the board says nothing"));
+            }
+            if heard.elapsed() > QUIET && asked.elapsed() > QUIET {
+                asked = Instant::now();
+                writer.send(&Line::Do("hello".into()))?;
+            }
+            continue;
+        };
+        heard = Instant::now();
         match crate::cable::parse(&text) {
-            Some(Line::Open { conn, addr }) => {
-                if let Some(s) = open(conn, &addr, &writer) {
-                    conns.insert(conn, s);
+            Some(l @ (Line::Open { .. } | Line::Data { .. } | Line::Close(_))) => relay(l, &mut conns, &writer)?,
+            Some(Line::Reply { key, value }) => {
+                if key == "end" {
+                    has(Parts::said(&std::mem::take(&mut said)));
                 }
-            }
-            Some(Line::Data { conn, bytes }) => {
-                let failed = conns.get_mut(&conn).is_some_and(|s| s.write_all(&bytes).is_err());
-                if failed {
-                    conns.remove(&conn);
-                    writer.send(&Line::Close(conn))?;
+                if !every.is_zero() {
+                    eprintln!("{} status {key} {value}", unix_now());
                 }
+                said.push((key, value));
             }
-            Some(Line::Close(conn)) => {
-                if let Some(s) = conns.remove(&conn) {
-                    let _ = s.shutdown(Shutdown::Both);
-                }
-            }
-            Some(Line::Reply { key, value }) => eprintln!("{} status {key} {value}", unix_now()),
             Some(Line::Hello { build, identity }) => {
-                eprintln!("{} board started: build {build}, identity {}", unix_now(), identity.as_deref().unwrap_or("-"));
+                eprintln!("{} board: build {build}, identity {}", unix_now(), identity.as_deref().unwrap_or("-"));
                 writer.send(&Line::Time(unix_now()))?;
             }
             Some(_) => {}

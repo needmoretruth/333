@@ -37,6 +37,7 @@ pub mod keyset;
 pub mod link;
 pub mod manifest;
 pub mod os;
+pub mod ports;
 pub mod way;
 
 pub use frame::Message;

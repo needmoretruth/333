@@ -54,7 +54,6 @@ js-network-select-name = Wähle den Namen oben aus
 js-network-mine = Das ist mein Knoten
 js-network-tag-site = diese Seite
 js-network-tag-group = teilt einen Namen
-js-network-tag-threes = { $threes } Dreien
 js-network-tag-yours = deiner
 js-network-empty = Der Knoten dieser Seite beobachtet noch keinen anderen Knoten.
 

@@ -1,7 +1,8 @@
-//! The tags card: the affiliation and message this node's identities say
+//! Tags: the affiliation and message this node's identities say
 //! (spec/stable.md 11), picked from the built-in lists and set without a
 //! restart, and what the node's sample says, each ranked under its own
-//! heading. Empty by default; each row's "i" says who sees it.
+//! heading. The first is part of the top card (`super::me`), the second a card of
+//! its own. Empty by default; each row's "i" says who sees it.
 
 use super::{Cx, setting};
 use crate::catalog::{Lang, count, say, tr};
@@ -125,6 +126,19 @@ fn list_panel(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, list: &List, picked: 
     out
 }
 
+/// How wide both pickers are: what the longer row, the affiliation's with its
+/// number, leaves beside its whole label and its "i". A set width cut the
+/// English label in a narrow window and the place's name in a wide one.
+fn picker_width(ui: &Ui, lang: Lang) -> f32 {
+    let font = egui::FontId::proportional(tokens::TEXT);
+    let label = ui.painter().layout_no_wrap(tr(lang, "tag.affiliation").to_string(), font, egui::Color32::WHITE).size().x;
+    let beside = label + 48.0 + NUMBER + 6.0 + 24.0;
+    (ui.available_width() - beside).clamp(96.0, 200.0)
+}
+
+/// The least width of the number's field.
+const NUMBER: f32 = 84.0;
+
 /// The picker row of `which`, with the number field beside the place.
 fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
     let (lang, t) = (cx.lang, cx.t);
@@ -136,13 +150,14 @@ fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
     let open = typed.open == Some(which);
     let shown = name_of(id, list, lang);
     let about = tr(lang, if which == Open::Place { "tag.affiliation.about" } else { "tag.message.about" });
+    let width = picker_width(ui, lang);
     // The pickers first, at the row's end, so the two stand one over the other;
     // the place's number before its picker.
     let clicked = setting(ui, cx, key, tr(lang, key), about, |ui| {
-        let clicked = picker(ui, &t, &shown, 150.0, open).clicked();
+        let clicked = picker(ui, &t, &shown, width, open).clicked();
         if which == Open::Place {
             ui.add_space(6.0);
-            field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), 84.0, 1);
+            field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), NUMBER, 1);
         }
         clicked
     });
@@ -185,16 +200,23 @@ fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank) {
 
 /// What the sample says: how many believers it holds and how many of them
 /// show a tag, then the first entries of the affiliation and the message
-/// rankings, each under its heading.
-fn sample(ui: &mut Ui, cx: &Cx<'_>) {
+/// rankings, each under its heading. No card before the node sees a believer.
+pub(super) fn sample(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let Some(s) = cx.snap.status.as_ref() else { return };
-    let (counted, tagged) = s.tags;
+    let (counted, _) = s.tags;
     // A node that sees no believer yet has nothing to say of their tags.
     if counted == 0 {
         return;
     }
-    divider(ui, &t);
+    section(ui, &t, tr(lang, "section.tags"));
+    card(ui, &t, |ui| ranks(ui, cx, s));
+}
+
+/// What the sample's card holds.
+fn ranks(ui: &mut Ui, cx: &Cx<'_>, s: &crate::status::Status) {
+    let (lang, t) = (cx.lang, cx.t);
+    let (counted, tagged) = s.tags;
     let head = if tagged == 0 { tr(lang, "tag.none_yet").to_string() } else { say(lang, "tag.sample", &[&count(counted), &count(tagged)]) };
     widgets::row(
         ui,
@@ -218,8 +240,8 @@ fn sample(ui: &mut Ui, cx: &Cx<'_>) {
     ui.add_space(8.0);
 }
 
-/// The tags card, under the modules.
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+/// The rows that set this node's own tags.
+pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let id = Id::unique("tags.typed");
     let saved = (cx.snap.settings.affiliation.clone(), cx.snap.settings.message.clone());
@@ -227,8 +249,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if typed.from != saved {
         typed = Typed::of(saved.clone());
     }
-    section(ui, &t, tr(lang, "section.tags"));
-    card(ui, &t, |ui| {
+    ui.scope(|ui| {
         pick_row(ui, cx, &mut typed, Open::Place);
         let number = typed.number();
         if number.is_none() {
@@ -255,7 +276,6 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
                 }
             }
         }
-        sample(ui, cx);
     });
     ui.data_mut(|d| d.insert_temp(id, typed));
 }

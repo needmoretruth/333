@@ -163,7 +163,7 @@ mod tests {
     use super::*;
 
     fn words(j: &Job) -> Vec<Vec<String>> {
-        j.steps.iter().chain(&j.after).filter_map(|s| if let Step::Nano(w) = s { Some(w.clone()) } else { None }).collect()
+        j.steps.iter().chain(&j.after).map(|Step::Nano(w)| w.clone()).collect()
     }
 
     #[test]

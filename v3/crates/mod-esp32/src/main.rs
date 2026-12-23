@@ -13,7 +13,8 @@
 //! - `cross ID`: puts in the crossings to the switch this computer's node
 //!   names (the module does it by itself each time it finds the board);
 //! - `wifi`: puts in the Wi-Fi (from a file, or `N333_WIFI_SSID` and
-//!   `N333_WIFI_PASSWORD`) and its time servers; the board then runs on its own;
+//!   `N333_WIFI_PASSWORD`) and its time servers; the board keeps its name and
+//!   runs on its own;
 //! - `bridge`: carries the board's connections through this computer;
 //! - `log`: shows what the board prints, sending it nothing;
 //! - `status`: what the board says of itself;
@@ -26,13 +27,15 @@
 
 mod bridge;
 mod cable;
+mod claim;
 mod cross;
 mod parts;
 mod rom;
 mod setup;
 mod watch;
 
-use cable::Cable;
+use cable::{Cable, Trouble};
+use claim::Claim;
 use n333_wire::Identity;
 use n333_zero::settings::Via;
 use std::path::{Path, PathBuf};
@@ -48,16 +51,16 @@ const RECORDS: u64 = 20;
 const USES_BOARD: [&str; 13] = ["flash", "update", "add", "remove", "setup", "records", "cross", "wifi", "leave-wifi", "bridge", "log", "status", "bench"];
 
 const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
-  (the port defaults to the Espressif board in /dev/serial/by-id, or
-  /dev/cu.usbmodem... on macOS; on Windows name it: --port COM5)
+  (the port defaults to the board that is plugged in)
   (with no command and started by 333-nano: look for the board and carry its
   connections while the module is on)
   flash [IMAGE]        write the whole firmware (zero-full.bin, zero-screen-full.bin with the screen)
   update [IMAGE]       write a new app, keeping its name and journal (zero-app.bin)
   add screen|ko        add the screen (OLED and BOOT button), or a language for it
   remove screen|ko     take one out again
-  setup [--watch K] [--via cable|wifi]
-                       put in this computer's network and a new name
+  setup [--watch K] [--via cable|wifi] [--from FILE]
+                       put in this computer's network and a new name, with
+                       --via wifi also the Wi-Fi, given as for wifi below
   records ID [COUNT]   sign and put in more address records
   cross ID             put in the crossings to the switch the node names
   wifi [--from FILE] [--time HOST:PORT]...
@@ -92,21 +95,9 @@ fn args() -> Args {
 }
 
 /// The board's serial port when none is named: the board that is plugged in
-/// ([`found_port`]).
+/// ([`n333_modkit::ports::found`]).
 fn board_port() -> Result<PathBuf, String> {
-    found_port().ok_or_else(|| {
-        String::from("No board is attached: no Espressif USB device is plugged in. Plug the board into this computer with its USB port (not UART), or name the port with --port.")
-    })
-}
-
-/// The port of a board that is plugged in. On Linux its name by USB identity,
-/// which stays the same when the board comes back from a restart as another
-/// `ttyACM` number; on macOS the chip's own USB port, `cu.usbmodem...`.
-/// Windows gives its ports COM numbers that say nothing of the device: there
-/// the port is named (`--port COM5`).
-pub(crate) fn found_port() -> Option<PathBuf> {
-    let first = |dir: &str, has: &str| std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| p.to_string_lossy().contains(has));
-    first("/dev/serial/by-id", "Espressif").or_else(|| first("/dev", "cu.usbmodem"))
+    n333_modkit::ports::found().ok_or_else(|| String::from("No board is plugged in. Plug it into this computer by its USB port, not the one marked UART."))
 }
 
 impl Args {
@@ -146,25 +137,96 @@ fn image(home: &Path, named: Option<&String>, default: &str) -> PathBuf {
     beside.or(set).unwrap_or_else(|| PathBuf::from(default))
 }
 
+/// How often a write is tried: the chip's USB can leave the bus as it restarts
+/// into its loader, and a part written stays written ([`rom::Rom::write`]).
+const TRIES: u32 = 3;
+
+/// Asks the board, while its firmware still runs, what it is before that is
+/// written over: what it has beside the node is noted, so that what is written
+/// has it too, and its screen says that it is being written. A firmware newer
+/// than the one carried here stays (`flash`, or an image named, writes an older
+/// one on purpose).
+fn before(home: &Path, port: &Path, on_purpose: bool) -> Result<(), String> {
+    let Some((mut cable, build)) = Cable::quick(port) else { return Ok(()) };
+    if !on_purpose {
+        keeps_newer(&build)?;
+    }
+    if let Some(Err(e)) = cable.ask("status").ok().map(|s| parts::Parts::said(&s).keep(&keep(home))) {
+        eprintln!("{e}");
+    }
+    // The panel keeps its last picture while the chip is in its loader.
+    let _ = cable.send(&n333_zero::cable::Line::Do("writing".into()));
+    std::thread::sleep(Duration::from_millis(500));
+    Ok(())
+}
+
+/// Says no when the board's `build` is newer than the firmware of this version.
+fn keeps_newer(build: &str) -> Result<(), String> {
+    let own = env!("CARGO_PKG_VERSION");
+    if n333_modkit::manifest::newer(build, own) {
+        return Err(format!("The board has a newer firmware, {build}. This is version {own}: update it first."));
+    }
+    Ok(())
+}
+
 /// Writes `image` at `offset` and waits for the new firmware's Hello.
-fn write(port: &Path, file: &Path, offset: u32) -> Result<String, String> {
+fn write(claim: &Claim, port: &Path, file: &Path, offset: u32) -> Result<(String, Option<String>), String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
     println!("Writing {} ({} KB) at {offset:#x}...", file.display(), bytes.len() / 1024);
-    let rom = rom::Rom::enter(port).map_err(|e| e.to_string())?;
     let start = std::time::Instant::now();
     let mut shown = 0;
-    rom.write(offset, &bytes, |n| {
-        let tenth = n * 10 / bytes.len().max(1);
-        if tenth > shown {
-            shown = tenth;
-            println!("  {}%", tenth * 10);
+    let mut told = |n: usize| {
+        // The last of the hundred is the new firmware's start.
+        let done = n * 99 / bytes.len().max(1);
+        claim.percent(done);
+        if done / 10 > shown {
+            shown = done / 10;
+            println!("  {}%", shown * 10);
         }
-    })
-    .map_err(|e| e.to_string())?;
+    };
+    claim.percent(0);
+    let mut tried = 1;
+    while let Err(e) = rom::Rom::enter(port).and_then(|rom| rom.write(offset, &bytes, &mut told)) {
+        if tried == TRIES {
+            return Err(match e.kind() {
+                std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ResourceBusy => Trouble::of(&e).say(port),
+                _ if n333_modkit::ports::found().is_none() => "The board was unplugged before its firmware was whole. Plug it in and write it again.".into(),
+                _ => format!("The firmware was not written whole: {}. Keep the board plugged in and write it again.", e.to_string().trim_end_matches('.')),
+            });
+        }
+        println!("  {e}: trying again");
+        tried += 1;
+        std::thread::sleep(Duration::from_secs(1));
+    }
     println!("Written and checked in {} s. Restarting the board...", start.elapsed().as_secs());
-    std::thread::sleep(Duration::from_secs(2));
-    let (build, id) = Cable::open(port).and_then(|mut c| c.hello()).map_err(|e| e.to_string())?;
-    Ok(format!("The board runs build {build}, name {}.", id.as_deref().unwrap_or("none yet (run setup)")))
+    let (_, build, id) = reach(port)?;
+    claim.percent(100);
+    println!("The board runs build {build}, name {}.", id.as_deref().unwrap_or("none yet (run setup)"));
+    Ok((build, id))
+}
+
+/// The board at `port`, answering: its cable, build and name.
+fn reach(port: &Path) -> Result<(Cable, String, Option<String>), String> {
+    Cable::find(port, cable::PATIENT, true, &|| Box::new(|| false)).map_err(|t| t.say(port))
+}
+
+/// The cable to the board at `port`, once it answered.
+fn cable(port: &Path) -> Result<Cable, String> {
+    reach(port).map(|(c, ..)| c)
+}
+
+/// The claim's word for the command `rest` ([`claim`]): what the window says.
+fn work(rest: &[String]) -> &'static str {
+    match (rest.first().map_or("", String::as_str), rest.get(1).map_or("", String::as_str)) {
+        ("flash", _) => "flash",
+        ("update", _) => "update",
+        ("add", parts::SCREEN) => "screen",
+        ("remove", parts::SCREEN) => "screen-off",
+        ("add" | "remove", _) => "language",
+        ("setup", _) => "setup",
+        ("wifi" | "leave-wifi", _) => "wifi",
+        _ => "work",
+    }
 }
 
 fn run(a: &Args) -> Result<String, String> {
@@ -174,31 +236,26 @@ fn run(a: &Args) -> Result<String, String> {
         return Err(USAGE.into());
     }
     let port = a.port()?;
+    let claim = Claim::take(&keep(&a.home), work(rest))?;
     match rest.first().map(String::as_str) {
-        Some("flash") => write(port, &image(&a.home, rest.get(1), parts::images(&keep(&a.home)).0), 0),
-        Some("update") => write(port, &image(&a.home, rest.get(1), parts::images(&keep(&a.home)).1), APP),
-        Some(verb @ ("add" | "remove")) => module(a, verb == "add", rest.get(1).map_or("", String::as_str)),
+        Some("flash") => {
+            before(&a.home, port, true)?;
+            let (build, id) = write(&claim, port, &image(&a.home, rest.get(1), parts::images(&keep(&a.home)).0), 0)?;
+            Ok(format!("The firmware is in, version {build}.{}", if id.is_none() { " Set the board up next." } else { "" }))
+        }
+        Some("update") => {
+            before(&a.home, port, rest.get(1).is_some())?;
+            let (build, _) = write(&claim, port, &image(&a.home, rest.get(1), parts::images(&keep(&a.home)).1), APP)?;
+            Ok(format!("The board runs version {build}."))
+        }
+        Some(verb @ ("add" | "remove")) => module(a, &claim, verb == "add", rest.get(1).map_or("", String::as_str)),
         Some("setup") => set_up(a),
-        Some("records") => {
-            let id = rest.get(1).and_then(|i| Identity::parse(i)).ok_or("records needs the board's name")?;
-            let count = rest.get(2).and_then(|c| c.parse().ok()).unwrap_or(RECORDS);
-            let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
-            let local = setup::kept_identity(&keep(&a.home), &id).map_err(e)?;
-            let from = n333_rules::epoch_at(setup::unix_now(), network.net);
-            setup::put_records(&mut Cable::open(port).map_err(e)?, &local, &Identity(network.genesis), from, count).map_err(e)?;
-            Ok(format!("Put in {count} address records."))
-        }
+        Some("records") => more_records(a, port),
         Some("cross") => cross_board(a, port),
-        Some("wifi") => {
-            let wifi = setup::wifi_given(opt(rest, "--from").map(Path::new), &all(rest, "--time"))?;
-            let mut cable = Cable::open(port).map_err(e)?;
-            setup::wifi(&mut cable, &wifi).map_err(e)?;
-            cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
-            Ok(format!("Put in a Wi-Fi: {wifi:?}. The board restarts and joins it."))
-        }
+        Some("wifi") => move_to_wifi(a, port),
         Some("bridge") => {
             let every = opt(rest, "--every").and_then(|s| s.parse().ok()).unwrap_or(0);
-            bridge::run(Cable::open(port).map_err(e)?, Duration::from_secs(every)).map_err(e)?;
+            bridge::run(cable(port)?, Duration::from_secs(every), &|_| ()).map_err(e)?;
             Ok(String::new())
         }
         Some("log") => {
@@ -210,12 +267,44 @@ fn run(a: &Args) -> Result<String, String> {
             }
         }
         Some(word @ ("status" | "bench" | "leave-wifi")) => {
-            let mut cable = Cable::open(port).map_err(e)?;
+            let mut cable = cable(port)?;
             let lines = cable.ask(word).map_err(e)?;
             Ok(lines.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join("\n"))
         }
         _ => Err(USAGE.into()),
     }
+}
+
+/// Signs and puts in more address records for the board named.
+fn more_records(a: &Args, port: &Path) -> Result<String, String> {
+    let (e, rest) = (|e: std::io::Error| e.to_string(), &a.rest);
+    let id = rest.get(1).and_then(|i| Identity::parse(i)).ok_or("records needs the board's name")?;
+    let count = rest.get(2).and_then(|c| c.parse().ok()).unwrap_or(RECORDS);
+    let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
+    let local = setup::kept_identity(&keep(&a.home), &id).map_err(e)?;
+    let from = n333_rules::epoch_at(setup::unix_now(), network.net);
+    setup::put_records(&mut cable(port)?, &local, &Identity(network.genesis), from, count).map_err(e)?;
+    Ok(format!("Put in {count} address records."))
+}
+
+/// Puts a Wi-Fi into a board that has its name, which it keeps, and waits
+/// until the board is on it.
+fn move_to_wifi(a: &Args, port: &Path) -> Result<String, String> {
+    let e = |e: std::io::Error| e.to_string();
+    let wifi = wifi_of(&a.rest)?;
+    let mut cable = cable(port)?;
+    let said = cable.ask("status").map_err(e)?;
+    // A board that went through this computer is on its node's network:
+    // it keeps its name and goes its own way from now on. One on a Wi-Fi
+    // already keeps its network, which need not be this node's.
+    if value(&said, "settings").contains("via=cable") {
+        let watch = value(&said, "watched").rsplit(' ').next().and_then(|k| k.parse().ok()).unwrap_or(0);
+        let network = setup::network_of(&a.home, watch, Via::Wifi).map_err(e)?;
+        setup::network(&mut cable, &network).map_err(e)?;
+    }
+    setup::wifi(&mut cable, &wifi).map_err(e)?;
+    restart(cable, port, true)?;
+    Ok("The board is on the Wi-Fi.".into())
 }
 
 /// Puts in the crossings of the board named to the switch this computer's
@@ -225,11 +314,46 @@ fn cross_board(a: &Args, port: &Path) -> Result<String, String> {
     let id = a.rest.get(1).and_then(|i| Identity::parse(i)).ok_or("cross needs the board's name")?;
     let switch = cross::named(&a.home).ok_or("the node names no switch")?;
     let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
-    let mut cable = Cable::open(port).map_err(e)?;
+    let mut cable = cable(port)?;
     let to = cross::cross(&mut cable, &keep(&a.home), &id, &network, switch).map_err(e)?;
     // The board starts again to run under the switch the crossing names.
     cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
     Ok(to.map_or_else(|| "The board is on the switch's suite already.".into(), |to| format!("The board goes on as {} from round {}.", to.text(), switch.epoch)))
+}
+
+/// The Wi-Fi the options name.
+fn wifi_of(rest: &[String]) -> Result<n333_zero::settings::Wifi, String> {
+    setup::wifi_given(opt(rest, "--from").map(Path::new), &all(rest, "--time"))
+}
+
+/// What a `status` answer says of `key`, or nothing.
+fn value<'a>(said: &'a [(String, String)], key: &str) -> &'a str {
+    said.iter().find(|(k, _)| k == key).map_or("", |(_, v)| v)
+}
+
+/// How long the board has to join its Wi-Fi after it starts again: some ten
+/// seconds when the password is right, and it tries again when it is not.
+const JOIN: Duration = Duration::from_secs(45);
+
+/// Starts the board again to run by its new settings; `by_wifi`, waits until it
+/// is on its Wi-Fi. A wrong password shows only there: the board takes any.
+fn restart(cable: Cable, port: &Path, by_wifi: bool) -> Result<(), String> {
+    let e = |e: std::io::Error| e.to_string();
+    cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
+    if !by_wifi {
+        return Ok(());
+    }
+    drop(cable);
+    std::thread::sleep(Duration::from_secs(2));
+    let (mut cable, ..) = reach(port)?;
+    let until = std::time::Instant::now() + JOIN;
+    while std::time::Instant::now() < until {
+        if value(&cable.ask("status").map_err(e)?, "wifi").starts_with("joined=1") {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    Err("The board could not join the Wi-Fi. Check its name and password. The board uses 2.4 GHz.".into())
 }
 
 /// Puts this computer's network and a new identity into the board, and the
@@ -238,10 +362,12 @@ fn set_up(a: &Args) -> Result<String, String> {
     let (e, rest) = (|e: std::io::Error| e.to_string(), &a.rest);
     let watch = opt(rest, "--watch").and_then(|w| w.parse().ok()).unwrap_or(0);
     let via = if opt(rest, "--via") == Some("wifi") { Via::Wifi } else { Via::Cable };
+    let wifi = (via == Via::Wifi).then(|| wifi_of(rest)).transpose()?;
     let network = setup::network_of(&a.home, watch, via).map_err(e)?;
-    let mut cable = Cable::open(a.port()?).map_err(e)?;
+    let port = a.port()?;
+    let mut cable = cable(port)?;
     let switch = cross::named(&a.home);
-    let id = setup::setup(&mut cable, &keep(&a.home), &network, RECORDS, switch).map_err(e)?;
+    let id = setup::setup(&mut cable, &keep(&a.home), &network, wifi.as_ref(), RECORDS, switch).map_err(e)?;
     // Before the switch, the crossing the board takes at it goes in now.
     if let Some(s) = switch
         && let Some(to) = cross::cross(&mut cable, &keep(&a.home), &id, &network, s).map_err(e)?
@@ -252,34 +378,61 @@ fn set_up(a: &Args) -> Result<String, String> {
     if let Some(code) = parts::language(&keep(&a.home)) {
         println!("  board: {}", parts::put_language(&mut cable, Some(&code)).map_err(e)?);
     }
-    cable.send(&n333_zero::cable::Line::Do("restart".into())).map_err(e)?;
-    Ok(format!(
-        "The board is {} on the network of {} with its first contact {}. It restarts now.",
-        id.text(),
+    restart(cable, port, via == Via::Wifi)?;
+    println!(
+        "It joins the network of {} and reaches first: {}.",
         Identity(network.genesis).text(),
-        network.contacts.first().map_or("-", |c| c.addr.as_str())
-    ))
+        network.contacts.iter().map(|c| c.addr.as_str()).collect::<Vec<_>>().join(", ")
+    );
+    Ok(format!("The board is set up. Its name is {}.", id.text()))
 }
 
 /// Adds (`on`) or removes module `part`: the screen is a firmware written over
-/// the app, a language a pack put in over the cable (see [`parts`]).
-fn module(a: &Args, on: bool, part: &str) -> Result<String, String> {
+/// the app, a language a pack put in over the cable (see [`parts`]). The list is
+/// kept only after the board has it.
+fn module(a: &Args, claim: &Claim, on: bool, part: &str) -> Result<String, String> {
     let (e, dir) = (|e: std::io::Error| e.to_string(), keep(&a.home));
     if !parts::known(part) {
         return Err(format!("no module {part:?}: there is screen, and the languages ko"));
     }
+    let port = a.port()?;
     if part == parts::SCREEN {
+        before(&a.home, port, false)?;
+        write(claim, port, &image(&a.home, None, parts::images_with(on).1), APP)?;
         parts::note(&dir, part, on).map_err(e)?;
         if !on {
             parts::note(&dir, "ko", false).map_err(e)?;
+            return Ok("The screen is out of the board's firmware.".into());
         }
-        let said = write(a.port()?, &image(&a.home, None, parts::images(&dir).1), APP)?;
-        return Ok(format!("{said}\nThe screen is {}.", if on { "in: it shows the node in English" } else { "out" }));
+        return Ok(if screen_answers(port)? {
+            "The screen is on."
+        } else {
+            "The firmware for the screen is in, but no screen answers. Wire an SH1106 OLED to GPIO8 (SDA) and GPIO9 (SCL): it turns on by itself."
+        }
+        .into());
     }
-    let mut cable = Cable::open(a.port()?).map_err(e)?;
+    let mut cable = cable(port)?;
+    // A firmware without the screen takes no language.
+    if !parts::Parts::said(&cable.ask("status").map_err(e)?).screen {
+        return Err("The board has no screen yet. Add the screen first.".into());
+    }
     let said = parts::put_language(&mut cable, on.then_some(part)).map_err(e)?;
+    println!("  board: {said}");
     parts::note(&dir, part, on).map_err(e)?;
-    Ok(format!("The board says: {said}. A long press of its BOOT button turns between English and the language."))
+    Ok(if on { "The screen is in Korean." } else { "The screen is in English." }.into())
+}
+
+/// Whether a panel answered the board. It looks for one every two seconds.
+fn screen_answers(port: &Path) -> Result<bool, String> {
+    let mut cable = cable(port)?;
+    for _ in 0..4 {
+        let said = cable.ask("status").map_err(|e| e.to_string())?;
+        if said.iter().any(|(k, v)| k == "screen" && v.starts_with("panel=1")) {
+            return Ok(true);
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    Ok(false)
 }
 
 /// Where this computer keeps the seeds of the boards it set up: the module's
@@ -312,5 +465,18 @@ fn main() -> ExitCode {
             eprintln!("{s}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_newer_firmware_is_not_written_over_with_an_older_one() {
+        let own = env!("CARGO_PKG_VERSION");
+        assert!(keeps_newer(own).is_ok());
+        assert!(keeps_newer("0.0.1").is_ok());
+        assert_eq!(keeps_newer("999.0.0"), Err(format!("The board has a newer firmware, 999.0.0. This is version {own}: update it first.")));
     }
 }

@@ -48,6 +48,9 @@ pub(crate) struct Reach {
     listens: bool,
     /// Whether the VPN lock is on: no router is asked.
     vpn: bool,
+    /// The address of this machine it takes connections on, if it does: how a
+    /// program here reaches it (the ESP32 module gives it to a board).
+    pub(crate) here: Option<SocketAddr>,
     hold_until: Instant,
     portmap: Option<Portmap>,
     /// The router answered at least once.
@@ -70,6 +73,7 @@ impl Reach {
             serves: !tor,
             listens: listen,
             vpn,
+            here: None,
             hold_until: now + hold,
             portmap: None,
             asked: false,
@@ -100,6 +104,7 @@ impl Reach {
         };
         match port {
             Ok(p) => {
+                self.here = Some(any(p));
                 let every = Duration::from_secs(u64::from(engine.status().net / 4).clamp(5, 600));
                 self.portmap = Some(Portmap::start(p, every, tx.clone()));
             }
@@ -146,7 +151,8 @@ impl Reach {
             _ => "-",
         };
         let listens = u8::from(self.listens);
-        format!("listens {listens}\nmapped {}\ndoor {door}\ndoors-held {}\n", self.mapped.as_deref().unwrap_or("-"), self.doors.count())
+        let here = self.here.map_or_else(|| "-".to_string(), |a| a.to_string());
+        format!("listens {listens}\nhere {here}\nmapped {}\ndoor {door}\ndoors-held {}\n", self.mapped.as_deref().unwrap_or("-"), self.doors.count())
     }
 
     /// Gives the router's port back when the node stops.

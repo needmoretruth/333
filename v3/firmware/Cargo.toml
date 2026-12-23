@@ -85,6 +85,7 @@ embassy-executor = "0.10"
 embassy-time = "0.5"
 embassy-futures = "0.1"
 embedded-io-async = "0.7"
+static_cell = "2.1"
 
 # The fork that lets a firmware hand SHA-2 to the chip's SHA unit (forks/sha2).
 # Not used yet: esp-hal 1.2 has no safe way to load a saved midstate into the

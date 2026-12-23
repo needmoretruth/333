@@ -9,7 +9,7 @@
 
 use crate::lang::Glyph;
 use alloc::vec::Vec;
-use embedded_graphics::mono_font::ascii::{FONT_5X8, FONT_6X10, FONT_7X13, FONT_10X20};
+use embedded_graphics::mono_font::ascii::{FONT_5X8, FONT_6X10, FONT_7X13, FONT_7X13_BOLD, FONT_10X20};
 use embedded_graphics::mono_font::{MonoFont, MonoTextStyle};
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
@@ -182,6 +182,8 @@ impl Picture {
 
     fn letters(&mut self, mut x: i32, y: i32, text: &str, font: Font, end: i32) -> i32 {
         let style = MonoTextStyle::new(font.latin(), BinaryColor::On);
+        // A pack's letters stand on the same line as the Latin ones beside them.
+        let drop = if matches!(font, Font::Reading) { 1 } else { -1 };
         let mut buf = [0u8; 4];
         for letter in text.chars() {
             let advance = width_of(letter, font, &self.glyphs);
@@ -191,7 +193,7 @@ impl Picture {
             if letter.is_ascii() {
                 let _ = Text::with_baseline(letter.encode_utf8(&mut buf), Point::new(x, y), style, Baseline::Top).draw(self);
             } else {
-                self.glyph(x, y, letter);
+                self.glyph(x, y + drop, letter);
             }
             x += advance;
         }
@@ -203,7 +205,7 @@ impl Picture {
             self.missing += 1;
             return;
         };
-        for (dy, bits) in (-1..).zip(rows.iter()) {
+        for (dy, bits) in (0..).zip(rows.iter()) {
             for dx in 0..16 {
                 if bits & (0x8000 >> dx) != 0 {
                     self.pixel(x + dx, y + dy, true);
@@ -212,14 +214,96 @@ impl Picture {
         }
     }
 
-    /// A thin bar across the room, filled from the left to `done` of 1.
-    pub fn bar(&mut self, top: i32, height: i32, done: u64, of: u64) {
-        let last = ROOM - 1;
-        let reach = i64::from(last - 1) * i64::try_from(done.min(of)).unwrap_or(0) / i64::try_from(of.max(1)).unwrap_or(1);
-        for y in top..top + height {
-            for x in 0..=last {
-                let border = y == top || y == top + height - 1 || x == 0 || x == last;
-                self.pixel(x, y, border || i64::from(x) <= reach);
+    /// The number a person reads from across a room: bold digits 26 rows tall,
+    /// or [`Font::Big`] ones when they would pass the edge.
+    pub fn number(&mut self, x: i32, y: i32, digits: &str) {
+        const ADVANCE: i32 = 14;
+        if x + ADVANCE * i32::try_from(digits.len()).unwrap_or(i32::MAX / ADVANCE) > ROOM {
+            self.text_before(x, y + 3, digits, Font::Big, ROOM);
+            return;
+        }
+        let mut buf = [0u8; 4];
+        for (at, digit) in (x..).step_by(14).zip(digits.chars()) {
+            let mut small = Small::default();
+            let style = MonoTextStyle::new(&FONT_7X13_BOLD, BinaryColor::On);
+            let _ = Text::with_baseline(digit.encode_utf8(&mut buf), Point::zero(), style, Baseline::Top).draw(&mut small);
+            small.twice(|dx, dy| self.pixel(at + dx, y + dy, true));
+        }
+    }
+
+    /// A line across the room, solid to `done` of `of` and dotted after it.
+    pub fn rule(&mut self, y: i32, done: u64, of: u64) {
+        let reach = i64::from(ROOM - 1) * i64::try_from(done.min(of)).unwrap_or(0) / i64::try_from(of.max(1)).unwrap_or(1);
+        for x in 0..ROOM {
+            let solid = done > 0 && i64::from(x) <= reach;
+            self.pixel(x, y, solid || x % 3 == 0);
+            if solid {
+                self.pixel(x, y + 1, true);
+            }
+        }
+    }
+
+    /// A mark for each of `of` pages at the right edge, the one of `page` full.
+    pub fn dots(&mut self, y: i32, page: u64, of: u64) {
+        for i in 0..of {
+            let left = ROOM - 6 * i32::try_from(of - i).unwrap_or(0) + 2;
+            for (dx, dy) in (0..4).flat_map(|dy| (0..4).map(move |dx| (dx, dy))) {
+                let corner = (dx == 0 || dx == 3) && (dy == 0 || dy == 3);
+                let edge = dx == 0 || dx == 3 || dy == 0 || dy == 3;
+                self.pixel(left + dx, y + dy, !corner && (i == page || edge));
+            }
+        }
+    }
+}
+
+/// One letter of 7x13, to be drawn twice as large.
+#[derive(Default)]
+struct Small([u8; 13]);
+
+impl OriginDimensions for Small {
+    fn size(&self) -> Size {
+        Size::new(7, 13)
+    }
+}
+
+impl DrawTarget for Small {
+    type Color = BinaryColor;
+    type Error = core::convert::Infallible;
+
+    fn draw_iter<I: IntoIterator<Item = Pixel<BinaryColor>>>(&mut self, pixels: I) -> Result<(), Self::Error> {
+        for Pixel(at, color) in pixels {
+            if color.is_on()
+                && (0..7).contains(&at.x)
+                && let Some(row) = usize::try_from(at.y).ok().and_then(|y| self.0.get_mut(y))
+            {
+                *row |= 1 << at.x;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Small {
+    fn on(&self, x: i32, y: i32) -> bool {
+        (0..7).contains(&x) && usize::try_from(y).ok().and_then(|y| self.0.get(y)).is_some_and(|row| row >> x & 1 == 1)
+    }
+
+    /// Lights the pixels of the letter at twice its size, its slopes smoothed
+    /// (the Scale2x rule: a corner takes the colour of the two sides it joins).
+    fn twice(&self, mut light: impl FnMut(i32, i32)) {
+        for (x, y) in (0..13).flat_map(|y| (0..7).map(move |x| (x, y))) {
+            let here = self.on(x, y);
+            let (up, right, left, down) = (self.on(x, y - 1), self.on(x + 1, y), self.on(x - 1, y), self.on(x, y + 1));
+            let corner = |a: bool, b: bool, c: bool, d: bool| if a == b && a != c && b != d { a } else { here };
+            for (dx, dy, on) in [
+                (0, 0, corner(left, up, down, right)),
+                (1, 0, corner(up, right, left, down)),
+                (0, 1, corner(down, left, right, up)),
+                (1, 1, corner(right, down, up, left)),
+            ] {
+                if on {
+                    light(2 * x + dx, 2 * y + dy);
+                }
             }
         }
     }

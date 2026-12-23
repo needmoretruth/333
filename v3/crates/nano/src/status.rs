@@ -274,10 +274,11 @@ fn table(lines: &str, out: &mut String) {
         if let Some(e) = Some(field(l, "rotated")).filter(|e| !e.is_empty() && *e != "-") {
             tail.push(say("status.rotated", &[e]));
         }
-        // A name that starts with six threes or more carries a mark, shown by
-        // its step: six, nine, twelve (spec/stable.md 4.4).
-        if let Some(step) = field(l, "threes").parse::<u8>().ok().map(|t| t / n333_wire::MARK_STEP).filter(|s| *s >= 2) {
-            tail.push(say("status.threes", &[&(step * n333_wire::MARK_STEP).to_string()]));
+        // A name whose hash starts with six threes or more carries a mark
+        // (spec/stable.md 4.4): the digits themselves, for the name's own text
+        // starts with three whatever their count.
+        if let Some(threes) = field(l, "threes").parse::<usize>().ok().filter(|t| t / usize::from(n333_wire::MARK_STEP) >= 2) {
+            tail.push(say("status.threes", &[&"3".repeat(threes)]));
         }
         let owner = field(l, "owner");
         if owner != "-" && name(owner) != id {

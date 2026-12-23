@@ -2,8 +2,8 @@
 //! the first run lets the user look longer for one with six or nine, with the
 //! time that takes at the speed this computer measured, then shows how the
 //! search stands with a button that stops it and keeps the best name found
-//! (`333-nano --threes N`, spec/stable.md 4.4). The mark such a name carries
-//! shows on every node and gives no power.
+//! (`333-nano --threes N`, spec/stable.md 4.4). Each choice is the digits the
+//! hash will start with; every node shows them and they give no power.
 
 use super::Cx;
 use crate::catalog::{count, rough, say, tr};
@@ -66,7 +66,7 @@ pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>) -> u8 {
             (_, Some(r)) => say(lang, "name.takes", &[&takes(cx, n, r)]),
             (_, None) => tr(lang, "name.measuring").to_string(),
         };
-        if option(ui, &t, &say(lang, "name.threes", &[&n.to_string()]), &about, picked == n).clicked() {
+        if option(ui, &t, &super::me::threes(n), &about, picked == n).clicked() {
             picked = n;
         }
     }
@@ -130,12 +130,12 @@ pub(super) fn searching(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     let Some(s) = standing(cx.home) else { return false };
     let (lang, t) = (cx.lang, cx.t);
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
-    let line = say(lang, "name.looking", &[&s.want.to_string(), &takes(cx, s.want, speed(ui, &s))]);
+    let line = say(lang, "name.looking", &[&super::me::threes(s.want), &takes(cx, s.want, speed(ui, &s))]);
     ui.add(Label::new(RichText::new(line).size(tokens::TEXT).color(t.ink)).wrap().selectable(false));
     ui.add_space(8.0);
     wait_bar(ui, &t, share(&s));
     ui.add_space(8.0);
-    let tried = if s.tried == 0 { tr(lang, "name.starting").to_string() } else { say(lang, "name.tried", &[&count(s.tried), &s.threes.to_string()]) };
+    let tried = if s.tried == 0 { tr(lang, "name.starting").to_string() } else { say(lang, "name.tried", &[&count(s.tried), &super::me::threes(s.threes)]) };
     ui.add(Label::new(RichText::new(tried).size(tokens::META).color(t.dim)).wrap().selectable(false));
     ui.add_space(14.0);
     let stopping = cx.home.join("naming.stop").exists();

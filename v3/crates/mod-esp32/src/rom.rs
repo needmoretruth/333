@@ -26,6 +26,10 @@ const SPI_FLASH_MD5: u8 = 0x13;
 
 /// Bytes per FLASH_DATA block the ROM takes.
 const BLOCK: usize = 0x400;
+/// Bytes erased and written at a time: the ROM says nothing while it erases,
+/// so an image erased at once stood still for many seconds, and a part the
+/// flash already holds is left as it is.
+const PART: usize = 64 * 1024;
 /// The board's flash (16 MB).
 const FLASH_SIZE: u32 = 16 * 1024 * 1024;
 
@@ -65,17 +69,21 @@ pub(crate) struct Rom {
 pub(crate) fn open(path: &Path) -> io::Result<SerialPort> {
     let until = Instant::now() + Duration::from_secs(5);
     loop {
-        match SerialPort::open(path, 115_200) {
-            Ok(mut p) => {
-                p.set_read_timeout(Duration::from_millis(100))?;
-                // A chip that stopped reading must not hang the computer.
-                p.set_write_timeout(Duration::from_secs(3))?;
-                return Ok(p);
-            }
-            Err(e) if Instant::now() > until => return Err(e),
+        match open_now(path) {
+            Ok(p) => return Ok(p),
+            Err(e) if Instant::now() > until || e.kind() == io::ErrorKind::PermissionDenied && cfg!(unix) => return Err(e),
             Err(_) => sleep(Duration::from_millis(100)),
         }
     }
+}
+
+/// Opens `path`, once.
+pub(crate) fn open_now(path: &Path) -> io::Result<SerialPort> {
+    let mut p = SerialPort::open(path, 115_200)?;
+    p.set_read_timeout(Duration::from_millis(100))?;
+    // A chip that stopped reading must not hang the computer.
+    p.set_write_timeout(Duration::from_secs(3))?;
+    Ok(p)
 }
 
 impl Rom {
@@ -120,6 +128,8 @@ impl Rom {
                 return Ok(());
             }
         }
+        // Or the port waits thirty seconds for the chip to read it before it closes.
+        let _ = self.port.discard_output_buffer();
         Err(other("the board's ROM loader did not answer"))
     }
 
@@ -177,6 +187,7 @@ impl Rom {
                 return Ok(None);
             }
             match self.port.read(&mut buf) {
+                Ok(0) => return Err(io::Error::new(io::ErrorKind::NotConnected, "The board was unplugged.")),
                 Ok(n) => self.pending.extend_from_slice(buf.get(..n).unwrap_or_default()),
                 Err(e) if e.kind() == io::ErrorKind::TimedOut => {}
                 Err(e) => return Err(e),
@@ -195,7 +206,8 @@ impl Rom {
     }
 
     /// Writes `image` at `offset`, checks it by MD5, and restarts the chip.
-    /// `progress` is told the bytes written so far.
+    /// What the flash holds already is not written again, so a write that broke
+    /// off goes on where it stopped. `progress` is told the bytes done so far.
     ///
     /// # Errors
     /// When the ROM refuses or the flash reads back otherwise.
@@ -208,28 +220,41 @@ impl Rom {
         self.set_reg(WDT_CONFIG0, 0)?;
         self.set_reg(WDT_PROTECT, 0)?;
         self.command(SPI_SET_PARAMS, &Self::words(&[0, FLASH_SIZE, 64 * 1024, 4096, 256, 0xffff]), 0, 3 * second)?;
-        let blocks = image.len().div_ceil(BLOCK);
-        let size = u32::try_from(image.len()).map_err(|_| other("image too big"))?;
-        let erase = size.div_ceil(4096) * 4096;
-        let count = u32::try_from(blocks).map_err(|_| other("image too big"))?;
-        // Erasing takes the chip about 30 s a megabyte at worst.
-        self.command(FLASH_BEGIN, &Self::words(&[erase, count, BLOCK as u32, offset, 0]), 0, 60 * second)?;
-        for (seq, chunk) in (0u32..).zip(image.chunks(BLOCK)) {
+        for (k, part) in image.chunks(PART).enumerate() {
+            let at = u32::try_from(k * PART).ok().and_then(|a| offset.checked_add(a)).ok_or_else(|| other("image too big"))?;
+            if !self.holds(at, part)? {
+                self.put(at, part)?;
+                if !self.holds(at, part)? {
+                    return Err(other(&format!("the flash reads back otherwise at {at:#x}")));
+                }
+            }
+            progress((k * PART + part.len()).min(image.len()));
+        }
+        self.restart()
+    }
+
+    /// Whether the flash at `at` holds `part`, by the ROM's own MD5 of it.
+    fn holds(&mut self, at: u32, part: &[u8]) -> io::Result<bool> {
+        let size = u32::try_from(part.len()).map_err(|_| other("image too big"))?;
+        let (_, got) = self.command(SPI_FLASH_MD5, &Self::words(&[at, size, 0, 0]), 0, Duration::from_secs(10))?;
+        let want: String = Md5::digest(part).iter().map(|b| format!("{b:02x}")).collect();
+        Ok(got.get(..32).is_some_and(|g| g.eq_ignore_ascii_case(want.as_bytes())))
+    }
+
+    /// Erases the flash at `at` and writes `part` there.
+    fn put(&mut self, at: u32, part: &[u8]) -> io::Result<()> {
+        let word = |n: usize| u32::try_from(n).map_err(|_| other("image too big"));
+        let (erase, count) = (word(part.len().next_multiple_of(4096))?, word(part.len().div_ceil(BLOCK))?);
+        self.command(FLASH_BEGIN, &Self::words(&[erase, count, BLOCK as u32, at, 0]), 0, Duration::from_secs(20))?;
+        for (seq, chunk) in (0u32..).zip(part.chunks(BLOCK)) {
             let mut data = chunk.to_vec();
             data.resize(BLOCK, 0xff);
             let check = data.iter().fold(0xefu8, |a, b| a ^ b);
             let mut body = Self::words(&[BLOCK as u32, seq, 0, 0]);
             body.extend_from_slice(&data);
-            self.command(FLASH_DATA, &body, u32::from(check), 10 * second)?;
-            progress(usize::try_from(seq + 1).unwrap_or(usize::MAX).saturating_mul(BLOCK).min(image.len()));
+            self.command(FLASH_DATA, &body, u32::from(check), Duration::from_secs(10))?;
         }
-        let (_, got) = self.command(SPI_FLASH_MD5, &Self::words(&[offset, size, 0, 0]), 0, 30 * second)?;
-        let want: String = Md5::digest(image).iter().map(|b| format!("{b:02x}")).collect();
-        let got = String::from_utf8_lossy(got.get(..32).unwrap_or_default()).to_lowercase();
-        if got != want {
-            return Err(other(&format!("the flash reads back otherwise (MD5 {got}, image {want})")));
-        }
-        self.restart()
+        Ok(())
     }
 
     /// Restarts the chip into the new firmware by the USB lines, as espflash

@@ -47,7 +47,15 @@ impl Zero {
         let c = &self.counts;
         reply("heap", &format!("free={free} psram={psram} low={low} boot={} boot-psram={}", c.boot_free, c.boot_psram));
         #[cfg(feature = "screen")]
-        reply("screen", &format!("panel={} language={:?} pack={}", u8::from(self.screen.is_there()), self.settings.screen.language, self.screen.pack_code()));
+        reply(
+            "screen",
+            &format!(
+                "panel={} language={:?} pack={}",
+                u8::from(crate::screen::is_there()),
+                self.settings.screen.language,
+                self.store.pack().map_or_else(|| "en".into(), |p| p.code)
+            ),
+        );
         reply("uptime", &format!("{}", Instant::now().duration_since_epoch().as_secs()));
         let s = &self.settings;
         let via = s.network.as_ref().map_or("-", |n| if n.via == n333_zero::settings::Via::Wifi { "wifi" } else { "cable" });

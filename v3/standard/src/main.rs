@@ -31,8 +31,8 @@ use std::process::ExitCode;
 /// line each at 13 px, in a column of 110.
 const WINDOW: [f32; 2] = [440.0, 620.0];
 const WINDOW_MIN: [f32; 2] = [410.0, 480.0];
-/// The window icon: the site's favicon (the drawn 333 on an ink tile) at 128
-/// pixels, raw RGBA, rendered by a browser and kept as `magick icon-128.png -depth 8 rgba:icon-128.rgba`.
+/// The window icon: the site's favicon (three candles) at 128 pixels, raw RGBA,
+/// kept as `magick packaging/icons/333-standard-128.png -depth 8 rgba:assets/icon-128.rgba`.
 const ICON: &[u8] = include_bytes!("../assets/icon-128.rgba");
 
 /// What the command line asked for.

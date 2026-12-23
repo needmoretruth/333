@@ -42,7 +42,7 @@ const OPEN_WAIT: Duration = Duration::from_secs(10);
 
 /// The firmware's state.
 pub struct Zero {
-    store: Store,
+    pub(crate) store: Store,
     pub(crate) settings: Settings,
     journal: Option<FlashJournal<Region>>,
     pub(crate) board: Option<Node>,
@@ -56,9 +56,6 @@ pub struct Zero {
     /// Connections asked of the computer and not answered yet.
     asked: BTreeMap<ConnId, Instant>,
     pub(crate) counts: Counts,
-    /// The screen module, when built in.
-    #[cfg(feature = "screen")]
-    pub(crate) screen: crate::screen::Screen,
     /// The identity as text, once set.
     id: Option<String>,
 }
@@ -69,7 +66,7 @@ fn id_of(settings: &Settings) -> Option<String> {
 
 impl Zero {
     /// The state at the start: the settings and journal the flash holds.
-    pub fn new(mut store: Store, region: Region, rng: Rng, #[cfg(feature = "screen")] screen: crate::screen::Screen) -> Self {
+    pub fn new(mut store: Store, region: Region, rng: Rng) -> Self {
         let settings = store.settings();
         let journal = Some(FlashJournal::open(region));
         let (boot_free, boot_psram, _) = heap();
@@ -78,7 +75,8 @@ impl Zero {
         let id = id_of(&settings);
         let (inbox, asked) = (Inbox::default(), BTreeMap::new());
         #[rustfmt::skip]
-        let zero = Self { store, settings, journal, board: None, clock: None, time_from: None, net: None, inbox, rng, asked, counts, #[cfg(feature = "screen")] screen, id };
+        let zero = Self { store, settings, journal, board: None, clock: None, time_from: None, net: None, inbox, rng, asked, counts, id };
+        zero.keep_hello();
         zero
     }
 
@@ -131,68 +129,58 @@ impl Zero {
         self.start();
     }
 
-    /// The next press or release of the BOOT button (`true`: down); never
-    /// without the screen module, which is what the button is for.
-    pub async fn button(&mut self) -> bool {
-        #[cfg(feature = "screen")]
-        {
-            self.screen.button.wait_for_any_edge().await;
-            self.screen.button.is_low()
-        }
-        #[cfg(not(feature = "screen"))]
-        core::future::pending().await
+    /// The language pack and the choice the screen starts with.
+    #[cfg(feature = "screen")]
+    pub fn screen_set(&self) -> (Option<n333_zero::lang::Pack>, n333_zero::settings::Screen) {
+        (self.store.pack(), self.settings.screen)
     }
 
-    /// The screen's view of the node now, sent to the panel (nothing without
-    /// the screen module).
+    /// The button chose another view or language: kept.
+    pub fn chose(&mut self, choice: n333_zero::settings::Screen) {
+        self.settings.screen = choice;
+        self.store.save(&self.settings);
+    }
+
+    /// Hands the screen the node as it is now (nothing without the screen
+    /// module).
     pub fn draw(&mut self) {
         #[cfg(feature = "screen")]
-        self.draw_screen();
-    }
-
-    /// The button went down or up (nothing without the screen module).
-    pub fn press(&mut self, down: bool) {
-        #[cfg(feature = "screen")]
-        if self.screen.press(down, &mut self.settings.screen) {
-            self.store.save(&self.settings);
-            self.draw_screen();
+        {
+            use n333_zero::views::Phase;
+            let t = Instant::now();
+            let glance = self.board.as_ref().map(Board::glance).unwrap_or_default();
+            let phase = match (&self.board, &self.settings.network, &self.settings.identity) {
+                (Some(_), _, _) => Phase::Running,
+                (None, Some(_), Some(_)) => Phase::Waiting,
+                _ => Phase::Setup,
+            };
+            let (internal, psram, _) = heap();
+            let network = self.settings.network.as_ref();
+            let by_wifi = network.is_some_and(|n| n.via == Via::Wifi);
+            let identity = self.id.clone().unwrap_or_default();
+            crate::screen::show(crate::screen::Shot {
+                phase,
+                wifi: by_wifi.then(|| self.net.as_ref().is_some_and(|n| n.hub().address.is_some())),
+                watched: if self.board.is_some() { glance.watched } else { (0, network.map_or(0, |n| usize::from(n.watch))) },
+                glance,
+                threes: n333_wire::Identity::parse(&identity).map_or(0, |i| i.threes()),
+                identity,
+                build: BUILD,
+                free: (internal, psram),
+                at: embassy_time::Instant::now(),
+            });
+            self.counts.busy_us += us(t);
         }
-        #[cfg(not(feature = "screen"))]
-        let _ = down;
     }
 
-    #[cfg(feature = "screen")]
-    fn draw_screen(&mut self) {
-        use n333_zero::views::{Info, Phase};
-        let t = Instant::now();
-        let g = self.board.as_ref().map(Board::glance).unwrap_or_default();
-        let phase = match (&self.board, &self.settings.network, &self.settings.identity) {
-            (Some(_), _, _) => Phase::Running,
-            (None, Some(_), Some(_)) => Phase::Waiting,
-            _ => Phase::Setup,
-        };
-        let (internal, psram, _) = heap();
-        let limit = self.settings.network.as_ref().map_or(0, |n| usize::from(n.watch));
-        let info = Info {
-            now_ms: Instant::now().duration_since_epoch().as_millis(),
-            phase,
-            neighbours: g.neighbours,
-            believers: g.believers,
-            praying: g.praying,
-            watched: if self.board.is_some() { g.watched } else { (0, limit) },
-            epoch: g.epoch,
-            into_epoch: g.into_epoch,
-            identity: self.id.as_deref().unwrap_or(""),
-            build: BUILD,
-            free: (internal, psram),
-        };
-        self.screen.draw(&info, self.settings.screen);
-        self.counts.busy_us += us(t);
+    /// Makes the Hello the second core answers with.
+    fn keep_hello(&self) {
+        crate::front::keep_hello(Line::Hello { build: BUILD.into(), identity: self.id.clone() }.text());
     }
 
     /// Says which firmware and identity this is (at the start, and when asked).
     pub fn hello(&self) {
-        println!("{}", Line::Hello { build: BUILD.into(), identity: self.id.clone() }.text());
+        crate::front::hello();
     }
 
     /// A whole line from the cable.
@@ -268,6 +256,7 @@ impl Zero {
         let said = if self.settings.take(name, &bytes) {
             if name == IDENTITY {
                 self.id = id_of(&self.settings);
+                self.keep_hello();
             }
             if self.store.save(&self.settings) { format!("{name} kept") } else { String::from("settings do not fit") }
         } else {
@@ -296,9 +285,8 @@ impl Zero {
             }
             let said = pack.as_ref().map_or_else(|| String::from("lang none"), |p| format!("lang {}", p.code));
             self.settings.screen.language = if pack.is_some() { Language::Pack } else { Language::English };
-            self.screen.set_pack(pack);
+            crate::screen::set(pack, self.settings.screen);
             self.store.save(&self.settings);
-            self.draw_screen();
             reply("kept", &said);
         }
         #[cfg(not(feature = "screen"))]
@@ -331,7 +319,6 @@ impl Zero {
 
     fn command(&mut self, what: &str) {
         match what {
-            "hello" => self.hello(),
             "status" => self.status(),
             "restart" => {
                 reply("restart", "-");
@@ -365,6 +352,7 @@ impl Zero {
                     // The crossing is taken: a restart opens the new name.
                     self.settings.identity = Some(secret);
                     self.id = id_of(&self.settings);
+                    self.keep_hello();
                     if !self.store.save(&self.settings) {
                         println!("{now} zero: the new identity does not fit the settings");
                     }

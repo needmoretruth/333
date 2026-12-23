@@ -1839,6 +1839,7 @@ dependencies = [
  "sha2 0.11.2",
  "sntpc",
  "sntpc-net-embassy",
+ "static_cell",
 ]
 
 [[package]]
