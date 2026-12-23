@@ -286,21 +286,32 @@ impl Watched {
         netns::sh(&["cp", "-a", &run.dir.join("v-tor.works").to_string_lossy(), &run.dir.join("v-tor").to_string_lossy()]).map(drop)
     }
 
+    /// What the node says of itself; empty when none runs. One held up by a slow disk
+    /// is asked again, a minute at most.
     fn status(&self, run: &Run) -> String {
-        netns::sh(&[&run.bin, "--home", &self.home.to_string_lossy(), "status"]).unwrap_or_default()
+        let t = Instant::now();
+        loop {
+            let said = netns::sh(&[&run.bin, "--home", &self.home.to_string_lossy(), "status"]).unwrap_or_default();
+            if !said.is_empty() || t.elapsed() > Duration::from_secs(60) || !self.runs() {
+                return said;
+            }
+            std::thread::sleep(Duration::from_millis(500));
+        }
     }
 
-    /// Until the status says its way is there, a minute at most.
+    /// Until the status says its way is there, three minutes at most: a busy
+    /// machine starts a Tor module slowly.
     fn until_ready(&self, run: &Run) -> io::Result<()> {
         let want = if self.host == "w" { "VPN lock: through wg0 only." } else { "Through tor: ready" };
         let t = Instant::now();
-        while t.elapsed() < Duration::from_secs(60) {
+        while t.elapsed() < Duration::from_secs(180) {
             if self.status(run).contains(want) {
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(300));
         }
-        Err(io::Error::other(format!("{}: no {want:?} within a minute: {}", self.host, self.status(run))))
+        let log = std::fs::read_to_string(self.home.join("modules/tor.log")).unwrap_or_default();
+        Err(io::Error::other(format!("{}: no {want:?} within three minutes: {}\n{log}", self.host, self.status(run))))
     }
 
     /// What a named counter saw since it was last read, and resets it.
@@ -335,6 +346,11 @@ impl Watched {
             self.host,
             said.lines().next().unwrap_or("(not running)")
         );
+        if said.is_empty() {
+            let log = std::fs::read_to_string(self.home.join("log")).unwrap_or_default();
+            let end: Vec<&str> = log.lines().rev().take(12).collect();
+            println!("  its log ends, newest first: {}", end.join("\n  "));
+        }
         Ok(udp + opened + sockets)
     }
 
