@@ -197,10 +197,13 @@ impl Share {
     fn choices(&self) {
         self.out.say("", "What you can hand on (333-nano share export WHAT FOLDER):");
         match self.here() {
-            Some(t) => self.out.say(
-                &format!("choice same {} {} 0 {}", t.version, t.size(), t.target),
-                &format!("  {:<8} {}; {}", What::Same.word(), What::Same.about(), mb(t.size())),
-            ),
+            Some(t) => {
+                let size = self.packed(&t);
+                self.out.say(
+                    &format!("choice same {} {} 0 {}", t.version, size.unwrap_or(0), t.target),
+                    &format!("  {:<8} {}; {}", What::Same.word(), What::Same.about(), mb(size.unwrap_or_else(|| t.size()))),
+                );
+            }
             None => self.out.say("choice same", ""),
         }
         let mut known = self.known();
@@ -250,6 +253,21 @@ impl Share {
         route(&self.home, vpn).map_err(|h| Trouble::Held(h.to_string()))
     }
 
+    /// How large the one file of the app that runs here is, once it was measured
+    /// ([`Self::measure`]): packing it takes a moment.
+    fn packed(&self, app: &Tree) -> Option<u64> {
+        let said = std::fs::read_to_string(self.dir.join("same-size")).ok()?;
+        said.strip_prefix(&format!("{} {} ", app.version, app.size()))?.trim().parse().ok()
+    }
+
+    fn measure(&self) {
+        let Some(mut app) = self.here().filter(|a| self.packed(a).is_none()) else { return };
+        let line = format!("{} {} ", app.version, app.size());
+        if std::fs::create_dir_all(&self.dir).is_ok() {
+            let _ = n333_modkit::installed::replace(&self.dir.join("same-size"), format!("{line}{}\n", app.packed()).as_bytes());
+        }
+    }
+
     /// Asks which release is the newest, and keeps its list. `now`: even when
     /// that was asked today.
     fn look(&self, via: Via, now: bool) -> Result<(), Trouble> {
@@ -278,11 +296,12 @@ impl Share {
     }
 
     /// Brings the signed lists that tell an installed app's files of `version`,
-    /// where they are not here yet.
-    fn learn(&self, version: &str, via: Via) {
+    /// where they are not here yet. `false` when the release is there and has no
+    /// list of its app: those before 0.333.2.
+    fn learn(&self, version: &str, via: Via) -> bool {
         let dir = self.lists_dir().join(version);
         if std::fs::create_dir_all(&dir).is_err() {
-            return;
+            return true;
         }
         let first = self.keys.first();
         let old = |t: &[u8], s: &[u8]| first.as_ref().is_some_and(|k| k.verifies(t, s));
@@ -299,6 +318,7 @@ impl Share {
                 }
             }
         }
+        dir.join(APP_TEXT_NAME).is_file() || get::signed(&self.bases(), version, [TEXT_NAME_2, SIG_NAME_2], &dir, via, |t, s| self.keys.verifies(t, s)).is_none()
     }
 
     /// Downloads a newer whole copy; its version, or `None` when the kept one is
@@ -426,7 +446,10 @@ impl Share {
         match words {
             [] => self.status(),
             // Beside whatever else runs: it only puts new lists in place, whole.
-            ["look"] => self.look(self.via(None)?, false)?,
+            ["look"] => {
+                self.measure();
+                self.look(self.via(None)?, false)?;
+            }
             ["get"] | ["get", "all"] => match self.get(None)? {
                 Some(v) => self.out.say(&format!("got {v}"), &format!("Downloaded and checked: 333 {v}. Hand it on: 333-nano share export all FOLDER")),
                 None => self.out.say("newest", "This computer already keeps the newest copy."),

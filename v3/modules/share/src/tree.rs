@@ -17,6 +17,20 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+/// Takes bytes and keeps only how many they were.
+struct Tally(u64);
+
+impl io::Write for Tally {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0 += u64::try_from(bytes.len()).unwrap_or(0);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// The most bytes one file of an app has.
 const MAX_FILE: u64 = 1 << 30;
 /// When files say they were made where no list tells.
@@ -211,6 +225,17 @@ impl Tree {
     /// Its size, unpacked.
     pub(crate) fn size(&self) -> u64 {
         self.files.iter().map(|(_, s)| s).sum()
+    }
+
+    /// About how many bytes the one file of it has.
+    pub(crate) fn packed(&mut self) -> u64 {
+        let mut all = 0;
+        for (path, _) in self.files.clone() {
+            let mut to = flate2::write::DeflateEncoder::new(Tally(0), flate2::Compression::default());
+            let done = self.read(&path).and_then(|b| io::Write::write_all(&mut to, &b)).and_then(|()| to.finish());
+            all += done.map_or(0, |t| t.0);
+        }
+        all
     }
 
     /// What it is called.

@@ -253,6 +253,7 @@ mod tests {
             "changed",
             "missing",
             "unproven",
+            "no-list",
             "no-app",
             "room",
             "no-folder",

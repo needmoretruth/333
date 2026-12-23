@@ -38,6 +38,8 @@ pub(crate) struct Report {
     pub(crate) changed: Vec<String>,
     /// 333 that no list here can tell.
     pub(crate) unproven: Vec<String>,
+    /// An app of a release that has no signed list of it.
+    pub(crate) unlisted: Vec<String>,
     /// Lists somebody else signed, or nobody.
     pub(crate) unsigned: Vec<PathBuf>,
     /// What is not 333's.
@@ -57,6 +59,9 @@ impl Report {
         }
         for p in self.unproven.iter().take(NAMED) {
             out.say(&format!("unproven {p}"), &format!("Could not be checked yet, and left out: {p}"));
+        }
+        for p in self.unlisted.iter().take(NAMED) {
+            out.say(&format!("unlisted {p}"), &format!("Of a 333 before 0.333.2, which has no list to check it with. Left out: {p}"));
         }
         for p in self.others.planted.iter().take(NAMED) {
             out.say(&format!("planted {p}"), &format!("Not part of 333, though it lies among its files. Left out, do not open it: {p}"));
@@ -81,6 +86,7 @@ impl Report {
             (Some(p), _, _) => Trouble::Changed(p),
             (_, Some(p), _) => Trouble::Unsigned(p.clone()),
             (_, _, Some(p)) => Trouble::Unproven(p),
+            _ if !self.unlisted.is_empty() => Trouble::NoList(first(&self.unlisted).unwrap_or_default()),
             _ => Trouble::NotACopy(path.to_path_buf()),
         })
     }
@@ -161,6 +167,7 @@ fn one(share: &Share, path: &Path, names: &[Name], r: &mut Report) {
         used.extend(tree.files.iter().map(|(p, _)| tree.in_bag(p)));
         used.extend(crate::guide::NAMES.iter().copied().chain([APP_TEXT_NAME, APP_SIG_NAME, "LICENSE", "NOTICE"]).map(|p| format!("{top}{p}")));
         ours.push(root);
+        let mut listed = true;
         if let Some(l) = list_in(path, &top, &share.keys) {
             // A list that came with it is one more this computer knows.
             let dir = share.lists_dir().join(&l.list.version);
@@ -172,7 +179,7 @@ fn one(share: &Share, path: &Path, names: &[Name], r: &mut Report) {
             && share.app_list(&tree.version).is_none()
             && let Ok(via) = share.via(None)
         {
-            share.learn(&tree.version, via);
+            listed = share.learn(&tree.version, via);
         }
         let list = share.app_list(&tree.version);
         let (changed, proven) = tree.look(list.as_ref(), &share.keys);
@@ -181,7 +188,7 @@ fn one(share: &Share, path: &Path, names: &[Name], r: &mut Report) {
         } else if proven {
             r.apps.push(Installed { tree });
         } else {
-            r.unproven.push(n.path.clone());
+            if listed { &mut r.unproven } else { &mut r.unlisted }.push(n.path.clone());
         }
     }
     alone(share, path, names, &ours, &mut used, r);

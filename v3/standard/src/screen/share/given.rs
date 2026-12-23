@@ -125,11 +125,11 @@ fn came(ui: &mut Ui, cx: &Cx<'_>, j: &Done) {
     } else if let Some(v) = version("newer") {
         head(ui, &say(lang, "share.took.had", &[&v]), t.ink);
     }
-    for key in ["changed", "planted", "unproven"] {
+    for key in ["changed", "planted", "unproven", "unlisted"] {
         let what = lines(key);
         if !what.is_empty() {
             ui.add_space(8.0);
-            let colour = if key == "unproven" { t.dim } else { t.bad };
+            let colour = if key.starts_with("un") { t.dim } else { t.bad };
             ui.add(Label::new(RichText::new(say(lang, &format!("share.took.{key}"), &[&what])).size(tokens::LABEL).color(colour)).wrap());
         }
     }

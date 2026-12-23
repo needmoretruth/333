@@ -96,7 +96,8 @@ impl Sheaf {
         if let Some((z, _)) = self.zip.take() {
             let broken = |e: zip::result::ZipError| Trouble::Files(format!("{}: {e}", root.display()));
             let file = z.finish().map_err(broken)?.into_inner().map_err(|e| at(root)(e.into_error()))?;
-            file.set_modified(self.time).and_then(|()| file.sync_all()).map_err(at(root))?;
+            // The file itself is of now: a person looks for the newest in their downloads.
+            file.sync_all().map_err(at(root))?;
         }
         Ok(())
     }

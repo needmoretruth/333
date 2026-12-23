@@ -44,6 +44,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
     ui.data_mut(|d| d.insert_temp(zip_id, folder));
     failed(ui, cx, EXPORT);
     if go {
+        super::super::pages::to_top(ui);
         let words = ["export", word, into.as_str(), "--folder"];
         cx.orders.push(job(EXPORT, if folder { &words } else { &words[..3] }));
     }
@@ -61,12 +62,13 @@ fn whom(ui: &mut Ui, cx: &Cx<'_>, here: &Here) -> &'static str {
     for w in WORDS.into_iter().filter(|w| *w != "same" || same) {
         let about = tr(lang, &format!("share.for.{w}.about"));
         let more = match here.choice(w).and_then(|c| c.has.as_ref()) {
-            _ if w == "same" => String::new(),
+            Some((_, 0, _)) => String::new(),
+            Some((_, all, _)) if w == "same" => say(lang, "share.about.size", &[&size(*all)]),
             Some((_, all, 0)) => say(lang, "share.here", &[&size(*all)]),
             Some((_, all, _)) => say(lang, "share.fetch", &[&size(*all)]),
             None => tr(lang, "share.fetch.some").to_string(),
         };
-        let about = if more.is_empty() { about.to_string() } else { format!("{about}\n{more}") };
+        let about = if more.is_empty() { about.to_string() } else { format!("{about}{}{more}", if w == "all" { "\n" } else { " · " }) };
         if option(ui, &t, tr(lang, &format!("share.for.{w}")), &about, picked == w).clicked() {
             picked = w;
         }
@@ -170,6 +172,7 @@ fn done(ui: &mut Ui, cx: &Cx<'_>) -> bool {
         ui.add_space(16.0);
         if button(ui, &t, tr(lang, "share.again"), false, true).clicked() {
             ui.data_mut(|d| d.insert_temp(id, j.run));
+            super::super::pages::to_top(ui);
         }
     });
     true
