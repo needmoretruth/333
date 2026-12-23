@@ -1,6 +1,6 @@
 //! The one window: the node's name and tags on top, its state, how it connects and the modules under it, and behind
-//! the expert switch the node's settings. Switches and state only; each
-//! explanation opens from its "i".
+//! the expert switch the node's settings. What a row is and what it changes stands
+//! under its name, in a sentence: an explanation behind a press was not read.
 
 mod backup;
 mod board;
@@ -25,7 +25,7 @@ mod way;
 use crate::catalog::{Lang, tr};
 use crate::link::{Order, Snapshot};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, card, info, para, row, segments, theme_switch};
+use crate::ui::widgets::{self, card, para, row, segments, theme_switch};
 use draft::Draft;
 use egui::{Align, Id, Layout, RichText, Ui};
 
@@ -60,28 +60,45 @@ fn open_state(ui: &Ui, id: Id) -> bool {
     ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false)
 }
 
-/// A card row with a name, its "i", and a control at the right; the explanation
-/// opens under it. Returns what `control` returns.
-pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
-    let id = Id::unique(("about", key));
-    let mut open = open_state(ui, id);
+/// The least width, in points, a row's sentence is set in beside its control;
+/// with less it goes under the control, across the card.
+const BESIDE: f32 = 240.0;
+
+/// A card row with a name and a control at the right, and under the name `about`,
+/// the sentence that says what it is and what the control changes, if any.
+/// Returns what `control` returns.
+pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
     let t = cx.t;
+    let left = ui.cursor().left();
+    // Where the control begins, which leaves the sentence the room before it.
+    let mut edge = left + ui.available_width();
     let out = row(
         ui,
         tokens::ROW,
         |ui| {
             widgets::line(ui, RichText::new(name).size(tokens::TEXT));
-            if !about.is_empty() && info(ui, &t, id.with("i"), open, tr(cx.lang, "info")).clicked() {
-                open = !open;
-            }
         },
-        control,
+        |ui| {
+            let out = control(ui);
+            if ui.min_rect().width() > 0.0 {
+                edge = ui.min_rect().left() - tokens::GAP * 1.5;
+            }
+            out
+        },
     );
-    if open && !about.is_empty() {
-        para(ui, &t, about);
-        ui.add_space(10.0);
+    if !about.is_empty() {
+        let beside = edge - left;
+        // The name stands in the middle of the row: the sentence follows it as the
+        // next line, or starts under the control.
+        let (width, up) =
+            if beside >= BESIDE { (beside, tokens::ROW / 2.0 - 13.0) } else { (ui.available_width(), (tokens::ROW - tokens::CONTROL) / 2.0 - 4.0) };
+        ui.add_space(-up);
+        ui.scope(|ui| {
+            ui.set_max_width(width);
+            para(ui, &t, about);
+        });
+        ui.add_space(14.0);
     }
-    ui.data_mut(|d| d.insert_temp(id, open));
     out
 }
 
@@ -115,7 +132,7 @@ fn expert_switch(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     let on = *cx.expert;
     let (name, about) = (tr(cx.lang, "expert"), tr(cx.lang, "expert.about"));
-    let clicked = card(ui, &t, |ui| setting(ui, cx, "expert", name, about, |ui| widgets::switch(ui, &t, Id::unique("expert"), on, true, name).clicked()));
+    let clicked = card(ui, &t, |ui| setting(ui, cx, name, about, |ui| widgets::switch(ui, &t, Id::unique("expert"), on, true, name).clicked()));
     if clicked {
         *cx.expert = !on;
     }

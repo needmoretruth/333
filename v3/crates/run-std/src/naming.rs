@@ -226,11 +226,17 @@ pub fn search(
 
 /// Names this machine tries a second on `threads` threads, measured now on
 /// a document of version 2 (both suites name in two families, so every
-/// document after the first costs the same): the best of three takes of about
-/// a tenth of a second each, so a moment when other programs held the threads
-/// does not make the time it shows too long.
+/// document after the first costs the same): the best of three takes of a
+/// tenth of a second each, so a moment when other programs held the threads
+/// does not make the time it shows too long. Each thread tries names until the
+/// take is over, as in a search: with a fixed part each, one thread the machine
+/// held back would make the others wait, and the figure several times too low.
 #[must_use]
 pub fn rate(threads: usize) -> f64 {
+    /// How long one take lasts, and the names a thread tries between two looks
+    /// at the time.
+    const TAKE: Duration = Duration::from_millis(100);
+    const STEP: u64 = 1 << 11;
     let doc = Inception {
         created: 1,
         height: 12,
@@ -242,18 +248,24 @@ pub fn rate(threads: usize) -> f64 {
         after: None,
         nonce: 0,
     };
-    let per: u64 = 1 << 16;
     let n = threads.max(1) as u64;
     let take = |round: u64| {
+        let next = AtomicU64::new(round << 40);
         let t = Instant::now();
-        std::thread::scope(|scope| {
-            for k in 0..n {
-                let doc = &doc;
-                scope.spawn(move || doc.search((round * n + k) * per, 1, per, |id| id.threes() > 60));
-            }
+        let tried: u64 = std::thread::scope(|scope| {
+            let one = || {
+                let mut tried = 0;
+                while t.elapsed() < TAKE {
+                    let _ = doc.search(next.fetch_add(STEP, Ordering::Relaxed), 1, STEP, |id| id.threes() > 60);
+                    tried += STEP;
+                }
+                tried
+            };
+            let all: Vec<_> = (0..n).map(|_| scope.spawn(one)).collect();
+            all.into_iter().map(|h| h.join().unwrap_or(0)).sum()
         });
         #[allow(clippy::cast_precision_loss, reason = "a rate")]
-        let tried = (per * n) as f64;
+        let tried = tried as f64;
         tried / t.elapsed().as_secs_f64().max(1e-6)
     };
     (0..3).map(take).fold(0.0, f64::max)

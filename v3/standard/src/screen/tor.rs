@@ -100,7 +100,7 @@ pub(super) fn under(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str) -> Under {
         let fresh = if place(cx).is_some() {
             Some(Panel::Warning)
         } else {
-            widgets::quiet_button(ui, &cx.t, tr(cx.lang, "tor.warn.bridge")).clicked().then_some(Panel::Bridge)
+            widgets::quiet_button(ui, &cx.t, tr(cx.lang, "tor.bridge.open")).clicked().then_some(Panel::Bridge)
         };
         let Some(p) = fresh else { return Under::Closed };
         let lines = n333_modkit::TRANSPORTS.iter().map(|n| bridges_set(cx, n)).find(|l| !l.is_empty()).unwrap_or_default();

@@ -1,5 +1,5 @@
 //! Two rows of the modules card beyond the switches: the archive's mode (half
-//! or full) under its row, and at the card's end adding an experimental module,
+//! or full) under its row while it is on, and at the card's end in expert mode adding a module,
 //! by name from a module source (its address and key) or from a signed file.
 
 use super::{Cx, setting};
@@ -17,9 +17,8 @@ pub(super) fn archive_mode(ui: &mut Ui, cx: &mut Cx<'_>) {
     let now = cx.snap.settings.modules.iter().find(|(k, _)| k == "mod.archive.mode").map_or("", |(_, v)| v.as_str());
     let current = ARCHIVE_MODES.iter().position(|(m, _)| *m == now).unwrap_or(usize::MAX);
     let items: Vec<(usize, &str)> = ARCHIVE_MODES.iter().enumerate().map(|(i, (_, key))| (i, tr(lang, key))).collect();
-    let picked = setting(ui, cx, "mod.archive.mode", tr(lang, "mod.archive.mode"), tr(lang, "mod.archive.mode.about"), |ui| {
-        segments(ui, &t, Id::unique("archive-mode"), &items, current)
-    });
+    let picked =
+        setting(ui, cx, tr(lang, "mod.archive.mode"), tr(lang, "mod.archive.mode.about"), |ui| segments(ui, &t, Id::unique("archive-mode"), &items, current));
     if let Some((mode, _)) = picked.and_then(|i| ARCHIVE_MODES.get(i)) {
         cx.orders.push(Order::Set("archive".into(), "mode".into(), vec![(*mode).to_string()]));
     }
@@ -38,12 +37,12 @@ fn install_job(what: &str, url: &str, key: &str) -> Job {
     Job { kind: "install".into(), steps, after: Vec::new(), env: Vec::new(), input: None, held: false }
 }
 
-/// The last row of the modules card: adding an experimental module.
+/// The last row of the modules card in expert mode: adding a module by hand.
 pub(super) fn install(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let open_id = Id::unique("install-open");
     let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
-    let pressed = setting(ui, cx, "mod.install", tr(lang, "mod.install"), tr(lang, "mod.install.about"), |ui| {
+    let pressed = setting(ui, cx, tr(lang, "mod.install"), tr(lang, "mod.install.about"), |ui| {
         button(ui, &t, tr(lang, if open { "mod.install.close" } else { "mod.install.open" }), false, true).clicked()
     });
     if pressed {

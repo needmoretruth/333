@@ -32,9 +32,9 @@
 
 먼저 노드를 하나 실행합니다. 공식 프로그램은 세 가지이고 [the333.dev/ko/start](https://the333.dev/ko/start)에서 내 컴퓨터에 맞는 것을 받으세요.
 
-- **333 Standard**: 데스크톱 앱입니다. Windows, macOS, Linux(Ubuntu, Fedora, Arch)용이 있습니다. 설치하고 열면 창에서 노드를 만들 수 있습니다.
+- **333 Standard**: 데스크톱 앱입니다. Windows, macOS, Linux(Ubuntu, Fedora, Arch)용이 있습니다. 설치하고 열어서 **시작하기**를 누르세요.
 - **333-nano**: 터미널에서 쓰는 작은 프로그램입니다. Linux와 macOS에서 돌아가고 Windows에서는 WSL2에서 돌아갑니다.
-- **nano zero**: ESP32-S3 보드(플래시 16MB, PSRAM 8MB)에서 돌아갑니다. 333 Standard나 333-nano로 보드에 올립니다.
+- **nano zero**: ESP32-S3 보드(플래시 16MB, PSRAM 8MB)에서 돌아갑니다. 333 Standard나 333-nano로 설치합니다. 보드를 꽂으면 333 Standard에 나옵니다.
 
 333-nano는 이렇게 설치하고 시작합니다.
 
@@ -44,7 +44,7 @@ curl -fsSL https://the333.dev/install.sh | sh
 333-nano start
 ```
 
-`enter`는 새 이름을 만들고 네트워크를 찾아 들어갑니다. 초대(`PIN@IP:PORT`)를 받았다면 `333-nano join 초대`를 씁니다. `start`는 노드를 지금 실행하고 컴퓨터를 켤 때마다 다시 실행합니다. `333-nano status`로 노드가 연결됐는지 봅니다.
+`enter`는 새 이름을 만들고 네트워크를 찾아 들어갑니다. 초대장(`PIN@IP:PORT`)을 받았다면 `333-nano join 초대장`을 씁니다. `start`는 노드를 지금 실행하고 컴퓨터를 켤 때마다 다시 실행합니다. `333-nano status`로 노드가 연결됐는지 봅니다.
 
 노드를 만들면 백업 문자열이 나오고, 그 뒤로는 `333-nano backup`으로 언제든 다시 볼 수 있습니다. 노드 폴더가 아니라 홈 폴더의 `333-backups`에 이름마다 파일 하나로 저장됩니다. `333-nano backup keep folder`는 노드 폴더 안으로 옮기고, `none`은 이 컴퓨터에서 지우고, `computer`는 처음 자리로 되돌립니다. 이 컴퓨터가 아닌 곳에도 하나 적어 두세요. 디스크가 고장 나거나 폴더를 지웠거나 컴퓨터를 바꿔서 노드 폴더를 잃어도, 백업 문자열만 있으면 `333-nano restore`로 같은 이름을 모든 노드와 함께 다시 돌릴 수 있습니다. 노드 파일이 새어 나갔을 때는 이름을 새 키로 옮기거나(`rotate`) 폐기할(`retire`) 수 있습니다. 백업 문자열을 잃어도 평소에 쓰는 데는 지장이 없고 이 세 가지만 할 수 없습니다.
 

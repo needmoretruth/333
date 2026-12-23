@@ -31,7 +31,7 @@ fn toggle(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &mut bool, enabled: bool) 
     let t = cx.t;
     let (name, about) = (tr(lang, key), about_of(lang, key));
     let on = *value;
-    if setting(ui, cx, key, name, about, |ui| switch(ui, &t, Id::unique(("set", key)), on, enabled, name).clicked()) {
+    if setting(ui, cx, name, about, |ui| switch(ui, &t, Id::unique(("set", key)), on, enabled, name).clicked()) {
         *value = !on;
     }
 }
@@ -46,14 +46,14 @@ fn about_of(lang: Lang, key: &str) -> &'static str {
 fn short_field(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &mut String, hint: &str, width: f32) {
     let t = cx.t;
     let lang = cx.lang;
-    setting(ui, cx, key, tr(lang, key), about_of(lang, key), |ui| field(ui, &t, value, hint, width, 1));
+    setting(ui, cx, tr(lang, key), about_of(lang, key), |ui| field(ui, &t, value, hint, width, 1));
 }
 
 /// A row with its name, then a field of several lines across the card.
 fn long_field(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &mut String, hint: &str) {
     let t = cx.t;
     let lang = cx.lang;
-    setting(ui, cx, key, tr(lang, key), about_of(lang, key), |_| ());
+    setting(ui, cx, tr(lang, key), about_of(lang, key), |_| ());
     field(ui, &t, value, hint, ui.available_width(), 2);
     ui.add_space(12.0);
 }
@@ -64,10 +64,10 @@ fn node_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
     let s = cx.snap.status.as_ref();
     let epoch = s.map_or("–".to_string(), |s| count(s.epoch));
     let watching = s.map_or("–".to_string(), |s| say(lang, "set.watching.value", &[&count(s.watched), &count(s.limit)]));
-    let connections = s.map_or("–".to_string(), |s| say(lang, "stat.encrypt.count", &[&count(s.sealed), &count(s.plain)]));
+    let connections = s.map_or("–".to_string(), |s| say(lang, "set.connections.value", &[&count(s.sealed), &count(s.plain)]));
     card(ui, &t, |ui| {
         for (key, value) in [("set.epoch", epoch), ("set.watching", watching), ("set.connections", connections)] {
-            setting(ui, cx, key, tr(lang, key), about_of(lang, key), |ui| {
+            setting(ui, cx, tr(lang, key), about_of(lang, key), |ui| {
                 ui.add(egui::Label::new(RichText::new(value).size(tokens::TEXT).color(t.dim)).selectable(false));
             });
             divider(ui, &t);
@@ -147,7 +147,7 @@ fn serving_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft) {
         toggle(ui, cx, "set.serve", &mut d.serve, true);
         for (key, value) in [("set.period", window), ("set.caps", caps)] {
             divider(ui, &t);
-            setting(ui, cx, key, tr(lang, key), "", |ui| {
+            setting(ui, cx, tr(lang, key), "", |ui| {
                 tag(ui, &t, tr(lang, "set.fixed"), t.dim);
                 ui.add(egui::Label::new(RichText::new(value).size(tokens::META).color(t.dim)).selectable(false));
             });
