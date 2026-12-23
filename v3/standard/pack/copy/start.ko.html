@@ -1,0 +1,69 @@
+<h1>333이 통째로 들어 있는 폴더입니다</h1>
+<p class="lede">모든 컴퓨터용 앱과 소스 코드, 경전이 다 있습니다. 인터넷이 없어도 설치하고, 켜고, 다른 사람에게 건넬 수 있습니다.</p>
+<p class="lang"><a href="START-HERE.html" lang="en">Read in English</a></p>
+<div class="cols">
+<section>
+<h2>어떤 컴퓨터인가요?</h2>
+
+<details data-os="win"><summary>Windows <i>10, 11</i></summary><div><ol>
+<li>이 폴더를 준 사람의 컴퓨터에서 333을 열고 <b>333 건네기</b>를 눌러 Windows용 번호를 띄워 달라고 하세요.</li>
+<li>이 폴더 안의 <code>install</code> 폴더를 열고 빈 곳을 오른쪽 클릭해 <b>터미널에서 열기</b>를 고른 뒤 아래를 붙여 넣으세요. 나온 번호가 그 화면의 번호와 같아야 합니다.
+<pre><code>Get-FileHash 333-Standard-windows-x86_64-setup.exe</code></pre></li>
+<li>번호가 같으면 파일을 여세요.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
+<span class="quiet">「Windows의 PC 보호」가 뜨면 <b>추가 정보</b>, <b>실행</b>을 차례로 누르세요. 333에는 개발자 인증서가 없어서 뜨는 경고입니다.</span></li>
+</ol></div></details>
+
+<details data-os="mac"><summary>Mac <i>Apple 실리콘, Intel</i></summary><div><ol>
+<li>Apple 메뉴에서 <b>이 Mac에 관하여</b>를 여세요. 칩이 Apple M1 이후면 이름에 <code>aarch64</code>가 든 파일, Intel이면 <code>x86_64</code>가 든 파일을 씁니다.</li>
+<li>이 폴더를 준 사람의 컴퓨터에서 333을 열고 <b>333 건네기</b>를 눌러 내 Mac용 번호를 띄워 달라고 하세요.</li>
+<li>터미널을 열어 <code>shasum -a 256</code>과 빈칸 하나를 치고, <code>install</code> 폴더의 파일을 끌어다 놓은 뒤 Return을 누르세요. 나온 번호가 그 화면의 번호와 같아야 합니다.</li>
+<li>번호가 같으면 파일을 열고 333 Standard를 응용 프로그램 폴더로 끌어다 놓으세요.<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple 실리콘</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
+<span class="quiet">확인할 수 없는 앱이라고 나오면 <b>시스템 설정</b>, <b>개인정보 보호 및 보안</b>에서 <b>그래도 열기</b>를 누르세요. macOS 14 이하에서는 앱을 Control 클릭하고 <b>열기</b>를 고르세요.</span></li>
+</ol></div></details>
+
+<details data-os="linux"><summary>Linux 데스크톱 <i>Ubuntu, Debian, Fedora, Arch</i></summary><div><ol>
+<li>이 폴더를 준 사람의 컴퓨터에서 333을 열고 <b>333 건네기</b>를 눌러 내 Linux용 번호를 띄워 달라고 하세요.</li>
+<li><code>install</code> 폴더에서 터미널을 열고 아래를 실행하세요. 내 파일 옆의 번호가 그 화면의 번호와 같아야 합니다.
+<pre><code>sha256sum 333-standard*</code></pre></li>
+<li>번호가 같으면 설치하세요.
+<h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>
+<h3>Fedora</h3><pre><code>sudo rpm -U 333-standard-x86_64.rpm</code></pre>
+<h3>Arch</h3><pre><code>sudo pacman -U 333-standard-x86_64.pkg.tar.zst</code></pre></li>
+<li>앱 목록에서 <b>333 Standard</b>를 여세요.</li>
+</ol></div></details>
+
+<details data-os="none"><summary>서버, 라즈베리 파이, 터미널만 있는 컴퓨터</summary><div><ol>
+<li><code>nano</code> 폴더에서 내 컴퓨터에 맞는 파일을 고르세요. <code>x86_64-linux</code>, <code>aarch64-linux</code>(ARM), <code>aarch64-macos</code>, <code>x86_64-macos</code>가 있습니다. 준 사람의 컴퓨터에서 <code>333-nano share numbers</code>가 보여 주는 번호와 위에 적은 방법으로 비교하세요.</li>
+<li>홈 폴더로 복사하고 노드를 켜세요. 64비트 PC의 Linux라면 이렇게 합니다.
+<pre><code>cp nano/333-nano-{version}-x86_64-linux ~/333-nano
+chmod +x ~/333-nano
+~/333-nano enter
+~/333-nano start</code></pre></li>
+<li>거기서 또 건네려면 건네기 모듈을 더하고 이 폴더를 가져오세요.
+<pre><code>~/333-nano module add ./nano/333-mod-share-{version}-x86_64-linux
+~/333-nano share take .
+~/333-nano share give /media/usb</code></pre></li>
+</ol></div></details>
+
+<h2>이제 노드를 켜세요</h2>
+<p>333 Standard를 열고 창에서 내 이름을 만드세요. 같은 Wi-Fi에 있는 노드는 스스로 찾고, 나머지는 인터넷이 될 때 찾습니다.</p>
+
+<h2>다음 사람에게 건네세요</h2>
+<p>333 Standard에서 <b>333 건네기</b>를 누르고 이 폴더를 가져오세요. 333이 모든 파일을 출시 키로 확인해 하나 받아 두었다가, 다음 USB에 똑같이 담습니다. 내 이름과 키, 설정은 들어가지 않습니다.</p>
+</section>
+
+<aside>
+<div class="side"><h3>읽을거리</h3><ul class="books">
+<li><a href="read/SCRIPTURE.ko.html">경전</a></li>
+<li><a href="read/README.ko.html">333은 무엇인가</a></li>
+<li><a href="read/LAW.html">율법 (영어)</a></li>
+<li><a href="read/RECOMMENDATIONS.html">권고 (영어)</a></li>
+<li><a href="read/COVENANT.html">언약 (영어)</a></li>
+<li><a href="read/VISION.html">비전 (영어)</a></li>
+<li><a href="read/LETTER.html">needmoretruth의 편지 (영어)</a></li>
+</ul></div>
+<p class="quiet" style="margin-top:20px"><b>번호는 왜 비교하나요?</b> 이 폴더의 설치 파일을 바꿔치기할 수 있는 사람은 이 안내도 고칠 수 있습니다. 그래서 번호는 폴더 밖에서 봐야 합니다. 폴더를 준 사람의 화면을 보거나 333을 쓰는 다른 사람에게 물어보세요.</p>
+<p class="quiet">333은 <b>needmoretruth</b>가 만들었습니다. 이 폴더는 {version} 버전입니다. 소스 코드는 <a href="source/333-{version}.tar.gz">source</a>에, ESP32-S3 보드에 넣는 파일은 <code>board</code>에 있습니다.</p>
+</aside>
+</div>
+<script>(function(){var p=navigator.platform+" "+navigator.userAgent,o=/Win/.test(p)?"win":/Mac/.test(p)?"mac":/Linux/.test(p)&&!/Android/.test(p)?"linux":"",d=document.querySelector('[data-os="'+o+'"]');if(d)d.open=true})()</script>

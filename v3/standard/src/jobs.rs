@@ -104,6 +104,13 @@ pub fn nano(nano: &Path, home: &Path, words: &[&str], env: &[(String, String)], 
     Ok(done)
 }
 
+/// The name of the files in the home a job of `kind` writes its words to while
+/// it runs.
+#[must_use]
+pub fn stem(kind: &str) -> String {
+    format!("standard-job-{}", kind.replace('.', "-"))
+}
+
 /// What a nano run said: its output when it succeeded, else its errors.
 fn said(nano_path: &Path, done: std::io::Result<Output>) -> Result<String, String> {
     let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
@@ -130,7 +137,7 @@ pub fn start(nano_path: PathBuf, home: PathBuf, job: Job, shared: &Arc<Mutex<Sna
     put(shared, Done { kind: job.kind.clone(), running: true, ..Done::default() });
     let shared = Arc::clone(shared);
     std::thread::spawn(move || {
-        let stem = format!("standard-job-{}", job.kind.replace('.', "-"));
+        let stem = stem(&job.kind);
         let run = |step: &Step| match step {
             Step::Nano(words) => {
                 let words: Vec<&str> = words.iter().map(String::as_str).collect();

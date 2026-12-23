@@ -41,6 +41,7 @@ Default layout in the node's home:
 | `modules/seen` | the highest `issued` seen per source key (section 3) |
 | `modules/off` | `off <name>` per module the user switched off (`333-nano module off NAME`): it stays installed with its data and settings, the node does not start it, and a Tor module switched off does not carry the node |
 | `modules/previous/` | the version the last update of each module (and of `333-nano`) replaced, laid out as `modules/` |
+| `modules/share/copy.zip` | the whole copy of 333 the module `share` keeps to hand on (section 6) |
 | `modules/staged/` | checked files `333-mod-update` brought; installed only by a user's command |
 
 ## 2. The module link, version 1 (protocol)
@@ -138,7 +139,7 @@ before 0.12 read it.
   the network's nodes, whose messages carry no machine information:
   `stable.md` section 7): the file's name, whose `<target>` names the
   architecture and the system, as it must; the User-Agent of `curl` or `wget`;
-  `333-mod-update` as the update module's User-Agent. Through a Tor module the
+  `333-mod-update` as the User-Agent of the update and share modules. Through a Tor module the
   source sees a Tor exit, not the machine's address.
 - One Tor module at a time. Adding or removing one restarts the node, because
   it changes how the node listens and dials.
@@ -166,3 +167,58 @@ While a Tor module is installed:
   meeting point would see the exit's address);
 - while the module is not ready the node dials nobody: there is no direct
   fallback.
+
+## 6. The whole copy (protocol)
+
+A release carries one more thing: all of 333 as a folder a person hands to
+another without the internet. It is a folder named `333-<version>`, or the same
+folder as `333-copy.zip`. It is public and the same for everyone: a program that
+hands it on writes the signed files and nothing else, so nothing of the person
+handing it on is in it, a copy is never inside a copy, and the tenth copy is the
+first byte for byte.
+
+| path | what |
+|---|---|
+| `START-HERE.html`, `START-HERE.ko.html` | how to check, install, start and hand on |
+| `install/` | 333 Standard for each system |
+| `nano/` | the node and its modules for each system, with the manifests of section 3 |
+| `board/` | the ESP32-S3 images |
+| `read/` | the Scripture and the other writings, as pages and as text |
+| `source/333-<version>.tar.gz` | the source of the release |
+| `LICENSE`, `NOTICE`, `THIRD-PARTY.md`, `SHA256SUMS` | as in the release |
+| `333-copy.txt`, `333-copy.sig` | the list and its signature |
+
+`333-copy.txt` is UTF-8, one field per line, each line ended by a newline:
+
+```
+333-copy 1
+version <version>
+issued <Unix seconds>
+file <size> <SHA-256> <SHA3-256> <BLAKE2s-256> <path>
+...
+```
+
+- The digests are lowercase hexadecimal. The files stand in the order of their
+  paths, each once. A path is relative, with `/` between its parts, and holds
+  only names every system can write: at most 6 parts, each of 1 to 100 of
+  `a-z`, `A-Z`, `0-9`, `.`, `_` and `-`, not starting or ending with a dot and
+  not a device name of Windows (`con`, `nul`, `com1`).
+  `333-copy.txt` and `333-copy.sig` are not in the list.
+- `333-copy.sig` is the signature of the list by the key set of section 3, made
+  and checked as `333-manifest-2.sig` is. The first line keeps a list and a
+  manifest apart: neither reads as the other.
+- A program checks the signature first, then every file against all three
+  digests. It refuses a copy with a file missing or changed, and never carries a
+  file the list does not name.
+- The checking keys come from the program that checks. A person who has no 333
+  yet compares the SHA-256 of their installer with the number a running 333
+  shows (`333-nano share numbers`); a number inside the folder proves nothing,
+  since whoever changes a file can change the number beside it.
+
+The module `share` (default) keeps one copy in the node's home, as the zip file:
+from the internet (`share get`, the list first, then the file, resumed where it
+stopped), or from a copy somebody handed over (`share take PATH`). `share give
+FOLDER [--zip]` writes it into a new folder or file and never replaces what is
+there; it checks what it wrote and takes away an unfinished copy. `share check
+PATH` checks a copy, `share read` prints the writings, `share forget` deletes the
+kept copy. Switched on, it looks for a newer copy once a day.

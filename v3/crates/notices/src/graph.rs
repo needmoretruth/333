@@ -23,13 +23,14 @@ use std::path::{Path, PathBuf};
 /// Every program a release carries, as the manifest of its package (from the `v3`
 /// directory) and the features it is built with; see `.github/workflows/release.yml`
 /// and `packages.yml`. Everything reachable from one of them ships.
-const RELEASED: [(&str, &[&str]); 10] = [
+const RELEASED: [(&str, &[&str]); 11] = [
     ("crates/nano/Cargo.toml", &[]),
     ("crates/mod-meet/Cargo.toml", &[]),
     ("crates/mod-tor/Cargo.toml", &[]),
     ("crates/mod-esp32/Cargo.toml", &[]),
     ("modules/archive/Cargo.toml", &[]),
     ("modules/arti/Cargo.toml", &[]),
+    ("modules/share/Cargo.toml", &[]),
     ("modules/update/Cargo.toml", &[]),
     ("standard/Cargo.toml", &[]),
     // The board images: headless, and with the screen module.

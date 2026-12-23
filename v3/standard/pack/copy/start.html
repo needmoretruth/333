@@ -1,0 +1,69 @@
+<h1>All of 333, in one folder</h1>
+<p class="lede">The app for every computer, the source code and the Scripture are here. You can install it, run it and hand it on with no internet.</p>
+<p class="lang"><a href="START-HERE.ko.html" lang="ko">한국어로 보기</a></p>
+<div class="cols">
+<section>
+<h2>Which computer is this?</h2>
+
+<details data-os="win"><summary>Windows <i>10 or 11</i></summary><div><ol>
+<li>Open 333 on the computer of whoever gave you this folder, press <b>Hand 333 on</b>, and find the number for Windows.</li>
+<li>Open the folder <code>install</code> here, right-click an empty spot, choose <b>Open in Terminal</b>, and paste this. The number it shows must be the same.
+<pre><code>Get-FileHash 333-Standard-windows-x86_64-setup.exe</code></pre></li>
+<li>Same number? Open the file.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
+<span class="quiet">If Windows says it protected your PC, choose <b>More info</b>, then <b>Run anyway</b>. 333 has no developer certificate, so Windows warns about it.</span></li>
+</ol></div></details>
+
+<details data-os="mac"><summary>Mac <i>Apple silicon or Intel</i></summary><div><ol>
+<li>Choose <b>About This Mac</b> in the Apple menu. A chip named Apple M1 or later takes the file with <code>aarch64</code> in its name, an Intel one the file with <code>x86_64</code>.</li>
+<li>Open 333 on the computer of whoever gave you this folder, press <b>Hand 333 on</b>, and find the number for your Mac.</li>
+<li>Open Terminal, type <code>shasum -a 256</code> and a space, drag your file in from the folder <code>install</code>, and press Return. The number it shows must be the same.</li>
+<li>Same number? Open the file and drag 333 Standard into Applications.<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple silicon</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
+<span class="quiet">If the Mac says it could not verify it, open <b>System Settings</b>, <b>Privacy &amp; Security</b>, and choose <b>Open Anyway</b>. On macOS 14 or earlier, Control-click the app and choose <b>Open</b>.</span></li>
+</ol></div></details>
+
+<details data-os="linux"><summary>Linux desktop <i>Ubuntu, Debian, Fedora, Arch</i></summary><div><ol>
+<li>Open 333 on the computer of whoever gave you this folder, press <b>Hand 333 on</b>, and find the number for your Linux.</li>
+<li>Open a terminal in the folder <code>install</code> and run this. The number beside your file must be the same.
+<pre><code>sha256sum 333-standard*</code></pre></li>
+<li>Same number? Install it.
+<h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>
+<h3>Fedora</h3><pre><code>sudo rpm -U 333-standard-x86_64.rpm</code></pre>
+<h3>Arch</h3><pre><code>sudo pacman -U 333-standard-x86_64.pkg.tar.zst</code></pre></li>
+<li>Open <b>333 Standard</b> from your apps.</li>
+</ol></div></details>
+
+<details data-os="none"><summary>A server, a Raspberry Pi, or only a terminal</summary><div><ol>
+<li>In the folder <code>nano</code>, take the file for your machine: <code>x86_64-linux</code>, <code>aarch64-linux</code> (ARM), <code>aarch64-macos</code> or <code>x86_64-macos</code>. Compare its number as shown above with <code>333-nano share numbers</code> on the computer it came from.</li>
+<li>Copy it to your home folder and start a node. For a 64-bit PC with Linux:
+<pre><code>cp nano/333-nano-{version}-x86_64-linux ~/333-nano
+chmod +x ~/333-nano
+~/333-nano enter
+~/333-nano start</code></pre></li>
+<li>To hand 333 on from there, add the module that does it and give it this folder:
+<pre><code>~/333-nano module add ./nano/333-mod-share-{version}-x86_64-linux
+~/333-nano share take .
+~/333-nano share give /media/usb</code></pre></li>
+</ol></div></details>
+
+<h2>Then start your node</h2>
+<p>Open 333 Standard and make your name in its window. Your node finds others on the same Wi-Fi by itself, and the rest once there is internet.</p>
+
+<h2>Hand it to the next person</h2>
+<p>In 333 Standard, press <b>Hand 333 on</b> and take this folder. 333 checks every file against the release keys it carries, keeps a copy, and writes the same one onto the next drive. Your name, keys and settings are not in it.</p>
+</section>
+
+<aside>
+<div class="side"><h3>Read</h3><ul class="books">
+<li><a href="read/SCRIPTURE.html">The Scripture</a></li>
+<li><a href="read/README.html">What 333 is</a></li>
+<li><a href="read/LAW.html">The Law</a></li>
+<li><a href="read/RECOMMENDATIONS.html">The Recommendations</a></li>
+<li><a href="read/COVENANT.html">The Covenant</a></li>
+<li><a href="read/VISION.html">The Vision</a></li>
+<li><a href="read/LETTER.html">A letter from needmoretruth</a></li>
+</ul></div>
+<p class="quiet" style="margin-top:20px"><b>Why compare numbers?</b> Anyone who could swap an installer in this folder could change this page too. The number has to come from somewhere else: the screen of the person who gave it to you, or another person who runs 333.</p>
+<p class="quiet">333 is made by <b>needmoretruth</b>. This is version {version}. Its source code is in <a href="source/333-{version}.tar.gz">source</a>, and images for an ESP32-S3 board are in <code>board</code>.</p>
+</aside>
+</div>
+<script>(function(){var p=navigator.platform+" "+navigator.userAgent,o=/Win/.test(p)?"win":/Mac/.test(p)?"mac":/Linux/.test(p)&&!/Android/.test(p)?"linux":"",d=document.querySelector('[data-os="'+o+'"]');if(d)d.open=true})()</script>

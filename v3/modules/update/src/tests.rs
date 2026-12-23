@@ -6,8 +6,8 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use crate::check::{self, Found};
-use crate::http::Via;
 use n333_crypto::Seed;
+use n333_fetch::Via;
 use n333_modkit::manifest::{Entry, Manifest};
 use n333_modkit::{Installed, Registry, SourceKey, target_here};
 use std::collections::BTreeMap;

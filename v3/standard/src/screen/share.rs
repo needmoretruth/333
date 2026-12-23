@@ -1,0 +1,461 @@
+//! Handing 333 on: the copy of the whole release this computer keeps, where to
+//! put it, and the number the person given it compares. Everything is done by
+//! the share module's own commands (`333-nano share --lines ...`); the page says
+//! what they answer in the window's language.
+
+use super::Cx;
+use super::pages::MODULE;
+use crate::catalog::{say, tr};
+use crate::jobs::{Done, Job, Step};
+use crate::link::Order;
+use crate::ui::fonts::strong;
+use crate::ui::tokens;
+use crate::ui::widgets::{self, button, choice, field, note, option, panel, para, picker, quiet_button, section, segments, wait_bar};
+use egui::{FontId, Id, Label, RichText, Ui};
+
+/// How often the page looks for a drive plugged in meanwhile, in seconds.
+const LOOK_EVERY: f64 = 3.0;
+
+/// The jobs of this page.
+const LOOK: &str = "share-look";
+const GET: &str = "share.get";
+const TAKE: &str = "share.take";
+const GIVE: &str = "share.give";
+const FORGET: &str = "share.forget";
+const NUMBERS: &str = "share-numbers";
+
+/// Where the choice between a folder and one file is kept.
+const ZIP: &str = "share-zip";
+
+/// The computers a person may be given 333 for: their catalogue key, and how
+/// their installer's name ends.
+const SYSTEMS: [(&str, &str); 6] = [
+    ("share.for.windows", "-setup.exe"),
+    ("share.for.mac", "-macos-aarch64.dmg"),
+    ("share.for.mac_intel", "-macos-x86_64.dmg"),
+    ("share.for.ubuntu", "_amd64.deb"),
+    ("share.for.fedora", ".rpm"),
+    ("share.for.arch", ".pkg.tar.zst"),
+];
+
+/// `333-nano share --lines <words>` as a job of kind `kind`.
+pub(super) fn job(kind: &str, words: &[&str]) -> Order {
+    let words = [MODULE, "--lines"].iter().chain(words).map(|w| (*w).to_string()).collect();
+    Order::Job(Job { kind: kind.into(), steps: vec![Step::Nano(words)], after: Vec::new(), env: Vec::new(), input: None, held: false })
+}
+
+/// A place a copy can go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Place {
+    kind: String,
+    free: Option<u64>,
+    path: String,
+}
+
+/// What the module last said is here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Here {
+    /// The kept copy's version and size.
+    copy: Option<(String, u64)>,
+    places: Vec<Place>,
+    /// Copies lying in those places: version and path.
+    found: Vec<(String, String)>,
+}
+
+impl Here {
+    fn read(said: &str) -> Self {
+        let mut h = Self::default();
+        for l in said.lines() {
+            match l.split_once(' ') {
+                Some(("copy", rest)) => {
+                    let mut w = rest.split(' ');
+                    h.copy = w.next().map(str::to_string).zip(w.next().and_then(|s| s.parse().ok()));
+                }
+                Some(("place", rest)) => {
+                    let mut w = rest.splitn(3, ' ');
+                    if let (Some(kind), Some(free), Some(path)) = (w.next(), w.next(), w.next()) {
+                        h.places.push(Place { kind: kind.into(), free: free.parse().ok(), path: path.into() });
+                    }
+                }
+                Some(("found", rest)) => h.found.extend(rest.split_once(' ').map(|(v, p)| (v.to_string(), p.to_string()))),
+                _ => {}
+            }
+        }
+        h
+    }
+}
+
+/// Bytes as the window writes them.
+fn size(bytes: u64) -> String {
+    if bytes >= 10_000_000_000 {
+        format!("{} GB", crate::catalog::count(bytes / 1_000_000_000))
+    } else {
+        format!("{} MB", crate::catalog::count(bytes.div_ceil(1_000_000)))
+    }
+}
+
+fn find<'a>(cx: &'a Cx<'_>, kind: &str) -> Option<&'a Done> {
+    cx.snap.jobs.iter().find(|j| j.kind == kind)
+}
+
+fn runs(cx: &Cx<'_>, kind: &str) -> bool {
+    find(cx, kind).is_some_and(|j| j.running)
+}
+
+/// The value of the last line of `said` that starts with `key`.
+fn value<'a>(said: &'a str, key: &str) -> Option<&'a str> {
+    said.lines().rev().find_map(|l| l.strip_prefix(key)?.strip_prefix(' '))
+}
+
+/// A failed job's words: the module's `trouble CODE ABOUT` in the window's
+/// language, anything else as it was said.
+fn trouble(cx: &Cx<'_>, said: &str) -> String {
+    let Some(rest) = value(said, "trouble") else { return said.lines().last().unwrap_or_default().to_string() };
+    let (code, about) = rest.split_once(' ').unwrap_or((rest, ""));
+    let values: Vec<String> = if code == "room" { about.split(' ').filter_map(|n| n.parse().ok()).map(size).collect() } else { vec![about.to_string()] };
+    let values: Vec<&str> = values.iter().map(String::as_str).collect();
+    say(cx.lang, &format!("share.bad.{code}"), &values)
+}
+
+/// How far the running job `kind` has come: done and total bytes. The nano
+/// writes its output into a file of the home while it runs ([`crate::jobs::nano`]).
+fn progress(cx: &Cx<'_>, kind: &str) -> Option<(u64, u64)> {
+    let text = std::fs::read_to_string(cx.home.join(format!("{}.out", crate::jobs::stem(kind)))).ok()?;
+    let (done, total) = value(&text, "at")?.split_once(' ')?;
+    Some((done.parse().ok()?, total.parse().ok()?))
+}
+
+/// The running job's bar and words.
+#[allow(clippy::cast_precision_loss, reason = "a share for drawing")]
+fn working(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
+    let (done, total) = progress(cx, kind).unwrap_or((0, 0));
+    ui.add_space(4.0);
+    wait_bar(ui, &cx.t, if total == 0 { 0.0 } else { done as f32 / total as f32 });
+    ui.add_space(10.0);
+    let text = if total == 0 { tr(cx.lang, "share.starting").to_string() } else { say(cx.lang, &format!("{kind}.at"), &[&size(done), &size(total)]) };
+    para(ui, &cx.t, &text);
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+}
+
+/// The words of a job that failed, if `kind`'s last run did.
+fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
+    if let Some(j) = find(cx, kind).filter(|j| !j.running && !j.ok) {
+        ui.add_space(10.0);
+        ui.add(Label::new(RichText::new(trouble(cx, &j.said)).size(tokens::LABEL).color(cx.t.bad)).wrap());
+    }
+}
+
+/// Asks the module what is here, now and then.
+fn look(ui: &Ui, cx: &mut Cx<'_>) -> Option<Here> {
+    let id = Id::unique("share-here");
+    let mut here: Option<Here> = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    if let Some(j) = find(cx, LOOK).filter(|j| !j.running && j.ok) {
+        here = Some(Here::read(&j.said));
+        ui.data_mut(|d| d.insert_temp(id, here.clone()));
+    }
+    let now = ui.input(|i| i.time);
+    let last: f64 = ui.data(|d| d.get_temp(id.with("at"))).unwrap_or(f64::MIN);
+    if now - last >= LOOK_EVERY && ![LOOK, GET, TAKE, GIVE, FORGET].iter().any(|k| runs(cx, k)) {
+        ui.data_mut(|d| d.insert_temp(id.with("at"), now));
+        cx.orders.push(job(LOOK, &[]));
+    }
+    here
+}
+
+/// The page.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    ui.add(Label::new(RichText::new(tr(lang, "share.title")).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
+    ui.add_space(8.0);
+    para(ui, &t, tr(lang, "share.lede"));
+    ui.add_space(20.0);
+    let Some(here) = look(ui, cx) else {
+        failed(ui, cx, LOOK);
+        return;
+    };
+    match here.copy.clone() {
+        None => first(ui, cx, &here),
+        Some((version, bytes)) => {
+            hand(ui, cx, &here, &version, bytes);
+            number(ui, cx, &version);
+            keep(ui, cx, &here, &version, bytes);
+        }
+    }
+}
+
+/// No copy yet: one lying on a drive is taken, or the newest is downloaded.
+fn first(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
+    let (lang, t) = (cx.lang, cx.t);
+    let found = here.found.first().cloned();
+    panel(ui, &t, |ui| {
+        if runs(cx, GET) || runs(cx, TAKE) {
+            working(ui, cx, if runs(cx, GET) { GET } else { TAKE });
+            return;
+        }
+        let (head, about) = match &found {
+            Some((v, p)) => (say(lang, "share.found", &[v]), p.clone()),
+            None => (tr(lang, "share.none").to_string(), tr(lang, "share.none.about").to_string()),
+        };
+        note(ui, RichText::new(head).family(strong()).size(tokens::SECTION).color(t.ink));
+        ui.add_space(6.0);
+        para(ui, &t, &about);
+        ui.add_space(16.0);
+        ui.horizontal(|ui| {
+            if let Some((_, path)) = &found {
+                if button(ui, &t, tr(lang, "share.take"), true, true).clicked() {
+                    cx.orders.push(job(TAKE, &["take", path]));
+                }
+                ui.add_space(8.0);
+            }
+            if button(ui, &t, tr(lang, "share.get"), found.is_none(), true).clicked() {
+                cx.orders.push(job(GET, &["get"]));
+            }
+        });
+        failed(ui, cx, GET);
+        failed(ui, cx, TAKE);
+    });
+    if found.is_none() {
+        section(ui, &t, tr(lang, "share.given"));
+        para(ui, &t, tr(lang, "share.given.about"));
+        ui.add_space(10.0);
+        typed_take(ui, cx);
+    }
+}
+
+/// A field for the path of a copy somebody gave, and the button that takes it.
+fn typed_take(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let id = Id::unique("share-take-path");
+    let mut path: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    // A folder dropped on the window is meant here.
+    if let Some(p) = ui.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())).filter(|p| !p.as_os_str().is_empty()) {
+        path = p.display().to_string();
+    }
+    field(ui, &t, &mut path, tr(lang, "share.path"), ui.available_width(), 1);
+    ui.add_space(8.0);
+    let busy = runs(cx, GET) || runs(cx, TAKE);
+    if button(ui, &t, tr(lang, "share.take"), false, !path.trim().is_empty() && !busy).clicked() {
+        cx.orders.push(job(TAKE, &["take", path.trim()]));
+    }
+    ui.data_mut(|d| d.insert_temp(id, path));
+}
+
+/// Where to put the copy, and the button that does.
+fn hand(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, version: &str, bytes: u64) {
+    let (lang, t) = (cx.lang, cx.t);
+    if runs(cx, GIVE) {
+        panel(ui, &t, |ui| working(ui, cx, GIVE));
+        return;
+    }
+    if handed(ui, cx) {
+        return;
+    }
+    let (into, zip) = target(ui, cx, here, bytes);
+    let mut zip = zip;
+    let mut go = false;
+    ui.add_space(16.0);
+    widgets::row(
+        ui,
+        tokens::CONTROL,
+        |ui| {
+            if let Some(z) = segments(ui, &t, Id::unique(ZIP).with("choice"), &[(false, tr(lang, "share.as.folder")), (true, tr(lang, "share.as.zip"))], zip) {
+                zip = z;
+            }
+        },
+        |ui| go = button(ui, &t, tr(lang, "share.give"), true, !into.is_empty() && !runs(cx, GET) && !runs(cx, TAKE)).clicked(),
+    );
+    ui.data_mut(|d| d.insert_temp(Id::unique(ZIP), zip));
+    ui.add_space(8.0);
+    para(ui, &t, &say(lang, "share.what", &[version, &size(bytes)]));
+    failed(ui, cx, GIVE);
+    if go {
+        let words = ["give", into.as_str(), "--zip"];
+        cx.orders.push(job(GIVE, if zip { &words } else { &words[..2] }));
+    }
+}
+
+/// What the last handing on did, until another is wanted; `true` while it shows.
+fn handed(ui: &mut Ui, cx: &Cx<'_>) -> bool {
+    let (lang, t) = (cx.lang, cx.t);
+    if let Some(j) = find(cx, GIVE).filter(|j| j.ok).cloned() {
+        let id = Id::unique("share-given-seen");
+        let seen: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+        if seen != j.said {
+            let gave = value(&j.said, "gave");
+            let path = gave.or_else(|| value(&j.said, "there")).unwrap_or_default().to_string();
+            panel(ui, &t, |ui| {
+                note(
+                    ui,
+                    RichText::new(tr(lang, if gave.is_some() { "share.done" } else { "share.there" })).family(strong()).size(tokens::SECTION).color(t.ink),
+                );
+                ui.add_space(6.0);
+                ui.add(Label::new(RichText::new(&path).size(tokens::LABEL).color(t.dim)).wrap());
+                ui.add_space(10.0);
+                para(ui, &t, tr(lang, if path.ends_with(".zip") { "share.done.zip" } else { "share.done.about" }));
+                ui.add_space(14.0);
+                if button(ui, &t, tr(lang, "share.again"), false, true).clicked() {
+                    ui.data_mut(|d| d.insert_temp(id, j.said.clone()));
+                }
+            });
+            return true;
+        }
+    }
+    false
+}
+
+/// The place picked (empty while none is), and whether as one file.
+fn target(ui: &mut Ui, cx: &Cx<'_>, here: &Here, bytes: u64) -> (String, bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    let (picked_id, path_id) = (Id::unique("share-place"), Id::unique("share-path"));
+    let mut picked: Option<String> = ui.data(|d| d.get_temp(picked_id)).unwrap_or_default();
+    // Nothing picked yet, or the drive was pulled out: the first drive or folder.
+    if picked.as_ref().is_none_or(|p| !p.is_empty() && !here.places.iter().any(|h| h.path == *p)) {
+        picked = here.places.first().map(|p| p.path.clone());
+    }
+    for p in &here.places {
+        let name = match p.kind.as_str() {
+            "drive" => p.path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(&p.path).to_string(),
+            k => tr(lang, &format!("share.place.{k}")).to_string(),
+        };
+        let about = p.free.map_or_else(String::new, |f| if f < bytes { say(lang, "share.full", &[&size(f)]) } else { say(lang, "share.free", &[&size(f)]) });
+        if option(ui, &t, &name, &about, picked.as_deref() == Some(p.path.as_str())).clicked() {
+            picked = Some(p.path.clone());
+        }
+        ui.add_space(8.0);
+    }
+    let other = picked.as_deref() == Some("");
+    if option(ui, &t, tr(lang, "share.other"), tr(lang, "share.other.about"), other).clicked() {
+        picked = Some(String::new());
+    }
+    let mut path: String = ui.data(|d| d.get_temp(path_id)).unwrap_or_default();
+    if other {
+        ui.add_space(8.0);
+        field(ui, &t, &mut path, tr(lang, "share.path"), ui.available_width(), 1);
+    }
+    let into = if other { path.trim().to_string() } else { picked.clone().unwrap_or_default() };
+    ui.data_mut(|d| {
+        d.insert_temp(picked_id, picked);
+        d.insert_temp(path_id, path);
+    });
+    (into, ui.data(|d| d.get_temp(Id::unique(ZIP))).unwrap_or(false))
+}
+
+/// The number of an installer in lines of sixteen, in fours.
+fn in_lines(hex: &str) -> String {
+    let fours: Vec<&str> = (0..hex.len()).step_by(4).filter_map(|i| hex.get(i..(i + 4).min(hex.len()))).collect();
+    fours.chunks(4).map(|l| l.join(" ")).collect::<Vec<_>>().join("\n")
+}
+
+/// The number the person given 333 compares with their own computer's.
+fn number(ui: &mut Ui, cx: &mut Cx<'_>, version: &str) {
+    let (lang, t) = (cx.lang, cx.t);
+    // Asked again when another copy took the place of the one they are of.
+    let id = Id::unique("share-numbers-of");
+    let of: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    if of != version && !runs(cx, NUMBERS) {
+        ui.data_mut(|d| d.insert_temp(id, version.to_string()));
+        cx.orders.push(job(NUMBERS, &["numbers"]));
+    }
+    section(ui, &t, tr(lang, "share.number"));
+    para(ui, &t, tr(lang, "share.number.about"));
+    ui.add_space(12.0);
+    let (pick_id, open_id) = (Id::unique("share-system"), Id::unique("share-system-open"));
+    let mut pick: usize = ui.data(|d| d.get_temp(pick_id)).unwrap_or(0);
+    let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
+    let (key, end) = SYSTEMS.get(pick).copied().unwrap_or(("", ""));
+    if picker(ui, &t, tr(lang, key), ui.available_width(), open).clicked() {
+        open = !open;
+    }
+    if open {
+        ui.add_space(4.0);
+        for (i, (key, _)) in SYSTEMS.iter().enumerate() {
+            if choice(ui, &t, tr(lang, key), "", i == pick).clicked() {
+                (pick, open) = (i, false);
+            }
+        }
+    }
+    ui.data_mut(|d| {
+        d.insert_temp(pick_id, pick);
+        d.insert_temp(open_id, open);
+    });
+    let said = find(cx, NUMBERS).map(|j| j.said.as_str()).unwrap_or_default();
+    let line = said.lines().filter_map(|l| l.strip_prefix("number ")?.split_once(' ')).find(|(name, _)| name.ends_with(end));
+    if let Some((name, hex)) = line {
+        ui.add_space(12.0);
+        panel(ui, &t, |ui| {
+            ui.add(Label::new(RichText::new(in_lines(hex)).font(FontId::monospace(18.0)).line_height(Some(28.0)).color(t.ink)));
+            ui.add_space(8.0);
+            note(ui, RichText::new(name).size(tokens::META).color(t.dim));
+        });
+    }
+}
+
+/// The kept copy: a newer one lying on a drive or to download, and deleting it.
+fn keep(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, version: &str, bytes: u64) {
+    let (lang, t) = (cx.lang, cx.t);
+    section(ui, &t, tr(lang, "share.kept"));
+    if runs(cx, GET) || runs(cx, TAKE) {
+        panel(ui, &t, |ui| working(ui, cx, if runs(cx, GET) { GET } else { TAKE }));
+        return;
+    }
+    para(ui, &t, &say(lang, "share.kept.about", &[version, &size(bytes)]));
+    let newer = here.found.iter().find(|(v, _)| n333_modkit::manifest::newer(v, version)).cloned();
+    if let Some((v, path)) = newer {
+        ui.add_space(10.0);
+        para(ui, &t, &say(lang, "share.newer", &[&v, &path]));
+        ui.add_space(8.0);
+        if button(ui, &t, tr(lang, "share.take"), false, true).clicked() {
+            cx.orders.push(job(TAKE, &["take", &path]));
+        }
+    }
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        if quiet_button(ui, &t, tr(lang, "share.renew")).clicked() {
+            cx.orders.push(job(GET, &["get"]));
+        }
+        if !runs(cx, GIVE) && quiet_button(ui, &t, tr(lang, "share.forget")).clicked() {
+            cx.orders.push(job(FORGET, &["forget"]));
+        }
+    });
+    if find(cx, GET).is_some_and(|j| j.ok && j.said.lines().any(|l| l == "newest")) {
+        ui.add_space(6.0);
+        para(ui, &t, tr(lang, "share.newest"));
+    }
+    failed(ui, cx, GET);
+    failed(ui, cx, TAKE);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::Lang;
+
+    #[test]
+    fn what_the_module_says_reads() {
+        let h =
+            Here::read("copy 0.333.0 270000000 9\nplace drive 5 /run/media/u/MY USB\nplace home - /home/u\nfound 0.333.1 /run/media/u/MY USB/333-0.333.1\n");
+        assert_eq!(h.copy, Some(("0.333.0".into(), 270_000_000)));
+        assert_eq!(h.places.first().map(|p| (p.free, p.path.as_str())), Some((Some(5), "/run/media/u/MY USB")));
+        assert_eq!(h.places.get(1).and_then(|p| p.free), None);
+        assert_eq!(h.found, [("0.333.1".to_string(), "/run/media/u/MY USB/333-0.333.1".to_string())]);
+        assert_eq!(Here::read("copy none\n").copy, None);
+        assert_eq!(value("at 1 9\nat 4 9\n", "at"), Some("4 9"));
+    }
+
+    #[test]
+    fn a_number_stands_in_four_lines() {
+        assert_eq!(in_lines(&"0123456789abcdef".repeat(4)), ["0123 4567 89ab cdef"; 4].join("\n"));
+    }
+
+    #[test]
+    fn every_trouble_and_system_has_its_words() {
+        let codes = ["none", "not-a-copy", "unsigned", "changed", "missing", "room", "no-folder", "inside", "busy", "held", "download", "files"];
+        let keys = codes.iter().map(|c| format!("share.bad.{c}")).chain(SYSTEMS.iter().map(|(k, _)| (*k).to_string()));
+        let keys = keys.chain(["drive", "downloads", "desktop", "documents", "home"].iter().skip(1).map(|k| format!("share.place.{k}")));
+        for key in keys.chain([GET, TAKE, GIVE].iter().map(|k| format!("{k}.at"))) {
+            for lang in Lang::ALL {
+                assert_ne!(tr(lang, &key), key, "{key} missing");
+            }
+        }
+    }
+}
