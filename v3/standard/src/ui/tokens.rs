@@ -78,6 +78,8 @@ pub const SECTION: f32 = size("t-h4");
 pub const FIGURE: f32 = size("t-figure");
 /// The state line at the top, and the title of a first-run step.
 pub const HERO: f32 = size("t-title");
+/// The title of a page of the manual.
+pub const PAGE_TITLE: f32 = size("t-h1");
 /// A row with a switch.
 pub const ROW: f32 = size("h-xl");
 /// Buttons and fields.

@@ -7,7 +7,7 @@
 
 use super::first::{ended, running};
 use super::pages::{self, Page};
-use super::{Cx, open_state};
+use super::{Cx, manual, named, open_state, section_explained};
 use crate::catalog::{from_nano, tr};
 use crate::entry::KIND;
 use crate::jobs::{Job, Secret, Step};
@@ -119,13 +119,14 @@ pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
         ui,
         tokens::ROW,
         |ui| {
-            widgets::line(ui, RichText::new(tr(lang, "backup.title")).size(tokens::TEXT));
+            named(ui, cx, /* i */ "backup.title", RichText::new(tr(lang, "backup.title")).size(tokens::TEXT));
         },
         |ui| widgets::quiet_button(ui, &t, tr(lang, "backup.open")).clicked(),
     );
     if pressed {
         pages::open(ui, Page::Backup);
     }
+    manual::under(ui, cx, "backup.title");
 }
 
 /// The user leaves the page: nothing of the backup stays in the window.
@@ -141,8 +142,10 @@ pub(super) fn close(ui: &Ui, cx: &mut Cx<'_>) {
 /// have it, a field that takes the one the user wrote down.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add(Label::new(RichText::new(tr(lang, "backup.title")).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
-    ui.add_space(20.0);
+    let title = RichText::new(tr(lang, "backup.title")).family(strong()).size(tokens::HERO).color(t.ink);
+    row(ui, 30.0, |ui| named(ui, cx, "backup.title", title), |_| ());
+    ui.add_space(16.0);
+    manual::under(ui, cx, "backup.title");
     let here = matches!(cx.snap.backup, Some(Place::Computer | Place::Folder));
     let text = ended(cx, SHOW).filter(|d| d.ok).and_then(|d| backup_in(&d.said));
     if here && ended(cx, SHOW).is_none() && !running(cx, SHOW) && !open_state(ui, asked()) {
@@ -178,7 +181,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 /// The places to keep it, the one it is in picked.
 fn places(ui: &mut Ui, cx: &mut Cx<'_>, text: &str) {
     let (lang, t) = (cx.lang, cx.t);
-    section(ui, &t, tr(lang, "backup.where"));
+    section_explained(ui, cx, /* i */ "backup.where");
     file(ui, cx);
     let now = cx.snap.backup.unwrap_or(Place::Nowhere);
     let busy = running(cx, KEEP);

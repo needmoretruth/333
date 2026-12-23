@@ -32,6 +32,7 @@ mod what;
 mod write;
 mod writings;
 
+use bag::read_up_to;
 use copy::Copy;
 use n333_fetch::{Via, route};
 use n333_modkit::copy::{APP_SIG_NAME, APP_TEXT_NAME, MAX_SIG, MAX_TEXT};

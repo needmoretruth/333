@@ -26,6 +26,19 @@ fn brings(here: &Here, v: &str, path: &str) -> bool {
     here.choice(rest).and_then(|c| c.has.as_ref()).is_none_or(|(of, _, lack)| of != v || *lack > 0)
 }
 
+/// A newer 333 than any known here, on a drive that is plugged in: its version
+/// and path.
+fn lying(cx: &Cx<'_>, here: &Here) -> Option<(String, String)> {
+    let known = here.choice("all").and_then(|c| c.has.as_ref()).map(|(v, _, lack)| (v.clone(), *lack == 0));
+    // What this window just wrote there is nobody else's.
+    let ours = find(cx, EXPORT).and_then(|j| value(&j.said, "gave").or_else(|| value(&j.said, "there"))).unwrap_or_default();
+    here.found
+        .iter()
+        .filter(|(v, p)| p != ours && brings(here, v, p))
+        .find(|(v, _)| known.as_ref().is_none_or(|(k, whole)| n333_modkit::manifest::newer(v, k) || (!whole && v == k)))
+        .cloned()
+}
+
 /// The panel things are dropped on.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
     let (lang, t) = (cx.lang, cx.t);
@@ -40,16 +53,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
         Some(Chosen::Nothing) | None => {}
     }
     section(ui, &t, tr(lang, "share.given"));
-    // A newer 333 than any known here, on a drive that is plugged in.
-    let known = here.choice("all").and_then(|c| c.has.as_ref()).map(|(v, _, lack)| (v.clone(), *lack == 0));
-    // What this window just wrote there is nobody else's.
-    let ours = find(cx, EXPORT).and_then(|j| value(&j.said, "gave").or_else(|| value(&j.said, "there"))).unwrap_or_default();
-    let found = here
-        .found
-        .iter()
-        .filter(|(v, p)| p != ours && brings(here, v, p))
-        .find(|(v, _)| known.as_ref().is_none_or(|(k, whole)| n333_modkit::manifest::newer(v, k) || (!whole && v == k)))
-        .cloned();
+    let found = lying(cx, here);
     let shown = panel(ui, &t, |ui| {
         if runs(cx, TAKE) {
             working(ui, cx, TAKE);

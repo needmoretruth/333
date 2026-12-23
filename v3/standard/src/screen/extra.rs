@@ -2,7 +2,7 @@
 //! or full) under its row while it is on, and at the card's end in expert mode adding a module,
 //! by name from a module source (its address and key) or from a signed file.
 
-use super::{Cx, setting};
+use super::{Cx, explained};
 use crate::catalog::tr;
 use crate::jobs::{Job, Step};
 use crate::link::Order;
@@ -17,8 +17,9 @@ pub(super) fn archive_mode(ui: &mut Ui, cx: &mut Cx<'_>) {
     let now = cx.snap.settings.modules.iter().find(|(k, _)| k == "mod.archive.mode").map_or("", |(_, v)| v.as_str());
     let current = ARCHIVE_MODES.iter().position(|(m, _)| *m == now).unwrap_or(usize::MAX);
     let items: Vec<(usize, &str)> = ARCHIVE_MODES.iter().enumerate().map(|(i, (_, key))| (i, tr(lang, key))).collect();
-    let picked =
-        setting(ui, cx, tr(lang, "mod.archive.mode"), tr(lang, "mod.archive.mode.about"), |ui| segments(ui, &t, Id::unique("archive-mode"), &items, current));
+    let picked = explained(ui, cx, /* i */ "mod.archive.mode", tr(lang, "mod.archive.mode"), tr(lang, "mod.archive.mode.about"), |ui| {
+        segments(ui, &t, Id::unique("archive-mode"), &items, current)
+    });
     if let Some((mode, _)) = picked.and_then(|i| ARCHIVE_MODES.get(i)) {
         cx.orders.push(Order::Set("archive".into(), "mode".into(), vec![(*mode).to_string()]));
     }
@@ -42,7 +43,7 @@ pub(super) fn install(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let open_id = Id::unique("install-open");
     let mut open: bool = ui.data(|d| d.get_temp(open_id)).unwrap_or(false);
-    let pressed = setting(ui, cx, tr(lang, "mod.install"), tr(lang, "mod.install.about"), |ui| {
+    let pressed = explained(ui, cx, /* i */ "mod.install", tr(lang, "mod.install"), tr(lang, "mod.install.about"), |ui| {
         button(ui, &t, tr(lang, if open { "mod.install.close" } else { "mod.install.open" }), false, true).clicked()
     });
     if pressed {

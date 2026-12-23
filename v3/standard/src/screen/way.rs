@@ -7,13 +7,13 @@
 //!
 //! The Connection card also switches the node itself off, on and on again.
 
-use super::{Cx, setting, tor, vpn};
+use super::{Cx, explained, manual, named, section_explained, tor, vpn};
 use crate::catalog::{say, tr};
 use crate::entry::Pick;
 use crate::link::{Node, Order};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, card, divider, option, para, quiet_button, row, section, switch};
+use crate::ui::widgets::{self, button, card, divider, option, para, quiet_button, row, switch};
 use egui::{Id, RichText, Ui};
 use n333_modkit::Way;
 
@@ -140,7 +140,7 @@ fn which_vpn(ui: &mut Ui, cx: &Cx<'_>, key: &str) -> Asked {
 
 /// The three choices of the first run.
 pub(super) fn first(ui: &mut Ui, cx: &Cx<'_>) -> Asked {
-    section(ui, &cx.t, tr(cx.lang, "way.title"));
+    section_explained(ui, cx, /* i */ "way.title");
     para(ui, &cx.t, tr(cx.lang, "way.first"));
     ui.add_space(12.0);
     choices(ui, cx, FIRST, "first.bridge.save", |_, _| ())
@@ -233,7 +233,7 @@ fn tor_vpn(ui: &mut Ui, cx: &mut Cx<'_>, vpn: &str) {
     let on = !vpn.is_empty() || open;
     divider(ui, &t);
     let (name, about) = (tr(lang, "tor.vpn"), tr(lang, "tor.vpn.about"));
-    if setting(ui, cx, name, about, |ui| switch(ui, &t, Id::unique(("set", "tor.vpn")), on, true, name).clicked()) {
+    if explained(ui, cx, /* i */ "tor.vpn", name, about, |ui| switch(ui, &t, Id::unique(("set", "tor.vpn")), on, true, name).clicked()) {
         open = !on;
         if !vpn.is_empty() {
             cx.orders.push(Order::TorVpn(None));
@@ -256,7 +256,7 @@ fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
     let on = !matches!(cx.snap.node, Node::Stopped | Node::Stopping | Node::Failed(_));
     let steady = matches!(cx.snap.node, Node::Running | Node::Stopped | Node::Failed(_));
     let running = cx.snap.node == Node::Running;
-    let (off_on, again) = setting(ui, cx, name, about, |ui| {
+    let (off_on, again) = explained(ui, cx, /* i */ "way.node", name, about, |ui| {
         let r = switch(ui, &t, Id::unique("node-switch"), on, steady, name).clicked();
         ui.add_space(4.0);
         (r, running && quiet_button(ui, &t, tr(lang, "button.restart")).clicked())
@@ -276,15 +276,15 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if ui.data_mut(|d| d.remove_temp::<bool>(seek_id())).unwrap_or(false) {
         ui.scroll_to_cursor(Some(egui::Align::Min));
     }
-    section(ui, &t, tr(lang, "way.title"));
+    section_explained(ui, cx, /* i */ "way.title");
     card(ui, &t, |ui| {
         let pressed = row(
             ui,
             tokens::ROW,
             |ui| {
-                widgets::line(ui, RichText::new(tr(lang, key)).size(tokens::TEXT));
+                named(ui, cx, key, RichText::new(tr(lang, key)).size(tokens::TEXT));
                 if !vpn.is_empty() {
-                    ui.add_space(4.0);
+                    ui.add_space(8.0);
                     widgets::line(ui, RichText::new(&vpn).size(tokens::META).color(t.dim));
                 }
             },
@@ -293,6 +293,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         if pressed {
             set_open(ui, !open);
         }
+        manual::under(ui, cx, key);
         if let Some(Way::Tor(name)) = cx.snap.way.as_ref().map(|s| s.way.clone()) {
             super::modules::problems(ui, cx, &name);
         }
