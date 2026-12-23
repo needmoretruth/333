@@ -324,13 +324,13 @@ backup.nowhere.about = It is erased here, and only the copy you keep yourself is
 backup.again = Try again
 backup.put_back = If you have it written down, you can also put it back here.
 backup.missing = This computer does not have the backup of this name. Type the one you wrote down once, and you can see it here from then on.
-backup.keep = Keep it here
+backup.keep = Keep
 
 # The nano's own sentences, word for word as it writes them (it speaks English
 # only), so the window can say them again in its language.
 nano.backup.ask = Type your backup:
 nano.backup.bad = That is not a backup. Check it and type it again.
-nano.backup.other = That backup is not for {}.
+nano.backup.other = That backup is for another name. This node's name:\n{}
 nano.backup.not_read_back = This computer's password store did not give back what it was given.
 nano.backup.none_here = This computer does not have the backup of {}. If you wrote it down, `333-nano backup keep` takes it, and `333-nano backup` shows it from then on.
 nano.backup.gone = This computer's password store no longer has the backup. If you wrote it down, `333-nano backup keep` puts it back.
@@ -818,7 +818,7 @@ backup.keep = 보관
 
 nano.backup.ask = 백업 입력:
 nano.backup.bad = 백업이 아닙니다. 확인하고 다시 입력하세요.
-nano.backup.other = 이 이름의 백업이 아닙니다: {}
+nano.backup.other = 다른 이름의 백업입니다. 이 노드의 이름:\n{}
 nano.backup.not_read_back = 이 컴퓨터의 비밀번호 보관함이 넣은 것을 그대로 돌려주지 않았습니다.
 nano.backup.none_here = 이 컴퓨터에는 {}의 백업이 없습니다. 적어 두었다면 `333-nano backup keep`으로 넣으세요. 그때부터 `333-nano backup`으로 볼 수 있습니다.
 nano.backup.gone = 이 컴퓨터의 비밀번호 보관함에 백업이 더는 없습니다. 적어 두었다면 `333-nano backup keep`으로 다시 넣을 수 있습니다.
