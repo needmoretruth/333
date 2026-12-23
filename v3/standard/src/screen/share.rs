@@ -4,13 +4,14 @@
 //! what they answer in the window's language.
 
 use super::Cx;
+use super::choose::{self, Chosen};
 use super::pages::MODULE;
 use crate::catalog::{say, tr};
 use crate::jobs::{Done, Job, Step};
 use crate::link::Order;
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, choice, edge_button, field, note, option, panel, para, picker, section, segments, wait_bar};
+use crate::ui::widgets::{self, button, choice, danger_button, edge_button, field, note, option, panel, para, picker, section, segments, wait_bar};
 use egui::{FontId, Id, Label, RichText, Ui};
 
 /// How often the page looks for a drive plugged in meanwhile, in seconds.
@@ -174,7 +175,7 @@ fn in_it(path: &str, bad: &str) -> bool {
 
 /// Whether `said` is about a copy nobody should use.
 fn refuses(said: &str) -> bool {
-    value(said, "trouble").is_some_and(|r| ["unsigned", "changed", "missing"].contains(&r.split(' ').next().unwrap_or_default()))
+    value(said, "trouble").is_some_and(|r| ["unsigned", "changed", "missing", "extra"].contains(&r.split(' ').next().unwrap_or_default()))
 }
 
 /// The copies still refused once `here` is known.
@@ -219,9 +220,6 @@ fn refused(ui: &Ui, cx: &Cx<'_>, here: &Here) -> Vec<Refused> {
     {
         ui.data_mut(|d| d.insert_temp(Id::unique("share-check"), None::<Check>));
         if !j.ok && refuses(&j.said) {
-            if c.path.is_some() {
-                ui.data_mut(|d| d.insert_temp(Id::unique("share-take-path"), String::new()));
-            }
             all.push(Refused { path: c.path, seen: false, said: j.said.clone() });
         }
     }
@@ -230,22 +228,35 @@ fn refused(ui: &Ui, cx: &Cx<'_>, here: &Here) -> Vec<Refused> {
     all
 }
 
+/// One fact under its name: a file or a folder.
+fn fact(ui: &mut Ui, cx: &Cx<'_>, name: &str, value: &str) {
+    ui.add_space(12.0);
+    note(ui, RichText::new(tr(cx.lang, name)).size(tokens::META).color(cx.t.dim));
+    ui.add_space(2.0);
+    note(ui, RichText::new(value).size(tokens::LABEL).color(cx.t.ink));
+}
+
 /// A refused copy: that it is not to be used, what to do now, and why.
 fn refusal(ui: &mut Ui, cx: &mut Cx<'_>, r: &Refused) {
     let (lang, t) = (cx.lang, cx.t);
     let (head, now) = if r.path.is_none() { ("share.stop.kept", "share.stop.kept.now") } else { ("share.stop", "share.stop.now") };
+    let (why, about) = value(&r.said, "trouble").and_then(|l| l.split_once(' ')).unwrap_or(("unsigned", ""));
     panel(ui, &t, |ui| {
         ui.add(Label::new(RichText::new(tr(lang, head)).family(strong()).size(tokens::SECTION).color(t.bad)).wrap());
         ui.add_space(8.0);
         ui.add(Label::new(RichText::new(tr(lang, now)).size(tokens::TEXT).color(t.ink)).wrap());
-        ui.add_space(12.0);
-        para(ui, &t, &trouble(cx, &r.said));
-        if let Some(p) = r.path.as_ref().filter(|p| !r.said.contains(*p)) {
-            para(ui, &t, p);
+        if why == "unsigned" {
+            ui.add_space(12.0);
+            para(ui, &t, tr(lang, "share.why.unsigned"));
+        } else {
+            fact(ui, cx, &format!("share.why.{why}"), about);
         }
-        ui.add_space(16.0);
+        if let Some(p) = &r.path {
+            fact(ui, cx, "share.stop.where", p);
+        }
+        ui.add_space(18.0);
         if r.path.is_none() {
-            if button(ui, &t, tr(lang, "share.forget"), true, !runs(cx, FORGET)).clicked() {
+            if danger_button(ui, &t, tr(lang, "share.forget"), !runs(cx, FORGET)).clicked() {
                 cx.orders.push(job(FORGET, &["forget"]));
             }
         } else if button(ui, &t, tr(lang, "share.get"), false, true).clicked() {
@@ -320,8 +331,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 fn first(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, refused: bool) {
     let (lang, t) = (cx.lang, cx.t);
     let found = here.found.first().cloned();
+    let busy = runs(cx, GET) || runs(cx, TAKE);
+    if let Some(p) = choose::dropped(ui).filter(|_| !busy) {
+        take(ui, cx, &p);
+    }
     let mut offer = |ui: &mut Ui| {
-        if runs(cx, GET) || runs(cx, TAKE) {
+        if busy {
             working(ui, cx, if runs(cx, GET) { GET } else { TAKE });
             return;
         }
@@ -349,19 +364,69 @@ fn first(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, refused: bool) {
             }
         });
         failed(ui, cx, GET);
-        failed(ui, cx, TAKE);
+        if found.is_some() {
+            failed(ui, cx, TAKE);
+        }
     };
     if refused && found.is_none() {
         failed(ui, cx, GET);
     } else {
         panel(ui, &t, &mut offer);
     }
-    if found.is_none() {
-        section(ui, &t, tr(lang, "share.given"));
-        para(ui, &t, tr(lang, "share.given.about"));
-        ui.add_space(10.0);
-        typed_take(ui, cx);
+    if found.is_none() && !busy {
+        section(ui, &t, tr(lang, if refused { "share.given.new" } else { "share.given" }));
+        given(ui, cx);
     }
+}
+
+/// Taking a copy somebody gave: chosen in the system's window or dropped on
+/// this one, and written by hand where there is no such window.
+fn given(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let (ask_id, by_hand_id) = (Id::unique("share-take-ask"), Id::unique("share-take-by-hand"));
+    let mut by_hand: bool = ui.data(|d| d.get_temp(by_hand_id)).unwrap_or(false);
+    match choose::answer(ui, ask_id) {
+        Some(Chosen::Path(p)) => take(ui, cx, &p),
+        Some(Chosen::NoWindow) => by_hand = true,
+        Some(Chosen::Nothing) | None => {}
+    }
+    let shown = panel(ui, &t, |ui| {
+        let over = choose::held_over(ui);
+        let about = if over {
+            "share.given.drop"
+        } else if choose::takes_a_drop() {
+            "share.given.about"
+        } else {
+            "share.given.choose"
+        };
+        note(ui, RichText::new(tr(lang, about)).size(tokens::TEXT).color(t.ink));
+        ui.add_space(4.0);
+        para(ui, &t, tr(lang, "share.take.about"));
+        ui.add_space(16.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(12.0, 10.0);
+            if button(ui, &t, tr(lang, "share.choose"), false, true).clicked() {
+                choose::ask(ui, ask_id, tr(lang, "share.choose"), false);
+            }
+            if button(ui, &t, tr(lang, "share.choose.zip"), false, true).clicked() {
+                choose::ask(ui, ask_id, tr(lang, "share.choose.zip"), true);
+            }
+        });
+        if by_hand {
+            ui.add_space(14.0);
+            typed_take(ui, cx);
+        } else {
+            ui.add_space(6.0);
+            by_hand = edge_button(ui, &t, tr(lang, "share.by_hand")).clicked();
+        }
+        failed(ui, cx, TAKE);
+        ui.min_rect()
+    });
+    if choose::held_over(ui) {
+        let round = egui::CornerRadius::same(tokens::RADIUS_CARD);
+        ui.painter().rect_stroke(shown.expand(f32::from(tokens::CARD_X)), round, egui::Stroke::new(2.0, t.seal), egui::StrokeKind::Inside);
+    }
+    ui.data_mut(|d| d.insert_temp(by_hand_id, by_hand));
 }
 
 /// A field for the path of a copy somebody gave, and the button that takes it.
@@ -369,15 +434,11 @@ fn typed_take(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let id = Id::unique("share-take-path");
     let mut path: String = ui.data(|d| d.get_temp(id)).unwrap_or_default();
-    // A folder dropped on the window is meant here.
-    if let Some(p) = ui.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())).filter(|p| !p.as_os_str().is_empty()) {
-        path = p.display().to_string();
-    }
     field(ui, &t, &mut path, tr(lang, "share.path"), ui.available_width(), 1);
     ui.add_space(8.0);
-    let busy = runs(cx, GET) || runs(cx, TAKE);
-    if button(ui, &t, tr(lang, "share.take"), false, !path.trim().is_empty() && !busy).clicked() {
+    if button(ui, &t, tr(lang, "share.take"), false, !path.trim().is_empty()).clicked() {
         take(ui, cx, path.trim());
+        path = String::new();
     }
     ui.data_mut(|d| d.insert_temp(id, path));
 }
@@ -449,7 +510,7 @@ fn handed(ui: &mut Ui, cx: &Cx<'_>) -> bool {
 /// The place picked (empty while none is), and whether as one file.
 fn target(ui: &mut Ui, cx: &Cx<'_>, here: &Here, bytes: u64) -> (String, bool) {
     let (lang, t) = (cx.lang, cx.t);
-    let (picked_id, path_id) = (Id::unique("share-place"), Id::unique("share-path"));
+    let picked_id = Id::unique("share-place");
     let mut picked: Option<String> = ui.data(|d| d.get_temp(picked_id)).unwrap_or_default();
     // Nothing picked yet, or the drive was pulled out: the first drive or folder.
     // A drive that already holds a copy is not the one meant.
@@ -473,21 +534,46 @@ fn target(ui: &mut Ui, cx: &Cx<'_>, here: &Here, bytes: u64) -> (String, bool) {
         }
         ui.add_space(8.0);
     }
-    let other = picked.as_deref() == Some("");
-    if option(ui, &t, tr(lang, "share.other"), tr(lang, "share.other.about"), other).clicked() {
-        picked = Some(String::new());
+    let path = another(ui, cx, &mut picked);
+    let into = if picked.as_deref() == Some("") { path.trim().to_string() } else { picked.clone().unwrap_or_default() };
+    ui.data_mut(|d| {
+        d.insert_temp(picked_id, picked);
+    });
+    (into, ui.data(|d| d.get_temp(Id::unique(ZIP))).unwrap_or(false))
+}
+
+/// The place that is none of those listed (`picked` empty): a folder chosen in
+/// the system's window, or written where there is none. Returns its path.
+fn another(ui: &mut Ui, cx: &Cx<'_>, picked: &mut Option<String>) -> String {
+    let (lang, t) = (cx.lang, cx.t);
+    let ask_id = Id::unique("share-give-ask");
+    let mut path: String = ui.data(|d| d.get_temp(Id::unique("share-path"))).unwrap_or_default();
+    let mut by_hand: bool = ui.data(|d| d.get_temp(ask_id.with("by-hand"))).unwrap_or(false);
+    match choose::answer(ui, ask_id) {
+        Some(Chosen::Path(p)) => (path, *picked) = (p, Some(String::new())),
+        Some(Chosen::NoWindow) => (by_hand, *picked) = (true, Some(String::new())),
+        Some(Chosen::Nothing) | None => {}
     }
-    let mut path: String = ui.data(|d| d.get_temp(path_id)).unwrap_or_default();
-    if other {
+    let other = picked.as_deref() == Some("");
+    let about = if path.trim().is_empty() || by_hand { tr(lang, "share.other.about") } else { path.trim() };
+    // Pressed again it asks again: another folder may be meant.
+    if option(ui, &t, tr(lang, "share.other"), about, other).clicked() {
+        if by_hand || !path.trim().is_empty() {
+            *picked = Some(String::new());
+        }
+        if !by_hand && (other || path.trim().is_empty()) {
+            choose::ask(ui, ask_id, tr(lang, "share.other.about"), false);
+        }
+    }
+    if other && by_hand {
         ui.add_space(8.0);
         field(ui, &t, &mut path, tr(lang, "share.path"), ui.available_width(), 1);
     }
-    let into = if other { path.trim().to_string() } else { picked.clone().unwrap_or_default() };
     ui.data_mut(|d| {
-        d.insert_temp(picked_id, picked);
-        d.insert_temp(path_id, path);
+        d.insert_temp(Id::unique("share-path"), path.clone());
+        d.insert_temp(ask_id.with("by-hand"), by_hand);
     });
-    (into, ui.data(|d| d.get_temp(Id::unique(ZIP))).unwrap_or(false))
+    path
 }
 
 /// The number of an installer in lines of sixteen, in fours.
@@ -560,21 +646,64 @@ fn keep(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, version: &str, bytes: u64) {
             take(ui, cx, &path);
         }
     }
+    let ask_id = Id::unique("share-take-ask");
+    let by_hand_id = Id::unique("share-take-by-hand");
+    match choose::answer(ui, ask_id) {
+        Some(Chosen::Path(p)) => take(ui, cx, &p),
+        Some(Chosen::NoWindow) => {
+            ui.data_mut(|d| d.insert_temp(by_hand_id, true));
+        }
+        Some(Chosen::Nothing) | None => {}
+    }
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if edge_button(ui, &t, tr(lang, "share.renew")).clicked() {
             cx.orders.push(job(GET, &["get"]));
         }
-        if !runs(cx, GIVE) && edge_button(ui, &t, tr(lang, "share.forget")).clicked() {
-            cx.orders.push(job(FORGET, &["forget"]));
+        if edge_button(ui, &t, tr(lang, "share.given.take")).clicked() {
+            choose::ask(ui, ask_id, tr(lang, "share.choose"), false);
         }
     });
+    if ui.data(|d| d.get_temp(by_hand_id)).unwrap_or(false) {
+        ui.add_space(8.0);
+        typed_take(ui, cx);
+    }
     if find(cx, GET).is_some_and(|j| j.ok && j.said.lines().any(|l| l == "newest")) {
         ui.add_space(6.0);
         para(ui, &t, tr(lang, "share.newest"));
     }
     failed(ui, cx, GET);
     failed(ui, cx, TAKE);
+    delete(ui, cx, version, bytes);
+}
+
+/// Deleting the kept copy: asked first, with what goes and what stays.
+fn delete(ui: &mut Ui, cx: &mut Cx<'_>, version: &str, bytes: u64) {
+    let (lang, t) = (cx.lang, cx.t);
+    let id = Id::unique("share-delete");
+    let mut asking: bool = ui.data(|d| d.get_temp(id)).unwrap_or(false);
+    ui.add_space(14.0);
+    if asking {
+        panel(ui, &t, |ui| {
+            note(ui, RichText::new(say(lang, "share.forget.sure", &[version, &size(bytes)])).family(strong()).size(tokens::SECTION).color(t.ink));
+            ui.add_space(6.0);
+            para(ui, &t, tr(lang, "share.forget.about"));
+            ui.add_space(16.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(12.0, 10.0);
+                if danger_button(ui, &t, tr(lang, "share.forget"), !runs(cx, FORGET) && !runs(cx, GIVE)).clicked() {
+                    cx.orders.push(job(FORGET, &["forget"]));
+                    asking = false;
+                }
+                if button(ui, &t, tr(lang, "share.forget.no"), false, true).clicked() {
+                    asking = false;
+                }
+            });
+        });
+    } else {
+        asking = danger_button(ui, &t, tr(lang, "share.forget"), !runs(cx, GIVE)).clicked();
+    }
+    ui.data_mut(|d| d.insert_temp(id, asking));
 }
 
 #[cfg(test)]
@@ -620,8 +749,12 @@ mod tests {
 
     #[test]
     fn every_trouble_and_system_has_its_words() {
-        let codes = ["none", "not-a-copy", "unsigned", "changed", "missing", "room", "no-folder", "inside", "busy", "held", "offline", "download", "files"];
-        let keys = codes.iter().map(|c| format!("share.bad.{c}")).chain(SYSTEMS.iter().map(|(k, _)| (*k).to_string()));
+        let codes = ["none", "not-a-copy", "room", "no-folder", "inside", "busy", "held", "offline", "download", "files"];
+        let keys = codes
+            .iter()
+            .map(|c| format!("share.bad.{c}"))
+            .chain(["unsigned", "changed", "missing", "extra"].iter().map(|c| format!("share.why.{c}")))
+            .chain(SYSTEMS.iter().map(|(k, _)| (*k).to_string()));
         let keys = keys.chain(["drive", "downloads", "desktop", "documents", "home"].iter().skip(1).map(|k| format!("share.place.{k}")));
         for key in keys.chain([GET, TAKE, GIVE].iter().map(|k| format!("{k}.at"))) {
             for lang in Lang::ALL {

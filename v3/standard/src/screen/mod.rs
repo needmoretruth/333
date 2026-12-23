@@ -3,6 +3,7 @@
 //! explanation opens from its "i".
 
 mod board;
+mod choose;
 pub mod draft;
 mod expert;
 mod extra;
