@@ -25,11 +25,9 @@ use n333_standard::{app, link};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-/// The window's size when it opens, until it fits its height to the basic
-/// screen, and the least it can be made: 410 wide holds the status card's
-/// three columns with "next count in 59 s" and "present last epoch" on one
-/// line each at 13 px, in a column of 110.
-const WINDOW: [f32; 2] = [440.0, 620.0];
+/// The window's size when it opens (less on a smaller screen), and the least it
+/// can be made: the first screen in one column.
+const WINDOW: [f32; 2] = [1100.0, 820.0];
 const WINDOW_MIN: [f32; 2] = [410.0, 480.0];
 /// The window icon: the site's favicon (three candles) at 128 pixels, raw RGBA,
 /// kept as `magick packaging/icons/333-standard-128.png -depth 8 rgba:assets/icon-128.rgba`.
@@ -103,14 +101,14 @@ fn main() -> ExitCode {
         .with_min_inner_size(WINDOW_MIN)
         .with_icon(icon());
     let options = eframe::NativeOptions { viewport, ..Default::default() };
-    let (home, nano, start, fit) = (a.home, a.nano, a.start, a.size.is_none());
+    let (home, nano, start) = (a.home, a.nano, a.start);
     let ran = eframe::run_native(
         title,
         options,
         Box::new(move |cc| {
             let ctx = cc.egui_ctx.clone();
             let link = link::Link::start(home.clone(), nano, start, Box::new(move || ctx.request_repaint()));
-            Ok(Box::new(app::App::new(link, home, prefs, fit)))
+            Ok(Box::new(app::App::new(link, home, prefs)))
         }),
     );
     match ran {

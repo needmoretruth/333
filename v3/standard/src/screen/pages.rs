@@ -1,18 +1,30 @@
-//! The pages behind the main screen: handing 333 on ([`super::share`]), its
-//! writings ([`super::read`]) and the name's backup ([`super::backup`]). Each takes the window over, with a way back at
-//! its top.
+//! The pages behind the first screen, by the header: this node's name, the
+//! believers, the connection and the settings; from the settings on to handing
+//! 333 on ([`super::share`]) and its writings ([`super::read`]), and from the
+//! name to its backup ([`super::backup`]). Each takes the window over, with a way
+//! back at its top.
 
-use super::{Cx, backup, read, setting, share};
-use crate::catalog::tr;
-use crate::ui::widgets::{button, card, divider, edge_button, section};
-use egui::{Align, Id, Rect, Ui, vec2};
+use super::{Cx, backup, me, names, read, setting, share, tag, way};
+use crate::catalog::{count, say, tr};
+use crate::ui::fonts::strong;
+use crate::ui::tokens;
+use crate::ui::widgets::{self, button, card, divider, edge_button, section};
+use egui::{Align, FontFamily, Id, Rect, RichText, Ui, vec2};
 
 /// What the window shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Page {
-    /// The node and its modules.
+    /// The first screen.
     #[default]
     Main,
+    /// This node's name, what it says of itself and the way to the backup.
+    Name,
+    /// The believers this node knows, and what they say of themselves.
+    Believers,
+    /// How the node connects, and the node's switch.
+    Way,
+    /// The language and the look, the modules, handing 333 on, expert mode.
+    Settings,
     /// Handing 333 on.
     Share,
     /// The writings.
@@ -27,6 +39,11 @@ fn id() -> Id {
 
 /// The module the first two pages speak through.
 pub(super) const MODULE: &str = "share";
+
+/// The page last opened.
+pub(super) fn open_now(ctx: &egui::Context) -> Page {
+    ctx.data(|d| d.get_temp(id())).unwrap_or_default()
+}
 
 /// Opens `page` from its top.
 pub(super) fn open(ui: &Ui, page: Page) {
@@ -43,43 +60,129 @@ pub(super) fn to_top(ui: &Ui) {
     ui.ctx().request_repaint();
 }
 
-/// Draws the open page; `false` when it is the main screen.
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
+/// The page open now: the first screen again when the module a page speaks through was removed.
+fn current(ui: &Ui, cx: &Cx<'_>) -> Page {
     let page: Page = ui.data(|d| d.get_temp(id())).unwrap_or_default();
+    if matches!(page, Page::Share | Page::Read) && !carried(cx) { Page::Main } else { page }
+}
+
+/// Whether the first screen shows; brings the next one to its top when asked.
+pub(super) fn is_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     if ui.data_mut(|d| d.remove_temp::<bool>(id().with("top"))).is_some() {
         let top = Rect::from_min_size(ui.min_rect().min, vec2(1.0, 1.0));
         ui.scroll_to_rect_animation(top, Some(Align::TOP), egui::style::ScrollAnimation::none());
     }
-    // The module was removed while its page was open.
-    if page == Page::Main || page != Page::Backup && !carried(cx) {
-        return false;
-    }
+    current(ui, cx) == Page::Main
+}
+
+/// Draws the open page.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let page = current(ui, cx);
     ui.add_space(12.0);
     // The writings have a page of their own under the list: back leads there first.
     if edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui)) {
         if page == Page::Backup {
             backup::close(ui, cx);
         }
-        open(ui, Page::Main);
+        let back = match page {
+            Page::Backup => Page::Name,
+            Page::Share | Page::Read => Page::Settings,
+            _ => Page::Main,
+        };
+        open(ui, back);
     }
     ui.add_space(8.0);
     match page {
+        Page::Name => {
+            me::show(ui, cx);
+        }
+        Page::Believers => believers(ui, cx),
+        Page::Way => way::show(ui, cx),
+        Page::Settings => {
+            section(ui, &cx.t, tr(cx.lang, "home.settings"));
+            super::settings(ui, cx);
+        }
         Page::Share => share::show(ui, cx),
         Page::Backup => backup::show(ui, cx),
-        _ => read::show(ui, cx),
+        Page::Read => read::show(ui, cx),
+        Page::Main => {}
     }
-    true
 }
 
-fn carried(cx: &Cx<'_>) -> bool {
+/// The header's ways to the pages.
+const DOORS: [(Page, &str); 4] = [(Page::Name, "names.own"), (Page::Believers, "home.believers"), (Page::Way, "home.way"), (Page::Settings, "home.settings")];
+
+/// The words of the header that lead to the pages, from the right.
+pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let open_page = current(ui, cx);
+    let tight = ui.ctx().content_rect().width() < 560.0;
+    let between = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
+    for (page, key) in DOORS.into_iter().rev() {
+        let here =
+            page == open_page || matches!(open_page, Page::Share | Page::Read) && page == Page::Settings || open_page == Page::Backup && page == Page::Name;
+        if widgets::menu_word(ui, &cx.t, tr(cx.lang, key), here, if tight { 4.0 } else { 13.0 }).clicked() {
+            if open_page == Page::Backup {
+                backup::close(ui, cx);
+            }
+            open(ui, if page == open_page { Page::Main } else { page });
+        }
+    }
+    ui.spacing_mut().item_spacing.x = between;
+}
+
+/// How many names the page lists.
+const LISTED: usize = 333;
+
+/// The believers: how many there are, what they say of themselves, and the names
+/// this node knows.
+fn believers(ui: &mut Ui, cx: &Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    section(ui, &t, tr(lang, "home.believers"));
+    let Some(s) = cx.snap.status.as_ref() else { return };
+    let all = s.believers.unwrap_or(if s.exact { s.active } else { s.estimate });
+    let mut known: Vec<_> = s.names.iter().filter(|n| n.own || n.believer || n.praying).collect();
+    let about = if s.exact {
+        say(lang, "home.believers.all", &[&count(all.max(1))])
+    } else {
+        say(lang, "home.believers.about", &[&count(all), &count(known.len() as u64)])
+    };
+    widgets::para(ui, &t, &about);
+    tag::sample(ui, cx);
+    names::show(ui, cx);
+    known.sort_by(|a, b| b.own.cmp(&a.own).then_with(|| a.id.cmp(&b.id)));
+    section(ui, &t, tr(lang, "home.names"));
+    card(ui, &t, |ui| {
+        for (i, n) in known.iter().take(LISTED).enumerate() {
+            if i > 0 {
+                divider(ui, &t);
+            }
+            widgets::row(
+                ui,
+                tokens::CONTROL,
+                |ui| {
+                    if n.own {
+                        widgets::line(ui, RichText::new(tr(lang, "home.me")).family(strong()).size(tokens::META).color(t.seal_ink));
+                        ui.add_space(6.0);
+                    }
+                    widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(tokens::META).color(t.ink));
+                },
+                |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
+            );
+        }
+    });
+    if known.len() > LISTED {
+        ui.add_space(tokens::GAP);
+        widgets::para(ui, &t, &say(lang, "home.names.more", &[&count((known.len() - LISTED) as u64)]));
+    }
+}
+
+/// Whether the app came with what hands 333 on.
+pub(super) fn carried(cx: &Cx<'_>) -> bool {
     cx.snap.installed.iter().any(|(n, _)| n == MODULE)
 }
 
-/// The card of the main screen that leads to handing 333 on and its writings.
+/// The card that leads to handing 333 on and its writings.
 pub(super) fn doors(ui: &mut Ui, cx: &Cx<'_>) {
-    if !carried(cx) {
-        return;
-    }
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "section.whole"));
     card(ui, &t, |ui| {

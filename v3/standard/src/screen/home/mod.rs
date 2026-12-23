@@ -1,0 +1,608 @@
+//! The first screen: the figure 333 made of the believers' prayers. A light is
+//! one believer's prayer of the round now; the switch under it shows this node's
+//! own prayers instead, one light each. Under the picture the same is said in
+//! words, with the one thing to press when there is one. What the node counts for
+//! itself is in expert mode (`super::expert`); everything else one can do is on
+//! the pages of the header (`super::pages`).
+
+mod graph;
+mod paint;
+mod record;
+mod seats;
+mod stage;
+
+use super::Cx;
+use super::way;
+use crate::catalog::{count, rough, say, tr};
+use crate::clock;
+use crate::link::Node;
+use crate::motion;
+use crate::ui::fonts::{medium, strong};
+use crate::ui::tokens::{self, Tokens};
+use crate::ui::widgets::{self, button, copy, note, quiet_button};
+use egui::{
+    Align, Color32, CornerRadius, FontFamily, FontId, Id, Key, Label, Layout, Order as Layer, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder,
+    pos2, vec2,
+};
+use graph::{Graph, Shown};
+use paint::{Brush, PRAYERS};
+use record::Record;
+use seats::{FEW, RATIO, Seats};
+use stage::{Press, Stage, Words};
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
+
+/// The width from which the words stand in one block beside the way to what 333 is.
+const WIDE: f32 = 700.0;
+/// Seconds the picture takes to go over to this node's own prayers.
+const OVER: f32 = 1.5;
+/// Seconds of looking for others after which the picture looks slower.
+const LONG_LOOK: f32 = 120.0;
+
+/// The figure of 333 places.
+static FIGURE: LazyLock<Arc<Seats>> = LazyLock::new(|| Arc::new(Seats::new(FEW)));
+
+/// The ground of the picture.
+pub const fn ground(t: &Tokens) -> Color32 {
+    if t.dark { Color32::from_rgb(12, 10, 9) } else { t.ground }
+}
+
+/// What was pressed in the picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Pick {
+    /// A believer's light (none: this node's).
+    Light(Option<String>),
+    /// The place of one of this node's prayers.
+    Prayer(usize),
+}
+
+/// What the first screen keeps between frames.
+#[derive(Default)]
+pub struct Scene {
+    graph: Graph,
+    /// A figure of more places being worked out.
+    coming: Option<(usize, Receiver<Seats>)>,
+    /// How far the picture went over to this node's own prayers; none before the first frame.
+    mine: Option<f32>,
+    picked: Option<Pick>,
+    /// When the last frame was, and since when others are looked for.
+    before: f64,
+    looking: Option<f64>,
+    /// How tall the words were.
+    words: f32,
+    /// Whether what 333 is stands open.
+    about: bool,
+}
+
+/// Where the parts of the picture are.
+struct Place {
+    /// The middle of the figure, and its height.
+    middle: Pos2,
+    tall: f32,
+    /// The top of the switch.
+    switch: f32,
+}
+
+impl Place {
+    /// The parts in `area`: the figure as large as it can be with room around it
+    /// for those who have not prayed yet.
+    fn of(area: Rect, wide: bool) -> Self {
+        let under = if wide { 74.0 } else { 92.0 };
+        let (above, below) = (0.24, 0.13);
+        let tall = (area.width() * if wide { 0.66 } else { 0.84 } / RATIO).min((area.height() - under) / (1.0 + above + below)).max(90.0);
+        let spare = (area.height() - under - tall * (1.0 + above + below)).max(0.0);
+        let middle = pos2(area.center().x, area.top() + spare * 0.55 + tall * (above + 0.5));
+        Self { middle: middle.round(), tall, switch: middle.y + tall * (0.5 + below) }
+    }
+}
+
+impl Scene {
+    /// Sees to it that the figure has a place for each of `people`.
+    fn seat(&mut self, ctx: &egui::Context, people: usize) {
+        if self.graph.seats.at.is_empty() {
+            self.graph.sit(FIGURE.clone());
+        }
+        if let Some((_, done)) = &self.coming
+            && let Ok(seats) = done.try_recv()
+        {
+            self.graph.sit(Arc::new(seats));
+            self.coming = None;
+        }
+        let want = Seats::count_for(people, self.graph.seats.at.len());
+        if want == self.graph.seats.at.len() || self.coming.as_ref().is_some_and(|(n, _)| *n == want) {
+            return;
+        }
+        if want == FEW {
+            self.graph.sit(FIGURE.clone());
+            self.coming = None;
+            return;
+        }
+        let (tell, done) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tell.send(Seats::new(want));
+            ctx.request_repaint();
+        });
+        self.coming = Some((want, done));
+    }
+
+    /// Moves the picture on to now and asks for the next frame when it needs one.
+    fn step(&mut self, ui: &Ui, cx: &Cx<'_>, stage: &Stage) {
+        let now = ui.input(|i| i.time);
+        #[allow(clippy::cast_possible_truncation, reason = "a frame's time")]
+        let gone = ((now - self.before) as f32).clamp(0.0, 0.06);
+        self.before = now;
+        let still = motion::less();
+        if let Some(s) = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running) {
+            let people = s.names.iter().filter(|n| n.own || n.believer || n.praying || n.took).count();
+            self.seat(ui.ctx(), people);
+            // A figure with too few places waits for the one on its way.
+            if people <= self.graph.seats.at.len() {
+                self.graph.take(&Shown { names: &s.names, epoch: s.epoch, connected: stage.connected(), on: stage.sends(), still });
+            }
+        } else {
+            self.seat(ui.ctx(), 1);
+            let none = cx.snap.status.as_ref().map(|s| s.names.clone()).unwrap_or_default();
+            self.graph.quiet(&none, stage.sends(), still);
+        }
+        let moving = self.graph.step(gone, still);
+        let to = f32::from(u8::from(*cx.mine));
+        let over = self.mine.unwrap_or(to);
+        let next = if still { to } else { over + (to - over).clamp(-gone / OVER, gone / OVER) };
+        self.mine = Some(next);
+        self.looking = stage.seeking().then(|| self.looking.unwrap_or(now));
+        let looks = self.looking.filter(|_| !still);
+        if moving || (next - to).abs() > 1e-4 {
+            ui.ctx().request_repaint();
+        } else if let Some(since) = looks {
+            let slow = now - since > f64::from(LONG_LOOK);
+            ui.ctx().request_repaint_after(Duration::from_millis(if slow { 125 } else { 33 }));
+        } else if self.graph.wanders() && next < 0.5 && !still {
+            ui.ctx().request_repaint_after(Duration::from_millis(33));
+        }
+    }
+}
+
+/// The hand on the picture: pulls a light, or picks one. What it points at.
+fn touch(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, area: Rect, place: &Place, prayers: usize) -> (egui::Response, Option<Pick>) {
+    let r = ui.interact(area, Id::unique("picture"), Sense::click_and_drag());
+    let id = Id::unique("picture-held");
+    let at = |p: Pos2| (p - place.middle) / place.tall;
+    let mine = *cx.mine;
+    let slack = (scene.graph.seats.gap * 0.62).max(11.0 / place.tall);
+    let under = |scene: &Scene, p: Pos2| -> Option<Pick> {
+        if !mine {
+            return scene.graph.hit(at(p), slack).map(Pick::Light);
+        }
+        let near = FIGURE.at.iter().enumerate().take(prayers).map(|(i, s)| (i, (*s - at(p)).length())).min_by(|a, b| a.1.total_cmp(&b.1));
+        near.filter(|(_, d)| *d < FIGURE.gap * 0.62).map(|(i, _)| Pick::Prayer(i))
+    };
+    if let (true, Some(p)) = (r.drag_started(), r.interact_pointer_pos()) {
+        let from = ui.input(|i| i.pointer.press_origin()).unwrap_or(p);
+        if let Some(Pick::Light(hit)) = under(scene, from) {
+            scene.graph.hold(Some((hit.clone(), at(p))));
+            scene.picked = None;
+            ui.data_mut(|d| d.insert_temp(id, hit));
+        }
+    } else if !r.dragged() {
+        scene.graph.hold(None);
+    } else if let (true, Some(p), Some(hit)) = (scene.graph.held(), r.interact_pointer_pos(), ui.data(|d| d.get_temp::<Option<String>>(id))) {
+        scene.graph.hold(Some((hit, at(p))));
+    }
+    let pointed = r.hover_pos().filter(|_| !scene.graph.held()).and_then(|p| under(scene, p));
+    if scene.graph.held() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    } else if pointed.is_some() {
+        ui.ctx().set_cursor_icon(if mine { egui::CursorIcon::PointingHand } else { egui::CursorIcon::Grab });
+    }
+    if r.clicked() {
+        r.request_focus();
+        let hit = r.interact_pointer_pos().and_then(|p| under(scene, p));
+        // Pressing this node's light sends its prayer again, to look at.
+        if hit == Some(Pick::Light(None)) && !motion::less() {
+            scene.graph.again();
+        }
+        scene.picked = if scene.picked == hit { None } else { hit };
+    }
+    keys(ui, scene, &r, mine, prayers);
+    (r, pointed)
+}
+
+/// The arrow keys go from light to light, Escape lets go.
+fn keys(ui: &Ui, scene: &mut Scene, r: &egui::Response, mine: bool, prayers: usize) {
+    if matches!(scene.picked, Some(Pick::Prayer(_))) != mine {
+        scene.picked = None;
+    }
+    if ui.input(|i| i.key_pressed(Key::Escape)) {
+        (scene.picked, scene.about) = (None, false);
+    }
+    if !r.has_focus() {
+        return;
+    }
+    ui.memory_mut(|m| m.set_focus_lock_filter(r.id, egui::EventFilter { horizontal_arrows: true, ..Default::default() }));
+    let (back, on) = ui.input(|i| (i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight)));
+    if !back && !on {
+        return;
+    }
+    let step = |at: usize, of: usize| if back { at.checked_sub(1).unwrap_or(of - 1) } else { (at + 1) % of };
+    if mine {
+        if prayers > 0 {
+            let at = if let Some(Pick::Prayer(i)) = scene.picked { step(i, prayers) } else { prayers - 1 };
+            scene.picked = Some(Pick::Prayer(at));
+        }
+        return;
+    }
+    let others = &scene.graph.others;
+    let at = match &scene.picked {
+        Some(Pick::Light(Some(id))) => others.iter().position(|c| c.id == *id).map_or(0, |i| i + 1),
+        Some(_) => 0,
+        None => others.len(),
+    };
+    let next = step(at, others.len() + 1);
+    scene.picked = Some(Pick::Light(next.checked_sub(1).and_then(|i| others.get(i)).map(|c| c.id.clone())));
+}
+
+/// Where the thing picked is drawn.
+fn whereabouts(scene: &Scene, brush: &Brush<'_>, pick: &Pick) -> Option<Pos2> {
+    match pick {
+        Pick::Light(id) => scene.graph.light(id.as_deref()).map(|c| brush.place(c.at)),
+        Pick::Prayer(i) => FIGURE.at.get(*i).map(|s| brush.place(*s)),
+    }
+}
+
+/// What the card of a light says: its name or time, then a line each.
+fn facts(cx: &Cx<'_>, pick: &Pick, r: &Record) -> Option<(String, Vec<String>)> {
+    let lang = cx.lang;
+    let s = cx.snap.status.as_ref();
+    let now = s.map_or_else(n333_run_std::unix_now, |s| s.now);
+    match pick {
+        Pick::Prayer(i) => {
+            let p = r.shown(PRAYERS).get(*i).copied()?;
+            let who = match p.nodes {
+                0 => String::new(),
+                1 => tr(lang, "home.took_one").to_string(),
+                n => say(lang, "home.took", &[&count(n)]),
+            };
+            Some((clock::when(lang, p.at, now), vec![who]))
+        }
+        Pick::Light(id) => {
+            let s = s?;
+            let n = s.names.iter().find(|n| id.as_ref().map_or(n.own, |id| n.id == *id))?;
+            let mut lines = Vec::new();
+            if id.is_some() {
+                lines.push(tr(lang, if n.praying { "home.has_prayed" } else { "home.not_yet" }).to_string());
+                if n.took {
+                    lines.push(tr(lang, "home.took_mine").to_string());
+                }
+                lines.push(say(lang, "home.known_for", &[&rough(lang, n.seen.max(1).saturating_mul(s.net))]));
+            }
+            lines.push(say(lang, "home.rounds", &[&count(n.present)]));
+            Some((n.id.clone(), lines))
+        }
+    }
+}
+
+/// The card of a light beside it: read while it is pointed at, and with its name
+/// to copy once it is pressed.
+fn card(ui: &Ui, cx: &Cx<'_>, at: Pos2, pick: &Pick, r: &Record, pinned: bool) {
+    let Some((head, lines)) = facts(cx, pick, r) else { return };
+    let (lang, t) = (cx.lang, cx.t);
+    let wide = 284.0;
+    let room = ui.ctx().content_rect().shrink(10.0);
+    let id = Id::unique("light-card");
+    let tall = ui.ctx().memory(|m| m.area_rect(id)).map_or(120.0, |r| r.height());
+    let x = if at.x + 22.0 + wide <= room.right() {
+        at.x + 22.0
+    } else if at.x - 22.0 - wide >= room.left() {
+        at.x - 22.0 - wide
+    } else {
+        room.center().x - wide / 2.0
+    };
+    let beside = x > at.x || x + wide < at.x;
+    let y = if beside { at.y - tall / 2.0 } else { at.y + 22.0 };
+    let corner = pos2(x, y.clamp(room.top(), (room.bottom() - tall).max(room.top())));
+    egui::Area::new(id).order(Layer::Foreground).fixed_pos(corner).interactable(pinned).show(ui.ctx(), |ui| {
+        let frame = egui::Frame::new()
+            .fill(t.surface)
+            .stroke(Stroke::new(1.0, t.edge_strong))
+            .corner_radius(CornerRadius::same(tokens::RADIUS_CARD))
+            .inner_margin(egui::Margin::symmetric(16, 12));
+        frame.show(ui, |ui| {
+            ui.set_width(wide - 34.0);
+            ui.spacing_mut().item_spacing.y = 3.0;
+            match pick {
+                Pick::Light(who) => {
+                    let title = tr(lang, if who.is_none() { "home.me" } else { "home.believer" });
+                    let left = |ui: &mut Ui| drop(widgets::line(ui, RichText::new(title).family(strong()).size(tokens::TEXT).color(t.ink)));
+                    if pinned {
+                        widgets::row(ui, tokens::CONTROL_SM, left, |ui| copy(ui, &t, &head, (tr(lang, "home.copy"), tr(lang, "copied"))));
+                    } else {
+                        left(ui);
+                    }
+                    let name = if pinned { head } else { short(&head) };
+                    ui.add(Label::new(RichText::new(name).family(FontFamily::Monospace).size(tokens::META).color(t.seal_ink)).wrap().selectable(false));
+                    ui.add_space(3.0);
+                }
+                Pick::Prayer(_) => drop(widgets::line(ui, RichText::new(head).family(strong()).size(tokens::TEXT).color(t.ink))),
+            }
+            for l in lines.iter().filter(|l| !l.is_empty()) {
+                note(ui, RichText::new(l).size(tokens::LABEL).color(t.dim));
+            }
+        });
+    });
+}
+
+/// A name shortened in its middle.
+fn short(name: &str) -> String {
+    let c: Vec<char> = name.chars().collect();
+    if c.len() <= 18 { name.into() } else { c.iter().take(12).chain(&['…']).chain(c.iter().skip(c.len() - 4)).collect() }
+}
+
+/// How far `others` are few: up to eight are drawn large, from fifty on none are.
+fn few(others: usize) -> f32 {
+    #[allow(clippy::cast_precision_loss, reason = "a few lights")]
+    let more = others.saturating_sub(graph::WORDED) as f32;
+    (1.0 - more / 40.0).max(0.0)
+}
+
+/// Whose prayers the picture shows: two words in one pill, the light of the
+/// picked one gliding to the other.
+fn whose(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
+    let (lang, t) = (cx.lang, cx.t);
+    let names = [tr(lang, "home.everyone"), tr(lang, "home.mine")];
+    let words = names.map(|n| ui.painter().layout_no_wrap(n.into(), FontId::new(tokens::LABEL, medium()), Color32::PLACEHOLDER));
+    let one = words.iter().map(|g| g.size().x).fold(0.0, f32::max).max(68.0) + 34.0;
+    let (tray, _) = ui.allocate_exact_size(vec2(one * 2.0 + 6.0, 38.0), Sense::hover());
+    let p = ui.painter().clone();
+    p.rect_filled(tray, 19.0, if t.dark { Color32::from_rgb(30, 26, 23) } else { t.raised });
+    let time = if motion::less() { 0.0 } else { 0.22 };
+    let over = ui.ctx().animate_bool_with_time_and_easing(Id::unique("whose-at"), *cx.mine, time, egui::emath::easing::cubic_in_out);
+    let pill = Rect::from_min_size(tray.min + vec2(3.0 + one * over, 3.0), vec2(one, 32.0));
+    let warm = Color32::from_rgb(255, 148, 66);
+    p.rect_filled(pill, 16.0, if t.dark { Color32::from_rgb(82, 51, 32) } else { t.surface });
+    if !t.dark {
+        p.rect_stroke(pill, 16.0, Stroke::new(1.0, t.picked_edge), StrokeKind::Inside);
+    }
+    let mut changed = false;
+    for (i, (name, g)) in names.iter().zip(words).enumerate() {
+        let mine = i == 1;
+        let rect = Rect::from_min_size(tray.min + vec2(if mine { 3.0 + one } else { 3.0 }, 3.0), vec2(one, 32.0));
+        let here = *cx.mine == mine;
+        let r = ui.interact(rect, Id::unique(("whose", i)), Sense::click());
+        let ink = match (here, t.dark) {
+            (true, true) => Color32::WHITE.lerp_to_gamma(warm, 0.22),
+            (true, false) => t.ink,
+            (false, _) => {
+                if r.hovered() {
+                    t.ink
+                } else {
+                    t.dim
+                }
+            }
+        };
+        p.galley(rect.center() - g.size() / 2.0, g, ink);
+        if r.has_focus() {
+            p.rect_stroke(rect, 16.0, Stroke::new(2.0, t.ring), StrokeKind::Outside);
+        }
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, here, *name));
+        if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !here {
+            *cx.mine = mine;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// The picture in `area`, with the switch and what a light is under it.
+fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, area: Rect, r: &Record, words: &Words, wide: bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    let place = Place::of(area, wide);
+    let room = vec2(area.width() / 2.0 - 4.0, (place.middle.y - area.top()).min(place.tall * 1.05)) / place.tall;
+    scene.graph.fit(room);
+    let prayers = r.shown(PRAYERS).len();
+    let hand = Rect::from_min_max(area.min, pos2(area.right(), place.switch - 4.0));
+    let (response, pointed) = touch(ui, cx, scene, hand, &place, prayers);
+    let (glow, ground) = paint::textures(ui.ctx(), &t);
+    let p = ui.painter().clone();
+    #[allow(clippy::cast_possible_truncation, reason = "seconds of an animation")]
+    let search = scene.looking.filter(|_| !motion::less()).map(|since| (scene.before - since) as f32);
+    let mut brush = Brush {
+        p: &p,
+        t: Tokens { ground: self::ground(&t), ..t },
+        lang,
+        middle: place.middle,
+        tall: place.tall,
+        mine: scene.mine.unwrap_or_default(),
+        search,
+        wide,
+        few: few(scene.graph.counts().0),
+        pointed: None,
+        glow: glow.id(),
+        ground: ground.id(),
+    };
+    let shown = scene.picked.clone().or(pointed);
+    brush.pointed = shown.as_ref().and_then(|p| whereabouts(scene, &brush, p));
+    brush.draw(&scene.graph, &FIGURE, prayers);
+    if response.has_focus() && scene.picked.is_none() {
+        p.rect_stroke(hand.shrink(3.0), CornerRadius::same(tokens::RADIUS_CARD), Stroke::new(1.0, t.ring.gamma_multiply(0.5)), StrokeKind::Inside);
+    }
+    if let (Some(pick), Some(at), false) = (&shown, brush.pointed, scene.graph.held()) {
+        card(ui, cx, at, pick, r, scene.picked.is_some());
+    }
+    let spoken =
+        shown.as_ref().and_then(|p| facts(cx, p, r)).map_or_else(|| format!("{}. {}", words.title, words.legend), |(a, b)| format!("{a}. {}", b.join(". ")));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &spoken));
+
+    let under = Rect::from_min_max(pos2(area.left(), place.switch), area.max);
+    let mut ui = ui.new_child(UiBuilder::new().max_rect(under).layout(Layout::top_down(Align::Center)));
+    ui.spacing_mut().item_spacing.y = 0.0;
+    if whose(&mut ui, cx) {
+        scene.picked = None;
+    }
+    if !words.legend.is_empty() {
+        ui.add_space(11.0);
+        ui.add(Label::new(RichText::new(&words.legend).size(tokens::LABEL).color(t.dim)).wrap().selectable(false));
+    }
+}
+
+/// The words under the picture, and what to press.
+fn say_it(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, wide: bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    ui.spacing_mut().item_spacing.y = 0.0;
+    note(ui, RichText::new(&words.title).family(strong()).size(if wide { 32.0 } else { 24.0 }).color(t.ink));
+    if words.prayer {
+        ui.add_space(6.0);
+        note(
+            ui,
+            RichText::new(tr(lang, "home.prayer")).family(medium()).size(if wide { 18.0 } else { 16.0 }).color(if t.dark {
+                Color32::from_rgb(255, 170, 96)
+            } else {
+                t.seal_ink
+            }),
+        );
+    }
+    for (i, l) in words.lines.iter().enumerate() {
+        ui.add_space(if i == 0 { 10.0 } else { 3.0 });
+        note(ui, RichText::new(l).size(15.0).line_height(Some(23.0)).color(t.dim));
+    }
+    if words.presses.is_empty() {
+        return;
+    }
+    ui.add_space(16.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(tokens::GAP, tokens::GAP);
+        for (i, press) in words.presses.iter().enumerate() {
+            let (Press::Do(name, _) | Press::Ways(name)) = press;
+            if button(ui, &t, tr(lang, name), i == 0 && !words.waits, true).clicked() {
+                match press {
+                    Press::Do(_, order) => cx.orders.extend(again(order)),
+                    Press::Ways(_) => way::seek(ui),
+                }
+            }
+        }
+    });
+}
+
+/// The orders the first screen gives, made anew for the press.
+fn again(order: &crate::link::Order) -> Option<crate::link::Order> {
+    use crate::link::Order;
+    match order {
+        Order::Start => Some(Order::Start),
+        Order::Restart => Some(Order::Restart),
+        Order::Way(p) => Some(Order::Way(p.clone())),
+        _ => None,
+    }
+}
+
+/// What a newcomer asks, and the answers.
+const ABOUT: [(&str, &str); 5] = [
+    ("home.q.what", "home.a.what"),
+    ("home.q.prayer", "home.a.prayer"),
+    ("home.q.believer", "home.a.believer"),
+    ("home.q.window", "home.a.window"),
+    ("home.q.off", "home.a.off"),
+];
+
+/// The answers, over the picture; anything pressed beside them closes them.
+fn about(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, button: &egui::Response) {
+    let (lang, t) = (cx.lang, cx.t);
+    let room = ui.ctx().content_rect().shrink(12.0);
+    let wide = room.width().min(430.0);
+    let id = Id::unique("what-333-is");
+    let shown = egui::Area::new(id)
+        .order(Layer::Foreground)
+        .pivot(egui::Align2::RIGHT_BOTTOM)
+        .fixed_pos(pos2(button.rect.right().max(room.left() + wide).min(room.right()), button.rect.top() - 8.0))
+        .constrain_to(room)
+        .show(ui.ctx(), |ui| {
+            let frame = egui::Frame::new()
+                .fill(t.surface)
+                .stroke(Stroke::new(1.0, t.edge_strong))
+                .corner_radius(CornerRadius::same(tokens::RADIUS_CARD))
+                .inner_margin(egui::Margin::symmetric(22, 18));
+            frame.show(ui, |ui| {
+                ui.set_width(wide - 46.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for (i, (q, a)) in ABOUT.iter().enumerate() {
+                    ui.add_space(if i == 0 { 0.0 } else { 14.0 });
+                    note(ui, RichText::new(tr(lang, q)).family(strong()).size(tokens::TEXT).color(t.ink));
+                    ui.add_space(2.0);
+                    note(ui, RichText::new(tr(lang, a)).size(tokens::LABEL).line_height(Some(21.0)).color(t.dim));
+                }
+            });
+        });
+    if ui.input(|i| i.pointer.any_click()) && !shown.response.contains_pointer() && !button.contains_pointer() {
+        scene.about = false;
+    }
+}
+
+/// The first screen, in the window under the header.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let mut scene = std::mem::take(cx.scene);
+    let status = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running);
+    let stage = Stage::of(&cx.snap.node, status, cx.snap.has_identity, stage::waited(ui, status));
+    let epoch = cx.snap.status.as_ref().map_or_else(|| cx.snap.epoch_by_clock(), |s| s.epoch);
+    let record = Record::of(&cx.snap.prayers, epoch);
+    scene.step(ui, cx, &stage);
+    let (known, prayed) = scene.graph.counts();
+    let wide = ui.available_width() >= WIDE;
+    let words = Words::of(cx, &stage, &record, *cx.mine, (known + 1, known - prayed), wide);
+    let foot = if wide { 44.0 } else { 20.0 };
+    // The words take what they need and the picture the rest; a window too small for both scrolls.
+    let room = ui.clip_rect().height() - tokens::HEADER;
+    let tall = (room - scene.words - foot).max(if wide { 330.0 } else { 290.0 });
+    let whole = ui.max_rect().width();
+    let (area, _) = ui.allocate_exact_size(vec2(whole, tall), Sense::hover());
+    picture(ui, cx, &mut scene, area, &record, &words, wide);
+    let from = ui.cursor().top();
+    ui.add_space(if wide { 4.0 } else { 14.0 });
+    let pressed = if wide {
+        let row = ui.cursor().min;
+        let side = 128.0;
+        ui.allocate_ui_with_layout(vec2((whole - side).min(860.0), 0.0), Layout::top_down(Align::Min), |ui| say_it(ui, cx, &words, true));
+        let end = ui.cursor().top();
+        let corner = Rect::from_min_max(pos2(row.x, end - tokens::CONTROL_SM), pos2(row.x + whole, end));
+        let what = |ui: &mut Ui| quiet_button(ui, &cx.t, tr(cx.lang, "home.what"));
+        ui.scope_builder(UiBuilder::new().max_rect(corner).layout(Layout::right_to_left(Align::Center)), what).inner
+    } else {
+        say_it(ui, cx, &words, false);
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.add_space(-tokens::PAD_SM);
+            quiet_button(ui, &cx.t, tr(cx.lang, "home.what"))
+        })
+        .inner
+    };
+    if pressed.clicked() {
+        scene.about = !scene.about;
+    } else if scene.about {
+        about(ui, cx, &mut scene, &pressed);
+    }
+    let took = ui.cursor().top() - from;
+    if (took - scene.words).abs() > 0.5 {
+        scene.words = took;
+        ui.ctx().request_repaint();
+    }
+    *cx.scene = scene;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_keeps_its_ends() {
+        assert_eq!(short("3331xvulpnmqgfu0zy9hkqwqauf9vt08"), "3331xvulpnmq…vt08");
+        assert_eq!(short("abc"), "abc");
+    }
+
+    #[test]
+    fn the_figure_fits_with_room_around_it() {
+        for (w, h, wide) in [(1100.0, 560.0, true), (1100.0, 330.0, true), (400.0, 420.0, false), (2400.0, 900.0, true)] {
+            let area = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
+            let p = Place::of(area, wide);
+            assert!(p.middle.y - p.tall / 2.0 > 8.0 && p.tall * RATIO < w - 20.0 && p.switch < h - 60.0, "{w}x{h}: {} {}", p.tall, p.switch);
+        }
+    }
+}

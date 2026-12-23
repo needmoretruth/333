@@ -113,7 +113,7 @@ mod tests {
     fn the_digits_shown_are_the_hash_itself() {
         let id = "3331xvulpnmqgfu0zy9hkqwqauf9vt08fzks64939j8lvudcjlr9qdws79uh5k";
         let threes_of = Identity::parse(id).map_or(0, |i| i.threes());
-        let n = Name { id: id.into(), threes: threes_of, own: true };
+        let n = Name { id: id.into(), threes: threes_of, own: true, ..Name::default() };
         assert!(threes_of >= 3);
         let rest = rest_of_hash(&n, 24);
         assert_eq!(rest.len(), 24);

@@ -46,6 +46,8 @@ pollster = "0.4"
 # The header's logos (the N and 333's candles) drawn from the shared design's SVG files:
 # resvg turns them into pixels once per size. No text, no fonts, no raster images.
 resvg = { version = "0.50", default-features = false }
+# The times on the first screen, in the desktop's time zone. MIT or Unlicense.
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 
 [dev-dependencies]
 # Reads the carried fonts' character maps in a test (already in the build through

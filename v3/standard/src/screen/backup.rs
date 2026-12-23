@@ -75,6 +75,11 @@ fn just_made(cx: &Cx<'_>) -> Option<String> {
     ended(cx, KIND).filter(|d| d.ok).and_then(|d| backup_in(&d.said))
 }
 
+/// Whether the backup of a name just made is still to be seen.
+pub(super) fn fresh(cx: &Cx<'_>) -> bool {
+    just_made(cx).is_some()
+}
+
 /// After the name is made: starts the node once, and shows the backup and where
 /// it is kept until the user is done with it.
 pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {

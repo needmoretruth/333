@@ -1,6 +1,5 @@
-//! The one window: the node's name and tags on top, its state, how it connects and the modules under it, and behind
-//! the expert switch the node's settings. What a row is and what it changes stands
-//! under its name, in a sentence: an explanation behind a press was not read.
+//! The one window: the first screen (`home`), and behind it a page each for the
+//! name, the believers, the connection and the settings (`pages`).
 
 mod backup;
 mod board;
@@ -9,6 +8,7 @@ pub mod draft;
 mod expert;
 mod extra;
 mod first;
+pub mod home;
 mod me;
 mod modules;
 mod name;
@@ -16,7 +16,6 @@ mod names;
 mod pages;
 mod read;
 mod share;
-mod status;
 mod tag;
 mod tor;
 mod vpn;
@@ -39,6 +38,10 @@ pub struct Cx<'a> {
     pub snap: &'a Snapshot,
     /// Whether expert mode is on.
     pub expert: &'a mut bool,
+    /// Whether the first screen shows this node's own prayers.
+    pub mine: &'a mut bool,
+    /// What the first screen keeps between frames.
+    pub scene: &'a mut home::Scene,
     /// The language the user picked this frame.
     pub new_lang: Option<Lang>,
     /// The theme the user switched to this frame.
@@ -102,32 +105,52 @@ pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, name: &str, about: &str, cont
     out
 }
 
-/// The header: the sites' lockup (the N, 333's candles and name), the theme
-/// switch and the language switch, over a hairline, as the site's header.
-fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let t = cx.t;
-    let lang = cx.lang;
-    let choices: Vec<(Lang, &str)> = Lang::ALL.iter().map(|l| (*l, tr(lang, if *l == Lang::En { "lang.en" } else { "lang.ko" }))).collect();
-    row(
-        ui,
-        tokens::HEADER,
-        |ui| {
-            crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"));
-        },
-        |ui| {
-            if let Some(l) = segments(ui, &t, Id::unique("lang"), &choices, lang) {
-                cx.new_lang = Some(l);
-            }
-            ui.add_space(4.0);
-            if theme_switch(ui, &t, tr(lang, "theme")).clicked() {
-                cx.new_theme = Some(if t.dark { crate::ui::theme::Theme::Light } else { crate::ui::theme::Theme::Dark });
-            }
-        },
-    );
-    widgets::divider(ui, &t);
+/// Whether the picture of the first screen fills the window.
+pub fn on_picture(ui: &mut Ui, cx: &Cx<'_>) -> bool {
+    !first::wanted(cx) && !backup::fresh(cx) && pages::is_home(ui, cx)
 }
 
-/// The expert switch, in a card of its own under the modules.
+/// The language and the theme.
+fn look(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let choices: Vec<(Lang, &str)> = Lang::ALL.iter().map(|l| (*l, tr(lang, if *l == Lang::En { "lang.en" } else { "lang.ko" }))).collect();
+    if let Some(l) = segments(ui, &t, Id::unique("lang"), &choices, lang) {
+        cx.new_lang = Some(l);
+    }
+    ui.add_space(4.0);
+    if theme_switch(ui, &t, tr(lang, "theme")).clicked() {
+        cx.new_theme = Some(if t.dark { crate::ui::theme::Theme::Light } else { crate::ui::theme::Theme::Dark });
+    }
+}
+
+/// The header: the sites' lockup (the N, 333's candles and name) and the ways to
+/// the pages; before there is a name, the language and the theme.
+fn header(ui: &mut Ui, cx: &mut Cx<'_>, first: bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    row(ui, tokens::HEADER, |ui| drop(crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"))), |ui| if first { look(ui, cx) } else { pages::menu(ui, cx) });
+}
+
+/// The settings page: the look, the modules, handing 333 on, and the expert
+/// switch with the node's figures and settings behind it.
+fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let t = cx.t;
+    card(ui, &t, |ui| {
+        let name = tr(cx.lang, "home.look");
+        row(ui, tokens::ROW, |ui| drop(widgets::line(ui, RichText::new(name).size(tokens::TEXT))), |ui| look(ui, cx));
+    });
+    modules::list(ui, cx);
+    if pages::carried(cx) {
+        pages::doors(ui, cx);
+    }
+    ui.add_space(tokens::GAP_CARD);
+    expert_switch(ui, cx);
+    if *cx.expert {
+        expert::figures(ui, cx);
+        expert::settings(ui, cx);
+    }
+}
+
+/// The expert switch, in a card of its own.
 fn expert_switch(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     let on = *cx.expert;
@@ -156,6 +179,12 @@ pub fn state_code(snap: &Snapshot) -> u8 {
     }
 }
 
+/// Whether the page open now shows something that changes every second.
+#[must_use]
+pub fn follows_clock(ctx: &egui::Context) -> bool {
+    pages::open_now(ctx) != pages::Page::Main
+}
+
 /// Whether the foot bar shows: expert settings edited and not yet applied.
 #[must_use]
 pub fn has_foot(cx: &Cx<'_>) -> bool {
@@ -169,36 +198,42 @@ pub fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
 
 /// Draws the whole window into `ui`.
 pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let width = ui.available_width().min(tokens::PAGE_WIDTH);
-    let side = ((ui.available_width() - width) / 2.0).max(0.0);
-    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+    let whole = ui.available_width();
+    // Rows of text and switches keep to a width that reads; the first screen and the header take the window's.
+    let column = |ui: &mut Ui, most: f32, add: &mut dyn FnMut(&mut Ui)| {
+        let width = whole.min(most);
         ui.horizontal(|ui| {
-            ui.add_space(side);
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(((whole - width) / 2.0).max(0.0));
             ui.vertical(|ui| {
                 ui.set_width(width);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                header(ui, cx);
-                // A home without an identity makes one here first.
-                if first::wanted(cx) {
-                    first::show(ui, cx);
-                } else if !pages::show(ui, cx) {
-                    backup::made(ui, cx);
-                    first::restored(ui, cx);
-                    me::show(ui, cx);
-                    status::card(ui, cx);
-                    way::show(ui, cx);
-                    modules::list(ui, cx);
-                    tag::sample(ui, cx);
-                    names::show(ui, cx);
-                    pages::doors(ui, cx);
-                    ui.add_space(tokens::GAP_CARD);
-                    expert_switch(ui, cx);
-                    if *cx.expert {
-                        expert::settings(ui, cx);
-                    }
-                }
-                ui.add_space(tokens::GAP_CARD + 8.0);
+                ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, 0.0);
+                add(ui);
             });
         });
+    };
+    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        // A home without an identity makes one here first.
+        let first = first::wanted(cx);
+        column(ui, f32::INFINITY, &mut |ui| header(ui, cx, first));
+        // The backup of a name just made comes before everything else.
+        let made = !first && backup::fresh(cx);
+        if on_picture(ui, cx) {
+            first::restored(ui, cx);
+            home::show(ui, cx);
+            return;
+        }
+        column(ui, tokens::PAGE_WIDTH, &mut |ui| {
+            if first {
+                first::show(ui, cx);
+            } else if made {
+                backup::made(ui, cx);
+            } else {
+                first::restored(ui, cx);
+                pages::show(ui, cx);
+            }
+        });
+        ui.add_space(tokens::GAP_CARD + 8.0);
     });
 }

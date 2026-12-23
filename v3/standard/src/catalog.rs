@@ -73,7 +73,7 @@ pub fn tr(lang: Lang, key: &str) -> &'static str {
 }
 
 /// The space a line does not break at.
-const NO_BREAK: char = '\u{a0}';
+pub(crate) const NO_BREAK: char = '\u{a0}';
 
 /// The text of `key` with each `{}` replaced by the next of `values`. A figure
 /// stays on one line with the word it belongs to: the word after it when one
@@ -362,7 +362,7 @@ mod tests {
         let n = NO_BREAK;
         assert_eq!(say(Lang::En, "set.connections.value", &["1,420", "0"]), format!("1,420{n}encrypted, 0{n}not"));
         assert_eq!(say(Lang::Ko, "set.connections.value", &["1,420", "0"]), format!("암호화됨{n}1,420, 안 됨{n}0"));
-        assert_eq!(say(Lang::En, "stat.next", &[&ago(Lang::En, 12)]), format!("Next round in{n}12{n}s"));
+        assert_eq!(say(Lang::Ko, "home.together", &["12"]), format!("신자{n}12명이 함께 기도했습니다"));
         // A word is no figure: the country breaks as the words around it.
         assert_eq!(say(Lang::Ko, "tor.warn.body", &["중국"]).matches(n).count(), 0);
     }

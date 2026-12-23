@@ -6,11 +6,13 @@
 
 pub mod app;
 pub mod catalog;
+pub mod clock;
 pub mod country;
 pub mod entry;
 pub mod jobs;
 pub mod link;
 pub mod modules;
+pub mod motion;
 pub mod prefs;
 pub mod screen;
 pub mod status;

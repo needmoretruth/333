@@ -192,6 +192,21 @@ pub fn quiet_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// A word of the header that leads to a page, brighter while its page is open.
+pub fn menu_word(ui: &mut Ui, t: &Tokens, text: &str, here: bool, pad: f32) -> Response {
+    let g = ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::LABEL, medium()), Color32::PLACEHOLDER);
+    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * pad, tokens::CONTROL), Sense::click());
+    let ink = if here || response.hovered() { t.ink } else { t.dim };
+    ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
+    if here {
+        let y = rect.center().y + 13.0;
+        ui.painter().line_segment([pos2(rect.left() + pad, y), pos2(rect.right() - pad, y)], Stroke::new(1.5, t.seal));
+    }
+    focus_ring(ui, rect, &response, t, tokens::RADIUS_SM);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, here, text));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// A quiet button that copies `what`, and says so for two seconds. `words`: the
 /// button's, then the ones that say it is done.
 pub fn copy(ui: &mut Ui, t: &Tokens, what: &str, words: (&str, &str)) {

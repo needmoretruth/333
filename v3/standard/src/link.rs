@@ -12,6 +12,7 @@ use n333_modkit::kept::{self, Place};
 use n333_modkit::manifest::{self, Manifest};
 use n333_modkit::way::State;
 use n333_modkit::{Registry, TRANSPORTS, Way, os};
+use n333_run_std::prayers::{self, Prayer};
 use n333_run_std::{Home, Settings};
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -23,6 +24,11 @@ use std::time::{Duration, Instant};
 const EVERY: Duration = Duration::from_secs(1);
 /// How long a stopping node may take before the window says so.
 const STOP_WITHIN: Duration = Duration::from_secs(15);
+/// Whether the folder has a name to run.
+fn named(home: &Home) -> bool {
+    std::fs::read_dir(home.dir.join("identities")).is_ok_and(|mut d| d.next().is_some())
+}
+
 /// How long a started node may take to answer before the window says it failed
 /// (a service manager starts it a moment after `333-nano start` returns).
 const ANSWER_WITHIN: Duration = Duration::from_secs(20);
@@ -51,7 +57,7 @@ pub enum Node {
 }
 
 /// Everything the window draws from.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Snapshot {
     /// The node process.
     pub node: Node,
@@ -83,6 +89,42 @@ pub struct Snapshot {
     pub backup: Option<Place>,
     /// The file it is in.
     pub backup_file: Option<PathBuf>,
+    /// This node's prayers that other nodes took, oldest first
+    /// (`n333_run_std::prayers`).
+    pub prayers: Arc<Vec<Prayer>>,
+}
+
+impl Snapshot {
+    /// The epoch of now by this computer's clock, for a node that does not answer.
+    #[must_use]
+    pub fn epoch_by_clock(&self) -> u64 {
+        n333_run_std::unix_now() / u64::from(self.settings.net.max(1))
+    }
+
+    /// Whether a window that showed `other` shows this too: the clocks the node
+    /// counts every second are left out, so a second in which nothing happened
+    /// draws nothing.
+    fn shows_as(&self, other: &Self) -> bool {
+        let still = |s: &Self| {
+            let mut s = s.clone();
+            let touch = s.status.as_ref().map(|s| std::mem::discriminant(&s.touch()));
+            if let Some(s) = &mut s.status {
+                (s.now, s.served) = (0, 0);
+                (s.contact_age, s.reached_age) = (s.contact_age.map(|_| 0), s.reached_age.map(|_| 0));
+            }
+            (touch, s)
+        };
+        still(self) == still(other)
+    }
+}
+
+/// The prayers on record, with the one of now when the node has it taken and
+/// the record does not say so yet (or an older node keeps none).
+fn prayers_now(kept: &Arc<Vec<Prayer>>, s: Option<&Status>) -> Arc<Vec<Prayer>> {
+    let Some(s) = s.filter(|s| s.took_leaf.0 > 0 && kept.last().is_none_or(|p| p.epoch < s.epoch)) else { return kept.clone() };
+    let mut all = kept.to_vec();
+    all.push(Prayer { epoch: s.epoch, at: s.now, nodes: s.took_leaf.0 });
+    Arc::new(all)
 }
 
 /// What the user asked for.
@@ -130,10 +172,24 @@ impl Link {
     /// Starts the thread. `repaint` is called whenever the snapshot changed.
     #[must_use]
     pub fn start(home: PathBuf, nano: PathBuf, auto_start: bool, repaint: Box<dyn Fn() + Send>) -> Self {
-        let shared = Arc::new(Mutex::new(Snapshot::default()));
+        let home = Home::new(home);
+        // Known before the first frame: a window that is about to start its node
+        // says so, and not for a blink that the node is off.
+        let starts = auto_start && !home.dir.join(OFF).exists() && named(&home);
+        let node = if starts { Node::Starting } else { Node::default() };
+        let shared = Arc::new(Mutex::new(Snapshot { node, has_identity: named(&home), ..Snapshot::default() }));
         let (orders, rx) = channel();
-        let mut worker = Worker { home: Home::new(home), nano, started: None, bundled_done: false, shared: shared.clone(), repaint };
-        std::thread::spawn(move || worker.run(&rx, auto_start));
+        let mut worker = Worker {
+            home,
+            nano,
+            started: starts.then(Instant::now),
+            bundled_done: false,
+            shared: shared.clone(),
+            repaint,
+            prayers: (None, Arc::default()),
+            shown: Snapshot::default(),
+        };
+        std::thread::spawn(move || worker.run(&rx, starts));
         Self { shared, orders }
     }
 
@@ -218,17 +274,20 @@ struct Worker {
     bundled_done: bool,
     shared: Arc<Mutex<Snapshot>>,
     repaint: Box<dyn Fn() + Send>,
+    /// The prayers' file as last read: when it was changed and what it said.
+    prayers: (Option<(std::time::SystemTime, u64)>, Arc<Vec<Prayer>>),
+    /// What the screen showed after the last look ([`Snapshot::shows_as`]).
+    shown: Snapshot,
 }
 
 impl Worker {
-    fn run(&mut self, rx: &Receiver<Order>, auto_start: bool) {
+    fn run(&mut self, rx: &Receiver<Order>, starts: bool) {
         let can_tor = carried(&self.nano).iter().any(|c| c.name == crate::entry::TOR);
         self.with(|s| s.can_tor = can_tor);
         self.refresh();
         self.install_bundled();
         self.apply_defaults();
-        let left_off = self.home.dir.join(OFF).exists();
-        if auto_start && !left_off && self.with(|s| s.node == Node::Stopped && s.has_identity) {
+        if starts && self.peek(|s| s.node != Node::Running) {
             self.start();
         }
         self.resume_search();
@@ -245,7 +304,7 @@ impl Worker {
                     self.moving();
                     self.go(&pick);
                     // The button said "connect": it does, also from a node that is off.
-                    if self.with(|s| s.problem.is_none() && matches!(s.node, Node::Stopped | Node::Failed(_))) {
+                    if self.peek(|s| s.problem.is_none() && matches!(s.node, Node::Stopped | Node::Failed(_))) {
                         self.start();
                     }
                 }
@@ -281,7 +340,7 @@ impl Worker {
         let path = self.home.dir.join(crate::entry::SEARCH);
         let kept = std::fs::read_to_string(&path).ok().as_deref().and_then(crate::entry::Entry::from_kept);
         match kept {
-            Some(entry) if !self.with(|s| s.has_identity) => self.enter(&entry),
+            Some(entry) if !self.peek(|s| s.has_identity) => self.enter(&entry),
             _ => {
                 let _ = std::fs::remove_file(path);
             }
@@ -292,10 +351,15 @@ impl Worker {
     /// made, or it failed and the user chooses again.
     fn forget_search(&self) {
         let path = self.home.dir.join(crate::entry::SEARCH);
-        let running = self.with(|s| s.jobs.iter().any(|j| j.kind == crate::entry::KIND && j.running));
+        let running = self.peek(|s| s.jobs.iter().any(|j| j.kind == crate::entry::KIND && j.running));
         if !running && path.exists() {
             let _ = std::fs::remove_file(path);
         }
+    }
+
+    /// Reads the snapshot, which draws nothing.
+    fn peek<R>(&self, f: impl FnOnce(&Snapshot) -> R) -> R {
+        f(&self.shared.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut Snapshot) -> R) -> R {
@@ -327,13 +391,20 @@ impl Worker {
         let way = n333_modkit::way::state(&self.home.dir).ok();
         let backup = kept::place(&self.home.dir);
         let contacts = settings.contacts.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        let has_identity = std::fs::read_dir(self.home.dir.join("identities")).is_ok_and(|mut d| d.next().is_some());
+        let has_identity = named(&self.home);
         let waiting = self.started.map(|t| t.elapsed() < ANSWER_WITHIN);
         if status.is_some() || waiting == Some(false) {
             self.started = None;
         }
         let log = self.home.log();
-        self.with(|s| {
+        let changed = std::fs::metadata(prayers::path(&self.home.dir)).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+        if changed != self.prayers.0 {
+            self.prayers = (changed, Arc::new(prayers::read(&self.home.dir)));
+        }
+        let kept = prayers_now(&self.prayers.1, status.as_ref());
+        let mut s = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        {
+            s.prayers = kept;
             s.node = match (&status, &s.node, waiting) {
                 (Some(_), _, _) => Node::Running,
                 (None, Node::Restarting, _) => Node::Restarting,
@@ -345,7 +416,13 @@ impl Worker {
             (s.status, s.installed, s.off, s.settings, s.contacts, s.has_identity) = (status, installed, off, settings, contacts, has_identity);
             s.way = way;
             (s.backup, s.backup_file) = backup.map_or((None, None), |(p, at)| (Some(p), at));
-        });
+        }
+        let shown = s.clone();
+        drop(s);
+        if !shown.shows_as(&self.shown) {
+            self.shown = shown;
+            (self.repaint)();
+        }
     }
 
     /// Installs each module of [`bundled_dir`] this home does not have yet, and
@@ -356,7 +433,7 @@ impl Worker {
     /// design keeps off by default is switched off before it is installed, so it
     /// never runs unasked.
     fn install_bundled(&mut self) {
-        let (has_identity, installed) = self.with(|s| (s.has_identity, s.installed.clone()));
+        let (has_identity, installed) = self.peek(|s| (s.has_identity, s.installed.clone()));
         if self.bundled_done || !has_identity {
             return;
         }
@@ -420,7 +497,7 @@ impl Worker {
     fn apply_defaults(&mut self) {
         let seen_file = self.home.dir.join("standard-seen");
         let seen: Vec<String> = std::fs::read_to_string(&seen_file).unwrap_or_default().lines().map(str::to_string).collect();
-        let (installed, off) = self.with(|s| (s.installed.clone(), s.off.clone()));
+        let (installed, off) = self.peek(|s| (s.installed.clone(), s.off.clone()));
         let new: Vec<String> = installed.into_iter().map(|(n, _)| n).filter(|n| !seen.contains(n)).collect();
         if new.is_empty() {
             return;
@@ -554,7 +631,7 @@ impl Worker {
     /// gives it `bridges`, when there are some, so it never starts without them.
     fn tor_on(&mut self, bridges: &[String]) {
         use crate::entry::TOR;
-        let (way, installed) = self.with(|s| (s.way.clone(), s.installed.clone()));
+        let (way, installed) = self.peek(|s| (s.way.clone(), s.installed.clone()));
         let last = way.and_then(|s| if let Way::Tor(t) | Way::Held(Some(t)) = s.way { Some(t) } else { None });
         let there = |n: &str| installed.iter().any(|(i, _)| i == n);
         let name = last.filter(|t| there(t)).or_else(|| TRANSPORTS.iter().rev().find(|t| there(t)).map(|t| (*t).to_string())).unwrap_or_else(|| TOR.into());
@@ -565,7 +642,7 @@ impl Worker {
             };
             let _ = Registry::of_home(&self.home.dir).set_off(&name, true);
             self.ordered(&["module", "add", &c.file.display().to_string()]);
-            if self.with(|s| s.problem.is_some()) {
+            if self.peek(|s| s.problem.is_some()) {
                 return;
             }
         }

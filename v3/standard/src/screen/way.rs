@@ -59,14 +59,10 @@ fn is_open(ui: &Ui) -> bool {
     ui.data(|d| d.get_temp::<bool>(open_id())).unwrap_or(false)
 }
 
-fn seek_id() -> Id {
-    Id::unique("way-seek")
-}
-
-/// Opens the Connection card's choices and brings them into view.
+/// Opens the connection's page with its choices.
 pub(super) fn seek(ui: &Ui) {
     set_open(ui, true);
-    ui.data_mut(|d| d.insert_temp(seek_id(), true));
+    super::pages::open(ui, super::pages::Page::Way);
 }
 
 /// Opens the Connection card's choices, with nothing picked, or closes them.
@@ -177,7 +173,7 @@ fn warn(ui: &mut Ui, cx: &Cx<'_>, to: Kind) {
 }
 
 /// The way the node goes now: its name, and the VPN's.
-fn now(cx: &Cx<'_>) -> (&'static str, String) {
+pub(super) fn now(cx: &Cx<'_>) -> (&'static str, String) {
     let Some(s) = &cx.snap.way else { return ("way.none", String::new()) };
     let vpn = s.vpn.as_deref().and_then(n333_run_std::vpn::Choice::parse).map(|c| c.name).unwrap_or_default();
     match &s.way {
@@ -273,9 +269,6 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let (key, vpn) = now(cx);
     let open = is_open(ui);
-    if ui.data_mut(|d| d.remove_temp::<bool>(seek_id())).unwrap_or(false) {
-        ui.scroll_to_cursor(Some(egui::Align::Min));
-    }
     section(ui, &t, tr(lang, "way.title"));
     card(ui, &t, |ui| {
         let pressed = row(
