@@ -40,3 +40,27 @@ pub(crate) fn list(dir: &Path, target: &str, version: &str, out: &Path) -> Resul
     }
     put(&out.join(format!("333-app-{target}.txt")), text.as_bytes(), 0o644)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_apps_own_files_are_listed_and_all_of_them_must_be_there() {
+        let dir = std::env::temp_dir().join(format!("n333-pack-app-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let lay = |p: &str| put(&dir.join("tree/usr").join(p), p.as_bytes(), 0o644).unwrap();
+        for p in ["bin/333-standard", "bin/333-nano", "lib/333/modules/333-manifest-2.txt", "lib/333/modules/backup.txt"] {
+            lay(p);
+        }
+        assert!(list(&dir.join("tree"), "x86_64-linux", "1.0.0", &dir).is_err(), "the notices are missing");
+        lay("share/doc/333-standard/THIRD-PARTY.md");
+        list(&dir.join("tree"), "x86_64-linux", "1.0.0", &dir).unwrap();
+        let text = std::fs::read_to_string(dir.join("333-app-x86_64-linux.txt")).unwrap();
+        let files = List::parse_app(&text).unwrap().files;
+        assert_eq!(files.len(), 4, "{text}");
+        assert!(files.iter().all(|f| f.path.starts_with("x86_64-linux/")) && !text.contains("backup"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

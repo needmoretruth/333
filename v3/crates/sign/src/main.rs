@@ -316,6 +316,50 @@ mod tests {
     }
 
     #[test]
+    fn the_apps_of_every_system_are_signed_as_one_list_when_their_nodes_are_the_released_ones() {
+        use n333_modkit::copy::{APP_SIG_NAME, APP_TEXT_NAME, File, List};
+        let dir = std::env::temp_dir().join(format!("n333-sign-app-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let seed = dir.join("seed");
+        std::fs::write(&seed, [9u8; 32]).unwrap();
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let targets = ["aarch64-macos", "x86_64-linux", "x86_64-macos", "x86_64-windows"];
+        for t in targets {
+            std::fs::write(out.join(format!("333-nano-1.0.0-{t}")), t).unwrap();
+        }
+        let (s, o) = (seed.to_str().unwrap(), out.to_str().unwrap());
+        manifest(s, o).unwrap();
+        let lay = |target: &str, node: &[u8], more: Option<&str>| {
+            let nano = match target {
+                "x86_64-windows" => "333-nano.exe",
+                t if t.ends_with("-macos") => "Contents/MacOS/333-nano",
+                _ => "333-nano",
+            };
+            let files = std::iter::once(nano).chain(more).map(|p| File::of(&format!("{target}/{p}"), node)).collect();
+            let list = List { version: "1.0.0".into(), issued: LEAF_DAY_ZERO, files };
+            std::fs::write(out.join(format!("333-app-{target}.txt")), list.app_text()).unwrap();
+        };
+        assert!(app(s, o).is_err(), "no lists");
+        for t in targets {
+            // A Mac signs the node in the app again: its bytes are others there.
+            lay(t, if t.ends_with("-macos") { b"signed again" } else { t.as_bytes() }, None);
+        }
+        app(s, o).unwrap();
+        let read = |n: &str| std::fs::read(out.join(n)).unwrap();
+        let keys = KeySet::of_seed(&read_seed(s).unwrap()).unwrap();
+        let list = List::signed_app(&read(APP_TEXT_NAME), &read(APP_SIG_NAME), &keys).unwrap();
+        assert_eq!(list.files.len(), 4);
+        assert!(List::signed(&read(APP_TEXT_NAME), &read(APP_SIG_NAME), &keys).is_none(), "it is no list of a whole copy");
+        lay("x86_64-linux", b"another node", None);
+        assert!(app(s, o).is_err(), "a node the manifest does not list");
+        lay("x86_64-linux", b"x86_64-linux", Some("notes.txt"));
+        assert!(app(s, o).is_err(), "a file no app has");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_signed_folder_verifies_and_a_changed_file_does_not() {
         let dir = std::env::temp_dir().join(format!("n333-sign-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

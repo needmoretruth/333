@@ -50,7 +50,7 @@ When your node is made, you are shown a backup string, and `333-nano backup` sho
 
 ### Giving 333 to someone without the internet
 
-One folder holds all of 333: the installers for every system, the source code and the Scripture, with a page that explains how to install it. In 333 Standard, open **Put 333 on a USB drive** and pick a USB drive or a folder. On a server, `333-nano module add share` and then `333-nano share get` and `333-nano share give FOLDER` do the same. The person you give it to can install 333 and give it to others without going online. Your name, keys and settings are not in the folder.
+333 Standard can make a file of itself. Open **Export the app as a file**, pick the computer the other person has, and send the file or carry it on a USB drive. For the same kind of computer as yours it needs no internet. The file for Windows, a Mac, Linux or a server is downloaded once, and so is everything together, with the source code and the Scripture. On a server, `333-nano module add share` and then `333-nano share export WHAT FOLDER` do the same. Whoever gets the file can run 333 and export it again without going online. Your name, keys and settings are not in it.
 
 If installing is hard, paste this into an AI that runs commands on your computer, such as Claude Code, Codex or opencode. It asks you to choose Standard or Nano and a direct connection or Tor, installs what you chose and checks that the node connected. It follows [these steps](https://the333.dev/ai/install.md).
 
