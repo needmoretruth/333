@@ -134,7 +134,8 @@ impl Line {
             "p" => {
                 let name = word()?.to_string();
                 let at = u32::try_from(num(word())?).ok()?;
-                Self::Part { name, at, bytes: unhex(word()?)? }
+                // An item taken out is empty, and its one part has no hex.
+                Self::Part { name, at, bytes: unhex(word().unwrap_or_default())? }
             }
             "w" => {
                 let name = word()?.to_string();
@@ -281,6 +282,18 @@ mod tests {
         assert_eq!(inbox.whole("signed", 3000, &digest), None);
         assert!(inbox.part("wifi", 0, &item[..10]));
         assert_eq!(inbox.whole("wifi", 10, &digest), None, "another digest");
+    }
+
+    /// 12-23: the screen's language could not be taken out after the board had
+    /// started: the empty item's part was not read, so its `Whole` had no name.
+    #[test]
+    fn an_empty_item_arrives_on_a_board_that_just_started() {
+        use sha2::{Digest as _, Sha256};
+        let part = Line::Part { name: "lang".into(), at: 0, bytes: vec![] };
+        assert_eq!(Line::parse(&part.text()), Some(part.clone()));
+        let mut inbox = Inbox::default();
+        assert!(inbox.part("lang", 0, &[]));
+        assert_eq!(inbox.whole("lang", 0, &Sha256::digest([]).into()), Some(vec![]));
     }
 
     /// 11-30: a chain item's parts were dropped on the board as overlong, as

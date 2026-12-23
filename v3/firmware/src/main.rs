@@ -2,7 +2,9 @@
 //!
 //! The chip's parts and nothing else: the heap (8 MB of PSRAM first, as on
 //! OfflineCoin's board), the flash, the USB cable and the clock; with the
-//! `screen` feature (the screen module) also the OLED and the BOOT button. The node is n333-zero's [`n333_zero::board::Board`] around the
+//! `screen` feature (the screen module) also the OLED and the BOOT button. The
+//! cable's lines and the screen have the second core to themselves (`front`), so
+//! both go on while the node works. The node is n333-zero's [`n333_zero::board::Board`] around the
 //! same engine `333-nano` runs; `node` routes the cable's lines to it.
 //!
 //! The cable carries both the board's log and its messages (n333-zero's
@@ -21,6 +23,7 @@ extern crate alloc;
 #[cfg(feature = "bench")]
 mod bench;
 mod chip;
+mod front;
 mod idle;
 mod net;
 mod node;
@@ -34,16 +37,19 @@ mod time;
 
 use embassy_futures::select::{Either4, select4};
 use embassy_time::{Duration, Instant, Timer};
-use embedded_io_async::Read as _;
 use esp_backtrace as _;
 use esp_hal::clock::CpuClock;
 use esp_hal::rng::{Rng, TrngSource};
+use esp_hal::system::Stack;
 use esp_hal::timer::timg::TimerGroup;
-use esp_hal::usb::usb_serial_jtag::UsbSerialJtag;
 use esp_storage::FlashStorage;
-use n333_zero::cable::Lines;
+use static_cell::StaticCell;
 
 esp_bootloader_esp_idf::esp_app_desc!();
+
+/// The second core's stack: a picture and its words are drawn on it.
+static FRONT_STACK: StaticCell<Stack<16384>> = StaticCell::new();
+static FRONT: StaticCell<esp_rtos::embassy::Executor> = StaticCell::new();
 
 /// The node's clock step.
 const TICK: Duration = Duration::from_millis(500);
@@ -64,20 +70,19 @@ async fn main(spawner: embassy_executor::Spawner) -> ! {
     esp_rtos::start_with_idle_hook(timers.timer0, peripherals.FROM_CPU_INTR0, idle::hook);
     // Held for the whole run: the ADC's noise is what makes the generator random.
     let _entropy = TrngSource::new(peripherals.RNG, peripherals.ADC1);
-    let (store, region) = store::Store::new(FlashStorage::new(peripherals.FLASH));
-    let (mut rx, _tx) = UsbSerialJtag::new(peripherals.USB_DEVICE).into_async().split();
+    // The second core stops while the flash is written: its code runs from it.
+    let (store, region) = store::Store::new(FlashStorage::new(peripherals.FLASH).multicore_auto_park());
+    let mut zero = node::Zero::new(store, region, Rng::new());
+    let usb = peripherals.USB_DEVICE;
     #[cfg(feature = "screen")]
-    let screen = {
-        use esp_hal::gpio::{Input, InputConfig, Pull};
-        use esp_hal::i2c::master::{Config as I2cConfig, I2c};
-        let i2c = I2c::new(peripherals.I2C0, I2cConfig::default().with_frequency(esp_hal::time::Rate::from_khz(400)));
-        let (sda, scl) = (peripherals.GPIO8, peripherals.GPIO9);
-        let panel = panel::Panel::new(i2c.ok().map(|bus| bus.with_sda(sda).with_scl(scl)));
-        let button = Input::new(peripherals.GPIO0, InputConfig::default().with_pull(Pull::Up));
-        screen::Screen::new(panel, button, store.pack())
-    };
-    #[rustfmt::skip]
-    let mut zero = node::Zero::new(store, region, Rng::new(), #[cfg(feature = "screen")] screen);
+    let (pins, set) = (screen::Pins { i2c: peripherals.I2C0, sda: peripherals.GPIO8, scl: peripherals.GPIO9, button: peripherals.GPIO0 }, zero.screen_set());
+    esp_rtos::start_second_core(peripherals.CPU_CTRL, peripherals.FROM_CPU_INTR1, FRONT_STACK.init(Stack::new()), move || {
+        FRONT.init(esp_rtos::embassy::Executor::new()).run(|spawner| {
+            spawner.spawn(front::read(usb).unwrap());
+            #[cfg(feature = "screen")]
+            spawner.spawn(screen::run(pins, set).unwrap());
+        })
+    });
     zero.hello();
     // Wi-Fi when the computer put one in: the board's connections go over it
     // when its network says `via wifi`, and the clock comes from its servers.
@@ -91,7 +96,7 @@ async fn main(spawner: embassy_executor::Spawner) -> ! {
         esp_println::println!("zero: Wi-Fi did not start");
     }
     zero.draw();
-    let (mut lines, mut buf, mut next, mut ticks) = (Lines::default(), [0u8; 512], Instant::now() + TICK, 0u32);
+    let mut next = Instant::now() + TICK;
     loop {
         let network = async {
             match &wake {
@@ -99,21 +104,26 @@ async fn main(spawner: embassy_executor::Spawner) -> ! {
                 None => core::future::pending().await,
             }
         };
-        match select4(Timer::at(next), rx.read(&mut buf), zero.button(), network).await {
+        match select4(Timer::at(next), front::LINES.receive(), chosen(), network).await {
             Either4::First(()) => {
                 next = Instant::now() + TICK;
                 zero.tick();
-                ticks = ticks.wrapping_add(1);
-                if ticks % 2 == 0 {
-                    zero.draw();
-                }
+                zero.draw();
             }
-            Either4::Second(Ok(n)) => lines.push(buf.get(..n).unwrap_or_default(), |l| line(&mut zero, l)),
-            Either4::Second(Err(_)) => {}
-            Either4::Third(down) => zero.press(down),
+            Either4::Second(text) => line(&mut zero, &text),
+            Either4::Third(choice) => zero.chose(choice),
             Either4::Fourth(()) => zero.network(),
         }
     }
+}
+
+/// What the board's button chose; never without the screen module, which is
+/// what the button is for.
+async fn chosen() -> n333_zero::settings::Screen {
+    #[cfg(feature = "screen")]
+    return screen::CHOSEN.wait().await;
+    #[cfg(not(feature = "screen"))]
+    core::future::pending().await
 }
 
 /// One line from the cable: the bench, when built in, or the node.

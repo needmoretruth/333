@@ -6,8 +6,8 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use crate::lang::{KO, Pack};
-use crate::panel::{Font, HEIGHT, Picture, WIDTH, width};
-use crate::views::{Info, Phase, View, draw};
+use crate::panel::{HEIGHT, Picture, WIDTH};
+use crate::views::{Info, Pc, Phase, View, draw};
 use std::string::String;
 use std::vec::Vec;
 use std::{format, vec};
@@ -17,8 +17,10 @@ const ID: &str = "3331xvulpnmqgfu0zy9hkqwqauf9vt08fzks64939j8lvudcjlr9qdws79uh5k
 /// The states, by name.
 fn states() -> Vec<(&'static str, Info<'static>)> {
     let lab = Info {
-        now_ms: 3_725_000,
+        now_ms: 3_720_000,
         phase: Phase::Running,
+        pc: Pc::Talking,
+        wifi: None,
         neighbours: 2,
         believers: 3,
         praying: 2,
@@ -26,30 +28,57 @@ fn states() -> Vec<(&'static str, Info<'static>)> {
         epoch: 29_340_123,
         into_epoch: (18, 60),
         identity: ID,
-        build: "0.1.0+7be0cde.12031530",
+        threes: 6,
+        build: "0.333.0",
         free: (212_000, 8_120_000),
     };
-    let main = Info { believers: 12_345, praying: 9_876, watched: (1000, 1000), into_epoch: (3_600, 19_980), epoch: 1_476, ..lab.clone() };
+    let main = Info {
+        believers: 12_345,
+        praying: 9_876,
+        neighbours: 8,
+        watched: (1000, 1000),
+        into_epoch: (13_600, 19_980),
+        epoch: 1_476,
+        wifi: Some(true),
+        pc: Pc::Away,
+        ..lab.clone()
+    };
+    let first = Info { phase: Phase::Setup, identity: "", watched: (0, 300), now_ms: 4_000, ..lab.clone() };
+    let waiting = Info { phase: Phase::Waiting, watched: (0, 300), now_ms: 9_000, ..lab.clone() };
     vec![
         ("lab", lab.clone()),
-        ("main", main),
+        ("main", main.clone()),
+        ("many", Info { believers: 123_456, praying: 98_765, threes: 12, build: "0.1.0+7be0cde.12031530", ..main.clone() }),
+        ("fresh", Info { into_epoch: (1, 19_980), ..main.clone() }),
         ("searching", Info { neighbours: 0, praying: 0, ..lab.clone() }),
-        ("searching-main", Info { neighbours: 0, into_epoch: (100, 19_980), ..lab.clone() }),
-        ("setup", Info { phase: Phase::Setup, identity: "", watched: (0, 300), now_ms: 4_000, ..lab.clone() }),
-        ("waiting", Info { phase: Phase::Waiting, watched: (0, 300), now_ms: 9_000, ..lab }),
+        ("wifi-down", Info { wifi: Some(false), ..main }),
+        ("unplugged", Info { pc: Pc::Away, ..lab.clone() }),
+        ("pc-idle", Info { pc: Pc::Plugged, ..lab.clone() }),
+        ("setup", first.clone()),
+        ("setup-pc-idle", Info { pc: Pc::Plugged, ..first.clone() }),
+        ("setup-away", Info { pc: Pc::Away, ..first }),
+        ("waiting", waiting.clone()),
+        ("waiting-away", Info { pc: Pc::Away, ..waiting.clone() }),
+        ("waiting-wifi", Info { wifi: Some(false), ..waiting.clone() }),
+        ("waiting-time", Info { wifi: Some(true), ..waiting }),
+        ("writing", Info { phase: Phase::Writing, ..lab }),
     ]
 }
 
+/// Every state in every view, language, line and page.
 fn all() -> Vec<(String, Picture)> {
     let ko = Pack::build("ko", KO, crate::hangul::SMALL).unwrap();
     let mut out = Vec::new();
     for (name, info) in states() {
-        for (view, v) in [(View::Glance, "glance"), (View::Detail, "detail")] {
+        // The glance has three lines in turn, the detail four pages.
+        for (view, v, step, turns) in [(View::Glance, "glance", 4_000, 3), (View::Detail, "detail", 5_000, 4)] {
             for (pack, l) in [(None, "en"), (Some(&ko), "ko-pack")] {
-                let mut p = Picture::default();
-                p.set_glyphs(pack.map(|k| k.glyphs.clone()).unwrap_or_default());
-                draw(&mut p, &info, view, pack);
-                out.push((format!("{v}-{l}-{name}"), p));
+                for turn in 0..turns {
+                    let mut p = Picture::default();
+                    p.set_glyphs(pack.map(|k| k.glyphs.clone()).unwrap_or_default());
+                    draw(&mut p, &Info { now_ms: info.now_ms + turn * step, ..info.clone() }, view, pack);
+                    out.push((format!("{v}-{l}-{name}-{turn}"), p));
+                }
             }
         }
     }
@@ -62,22 +91,24 @@ fn every_view_fits_the_panel_and_has_every_letter() {
         let lit = (0..HEIGHT).flat_map(|y| (0..WIDTH).map(move |x| (x, y))).filter(|&(x, y)| p.lit(x, y)).count();
         assert!(lit > 100, "{name}: {lit} pixels lit");
         assert_eq!(p.take_faults(), (0, 0), "{name}: pixels past the edge, letters without a glyph");
-        // Only the identity and the build may end in `..`; the pack's detail
-        // leaves the build out.
-        let may = match (name.starts_with("detail"), name.contains("-ko-pack-")) {
-            (false, _) => 0,
-            (true, true) => 1,
-            (true, false) => 2,
-        };
+        // Only a developer's long build name may end in `..`.
+        let may = u32::from(name.starts_with("detail") && name.contains("-many-"));
         assert!(p.take_cut() <= may, "{name}: a line is cut short");
     }
 }
 
 #[test]
-fn the_glance_numbers_fit_their_half_whole() {
-    let ko = Pack::build("ko", KO, crate::hangul::SMALL).unwrap();
-    assert!(width("12345", Font::Big, &[]) <= 62);
-    assert!(width("기도 중", Font::Regular, &ko.glyphs) <= 60 && width("Believers", Font::Regular, &[]) <= 62);
+fn the_flames_move_and_the_candles_burn_down() {
+    let (_, info) = states().swap_remove(0);
+    let at = |now_ms: u64, into: u64| {
+        let mut p = Picture::default();
+        draw(&mut p, &Info { now_ms, into_epoch: (into, 60), ..info.clone() }, View::Glance, None);
+        p
+    };
+    let art = |p: &Picture| (0..42).flat_map(|y| (0..40).map(move |x| (x, y))).map(|(x, y)| p.lit(x, y)).collect::<Vec<_>>();
+    assert_ne!(art(&at(0, 10)), art(&at(130, 10)));
+    let lit = |p: &Picture| art(p).iter().filter(|on| **on).count();
+    assert!(lit(&at(0, 5)) > lit(&at(0, 55)) + 200);
 }
 
 #[test]
