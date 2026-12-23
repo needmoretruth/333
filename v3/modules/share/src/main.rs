@@ -81,6 +81,9 @@ struct Share {
     nano: Option<(PathBuf, String)>,
 }
 
+/// Whether a list and its signature are the ones wanted.
+type Good<'a> = &'a dyn Fn(&[u8], &[u8]) -> bool;
+
 impl Share {
     fn new(home: &Path, keys: KeySet, out: Out) -> Self {
         Self { home: home.to_path_buf(), dir: Registry::of_home(home).data("share"), keys, out, nano: None }
@@ -284,7 +287,7 @@ impl Share {
         let first = self.keys.first();
         let old = |t: &[u8], s: &[u8]| first.as_ref().is_some_and(|k| k.verifies(t, s));
         let app = |t: &[u8], s: &[u8]| AppList::of(t.to_vec(), s.to_vec(), &self.keys).is_some_and(|a| a.list.version == version);
-        let all: [([&str; 2], &dyn Fn(&[u8], &[u8]) -> bool); 3] =
+        let all: [([&str; 2], Good<'_>); 3] =
             [([TEXT_NAME_2, SIG_NAME_2], &|t, s| self.keys.verifies(t, s)), ([TEXT_NAME, SIG_NAME], &old), ([APP_TEXT_NAME, APP_SIG_NAME], &app)];
         for (names, good) in all {
             if names.iter().all(|n| dir.join(n).is_file()) {

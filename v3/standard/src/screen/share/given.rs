@@ -45,14 +45,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
             ui.add_space(20.0);
         }
         if let Some((v, path)) = &found {
-            note(ui, RichText::new(say(lang, "share.found", &[v])).size(tokens::TEXT).color(t.ink));
-            ui.add_space(4.0);
-            para(ui, &t, path);
-            ui.add_space(12.0);
-            if button(ui, &t, tr(lang, "share.take"), false, true).clicked() {
-                take(cx, path);
-            }
-            ui.add_space(20.0);
+            on_a_drive(ui, cx, v, path);
         }
         let about = match (choose::held_over(ui), choose::takes_a_drop()) {
             (true, _) => "share.given.drop",
@@ -63,15 +56,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
         ui.add_space(4.0);
         para(ui, &t, tr(lang, "share.take.about"));
         ui.add_space(16.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(12.0, 10.0);
-            if button(ui, &t, tr(lang, "share.choose.file"), false, true).clicked() {
-                choose::ask(ui, ask_id, tr(lang, "share.choose.file"), true);
-            }
-            if button(ui, &t, tr(lang, "share.choose"), false, true).clicked() {
-                choose::ask(ui, ask_id, tr(lang, "share.choose"), false);
-            }
-        });
+        pick(ui, cx, ask_id);
         if by_hand {
             ui.add_space(14.0);
             typed(ui, cx);
@@ -86,6 +71,33 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
         ui.painter().rect_stroke(shown.expand(f32::from(tokens::CARD_X)), round, egui::Stroke::new(2.0, t.seal), egui::StrokeKind::Inside);
     }
     ui.data_mut(|d| d.insert_temp(by_hand_id, by_hand));
+}
+
+/// A copy found on a drive, and the button that takes it.
+fn on_a_drive(ui: &mut Ui, cx: &mut Cx<'_>, version: &str, path: &str) {
+    let (lang, t) = (cx.lang, cx.t);
+    note(ui, RichText::new(say(lang, "share.found", &[version])).size(tokens::TEXT).color(t.ink));
+    ui.add_space(4.0);
+    para(ui, &t, path);
+    ui.add_space(12.0);
+    if button(ui, &t, tr(lang, "share.take"), false, true).clicked() {
+        take(cx, path);
+    }
+    ui.add_space(20.0);
+}
+
+/// The buttons that open the system's window for a file or a folder.
+fn pick(ui: &mut Ui, cx: &Cx<'_>, ask_id: Id) {
+    let (lang, t) = (cx.lang, cx.t);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(12.0, 10.0);
+        if button(ui, &t, tr(lang, "share.choose.file"), false, true).clicked() {
+            choose::ask(ui, ask_id, tr(lang, "share.choose.file"), true);
+        }
+        if button(ui, &t, tr(lang, "share.choose"), false, true).clicked() {
+            choose::ask(ui, ask_id, tr(lang, "share.choose"), false);
+        }
+    });
 }
 
 /// What the last one handed over turned out to be.
