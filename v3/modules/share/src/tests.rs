@@ -230,6 +230,9 @@ fn a_download_goes_on_from_where_it_stopped_and_only_a_signed_copy_stays() {
     std::fs::create_dir(dir.join("kept")).unwrap();
     let get = |bases: &[String], have| crate::get::newest(bases, have, &kept, &keys, n333_fetch::Via::Direct, QUIET);
     assert!(matches!(get(std::slice::from_ref(&evil), None), Err(Trouble::Download(_))));
+    // Nobody at the address: the window says there is no connection.
+    let gone = get(&["http://127.0.0.1:1".to_string()], None).unwrap_err();
+    assert!(gone.line().starts_with("trouble offline "), "{}", gone.line());
     assert_eq!(std::fs::read_dir(dir.join("kept")).unwrap().count(), 0, "nothing of a wrong copy stays");
     // Half of it is here from last time, and a mirror that lies is passed over.
     std::fs::write(dir.join("kept/download-9.part"), &whole[..whole.len() / 2]).unwrap();

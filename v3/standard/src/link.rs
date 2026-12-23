@@ -439,7 +439,7 @@ impl Worker {
         let Some(job) = crate::entry::job(entry, file.as_deref()) else {
             let said = format!("{}{TOR}: not carried", n333_modkit::PROGRAM_PREFIX);
             let kind = if entry.backup.is_some() { RESTORE } else { KIND };
-            self.with(|s| s.jobs.push(crate::jobs::Done { kind: kind.into(), running: false, ok: false, said }));
+            self.with(|s| s.jobs.push(crate::jobs::Done { kind: kind.into(), running: false, ok: false, said, run: 0 }));
             return;
         };
         if entry.tor {

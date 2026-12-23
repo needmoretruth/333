@@ -148,9 +148,115 @@ fn working(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
 }
 
+/// A copy that failed its check. No button of the page uses it any more.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Refused {
+    /// Where it lies; `None` for the copy this computer keeps.
+    path: Option<String>,
+    /// Whether it was seen on a drive: gone from there, it is forgotten, and
+    /// what comes to the same place is a copy not checked yet.
+    seen: bool,
+    said: String,
+}
+
+/// A check under way: of the copy at a path, or of the kept one; and the run of
+/// its job before it.
+#[derive(Clone, Debug)]
+struct Check {
+    path: Option<String>,
+    before: u64,
+}
+
+/// Whether `path` is the refused copy at `bad` or lies in it.
+fn in_it(path: &str, bad: &str) -> bool {
+    std::path::Path::new(path).starts_with(bad)
+}
+
+/// Whether `said` is about a copy nobody should use.
+fn refuses(said: &str) -> bool {
+    value(said, "trouble").is_some_and(|r| ["unsigned", "changed", "missing"].contains(&r.split(' ').next().unwrap_or_default()))
+}
+
+/// The copies still refused once `here` is known.
+fn still_refused(mut refused: Vec<Refused>, here: &Here) -> Vec<Refused> {
+    refused.retain_mut(|r| {
+        let Some(p) = &r.path else { return here.copy.is_some() };
+        let lies = here.found.iter().any(|(_, f)| in_it(f, p));
+        let gone = r.seen && !lies;
+        r.seen |= lies;
+        !gone
+    });
+    refused
+}
+
+fn refused_id() -> Id {
+    Id::unique("share-refused")
+}
+
+/// Remembers what the job about to be ordered checks.
+fn checks(ui: &Ui, cx: &Cx<'_>, path: Option<&str>) {
+    let before = find(cx, if path.is_some() { TAKE } else { GIVE }).map_or(0, |j| j.run);
+    ui.data_mut(|d| d.insert_temp(Id::unique("share-check"), Some(Check { path: path.map(str::to_string), before })));
+}
+
+/// Checks the copy at `path` and keeps it.
+fn take(ui: &Ui, cx: &mut Cx<'_>, path: &str) {
+    checks(ui, cx, Some(path));
+    // A path written again is checked again.
+    let mut all: Vec<Refused> = ui.data(|d| d.get_temp(refused_id())).unwrap_or_default();
+    all.retain(|r| r.path.as_deref() != Some(path));
+    ui.data_mut(|d| d.insert_temp(refused_id(), all));
+    cx.orders.push(job(TAKE, &["take", path]));
+}
+
+/// The copies refused so far. Each check is read once: its job stays in the
+/// list long after the copy is gone.
+fn refused(ui: &Ui, cx: &Cx<'_>, here: &Here) -> Vec<Refused> {
+    let mut all: Vec<Refused> = ui.data(|d| d.get_temp(refused_id())).unwrap_or_default();
+    let check: Option<Check> = ui.data(|d| d.get_temp(Id::unique("share-check"))).unwrap_or_default();
+    if let Some(c) = check
+        && let Some(j) = find(cx, if c.path.is_some() { TAKE } else { GIVE }).filter(|j| !j.running && j.run > c.before)
+    {
+        ui.data_mut(|d| d.insert_temp(Id::unique("share-check"), None::<Check>));
+        if !j.ok && refuses(&j.said) {
+            if c.path.is_some() {
+                ui.data_mut(|d| d.insert_temp(Id::unique("share-take-path"), String::new()));
+            }
+            all.push(Refused { path: c.path, seen: false, said: j.said.clone() });
+        }
+    }
+    let all = still_refused(all, here);
+    ui.data_mut(|d| d.insert_temp(refused_id(), all.clone()));
+    all
+}
+
+/// A refused copy: that it is not to be used, what to do now, and why.
+fn refusal(ui: &mut Ui, cx: &mut Cx<'_>, r: &Refused) {
+    let (lang, t) = (cx.lang, cx.t);
+    let (head, now) = if r.path.is_none() { ("share.stop.kept", "share.stop.kept.now") } else { ("share.stop", "share.stop.now") };
+    panel(ui, &t, |ui| {
+        ui.add(Label::new(RichText::new(tr(lang, head)).family(strong()).size(tokens::SECTION).color(t.bad)).wrap());
+        ui.add_space(8.0);
+        ui.add(Label::new(RichText::new(tr(lang, now)).size(tokens::TEXT).color(t.ink)).wrap());
+        ui.add_space(12.0);
+        para(ui, &t, &trouble(cx, &r.said));
+        if let Some(p) = r.path.as_ref().filter(|p| !r.said.contains(*p)) {
+            para(ui, &t, p);
+        }
+        ui.add_space(16.0);
+        if r.path.is_none() {
+            if button(ui, &t, tr(lang, "share.forget"), true, !runs(cx, FORGET)).clicked() {
+                cx.orders.push(job(FORGET, &["forget"]));
+            }
+        } else if button(ui, &t, tr(lang, "share.get"), false, true).clicked() {
+            cx.orders.push(job(GET, &["get"]));
+        }
+    });
+}
+
 /// The words of a job that failed, if `kind`'s last run did.
 fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
-    if let Some(j) = find(cx, kind).filter(|j| !j.running && !j.ok) {
+    if let Some(j) = find(cx, kind).filter(|j| !j.running && !j.ok && !refuses(&j.said)) {
         ui.add_space(10.0);
         ui.add(Label::new(RichText::new(trouble(cx, &j.said)).size(tokens::LABEL).color(cx.t.bad)).wrap());
     }
@@ -180,12 +286,27 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add_space(8.0);
     para(ui, &t, tr(lang, "share.lede"));
     ui.add_space(20.0);
-    let Some(here) = look(ui, cx) else {
+    let Some(mut here) = look(ui, cx) else {
         failed(ui, cx, LOOK);
         return;
     };
+    let refused = refused(ui, cx, &here);
+    if let Some(r) = refused.iter().find(|r| r.path.is_none()) {
+        refusal(ui, cx, r);
+        return;
+    }
+    // What is offered is never a copy that was refused.
+    here.found.retain(|(_, f)| !refused.iter().filter_map(|r| r.path.as_ref()).any(|p| in_it(f, p)));
+    let bad = refused.last().filter(|_| !runs(cx, GET) && !runs(cx, TAKE));
+    if let Some(r) = bad {
+        refusal(ui, cx, r);
+        // Another panel follows; a section brings its own room.
+        if here.copy.is_some() || !here.found.is_empty() {
+            ui.add_space(20.0);
+        }
+    }
     match here.copy.clone() {
-        None => first(ui, cx, &here),
+        None => first(ui, cx, &here, bad.is_some()),
         Some((version, bytes)) => {
             hand(ui, cx, &here, &version, bytes);
             number(ui, cx, &version);
@@ -195,10 +316,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 }
 
 /// No copy yet: one lying on a drive is taken, or the newest is downloaded.
-fn first(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
+/// `refused` says that a refused copy stands above, which offers the download.
+fn first(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, refused: bool) {
     let (lang, t) = (cx.lang, cx.t);
     let found = here.found.first().cloned();
-    panel(ui, &t, |ui| {
+    let mut offer = |ui: &mut Ui| {
         if runs(cx, GET) || runs(cx, TAKE) {
             working(ui, cx, if runs(cx, GET) { GET } else { TAKE });
             return;
@@ -210,13 +332,17 @@ fn first(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
         note(ui, RichText::new(head).family(strong()).size(tokens::SECTION).color(t.ink));
         ui.add_space(6.0);
         para(ui, &t, &about);
+        if found.is_some() {
+            ui.add_space(4.0);
+            para(ui, &t, tr(lang, "share.take.about"));
+        }
         ui.add_space(16.0);
-        ui.horizontal(|ui| {
-            if let Some((_, path)) = &found {
-                if button(ui, &t, tr(lang, "share.take"), true, true).clicked() {
-                    cx.orders.push(job(TAKE, &["take", path]));
-                }
-                ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(12.0, 10.0);
+            if let Some((_, path)) = &found
+                && button(ui, &t, tr(lang, "share.take"), true, true).clicked()
+            {
+                take(ui, cx, path);
             }
             if button(ui, &t, tr(lang, "share.get"), found.is_none(), true).clicked() {
                 cx.orders.push(job(GET, &["get"]));
@@ -224,7 +350,12 @@ fn first(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
         });
         failed(ui, cx, GET);
         failed(ui, cx, TAKE);
-    });
+    };
+    if refused && found.is_none() {
+        failed(ui, cx, GET);
+    } else {
+        panel(ui, &t, &mut offer);
+    }
     if found.is_none() {
         section(ui, &t, tr(lang, "share.given"));
         para(ui, &t, tr(lang, "share.given.about"));
@@ -246,7 +377,7 @@ fn typed_take(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add_space(8.0);
     let busy = runs(cx, GET) || runs(cx, TAKE);
     if button(ui, &t, tr(lang, "share.take"), false, !path.trim().is_empty() && !busy).clicked() {
-        cx.orders.push(job(TAKE, &["take", path.trim()]));
+        take(ui, cx, path.trim());
     }
     ui.data_mut(|d| d.insert_temp(id, path));
 }
@@ -280,6 +411,7 @@ fn hand(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, version: &str, bytes: u64) {
     para(ui, &t, &say(lang, "share.what", &[version, &size(bytes)]));
     failed(ui, cx, GIVE);
     if go {
+        checks(ui, cx, None);
         let words = ["give", into.as_str(), "--zip"];
         cx.orders.push(job(GIVE, if zip { &words } else { &words[..2] }));
     }
@@ -425,7 +557,7 @@ fn keep(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, version: &str, bytes: u64) {
         para(ui, &t, &say(lang, "share.newer", &[&v, &path]));
         ui.add_space(8.0);
         if button(ui, &t, tr(lang, "share.take"), false, true).clicked() {
-            cx.orders.push(job(TAKE, &["take", &path]));
+            take(ui, cx, &path);
         }
     }
     ui.add_space(6.0);
@@ -465,13 +597,30 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_copy_is_offered_again_only_after_it_left() {
+        assert!(refuses("at 1 9\ntrouble changed install/x.exe\n") && refuses("trouble unsigned /x") && refuses("trouble missing a"));
+        assert!(!refuses("trouble room 1 2") && !refuses("trouble offline x"));
+        let with = Here::read("copy none\nfound 0.333.0 /media/A/333-0.333.0\n");
+        let gone = Here::read("copy none\n");
+        let r = |path: Option<&str>| vec![Refused { path: path.map(str::to_string), seen: false, said: String::new() }];
+        let drive = still_refused(r(Some("/media/A/333-0.333.0")), &with);
+        assert_eq!(drive.len(), 1);
+        assert!(still_refused(drive, &gone).is_empty());
+        // A folder no drive holds was written by hand, and stays refused.
+        assert_eq!(still_refused(r(Some("/tmp/x")), &gone).len(), 1);
+        // The kept copy is refused until it is deleted.
+        assert_eq!(still_refused(r(None), &Here::read("copy 0.333.0 9 9\n")).len(), 1);
+        assert!(still_refused(r(None), &gone).is_empty());
+    }
+
+    #[test]
     fn a_number_stands_in_four_lines() {
         assert_eq!(in_lines(&"0123456789abcdef".repeat(4)), ["0123 4567 89ab cdef"; 4].join("\n"));
     }
 
     #[test]
     fn every_trouble_and_system_has_its_words() {
-        let codes = ["none", "not-a-copy", "unsigned", "changed", "missing", "room", "no-folder", "inside", "busy", "held", "download", "files"];
+        let codes = ["none", "not-a-copy", "unsigned", "changed", "missing", "room", "no-folder", "inside", "busy", "held", "offline", "download", "files"];
         let keys = codes.iter().map(|c| format!("share.bad.{c}")).chain(SYSTEMS.iter().map(|(k, _)| (*k).to_string()));
         let keys = keys.chain(["drive", "downloads", "desktop", "documents", "home"].iter().skip(1).map(|k| format!("share.place.{k}")));
         for key in keys.chain([GET, TAKE, GIVE].iter().map(|k| format!("{k}.at"))) {

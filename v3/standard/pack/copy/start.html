@@ -7,7 +7,7 @@
 
 <details data-os="win"><summary>Windows <i>10 or 11</i></summary><div><ol>
 <li>Open 333 on the computer of whoever gave you this folder, open <b>Hand 333 on</b>, and find the number for Windows.</li>
-<li>Open the folder <code>install</code> here, right-click an empty spot, choose <b>Open in Terminal</b>, and paste this. The number it shows must be the same.
+<li>Open the folder <code>install</code> here, right-click an empty spot, choose <b>Open in Terminal</b>, and paste this. The number it shows must be the same. If it is not, do not open the file. Delete this folder and ask for a new one, from someone else if you can.
 <pre><code>Get-FileHash 333-Standard-windows-x86_64-setup.exe</code></pre></li>
 <li>Same number? Open the file.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
 <span class="quiet">If Windows says it protected your PC, choose <b>More info</b>, then <b>Run anyway</b>. 333 has no developer certificate, so Windows warns about it.</span></li>
@@ -16,14 +16,14 @@
 <details data-os="mac"><summary>Mac <i>Apple silicon or Intel</i></summary><div><ol>
 <li>Choose <b>About This Mac</b> in the Apple menu. A chip named Apple M1 or later takes the file with <code>aarch64</code> in its name, an Intel one the file with <code>x86_64</code>.</li>
 <li>Open 333 on the computer of whoever gave you this folder, open <b>Hand 333 on</b>, and find the number for your Mac.</li>
-<li>Open Terminal, type <code>shasum -a 256</code> and a space, drag your file in from the folder <code>install</code>, and press Return. The number it shows must be the same.</li>
+<li>Open Terminal, type <code>shasum -a 256</code> and a space, drag your file in from the folder <code>install</code>, and press Return. The number it shows must be the same. If it is not, do not open the file. Delete this folder and ask for a new one, from someone else if you can.</li>
 <li>Same number? Open the file and drag 333 Standard into Applications.<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple silicon</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
 <span class="quiet">If the Mac says it could not verify it, open <b>System Settings</b>, <b>Privacy &amp; Security</b>, and choose <b>Open Anyway</b>. On macOS 14 or earlier, Control-click the app and choose <b>Open</b>.</span></li>
 </ol></div></details>
 
 <details data-os="linux"><summary>Linux desktop <i>Ubuntu, Debian, Fedora, Arch</i></summary><div><ol>
 <li>Open 333 on the computer of whoever gave you this folder, open <b>Hand 333 on</b>, and find the number for your Linux.</li>
-<li>Open a terminal in the folder <code>install</code> and run this. The number beside your file must be the same.
+<li>Open a terminal in the folder <code>install</code> and run this. The number beside your file must be the same. If it is not, do not open the file. Delete this folder and ask for a new one, from someone else if you can.
 <pre><code>sha256sum 333-standard*</code></pre></li>
 <li>Same number? Install it.
 <h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>

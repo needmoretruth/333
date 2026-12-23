@@ -59,6 +59,8 @@ pub struct Done {
     pub ok: bool,
     /// What the nano said last: its output, or why it failed.
     pub said: String,
+    /// Which run of its kind this is, from 1.
+    pub run: u64,
 }
 
 /// Runs `333-nano --home HOME <words>` without a console window, with `env`
@@ -125,6 +127,8 @@ fn said(nano_path: &Path, done: std::io::Result<Output>) -> Result<String, Strin
 pub fn start(nano_path: PathBuf, home: PathBuf, job: Job, shared: &Arc<Mutex<Snapshot>>) {
     let put = |shared: &Arc<Mutex<Snapshot>>, d: Done| {
         let mut s = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = s.jobs.iter().find(|j| j.kind == d.kind).map_or(0, |j| j.run);
+        let d = Done { run: before + u64::from(d.running), ..d };
         s.jobs.retain(|j| j.kind != d.kind);
         s.jobs.push(d);
     };
@@ -162,7 +166,7 @@ pub fn start(nano_path: PathBuf, home: PathBuf, job: Job, shared: &Arc<Mutex<Sna
             Ok(s) => (true, s),
             Err(s) => (false, s),
         };
-        put(&shared, Done { kind: job.kind, running: false, ok, said });
+        put(&shared, Done { kind: job.kind, running: false, ok, said, ..Done::default() });
     });
 }
 

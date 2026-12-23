@@ -31,6 +31,7 @@ pub(crate) fn newest(bases: &[String], have: Option<u64>, kept: &Path, keys: &Ke
         let scratch = dir.join("list.part");
         let got =
             read(&format!("{base}/{TEXT_NAME}"), via, MAX_TEXT, &scratch).and_then(|t| Ok((t, read(&format!("{base}/{SIG_NAME}"), via, MAX_SIG, &scratch)?)));
+        let _ = std::fs::remove_file(&scratch);
         match got {
             Ok((t, s)) => match List::signed(&t, &s, keys) {
                 Some(l) => offered.push((l, base.to_string())),

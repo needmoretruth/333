@@ -36,7 +36,7 @@ pub(crate) enum Trouble {
 
 impl Trouble {
     /// The word a window knows it by.
-    const fn code(&self) -> &'static str {
+    fn code(&self) -> &'static str {
         match self {
             Self::None => "none",
             Self::NotACopy(_) => "not-a-copy",
@@ -48,6 +48,7 @@ impl Trouble {
             Self::Inside(_) => "inside",
             Self::Busy => "busy",
             Self::Held(_) => "held",
+            Self::Download(why) if why.contains(n333_fetch::UNREACHED) => "offline",
             Self::Download(_) => "download",
             Self::Files(_) => "files",
         }
@@ -73,9 +74,9 @@ impl std::fmt::Display for Trouble {
                 "There is no copy of 333 on this computer yet. Download one: 333-nano share get. Or take the one you were given: 333-nano share take FOLDER"
             ),
             Self::NotACopy(p) => write!(f, "{} is not a copy of 333.", p.display()),
-            Self::Unsigned(p) => write!(f, "Do not use the copy at {}. Its list of files is not signed by 333's release keys.", p.display()),
-            Self::Changed(p) => write!(f, "Do not use this copy. {p} is not the file 333 released."),
-            Self::Missing(p) => write!(f, "This copy is not whole. {p} is missing."),
+            Self::Unsigned(p) => write!(f, "Do not use the copy at {}. Its list of files is not signed by 333's release keys. Do not open its installers. Ask for another copy, or download one: 333-nano share get", p.display()),
+            Self::Changed(p) => write!(f, "Do not use this copy. {p} is not the file 333 released. Do not open its installers. Ask for another copy, or download one: 333-nano share get"),
+            Self::Missing(p) => write!(f, "This copy is not whole. {p} is missing. Ask for another copy, or download one: 333-nano share get"),
             Self::Room(free, need) => write!(f, "Not enough room there: {} free, {} needed.", mb(*free), mb(*need)),
             Self::NoFolder(p) => write!(f, "{} is not a folder.", p.display()),
             Self::Inside(p) => write!(f, "{} is inside the node's own folder, which holds your name's keys. Choose another place.", p.display()),

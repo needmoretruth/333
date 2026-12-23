@@ -21,6 +21,9 @@ use std::time::Duration;
 
 use rustls_platform_verifier::BuilderVerifierExt;
 
+/// In every error of a host that was not reached at all.
+pub const UNREACHED: &str = "no connection";
+
 /// How long a connection or a read may stall.
 const STALL: Duration = Duration::from_secs(30);
 /// The most redirects followed (a release URL redirects once, to its storage).
@@ -140,8 +143,8 @@ fn connect(u: &Url, via: Via) -> Result<Box<dyn Stream>, String> {
     let at = format!("{}:{}", u.host, u.port);
     let tcp = match via {
         Via::Direct => {
-            let addrs: Vec<SocketAddr> = (u.host.as_str(), u.port).to_socket_addrs().map_err(|e| format!("{at}: {e}"))?.collect();
-            addrs.iter().find_map(|a| TcpStream::connect_timeout(a, STALL).ok()).ok_or(format!("{at}: no connection"))?
+            let addrs: Vec<SocketAddr> = (u.host.as_str(), u.port).to_socket_addrs().map_err(|e| format!("{at}: {UNREACHED} ({e})"))?.collect();
+            addrs.iter().find_map(|a| TcpStream::connect_timeout(a, STALL).ok()).ok_or(format!("{at}: {UNREACHED}"))?
         }
         Via::Socks(p) => socks(p, &u.host, u.port).map_err(|e| format!("{at}: {e}"))?,
     };
