@@ -4,13 +4,13 @@
 //! what they answer in the window's language.
 
 use super::Cx;
-use super::pages::{MODULE, flush};
+use super::pages::MODULE;
 use crate::catalog::{say, tr};
 use crate::jobs::{Done, Job, Step};
 use crate::link::Order;
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, choice, field, note, option, panel, para, picker, quiet_button, section, segments, wait_bar};
+use crate::ui::widgets::{self, button, choice, edge_button, field, note, option, panel, para, picker, section, segments, wait_bar};
 use egui::{FontId, Id, Label, RichText, Ui};
 
 /// How often the page looks for a drive plugged in meanwhile, in seconds.
@@ -429,11 +429,11 @@ fn keep(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, version: &str, bytes: u64) {
         }
     }
     ui.add_space(6.0);
-    flush(ui, |ui| {
-        if quiet_button(ui, &t, tr(lang, "share.renew")).clicked() {
+    ui.horizontal(|ui| {
+        if edge_button(ui, &t, tr(lang, "share.renew")).clicked() {
             cx.orders.push(job(GET, &["get"]));
         }
-        if !runs(cx, GIVE) && quiet_button(ui, &t, tr(lang, "share.forget")).clicked() {
+        if !runs(cx, GIVE) && edge_button(ui, &t, tr(lang, "share.forget")).clicked() {
             cx.orders.push(job(FORGET, &["forget"]));
         }
     });

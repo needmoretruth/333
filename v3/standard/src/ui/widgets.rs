@@ -161,6 +161,21 @@ pub fn quiet_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// A quiet button whose words start at the edge of the text around it: its
+/// padding stands out into the margin, where only the pointer shows it.
+pub fn edge_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    let g = ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::LABEL, medium()), t.ink);
+    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + tokens::PAD_SM, tokens::CONTROL_SM), Sense::click());
+    let shown = rect.with_min_x(rect.left() - tokens::PAD_SM);
+    if response.hovered() {
+        ui.painter().rect_filled(shown, CornerRadius::same(tokens::RADIUS_SM), t.raised);
+    }
+    ui.painter().galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, t.ink);
+    focus_ring(ui, shown, &response, t, tokens::RADIUS_SM);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// A box that opens a list to pick from, as the shared select: the current
 /// choice and a chevron in a field, `open` while its list shows.
 pub fn picker(ui: &mut Ui, t: &Tokens, text: &str, width: f32, open: bool) -> Response {

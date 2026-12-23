@@ -5,7 +5,7 @@
 use super::{Cx, read, share};
 use crate::catalog::tr;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, card, divider, quiet_button, section};
+use crate::ui::widgets::{self, button, card, divider, edge_button, section};
 use egui::{Align, Id, Rect, RichText, Ui, vec2};
 
 /// What the window shows.
@@ -55,7 +55,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
     }
     ui.add_space(12.0);
     // The writings have a page of their own under the list: back leads there first.
-    if flush(ui, |ui| quiet_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked()) && !(page == Page::Read && read::close(ui)) {
+    if edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui)) {
         open(ui, Page::Main);
     }
     ui.add_space(8.0);
@@ -64,16 +64,6 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
         _ => read::show(ui, cx),
     }
     true
-}
-
-/// Quiet buttons whose words start at the page's edge: their own padding stands
-/// out into the margin.
-pub(super) fn flush<R>(ui: &mut Ui, buttons: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.horizontal(|ui| {
-        ui.add_space(-tokens::PAD_SM);
-        buttons(ui)
-    })
-    .inner
 }
 
 fn carried(cx: &Cx<'_>) -> bool {

@@ -3,12 +3,12 @@
 //! (`333-nano share --lines read NAME [ko]`), in Markdown.
 
 use super::Cx;
-use super::pages::{flush, to_top};
+use super::pages::to_top;
 use super::share::job;
 use crate::catalog::{Lang, tr};
 use crate::ui::fonts::strong;
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{card, divider, para, quiet_button, section};
+use crate::ui::widgets::{card, divider, edge_button, para, section};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, FontFamily, FontId, Id, Label, RichText, Sense, Ui, pos2, vec2};
 use std::sync::Arc;
@@ -267,10 +267,10 @@ fn book(ui: &mut Ui, t: &Tokens, lang: Lang, books: &[Part], n: usize) {
     divider(ui, t);
     ui.add_space(12.0);
     let mut to = None;
-    flush(ui, |ui| {
+    ui.horizontal(|ui| {
         for (i, key) in [(n.checked_sub(1), "read.before"), (Some(n + 1), "read.next")] {
             if let Some((i, b)) = i.and_then(|i| Some((i, books.get(i)?)))
-                && quiet_button(ui, t, &crate::catalog::say(lang, key, &[&b.title])).clicked()
+                && edge_button(ui, t, &crate::catalog::say(lang, key, &[&b.title])).clicked()
             {
                 to = Some(i);
             }
