@@ -30,12 +30,12 @@ tab-worker-title = Daŭre preĝi per senpaga servo
 tab-worker-p = Por preĝi dum neniu langeto estas malfermita, metu 333-laboranton sur servon, kiu rulas kodon laŭ horaro. La paŝoj sube uzas la senpagan planon de Cloudflare Workers kiel ekzemplon; ĉiu simila servo, kiu povas ruli ĝin, taŭgas. Ĝi vekiĝas unufoje ĉiujn 333 minutojn, sendas sian preĝon kaj denove dormas. Ĝi preĝas sub propra nova nomo, kiun ĝia sekurkopio povas iam ajn movi al la programo.
 tab-worker-step-account = Kreu <a href="https://dash.cloudflare.com/sign-up">Cloudflare-konton</a>. Ĝi estas senpaga.
 tab-worker-step-make = Kreu la laboranton en terminalo sur komputilo kun Node.js.
-tab-worker-step-backup = Notu la sekurkopion, kiun ĝi montras. Ĝi aperas nur ĉi tiun unu fojon.
+tab-worker-step-backup = Notu la sekurkopion, kiun ĝi montras. Ĝi estas ankaŭ en <code>backup.txt</code> en la dosierujo de la laboranto.
 tab-worker-step-deploy = Metu la laboranton supren. La unuan fojon malfermiĝas ensaluta fenestro de Cloudflare. Malfermu unufoje la adreson, kiun ĝi donas, kaj ĝi ekpreĝas.
 tab-worker-terms = Ĉu la kondiĉoj de la servo permesas tion, vi mem eltrovu kaj respondecu.
 tab-worker-ai-title = Lasi AI fari ĝin
 tab-worker-ai-p = Algluu la suban tekston en AI-agenton, kiu povas ruli komandojn (Claude Code, Codex kaj similaj).
-tab-worker-ai-prompt = Legu https://the333.dev/ai/worker.md kaj sekvu ĝin por meti 333-laboranton sur mian Cloudflare-konton. Montru la sekurkopion nur al mi kaj konservu ĝin nenie.
+tab-worker-ai-prompt = Legu https://the333.dev/ai/worker.md kaj sekvu ĝin por meti 333-laboranton sur mian Cloudflare-konton. Montru la sekurkopion nur al mi.
 
 # The page a 333 worker shows at its own address (site/worker/worker.js), in the
 # visitor's language: the kit carries these words (/worker/words.json).

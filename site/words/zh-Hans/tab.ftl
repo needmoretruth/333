@@ -30,12 +30,12 @@ tab-worker-title = 用免费服务继续祈祷
 tab-worker-p = 想在没开标签页时也祈祷，就把 333 Worker 放到能按时运行代码的服务上。下面的步骤以 Cloudflare Workers 免费套餐为例，能运行它的类似服务也都可以用。它每 333 分钟醒来一次，发出祈祷后再睡。它用自己的新名字祈祷，这个名字也随时可以用备份移到程序。
 tab-worker-step-account = 注册一个 <a href="https://dash.cloudflare.com/sign-up">Cloudflare 账号</a>。免费。
 tab-worker-step-make = 在装有 Node.js 的电脑终端里生成 Worker。
-tab-worker-step-backup = 记下它显示的备份。只显示这一次。
+tab-worker-step-backup = 记下它显示的备份。Worker 文件夹里的 <code>backup.txt</code> 也有。
 tab-worker-step-deploy = 上传 Worker。第一次会打开 Cloudflare 登录窗口。上传后打开一次它给出的地址，就开始祈祷。
 tab-worker-terms = 该服务的条款是否允许这样使用，需要你自己去查，并由你自己负责。
 tab-worker-ai-title = 交给 AI
 tab-worker-ai-p = 把下面的文字原样粘贴给能运行命令的 AI 代理（Claude Code、Codex 等）。
-tab-worker-ai-prompt = 阅读 https://the333.dev/ai/worker.md 并按步骤在我的 Cloudflare 账号上放一个 333 Worker。备份只给我看，不要保存在任何地方。
+tab-worker-ai-prompt = 阅读 https://the333.dev/ai/worker.md 并按步骤在我的 Cloudflare 账号上放一个 333 Worker。备份只给我看。
 
 # The page a 333 worker shows at its own address (site/worker/worker.js), in the
 # visitor's language: the kit carries these words (/worker/words.json).

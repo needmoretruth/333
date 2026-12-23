@@ -23,11 +23,11 @@ macOS, Linux or WSL:
 
 Windows PowerShell: the same, with `curl.exe` instead of `curl`.
 
-It makes a new name on this computer and writes the folder `333-worker` (the worker's code and the words of its page, `wrangler.toml`, and `kit.json` and `kit.bin`: the name's prayers for about three years, made and signed ahead). The worker holds no key.
+It makes a new name on this computer and writes the folder `333-worker` (the worker's code and the words of its page, `wrangler.toml`, and `kit.json` and `kit.bin`: the name's prayers for about three years, made and signed ahead; and `backup.txt`, step 3). The worker holds no key.
 
 ## 3. The backup
 
-`node worker.mjs` prints the name's backup once, a line starting `333backup`. Show it to the user and tell them to write it down and keep it to themselves: it is the only way to move this name to a computer later. Do not save it to any file, note or memory, do not repeat it later in the conversation, and do not send it anywhere. Ask the user to say when they have written it down.
+`node worker.mjs` prints the name's backup, a line starting `333backup`, and keeps it in `333-worker/backup.txt`. Show it to the user and tell them to keep a copy to themselves: it is the only way to move this name to a computer later. The file stays on this computer (Wrangler does not upload it); if the user would rather not have it there, delete it once they say they have a copy. Do not save the backup anywhere else and do not send it anywhere.
 
 ## 4. Put it up
 

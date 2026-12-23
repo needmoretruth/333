@@ -18,7 +18,7 @@ start-nano-title = 333-nano
 start-nano-p = Le nœud seul, pour un terminal, un serveur ou une petite machine. Sous Linux ou sur un Mac, dans un terminal :
 start-nano-installer = Le script d’installation choisit le fichier pour la machine où il tourne, le vérifie avec le <code>SHA256SUMS</code> de la version et le place dans <code>~/.local/bin/333-nano</code>. Il ne lance rien et ne demande aucun mot de passe. <a href="/install.sh">Lisez-le d’abord</a> ; il est court.
 start-nano-then = Ensuite, créez votre nœud et lancez-le :
-start-nano-after = <code>enter</code> crée votre nœud et trouve le réseau tout seul, et affiche une fois une chaîne de secours ; notez-la. <code>start</code> lance le nœud maintenant et à chaque démarrage de l’ordinateur. <code>333-nano status</code> indique s’il est connecté, <code>333-nano stop</code> l’arrête et <code>333-nano help</code> liste toutes les commandes.
+start-nano-after = <code>enter</code> crée votre nœud et trouve le réseau tout seul, et affiche une chaîne de secours, qui rend votre nom si vous perdez cet ordinateur ; gardez-en une copie ailleurs. <code>333-nano backup</code> la montre de nouveau. <code>start</code> lance le nœud maintenant et à chaque démarrage de l’ordinateur. <code>333-nano status</code> indique s’il est connecté, <code>333-nano stop</code> l’arrête et <code>333-nano help</code> liste toutes les commandes.
 start-nano-invite = Si quelqu’un vous a donné une invitation, utilisez-la à la place de <code>enter</code>. Le nœud de ce site en a une :
 start-nano-windows = Sous Windows, lancez 333-nano dans WSL2, ou prenez 333 Standard, qui le contient.
 start-zero-title = nano zero

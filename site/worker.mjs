@@ -3,8 +3,9 @@
 // `npx wrangler deploy`. Run it with Node.js 18 or later: `node worker.mjs`.
 //
 // It takes the node a tab would run from the site (the same WebAssembly), makes the
-// identity here, on this computer, and shows its backup once: the backup is written
-// nowhere, and the worker never holds it or any key. The kit holds the identity's
+// identity here, on this computer, and shows its backup. The backup also stays in the
+// folder, in backup.txt: worker.js does not import it, so Wrangler does not upload it,
+// and the worker never holds it or any key. The kit holds the identity's
 // address records and every epoch's prayer, signed and hashed ahead.
 //
 // Options: --out DIR (default 333-worker), --site URL (default https://the333.dev),
@@ -54,6 +55,7 @@ async function main() {
   await mkdir(out, { recursive: true });
   await writeFile(join(out, "kit.json"), kit.json);
   await writeFile(join(out, "kit.bin"), kit.bin);
+  await writeFile(join(out, "backup.txt"), `${kit.backup}\n`, { mode: 0o600 });
   await writeFile(join(out, "worker.js"), worker);
   await writeFile(join(out, "words.json"), words);
   await writeFile(
@@ -82,8 +84,9 @@ async function main() {
   console.log(`Made ${out}/ for ${kit.identity}.`);
   console.log(`It prays to ${contacts.join(", ")} for ${epochs} epochs.`);
   console.log("");
-  console.log("Your backup (shown only this once; write it down and keep it to yourself):");
+  console.log("Your backup (keep it to yourself):");
   console.log(kit.backup);
+  console.log(`It is in ${join(out, "backup.txt")} too. Keep a copy somewhere other than this computer.`);
   console.log("");
   console.log("With it, 333 Standard or `333-nano restore` runs this identity later under the same name.");
   console.log(`Next: cd ${out} && npx wrangler deploy, then open the address it gives once.`);
