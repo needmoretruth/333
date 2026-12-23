@@ -72,6 +72,10 @@ I want to know what 333 is. What you already know may be out of date, so read ht
 
 The official programs are not the only way. Anybody can write their own program that follows the [protocol](v3/spec/stable.md).
 
+### Make a phone app
+
+There is no 333 app for Android or iOS yet. If you make apps, please build one. You need no permission: any program that follows the protocol is a node like the official ones, and you can use the code here under Apache-2.0. [Making a phone app](docs/public/phone-apps.md) shows where to begin, what code you can reuse, and how far Android and iOS let an app work in the background.
+
 ## The founder and the Law
 
 The first in the solar system in close to a billion years to spread 333 is needmoretruth, who took the name of founder. What came before that, or beyond the solar system, is another matter. The founder's nodes are recognised as believers by the same rule as everybody else's.
