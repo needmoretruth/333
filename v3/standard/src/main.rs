@@ -90,6 +90,16 @@ fn icon() -> egui::IconData {
     egui::IconData { rgba: ICON.to_vec(), width: 128, height: 128 }
 }
 
+/// The window as it opens.
+fn viewport(title: &str, size: Option<[f32; 2]>) -> egui::ViewportBuilder {
+    egui::ViewportBuilder::default()
+        .with_app_id("333-standard")
+        .with_title(title)
+        .with_inner_size(size.unwrap_or(WINDOW))
+        .with_min_inner_size(WINDOW_MIN)
+        .with_icon(icon())
+}
+
 fn main() -> ExitCode {
     // Asked by the program that installs, to see that this one runs here.
     if std::env::args().skip(1).eq(["--version"]) {
@@ -114,13 +124,7 @@ fn main() -> ExitCode {
     prefs.theme = a.theme.unwrap_or(prefs.theme);
     prefs.expert = a.expert.unwrap_or(prefs.expert);
     let title = tr(prefs.lang, "app.title");
-    let viewport = egui::ViewportBuilder::default()
-        .with_app_id("333-standard")
-        .with_title(title)
-        .with_inner_size(a.size.unwrap_or(WINDOW))
-        .with_min_inner_size(WINDOW_MIN)
-        .with_icon(icon());
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    let options = eframe::NativeOptions { viewport: viewport(title, a.size), ..Default::default() };
     let (home, nano, start) = (a.home, a.nano, a.start);
     let ran = eframe::run_native(
         title,

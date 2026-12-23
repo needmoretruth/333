@@ -83,7 +83,9 @@ fn says(cx: &Cx<'_>) -> Option<Says> {
 /// The foot of the window, while there is something to say; `ground` is what the
 /// page over it stands on.
 pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>, ground: Color32) {
-    if says(cx).is_none() {
+    // The settings and the version's page say a newer version themselves, with its button.
+    let told = matches!(pages::open_now(ui.ctx()), Page::Settings | Page::Update);
+    if says(cx).is_none_or(|s| told && matches!(s, Says::New(_))) {
         return;
     }
     let side = super::side(ui.available_width());
@@ -158,6 +160,8 @@ fn better(ui: &mut Ui, cx: &Cx<'_>, version: &str, wide: bool) {
     if wide {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(22.0, 4.0);
+            // Rows as tall as the words, not as a button.
+            ui.spacing_mut().interact_size.y = 0.0;
             lines.iter().for_each(|l| one(ui, l));
         });
     } else {
@@ -206,7 +210,9 @@ fn offer(ui: &mut Ui, cx: &mut Cx<'_>, version: &str) {
         }
     };
     let other = tr(lang, if press.is_some() { "update.later" } else { "update.close" });
-    match laid(ui, &t, &say(lang, "update.new", &[version]), words, press.map(|k| tr(lang, k)), other) {
+    // In few words where the buttons stand beside them in a narrow window.
+    let head = if ui.available_width() < ROW { "update.new.short" } else { "update.new" };
+    match laid(ui, &t, &say(lang, head, &[version]), words, press.map(|k| tr(lang, k)), other) {
         Some(true) if press == Some("update.download") => ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOADS)),
         Some(true) => cx.orders.push(asks(Ask::Update)),
         Some(false) => cx.orders.push(asks(Ask::Later(version.into()))),
