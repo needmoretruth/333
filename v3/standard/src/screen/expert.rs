@@ -195,7 +195,6 @@ pub(super) fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
     node_card(ui, cx, &mut d, &wrong);
     ways_card(ui, cx, &mut d, &wrong);
     privacy_card(ui, cx, &mut d);
-    super::vpn::vpn_card(ui, cx, &mut d, &wrong);
     duties_card(ui, cx, &mut d);
     serving_card(ui, cx, &mut d);
     if d != *cx.draft {

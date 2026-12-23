@@ -1,10 +1,11 @@
 //! The first run: a home with no identity gets one from the window, so nobody
-//! needs a terminal. The user picks once how the node connects (directly, the
-//! default, or through the Tor module the app carries), each with what other
-//! nodes then see, and one button enters the network through the built-in
-//! genesis; or an invitation joins it ([`crate::entry`]). The user may also
-//! pick a name with more 3s, which takes longer ([`super::name`]). Tor where it is
-//! blocked opens the warning first, and its buttons enter. Then the node starts
+//! needs a terminal. The user picks how the node connects (directly, through the
+//! Tor module the app carries, or through a VPN alone: [`super::way`]), each with
+//! what other nodes then see and none picked beforehand, and one button enters the
+//! network through the built-in genesis; or an invitation joins it
+//! ([`crate::entry`]). The user may also pick a name with more 3s, which takes longer
+//! ([`super::name`]). Tor where it is blocked opens the warning first, and its
+//! buttons enter. Then the node starts
 //! (`333-nano start`, as the program's own words say, so it runs after
 //! restarts). The backup `enter` and `join` print is shown once, with why to
 //! keep it and a copy button, until the user says it is written down; the
@@ -12,14 +13,15 @@
 //! backup instead, and `333-nano restore` runs the same identity again
 //! (spec/stable.md 4.3); the step stays while it looks for it.
 
-use super::{Cx, name, tor};
+use super::way::{self, Asked};
+use super::{Cx, name};
 use crate::catalog::tr;
-use crate::entry::{Entry, KIND, RESTORE};
+use crate::entry::{Entry, KIND, Pick, RESTORE};
 use crate::jobs::{Done, Secret};
 use crate::link::{Node, Order};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, field, option, para, row, section};
+use crate::ui::widgets::{self, button, field, para, row, section};
 use egui::{Id, Label, RichText, Ui};
 
 /// The backup in what the nano said: from `333backup1` to the end of its line
@@ -48,30 +50,8 @@ pub(super) fn wanted(cx: &Cx<'_>) -> bool {
     !cx.snap.has_identity && cx.snap.node == Node::Stopped || running(cx, RESTORE)
 }
 
-/// The two ways to connect; returns whether Tor is picked. Without a carried Tor
-/// module there is nothing to pick and the node connects directly.
-fn way(ui: &mut Ui, cx: &Cx<'_>) -> bool {
-    if !cx.snap.can_tor {
-        return false;
-    }
-    let (lang, t) = (cx.lang, cx.t);
-    let id = Id::unique("first-way-tor");
-    let mut tor_on = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-    section(ui, &t, tr(lang, "first.way"));
-    if option(ui, &t, tr(lang, "first.direct"), tr(lang, "first.direct.about"), !tor_on).clicked() {
-        tor_on = false;
-        tor::close_first(ui);
-    }
-    ui.add_space(tokens::GAP);
-    if option(ui, &t, tr(lang, "first.tor"), tr(lang, "first.tor.about"), tor_on).clicked() {
-        tor_on = true;
-    }
-    ui.data_mut(|d| d.insert_temp(id, tor_on));
-    tor_on
-}
-
-/// The step itself: what it does, the way to connect, the button (or the Tor
-/// warning in its place), and joining by an invitation.
+/// The step itself: what it does, the way to connect, the button once one is
+/// picked (or the buttons of Tor's own panel), and joining by an invitation.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let restoring = running(cx, RESTORE);
@@ -80,7 +60,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add(Label::new(RichText::new(tr(lang, "first.title")).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
     ui.add_space(10.0);
     ui.add(Label::new(RichText::new(tr(lang, "first.about")).size(tokens::TEXT).color(t.dim)).wrap().selectable(false));
-    let tor_on = way(ui, cx);
+    let asked = way::first(ui, cx);
     let threes = name::pick(ui, cx);
     ui.add_space(22.0);
     let mut entry = None;
@@ -88,14 +68,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         if restoring || !name::searching(ui, cx) {
             button(ui, &t, tr(lang, if restoring { "first.enter" } else { "first.entering" }), true, false);
         }
-    } else if tor_on && tor::warned(cx) {
-        match tor::first(ui, cx) {
-            Some(tor::Go::On) => entry = Some(Entry { tor: true, ..Entry::default() }),
-            Some(tor::Go::Bridges(bridges)) => entry = Some(Entry { tor: true, bridges, ..Entry::default() }),
-            None => {}
+    } else if let Asked::Now(pick) = &asked {
+        entry = Some(Entry::by(pick.clone()));
+    } else if !matches!(asked, Asked::Panel) {
+        let pick = picked(&asked);
+        if button(ui, &t, tr(lang, "first.enter"), true, pick.is_some()).clicked() {
+            entry = pick.map(Entry::by);
         }
-    } else if button(ui, &t, tr(lang, "first.enter"), true, true).clicked() {
-        entry = Some(Entry { tor: tor_on, ..Entry::default() });
     }
     failed(ui, cx, KIND, "first.failed");
     // The task of the moment first: making a node. Joining by an invitation and
@@ -108,7 +87,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         if button(ui, &t, tr(lang, "first.other"), false, true).clicked() {
             ui.data_mut(|d| d.insert_temp(other, true));
         }
-    } else if let Some(e) = others(ui, cx, running, restoring, tor_on) {
+    } else if let Some(e) = others(ui, cx, running, restoring, picked(&asked)) {
         entry = Some(e);
     }
     if let Some(e) = entry {
@@ -116,9 +95,14 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
+/// The way picked, when it is whole.
+fn picked(asked: &Asked) -> Option<Pick> {
+    if let Asked::Ready(p) | Asked::Now(p) = asked { Some(p.clone()) } else { None }
+}
+
 /// Joining by an invitation and restoring from a backup, under the first task; the
-/// entry either asks for.
-fn others(ui: &mut Ui, cx: &mut Cx<'_>, running: bool, restoring: bool, tor_on: bool) -> Option<Entry> {
+/// entry either asks for. Both wait for a way to connect, `pick`.
+fn others(ui: &mut Ui, cx: &mut Cx<'_>, running: bool, restoring: bool, pick: Option<Pick>) -> Option<Entry> {
     let (lang, t) = (cx.lang, cx.t);
     let mut entry = None;
     section(ui, &t, tr(lang, "first.invite"));
@@ -132,17 +116,17 @@ fn others(ui: &mut Ui, cx: &mut Cx<'_>, running: bool, restoring: bool, tor_on: 
         |ui| {
             field(ui, &t, &mut text, "PIN@IP:PORT", ui.available_width(), 1);
         },
-        |ui| button(ui, &t, tr(lang, "first.join"), false, !running && typed).clicked(),
+        |ui| button(ui, &t, tr(lang, "first.join"), false, !running && typed && pick.is_some()).clicked(),
     );
-    if join {
-        entry = Some(Entry { tor: tor_on, invite: Some(text.clone()), ..Entry::default() });
+    if join && let Some(pick) = pick.clone() {
+        entry = Some(Entry { invite: Some(text.clone()), ..Entry::by(pick) });
     }
     ui.data_mut(|d| d.insert_temp(id, text.clone()));
     para(ui, &t, tr(lang, "first.invite.about"));
     // Restoring takes the invitation too, when one is pasted above.
     let invite = Some(text.trim().to_string()).filter(|i| !i.is_empty());
-    if let Some(backup) = restore(ui, cx, running, restoring) {
-        entry = Some(Entry { tor: tor_on, invite, backup: Some(backup), ..Entry::default() });
+    if let (Some(backup), Some(pick)) = (restore(ui, cx, running || pick.is_none(), restoring), pick) {
+        entry = Some(Entry { invite, backup: Some(backup), ..Entry::by(pick) });
     }
     entry
 }

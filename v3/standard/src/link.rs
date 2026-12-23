@@ -9,6 +9,7 @@
 
 use crate::status::Status;
 use n333_modkit::manifest::{self, Manifest};
+use n333_modkit::way::State;
 use n333_modkit::{Registry, TRANSPORTS, Way, os};
 use n333_run_std::{Home, Settings};
 use std::path::{Path, PathBuf};
@@ -25,6 +26,9 @@ const STOP_WITHIN: Duration = Duration::from_secs(15);
 /// (a service manager starts it a moment after `333-nano start` returns).
 const ANSWER_WITHIN: Duration = Duration::from_secs(20);
 
+/// The file in the home that says its user switched the node off in the window.
+const OFF: &str = "standard-off";
+
 /// The node process as the window sees it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Node {
@@ -39,6 +43,8 @@ pub enum Node {
     Starting,
     /// Stopped to take new settings, starting again.
     Restarting,
+    /// Switched off in the window, not gone yet.
+    Stopping,
     /// It did not start, or ended by itself; its last words.
     Failed(String),
 }
@@ -68,13 +74,9 @@ pub struct Snapshot {
     pub jobs: Vec<crate::jobs::Done>,
     /// Whether the app carries the Tor module a new node can enter through.
     pub can_tor: bool,
-    /// The Tor module the node goes through, while one is on.
-    pub through_tor: Option<String>,
-    /// Whether the node, with Tor off, goes through the VPN of the VPN lock.
-    pub vpn_way: bool,
-    /// The Tor module the node last went through, while Tor is off and the user
-    /// has not chosen to connect without it: nothing leaves (`n333_run_std::held`).
-    pub held: Option<String>,
+    /// How the home's node connects, `None` while that cannot be read
+    /// (`n333_modkit::way`).
+    pub way: Option<State>,
 }
 
 /// What the user asked for.
@@ -84,14 +86,16 @@ pub enum Order {
     Start,
     /// Stop the node and start it again (its modules with it).
     Restart,
+    /// Stop the node, and leave it off after a reboot and when the window opens
+    /// again, until [`Order::Start`].
+    Stop,
     /// Switch a module on (`true`) or off.
     Switch(String, bool),
-    /// Bring Tor back: switch the module on, or add the one the app carries when
-    /// none is there.
-    TorOn,
-    /// Connect without Tor from now on, as the user chose after reading what
-    /// others then see (`333-nano direct yes`).
-    Direct,
+    /// Connect this way from now on, as the user chose after reading what others
+    /// then see.
+    Way(crate::entry::Pick),
+    /// Tor itself through this VPN, or through none.
+    TorVpn(Option<String>),
     /// Save these settings and contacts file text, and restart the node.
     Apply(Box<Settings>, String),
     /// Give a Tor module these bridge lines and switch it on.
@@ -214,7 +218,8 @@ impl Worker {
         self.refresh();
         self.install_bundled();
         self.apply_defaults();
-        if auto_start && self.with(|s| s.node == Node::Stopped && s.has_identity) {
+        let left_off = self.home.dir.join(OFF).exists();
+        if auto_start && !left_off && self.with(|s| s.node == Node::Stopped && s.has_identity) {
             self.start();
         }
         self.resume_search();
@@ -225,14 +230,22 @@ impl Worker {
                     self.stop();
                     self.start();
                 }
+                Ok(Order::Stop) => self.off(),
                 Ok(Order::Switch(name, on)) => self.switch(&name, on),
-                Ok(Order::TorOn) => {
+                Ok(Order::Way(pick)) => {
                     self.moving();
-                    self.tor_on();
+                    self.go(&pick);
+                    // The button said "connect": it does, also from a node that is off.
+                    if self.with(|s| s.problem.is_none() && matches!(s.node, Node::Stopped | Node::Failed(_))) {
+                        self.start();
+                    }
                 }
-                Ok(Order::Direct) => {
+                Ok(Order::TorVpn(vpn)) => {
                     self.moving();
-                    self.ordered(&["direct", "yes"]);
+                    match vpn {
+                        Some(name) => self.ordered(&["vpn", &name, "yes"]),
+                        None => self.ordered(&["vpn", "off"]),
+                    }
                 }
                 Ok(Order::Apply(settings, contacts)) => self.apply(&settings, &contacts),
                 Ok(Order::Bridges(name, lines)) => self.bridges(&name, &lines),
@@ -301,8 +314,7 @@ impl Worker {
         let installed = reg.modules().unwrap_or_default().into_iter().map(|m| (m.name, m.version)).collect();
         let off = reg.off().unwrap_or_default();
         let settings = self.home.settings().unwrap_or_default();
-        let through_tor = n333_modkit::way(&self.home.dir).ok().and_then(|w| if let Way::Tor(t) = w { Some(t) } else { None });
-        let (held, vpn_way) = (n333_run_std::held(&self.home), n333_run_std::through_vpn(&settings));
+        let way = n333_modkit::way::state(&self.home.dir).ok();
         let contacts = settings.contacts.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
         let has_identity = std::fs::read_dir(self.home.dir.join("identities")).is_ok_and(|mut d| d.next().is_some());
         let waiting = self.started.map(|t| t.elapsed() < ANSWER_WITHIN);
@@ -320,7 +332,7 @@ impl Worker {
                 (None, _, None) => Node::Stopped,
             };
             (s.status, s.installed, s.off, s.settings, s.contacts, s.has_identity) = (status, installed, off, settings, contacts, has_identity);
-            (s.through_tor, s.held, s.vpn_way) = (through_tor, held, vpn_way);
+            s.way = way;
         });
     }
 
@@ -448,6 +460,7 @@ impl Worker {
         self.install_bundled();
         self.apply_defaults();
         self.keep_history();
+        let _ = std::fs::remove_file(self.home.dir.join(OFF));
         self.with(|s| (s.node, s.problem) = (Node::Starting, None));
         let done = self.nano(&["start"]);
         match self.problem(done) {
@@ -461,14 +474,15 @@ impl Worker {
     /// every other module off never switch it off.
     fn enter(&mut self, entry: &crate::entry::Entry) {
         use crate::entry::{KIND, RESTORE, TOR};
-        let file = if entry.tor { carried(&self.nano).into_iter().find(|c| c.name == TOR).map(|c| c.file) } else { None };
+        let tor = matches!(entry.pick, crate::entry::Pick::Tor(_));
+        let file = if tor { carried(&self.nano).into_iter().find(|c| c.name == TOR).map(|c| c.file) } else { None };
         let Some(job) = crate::entry::job(entry, file.as_deref()) else {
             let said = format!("{}{TOR}: not carried", n333_modkit::PROGRAM_PREFIX);
             let kind = if entry.backup.is_some() { RESTORE } else { KIND };
             self.with(|s| s.jobs.push(crate::jobs::Done { kind: kind.into(), running: false, ok: false, said }));
             return;
         };
-        if entry.tor {
+        if tor {
             note(&self.home.dir, "standard-seen", TOR);
             note(&self.home.dir, "standard-bundled", TOR);
         }
@@ -503,19 +517,48 @@ impl Worker {
         self.with(|s| s.problem = problem);
     }
 
-    /// Switches on the Tor module the node last went through, or another that is
-    /// there; with none, adds the one the app carries, from its own folder.
-    fn tor_on(&mut self) {
-        let (held, installed) = self.with(|s| (s.held.clone(), s.installed.clone()));
-        let there = installed.into_iter().map(|(n, _)| n).filter(|n| TRANSPORTS.contains(&n.as_str())).max_by_key(|n| Some(n) == held.as_ref());
-        match there {
-            Some(name) => self.switch(&name, true),
-            None => {
-                if let Some(c) = carried(&self.nano).into_iter().find(|c| c.name == crate::entry::TOR) {
-                    let _ = Registry::of_home(&self.home.dir).set_off(&c.name, false);
-                    self.ordered(&["module", "add", &c.file.display().to_string()]);
+    /// Connects the node the way the user picked from now on. Whatever is cut
+    /// short in between leaves it held back, not connected another way.
+    fn go(&mut self, pick: &crate::entry::Pick) {
+        use crate::entry::Pick;
+        match pick {
+            Pick::Direct => self.ordered(&["direct", "yes"]),
+            Pick::Tor(bridges) => self.tor_on(bridges),
+            Pick::Vpn(name) => {
+                let reg = Registry::of_home(&self.home.dir);
+                let on = reg.transport().map_err(|e| e.to_string());
+                let off = on.and_then(|t| t.map_or(Ok(false), |t| reg.set_off(&t, true).map_err(|e| e.to_string())));
+                match off {
+                    // Tor goes off with it, not before: the node takes both at once.
+                    Ok(_) => self.ordered(&["vpn", name, "yes"]),
+                    Err(why) => self.with(|s| s.problem = Some(why)),
                 }
             }
+        }
+    }
+
+    /// Switches on the Tor module the node last went through, else the one built
+    /// into the app, added from the app's own folder when it is not there; first
+    /// gives it `bridges`, when there are some, so it never starts without them.
+    fn tor_on(&mut self, bridges: &[String]) {
+        use crate::entry::TOR;
+        let (way, installed) = self.with(|s| (s.way.clone(), s.installed.clone()));
+        let last = way.and_then(|s| if let Way::Tor(t) | Way::Held(Some(t)) = s.way { Some(t) } else { None });
+        let there = |n: &str| installed.iter().any(|(i, _)| i == n);
+        let name = last.filter(|t| there(t)).or_else(|| TRANSPORTS.iter().rev().find(|t| there(t)).map(|t| (*t).to_string())).unwrap_or_else(|| TOR.into());
+        if !there(&name) {
+            let Some(c) = carried(&self.nano).into_iter().find(|c| c.name == name) else {
+                self.with(|s| s.problem = Some(format!("{}{TOR}: not carried", n333_modkit::PROGRAM_PREFIX)));
+                return;
+            };
+            let _ = Registry::of_home(&self.home.dir).set_off(&name, true);
+            self.ordered(&["module", "add", &c.file.display().to_string()]);
+            if self.with(|s| s.problem.is_some()) {
+                return;
+            }
+        }
+        if bridges.is_empty() || self.set(&name, "bridge", bridges) {
+            self.switch(&name, true);
         }
     }
 
@@ -547,6 +590,20 @@ impl Worker {
         self.with(|s| s.problem = problem);
     }
 
+    /// `333-nano stop`: the node goes off and no longer starts with the machine;
+    /// the file [`OFF`] keeps the window from starting it as it opens.
+    fn off(&mut self) {
+        self.with(|s| s.node = Node::Stopping);
+        let _ = std::fs::write(self.home.dir.join(OFF), "");
+        let problem = self.problem(self.nano(&["stop"]));
+        let until = Instant::now() + STOP_WITHIN;
+        while Instant::now() < until && request(&self.home.control(), "status").is_some() {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        self.started = None;
+        self.with(|s| (s.node, s.status, s.problem) = (Node::Stopped, None, problem));
+    }
+
     /// Stops a running node and waits for it to be gone; the window shows it
     /// restarting meanwhile.
     fn stop(&mut self) {
@@ -564,8 +621,13 @@ impl Worker {
         }
     }
 
-    /// Stops the node, saves, and starts it again.
+    /// Stops the node, saves, and starts it again. Settings that cannot be read
+    /// are not written over: what the window shows then are not the user's.
     fn apply(&mut self, settings: &Settings, contacts: &str) {
+        if let Err(e) = self.home.settings() {
+            self.with(|s| s.problem = Some(format!("{}: {e}", self.home.dir.join("settings").display())));
+            return;
+        }
         self.stop();
         let mut problem = self.home.save_settings(settings).err().map(|e| e.to_string());
         if let Some(path) = &settings.contacts {

@@ -98,9 +98,9 @@ pub struct Status {
     pub took_leaf: (u64, u64),
     /// The Tor transport, when one is installed: its name and whether it is ready.
     pub transport: Option<(String, bool)>,
-    /// Whether the node is held back: it ran through Tor, Tor is off, and its user
-    /// has not chosen to connect without it.
-    pub held: bool,
+    /// The Tor module of a node held back until its user chooses a way
+    /// (`n333_modkit::way`), empty when how it connected cannot be read.
+    pub held: Option<String>,
     /// The VPN lock, when it is on: the VPN's name and whether it is up.
     pub vpn: Option<(String, bool)>,
     /// Whether this node's own identity is standing by its own record: present in
@@ -198,7 +198,7 @@ impl Status {
                     let name = rest.split(' ').next().unwrap_or_default().to_string();
                     s.transport = Some((name, field(rest, "ready") == Some("1")));
                 }
-                "tor-held" => s.held = true,
+                "way-held" => s.held = Some(rest.trim().trim_matches('-').to_string()),
                 // `vpn NAME up=0|1 socks=...`: a name may hold spaces.
                 "vpn" => {
                     let name = rest.rsplit_once(" up=").map_or(rest, |(n, _)| n).to_string();
@@ -328,7 +328,8 @@ mod tests {
              identity 3331aa local=1 seen=1 present=0 absent=0 standing=1 now=0\n",
         );
         assert_eq!((s.took_leaf, s.transport.clone()), ((2, 3), Some(("arti".to_string(), false))));
-        assert!(!s.held && Status::parse("transport arti ready=0\ntor-held arti\n").held);
+        let held = |t: &str| Status::parse(t).held;
+        assert_eq!((s.held, held("held 4\nway-held arti\n"), held("way-held -\n")), (None, Some("arti".into()), Some(String::new())));
         assert_eq!(Status::parse("vpn Proton VPN up=0 socks=127.0.0.1:9\n").vpn, Some(("Proton VPN".to_string(), false)));
         assert_eq!(Status::parse("vpn wg0 up=1 socks=127.0.0.1:9\n").vpn, Some(("wg0".to_string(), true)));
         assert!(!s.own_standing, "standing with no epoch present is no believer yet, and another's line is not its own");

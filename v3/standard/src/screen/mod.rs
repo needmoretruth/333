@@ -1,4 +1,4 @@
-//! The one window: the node's state on top, the modules under it, and behind
+//! The one window: the node's state on top, how it connects and the modules under it, and behind
 //! the expert switch the node's settings. Switches and state only; each
 //! explanation opens from its "i".
 
@@ -7,7 +7,6 @@ pub mod draft;
 mod expert;
 mod extra;
 mod first;
-mod leave;
 mod modules;
 mod name;
 mod names;
@@ -15,6 +14,7 @@ mod status;
 mod tag;
 mod tor;
 mod vpn;
+mod way;
 
 use crate::catalog::{Lang, tr};
 use crate::link::{Order, Snapshot};
@@ -120,11 +120,14 @@ fn expert_switch(ui: &mut Ui, cx: &mut Cx<'_>) {
 pub fn state_code(snap: &Snapshot) -> u8 {
     use crate::link::Node;
     use crate::status::Touch;
+    if snap.node == Node::Running && snap.status.as_ref().is_some_and(|s| s.held.is_some()) {
+        return 7;
+    }
     match (&snap.node, snap.status.as_ref().map(crate::status::Status::touch)) {
         (Node::Running, Some(Touch::Dialled(_) | Touch::Reached(_))) => 1,
         (Node::Running, Some(Touch::Lost(_))) => 2,
         (Node::Running, Some(Touch::Alone)) => 3,
-        (Node::Stopped, _) => 5,
+        (Node::Stopped | Node::Stopping, _) => 5,
         (Node::Failed(_), _) => 6,
         _ => 4,
     }
@@ -159,6 +162,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                     first::backup(ui, cx);
                     first::restored(ui, cx);
                     status::card(ui, cx);
+                    way::show(ui, cx);
                     names::show(ui, cx);
                     modules::list(ui, cx);
                     tag::show(ui, cx);

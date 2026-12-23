@@ -1,9 +1,9 @@
-//! The Tor warning. Choosing Tor where the machine's time zone belongs to a
-//! country that blocks Tor opens it first: under the Tor module's row when its
-//! switch goes on, and under the Tor choice of the first run. 333 welcomes Tor,
-//! that country may not. Three ways on: a bridge, Tor as it is, or what the
-//! warning means and how the country was guessed. The switch pressed again, or
-//! the direct choice, closes it.
+//! Tor's bridges, and the Tor warning. Choosing Tor where the machine's time zone
+//! belongs to a country that blocks Tor opens the warning first: under the Tor
+//! choice ([`super::way`]), and under the row of the module that runs the system's
+//! Tor. 333 welcomes Tor, that country may not. Three ways on: a bridge, Tor as it
+//! is, or what the warning means and how the country was guessed. Elsewhere a
+//! link under the choice opens the page for bridges.
 
 use super::Cx;
 use crate::catalog::{say, tr};
@@ -40,21 +40,22 @@ fn place(cx: &Cx<'_>) -> Option<&'static Listed> {
     cx.guess.and_then(|g| g.code).and_then(country::listed)
 }
 
-/// Whether choosing Tor here shows the warning first.
-#[must_use]
-pub(super) fn warned(cx: &Cx<'_>) -> bool {
-    place(cx).is_some()
-}
-
-/// The key of the first run's panel (a module's panel is keyed by its name).
-const FIRST: &str = "first run";
-
 /// What the user chose in a panel.
-pub(super) enum Go {
+enum Go {
     /// Tor as it is.
     On,
     /// Tor with these bridge lines.
     Bridges(Vec<String>),
+}
+
+/// What shows under a Tor choice.
+pub(super) enum Under {
+    /// No panel: the button under the choices goes on.
+    Closed,
+    /// A panel with buttons of its own.
+    Open,
+    /// Tor chosen in that panel, with these bridge lines (none: as it is).
+    Go(Vec<String>),
 }
 
 /// What switching `name` on does: the warning first where the country is
@@ -91,34 +92,51 @@ pub(super) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
     }
 }
 
-/// The first run's panel under its Tor choice, open while Tor is chosen in a
-/// listed country; what the user chose, when they did.
-pub(super) fn first(ui: &mut Ui, cx: &Cx<'_>) -> Option<Go> {
-    place(cx)?;
-    if ui.data(|d| d.get_temp::<Option<Panel>>(panel_id(FIRST))).flatten().is_none() {
-        ui.data_mut(|d| d.insert_temp(panel_id(FIRST), Some(Panel::Warning)));
+/// What shows under the Tor choice `key`: in a listed country the warning, else a
+/// link that opens the page for bridges, with the lines a module has already.
+pub(super) fn under(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str) -> Under {
+    let open = |ui: &Ui| ui.data(|d| d.get_temp::<Option<Panel>>(panel_id(key))).flatten().is_some();
+    if !open(ui) {
+        let fresh = if place(cx).is_some() {
+            Some(Panel::Warning)
+        } else {
+            widgets::quiet_button(ui, &cx.t, tr(cx.lang, "tor.warn.bridge")).clicked().then_some(Panel::Bridge)
+        };
+        let Some(p) = fresh else { return Under::Closed };
+        let lines = n333_modkit::TRANSPORTS.iter().map(|n| bridges_set(cx, n)).find(|l| !l.is_empty()).unwrap_or_default();
+        ui.data_mut(|d| {
+            d.insert_temp(panel_id(key), Some(p));
+            d.insert_temp(text_id(key), lines.join("\n"));
+        });
     }
-    drawn(ui, cx, FIRST, "first.bridge.save")
+    match drawn(ui, cx, key, save) {
+        Some(Go::On) => Under::Go(Vec::new()),
+        Some(Go::Bridges(lines)) => Under::Go(lines),
+        None if open(ui) => Under::Open,
+        None => Under::Closed,
+    }
 }
 
-/// Closes the first run's panel (the direct choice was picked).
-pub(super) fn close_first(ui: &Ui) {
-    ui.data_mut(|d| d.insert_temp(panel_id(FIRST), None::<Panel>));
+/// Closes the panel under the choice `key`.
+pub(super) fn close(ui: &Ui, key: &str) {
+    ui.data_mut(|d| d.insert_temp(panel_id(key), None::<Panel>));
 }
 
 /// Draws the panel `key` while it is open, with `save` (a catalogue key) on the
 /// bridge page's button; what the user chose, which closes it.
 fn drawn(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str) -> Option<Go> {
     let shown = ui.data(|d| d.get_temp::<Option<Panel>>(panel_id(key))).flatten()?;
-    let l = place(cx)?;
     let t = cx.t;
-    let next = crate::ui::widgets::banner(ui, &t, |ui| match shown {
-        Panel::Warning | Panel::More => warning(ui, cx, l, shown == Panel::More),
-        Panel::Bridge => bridge(ui, cx, key, l, save),
-    });
+    let next = match place(cx) {
+        Some(l) => widgets::banner(ui, &t, |ui| match shown {
+            Panel::Warning | Panel::More => warning(ui, cx, l, shown == Panel::More),
+            Panel::Bridge => bridge(ui, cx, key, Some(l), save),
+        }),
+        None => bridge(ui, cx, key, None, save),
+    };
     let (next, go) = match next {
         Step::Stay => (Some(shown), None),
-        Step::To(p) => (Some(p), None),
+        Step::To(p) => (Some(p).filter(|_| place(cx).is_some()), None),
         Step::On => (None, Some(Go::On)),
         Step::Bridges(lines) => (None, Some(Go::Bridges(lines))),
     };
@@ -183,12 +201,12 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
 }
 
 /// Bridge lines to paste, then `save` (Save and turn on, Save and enter).
-fn bridge(ui: &mut Ui, cx: &Cx<'_>, name: &str, l: &Listed, save: &str) -> Step {
+fn bridge(ui: &mut Ui, cx: &Cx<'_>, name: &str, l: Option<&Listed>, save: &str) -> Step {
     let (lang, t) = (cx.lang, cx.t);
     let mut text: String = ui.data(|d| d.get_temp(text_id(name))).unwrap_or_default();
     widgets::line(ui, RichText::new(tr(lang, "tor.bridge.title")).size(tokens::TEXT).color(t.ink).strong());
     ui.add_space(4.0);
-    para(ui, &t, &say(lang, "tor.bridge.about", &[&l.bridges.join(", ")]));
+    para(ui, &t, &l.map_or_else(|| tr(lang, "tor.bridge.anywhere").to_string(), |l| say(lang, "tor.bridge.about", &[&l.bridges.join(", ")])));
     ui.add_space(tokens::GAP);
     field(ui, &t, &mut text, tr(lang, "tor.bridge.hint"), ui.available_width(), 4);
     ui.data_mut(|d| d.insert_temp(text_id(name), text.clone()));

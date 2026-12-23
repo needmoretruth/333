@@ -4,7 +4,7 @@
 //! A module the node does not carry is not listed: the window promises nothing
 //! that is not there.
 
-use super::{Cx, board, extra, leave, setting, tor};
+use super::{Cx, board, extra, setting, tor, way};
 use crate::catalog::{say, tr};
 use crate::link::{Node, Order};
 use crate::modules::{self, KNOWN};
@@ -34,7 +34,7 @@ fn state(cx: &Cx<'_>, name: &str) -> (bool, String, Color32) {
 }
 
 /// Lines under a running module's row: what it reports as wrong, and restarts.
-fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
+pub(super) fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
     let (lang, t) = (cx.lang, cx.t);
     let Some(m) = cx.snap.status.as_ref().and_then(|s| s.module(name)).filter(|m| m.state != "off") else {
         return;
@@ -76,12 +76,15 @@ fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, t: &Tokens, name: &str) {
         r.clicked()
     });
     problems(ui, cx, name);
-    // Switching Tor on where it is blocked shows the warning first; switching off
-    // the one the node goes through asks first, as others then see this computer.
-    if clicked && if on { !leave::holds(ui, cx, name) } else { !tor::holds(ui, cx, name) } {
+    // Switching off the Tor the node goes through is choosing another way, which
+    // the Connection card asks; switching Tor on where it is blocked shows the
+    // warning first.
+    let in_use = cx.snap.way.as_ref().is_some_and(|s| s.way == n333_modkit::Way::Tor(name.to_string()));
+    if clicked && on && in_use {
+        way::seek(ui);
+    } else if clicked && (on || !tor::holds(ui, cx, name)) {
         cx.orders.push(Order::Switch(name.to_string(), !on));
     }
-    leave::panel(ui, cx, name);
     tor::panel(ui, cx, name);
     match name {
         "archive" => extra::archive_mode(ui, cx),
@@ -91,10 +94,12 @@ fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, t: &Tokens, name: &str) {
 }
 
 /// The names to list: the carried modules the window has words for in its
-/// order (the expert ones in expert mode only), then those the user added.
+/// order (the expert ones in expert mode only), then those the user added. The Tor
+/// the app carries is a way to connect, not a module to switch ([`super::way`]).
 fn listed(cx: &Cx<'_>) -> Vec<String> {
     let carried = |n: &str| cx.snap.installed.iter().any(|(i, _)| i == n);
-    let mut names: Vec<String> = KNOWN.iter().filter(|k| carried(k.name) && (*cx.expert || !k.expert)).map(|k| k.name.to_string()).collect();
+    let mut names: Vec<String> =
+        KNOWN.iter().filter(|k| k.name != crate::entry::TOR && carried(k.name) && (*cx.expert || !k.expert)).map(|k| k.name.to_string()).collect();
     names.extend(cx.snap.installed.iter().filter(|(n, _)| modules::of(n).is_none()).map(|(n, _)| n.clone()));
     names
 }

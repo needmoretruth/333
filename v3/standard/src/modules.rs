@@ -13,8 +13,7 @@ pub struct Known {
     /// On when first seen.
     pub default_on: bool,
     /// Listed only in expert mode: the Tor module that needs a `tor` program
-    /// installed. The built-in one (arti) is in the basic list, off, with the
-    /// warning where Tor is blocked.
+    /// installed. The built-in one (arti) is a choice of the Connection card.
     pub expert: bool,
     /// A setting the module cannot run without, given when it is first seen:
     /// the archive keeps half records unless the user picks full.

@@ -5,9 +5,10 @@
 //! The epoch's own number and the connection counts mean nothing to a newcomer
 //! and live in expert mode.
 
-use super::{Cx, leave};
+use super::{Cx, way};
 use crate::catalog::{Lang, ago, count, say, tr};
-use crate::link::Node;
+use crate::entry::Pick;
+use crate::link::{Node, Order};
 use crate::status::{Status, Touch};
 use crate::ui::fonts::{self, strong};
 use crate::ui::tokens::{self, Tokens};
@@ -60,8 +61,8 @@ fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
     let (lang, t, snap) = (cx.lang, cx.t, cx.snap);
     let text = |k: &str| tr(lang, k).to_string();
     match (&snap.node, &snap.status) {
-        // Tor off in a home that ran through it: nothing leaves.
-        (Node::Running, Some(s)) if s.held => (text("node.held"), t.dot_bad, String::new()),
+        // Tor off in a home that ran through it, or how it ran unreadable: nothing leaves.
+        (Node::Running, Some(Status { held: Some(tor), .. })) => (text(if tor.is_empty() { "node.lost_way" } else { "node.held" }), t.dot_bad, String::new()),
         // The VPN lock holds everything back while its VPN is off.
         (Node::Running, Some(Status { vpn: Some((name, false)), .. })) => (text("node.vpn_off"), t.dot_bad, say(lang, "touch.vpn_off", &[name])),
         (Node::Running, Some(s)) => match s.touch() {
@@ -73,6 +74,7 @@ fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
             Touch::Alone => (text("node.alone"), t.dot_wait, text("touch.alone")),
         },
         (Node::Starting | Node::Unknown | Node::Running, _) => (text("node.starting"), t.dot_wait, String::new()),
+        (Node::Stopping, _) => (text("node.stopping"), t.dot_wait, String::new()),
         (Node::Restarting, _) => (text("node.restarting"), t.dot_wait, String::new()),
         (Node::Failed(why), _) => (text("node.stopped"), t.dot_bad, say(lang, "node.failed", &[why])),
         (Node::Stopped, _) if !snap.has_identity => (text("node.no_home"), t.faint, text("node.no_home_about")),
@@ -89,8 +91,8 @@ fn connected(s: &Status) -> &'static str {
 /// home that ran through it, the VPN of the VPN lock off, Tor connecting, slow, or unable to start (a folder others can change, or
 /// another reason), nodes being found, the first leaf on its way, or a believer.
 fn next(s: &Status, way: &TorWay) -> &'static str {
-    if s.held {
-        return "next.held";
+    if let Some(tor) = &s.held {
+        return if tor.is_empty() { "next.lost_way" } else { "next.held" };
     }
     if matches!(s.vpn, Some((_, false))) {
         return "next.vpn_off";
@@ -182,23 +184,42 @@ fn figures(ui: &mut Ui, lang: Lang, t: &Tokens, s: Option<&Status>, most: usize)
     }
 }
 
-/// What happens next, in a sentence; for a node held back the ways on under it;
-/// when Tor cannot start, a button to try again (whether it was pressed).
-fn guidance(ui: &mut Ui, cx: &mut Cx<'_>, s: &Status, way: &TorWay) -> bool {
+/// The buttons under a node that does not connect: `main`, when one press here
+/// can mend it, and the way to the three choices below, which is the thing to do
+/// when the screen has to ask (`pick`).
+fn ways_on(ui: &mut Ui, cx: &mut Cx<'_>, main: Option<(&str, Order)>, pick: bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    ui.add_space(12.0);
+    let (go, other) = ui
+        .horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(tokens::GAP, tokens::GAP);
+            let go = main.as_ref().is_some_and(|(key, _)| button(ui, &t, tr(lang, key), true, true).clicked());
+            let other = tr(lang, if pick { "way.pick" } else { "way.other" });
+            (go, button(ui, &t, other, pick, true).clicked())
+        })
+        .inner;
+    if go {
+        cx.orders.extend(main.map(|(_, order)| order));
+    } else if other {
+        way::seek(ui);
+    }
+}
+
+/// What happens next, in a sentence, and under it what the user can do where the
+/// node does not connect by itself.
+fn guidance(ui: &mut Ui, cx: &mut Cx<'_>, s: &Status, way: &TorWay) {
     let (lang, t) = (cx.lang, cx.t);
     let key = next(s, way);
     let text = if key == "next.tor.folder" { say(lang, key, &[&cx.home.display().to_string()]) } else { tr(lang, key).to_string() };
     ui.add(egui::Label::new(RichText::new(text).size(tokens::TEXT).color(t.ink)).wrap().selectable(false));
-    if s.held {
-        leave::ways(ui, cx);
-        return false;
+    // What Tor said stays in the Connection card, a few lines below.
+    match (&s.held, &s.vpn, way) {
+        (Some(tor), _, _) => ways_on(ui, cx, (!tor.is_empty()).then(|| ("way.tor_on", Order::Way(Pick::Tor(Vec::new())))), tor.is_empty()),
+        (None, Some((_, false)), _) => ways_on(ui, cx, None, false),
+        (None, _, TorWay::Failed(_)) => ways_on(ui, cx, Some(("button.retry", Order::Restart)), false),
+        (None, _, TorWay::Slow) => ways_on(ui, cx, None, false),
+        _ => {}
     }
-    // What Tor said stays under its row in Modules, a few lines below.
-    if !matches!(way, TorWay::Failed(_)) {
-        return false;
-    }
-    ui.add_space(10.0);
-    button(ui, &t, tr(lang, "button.retry"), true, true).clicked()
 }
 
 /// The state, in a card as the shared one: the light and the state line, the
@@ -210,7 +231,7 @@ pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (title, colour, under) = headline(cx, &way);
     let can_start = matches!(cx.snap.node, Node::Stopped | Node::Failed(_)) && cx.snap.has_identity;
     let ring = cx.ring;
-    let (mut start, mut retry) = (false, false);
+    let mut start = false;
     ui.add_space(f32::from(tokens::CARD_X));
     widgets::panel(ui, &t, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -238,7 +259,7 @@ pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 ui.add_space(28.0);
-                ui.vertical(|ui| retry = guidance(ui, cx, s, &way));
+                ui.vertical(|ui| guidance(ui, cx, s, &way));
             });
         }
         ui.add_space(20.0);
@@ -247,10 +268,7 @@ pub(super) fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
         figures(ui, lang, &t, cx.snap.status.as_ref(), cx.snap.settings.neighbours);
     });
     if start {
-        cx.orders.push(crate::link::Order::Start);
-    }
-    if retry {
-        cx.orders.push(crate::link::Order::Restart);
+        cx.orders.push(Order::Start);
     }
 }
 
@@ -271,7 +289,8 @@ mod tests {
         assert_eq!(at(&touched, 0.0), "next.new");
         assert_eq!(at(&Status { own_standing: true, ..touched.clone() }, 0.0), "next.new", "no node took its leaf yet");
         assert_eq!(at(&Status { own_standing: true, took_leaf: (0, 2), ..touched.clone() }, 0.0), "next.believer");
-        assert_eq!(at(&Status { held: true, ..tor.clone() }, 600.0), "next.held", "Tor is off, not slow");
+        assert_eq!(at(&Status { held: Some("arti".into()), ..tor.clone() }, 600.0), "next.held", "Tor is off, not slow");
+        assert_eq!(at(&Status { held: Some(String::new()), ..tor.clone() }, 0.0), "next.lost_way");
         let off = Status { vpn: Some(("wg0".into(), false)), ..touched.clone() };
         assert_eq!(at(&off, 0.0), "next.vpn_off", "the VPN lock holds everything back");
         assert_eq!(connected(&Status { vpn: Some(("wg0".into(), true)), ..touched }), "node.connected.vpn");
