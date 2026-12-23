@@ -49,11 +49,13 @@ fn systemctl(system: bool, args: &[&str]) -> Step {
 
 pub(super) fn register(job: &Job, system: bool) -> Plan {
     let unit_name = format!("{}.service", job.name);
-    let mut steps = vec![systemctl(system, &["daemon-reload"]), systemctl(system, &["enable", "--now", &unit_name])];
+    // Not `enable --now`: to systemd a node that was told to stop runs until its
+    // process ends, so starting it then does nothing and it stays off.
+    let mut steps = vec![systemctl(system, &["daemon-reload"]), systemctl(system, &["enable", &unit_name]), systemctl(system, &["restart", &unit_name])];
     if !system {
         steps.push(run(&["loginctl", "enable-linger"]));
     }
-    Plan { files: vec![(unit_path(job, system), unit(job, system).into_bytes())], steps, optional: if system { Vec::new() } else { vec![2] } }
+    Plan { files: vec![(unit_path(job, system), unit(job, system).into_bytes())], steps, optional: if system { Vec::new() } else { vec![3] } }
 }
 
 pub(super) fn unregister(job: &Job, system: bool) -> Option<Plan> {

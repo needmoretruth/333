@@ -760,10 +760,7 @@ impl Worker {
         self.with(|s| s.node = Node::Stopping);
         let _ = std::fs::write(self.home.dir.join(OFF), "");
         let problem = self.problem(self.nano(&["stop"]));
-        let until = Instant::now() + STOP_WITHIN;
-        while Instant::now() < until && request(&self.home.control(), "status").is_some() {
-            std::thread::sleep(Duration::from_millis(200));
-        }
+        let _ = os::gone(&self.home.control(), STOP_WITHIN);
         self.started = None;
         self.with(|s| (s.node, s.status, s.problem) = (Node::Stopped, None, problem));
     }
@@ -778,10 +775,7 @@ impl Worker {
         });
         if was_running {
             let _ = request(&self.home.control(), "stop");
-            let until = Instant::now() + STOP_WITHIN;
-            while Instant::now() < until && request(&self.home.control(), "status").is_some() {
-                std::thread::sleep(Duration::from_millis(200));
-            }
+            let _ = os::gone(&self.home.control(), STOP_WITHIN);
         }
     }
 

@@ -131,6 +131,21 @@ pub fn request(path: &Path, what: &str, wait: Duration) -> Option<String> {
     out.strip_prefix("api 1").map(|r| r.trim_start_matches('\n').to_string())
 }
 
+/// Waits until no node listens at `path`, at most `within`; whether none does. A
+/// node told to stop answers nothing from then on but still closes its router port
+/// and ends its modules: only when its local API is gone is it over.
+#[must_use]
+pub fn gone(path: &Path, within: Duration) -> bool {
+    let until = std::time::Instant::now() + within;
+    while connect(path, Duration::from_secs(1)).is_some() {
+        if std::time::Instant::now() >= until {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    true
+}
+
 #[cfg(unix)]
 fn connect(path: &Path, wait: Duration) -> Option<std::os::unix::net::UnixStream> {
     let s = std::os::unix::net::UnixStream::connect(path).ok()?;
@@ -166,5 +181,21 @@ mod tests {
         assert!(program_name("333-nano").starts_with("333-nano"));
         assert!(request(Path::new("/nonexistent/control.sock"), "status", Duration::from_secs(1)).is_none());
         assert_eq!(resolved(Path::new("/nonexistent/x")), Path::new("/nonexistent/x"));
+    }
+
+    /// A node that is ending takes connections and answers none of them.
+    #[cfg(unix)]
+    #[test]
+    fn a_node_that_answers_nothing_is_not_gone_yet() {
+        let path = std::env::temp_dir().join(format!("333-gone-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        assert!(gone(&path, Duration::ZERO));
+        let ending = std::os::unix::net::UnixListener::bind(&path);
+        assert!(ending.is_ok());
+        assert!(request(&path, "status", Duration::from_millis(50)).is_none());
+        assert!(!gone(&path, Duration::from_millis(250)));
+        drop(ending);
+        assert!(path.exists() && gone(&path, Duration::ZERO), "a socket nobody listens on is what a killed node leaves");
+        let _ = std::fs::remove_file(&path);
     }
 }

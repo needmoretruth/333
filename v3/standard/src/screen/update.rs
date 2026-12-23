@@ -121,10 +121,20 @@ fn laid(ui: &mut Ui, t: &Tokens, head: &str, body: impl FnOnce(&mut Ui, bool), m
     let from = ui.cursor().min;
     let title = |ui: &mut Ui| drop(ui.add(Label::new(head).wrap().selectable(false)));
     if wide {
-        ui.allocate_ui_with_layout(vec2(whole - need - 40.0, 0.0), Layout::top_down(Align::Min), |ui| {
+        // Words lower than the buttons stand in the middle beside them, by the height
+        // they had in the frame before.
+        let id = Id::unique("update-words");
+        let last = ui.data(|d| d.get_temp::<f32>(id));
+        ui.add_space((tokens::CONTROL - last.unwrap_or(tokens::CONTROL)).max(0.0) / 2.0);
+        let words = |ui: &mut Ui| {
             title(ui);
             body(ui, true);
-        });
+        };
+        let tall = ui.allocate_ui_with_layout(vec2(whole - need - 40.0, 0.0), Layout::top_down(Align::Min), words).response.rect.height();
+        if last.is_none_or(|l| (l - tall).abs() > 0.5) {
+            ui.data_mut(|d| d.insert_temp(id, tall));
+            ui.ctx().request_repaint();
+        }
     } else {
         ui.allocate_ui_with_layout(vec2(whole, if beside { tokens::CONTROL } else { 0.0 }), Layout::left_to_right(Align::Center), title);
         body(ui, false);

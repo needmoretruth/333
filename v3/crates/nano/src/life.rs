@@ -143,13 +143,6 @@ pub(crate) fn paused(home: &Home, f: impl FnOnce() -> Result<String, String>) ->
     let running = ask(home, "status").is_some();
     if running {
         stop(home)?;
-        // The node removes its socket as it ends.
-        for _ in 0..100 {
-            if !home.control().exists() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
     }
     // Started again even when `f` failed: it changed nothing then.
     let done = f();
@@ -160,14 +153,10 @@ pub(crate) fn paused(home: &Home, f: impl FnOnce() -> Result<String, String>) ->
     Ok(done? + "\n" + &say("rotate.start", &[]))
 }
 
-/// Waits, up to five seconds, until a node asked to stop no longer answers.
+/// Waits, up to fifteen seconds, until a node asked to stop is gone: its journal
+/// and its port are free then.
 pub(crate) fn wait_gone(home: &Home) {
-    for _ in 0..50 {
-        if !answers(home) {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-    }
+    let _ = n333_modkit::os::gone(&home.control(), std::time::Duration::from_secs(15));
 }
 
 /// `update`: replaces this program with a newer signed release and restarts a
