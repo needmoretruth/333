@@ -117,8 +117,9 @@ fn said_in(out: &str, base: u32) -> Option<u64> {
         .find_map(|line| line.strip_prefix("said     #")?.split(" in epoch ").nth(1))?;
     written.trim().chars().try_fold(0_u64, |number, digit| {
         let digit = match digit {
-            '\u{218A}' => 10,
-            '\u{218B}' => 11,
+            // As a terminal whose locale is not UTF-8 is shown them, too.
+            '\u{218A}' | 'X' => 10,
+            '\u{218B}' | 'E' => 11,
             digit => digit.to_digit(10)?,
         };
         Some(number * u64::from(base) + u64::from(digit))
