@@ -49,11 +49,10 @@ pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>) -> u8 {
     section(ui, &t, tr(lang, "name.title"));
     para(ui, &t, tr(lang, "name.about"));
     ui.add_space(12.0);
-    // The window's own measure, also while the nano searches, so the choices
-    // keep the figure the user picked from. A search already running when the
-    // window opened has the nano's: measuring beside it would count it slow.
+    // While the nano searches, the speed it really makes, as the line below the
+    // choices says it: two times for one name on one page would contradict.
     let measured = match standing(cx.home) {
-        Some(s) => Some(RATE.get().copied().unwrap_or(s.rate)),
+        Some(s) => Some(speed(ui, &s)),
         None => rate(),
     };
     if measured.is_none() {
