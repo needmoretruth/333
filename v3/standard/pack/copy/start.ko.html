@@ -5,7 +5,7 @@
 <section>
 <div class="check">
 <h2>먼저, 진짜 333인지 확인하세요</h2>
-<p><b>이 컴퓨터에 333이 이미 있다면</b> 333에서 <b>앱을 파일로 내보내기</b>를 열고 받은 것을 창에 끌어다 놓으세요. 333이 모든 파일을 알아서 확인합니다.</p>
+<p><b>이 컴퓨터에 333이 이미 있다면</b> 333에서 <b>앱을 파일로 내보내기</b>를 열고 받은 파일을 창에 끌어다 놓으세요. 333이 모든 파일을 알아서 확인합니다.</p>
 <p><b>333이 아직 없다면</b> 번호를 비교하세요. 파일이 조금이라도 바뀌면 번호도 바뀝니다. 아래 순서대로 하면 내 파일의 번호가 나옵니다. 그 번호를 다음 가운데 하나와 비교하세요.</p>
 <ul>
 <li><a href="https://github.com/needmoretruth/333/releases">github.com/needmoretruth/333/releases</a>에 있는 <code>SHA256SUMS</code> 파일 (휴대폰으로 열어도 됩니다)</li>
@@ -20,7 +20,7 @@
 <li>시작 메뉴를 열고 <code>powershell</code>을 입력한 뒤 Enter를 누르세요. 열린 창에 <code>cd</code>와 빈칸 하나를 입력하고, 이 폴더 안의 <code>install</code> 폴더를 끌어다 놓은 뒤 Enter를 누르세요.</li>
 <li>아래를 Ctrl+V로 붙여 넣고 Enter를 누르세요.
 <pre><code>(Get-FileHash 333-Standard-windows-x86_64-setup.exe).Hash -replace '....','$&amp; '</code></pre>
-내 파일의 번호가 나옵니다. 위에 적은 대로 비교하세요. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지운 다음 새로 받으세요. 되도록 다른 사람에게 받는 것이 좋습니다.</li>
+내 파일의 번호가 나옵니다. 위에 적은 대로 비교하세요. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지우고, 되도록 다른 사람에게 새로 받으세요.</li>
 <li>번호가 같으면 파일을 여세요.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
 <span class="quiet">「Windows의 PC 보호」가 뜨면 <b>추가 정보</b>, <b>실행</b>을 차례로 누르세요. 333에는 개발자 인증서가 없어서 뜨는 경고입니다.</span></li>
 </ol></div></details>
@@ -28,7 +28,7 @@
 <details data-os="mac"><summary>Mac <i>Apple 실리콘, Intel</i></summary><div><ol>
 <li>Apple 메뉴에서 <b>이 Mac에 관하여</b>를 여세요. 칩이 Apple M1 이후면 이름에 <code>aarch64</code>가 든 파일, Intel이면 <code>x86_64</code>가 든 파일을 씁니다.</li>
 <li>Command와 스페이스를 함께 누르고 <code>터미널</code>을 입력한 뒤 Return을 누르세요. 열린 창에 <code>shasum -a 256</code>과 빈칸 하나를 입력하고, <code>install</code> 폴더에서 내 파일을 끌어다 놓은 뒤 Return을 누르세요.</li>
-<li>내 파일의 번호가 나옵니다. 위에 적은 대로 비교하세요. 333은 네 자마다 띄어 보여 주고 터미널은 붙여서 보여 줍니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지운 다음 새로 받으세요. 되도록 다른 사람에게 받는 것이 좋습니다.</li>
+<li>내 파일의 번호가 나옵니다. 위에 적은 대로 비교하세요. 333은 네 자마다 띄어 보여 주고 터미널은 붙여서 보여 줍니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지우고, 되도록 다른 사람에게 새로 받으세요.</li>
 <li>번호가 같으면 파일을 열고 333 Standard를 응용 프로그램 폴더로 끌어다 놓으세요.<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple 실리콘</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
 <span class="quiet">확인할 수 없는 앱이라고 나오면 <b>시스템 설정</b>, <b>개인정보 보호 및 보안</b>에서 <b>그래도 열기</b>를 누르세요. macOS 14 이하에서는 앱을 Control 클릭하고 <b>열기</b>를 고르세요.</span></li>
 </ol></div></details>
@@ -37,7 +37,7 @@
 <li>앱 목록에서 터미널을 여세요. <code>cd</code>와 빈칸 하나를 입력하고, 이 폴더 안의 <code>install</code> 폴더를 끌어다 놓은 뒤 Enter를 누르세요.</li>
 <li>아래를 Ctrl+Shift+V로 붙여 넣고 Enter를 누르세요.
 <pre><code>sha256sum 333-standard*</code></pre>
-파일 이름 앞에 나온 것이 번호입니다. 위에 적은 대로 비교하세요. 333은 네 자마다 띄어 보여 주고 터미널은 붙여서 보여 줍니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지운 다음 새로 받으세요. 되도록 다른 사람에게 받는 것이 좋습니다.</li>
+파일 이름 앞에 번호가 나옵니다. 위에 적은 대로 비교하세요. 333은 네 자마다 띄어 보여 주고 터미널은 붙여서 보여 줍니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지우고, 되도록 다른 사람에게 새로 받으세요.</li>
 <li>번호가 같으면 설치하세요. 같은 창에 내 운영체제의 명령을 붙여 넣고 Enter를 누르면 됩니다.
 <h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>
 <h3>Fedora</h3><pre><code>sudo dnf install --disablerepo='*' ./333-standard-x86_64.rpm</code></pre>
@@ -59,7 +59,7 @@ chmod +x ~/333-nano
 </ol></div></details>
 
 <h2>이제 시작하세요</h2>
-<p>333 Standard를 열고 <b>시작하기</b>를 누르세요. 그러면 내 컴퓨터도 신자가 됩니다. 신자의 컴퓨터는 5시간 33분마다 서로에게 “나 여기 있다”는 신호인 기도를 보냅니다. 같은 Wi-Fi에 있는 신자는 바로 찾고, 멀리 있는 신자는 인터넷이 될 때 찾습니다.</p>
+<p>333 Standard를 열고 <b>시작하기</b>를 누르세요. 그러면 내 컴퓨터도 신자가 됩니다. 신자는 5시간 33분마다 서로에게 “나 여기 있다”는 신호인 기도를 보냅니다. 같은 Wi-Fi에 있는 신자는 바로 찾고, 멀리 있는 신자는 인터넷이 될 때 찾습니다.</p>
 
 <h2>다른 사람에게도 나눠 주세요</h2>
 <p>333 Standard에서 <b>앱을 파일로 내보내기</b>를 열고 받는 사람의 컴퓨터를 고르세요. 내 컴퓨터와 같은 종류라면 지금 깔린 앱만으로 만들 수 있습니다. 다른 종류라면 먼저 이 폴더를 그 화면에 끌어다 놓으세요. 333이 확인하고 보관해 둡니다. 내 이름, 키, 백업, 설정은 들어가지 않습니다.</p>

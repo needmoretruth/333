@@ -6,7 +6,7 @@ use super::{EXPORT, GET, Here, TAKE, failed, find, job, runs, size, value, worki
 use crate::catalog::{say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, field, note, option, panel, para, section, segments};
+use crate::ui::widgets::{self, button, field, note, option_beside, panel, para, section, segments};
 use egui::{Id, Label, RichText, Ui};
 
 /// What can be handed on, by the module's words.
@@ -68,8 +68,7 @@ fn whom(ui: &mut Ui, cx: &Cx<'_>, here: &Here) -> &'static str {
             Some((_, all, _)) => say(lang, "share.fetch", &[&size(*all)]),
             None => tr(lang, "share.fetch.some").to_string(),
         };
-        let about = if more.is_empty() { about.to_string() } else { format!("{about}{}{more}", if w == "all" { "\n" } else { " · " }) };
-        if option(ui, &t, tr(lang, &format!("share.for.{w}")), &about, picked == w).clicked() {
+        if option_beside(ui, &t, tr(lang, &format!("share.for.{w}")), about, &more, picked == w).clicked() {
             picked = w;
         }
         ui.add_space(8.0);
@@ -94,8 +93,8 @@ fn place(ui: &mut Ui, cx: &Cx<'_>, here: &Here) -> String {
             k => tr(lang, &format!("share.place.{k}")).to_string(),
         };
         let free = p.free.map(|f| say(lang, "share.free", &[&size(f)])).unwrap_or_default();
-        let about = if p.kind == "drive" { format!("{} {free}", tr(lang, "share.place.drive")) } else { free };
-        if option(ui, &t, &name, about.trim(), picked.as_deref() == Some(p.path.as_str())).clicked() {
+        let beside = if p.kind == "drive" { format!("{} {free}", tr(lang, "share.place.drive")) } else { free };
+        if option_beside(ui, &t, &name, "", beside.trim(), picked.as_deref() == Some(p.path.as_str())).clicked() {
             picked = Some(p.path.clone());
         }
         ui.add_space(8.0);
@@ -120,9 +119,9 @@ fn another(ui: &mut Ui, cx: &Cx<'_>, picked: &mut Option<String>) -> String {
         Some(Chosen::Nothing) | None => {}
     }
     let other = picked.as_deref() == Some("");
-    let about = if path.trim().is_empty() || by_hand { tr(lang, "share.other.about") } else { path.trim() };
+    let about = if by_hand { "" } else { path.trim() };
     // Pressed again it asks again: another folder may be meant.
-    if option(ui, &t, tr(lang, "share.other"), about, other).clicked() {
+    if option_beside(ui, &t, tr(lang, "share.other"), about, tr(lang, "share.other.about"), other).clicked() {
         if by_hand || !path.trim().is_empty() {
             *picked = Some(String::new());
         }
@@ -156,9 +155,11 @@ fn done(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     panel(ui, &t, |ui| {
         note(ui, RichText::new(tr(lang, if gave.is_some() { "share.done" } else { "share.there" })).family(strong()).size(tokens::SECTION).color(t.ink));
         ui.add_space(8.0);
-        ui.add(Label::new(RichText::new(&path).size(tokens::TEXT).color(t.ink)).wrap());
+        let at = std::path::Path::new(&path);
+        let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
+        ui.add(Label::new(RichText::new(part(at.file_name())).size(tokens::TEXT).color(t.ink)).wrap());
         ui.add_space(2.0);
-        para(ui, &t, &size(bytes));
+        para(ui, &t, &format!("{} · {}", size(bytes), part(at.parent().map(std::path::Path::as_os_str))));
         ui.add_space(12.0);
         para(ui, &t, tr(lang, if path.ends_with(".zip") { "share.done.zip" } else { "share.done.folder" }));
         if let Some(v) = value(&j.said, "older") {

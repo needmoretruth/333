@@ -113,7 +113,9 @@ fn came(ui: &mut Ui, cx: &Cx<'_>, j: &Done) {
             para(ui, &t, tr(lang, "share.stop.now"));
             ui.add_space(6.0);
         }
-        ui.add(Label::new(RichText::new(trouble(cx, &j.said)).size(tokens::LABEL).color(t.bad)).wrap());
+        // Not checked is not wrong.
+        let open = value(&j.said, "trouble").is_some_and(|r| r.starts_with("unproven") || r.starts_with("no-list"));
+        ui.add(Label::new(RichText::new(trouble(cx, &j.said)).size(tokens::LABEL).color(if open { t.ink } else { t.bad })).wrap());
         return;
     }
     let version = |key: &str| value(&j.said, key).map(|v| v.split(' ').next().unwrap_or_default().to_string());

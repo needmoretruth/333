@@ -216,12 +216,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     };
     export::show(ui, cx, &here);
     given::show(ui, cx, &here);
-    kept::numbers(ui, cx, &here);
     kept::show(ui, cx, &here);
     // The module fetches by itself while it is on: its switch belongs with the
     // files it fetches, not among what the node does.
     ui.add_space(tokens::GAP);
     card(ui, &t, |ui| super::modules::module_row(ui, cx, MODULE));
+    kept::numbers(ui, cx, &here);
 }
 
 #[cfg(test)]

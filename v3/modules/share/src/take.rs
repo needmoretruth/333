@@ -188,7 +188,10 @@ fn one(share: &Share, path: &Path, names: &[Name], r: &mut Report) {
         } else if proven {
             r.apps.push(Installed { tree });
         } else {
-            if listed { &mut r.unproven } else { &mut r.unlisted }.push(n.path.clone());
+            // Named as the person has it: the file itself, or the folder it lies in.
+            let whole = path.file_name().filter(|_| !path.is_dir()).map(|f| f.to_string_lossy().into_owned());
+            let name = whole.unwrap_or_else(|| dir_of(&n.path).trim_end_matches('/').to_string());
+            if listed { &mut r.unproven } else { &mut r.unlisted }.push(if name.is_empty() { n.path.clone() } else { name });
         }
     }
     alone(share, path, names, &ours, &mut used, r);
