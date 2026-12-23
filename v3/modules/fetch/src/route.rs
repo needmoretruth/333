@@ -27,7 +27,10 @@ impl std::fmt::Display for Held {
         match self {
             Self::Tor(t) => write!(f, "waiting for {t}: downloads go through it, and it is not ready"),
             Self::Vpn(v) => write!(f, "waiting for the VPN {v}: downloads go only through it, and it is off or the node is not running"),
-            Self::Off(t) => write!(f, "Tor ({t}) is off, and this node connected through it: nothing is downloaded until it is on again or you choose another way (333-nano status)"),
+            Self::Off(t) => write!(
+                f,
+                "Tor ({t}) is off, and this node connected through it: nothing is downloaded until it is on again or you choose another way (333-nano status)"
+            ),
             Self::Unknown(e) => write!(f, "cannot read how the node connects: {e}"),
         }
     }
