@@ -76,6 +76,24 @@ pub fn no_window(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
+/// Makes `cmd` a program of its own: no console, none of this program's input or
+/// output, and not ended with this program's group.
+pub fn apart(cmd: &mut Command) -> &mut Command {
+    use std::process::Stdio;
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(cmd, 0);
+    no_window(cmd)
+}
+
+/// The program that runs, by the path it was started from. Linux says of a file
+/// replaced since, by an update, that it is deleted: what lies there now is meant.
+#[must_use]
+pub fn this_program() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    Some(exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map(PathBuf::from).unwrap_or(exe))
+}
+
 /// `path` made absolute with its links resolved, written as people and
 /// `cmd.exe` read it: Windows writes a resolved path as `\\?\C:\...`, and the
 /// `\\?\` is dropped from a plain drive path.

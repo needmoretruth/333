@@ -181,6 +181,10 @@ impl Modules {
         let log = OpenOptions::new().create(true).append(true).open(&log_path)?;
         let mut cmd = Command::new(self.reg.program(name));
         cmd.current_dir(&data).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(log);
+        // As for a module's own command: which node, of which app, it runs beside.
+        if let Some(nano) = n333_modkit::os::this_program() {
+            cmd.env(n333_modkit::NANO, nano).env(n333_modkit::NANO_VERSION, env!("CARGO_PKG_VERSION"));
+        }
         let mut child = n333_modkit::os::no_window(&mut cmd).spawn()?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             let _ = child.kill();

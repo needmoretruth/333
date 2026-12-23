@@ -4,33 +4,16 @@
 
 use crate::copy::Copy;
 use crate::say::{Out, Trouble, at};
-use n333_fetch::{Via, fetch_into, read};
+use n333_fetch::release::{pair, pinned, watched};
+use n333_fetch::{Via, fetch_into};
 use n333_modkit::copy::{File as Entry, List, MAX_SIG, MAX_TEXT, SIG_NAME, TEXT_NAME, ZIP_NAME};
 use n333_modkit::keyset::KeySet;
 use std::fs::OpenOptions;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 
 /// Bytes a zip file may have beyond its files: names and sizes, twice each.
 fn around(list: &List) -> u64 {
     u64::try_from(list.files.len() * 1000).unwrap_or(0) + MAX_TEXT + MAX_SIG
-}
-
-/// Where the files of release `version` lie at `base`: the official source has a
-/// place for each release, a mirror has the one it carries.
-fn pinned(base: &str, version: &str) -> String {
-    let base = base.trim_end_matches('/');
-    base.strip_suffix("/latest/download").map_or_else(|| base.to_string(), |b| format!("{b}/download/v{version}"))
-}
-
-/// A list and its signatures from `base`.
-fn pair(base: &str, names: [&str; 2], via: Via, dir: &Path) -> Result<[Vec<u8>; 2], String> {
-    let scratch = dir.join(format!("list-{}.part", std::process::id()));
-    let [text, sig] = names;
-    let got = read(&format!("{base}/{text}"), via, MAX_TEXT, &scratch).and_then(|t| Ok([t, read(&format!("{base}/{sig}"), via, MAX_SIG, &scratch)?]));
-    let _ = std::fs::remove_file(&scratch);
-    got
 }
 
 /// The lists of whole copies that `bases` offer, newest first, each as a copy
@@ -83,22 +66,7 @@ pub(crate) fn newest(bases: &[String], have: Option<u64>, kept: &Path, keys: &Ke
 
 /// Runs `fetch` while `now` says how many bytes of `total` are here.
 fn shown<T>(out: Out, total: u64, now: impl Fn() -> u64 + Sync, fetch: impl FnOnce() -> T) -> T {
-    let ended = AtomicBool::new(false);
-    std::thread::scope(|s| {
-        s.spawn(|| {
-            while !ended.load(Ordering::Relaxed) {
-                out.at(now().min(total.saturating_sub(1)), total);
-                for _ in 0..5 {
-                    if !ended.load(Ordering::Relaxed) {
-                        std::thread::sleep(Duration::from_millis(100));
-                    }
-                }
-            }
-        });
-        let r = fetch();
-        ended.store(true, Ordering::Relaxed);
-        r
-    })
+    watched(now, |have| out.at(have.min(total.saturating_sub(1)), total), fetch)
 }
 
 /// Downloads `files` of release `version` into the folder `to`, each only when it

@@ -318,7 +318,8 @@ impl Share {
                 }
             }
         }
-        dir.join(APP_TEXT_NAME).is_file() || get::signed(&self.bases(), version, [TEXT_NAME_2, SIG_NAME_2], &dir, via, |t, s| self.keys.verifies(t, s)).is_none()
+        dir.join(APP_TEXT_NAME).is_file()
+            || get::signed(&self.bases(), version, [TEXT_NAME_2, SIG_NAME_2], &dir, via, |t, s| self.keys.verifies(t, s)).is_none()
     }
 
     /// Downloads a newer whole copy; its version, or `None` when the kept one is
