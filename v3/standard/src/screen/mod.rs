@@ -241,15 +241,20 @@ pub fn follows_clock(ctx: &egui::Context) -> bool {
     pages::open_now(ctx) != pages::Page::Main
 }
 
-/// Whether the foot bar shows: expert settings edited and not yet applied.
+/// Whether the foot bar shows: the button of the first step, or expert settings
+/// edited and not yet applied.
 #[must_use]
-pub fn has_foot(cx: &Cx<'_>) -> bool {
-    *cx.expert && expert::edited(cx)
+pub fn has_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
+    first::has_foot(ui, cx) || (*cx.expert && expert::edited(cx))
 }
 
-/// The foot bar: Undo and Apply.
+/// The foot bar: going on with the first step, or Undo and Apply.
 pub fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
-    expert::apply_bar(ui, cx);
+    if first::has_foot(ui, cx) {
+        first::foot(ui, cx);
+    } else {
+        expert::apply_bar(ui, cx);
+    }
 }
 
 /// Draws the whole window into `ui`.

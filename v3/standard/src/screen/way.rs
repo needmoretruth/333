@@ -105,6 +105,7 @@ fn choices(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str, warn: impl Fn(&mut U
         if kind != Some(k) {
             continue;
         }
+        let from = ui.cursor().top();
         warn(ui, k);
         asked = match k {
             Kind::Direct => Asked::Ready(Pick::Direct),
@@ -115,7 +116,10 @@ fn choices(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str, warn: impl Fn(&mut U
             },
             Kind::Vpn => which_vpn(ui, cx, key),
         };
-        ui.add_space(tokens::GAP);
+        // Something came under it: the next choice stands clear of that too.
+        if ui.cursor().top() > from {
+            ui.add_space(tokens::GAP);
+        }
     }
     ui.data_mut(|d| d.insert_temp(id, kind));
     asked

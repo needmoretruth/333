@@ -192,6 +192,93 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
+/// What the bar at the window's foot says on this step: the button that goes on is
+/// always in sight, however long the page is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Foot {
+    /// The button's catalogue key.
+    key: &'static str,
+    /// Whether it can be pressed.
+    ready: bool,
+    /// Whether it says beside the button what is still missing.
+    hint: bool,
+}
+
+fn foot_id() -> Id {
+    Id::unique("first-foot")
+}
+
+fn pressed_id() -> Id {
+    Id::unique("first-foot-pressed")
+}
+
+/// Puts `foot` in the bar; whether its button was pressed. The bar is drawn before
+/// the page, so it shows from the next frame on.
+fn go(ui: &Ui, foot: Foot) -> bool {
+    let now = ui.ctx().cumulative_pass_nr();
+    let (before, pressed) = ui.data_mut(|d| {
+        let before = d.get_temp::<(Foot, u64)>(foot_id()).map(|(f, _)| f);
+        d.insert_temp(foot_id(), (foot, now));
+        (before, d.remove_temp::<bool>(pressed_id()).unwrap_or(false))
+    });
+    if before != Some(foot) {
+        ui.ctx().request_repaint();
+    }
+    pressed && foot.ready
+}
+
+/// What the page put in the bar on the frame before this one.
+fn standing_foot(ui: &Ui) -> Option<Foot> {
+    let now = ui.ctx().cumulative_pass_nr();
+    ui.data(|d| d.get_temp::<(Foot, u64)>(foot_id())).filter(|(_, at)| at + 1 >= now).map(|(f, _)| f)
+}
+
+/// Whether this step has its bar at the window's foot.
+pub(super) fn has_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
+    wanted(cx) && standing_foot(ui).is_some()
+}
+
+/// The bar: why it did not work the last time, how far a search for a name has
+/// come, or what is missing, and the button that goes on.
+pub(super) fn foot(ui: &mut Ui, cx: &Cx<'_>) {
+    let Some(foot) = standing_foot(ui) else { return };
+    // Under the page's column, in its middle.
+    let width = ui.available_width().min(tokens::PAGE_WIDTH);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+        ui.add_space((ui.available_width() - width) / 2.0);
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            bar(ui, cx, foot);
+        });
+    });
+}
+
+fn bar(ui: &mut Ui, cx: &Cx<'_>, foot: Foot) {
+    let (lang, t) = (cx.lang, cx.t);
+    if running(cx, KIND) && name::searching(ui, cx) {
+        return;
+    }
+    if !running(cx, KIND) && ended(cx, KIND).is_some_and(|d| !d.ok) {
+        failed(ui, cx, KIND, "first.failed");
+        ui.add_space(4.0);
+    }
+    let pressed = row(
+        ui,
+        52.0,
+        |ui| {
+            if foot.hint {
+                widgets::note(ui, RichText::new(tr(lang, "first.pick")).size(tokens::META).color(t.dim));
+            }
+        },
+        |ui| button(ui, &t, tr(lang, foot.key), true, foot.ready).clicked(),
+    );
+    if pressed {
+        ui.data_mut(|d| d.insert_temp(pressed_id(), true));
+        ui.ctx().request_repaint();
+    }
+}
+
 /// Opens the fields for an invitation and a backup, and shows the latter.
 fn type_backup(ui: &Ui) {
     ui.data_mut(|d| {
@@ -265,13 +352,12 @@ fn go_on(ui: &mut Ui, cx: &Cx<'_>, name: &str) -> Option<Entry> {
         ui.add_space(8.0);
         para(ui, &t, tr(lang, "first.continue.invite"));
     }
-    ui.add_space(22.0);
     let pick = match asked {
         Asked::Now(p) => Some(p),
         Asked::Panel => None,
         a => {
             let pick = picked(&a);
-            button(ui, &t, tr(lang, "first.continue"), true, pick.is_some()).clicked().then_some(pick).flatten()
+            go(ui, Foot { key: "first.continue", ready: pick.is_some(), hint: way::untouched(ui) }).then_some(pick).flatten()
         }
     }?;
     let invite = Some(invite.trim().to_string()).filter(|i| !i.is_empty());
@@ -284,25 +370,19 @@ fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool, title: &str) -> Option<Entry> {
     let (lang, t) = (cx.lang, cx.t);
     let asked = way::first(ui, cx);
     let threes = name::pick(ui, cx, title);
-    ui.add_space(22.0);
     let mut entry = None;
     if making {
-        if !name::searching(ui, cx) {
-            button(ui, &t, tr(lang, "first.entering"), true, false);
-        }
+        go(ui, Foot { key: "first.entering", ready: false, hint: false });
     } else if let Asked::Now(pick) = &asked {
         entry = Some(Entry::by(pick.clone()));
-    } else if !matches!(asked, Asked::Panel) {
+    } else if matches!(asked, Asked::Panel) {
+        failed(ui, cx, KIND, "first.failed");
+    } else {
         let pick = picked(&asked);
-        if button(ui, &t, tr(lang, "first.enter"), true, pick.is_some()).clicked() {
+        if go(ui, Foot { key: "first.enter", ready: pick.is_some(), hint: way::untouched(ui) }) {
             entry = pick.clone().map(Entry::by);
         }
-        if way::untouched(ui) {
-            ui.add_space(tokens::GAP);
-            para(ui, &t, tr(lang, "first.pick"));
-        }
     }
-    failed(ui, cx, KIND, "first.failed");
     // The task of the moment first: making a name. Joining by an invitation and
     // typing a backup are for the few who have one, a click away; open after a
     // restore that failed, so why stays in sight.

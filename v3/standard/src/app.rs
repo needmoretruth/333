@@ -121,7 +121,7 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
     // The picture stands in the dark, its own light in the middle.
     let reading = screen::manual::reading(ui.ctx());
     let picture = !reading && screen::on_picture(ui, cx);
-    if screen::has_foot(cx) && !reading {
+    if screen::has_foot(ui, cx) && !reading {
         let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
         Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, cx));
     }
