@@ -7,6 +7,7 @@
 use super::{Cx, backup, explained, manual, me, names, read, share, tag, update, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
+use crate::ui::logo;
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, card, divider, edge_button, section};
 use egui::{Align, FontFamily, Id, Rect, RichText, Ui, vec2};
@@ -119,11 +120,17 @@ const DOORS: [(Page, &str); 4] = [(Page::Name, "names.own"), (Page::Believers, "
 pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     let reading = manual::reading(ui.ctx());
     let open_page = current(ui, cx);
-    let tight = ui.ctx().content_rect().width() < 560.0;
-    let pad = if tight { 4.0 } else { 13.0 };
+    let need = |ui: &Ui, pad: f32| {
+        let words = DOORS.iter().map(|d| d.1).chain(["manual.title"]);
+        words.map(|key| widgets::menu_width(ui, tr(cx.lang, key), pad)).sum::<f32>() + tokens::GAP * 1.5 + logo::LOCKUP
+    };
+    let room = ui.available_width();
+    let pad = if need(ui, 13.0) <= room { 13.0 } else { 4.0 };
+    // Where even close together the words and the lockup have no room for it, the
+    // manual is among the answers of the first screen.
+    let fits = need(ui, pad) <= room;
     let between = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
-    // A narrow window has the manual among the answers of the first screen.
-    if !tight && widgets::menu_word(ui, &cx.t, tr(cx.lang, "manual.title"), reading, pad).clicked() {
+    if fits && widgets::menu_word(ui, &cx.t, tr(cx.lang, "manual.title"), reading, pad).clicked() {
         if reading {
             manual::leave(ui.ctx());
         } else {
