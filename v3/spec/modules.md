@@ -334,12 +334,12 @@ ko <the same in Korean>
 ```
 
 The words are shown only when the signed list names this very file. What was found
-lies in `standard/` in the home (`state`), where the window reads it. With the window
+lies in `modules/update/app/` in the home (`state`), where the window reads it. With the window
 closed the system shows one notice for each version. Switching the module `update`
 off ends the looking and the notices.
 
 **Downloading.** `333-nano update --lines get` fetches the installer for this system
-into `standard/<version>/`, resumed where it stopped, and beside it the one of the
+into `modules/update/app/<version>/`, resumed where it stopped, and beside it the one of the
 version that runs, to go back to. A file with other bytes than the list says is
 deleted. All of this goes the way the node goes: with Tor or a VPN chosen and off,
 nothing leaves.
@@ -352,7 +352,9 @@ the installer itself, with the keys built into it, and refuses
   or any digest;
 - a file the list names for another system or another kind of package;
 - a version that is not higher than the installed one, and a list older than the
-  newest it has installed from.
+  newest it has installed from. The installed version itself goes in again only where
+  a computer that went off left it half in: programs of two versions, or a package
+  manager that lists two or none.
 
 What it checked is what is installed. It reads the file once into memory, checks
 those bytes, writes them to a new file only it can write to, and hands the system that
@@ -362,8 +364,8 @@ again through that handle. Changing the downloaded file afterwards changes nothi
 
 | system | how it is installed | who allows it |
 |---|---|---|
-| Fedora, RHEL, openSUSE | `dnf install FILE` with no repository, else `rpm -U` | polkit's window |
-| Debian, Ubuntu | `apt-get install FILE` with no source and no download | polkit's window |
+| Fedora, RHEL, openSUSE | `rpm -U FILE` | polkit's window |
+| Debian, Ubuntu | `apt-get install FILE` with no source | polkit's window |
 | Arch | `pacman -U FILE` with no repository | polkit's window |
 | macOS | the app in the disk image changes places with the installed one in one step (`renamex_np`) | macOS's window, only where the folder is not the user's |
 | Windows | the installer, for this user alone | nobody |
@@ -382,7 +384,9 @@ then does the old one close. When it does not open within a minute, Windows goes
 by itself and the other systems offer it. The node starts again as the new version. The
 home is not touched by any of this: a name, its keys, its backup and the settings are
 in no installer and in no place an installer writes to, so a power cut on the way costs
-at most the change of version, which the next try finishes.
+at most the change of version, which the next try finishes. rpm and dpkg put the files in
+place at once, so the programs run after any cut; pacman writes them one by one, and a cut
+in that fraction of a second can leave one to install again by hand (`pacman -U FILE`).
 
 **Going back.** The installer of the version before is kept, and its signature checked
 again when it is used. A version gone back from or put off is not offered again; the

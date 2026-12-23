@@ -8,7 +8,7 @@
 //! nobody can write, move or delete it, and compared once more through that handle,
 //! which stays open until the installer has ended.
 
-use crate::{Trouble, VERSION, at, keys};
+use crate::{Trouble, VERSION, at, keys, says};
 use n333_modkit::manifest::newer;
 use n333_modkit::os::no_window;
 use n333_modkit::update::{Kind, Note, Refused, Release, version_dir};
@@ -52,7 +52,7 @@ pub(crate) fn run(args: &[&str]) -> Option<Result<String, Trouble>> {
     let _ = std::io::stdin().read_to_end(&mut Vec::new());
     let done = match *what {
         "put" => put(&first, &n),
-        "back" => set_up(&first, false).map(|v| (v.clone(), format!("gone-back {v}"))),
+        "back" => set_up(&first, Way::Back).map(|v| (v.clone(), format!("gone-back {v}"))),
         _ => return None,
     };
     let after = match &done {
@@ -68,13 +68,13 @@ pub(crate) fn run(args: &[&str]) -> Option<Result<String, Trouble>> {
 }
 
 fn put(new: &Path, n: &Named) -> Result<(String, String), Trouble> {
-    let version = set_up(new, true)?;
+    let version = set_up(new, if whole(n) { Way::Forward } else { Way::Finish })?;
     Note::Opened.clear(&n.home);
     let _ = Note::After.write(&n.home, &format!("new {version}"));
     if n.window.is_none() || opens(n) {
         return Ok((version.clone(), format!("new {version}")));
     }
-    set_up(&n.folders.get(1).cloned().unwrap_or_else(|| version_dir(&n.home, VERSION)), false)?;
+    set_up(&n.folders.get(1).cloned().unwrap_or_else(|| version_dir(&n.home, VERSION)), Way::Back)?;
     Err(Trouble::Unfit(version))
 }
 
@@ -107,15 +107,31 @@ fn opens(n: &Named) -> bool {
     false
 }
 
-/// Runs the installer in the folder `from` to its end; its version. `forward`:
-/// only a newer one; otherwise only the one installed here before.
-fn set_up(from: &Path, forward: bool) -> Result<String, Trouble> {
+/// Which versions an installer may be of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// A newer one.
+    Forward,
+    /// A newer one, or this very one: a computer that went off left it half in.
+    Finish,
+    /// The one before, or this one.
+    Back,
+}
+
+/// Whether every program of the app is of this version.
+fn whole(n: &Named) -> bool {
+    n.window.as_ref().is_none_or(|w| says(w, "--version", VERSION) && says(&w.with_file_name("333-nano.exe"), "version", VERSION))
+}
+
+/// Runs the installer in the folder `from` to its end; its version.
+fn set_up(from: &Path, way: Way) -> Result<String, Trouble> {
     let r = Release::read(from, Kind::Windows, &n333_modkit::target_here(), &keys()?)?;
     let version = r.list.version.clone();
-    if forward {
-        r.forward(VERSION, 0)?;
-    } else if newer(&version, VERSION) {
-        return Err(Trouble::NoPrevious);
+    match way {
+        Way::Finish if version == VERSION => {}
+        Way::Forward | Way::Finish => r.forward(VERSION, 0)?,
+        Way::Back if newer(&version, VERSION) => return Err(Trouble::NoPrevious),
+        Way::Back => {}
     }
     let bytes = r.installer(from)?;
     let file = std::env::temp_dir().join(format!("333-install-{}-{version}.exe", std::process::id()));

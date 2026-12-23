@@ -134,6 +134,10 @@ impl AppUpdate {
             let name = self.kind().ok().and_then(|k| k.file(&self.target)).map(|n| format!("install/{n}"));
             let size = list.files.iter().find(|f| Some(&f.path) == name.as_ref()).map_or(0, |f| f.size);
             state.found = Some(Found { version: list.version.clone(), issued: list.issued, size, news });
+        } else {
+            // What the version that runs made better stays known: its window says it
+            // once, after the update.
+            state.found = had.filter(|f| f.version == self.version);
         }
         state.save(&self.home).map_err(|e| Trouble("files", e.to_string()))?;
         self.tidy(&state);
@@ -311,7 +315,8 @@ impl AppUpdate {
 fn start(app: &Path, home: &Path, word: &str) {
     if cfg!(target_os = "linux") {
         let mut c = Command::new("systemd-run");
-        c.args(["--user", "--quiet", "--collect", "--"]).arg(app).arg("--home").arg(home).arg(word);
+        // What it opens in turn, a window or the node's new start, outlives it too.
+        c.args(["--user", "--quiet", "--collect", "--property=KillMode=process", "--"]).arg(app).arg("--home").arg(home).arg(word);
         c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
         if c.status().is_ok_and(|s| s.success()) {
             return;

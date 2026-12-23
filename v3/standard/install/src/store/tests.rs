@@ -61,13 +61,13 @@ impl Bed {
     fn put(&self, version: &str, new: &Path, old: Option<&Path>, sys: &System) -> Result<String, Trouble> {
         let store = self.store();
         let m = Machine { store: &store, version, kind: Kind::Rpm, target: TARGET, keys: self.keys };
-        m.put(new, old, &mut Hands { install: &mut |f| sys.install(f), works: &mut |v| sys.works(v) })
+        m.put(new, old, &mut Hands { install: &mut |f| sys.install(f), works: &mut |v| sys.works(v), whole: &mut |_| !sys.half.get() })
     }
 
     fn back(&self, version: &str, sys: &System) -> Result<String, Trouble> {
         let store = self.store();
         let m = Machine { store: &store, version, kind: Kind::Rpm, target: TARGET, keys: self.keys };
-        m.back(&mut Hands { install: &mut |f| sys.install(f), works: &mut |v| sys.works(v) })
+        m.back(&mut Hands { install: &mut |f| sys.install(f), works: &mut |v| sys.works(v), whole: &mut |_| !sys.half.get() })
     }
 }
 
@@ -86,6 +86,8 @@ struct System {
     broken: Vec<&'static str>,
     /// Versions its installer refuses.
     refuses: Vec<&'static str>,
+    /// Whether the last change was cut short, until an installer runs whole.
+    half: std::cell::Cell<bool>,
     /// Done as each installer starts: what somebody does at the worst moment.
     meanwhile: Option<Box<dyn Fn()>>,
 }
@@ -100,6 +102,7 @@ impl System {
             return Err(Trouble::Manager("nothing provides it".into()));
         }
         self.ran.borrow_mut().push(bytes);
+        self.half.set(false);
         Ok(())
     }
 
@@ -293,6 +296,15 @@ fn a_run_cut_short_is_put_right_by_the_next() {
     // And before it went in.
     m.lay("next", &r, &r.installer(&four).unwrap()).unwrap();
     assert_eq!(b.put("0.333.3", &four, None, &sys), Ok("0.333.4".into()));
+    assert_eq!(b.back("0.333.4", &sys), Ok("0.333.3".into()));
+    // Half in: the same installer finishes it, a changed one does not, and the way
+    // back stays.
+    sys.half.set(true);
+    assert_eq!(b.put("0.333.4", &three, None, &sys), refused(Refused::Older("0.333.3".into())));
+    let ran = sys.ran().len();
+    assert_eq!(b.put("0.333.4", &four, None, &sys), Ok("0.333.4".into()));
+    assert_eq!(sys.ran().len(), ran + 1);
+    assert_eq!(b.put("0.333.4", &four, None, &sys), refused(Refused::Older("0.333.4".into())), "whole again");
     assert_eq!(b.back("0.333.4", &sys), Ok("0.333.3".into()));
     // Two at once: the second waits for nobody and does nothing.
     let _held = m.hold().unwrap();

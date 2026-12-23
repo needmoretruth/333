@@ -103,6 +103,14 @@ impl App {
             self.fit_seen = (height, now);
         } else if now - self.fit_seen.1 >= 1.5 {
             self.fit = false;
+            // Never past the screen, whose bars take some of it: what stands at the
+            // window's foot would be out of sight.
+            let room = ctx.input(|i| {
+                let v = i.viewport();
+                let below = v.outer_rect.map_or(0.0, |w| w.top()) + 60.0;
+                v.monitor_size.map_or(f32::INFINITY, |m| (m.y * 0.86).min(m.y - below))
+            });
+            let height = height.min(room.max(ctx.content_rect().height()));
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(ctx.content_rect().width(), height)));
         }
     }

@@ -14,7 +14,7 @@ use crate::ui::fonts::strong;
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, copy, divider, para, section, switch, wait_bar, wait_run};
 use crate::update::{Ask, GET, LOOK, MODULE, Stage, VERSION, news};
-use egui::{Frame, Id, Label, Margin, Panel, RichText, Stroke, Ui};
+use egui::{CornerRadius, Frame, Id, Label, Margin, Panel, RichText, Sense, Stroke, Ui};
 use n333_modkit::update::Here;
 
 /// Where a person whose 333 was handed over as files gets an installer.
@@ -84,9 +84,19 @@ pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>) {
         return;
     }
     let (surface, edge) = (cx.t.surface, cx.t.edge);
-    let frame = Frame::new().fill(surface).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 16, bottom: 16 });
+    let round = CornerRadius { nw: tokens::RADIUS_CARD, ne: tokens::RADIUS_CARD, sw: 0, se: 0 };
+    // The line runs along the top and its corners alone: the window's own edge is
+    // over the others.
+    let frame = Frame::new()
+        .fill(surface)
+        .stroke(Stroke::new(1.0, edge))
+        .corner_radius(round)
+        .outer_margin(Margin { left: -1, right: -1, top: 0, bottom: -1 })
+        .inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 20, bottom: 20 });
+    let under = ui.painter().add(egui::Shape::Noop);
     let shown = Panel::bottom("update").frame(frame).show_separator_line(false).show(ui, |ui| card(ui, cx)).response.rect;
-    ui.painter().hline(shown.x_range(), shown.top(), Stroke::new(1.0, edge));
+    // The page's own ground behind the round corners.
+    ui.painter().set(under, egui::Shape::rect_filled(shown, 0.0, cx.t.ground));
 }
 
 fn title(ui: &mut Ui, cx: &Cx<'_>, text: &str) {
@@ -95,9 +105,14 @@ fn title(ui: &mut Ui, cx: &Cx<'_>, text: &str) {
 
 /// What a version made better, a line each.
 fn better(ui: &mut Ui, cx: &Cx<'_>, version: &str) {
-    for l in news(&cx.snap.update.state, version, cx.lang) {
-        ui.add_space(4.0);
-        para(ui, &cx.t, &l);
+    for (n, l) in news(&cx.snap.update.state, version, cx.lang).iter().enumerate() {
+        ui.add_space(if n == 0 { 10.0 } else { 6.0 });
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            let (dot, _) = ui.allocate_exact_size(egui::vec2(6.0, tokens::LABEL * 1.35), Sense::hover());
+            ui.painter().circle_filled(dot.center(), 3.0, cx.t.facets[2]);
+            para(ui, &cx.t, l);
+        });
     }
 }
 
@@ -120,7 +135,7 @@ fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
                     if key == "update.done" {
                         better(ui, cx, &version);
                     }
-                    ui.add_space(12.0);
+                    ui.add_space(18.0);
                     if widgets::choices(ui, &t, None, tr(lang, "update.close")).is_some() {
                         cx.orders.push(Order::Read);
                     }
@@ -145,7 +160,7 @@ fn offer(ui: &mut Ui, cx: &mut Cx<'_>, version: &str) {
         ui.add_space(8.0);
         para(ui, &t, tr(lang, how));
     }
-    ui.add_space(12.0);
+    ui.add_space(18.0);
     match widgets::choices(ui, &t, press.map(|k| tr(lang, k)), tr(lang, if press.is_some() { "update.later" } else { "update.close" })) {
         Some(true) if press == Some("update.download") => ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOADS)),
         Some(true) => cx.orders.push(asks(Ask::Update)),
@@ -160,6 +175,8 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>, stage: &Stage) {
     let (key, at) = match stage {
         Stage::Get => ("update.getting", progress(cx, GET)),
         Stage::Install => ("update.installing", None),
+        Stage::Back => ("update.going_back", None),
+        Stage::Allow => ("update.allowing", None),
         _ => ("update.opening", None),
     };
     title(ui, cx, tr(lang, key));
@@ -173,7 +190,8 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>, stage: &Stage) {
         _ => {
             wait_run(ui, &t);
             ui.add_space(10.0);
-            para(ui, &t, tr(lang, if *stage == Stage::Install { "update.password" } else { "update.stays" }));
+            let asks = matches!(stage, Stage::Install | Stage::Back | Stage::Allow);
+            para(ui, &t, tr(lang, if asks { "update.password" } else { "update.stays" }));
         }
     }
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
@@ -201,7 +219,7 @@ fn failed(ui: &mut Ui, cx: &mut Cx<'_>, code: &str, about: &str) {
         ui.add_space(6.0);
         copy(ui, &t, about, (tr(lang, "update.copy"), tr(lang, "update.copied")));
     }
-    ui.add_space(12.0);
+    ui.add_space(18.0);
     let (press, ask) = match code {
         "not-opened" => (Some("update.back.press"), Ask::Back),
         // Tried as an update nobody watched, or not possible here: nothing to press.

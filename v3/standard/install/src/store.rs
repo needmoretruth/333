@@ -9,7 +9,8 @@
 //!   signed too cannot be passed off as an update.
 //!
 //! The system's installer runs in between. Cut short there, `next/` or `previous/`
-//! holds the version that then runs, and the next run puts the folders right.
+//! holds the version that then runs, and the next run puts the folders right; what
+//! the system's installer left half done, the same installer finishes.
 
 use crate::{Trouble, at};
 use n333_modkit::copy::{List, SIG_NAME, TEXT_NAME};
@@ -34,6 +35,8 @@ pub(crate) struct Machine<'a> {
 pub(crate) struct Hands<'a> {
     pub install: &'a mut dyn FnMut(&Path) -> Result<(), Trouble>,
     pub works: &'a mut dyn FnMut(&str) -> bool,
+    /// Whether the system says that this version is installed, and no other.
+    pub whole: &'a mut dyn FnMut(&str) -> bool,
 }
 
 /// Writes a file nobody but its owner can change, from the moment it exists: who
@@ -165,14 +168,20 @@ impl Machine<'_> {
     pub(crate) fn put(&self, new: &Path, old: Option<&Path>, hands: &mut Hands<'_>) -> Result<String, Trouble> {
         let _held = self.hold()?;
         let r = self.release(new)?;
-        r.forward(self.version, self.seen())?;
+        // The version that runs already goes in again only where it is half in: a
+        // computer that went off left some of its files, or two versions listed.
+        let again = r.list.version == self.version && r.list.issued >= self.seen() && !((hands.whole)(self.version) && (hands.works)(self.version));
+        if !again {
+            r.forward(self.version, self.seen())?;
+        }
         let file = self.lay("next", &r, &r.installer(new)?)?;
         self.keep(old);
         self.see(r.list.issued)?;
         let version = r.list.version.clone();
         let done = (hands.install)(&file);
         if done.is_ok() && (hands.works)(&version) {
-            if self.place("current").is_dir() {
+            // The same version again is no version to go back to.
+            if self.version_in("current").is_some_and(|v| v != version) {
                 take_place(&self.place("current"), &self.place("previous"))?;
             }
             take_place(&self.place("next"), &self.place("current"))?;

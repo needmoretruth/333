@@ -59,8 +59,10 @@ enum Trouble {
     /// The new version did not run here, so the version before is back.
     Unfit(String),
     /// Another run is installing.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Busy,
     /// It was not started as root.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     NotRoot,
     /// There is no version to go back to.
     NoPrevious,
@@ -112,7 +114,12 @@ fn keys() -> Result<KeySet, Trouble> {
 /// Whether `program ARG` says `version` within [`ANSWER`].
 fn says(program: &Path, arg: &str, version: &str) -> bool {
     let mut cmd = Command::new(program);
-    cmd.arg(arg).env_clear().stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    // Root runs it with nothing of who asked; on Windows it is the same user, and a
+    // program there needs some of what is set.
+    if cfg!(unix) {
+        cmd.env_clear();
+    }
+    cmd.arg(arg).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     let Ok(mut child) = n333_modkit::os::no_window(&mut cmd).spawn() else { return false };
     let until = Instant::now() + ANSWER;
     loop {

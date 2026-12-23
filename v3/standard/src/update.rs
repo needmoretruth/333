@@ -60,6 +60,10 @@ pub enum Stage {
     Get,
     /// The system installs it, after its password window where it has one.
     Install,
+    /// The version before goes back in, after the same window.
+    Back,
+    /// The system is asked to let newer versions in without its window.
+    Allow,
     /// The new window is opening.
     Open,
     /// The new window is there: this one closes.
@@ -290,7 +294,11 @@ fn get(nano: &Path, home: &Path) -> Result<(PathBuf, Option<PathBuf>), String> {
     let done = crate::jobs::nano(nano, home, &[MODULE, "--lines", "get"], &[], None, false, &crate::jobs::stem(GET));
     let done = done.map_err(|e| format!("trouble other {e}"))?;
     if !done.status.success() {
-        return Err(trouble(&done));
+        let why = trouble(&done);
+        // A change cut short can leave the node's program new and this one old: the
+        // installer brought for it finishes it.
+        let here = State::load(home).newer_than(VERSION).map(|f| version_dir(home, &f.version)).filter(|d| d.is_dir());
+        return here.filter(|_| why.starts_with("trouble newest")).map(|new| (new, None)).ok_or(why);
     }
     let said = String::from_utf8_lossy(&done.stdout).into_owned();
     let value = |key: &str| said.lines().rev().find_map(|l| l.strip_prefix(key)).map(str::to_string);
@@ -310,7 +318,8 @@ pub fn start(ask: Ask, nano: PathBuf, home: PathBuf, shared: &Arc<Mutex<Snapshot
         }
         _ if shared.lock().unwrap_or_else(PoisonError::into_inner).update.busy() => return,
         Ask::Update => put(shared, Some(Stage::Get)),
-        Ask::Back | Ask::Auto(_) => put(shared, Some(Stage::Install)),
+        Ask::Back => put(shared, Some(Stage::Back)),
+        Ask::Auto(_) => put(shared, Some(Stage::Allow)),
     }
     let shared = Arc::clone(shared);
     std::thread::spawn(move || {
