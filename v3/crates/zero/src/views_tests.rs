@@ -128,12 +128,25 @@ fn the_korean_pack_has_the_words_the_views_ask_for() {
     assert!(asked > 10);
 }
 
+/// The glance as it moves: ten pictures one after the other, then ten through
+/// a round.
+fn film() -> Vec<(String, Picture)> {
+    let (_, info) = states().swap_remove(0);
+    let at = |name: String, now_ms: u64, into: u64| {
+        let mut p = Picture::default();
+        draw(&mut p, &Info { now_ms, into_epoch: (into, 60), ..info.clone() }, View::Glance, None);
+        (name, p)
+    };
+    let flames = (0..10).map(|i| at(format!("film-flames-{i}"), i * 130, 18));
+    flames.chain((0..10).map(|i| at(format!("film-round-{i}"), 0, i * 6 + 5))).collect()
+}
+
 #[test]
 fn pictures_are_written_when_asked() {
     let Some(dir) = std::env::var_os("N333_SCREENS") else { return };
     let dir = std::path::PathBuf::from(dir);
     std::fs::create_dir_all(&dir).unwrap();
-    for (name, p) in all() {
+    for (name, p) in all().into_iter().chain(film()) {
         for scale in [1, 4] {
             let (w, h) = (WIDTH * scale, HEIGHT * scale);
             let grey: Vec<u8> = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).map(|(x, y)| if p.lit(x / scale, y / scale) { 255 } else { 0 }).collect();

@@ -8,7 +8,7 @@
 use super::Cx;
 use crate::catalog::{say, tr};
 use crate::jobs::{Done, Job, Step};
-use crate::link::Order;
+use crate::link::{Node, Order};
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, field, wait_bar, wait_run};
 use egui::{Id, RichText, Ui};
@@ -201,11 +201,30 @@ fn ended(ui: &mut Ui, cx: &Cx<'_>, job: &Done, board: &Board) {
     ui.add(egui::Label::new(RichText::new(text).size(tokens::META).color(colour)).wrap().selectable(true));
 }
 
+/// What to say while nothing looks for a board, "" for nothing: the module is
+/// off, or the node it runs with is. `None` while it looks.
+fn idle(ui: &Ui, cx: &Cx<'_>, on: bool) -> Option<&'static str> {
+    if !on {
+        return Some(if plugged(ui) { "board.plugged" } else { "" });
+    }
+    matches!(cx.snap.node, Node::Stopped | Node::Failed(_)).then_some("board.node_off")
+}
+
+/// How far a command is of 100, or only that it works.
+fn progress(ui: &mut Ui, cx: &Cx<'_>, percent: Option<u8>) {
+    ui.add_space(tokens::GAP + 2.0);
+    match percent {
+        Some(p) => wait_bar(ui, &cx.t, f32::from(p) / 100.0),
+        None => wait_run(ui, &cx.t),
+    }
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+}
+
 /// The panel under the module's row.
 pub(super) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, on: bool) {
-    if !on {
-        if plugged(ui) {
-            widgets::note(ui, RichText::new(tr(cx.lang, "board.plugged")).size(tokens::META).color(cx.t.dim));
+    if let Some(key) = idle(ui, cx, on) {
+        if !key.is_empty() {
+            widgets::note(ui, RichText::new(tr(cx.lang, key)).size(tokens::META).color(cx.t.dim));
             ui.add_space(tokens::GAP + 4.0);
         }
         return;
@@ -227,14 +246,7 @@ pub(super) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, on: bool) {
     let mut wifi_open: bool = ui.data(|d| d.get_temp(wifi_id)).unwrap_or(false) && (settable || matches!(board, Board::Busy(..)));
     let mut asked: Option<Job> = None;
     match &board {
-        Board::Busy(_, percent) => {
-            ui.add_space(tokens::GAP + 2.0);
-            match percent {
-                Some(p) => wait_bar(ui, &cx.t, f32::from(*p) / 100.0),
-                None => wait_run(ui, &cx.t),
-            }
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
-        }
+        Board::Busy(_, percent) => progress(ui, cx, *percent),
         b if b.there() => {
             ui.add_space(tokens::GAP + 2.0);
             asked = actions(ui, cx, b, &mut wifi_open);

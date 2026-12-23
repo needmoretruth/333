@@ -98,20 +98,16 @@ fn look(tx: &watch::Sender<Seen>, dir: &Path, port: impl Fn() -> Option<PathBuf>
             say(Seen::None);
             continue;
         };
-        let again = silent.as_ref().is_some_and(|(s, _)| *s == p);
-        if again && silent.as_ref().is_some_and(|(_, at)| at.elapsed() < SILENT_AGAIN) {
+        let asked = silent.as_ref().filter(|(s, _)| *s == p).map(|(_, at)| at.elapsed());
+        let again = asked.is_some();
+        if asked.is_some_and(|t| t < SILENT_AGAIN) {
             continue;
         }
         let Some(_held) = claim::hold(dir) else { continue };
         if !again && !matches!(&*tx.borrow(), Seen::Trouble(q, _) if *q == p) {
             say(Seen::Asking(p.clone()));
         }
-        // The port is let go as soon as a command wants it.
-        let stop = || -> Stop {
-            let dir = dir.to_path_buf();
-            Box::new(move || claim::job(&dir).is_some())
-        };
-        match Cable::find(&p, crate::cable::FOUND, !again, &stop) {
+        match Cable::find(&p, crate::cable::FOUND, !again, &|| wanted(dir)) {
             Err(Trouble::Gone) => {}
             Err(t) => {
                 silent = (t == Trouble::Silent).then(|| (p.clone(), Instant::now()));
@@ -125,24 +121,41 @@ fn look(tx: &watch::Sender<Seen>, dir: &Path, port: impl Fn() -> Option<PathBuf>
             }
             Ok((mut cable, build, Some(id))) => {
                 silent = None;
-                // The node runs modules in their folder in its home.
-                let home = dir.parent().and_then(Path::parent);
-                match home.and_then(|h| crate::cross::when_named(&mut cable, h, &id)) {
-                    Some(Ok(said)) => {
-                        eprintln!("{} {said}", crate::setup::unix_now());
-                        // It starts again under the switch; found again, it is carried.
-                        let _ = cable.send(&n333_zero::cable::Line::Do("restart".into()));
-                        std::thread::sleep(Duration::from_secs(2));
-                        continue;
-                    }
-                    Some(Err(said)) => eprintln!("{} {said}", crate::setup::unix_now()),
-                    None => {}
+                if crossed(&mut cable, dir, &id) {
+                    continue;
                 }
                 let on = |has: String| Seen::On(p.clone(), build.clone(), id.clone(), has);
                 say(on("?".into()));
                 carry(cable, dir, &|has| say(on(has)));
             }
         }
+    }
+}
+
+/// Whether a command wants the board: the port is let go as soon as one does.
+fn wanted(dir: &Path) -> Stop {
+    let dir = dir.to_path_buf();
+    Box::new(move || claim::job(&dir).is_some())
+}
+
+/// Puts in the crossings of board `id` when the node names a switch and it has
+/// none yet; true when it did, for the board starts again under the switch and
+/// is carried once it is found again.
+fn crossed(cable: &mut Cable, dir: &Path, id: &str) -> bool {
+    // The node runs modules in their folder in its home.
+    let home = dir.parent().and_then(Path::parent);
+    match home.and_then(|h| crate::cross::when_named(cable, h, id)) {
+        Some(Ok(said)) => {
+            eprintln!("{} {said}", crate::setup::unix_now());
+            let _ = cable.send(&n333_zero::cable::Line::Do("restart".into()));
+            std::thread::sleep(Duration::from_secs(2));
+            true
+        }
+        Some(Err(said)) => {
+            eprintln!("{} {said}", crate::setup::unix_now());
+            false
+        }
+        None => false,
     }
 }
 

@@ -126,6 +126,19 @@ fn list_panel(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, list: &List, picked: 
     out
 }
 
+/// How wide both pickers are: what the longer row, the affiliation's with its
+/// number, leaves beside its whole label and its "i". A set width cut the
+/// English label in a narrow window and the place's name in a wide one.
+fn picker_width(ui: &Ui, lang: Lang) -> f32 {
+    let font = egui::FontId::proportional(tokens::TEXT);
+    let label = ui.painter().layout_no_wrap(tr(lang, "tag.affiliation").to_string(), font, egui::Color32::WHITE).size().x;
+    let beside = label + 48.0 + NUMBER + 6.0 + 24.0;
+    (ui.available_width() - beside).clamp(96.0, 200.0)
+}
+
+/// The least width of the number's field.
+const NUMBER: f32 = 84.0;
+
 /// The picker row of `which`, with the number field beside the place.
 fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
     let (lang, t) = (cx.lang, cx.t);
@@ -137,13 +150,14 @@ fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
     let open = typed.open == Some(which);
     let shown = name_of(id, list, lang);
     let about = tr(lang, if which == Open::Place { "tag.affiliation.about" } else { "tag.message.about" });
+    let width = picker_width(ui, lang);
     // The pickers first, at the row's end, so the two stand one over the other;
     // the place's number before its picker.
     let clicked = setting(ui, cx, key, tr(lang, key), about, |ui| {
-        let clicked = picker(ui, &t, &shown, 150.0, open).clicked();
+        let clicked = picker(ui, &t, &shown, width, open).clicked();
         if which == Open::Place {
             ui.add_space(6.0);
-            field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), 84.0, 1);
+            field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), NUMBER, 1);
         }
         clicked
     });

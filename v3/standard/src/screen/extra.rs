@@ -98,7 +98,7 @@ mod tests {
     use super::*;
 
     fn words(j: &Job) -> Vec<String> {
-        j.steps.iter().map(|s| if let Step::Nano(w) = s { w.join(" ") } else { String::new() }).collect()
+        j.steps.iter().map(|Step::Nano(w)| w.join(" ")).collect()
     }
 
     #[test]

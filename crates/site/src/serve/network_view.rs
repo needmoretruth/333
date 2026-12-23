@@ -154,7 +154,10 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
     let state = state_of(node);
     let mut marks = Vec::new();
     // A name whose hash starts with six 3s or more carries a mark, as network.js says it.
-    if let Some(threes) = number("threes").and_then(|t| usize::try_from(t).ok()).filter(|t| (6..=64).contains(t)) {
+    if let Some(threes) = number("threes")
+        .and_then(|t| usize::try_from(t).ok())
+        .filter(|t| (6..=64).contains(t))
+    {
         marks.push("3".repeat(threes));
     }
     if node.get("site").and_then(Value::as_bool) == Some(true) {

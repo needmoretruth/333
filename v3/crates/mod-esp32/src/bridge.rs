@@ -84,6 +84,31 @@ pub(crate) fn run(mut cable: Cable, every: Duration, has: &dyn Fn(Parts)) -> io:
     ended
 }
 
+/// Does what the board says of one of its connections.
+fn relay(line: Line, conns: &mut BTreeMap<u64, TcpStream>, writer: &crate::cable::Writer) -> io::Result<()> {
+    match line {
+        Line::Open { conn, addr } => {
+            if let Some(s) = open(conn, &addr, writer) {
+                conns.insert(conn, s);
+            }
+        }
+        Line::Data { conn, bytes } => {
+            let failed = conns.get_mut(&conn).is_some_and(|s| s.write_all(&bytes).is_err());
+            if failed {
+                conns.remove(&conn);
+                writer.send(&Line::Close(conn))?;
+            }
+        }
+        Line::Close(conn) => {
+            if let Some(s) = conns.remove(&conn) {
+                let _ = s.shutdown(Shutdown::Both);
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 fn carry(cable: &mut Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<()> {
     let writer = cable.writer();
     writer.send(&Line::Time(unix_now()))?;
@@ -116,23 +141,7 @@ fn carry(cable: &mut Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<
         };
         heard = Instant::now();
         match crate::cable::parse(&text) {
-            Some(Line::Open { conn, addr }) => {
-                if let Some(s) = open(conn, &addr, &writer) {
-                    conns.insert(conn, s);
-                }
-            }
-            Some(Line::Data { conn, bytes }) => {
-                let failed = conns.get_mut(&conn).is_some_and(|s| s.write_all(&bytes).is_err());
-                if failed {
-                    conns.remove(&conn);
-                    writer.send(&Line::Close(conn))?;
-                }
-            }
-            Some(Line::Close(conn)) => {
-                if let Some(s) = conns.remove(&conn) {
-                    let _ = s.shutdown(Shutdown::Both);
-                }
-            }
+            Some(l @ (Line::Open { .. } | Line::Data { .. } | Line::Close(_))) => relay(l, &mut conns, &writer)?,
             Some(Line::Reply { key, value }) => {
                 if key == "end" {
                     has(Parts::said(&std::mem::take(&mut said)));

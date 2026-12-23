@@ -250,32 +250,9 @@ fn run(a: &Args) -> Result<String, String> {
         }
         Some(verb @ ("add" | "remove")) => module(a, &claim, verb == "add", rest.get(1).map_or("", String::as_str)),
         Some("setup") => set_up(a),
-        Some("records") => {
-            let id = rest.get(1).and_then(|i| Identity::parse(i)).ok_or("records needs the board's name")?;
-            let count = rest.get(2).and_then(|c| c.parse().ok()).unwrap_or(RECORDS);
-            let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
-            let local = setup::kept_identity(&keep(&a.home), &id).map_err(e)?;
-            let from = n333_rules::epoch_at(setup::unix_now(), network.net);
-            setup::put_records(&mut cable(port)?, &local, &Identity(network.genesis), from, count).map_err(e)?;
-            Ok(format!("Put in {count} address records."))
-        }
+        Some("records") => more_records(a, port),
         Some("cross") => cross_board(a, port),
-        Some("wifi") => {
-            let wifi = wifi_of(rest)?;
-            let mut cable = cable(port)?;
-            let said = cable.ask("status").map_err(e)?;
-            // A board that went through this computer is on its node's network:
-            // it keeps its name and goes its own way from now on. One on a Wi-Fi
-            // already keeps its network, which need not be this node's.
-            if value(&said, "settings").contains("via=cable") {
-                let watch = value(&said, "watched").rsplit(' ').next().and_then(|k| k.parse().ok()).unwrap_or(0);
-                let network = setup::network_of(&a.home, watch, Via::Wifi).map_err(e)?;
-                setup::network(&mut cable, &network).map_err(e)?;
-            }
-            setup::wifi(&mut cable, &wifi).map_err(e)?;
-            restart(cable, port, true)?;
-            Ok("The board is on the Wi-Fi.".into())
-        }
+        Some("wifi") => move_to_wifi(a, port),
         Some("bridge") => {
             let every = opt(rest, "--every").and_then(|s| s.parse().ok()).unwrap_or(0);
             bridge::run(cable(port)?, Duration::from_secs(every), &|_| ()).map_err(e)?;
@@ -296,6 +273,38 @@ fn run(a: &Args) -> Result<String, String> {
         }
         _ => Err(USAGE.into()),
     }
+}
+
+/// Signs and puts in more address records for the board named.
+fn more_records(a: &Args, port: &Path) -> Result<String, String> {
+    let (e, rest) = (|e: std::io::Error| e.to_string(), &a.rest);
+    let id = rest.get(1).and_then(|i| Identity::parse(i)).ok_or("records needs the board's name")?;
+    let count = rest.get(2).and_then(|c| c.parse().ok()).unwrap_or(RECORDS);
+    let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
+    let local = setup::kept_identity(&keep(&a.home), &id).map_err(e)?;
+    let from = n333_rules::epoch_at(setup::unix_now(), network.net);
+    setup::put_records(&mut cable(port)?, &local, &Identity(network.genesis), from, count).map_err(e)?;
+    Ok(format!("Put in {count} address records."))
+}
+
+/// Puts a Wi-Fi into a board that has its name, which it keeps, and waits
+/// until the board is on it.
+fn move_to_wifi(a: &Args, port: &Path) -> Result<String, String> {
+    let e = |e: std::io::Error| e.to_string();
+    let wifi = wifi_of(&a.rest)?;
+    let mut cable = cable(port)?;
+    let said = cable.ask("status").map_err(e)?;
+    // A board that went through this computer is on its node's network:
+    // it keeps its name and goes its own way from now on. One on a Wi-Fi
+    // already keeps its network, which need not be this node's.
+    if value(&said, "settings").contains("via=cable") {
+        let watch = value(&said, "watched").rsplit(' ').next().and_then(|k| k.parse().ok()).unwrap_or(0);
+        let network = setup::network_of(&a.home, watch, Via::Wifi).map_err(e)?;
+        setup::network(&mut cable, &network).map_err(e)?;
+    }
+    setup::wifi(&mut cable, &wifi).map_err(e)?;
+    restart(cable, port, true)?;
+    Ok("The board is on the Wi-Fi.".into())
 }
 
 /// Puts in the crossings of the board named to the switch this computer's
