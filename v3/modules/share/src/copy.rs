@@ -6,11 +6,13 @@
 //! somebody was given, and whatever this computer holds, stays where it is, and
 //! the tenth copy is the first one.
 
+use crate::beside::{self, Others};
 use crate::say::{Out, Trouble, at};
 use n333_modkit::copy::{File as Entry, List, MAX_SIG, MAX_TEXT, SIG_NAME, TEXT_NAME};
 use n333_modkit::keyset::KeySet;
+use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 use zip::write::SimpleFileOptions;
@@ -47,6 +49,29 @@ fn from_zip(z: &mut ZipArchive<File>, name: &str, max: u64) -> io::Result<Vec<u8
     }
 }
 
+/// The first bytes of a file.
+fn head_of(r: impl Read) -> io::Result<Vec<u8>> {
+    let mut out = Vec::new();
+    r.take(4).read_to_end(&mut out)?;
+    Ok(out)
+}
+
+/// How many files the end of the zip file `f` says it holds. The reader keeps
+/// one file of each name, while another program may unpack the other one.
+fn said_to_hold(f: &mut File) -> io::Result<usize> {
+    const END: &[u8] = b"PK\x05\x06";
+    let size = f.metadata()?.len();
+    f.seek(SeekFrom::Start(size.saturating_sub(22 + 65_535)))?;
+    let mut tail = Vec::new();
+    f.read_to_end(&mut tail)?;
+    f.rewind()?;
+    let at = tail.windows(END.len()).rposition(|w| w == END).ok_or(io::ErrorKind::InvalidData)?;
+    match tail.get(at + 10..at + 12) {
+        Some(&[a, b]) => Ok(usize::from(u16::from_le_bytes([a, b]))),
+        _ => Err(io::ErrorKind::InvalidData.into()),
+    }
+}
+
 /// The folder at `path` that holds a copy's list: itself, or the one folder in
 /// it named after a release (what somebody given a drive points at).
 fn folder(path: &Path) -> Option<PathBuf> {
@@ -77,7 +102,12 @@ impl Copy {
             let read = |name: &str, max| File::open(dir.join(name)).and_then(|f| read_up_to(f, max)).map_err(|_| none());
             (read(TEXT_NAME, MAX_TEXT)?, read(SIG_NAME, MAX_SIG)?, Place::Folder(dir))
         } else {
-            let mut z = ZipArchive::new(File::open(path).map_err(at(path))?).map_err(|_| none())?;
+            let mut file = File::open(path).map_err(at(path))?;
+            let said = said_to_hold(&mut file).map_err(|_| none())?;
+            let mut z = ZipArchive::new(file).map_err(|_| none())?;
+            if z.len() != said {
+                return Err(none());
+            }
             let holds = |n: &str| n.strip_suffix(TEXT_NAME).is_some_and(|d| d.is_empty() || d.matches('/').count() == 1);
             let name = z.file_names().flatten().find(|n| holds(n)).map(std::borrow::Cow::into_owned);
             let dir = name.as_deref().and_then(|n| n.strip_suffix(TEXT_NAME)).ok_or_else(none)?.to_string();
@@ -86,14 +116,6 @@ impl Copy {
         };
         let list = List::signed(&text, &sig, keys).ok_or_else(|| Trouble::Unsigned(path.to_path_buf()))?;
         Ok(Self { list, text, sig, place })
-    }
-
-    /// The folder it lies in, when it is one.
-    pub(crate) fn folder(&self) -> Option<&Path> {
-        match &self.place {
-            Place::Folder(p) => Some(p),
-            Place::Zip(..) => None,
-        }
     }
 
     /// The bytes of `f`, which are the released ones.
@@ -109,11 +131,12 @@ impl Copy {
         }
     }
 
-    /// Checks every file.
+    /// Checks every file, and that nothing was slipped in among them.
     ///
     /// # Errors
-    /// The first file that is missing or not the released one.
+    /// The first file that is missing, not the released one, or not 333's.
     pub(crate) fn check(&mut self, out: Out) -> Result<(), Trouble> {
+        self.unmixed()?;
         let (files, total) = (self.list.files.clone(), self.list.size());
         let mut done = 0;
         for f in &files {
@@ -124,27 +147,55 @@ impl Copy {
         Ok(())
     }
 
-    /// Files in its folder that are not 333's (what a desktop leaves in every
-    /// folder it opens aside).
-    pub(crate) fn extra(&self) -> Vec<String> {
-        const DESKTOP: [&str; 4] = [".DS_Store", "Thumbs.db", "desktop.ini", ".directory"];
-        let Some(root) = self.folder() else { return Vec::new() };
-        let known: std::collections::BTreeSet<&str> = self.list.files.iter().map(|f| f.path.as_str()).chain([TEXT_NAME, SIG_NAME]).collect();
-        let (mut out, mut todo) = (Vec::new(), vec![(root.to_path_buf(), String::new())]);
-        while let Some((dir, at)) = todo.pop() {
-            for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                let path = format!("{at}{name}");
-                let is_dir = e.file_type().is_ok_and(|t| t.is_dir());
-                if is_dir && known.iter().any(|k| k.starts_with(&format!("{path}/"))) {
-                    todo.push((e.path(), format!("{path}/")));
-                } else if !known.contains(path.as_str()) && !DESKTOP.contains(&name.as_str()) && !name.starts_with("._") {
-                    out.push(path);
+    /// What lies in it beside 333's own files (what desktops and drives leave by
+    /// themselves aside).
+    pub(crate) fn others(&mut self) -> Others {
+        let known: BTreeSet<&str> = self.list.files.iter().map(|f| f.path.as_str()).chain([TEXT_NAME, SIG_NAME]).collect();
+        let mut out = Others::default();
+        match &mut self.place {
+            Place::Folder(root) => {
+                let mut todo = vec![(root.clone(), String::new())];
+                while let Some((dir, at)) = todo.pop() {
+                    for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                        let name = e.file_name().to_string_lossy().into_owned();
+                        let path = format!("{at}{name}");
+                        // Of the entry itself: a link is never followed.
+                        let kind = e.file_type().ok();
+                        if kind.is_some_and(|t| t.is_dir()) {
+                            if !(at.is_empty() && beside::of_the_drive(&name)) {
+                                todo.push((e.path(), format!("{path}/")));
+                            }
+                        } else if !known.contains(path.as_str()) {
+                            let head = || File::open(e.path()).and_then(head_of).unwrap_or_default();
+                            out.add(path, kind.is_some_and(|t| t.is_file()), head);
+                        }
+                    }
+                }
+            }
+            Place::Zip(z, root) => {
+                let names: Vec<String> = z.file_names().flatten().map(std::borrow::Cow::into_owned).filter(|n| !n.ends_with('/')).collect();
+                for name in names {
+                    // What lies outside the copy's folder is unpacked beside it.
+                    let path = name.strip_prefix(root.as_str()).unwrap_or(&name).to_string();
+                    if name.starts_with(root.as_str()) && known.contains(path.as_str()) {
+                        continue;
+                    }
+                    let head = || z.by_name(&name).map_err(io::Error::other).and_then(head_of).unwrap_or_default();
+                    out.add(path, true, head);
                 }
             }
         }
-        out.sort();
+        out.planted.sort();
+        out.own.sort();
         out
+    }
+
+    /// Refuses a copy with something in it that a person could take for 333's.
+    ///
+    /// # Errors
+    /// The first such file.
+    pub(crate) fn unmixed(&mut self) -> Result<(), Trouble> {
+        self.others().planted.into_iter().next().map_or(Ok(()), |p| Err(Trouble::Extra(p)))
     }
 
     /// When its files say they were made: the list's time, on every computer.
@@ -238,7 +289,7 @@ impl Copy {
 
     /// Whether `path` is this very copy, whole.
     fn is_at(&self, path: &Path, keys: &KeySet) -> bool {
-        Self::open(path, keys).is_ok_and(|mut c| c.text == self.text && c.check_quietly())
+        Self::open(path, keys).is_ok_and(|mut c| c.text == self.text && c.unmixed().is_ok() && c.check_quietly())
     }
 
     fn check_quietly(&mut self) -> bool {

@@ -210,6 +210,15 @@ file <size> <SHA-256> <SHA3-256> <BLAKE2s-256> <path>
 - A program checks the signature first, then every file against all three
   digests. It refuses a copy with a file missing or changed, and never carries a
   file the list does not name.
+- It refuses a copy with something in it that a person could run or take for
+  333's: whoever is handed a folder opens the installer that catches their eye.
+  Any file the list does not name in `board/`, `install/`, `nano/`, `read/` or
+  `source/` is refused, anywhere in the folder a link, a file whose name starts
+  like one of 333's own, and a file of any kind but photos, sound, film, plain
+  text and documents. Those may lie beside 333's files: they are somebody's own.
+  What a desktop or a drive leaves by itself (`.DS_Store`, `Thumbs.db`) is passed
+  over. The same holds for a zip file, which is also refused when two files in it
+  have one name.
 - The checking keys come from the program that checks. A person who has no 333
   yet compares the SHA-256 of their installer with the number a running 333
   shows (`333-nano share numbers`); a number inside the folder proves nothing,

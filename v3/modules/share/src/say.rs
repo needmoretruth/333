@@ -2,6 +2,7 @@
 //! `--lines`, one `key value` line each for a window that says them in its own
 //! language.
 
+use std::io::IsTerminal;
 use std::io::Write as _;
 use std::path::PathBuf;
 
@@ -22,6 +23,8 @@ pub(crate) enum Trouble {
     Room(u64, u64),
     /// The place is not a folder.
     NoFolder(PathBuf),
+    /// This file is not 333's, and could be taken for it.
+    Extra(String),
     /// The place is inside the node's own home.
     Inside(PathBuf),
     /// Another run is at work on the copy.
@@ -45,6 +48,7 @@ impl Trouble {
             Self::Missing(_) => "missing",
             Self::Room(..) => "room",
             Self::NoFolder(_) => "no-folder",
+            Self::Extra(_) => "extra",
             Self::Inside(_) => "inside",
             Self::Busy => "busy",
             Self::Held(_) => "held",
@@ -59,7 +63,7 @@ impl Trouble {
         let about = match self {
             Self::None | Self::Busy => String::new(),
             Self::NotACopy(p) | Self::Unsigned(p) | Self::NoFolder(p) | Self::Inside(p) => p.display().to_string(),
-            Self::Changed(s) | Self::Missing(s) | Self::Held(s) | Self::Download(s) | Self::Files(s) => s.clone(),
+            Self::Changed(s) | Self::Missing(s) | Self::Extra(s) | Self::Held(s) | Self::Download(s) | Self::Files(s) => s.clone(),
             Self::Room(free, need) => format!("{free} {need}"),
         };
         format!("trouble {} {}", self.code(), about.replace('\n', " ")).trim_end().to_string()
@@ -74,9 +78,20 @@ impl std::fmt::Display for Trouble {
                 "There is no copy of 333 on this computer yet. Download one: 333-nano share get. Or take the one you were given: 333-nano share take FOLDER"
             ),
             Self::NotACopy(p) => write!(f, "{} is not a copy of 333.", p.display()),
-            Self::Unsigned(p) => write!(f, "Do not use the copy at {}. Its list of files is not signed by 333's release keys. Do not open its installers. Ask for another copy, or download one: 333-nano share get", p.display()),
-            Self::Changed(p) => write!(f, "Do not use this copy. {p} is not the file 333 released. Do not open its installers. Ask for another copy, or download one: 333-nano share get"),
+            Self::Unsigned(p) => write!(
+                f,
+                "Do not use the copy at {}. Its list of files is not signed by 333's release keys. Do not open its installers. Ask for another copy, or download one: 333-nano share get",
+                p.display()
+            ),
+            Self::Changed(p) => write!(
+                f,
+                "Do not use this copy. {p} is not the file 333 released. Do not open its installers. Ask for another copy, or download one: 333-nano share get"
+            ),
             Self::Missing(p) => write!(f, "This copy is not whole. {p} is missing. Ask for another copy, or download one: 333-nano share get"),
+            Self::Extra(p) => write!(
+                f,
+                "Do not use this copy. {p} is not part of 333: somebody put it there. Do not open it or the installers. Ask for another copy, or download one: 333-nano share get"
+            ),
             Self::Room(free, need) => write!(f, "Not enough room there: {} free, {} needed.", mb(*free), mb(*need)),
             Self::NoFolder(p) => write!(f, "{} is not a folder.", p.display()),
             Self::Inside(p) => write!(f, "{} is inside the node's own folder, which holds your name's keys. Choose another place.", p.display()),
@@ -116,12 +131,13 @@ impl Out {
         }
     }
 
-    /// How far a step has come.
+    /// How far a step has come: for a window, or for a person at a terminal. In a
+    /// file or another program it would be a line of noise for every step.
     pub(crate) fn at(self, done: u64, total: u64) {
-        if self.quiet {
+        let mut o = std::io::stdout();
+        if self.quiet || !(self.lines || o.is_terminal()) {
             return;
         }
-        let mut o = std::io::stdout();
         let _ = if self.lines { writeln!(o, "at {done} {total}") } else { write!(o, "\r{} of {}   ", mb(done.min(total)), mb(total)) };
         if !self.lines && done >= total {
             let _ = writeln!(o);

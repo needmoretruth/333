@@ -161,9 +161,27 @@ fn what_is_not_333s_is_named_and_the_nodes_home_is_refused() {
     let (root, keys) = release(&dir, 9);
     let share = Share::new(&dir.join("home"), keys.clone(), QUIET);
     share.take(&root).unwrap();
-    std::fs::write(root.join("install/333-NEW-setup.exe"), "x").unwrap();
     std::fs::write(root.join(".DS_Store"), "x").unwrap();
-    assert_eq!(Copy::open(&dir, &keys).unwrap().extra(), ["install/333-NEW-setup.exe"]);
+    std::fs::write(root.join("holiday.jpg"), "x").unwrap();
+    assert_eq!(Copy::open(&dir, &keys).unwrap().others().own, ["holiday.jpg"]);
+    share.check(&root).unwrap();
+    // Slipped in among 333's files, it is what the next person would open.
+    for planted in ["install/333-NEW-setup.exe", "333-setup.exe", "New/setup.exe"] {
+        let at = root.join(planted);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(&at, "x").unwrap();
+        let no = Err(Trouble::Extra(planted.into()));
+        assert_eq!((share.check(&root), share.take(&root)), (no.clone(), no), "{planted}");
+        // The same copy with it is not the same copy: another is written beside it.
+        share.give(&dir, false).unwrap();
+        let beside = dir.join("333-1.0.0-2");
+        if root.ends_with("333-1.0.0") {
+            assert!(beside.is_dir());
+            std::fs::remove_dir_all(&beside).unwrap();
+        }
+        std::fs::remove_file(&at).unwrap();
+    }
+    share.check(&root).unwrap();
     assert!(matches!(share.give(&dir.join("home/modules"), false), Err(Trouble::Inside(_))));
     assert!(matches!(share.give(&dir.join("nowhere"), false), Err(Trouble::NoFolder(_))));
     // An older copy does not take the place of the one kept.
@@ -171,6 +189,34 @@ fn what_is_not_333s_is_named_and_the_nodes_home_is_refused() {
     share.take(&old).unwrap();
     assert_eq!(share.kept().unwrap().list.issued, 9);
     let _ = std::fs::remove_dir_all(old.parent().unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_zip_with_something_slipped_in_is_refused() {
+    use std::io::Write;
+    let dir = fresh("zip-extra");
+    let (root, keys) = release(&dir, 9);
+    let share = Share::new(&dir.join("home"), keys.clone(), QUIET);
+    share.take(&root).unwrap();
+    share.give(&dir, true).unwrap();
+    let made = dir.join("333-1.0.0.zip");
+    share.check(&made).unwrap();
+    for (name, refused) in [("333-1.0.0/install/setup.exe", true), ("setup.exe", true), ("333-1.0.0/sea.jpg", false)] {
+        let with = dir.join("with.zip");
+        std::fs::copy(&made, &with).unwrap();
+        let mut z = zip::ZipWriter::new_append(std::fs::File::options().read(true).write(true).open(&with).unwrap()).unwrap();
+        z.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"x").unwrap();
+        z.finish().unwrap();
+        assert_eq!(matches!(share.check(&with), Err(Trouble::Extra(_))), refused, "{name}");
+    }
+    // Two files of one name: this reader sees one, another unpacks the other.
+    let mut twice = std::fs::read(&made).unwrap();
+    let end = twice.len() - 22;
+    twice[end + 10] += 1;
+    std::fs::write(&made, twice).unwrap();
+    assert!(share.check(&made).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

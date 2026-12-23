@@ -16,6 +16,7 @@
 
 #![forbid(unsafe_code)]
 
+mod beside;
 mod copy;
 mod get;
 mod places;
@@ -148,6 +149,7 @@ impl Share {
             );
             return Ok(());
         }
+        copy.unmixed()?;
         room(&self.dir, size)?;
         copy.keep_at(&self.kept_file(), self.out)?;
         self.out
@@ -184,8 +186,8 @@ impl Share {
             &format!("ok {} {}", c.list.version, c.list.files.len()),
             &format!("Genuine: 333 {}, all {} files as 333's release keys signed them.", c.list.version, c.list.files.len()),
         );
-        for e in c.extra() {
-            self.out.say(&format!("extra {e}"), &format!("Not part of 333, somebody put it there: {e}"));
+        for e in c.others().own {
+            self.out.say(&format!("own {e}"), &format!("Not 333's, somebody's own file, and not handed on: {e}"));
         }
         Ok(())
     }
