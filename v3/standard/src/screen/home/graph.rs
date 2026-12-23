@@ -422,7 +422,9 @@ impl Graph {
             return false;
         }
         self.left += gone.clamp(0.0, 0.06);
-        let mut moving = false;
+        // A frame shorter than a step cannot tell yet: the next one is drawn to
+        // see, or a quick screen would stop the movement halfway.
+        let mut moving = self.left < STEP;
         while self.left >= STEP {
             self.left -= STEP;
             moving = self.pull(STEP);
@@ -529,6 +531,16 @@ mod tests {
 
     fn shown(names: &Arc<Vec<Name>>, epoch: u64) -> Shown<'_> {
         Shown { names, epoch, connected: true, on: true, still: false }
+    }
+
+    #[test]
+    fn a_quick_screen_sees_a_movement_to_its_end() {
+        let mut g = graph();
+        g.take(&shown(&names(4, 3), 7));
+        g.take(&shown(&names(4, 0), 8));
+        assert!((0..240).all(|_| g.step(1.0 / 240.0, false)), "asks for the next frame all the while");
+        assert!(!run(&mut g, 40.0), "and rests after it");
+        assert!(!g.step(0.05, false));
     }
 
     #[test]
