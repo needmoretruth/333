@@ -158,6 +158,8 @@ mod invite;
 #[cfg(unix)]
 mod keep;
 #[cfg(unix)]
+mod killswitch;
+#[cfg(unix)]
 mod mainline;
 #[cfg(unix)]
 mod many;
