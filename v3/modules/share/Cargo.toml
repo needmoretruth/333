@@ -15,9 +15,10 @@ path = "src/main.rs"
 n333-modkit.workspace = true
 tokio.workspace = true
 n333-fetch = { path = "../fetch" }
-# A copy as one file. Stored only: what it holds is compressed already, and
-# without a compressor a copy is made byte for byte the same everywhere. MIT.
-zip = { version = "9.10", default-features = false }
+# A copy as one file. Installers are stored: they are compressed already. An app
+# handed on as it is installed is deflated, by flate2 in Rust alone. MIT.
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 # The free space of a drive, on every system. MIT OR Apache-2.0.
 fs4 = "1.1"
 

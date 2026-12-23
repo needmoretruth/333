@@ -321,9 +321,16 @@ fn module_command(home: &Home, name: &str, rest: &[&str]) -> Option<Result<Strin
         return None;
     }
     let added = n333_modkit::Registry::of_home(&home.dir).program(name);
-    let beside = std::env::current_exe().ok()?.with_file_name(format!("{}{name}", n333_modkit::PROGRAM_PREFIX));
+    let nano = std::env::current_exe().ok()?;
+    let beside = nano.with_file_name(n333_modkit::os::program_name(&format!("{}{name}", n333_modkit::PROGRAM_PREFIX)));
     let program = [added, beside].into_iter().find(|p| p.is_file())?;
-    let status = std::process::Command::new(&program).arg("--home").arg(&home.dir).args(rest).status();
+    let status = std::process::Command::new(&program)
+        .env(n333_modkit::NANO, &nano)
+        .env(n333_modkit::NANO_VERSION, env!("CARGO_PKG_VERSION"))
+        .arg("--home")
+        .arg(&home.dir)
+        .args(rest)
+        .status();
     Some(match status {
         Ok(s) if s.success() => Ok(String::new()),
         Ok(_) => Err(String::new()),

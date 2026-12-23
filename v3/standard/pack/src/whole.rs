@@ -73,6 +73,10 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
     for f in starting(release, "zero-")? {
         install(&f, &out.join("board").join(f.file_name().unwrap_or_default()), 0o644)?;
     }
+    // What tells the files of an app handed on as it was installed.
+    for f in starting(release, "333-app.")? {
+        install(&f, &out.join("app").join(f.file_name().unwrap_or_default()), 0o644)?;
+    }
     source(repo, rev, version, &out)?;
     let shown = |path: &str| output(Command::new("git").arg("-C").arg(repo).args(["show", &format!("{rev}:{path}")]));
     for (page, path, title, lang) in WRITINGS {

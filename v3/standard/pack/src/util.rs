@@ -10,6 +10,7 @@ pub(crate) type Result<T = ()> = std::result::Result<T, String>;
 /// program so it runs the same from any folder, container or computer.
 pub(crate) mod files {
     pub(crate) const DESKTOP: &str = include_str!("../../packaging/333-standard.desktop");
+    pub(crate) const INSTALL_SH: &str = include_str!("../../packaging/install.sh");
     pub(crate) const SPEC: &str = include_str!("../../packaging/333-standard.spec");
     pub(crate) const PKGBUILD: &str = include_str!("../../packaging/PKGBUILD");
     pub(crate) const ISS: &str = include_str!("../../packaging/333-standard.iss");

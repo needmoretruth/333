@@ -240,6 +240,7 @@ first byte for byte.
 | `board/` | the ESP32-S3 images |
 | `read/` | the Scripture and the other writings, as pages and as text |
 | `source/333-<version>.tar.gz` | the source of the release |
+| `app/` | the signed list of installed apps (section 7), from 0.333.2 |
 | `LICENSE`, `NOTICE`, `THIRD-PARTY.md`, `SHA256SUMS` | as in the release |
 | `333-copy.txt`, `333-copy.sig` | the list and its signature |
 
@@ -263,26 +264,71 @@ file <size> <SHA-256> <SHA3-256> <BLAKE2s-256> <path>
   and checked as `333-manifest-2.sig` is. The first line keeps a list and a
   manifest apart: neither reads as the other.
 - A program checks the signature first, then every file against all three
-  digests. It refuses a copy with a file missing or changed, and never carries a
-  file the list does not name.
-- It refuses a copy with something in it that a person could run or take for
-  333's: whoever is handed a folder opens the installer that catches their eye.
-  Any file the list does not name in `board/`, `install/`, `nano/`, `read/` or
-  `source/` is refused, anywhere in the folder a link, a file whose name starts
-  like one of 333's own, and a file of any kind but photos, sound, film, plain
-  text and documents. Those may lie beside 333's files: they are somebody's own.
-  What a desktop or a drive leaves by itself (`.DS_Store`, `Thumbs.db`) is passed
-  over. The same holds for a zip file, which is also refused when two files in it
-  have one name.
+  digests. A file with other bytes than the list says is never kept or handed on,
+  and neither is a file the list does not name.
+- Some of a copy is a copy too: the signed list whole, some of the files it names,
+  and a `START-HERE` of its own. Handed on for one kind of computer it is named
+  `333-<version>-windows`, `-mac`, `-linux` or `-nano`. A reader before 0.333.2
+  takes only a whole copy.
+- What lies in a copy and is not in its list stays where it is, and the person
+  is told. 333's files are taken all the same. A file is called planted, and the
+  person warned not to open it, when somebody could take it for 333's: any file in
+  `app/`, `board/`, `install/`, `nano/`, `read/` or `source/`, a link, a file whose
+  name starts like one of 333's own, and a file of any kind but photos, sound,
+  film, plain text and documents. The others are a person's own. What a desktop or
+  a drive leaves by itself (`.DS_Store`, `Thumbs.db`) is passed over. A zip file
+  that holds two files of one name is refused, since two programs can unpack it
+  differently.
 - The checking keys come from the program that checks. A person who has no 333
-  yet compares the SHA-256 of their installer with the number a running 333
-  shows (`333-nano share numbers`); a number inside the folder proves nothing,
-  since whoever changes a file can change the number beside it.
+  yet compares the SHA-256 of their installer with `SHA256SUMS` on the release's
+  page, or with the number the 333 of somebody else shows (`333-nano share
+  numbers`). A number from whoever handed the file over proves nothing: who
+  changes a file can change the number beside it.
 
-The module `share` (default) keeps one copy in the node's home, as the zip file:
-from the internet (`share get`, the list first, then the file, resumed where it
-stopped), or from a copy somebody handed over (`share take PATH`). `share give
-FOLDER [--zip]` writes it into a new folder or file and never replaces what is
-there; it checks what it wrote and takes away an unfinished copy. `share check
-PATH` checks a copy, `share read` prints the writings, `share forget` deletes the
-kept copy. Switched on, it looks for a newer copy once a day.
+## 7. An installed app handed on (protocol)
+
+A computer with 333 Standard and no internet holds all another of its kind needs:
+the app itself. It is handed on as the folder or zip file
+`333-<version>-app-<linux|mac|windows>-<arch>`, holding `START-HERE.html`,
+`START-HERE.ko.html`, `LICENSE`, `NOTICE` and the app: in the folder `app/`, laid out
+as the Windows installer lays it out on every system but the Mac, where it is
+`333 Standard.app`. It runs from there. On Linux `sh app/install.sh` puts it in the
+person's own folder and in their list of apps, without a password. A node alone is
+handed on as `333-<version>-nano-linux-<arch>`: `333-nano` and its released modules.
+
+What goes in is chosen by name, never by leaving things out: the programs, the
+modules of the signed manifest, the board images, the notices. A file of any other
+name in the app's folder is not read, and nothing of the node's home is. The same
+app makes the same bytes on every computer, and an app that was handed on makes
+them again.
+
+`333-app.txt` and `333-app.sig`, attached to the release, list the files of the
+installed app of every system. The form is that of `333-copy.txt` with `333-app 1`
+as the first line and the target first in every path
+(`x86_64-linux/333-standard`, `aarch64-macos/Contents/MacOS/333-nano`), signed by
+the key set of section 3. The packages workflow makes `333-app-<target>.txt` for each
+system from what it packs; `n333-sign app` checks the node and the modules in them
+against the signed manifest and signs them as one.
+
+- The list cannot be inside the app: on a Mac it would change the seal it has to
+  describe. A program that has the internet when somebody opens its export page
+  downloads it, keeps it, and puts it beside every app it hands on.
+- A reader checks an app against the list that came with it, one it keeps, or one it
+  downloads. With none of them it says the app is not checked yet and does not
+  keep it; it does the same for a release older than 0.333.2, which has no such list.
+- Before an app is handed on, its node and modules are checked against the signed
+  manifest it carries, and all of it against the list when that is known. Changed
+  files are not handed on.
+
+The module `share` (default) does all of this. `share export WHAT FOLDER [--folder]`
+writes one file (or a folder), and WHAT is `same` (this computer's own app, no
+internet needed), `windows`, `mac`, `linux`, `nano` or `all`; what is not here is
+downloaded first, and only that. It never replaces what is there, and takes away an
+unfinished file. `share get [WHAT]` downloads for later, resumed where it stopped.
+`share take PATH` checks what somebody handed over and keeps what is genuine; `share
+check PATH` only checks. `share numbers` shows the SHA-256 of each installer,
+`share read` prints the writings, `share give FOLDER [--zip]` writes the whole kept
+copy, `share forget` deletes what is kept. Downloads go the way the node goes: with
+Tor or a VPN chosen and off, nothing leaves. The window asks which release is the
+newest when its export page is opened, at most once a day. Switched on, the module
+looks for a newer copy once a day and downloads it.

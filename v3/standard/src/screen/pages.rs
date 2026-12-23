@@ -2,7 +2,7 @@
 //! writings ([`super::read`]) and the name's backup ([`super::backup`]). Each takes the window over, with a way back at
 //! its top.
 
-use super::{Cx, backup, read, setting, share};
+use super::{Cx, backup, explained, read, share};
 use crate::catalog::tr;
 use crate::ui::widgets::{button, card, divider, edge_button, section};
 use egui::{Align, Id, Rect, Ui, vec2};
@@ -89,7 +89,7 @@ pub(super) fn doors(ui: &mut Ui, cx: &Cx<'_>) {
             if i > 0 {
                 divider(ui, &t);
             }
-            let pressed = setting(ui, cx, tr(lang, name), tr(lang, about), |ui| button(ui, &t, tr(lang, press), false, true).clicked());
+            let pressed = explained(ui, cx, name, tr(lang, name), tr(lang, about), |ui| button(ui, &t, tr(lang, press), false, true).clicked());
             if pressed {
                 open(ui, page);
             }

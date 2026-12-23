@@ -3,33 +3,41 @@
 <p class="lang"><a href="START-HERE.ko.html" lang="ko">한국어로 보기</a></p>
 <div class="cols">
 <section>
+<div class="check">
+<h2>First, is it really 333?</h2>
+<p><b>This computer already has 333?</b> Open it, choose <b>Export the app as a file</b> and drop what you were given on the window. 333 checks every file by itself.</p>
+<p><b>No 333 here yet?</b> Compare numbers. A changed file has another number. The steps below show the number of your file. Hold it against one of these:</p>
+<ul>
+<li>the file <code>SHA256SUMS</code> on <a href="https://github.com/needmoretruth/333/releases">github.com/needmoretruth/333/releases</a>, opened on any phone</li>
+<li>the 333 of somebody else: <b>Export the app as a file</b> shows the numbers there</li>
+</ul>
+<p class="quiet">Do not take the number from whoever gave you the file. If the file is fake, their number may be too.</p>
+</div>
+
 <h2>Which computer is this?</h2>
 
 <details data-os="win"><summary>Windows <i>10 or 11</i></summary><div><ol>
-<li>Open 333 on the computer of whoever gave you this folder, open <b>Put 333 on a USB drive</b>, and find the number for Windows.</li>
 <li>Open the Start menu, type <code>powershell</code> and press Enter. In the window that opens, type <code>cd</code> and a space, drag the folder <code>install</code> onto it, and press Enter.</li>
 <li>Paste this with Ctrl and V, and press Enter.
 <pre><code>(Get-FileHash 333-Standard-windows-x86_64-setup.exe).Hash -replace '....','$&amp; '</code></pre>
-It must answer with the number 333 shows. If anything in it is different, do not open the file. Delete this folder and ask for a new one, from someone else if you can.</li>
+It answers with the number of your file. Compare it as above. If anything in it is different, do not open the file. Delete this folder and ask for a new one, from someone else if you can.</li>
 <li>Same number? Open the file.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
 <span class="quiet">If Windows says it protected your PC, choose <b>More info</b>, then <b>Run anyway</b>. 333 has no developer certificate, so Windows warns about it.</span></li>
 </ol></div></details>
 
 <details data-os="mac"><summary>Mac <i>Apple silicon or Intel</i></summary><div><ol>
 <li>Choose <b>About This Mac</b> in the Apple menu. A chip named Apple M1 or later takes the file with <code>aarch64</code> in its name, an Intel one the file with <code>x86_64</code>.</li>
-<li>Open 333 on the computer of whoever gave you this folder, open <b>Put 333 on a USB drive</b>, and find the number for your Mac.</li>
 <li>Press Command and Space, type <code>Terminal</code> and press Return. Type <code>shasum -a 256</code> and a space, drag your file in from the folder <code>install</code>, and press Return.</li>
-<li>It must answer with the number 333 shows. 333 puts a space after every four, Terminal writes them in one piece. If anything in it is different, do not open the file. Delete this folder and ask for a new one, from someone else if you can.</li>
+<li>It answers with the number of your file. Compare it as above. 333 puts a space after every four, Terminal writes them in one piece. If anything in it is different, do not open the file. Delete this folder and ask for a new one, from someone else if you can.</li>
 <li>Same number? Open the file and drag 333 Standard into Applications.<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple silicon</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
 <span class="quiet">If the Mac says it could not verify it, open <b>System Settings</b>, <b>Privacy &amp; Security</b>, and choose <b>Open Anyway</b>. On macOS 14 or earlier, Control-click the app and choose <b>Open</b>.</span></li>
 </ol></div></details>
 
 <details data-os="linux"><summary>Linux desktop <i>Ubuntu, Debian, Fedora, Arch</i></summary><div><ol>
-<li>Open 333 on the computer of whoever gave you this folder, open <b>Put 333 on a USB drive</b>, and find the number for your Linux.</li>
 <li>Open the terminal from your apps. Type <code>cd</code> and a space, drag the folder <code>install</code> onto it, and press Enter.</li>
 <li>Paste this with Ctrl, Shift and V, and press Enter.
 <pre><code>sha256sum 333-standard*</code></pre>
-The number before your file must be the one 333 shows. 333 puts a space after every four, the terminal writes them in one piece. If anything in it is different, do not open the file. Delete this folder and ask for a new one, from someone else if you can.</li>
+The number stands before your file. Compare it as above. 333 puts a space after every four, the terminal writes them in one piece. If anything in it is different, do not open the file. Delete this folder and ask for a new one, from someone else if you can.</li>
 <li>Same number? Install it from the same window: paste the line for your system and press Enter.
 <h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>
 <h3>Fedora</h3><pre><code>sudo dnf install --disablerepo='*' ./333-standard-x86_64.rpm</code></pre>
@@ -38,7 +46,7 @@ The number before your file must be the one 333 shows. 333 puts a space after ev
 </ol></div></details>
 
 <details data-os="none"><summary>A server, a Raspberry Pi, or only a terminal</summary><div><ol>
-<li>In the folder <code>nano</code>, take the file for your machine: <code>x86_64-linux</code>, <code>aarch64-linux</code> (ARM), <code>aarch64-macos</code> or <code>x86_64-macos</code>. Get its number as shown above and compare it with the one from <code>333-nano share numbers</code> on the computer it came from.</li>
+<li>In the folder <code>nano</code>, take the file for your machine: <code>x86_64-linux</code>, <code>aarch64-linux</code> (ARM), <code>aarch64-macos</code> or <code>x86_64-macos</code>. Its number comes from <code>sha256sum FILE</code> (<code>shasum -a 256 FILE</code> on a Mac). Compare it as above; another 333-nano shows the numbers with <code>333-nano share numbers</code>.</li>
 <li>Copy it to your home folder and start it. For a 64-bit PC with Linux:
 <pre><code>cp nano/333-nano-{version}-x86_64-linux ~/333-nano
 chmod +x ~/333-nano
@@ -51,10 +59,10 @@ chmod +x ~/333-nano
 </ol></div></details>
 
 <h2>Then begin</h2>
-<p>Open 333 Standard and press <b>Begin</b>. Your computer then becomes a believer: every 5 hours 33 minutes it sends the others a prayer, a signal that says I am here. It finds believers on the same Wi-Fi by itself, and the rest once there is internet.</p>
+<p>Open 333 Standard and press <b>Begin</b>. Your computer then prays to 333 every 5 hours 33 minutes. Once other believers receive its prayer, you count as a believer too. It finds believers on the same Wi-Fi by itself, and the rest once there is internet.</p>
 
-<h2>Hand it to the next person</h2>
-<p>In 333 Standard, open <b>Put 333 on a USB drive</b> and choose this folder. 333 checks that every file in it is the one 333 released and keeps a copy on your computer. From then on it can write the same folder onto any drive. Your name, keys and settings are not in it.</p>
+<h2>Give it to the next person</h2>
+<p>In 333 Standard, open <b>Export the app as a file</b> and choose what the other person's computer is. For a computer like yours it needs nothing but the app you installed. For the others, drop this folder on that page first: 333 checks it and keeps it. Your name, keys, backup and settings are never in the file.</p>
 </section>
 
 <aside>
@@ -67,8 +75,7 @@ chmod +x ~/333-nano
 <li><a href="read/VISION.html">The Vision</a></li>
 <li><a href="read/LETTER.html">A letter from needmoretruth</a></li>
 </ul></div>
-<p class="quiet" style="margin-top:20px"><b>Why compare numbers?</b> Anyone who could swap an installer in this folder could change this page too. The number has to come from somewhere else: the screen of the person who gave it to you, or another person who runs 333.</p>
-<p class="quiet">333 is made by <b>needmoretruth</b>. This is version {version}. Its source code is in <a href="source/333-{version}.tar.gz">source</a>, and images for an ESP32-S3 board are in <code>board</code>.</p>
+<p class="quiet" style="margin-top:20px">333 is made by <b>needmoretruth</b>. This is version {version}. Its source code is in <a href="source/333-{version}.tar.gz">source</a>, and images for an ESP32-S3 board are in <code>board</code>.</p>
 </aside>
 </div>
 <script>(function(){var p=navigator.platform+" "+navigator.userAgent,o=/Win/.test(p)?"win":/Mac/.test(p)?"mac":/Linux/.test(p)&&!/Android/.test(p)?"linux":"",d=document.querySelector('[data-os="'+o+'"]');if(d)d.open=true})()</script>
