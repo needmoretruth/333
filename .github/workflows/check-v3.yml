@@ -64,7 +64,7 @@ jobs:
           (cd modules && cargo build --release --locked -p n333-mod-update)
           mkdir "$RUNNER_TEMP/bin"
           cp target/release/{333-nano,333-mod-tor,n333-lab,n333-sign} modules/target/release/333-mod-update "$RUNNER_TEMP/bin/"
-      - run: sudo unshare -nm --pid --fork --kill-child --mount-proc sh -c 'mount -t tmpfs none /run/systemd/resolve; mount -t tmpfs none /run/dbus; ip link set lo up; exec "$0" "$@"' "$RUNNER_TEMP/bin/n333-lab" tor-off "$RUNNER_TEMP/bin/333-nano" "$RUNNER_TEMP/lab"
+      - run: sudo unshare -nm --pid --fork --kill-child --mount-proc sh -c 'mount -t tmpfs none /run/systemd/resolve; mount -t tmpfs none /run/dbus; touch "$(readlink -m /etc/resolv.conf)"; ip link set lo up; exec "$0" "$@"' "$RUNNER_TEMP/bin/n333-lab" tor-off "$RUNNER_TEMP/bin/333-nano" "$RUNNER_TEMP/lab"
       - if: failure()
         run: sudo tail -n 40 "$RUNNER_TEMP"/lab/*/log || true
 
