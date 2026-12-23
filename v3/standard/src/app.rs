@@ -92,7 +92,7 @@ impl App {
     /// the same height for a second and a half with the node's state in it
     /// (the first answers fill the modules and lines in over a few frames).
     fn fit_height(&mut self, ctx: &egui::Context, height: f32, answered: bool) {
-        if !self.fit || !answered || self.prefs.expert {
+        if !self.fit || !answered || self.prefs.expert || screen::manual::reading(ctx) {
             return;
         }
         let now = ctx.input(|i| i.time);
@@ -155,11 +155,16 @@ impl eframe::App for App {
             guess: self.guess.as_ref(),
         };
         let page = Margin { left: tokens::PAGE, right: tokens::PAGE, top: 0, bottom: 0 };
-        if screen::has_foot(&cx) {
+        if screen::has_foot(&cx) && !screen::manual::reading(&ctx) {
             let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
             Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, &mut cx));
         }
         let shown = CentralPanel::default().frame(Frame::new().fill(t.ground)).show(ui, |ui| {
+            // The manual has a scroll of its own, so the page behind it stays where it was.
+            if screen::manual::reading(ui.ctx()) {
+                screen::manual::window(ui, &mut cx);
+                return 0.0;
+            }
             let shown = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 // The mark's light at the top left, scrolling away with the page as on the sites.
                 crate::ui::face::page_light(ui.painter(), ui.max_rect().min, ui.max_rect().width(), &t);

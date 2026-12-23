@@ -8,7 +8,9 @@ mod choose;
 pub mod draft;
 mod expert;
 mod extra;
+mod figures;
 mod first;
+pub mod manual;
 mod me;
 mod modules;
 mod name;
@@ -28,6 +30,7 @@ use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, card, para, row, segments, theme_switch};
 use draft::Draft;
 use egui::{Align, Id, Layout, RichText, Ui};
+pub use figures::FIGURES;
 
 /// What a frame of the screen draws from and hands back.
 pub struct Cx<'a> {
@@ -68,6 +71,12 @@ const BESIDE: f32 = 240.0;
 /// the sentence that says what it is and what the control changes, if any.
 /// Returns what `control` returns.
 pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
+    explained(ui, cx, "", name, about, control)
+}
+
+/// [`setting`], with an "i" beside the name that opens what the manual says of
+/// the row `key` (its catalogue key; no "i" where the manual has nothing).
+fn explained<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
     let t = cx.t;
     let left = ui.cursor().left();
     // Where the control begins, which leaves the sentence the room before it.
@@ -76,7 +85,7 @@ pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, name: &str, about: &str, cont
         ui,
         tokens::ROW,
         |ui| {
-            widgets::line(ui, RichText::new(name).size(tokens::TEXT));
+            named(ui, cx, key, RichText::new(name).size(tokens::TEXT));
         },
         |ui| {
             let out = control(ui);
@@ -99,7 +108,27 @@ pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, name: &str, about: &str, cont
         });
         ui.add_space(14.0);
     }
+    manual::under(ui, cx, key);
     out
+}
+
+/// A row's name and the "i" of `key` after it; a long name is cut before it.
+fn named(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: RichText) {
+    let mark = if crate::manual::find(cx.lang, key).is_some() { 20.0 + tokens::GAP } else { 0.0 };
+    ui.scope(|ui| {
+        ui.set_max_width((ui.available_width() - mark).max(0.0));
+        widgets::line(ui, name);
+    });
+    manual::mark(ui, cx, key);
+}
+
+/// A section's name over its card with the "i" of `key`, and what it opens.
+fn section_explained(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
+    ui.add_space(tokens::GAP_CARD);
+    let name = RichText::new(tr(cx.lang, key)).family(crate::ui::fonts::strong()).size(tokens::SECTION).color(cx.t.ink);
+    row(ui, 26.0, |ui| named(ui, cx, key, name), |_| ());
+    ui.add_space(12.0);
+    manual::under(ui, cx, key);
 }
 
 /// The header: the sites' lockup (the N, 333's candles and name), the theme
@@ -122,6 +151,7 @@ fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
             if theme_switch(ui, &t, tr(lang, "theme")).clicked() {
                 cx.new_theme = Some(if t.dark { crate::ui::theme::Theme::Light } else { crate::ui::theme::Theme::Dark });
             }
+            manual::door(ui, cx);
         },
     );
     widgets::divider(ui, &t);
@@ -170,7 +200,8 @@ pub fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
 /// Draws the whole window into `ui`.
 pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     let width = ui.available_width().min(tokens::PAGE_WIDTH);
-    let side = ((ui.available_width() - width) / 2.0).max(0.0);
+    let side = manual::column(ui, ui.available_width(), width);
+    let right = ui.max_rect().left() + side + width;
     ui.with_layout(Layout::top_down(Align::Min), |ui| {
         ui.horizontal(|ui| {
             ui.add_space(side);
@@ -201,4 +232,5 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
             });
         });
     });
+    manual::side(ui, cx, right);
 }

@@ -60,7 +60,8 @@ fn lerp_colour(a: Color32, b: Color32, t: f32) -> Color32 {
 /// The small round "i" that opens and closes an explanation.
 pub fn info(ui: &mut Ui, t: &Tokens, id: Id, open: bool, name: &str) -> Response {
     let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
-    let response = ui.interact(rect.expand(6.0), id, Sense::click());
+    // As large as a finger wants, past the round it shows.
+    let response = ui.interact(rect.expand(12.0), id, Sense::click());
     let c = rect.center();
     let colour = if open || response.hovered() { t.ink } else { t.faint };
     if open || response.hovered() {
