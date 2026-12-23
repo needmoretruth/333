@@ -30,12 +30,6 @@ pub(crate) struct Change {
 /// The lock of a running node.
 pub(crate) struct Lock {
     choice: Choice,
-    /// The node keeps to Tor and its Tor is off (`crate::hold`): it goes through a
-    /// VPN, but not through an interface picked as one that is none, such as the
-    /// home network's own, whose address is this computer's.
-    only_vpn: bool,
-    /// The interface chosen is up and refused for that.
-    pub(crate) refused: bool,
     up: Option<Tunnel>,
     /// The port the node listens on through the VPN, if it listens.
     port: Option<u16>,
@@ -55,7 +49,6 @@ impl Lock {
     /// When the proxy finds no loopback port.
     pub(crate) fn start(
         choice: Choice,
-        only_vpn: bool,
         s: &crate::home::Settings,
         tx: UnboundedSender<Input>,
         sealing: Arc<Sealing>,
@@ -65,17 +58,14 @@ impl Lock {
         egress::set_resolvers(s.vpn_dns.iter().filter_map(|r| r.parse().ok()).collect());
         let listen: Option<SocketAddr> = s.bind.as_ref().or(s.listen.as_ref()).and_then(|l| l.parse().ok());
         let proxy = crate::proxy::start()?;
-        let mut lock = Self { choice, only_vpn, refused: false, up: None, port: listen.map(|l| l.port()), listener: None, proxy, tx, sealing, doors };
+        let mut lock = Self { choice, up: None, port: listen.map(|l| l.port()), listener: None, proxy, tx, sealing, doors };
         lock.look();
         Ok(lock)
     }
 
     /// The VPN's interface now; returns what changed.
     pub(crate) fn look(&mut self) -> Change {
-        let seen = vpn::interfaces();
-        let found = vpn::interface(&self.choice, &seen);
-        self.refused = self.only_vpn && found.is_some_and(|s| !s.looks_vpn());
-        let now = found.filter(|_| !self.refused).and_then(vpn::Seen::tunnel);
+        let now = vpn::find(&self.choice, &vpn::interfaces());
         if now == self.up {
             return Change::default();
         }

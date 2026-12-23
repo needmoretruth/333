@@ -19,7 +19,7 @@
 
 use crate::key::{SourceKey, hex, unhex};
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::PathBuf;
 
 /// One installed module.
@@ -43,8 +43,10 @@ pub struct Registry {
 }
 
 fn read_lines(path: &PathBuf) -> io::Result<Vec<Vec<String>>> {
-    match fs::read_to_string(path) {
-        Ok(t) => Ok(t.lines().map(|l| l.split(' ').map(str::to_string).collect()).collect()),
+    match fs::read(path) {
+        // A line that is no text any more is no module, and no reason to start no node:
+        // `way` stops the node whose Tor was on it, and says so.
+        Ok(b) => Ok(String::from_utf8_lossy(&b).lines().map(|l| l.split(' ').map(str::to_string).collect()).collect()),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(e),
     }
@@ -57,7 +59,10 @@ fn read_lines(path: &PathBuf) -> io::Result<Vec<Vec<String>>> {
 /// When the file cannot be written.
 pub fn replace(path: &PathBuf, text: &[u8]) -> io::Result<()> {
     let tmp = path.with_extension("new");
-    fs::write(&tmp, text)?;
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(text)?;
+    f.sync_all()?;
+    drop(f);
     fs::rename(&tmp, path)
 }
 

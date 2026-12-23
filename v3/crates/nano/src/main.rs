@@ -45,6 +45,10 @@ struct Args {
     /// How many threes the new name is to start with (`--threes N`): more
     /// than three takes a search on every thread (spec/stable.md 4.4).
     threes: Option<u8>,
+    /// How this computer connects, said as a name is made or brought here
+    /// (`--vpn NAME`, `--direct`; Tor is `--with arti`).
+    vpn: Option<String>,
+    direct: bool,
     command: Vec<String>,
 }
 
@@ -96,10 +100,26 @@ fn parse() -> Result<Args, String> {
             "--encrypt" => a.encrypt = Some(it.next().as_deref().and_then(Encrypt::parse).ok_or_else(usage)?),
             "--node" => a.node = Some(it.next().map(PathBuf::from).ok_or_else(usage)?),
             "--threes" => a.threes = Some(it.next().as_deref().and_then(name::parse).ok_or_else(|| say("name.bad_threes", &[]))?),
+            "--vpn" => a.vpn = Some(it.next().ok_or_else(usage)?),
+            "--direct" => a.direct = true,
             _ => a.command.push(w),
         }
     }
+    if a.direct && (a.vpn.is_some() || a.with.iter().any(|m| transport_of(m).is_some())) {
+        return Err(say("direct.one_way", &[]));
+    }
+    // Only a new name takes them: elsewhere they would be read and do nothing.
+    if (a.direct || a.vpn.is_some()) && !matches!(a.command.first().map(String::as_str), Some("begin" | "join" | "enter" | "restore")) {
+        return Err(usage());
+    }
     Ok(a)
+}
+
+/// The Tor module a `--with` word names: by its name or by its program's file.
+fn transport_of(word: &str) -> Option<&'static str> {
+    let file = std::path::Path::new(word).file_name()?.to_str()?;
+    let name = file.strip_prefix(n333_modkit::PROGRAM_PREFIX).and_then(|n| n.split('-').next()).unwrap_or(file);
+    n333_modkit::TRANSPORTS.into_iter().find(|t| *t == name)
 }
 
 pub(crate) fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
@@ -107,15 +127,16 @@ pub(crate) fn io_error(what: &std::path::Path, e: &std::io::Error) -> String {
 }
 
 /// Saves the settings a home that has no identity yet starts with (the
-/// command line's entry choices; `join` the invitation to join by) and adds
-/// the `--with` modules; returns what adding them said. Refused when the home
-/// already has an identity.
-fn prepare(args: &Args, join: Option<String>) -> Result<String, String> {
+/// command line's entry choices; `join` the invitation to join by), adds the
+/// `--with` modules and takes the way the command line names; returns what
+/// adding them said. Refused when the home already has an identity, and for a
+/// name `used` before when nothing says how this computer connects.
+fn prepare(args: &Args, join: Option<String>, used: bool) -> Result<String, String> {
     let home = &args.home();
     if let Some((_, inc)) = home.identities().map_err(|e| io_error(&home.dir, &e))?.first() {
         return Err(say("begin.exists", &[&inc.identity().text()]));
     }
-    let mut s = home.settings().unwrap_or_default();
+    let mut s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
     let c = &args.choices;
     s = Settings { net: args.net.unwrap_or(s.net), listen: args.listen.clone().or(s.listen), join, genesis: c.genesis.clone().or(s.genesis), ..s };
     s.neighbours = c.neighbours.unwrap_or(s.neighbours);
@@ -130,7 +151,17 @@ fn prepare(args: &Args, join: Option<String>) -> Result<String, String> {
     s.encrypt = args.encrypt.unwrap_or(s.encrypt);
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
     let _ = n333_modkit::os::make_private_dir(&home.dir);
-    with_modules(args)
+    if args.direct {
+        direct::choose(home)?;
+    }
+    if let Some(name) = &args.vpn {
+        vpn::choose(home, name, false)?;
+    }
+    let added = with_modules(args)?;
+    if used {
+        direct::chosen_for_a_used_name(home)?;
+    }
+    Ok(added)
 }
 
 /// Makes a new identity from a new backup in the home and stores its presence
@@ -140,13 +171,13 @@ fn prepare(args: &Args, join: Option<String>) -> Result<String, String> {
 /// joining one. With `--node FILE` it makes a node of the identity in FILE
 /// instead (`crate::nodes`): no new identity, no backup.
 fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<(String, String), String> {
-    let added = prepare(args, join)?;
+    let added = prepare(args, join, args.node.is_some())?;
     let home = &args.home();
     let s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
     if let Some(file) = &args.node {
         let from = nodes::read(file)?;
         let node = nodes::make(home, &from, args.threes)?;
-        return Ok((from.inception.identity().text(), added + "\n\n" + &say("node.made", &[&node])));
+        return Ok((from.inception.identity().text(), added + "\n\n" + &say("node.made", &[&node]) + &direct::first_way(home)?));
     }
     let backup = Backup::from_bytes(OsPlatform::default().random());
     let epoch = epoch_at(unix_now(), s.net);
@@ -154,6 +185,8 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     let unnamed = Local::unnamed_from(&backup, epoch, s.height, suite);
     let (nonce, found) = name::find(&home.dir, &unnamed, epoch, args.threes.unwrap_or(0))?;
     let (local, upper) = unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))?;
+    // Its way before its name: a name in a home that says no way is one brought there.
+    let said = direct::first_way(home)?;
     home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
@@ -163,7 +196,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     {
         return Err(say("begin.bad_file", &[]));
     }
-    Ok((text, found + &added + "\n\n" + &say("backup.show", &[&recover::shown(&backup)])))
+    Ok((text, found + &added + "\n\n" + &say("backup.show", &[&recover::shown(&backup)]) + &said))
 }
 
 /// Starts a new network; `file` is the path of `333.txt`, which the program does
@@ -216,6 +249,10 @@ fn with_modules(args: &Args) -> Result<String, String> {
     let home = args.home();
     let have: Vec<String> = n333_modkit::Registry::of_home(&home.dir).modules().map(|m| m.into_iter().map(|m| m.name).collect()).unwrap_or_default();
     let mut out = String::new();
+    // One this home already has, switched off, is switched on: asked for here, it is to run.
+    for t in args.with.iter().filter_map(|m| transport_of(m)) {
+        n333_modkit::Registry::of_home(&home.dir).set_off(t, false).map_err(|e| io_error(&home.dir, &e))?;
+    }
     for name in args.with.iter().filter(|n| !have.contains(n)) {
         out.push('\n');
         out.push_str(&manage::command(&home, &["add", name]).map_err(|e| say("with.failed", &[name, &e]))?);
@@ -276,7 +313,7 @@ fn restoring(args: &Args, rest: &[&str]) -> Result<String, String> {
         [invite] => check_invite(invite).map(|()| Some((*invite).to_string()))?,
         _ => return Err(say("usage", &[])),
     };
-    restore::restore(&args.home(), prepare(args, join)?)
+    restore::restore(&args.home(), prepare(args, join, true)?)
 }
 
 /// The node `restore` starts to look with: no identity, and an end of its own
@@ -285,6 +322,12 @@ fn seek(args: &Args, until: &str) -> Result<String, String> {
     let until = until.parse().map_err(|_| say("usage", &[]))?;
     runtime()?.block_on(n333_run_std::run_until(args.home(), Some(until))).map_err(|e| io_error(&args.home().dir, &e))?;
     Ok(String::new())
+}
+
+/// Why no node answers, with what holds it back or keeps it from starting.
+fn not_running(home: &Home) -> String {
+    let broken = home.settings().err().map(|e| format!("\n{}", io_error(&home.dir.join("settings"), &e))).unwrap_or_default();
+    say("not_running", &[]) + &broken + &direct::held_line(home)
 }
 
 fn command(args: &Args) -> Result<String, String> {
@@ -324,7 +367,7 @@ fn command(args: &Args) -> Result<String, String> {
         }
         ["start"] => life::start(&args.home()),
         ["stop"] => life::stop(&args.home()),
-        ["status"] => life::ask(&args.home(), "status").ok_or_else(|| say("not_running", &[])).map(|lines| status::show(&lines)),
+        ["status"] => life::ask(&args.home(), "status").ok_or_else(|| not_running(&args.home())).map(|lines| status::show(&lines)),
         ["invite"] => life::ask(&args.home(), "invite").ok_or_else(|| say("not_running", &[])).map(|l| match l.trim().strip_prefix("invite ") {
             Some(i) if i != "-" => i.to_string(),
             _ => say("invite.none", &[]),

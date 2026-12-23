@@ -35,22 +35,15 @@ pub(crate) fn tell(home: &Home) -> Option<String> {
 
 /// How downloads leave: through Tor once a transport is on (and only then),
 /// else under the VPN lock through the node's VPN proxy (only while the node runs
-/// and the VPN is on), else directly, unless the home keeps to Tor and its Tor is
-/// off: then not at all (`n333_modkit::way`).
+/// and the VPN is on), directly in a home that connects so, and not at all while
+/// the home is held back (`n333_modkit::way`).
 fn route(home: &Home) -> Result<Route, String> {
-    let way = way(&home.dir).map_err(|e| e.to_string())?;
-    let Way::Tor(t) = way else {
-        let vpn = home.settings().map_err(|e| e.to_string())?.vpn;
-        let Some(vpn) = vpn else {
-            return if way == Way::Direct { Ok(Route::Direct) } else { Err(say("module.held", &[])) };
-        };
-        let status = ask(home, "status").unwrap_or_default();
-        let line = status.lines().find(|l| l.starts_with("vpn ")).unwrap_or_default();
-        let socks = line.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|s| s.parse().ok());
-        return match socks {
-            Some(p) if line.contains(" up=1") => Ok(Route::Socks(p)),
-            _ => Err(say("module.vpn_wait", &[&vpn.name])),
-        };
+    let state = n333_modkit::way::state(&home.dir).map_err(|e| e.to_string())?;
+    let t = match state.way {
+        Way::Tor(t) => t,
+        Way::Direct => return Ok(Route::Direct),
+        Way::Held(_) => return Err(say("module.held", &[])),
+        Way::Vpn => return through_vpn(home, state.vpn.as_deref().unwrap_or_default()),
     };
     let status = ask(home, "status").unwrap_or_default();
     let line = status.lines().find_map(|l| l.strip_prefix(&format!("transport {t} "))).unwrap_or_default();
@@ -58,6 +51,17 @@ fn route(home: &Home) -> Result<Route, String> {
     match socks {
         Some(p) if line.contains("ready=1") => Ok(Route::Socks(p)),
         _ => Err(say("module.tor_wait", &[&t])),
+    }
+}
+
+/// The node's VPN proxy, while the VPN is on.
+fn through_vpn(home: &Home, vpn: &str) -> Result<Route, String> {
+    let status = ask(home, "status").unwrap_or_default();
+    let line = status.lines().find(|l| l.starts_with("vpn ")).unwrap_or_default();
+    let socks = line.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|s| s.parse().ok());
+    match socks {
+        Some(p) if line.contains(" up=1") => Ok(Route::Socks(p)),
+        _ => Err(say("module.vpn_wait", &[vpn])),
     }
 }
 
@@ -104,14 +108,7 @@ fn rollback(home: &Home, name: &str) -> Result<String, String> {
     keep_previous(&reg, name, &old.version)?;
     put(&reg.program(name), &bytes)?;
     reg.record(old.clone()).map_err(|e| e.to_string())?;
-    let told = tell(home)
-        .map(|t| {
-            format!(
-                "
-{t}"
-            )
-        })
-        .unwrap_or_default();
+    let told = tell(home).map(|t| format!("\n{t}")).unwrap_or_default();
     Ok(format!("{}{told}", say("module.rolled_back", &[name, &old.version])))
 }
 

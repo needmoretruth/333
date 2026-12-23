@@ -48,8 +48,7 @@ fn head(lines: &str, out: &mut String) {
     let age = |k: &str| value(k).parse::<u64>().ok();
     let (dialled, reached) = (age("contact-age"), age("reached-age"));
     let net = value("net").parse::<u64>().unwrap_or(19_980);
-    // What stops everything first: Tor off in a home that keeps to it, or the
-    // VPN of the VPN lock.
+    // What stops everything first: a node held back, or the VPN of the VPN lock.
     let held = crate::direct::in_status(lines);
     if let Some(v) = vpn(lines).filter(|_| held.is_none()) {
         line(v);
@@ -323,7 +322,7 @@ mod tests {
         assert!(t.contains("  meet: cannot listen"), "{t}");
         assert!(show("vpn Proton VPN up=0 socks=127.0.0.1:9\n").contains("VPN lock: Proton VPN is off"), "the lock holds back");
         assert!(show("vpn wg0 up=1 socks=127.0.0.1:9\n").contains("VPN lock: through wg0 only"), "the lock lets through");
-        let held = show("neighbours 0\ntransport tor ready=0\ntor-held tor\nmodule tor version=1 state=off ready=0 restarts=0\n");
+        let held = show("neighbours 0\ntransport tor ready=0\nway-held tor\nmodule tor version=1 state=off ready=0 restarts=0\n");
         assert!(held.starts_with("Not connected: Tor is off") && held.contains("333-nano module on tor") && !held.contains("waiting"), "{held}");
         let waiting = show("neighbours 0\ntransport tor ready=0\n");
         assert!(waiting.contains("Through tor: waiting"), "{waiting}");

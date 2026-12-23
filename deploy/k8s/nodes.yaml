@@ -43,7 +43,11 @@ spec:
             - -euc
             - |
               n="/bin333/333-nano --home /data"
-              [ -e /data/settings ] || base64 -d /founder/founder.tgz | tar -xz -C /data
+              if [ ! -e /data/settings ]; then
+                base64 -d /founder/founder.tgz | tar -xz -C /data
+                # A public node: its address is in its name's records. A release without this command needs none.
+                $n direct yes || true
+              fi
               grep -q '^bind ' /data/settings || printf '\nbind [::]:3333\n' >> /data/settings
               # The WebSocket gateway browser tabs reach the network by, through the site's /gateway (spec 13.1).
               grep -q '^websocket ' /data/settings || printf '\nwebsocket [::]:3335\n' >> /data/settings
@@ -164,6 +168,7 @@ spec:
               n="/bin333/333-nano --home /data"
               if [ ! -e /data/settings ]; then
                 (umask 077 && base64 -d /founder/node-2 > /tmp/node)
+                $n direct yes || true
                 $n --listen "$ADDRESS:3334" --no-nearby --node /tmp/node enter
                 rm -f /tmp/node
               fi

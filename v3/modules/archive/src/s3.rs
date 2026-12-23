@@ -16,7 +16,7 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 /// How the bucket is reached: as the node dials (`crate::node::status` sets it
 /// at each look), so under Tor or the VPN lock the uploads go the same way and
 /// while that way is down nothing goes.
-static ROUTE: RwLock<Via> = RwLock::new(Via::Direct);
+static ROUTE: RwLock<Via> = RwLock::new(Via::Down);
 
 /// Sets how the bucket is reached from now on.
 pub(crate) fn set_route(via: Via) {

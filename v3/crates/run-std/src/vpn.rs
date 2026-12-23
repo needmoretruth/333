@@ -147,21 +147,15 @@ pub fn interfaces() -> Vec<Seen> {
     out
 }
 
-/// The interface of the chosen VPN among `seen`, while it is up: the one of that
-/// name, else a point-to-point one holding the address the choice kept.
-#[must_use]
-pub fn interface<'a>(choice: &Choice, seen: &'a [Seen]) -> Option<&'a Seen> {
-    let up = |s: &&Seen| s.tunnel().is_some();
-    seen.iter().find(|s| s.name == choice.name).filter(up).or_else(|| {
-        let addr = choice.addr?;
-        seen.iter().filter(|s| s.p2p && s.addrs.contains(&addr)).find(up)
-    })
-}
-
-/// The chosen VPN among `seen`, while it is up ([`interface`]).
+/// The chosen VPN among `seen`, while it is up: the interface of that name, else
+/// a point-to-point one holding the address the choice kept.
 #[must_use]
 pub fn find(choice: &Choice, seen: &[Seen]) -> Option<Tunnel> {
-    interface(choice, seen).and_then(Seen::tunnel)
+    if let Some(t) = seen.iter().find(|s| s.name == choice.name).and_then(Seen::tunnel) {
+        return Some(t);
+    }
+    let addr = choice.addr?;
+    seen.iter().filter(|s| s.p2p && s.addrs.contains(&addr)).find_map(Seen::tunnel)
 }
 
 #[cfg(test)]

@@ -266,7 +266,8 @@ impl Home {
                 "history" => s.history = v.parse().map_err(|_| io::ErrorKind::InvalidData)?,
                 "affiliation" => s.affiliation = v.to_string(),
                 "message" => s.message = v.to_string(),
-                "vpn" => s.vpn = crate::vpn::Choice::parse(v),
+                // Never read as no VPN: the node would connect outside it.
+                "vpn" => s.vpn = Some(crate::vpn::Choice::parse(v).ok_or(io::ErrorKind::InvalidData)?),
                 "vpn-dns" => s.vpn_dns.push(v.to_string()),
                 "switch" => s.switch = Some(parse_switch(v).ok_or(io::ErrorKind::InvalidData)?),
                 _ if k.starts_with("mod.") => s.modules.push((k.to_string(), v.to_string())),
@@ -276,7 +277,8 @@ impl Home {
         Ok(s)
     }
 
-    /// Writes the settings.
+    /// Writes the settings, whole or not at all: a power cut leaves the old file or
+    /// the new one, never one that lost its last lines.
     ///
     /// # Errors
     /// When the file cannot be written.
@@ -315,7 +317,18 @@ impl Home {
         for (k, v) in &s.modules {
             out.push_str(&format!("{k} {v}\n"));
         }
-        fs::write(self.dir.join("settings"), out)
+        // The file itself where a link leads to it, with its own permissions.
+        let to = self.dir.join("settings");
+        let to = fs::canonicalize(&to).unwrap_or(to);
+        let next = to.with_extension("new");
+        let mut f = fs::File::create(&next)?;
+        if let Ok(m) = fs::metadata(&to) {
+            fs::set_permissions(&next, m.permissions())?;
+        }
+        f.write_all(out.as_bytes())?;
+        f.sync_all()?;
+        drop(f);
+        fs::rename(&next, to)
     }
 
     /// Stores a new identity. The file is readable by its owner only.

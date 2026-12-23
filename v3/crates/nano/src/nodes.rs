@@ -83,6 +83,7 @@ fn build(home: &Home, from: &Stored, n: u32, threes: Option<u8>) -> Result<Vec<(
 /// Stores nodes `build` made in `home` (no node running there): their files,
 /// and their chains in the journal.
 fn store(home: &Home, made: &[(Local, Vec<u8>)]) -> Result<Vec<String>, String> {
+    n333_modkit::way::note_lost(&home.dir).map_err(|e| io_error(&home.dir, &e))?;
     let mut journal = FsJournal::open(&home.journal()).map_err(|e| io_error(&home.dir, &e))?;
     let mut ids = Vec::new();
     for (local, marks) in made {
@@ -126,11 +127,14 @@ fn copy(home: &Home, file: &Path) -> Result<String, String> {
         save_roots(file, roots).map_err(|e| io_error(file, &e))?;
     }
     let mut out = say("node.copied", &[&file.display().to_string()]);
-    // The other computer cannot tell from the file that the name keeps to Tor.
-    if n333_modkit::way(&home.dir).is_ok_and(|w| w != n333_modkit::Way::Direct) {
-        out.push('\n');
-        out.push_str(&say("node.copied_tor", &[]));
-    }
+    // The other computer asks how it connects; say here what keeps the name hidden.
+    let key = match n333_modkit::way(&home.dir) {
+        Ok(n333_modkit::Way::Direct) => return Ok(out),
+        Ok(n333_modkit::Way::Vpn) => "node.copied_vpn",
+        _ => "node.copied_tor",
+    };
+    out.push('\n');
+    out.push_str(&say(key, &[]));
     Ok(out)
 }
 

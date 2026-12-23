@@ -45,6 +45,8 @@ fn join_makes_an_identity() {
     let b = fresh("join");
     let (ok, said) = nano(&b, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]);
     assert!(ok && said.contains("Your name: 3331"), "join made an identity: {said}");
+    let way = std::fs::read_to_string(b.join("way")).unwrap_or_default();
+    assert!(way.starts_with("direct ") && way.lines().count() == 1 && said.contains("IP address"), "it connects as was said, and says so: {way:?} {said}");
     let (ok, said) = nano(&b, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]);
     assert!(!ok && said.contains("already has a name"), "a second identity is refused, not made: {said}");
     let _ = std::fs::remove_dir_all(b);

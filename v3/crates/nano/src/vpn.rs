@@ -1,10 +1,11 @@
 //! `333-nano vpn`: the VPN lock (`n333_run_std::vpn`). With a VPN chosen the node
 //! connects only through it, and while it is off nothing of the node leaves.
-//! Saved in the settings; a running node restarts to take it.
+//! Kept in the home's `way` and its settings; a running node restarts to take it.
 
 use crate::catalog::say;
 use crate::io_error;
 use crate::life::ask;
+use n333_modkit::{Way, way};
 use n333_run_std::Home;
 use n333_run_std::vpn::{Choice, Seen, find, interfaces};
 
@@ -29,21 +30,58 @@ fn shown(choice: Option<&Choice>, seen: &[Seen]) -> String {
     }
 }
 
-/// Runs `333-nano vpn [NAME|off|list]`.
-pub(crate) fn command(home: &Home, rest: &[&str]) -> Result<String, String> {
+/// Takes the VPN out of the settings; whether they named one.
+pub(crate) fn unname(home: &Home) -> Result<bool, String> {
     let mut s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
-    let seen = interfaces();
-    let name = rest.join(" ");
-    match rest {
-        [] => return Ok(shown(s.vpn.as_ref(), &seen)),
-        ["list"] => return Ok(list(&seen)),
-        ["off"] => s.vpn = None,
-        _ => match seen.iter().find(|i| i.name == name) {
-            Some(i) => s.vpn = Some(Choice::of(i)),
-            None => return Err(say("vpn.unknown", &[&name])),
-        },
+    if s.vpn.take().is_none() {
+        return Ok(false);
     }
-    home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
+    home.save_settings(&s).map(|()| true).map_err(|e| io_error(&home.dir, &e))
+}
+
+/// Locks the home to the VPN of interface `name`; `yes`: its user was told that it
+/// does not look like one.
+///
+/// The home network's own interface picked by mistake would show this computer's
+/// address as a direct connection does, so in a home that does not connect
+/// directly already it takes a `yes`. Some VPNs name theirs like any other
+/// (`Ethernet 3`), so it is not refused.
+pub(crate) fn choose(home: &Home, name: &str, yes: bool) -> Result<(), String> {
+    let seen = interfaces();
+    let i = seen.iter().find(|i| i.name == name).ok_or_else(|| say("vpn.unknown", &[name]))?;
+    let direct = way::recorded(&home.dir) && way::way(&home.dir).is_ok_and(|w| w == Way::Direct);
+    if !(i.looks_vpn() || yes || direct) {
+        return Err(say("vpn.not_one", &[name]));
+    }
+    let choice = Choice::of(i);
+    let mut s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
+    way::choose_vpn(&home.dir, &choice.word()).map_err(|e| io_error(&home.dir, &e))?;
+    s.vpn = Some(choice);
+    home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))
+}
+
+/// `vpn off`: Tor goes on without the VPN. A node that goes through the VPN alone
+/// keeps to it: leaving it is connecting directly, which `333-nano direct` asks.
+fn off(home: &Home) -> Result<(), String> {
+    match way::way(&home.dir).map_err(|e| io_error(&home.dir, &e))? {
+        Way::Vpn => return Err(say("vpn.off_asks", &[])),
+        Way::Tor(_) => way::drop_vpn(&home.dir).map_err(|e| io_error(&home.dir, &e))?,
+        Way::Direct | Way::Held(_) => {}
+    }
+    unname(home).map(drop)
+}
+
+/// Runs `333-nano vpn [NAME [yes]|off|list]`.
+pub(crate) fn command(home: &Home, rest: &[&str]) -> Result<String, String> {
+    let now = || way::state(&home.dir).map(|s| s.vpn.as_deref().and_then(Choice::parse)).map_err(|e| io_error(&home.dir, &e));
+    let seen = interfaces();
+    match rest {
+        [] => return Ok(shown(now()?.as_ref(), &seen) + &crate::direct::held_line(home)),
+        ["list"] => return Ok(list(&seen)),
+        ["off"] => off(home)?,
+        [name @ .., "yes"] if !name.is_empty() => choose(home, &name.join(" "), true)?,
+        name => choose(home, &name.join(" "), false)?,
+    }
     let node = if ask(home, "status").is_some() {
         match crate::life::restart(home) {
             Ok(()) => say("vpn.restarted", &[]),
@@ -52,15 +90,7 @@ pub(crate) fn command(home: &Home, rest: &[&str]) -> Result<String, String> {
     } else {
         say("vpn.not_running", &[])
     };
-    let held = crate::direct::held_line(home);
-    let lock = match &s.vpn {
-        _ if held.is_empty() => shown(s.vpn.as_ref(), &seen),
-        // The interface picked is the home network's own: with Tor off in a home
-        // that ran through it, the node does not go through that one either.
-        Some(c) => say("vpn.not_one", &[&c.name]),
-        None => say("vpn.off_held", &[]),
-    };
-    Ok(lock + "\n" + &node + &held)
+    Ok(shown(now()?.as_ref(), &seen) + "\n" + &node + &crate::direct::held_line(home))
 }
 
 #[cfg(test)]
@@ -69,19 +99,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_lock_is_kept_in_the_settings() {
+    fn the_lock_is_left_only_by_choosing_to_connect_directly() {
         let dir = std::env::temp_dir().join(format!("n333-nano-vpn-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let home = Home::new(dir.clone());
-        assert_eq!(command(&home, &[]).unwrap(), "VPN lock: off. 333 connects as this machine does.");
+        assert_eq!(command(&home, &[]).unwrap(), "VPN lock: off.");
         assert!(command(&home, &["no-such-interface0"]).unwrap_err().contains("no-such-interface0"));
         // Any interface of this machine may be chosen; the test takes the first.
         if let Some(i) = interfaces().first() {
-            let set = command(&home, &[&i.name]).unwrap();
+            if !i.looks_vpn() {
+                let said = command(&home, &[&i.name]).unwrap_err();
+                assert!(said.contains("does not look like a VPN") && !way::recorded(&dir), "{said}");
+            }
+            let set = command(&home, &[&i.name, "yes"]).unwrap();
             assert!(set.starts_with(&format!("VPN lock: {}", i.name)), "{set}");
             assert_eq!(home.settings().unwrap().vpn.unwrap().name, i.name);
-            command(&home, &["off"]).unwrap();
-            assert_eq!(home.settings().unwrap().vpn, None);
+            assert!(command(&home, &["off"]).unwrap_err().contains("333-nano direct yes"));
+            assert_eq!((way::way(&dir).unwrap(), home.settings().unwrap().vpn.is_some()), (Way::Vpn, true));
+            crate::direct::command(&home, &["yes"]).unwrap();
+            assert_eq!((way::way(&dir).unwrap(), home.settings().unwrap().vpn), (Way::Direct, None));
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

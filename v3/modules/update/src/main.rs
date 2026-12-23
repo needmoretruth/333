@@ -56,13 +56,13 @@ fn config(setup: &Message) -> Config {
 
 /// How to reach the sources: through the Tor module when there is one (and
 /// only once it is ready), else through the node's VPN proxy under the VPN lock
-/// (which lets nothing out while the VPN is off), else straight out, unless the
-/// node ran through Tor and its Tor is off (`n333_modkit::way`). `None`: wait
-/// for Tor.
+/// (which lets nothing out while the VPN is off), else straight out where the
+/// home connects directly (`n333_modkit::way`). `None`: wait.
 fn route(node_home: &Path, vpn: Option<std::net::SocketAddr>) -> Option<Via> {
     let t = match n333_modkit::way(node_home).ok()? {
         Way::Tor(t) => t,
-        Way::Held(_) => return vpn.map(Via::Socks),
+        // The node's proxy goes through the VPN alone, or refuses while the node is held back.
+        Way::Held(_) | Way::Vpn => return vpn.map(Via::Socks),
         Way::Direct => return Some(vpn.map_or(Via::Direct, Via::Socks)),
     };
     let text = n333_modkit::os::request(&n333_modkit::os::control_path(node_home), "status", Duration::from_secs(5))?;

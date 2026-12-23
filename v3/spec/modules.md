@@ -39,9 +39,9 @@ Default layout in the node's home:
 | `modules/installed` | `module <name> <version> <sha256> <source key>` per module |
 | `modules/sources` | `source <url> <source key>` per source the user added |
 | `modules/seen` | the highest `issued` seen per source key (section 3) |
-| `modules/off` | `off <name>` per module the user switched off (`333-nano module off NAME`): it stays installed with its data and settings, the node does not start it, and a Tor module switched off does not carry the node, which then does not connect at all until its user chooses (section 4, "Leaving Tor") |
+| `modules/off` | `off <name>` per module the user switched off (`333-nano module off NAME`): it stays installed with its data and settings, the node does not start it, and a Tor module switched off does not carry the node, which then does not connect at all until its user chooses (section 4, "The way of a home") |
 | `modules/previous/` | the version the last update of each module (and of `333-nano`) replaced, laid out as `modules/` |
-| `way` (in the home itself, outside `modules/`) | `tor <module> <unix ms>` when the node ran through that Tor module, `direct <unix ms>` when its user chose to connect without Tor: one line per change, the last in force |
+| `way` (in the home itself, outside `modules/`) | how the node connects, one line per change, the last whole one in force: `tor <module> <unix ms>` with the VPN Tor itself goes through after it if any, `vpn <unix ms> <interface> [<address>]`, `direct <unix ms>`, or `unknown <unix ms>` where a held node could not read how it had connected (section 4, "The way of a home") |
 | `modules/staged/` | checked files `333-mod-update` brought; installed only by a user's command |
 
 ## 2. The module link, version 1 (protocol)
@@ -134,26 +134,34 @@ before 0.12 read it.
 - Downloads use `curl` (or `wget`) from the machine: the node carries no HTTPS.
   Once a Tor module is installed, every download goes through its SOCKS port
   (`socks5h`, so names resolve inside Tor) and waits until it is ready; only
-  the first Tor module itself is fetched directly. While a home that ran through
-  Tor has none on, nothing is downloaded.
-- **Leaving Tor.** A node that ran through a Tor module never falls back to a
-  direct connection by itself: that would show this computer's address and tie
-  it to the name used through Tor, which cannot be undone. With its Tor module
-  switched off, removed or lost, after a restart, an update or a restore from
-  the backup, nothing leaves: no connection, no name looked up, no router asked,
-  no beacon, and the modules beside it get a proxy that refuses everything
-  (`vpn-proxy` in their Setup). It ends when a Tor module is on again, or when the
-  user, told what others then see, chooses to connect without Tor
-  (`333-nano direct` says it, `333-nano direct yes` does it; 333 Standard asks in
-  its window). The choice holds until Tor is next used. Under the VPN lock the
-  node goes on through the VPN alone, and is held again when the lock is taken
-  off; an interface picked for the lock that is no VPN's does not count. What
-  tells that a home ran through Tor: the file `way`; without one, the onion
-  address its node kept (`modules/<name>/onion`) or the one the newest address
-  record of its own name states. `update rollback` does not put back a release
-  without this rule (0.333.0 and before) while the node is held. Removing a Tor
-  module keeps its program as an update keeps the version it replaces, so `module
-  add NAME` brings it back without a download.
+  the first Tor module itself is fetched directly. While the home is held
+  (below), nothing is downloaded.
+- **The way of a home.** How a node connects (directly, through a Tor module, or
+  through a VPN alone) is a property of its home, written in the file `way`, and
+  not of what happens to be installed: connecting directly shows this computer's
+  address and ties it to the name used through Tor or a VPN, which cannot be
+  undone. So a direct connection starts only by the user's own choice, made after
+  being told what others then see (`333-nano direct` says it, `333-nano direct
+  yes` does it; `--direct` with a new node, `--node`, or `restore`; 333 Standard
+  asks in its window). A Tor module switched off, removed, lost or broken, the VPN
+  lock taken off (`vpn off`), settings that are missing or cannot be read, a copy
+  of the home, a restore from the backup, an update or a restart chooses nothing.
+  Until the way's Tor module or VPN is back, or the user chooses another way, the
+  node is **held**: no connection, no name looked up, no router asked, no beacon,
+  no download, and the modules beside it get a proxy that refuses everything
+  (`vpn-proxy` in their Setup). `333-nano status` and 333 Standard say why and what
+  ends it. A home that ran through Tor is held also while a VPN is there: its name
+  would be tied to the VPN's address.
+- A home without the file (made by 0.333.0 or before) is read once and the file
+  written: a Tor module that is on, or the VPN lock, is its way. It is held, and
+  its user asked once, where Tor was ever set up in it (`modules/tor/` or
+  `modules/arti/` is there), where the newest address record of its own name
+  states an onion address, or where it has a name but its settings are missing or
+  it never ran here. Any other goes on directly, as it did.
+- `update rollback` does not put back a release without this rule (0.333.0 and
+  before) unless the way is direct. Removing a Tor module keeps its program as an
+  update keeps the version it replaces, so `module add NAME` brings it back
+  without a download.
 - What a download tells the source, and only the source (none of it reaches
   the network's nodes, whose messages carry no machine information:
   `stable.md` section 7): the file's name, whose `<target>` names the

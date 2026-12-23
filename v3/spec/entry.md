@@ -214,7 +214,7 @@ that identity. An eclipse needs every one of those paths hostile.
 A node that listens on no address of its own and has no Tor module still lets
 others dial it, in two ways, so no port forwarding is needed. Nothing of this
 runs with a Tor module: Tor never falls back to a direct connection, nor does a
-node that ran through Tor once its Tor module is off (`modules.md` section 4).
+node whose way to connect is gone (`modules.md` section 4).
 
 **Router ports (default).** At start the node listens on port 3333 of every
 local address (any free port when 3333 is taken) and asks its router for the

@@ -22,7 +22,7 @@
 //! - [`bridge`]: Tor bridge lines and their transport programs, for both Tor
 //!   modules.
 //! - [`way`]: how the node of a home may reach the network: through Tor,
-//!   directly, or not at all until its user chooses.
+//!   through a VPN, directly, or not at all until its user chooses.
 //! - [`os`]: what differs between Unix and Windows (the local API's address,
 //!   private files, program names).
 
@@ -57,7 +57,7 @@ pub const TRANSPORTS: [&str; 2] = ["tor", "arti"];
 /// The Setup key that names the node's VPN proxy (`IP:PORT`, SOCKS5) under the
 /// VPN lock: a module reaches outside through it alone, names included
 /// (`socks5h`), and while the VPN is off the proxy refuses, so nothing of the
-/// module leaves. A node held back because its Tor is off ([`Way::Held`]) gives
+/// module leaves. A node held back until its user chooses ([`Way::Held`]) gives
 /// its modules the same key, with a proxy that refuses everything, so a module
 /// made before [`way`] keeps still too.
 pub const VPN_PROXY: &str = "vpn-proxy";

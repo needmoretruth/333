@@ -112,8 +112,9 @@ pub fn open(home: &Home) -> io::Result<Node> {
 /// that takes seconds goes to another thread ([`Config::apart`]), as the
 /// running node's loop does.
 fn open_engine(home: &Home, apart: bool) -> io::Result<Node> {
-    let s = home.settings()?;
-    let tor = Hold::of(home, &s)?.tor;
+    way::note_lost(&home.dir)?;
+    let mut s = home.settings()?;
+    let tor = Hold::of(home, &mut s)?.tor;
     let engine = engine_of(home, s, tor.as_deref(), apart)?;
     // A home that never says it used Tor, whose name does: a restored backup, a
     // copied home. The name keeps to Tor there too.
@@ -260,15 +261,15 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let first = home.identities()?.into_iter().next().map(|(seed, _)| seed);
     let sealing = Arc::new(Sealing::new(settings.encrypt, static_key(first.as_ref())));
     let doors = Arc::new(crate::door::Doors::default());
-    // Under the VPN lock no beacon goes to the local network: it is outside the VPN.
-    settings.nearby &= settings.vpn.is_none();
     // The gateway answers with the node's first identity and its network (`crate::gateway`).
     let gateway_of = engine.locals().first().map(|l| (l.id.text(), settings.net, engine.genesis()));
-    // Before anything is opened: a node that keeps to Tor shuts its own way out.
-    let hold = Hold::begin(&home, &settings)?;
+    // Before anything is opened: only a node that connects directly leaves its own way out open.
+    let hold = Hold::begin(&home, &mut settings)?;
+    // Under the VPN lock no beacon goes to the local network: it is outside the VPN.
+    settings.nearby &= settings.vpn.is_none();
     let tor = hold.tor.is_some();
     let forward = net::bind(tor, &mut settings, &tx, &sealing, &doors, gateway_of).await?;
-    let lock = settings.vpn.clone().map(|c| crate::lock::Lock::start(c, hold.held(), &settings, tx.clone(), sealing.clone(), doors.clone())).transpose()?;
+    let lock = settings.vpn.clone().map(|c| crate::lock::Lock::start(c, &settings, tx.clone(), sealing.clone(), doors.clone())).transpose()?;
     let mut reach = crate::reach::Reach::new(settings.listen.is_some() && lock.is_none(), tor, lock.is_some(), settings.net, doors.clone());
     reach.start(&mut engine, &tx, &sealing).await;
     let ctx = crate::door::Ctx { sealing: sealing.clone(), to_node: tx.clone(), doors };
@@ -308,15 +309,15 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
 }
 
 impl Running {
-    /// Rereads the tag and the module settings. A transport added or removed, or
-    /// a choice to connect without one, changes how the node listens and dials:
+    /// Rereads the tag and the module settings. Another way (a transport added or
+    /// removed, another VPN, a choice to connect directly) changes how the node listens and dials:
     /// that takes a restart, which the caller does.
     async fn reload(&mut self, reply: oneshot::Sender<String>) {
         let settings = self.home.settings().ok();
         if let Some(s) = &settings {
             self.engine.set_tag(s.tag());
         }
-        let answer = if way::way(&self.home.dir).is_ok_and(|w| w == self.hold.way) {
+        let answer = if way::state(&self.home.dir).is_ok_and(|w| w == self.hold.state) {
             self.modules.reload(settings.map(|s| s.modules).unwrap_or_default()).await;
             "reloaded\n"
         } else {
@@ -489,9 +490,7 @@ impl Running {
                     let socks = if let Via::Socks(p) = self.via { format!(" socks={p}") } else { String::new() };
                     out.push_str(&format!("transport {t} ready={}{socks}\n", u8::from(self.via != Via::Down)));
                 }
-                if let Some(t) = self.hold.last().filter(|_| self.lock.as_ref().is_none_or(|l| l.refused)) {
-                    out.push_str(&format!("tor-held {t}\n"));
-                }
+                out.push_str(&self.hold.line());
                 out.push_str(&self.modules.status_lines());
                 (out, false)
             }
@@ -592,6 +591,10 @@ mod tests {
         home.save_settings(&settings).unwrap();
         let (local, _) = Local::create(Seed::from_bytes([7; 32]), 1, 5).unwrap();
         home.save_identity(local.seed(), &local.inception, local.roots()).unwrap();
+        for _ in 0..2 {
+            assert_eq!(open(&home).unwrap().listen(), None, "a name that never ran here and says no way, also once its journal is there");
+        }
+        n333_modkit::way::choose_direct(&dir).unwrap();
         assert_eq!(open(&home).unwrap().listen(), Some("10.0.0.1:3333"), "without Tor the user's --listen");
         let locked = crate::home::Settings { vpn: crate::vpn::Choice::parse("wg0"), ..settings.clone() };
         home.save_settings(&locked).unwrap();
