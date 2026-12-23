@@ -109,6 +109,8 @@ fn a_changed_a_missing_and_an_unsigned_file_stop_it() {
     std::fs::write(root.join(TEXT_NAME), text.replace("issued 9", "issued 10")).unwrap();
     assert_eq!(share.check(&root), Err(Trouble::Unsigned(root.clone())));
     assert_eq!(share.check(&home), Err(Trouble::NotACopy(home.clone())));
+    let mistyped = dir.join("no such thing");
+    assert_eq!(share.check(&mistyped), Err(Trouble::NotACopy(mistyped.clone())));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

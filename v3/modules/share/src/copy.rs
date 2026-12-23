@@ -102,7 +102,7 @@ impl Copy {
             let read = |name: &str, max| File::open(dir.join(name)).and_then(|f| read_up_to(f, max)).map_err(|_| none());
             (read(TEXT_NAME, MAX_TEXT)?, read(SIG_NAME, MAX_SIG)?, Place::Folder(dir))
         } else {
-            let mut file = File::open(path).map_err(at(path))?;
+            let mut file = File::open(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { none() } else { at(path)(e) })?;
             let said = said_to_hold(&mut file).map_err(|_| none())?;
             let mut z = ZipArchive::new(file).map_err(|_| none())?;
             if z.len() != said {
