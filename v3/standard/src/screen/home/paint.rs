@@ -7,7 +7,8 @@ use super::graph::{Graph, Light, WORDED, chance};
 use super::seats::Seats;
 use crate::catalog::{Lang, tr};
 use crate::ui::fonts::medium;
-use crate::ui::tokens::{self, Tokens};
+use crate::ui::look::{Lights, Motion};
+use crate::ui::tokens::Tokens;
 use egui::epaint::Mesh;
 use egui::{Color32, FontFamily, FontId, Id, Painter, Pos2, Rect, Shape, Stroke, TextureHandle, TextureId, TextureOptions, Vec2, pos2, vec2};
 
@@ -19,6 +20,8 @@ pub(super) struct Brush<'a> {
     pub(super) p: &'a Painter,
     pub(super) t: Tokens,
     pub(super) lang: Lang,
+    pub(super) lights: &'static Lights,
+    pub(super) motion: Motion,
     /// The middle of the figure and its height, in points.
     pub(super) middle: Pos2,
     pub(super) tall: f32,
@@ -37,12 +40,12 @@ pub(super) struct Brush<'a> {
 }
 
 /// A colour let through by `share`.
-fn thin(c: Color32, share: f32) -> Color32 {
+pub(super) fn thin(c: Color32, share: f32) -> Color32 {
     c.gamma_multiply(share.clamp(0.0, 1.0))
 }
 
 /// Slow away, quick between, slow in.
-fn eased(x: f32) -> f32 {
+pub(super) fn eased(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
 }
@@ -78,7 +81,7 @@ pub(super) fn textures(ctx: &egui::Context, t: &Tokens) -> (TextureHandle, Textu
 }
 
 /// A square of a texture around `at`.
-fn quad(mesh: &mut Mesh, at: Pos2, radius: f32, colour: Color32) {
+pub(super) fn quad(mesh: &mut Mesh, at: Pos2, radius: f32, colour: Color32) {
     mesh.add_rect_with_uv(Rect::from_center_size(at, Vec2::splat(radius * 2.0)), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), colour);
 }
 
@@ -108,12 +111,13 @@ impl Brush<'_> {
     /// The colour of a light that is on, from the deep orange to the bright one.
     fn warm(&self, shade: f32) -> Color32 {
         let f = self.t.facets;
-        if self.t.dark { Color32::from_rgb(255, 122, 40).lerp_to_gamma(Color32::from_rgb(255, 200, 134), shade) } else { f[3].lerp_to_gamma(f[1], shade) }
+        let [deep, bright] = self.lights.warm;
+        if self.t.dark { deep.lerp_to_gamma(bright, shade) } else { f[3].lerp_to_gamma(f[1], shade) }
     }
 
     /// The white heart of a light, or on paper its deepest orange.
     fn heart(&self) -> Color32 {
-        if self.t.dark { Color32::from_rgb(255, 246, 232) } else { self.t.facets[4] }
+        if self.t.dark { self.lights.heart } else { self.t.facets[4] }
     }
 
     /// A glow's colour: light added to the dark ground, a tint on paper.
@@ -136,7 +140,7 @@ impl Brush<'_> {
             let glow = self.warm(shade).lerp_to_gamma(self.warm(1.0), hot);
             quad(&mut sheet.glows, at, wide, self.shine(glow, on * (if self.t.dark { 0.38 + 0.3 * alone } else { 0.3 } + 0.4 * hot)));
         }
-        let dim = if self.t.dark { Color32::from_rgb(128, 116, 107) } else { self.t.faint };
+        let dim = if self.t.dark { self.lights.dim } else { self.t.faint };
         let c = dim.lerp_to_gamma(warm, light);
         let small = 0.62 + 0.38 * light + 0.25 * hot;
         sheet.discs.push(Shape::circle_filled(at, (radius * small).max(if light < 0.5 { 0.9 } else { 0.6 }), thin(c, there * (0.72 + 0.28 * light))));
@@ -147,7 +151,7 @@ impl Brush<'_> {
         if there < 0.02 {
             return;
         }
-        let ink = if self.t.dark { Color32::from_rgb(206, 186, 170) } else { self.t.ink };
+        let ink = if self.t.dark { self.lights.seat } else { self.t.ink };
         let c = thin(ink, if self.t.dark { 0.2 } else { 0.17 } * there);
         let r = (seats.gap * self.tall * 0.17).max(0.55);
         for (_, s) in seats.at.iter().enumerate().filter(|(i, _)| !lit(*i)) {
@@ -170,7 +174,7 @@ impl Brush<'_> {
 
     /// The thread from this node's light to `c`, and the prayer going along it.
     fn thread(&self, sheet: &mut Sheet, me: Pos2, c: &Light, few: bool, there: f32) {
-        let Some(gone) = c.flown() else { return };
+        let Some(gone) = c.flown(&self.motion) else { return };
         let b = self.place(c.at);
         let side = if c.at.x + c.at.y * 0.3 > 0.0 { -0.13 } else { 0.13 };
         let bend = pos2((me.x + b.x) / 2.0 + (b.y - me.y) * side, (me.y + b.y) / 2.0 - (b.x - me.x) * side);
@@ -257,7 +261,7 @@ impl Brush<'_> {
             }
             let to = own.at.get(i).copied().unwrap_or_default();
             let at = self.place(c.at + (to - c.at) * k);
-            let glad = c.arrival().map_or(0.0, |a| (1.0 - a) * 0.8);
+            let glad = c.arrival(&self.motion).map_or(0.0, |a| (1.0 - a) * 0.8);
             let hot = c.flash.powi(2).max(glad);
             if self.pointed.is_some_and(|p| (p - self.place(c.at)).length_sq() < 1.0) {
                 sheet.discs.push(Shape::circle_stroke(at, radius + 5.0, Stroke::new(1.4, thin(self.warm(0.6), 1.0 - k))));
@@ -307,7 +311,7 @@ impl Brush<'_> {
         let on = if to.is_some() { graph.me.light.max(k) } else { graph.me.light };
         let wide = r.mul_add(5.0, 30.0);
         quad(&mut sheet.glows, at, wide, self.shine(self.warm(0.9), on * there * if self.t.dark { 0.85 } else { 0.4 }));
-        let off = if self.t.dark { Color32::from_rgb(150, 138, 128) } else { self.t.faint };
+        let off = if self.t.dark { self.lights.off } else { self.t.faint };
         sheet.discs.push(Shape::circle_filled(at, r, thin(off.lerp_to_gamma(self.heart(), on), there)));
         sheet.discs.push(Shape::circle_stroke(at, r + 4.6, Stroke::new(1.5, thin(off.lerp_to_gamma(self.warm(0.75), on), there * (0.55 + 0.4 * on)))));
     }
@@ -316,15 +320,15 @@ impl Brush<'_> {
     fn captions(&self, graph: &Graph, radius: f32, there: f32) {
         let (t, lang) = (&self.t, self.lang);
         let me = self.place(graph.me.at);
-        self.words(tr(lang, "home.me"), me - vec2(0.0, (radius * 1.25).max(4.5) + 31.0), tokens::TEXT, medium(), thin(t.ink, there));
+        self.words(tr(lang, "home.me"), me - vec2(0.0, (radius * 1.25).max(4.5) + 31.0), t.look.text, medium(), thin(t.ink, there));
         for c in graph.others.iter().filter(|c| !c.is_gone()) {
             // Without room for them the line under the picture says who waits.
             let there = if self.wide { there } else { there * c.light };
             let at = self.place(c.at) + vec2(0.0, radius + 8.0);
-            self.words(tr(lang, "home.believer"), at, tokens::META, FontFamily::Proportional, thin(t.dim, there * (0.6 + 0.4 * c.light)));
+            self.words(tr(lang, "home.believer"), at, t.look.meta, FontFamily::Proportional, thin(t.dim, there * (0.6 + 0.4 * c.light)));
             let late = if self.wide { (1.0 - c.light * 2.0).max(0.0) } else { 0.0 };
             if late > 0.05 {
-                self.words(tr(lang, "home.not_yet"), at + vec2(0.0, 19.0), tokens::META, FontFamily::Proportional, thin(t.faint, there * late));
+                self.words(tr(lang, "home.not_yet"), at + vec2(0.0, 19.0), t.look.meta, FontFamily::Proportional, thin(t.faint, there * late));
             }
         }
     }

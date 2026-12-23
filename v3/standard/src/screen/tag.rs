@@ -9,7 +9,7 @@ use super::{Cx, explained};
 use crate::catalog::{Lang, count, say, tr};
 use crate::link::Order;
 use crate::status::Rank;
-use crate::ui::tokens::{self, Tokens};
+use crate::ui::tokens::Tokens;
 use crate::ui::widgets::{self, button, card, choice, divider, field, picker, section};
 use egui::{Id, RichText, ScrollArea, Ui};
 use n333_tags::{List, affiliation_code, affiliation_name, parse_affiliation, parse_word, places, word_code, word_name, words};
@@ -129,8 +129,8 @@ fn list_panel(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, list: &List, picked: 
 
 /// How wide both pickers are: what the longer row, the affiliation's, leaves
 /// beside its whole label.
-fn picker_width(ui: &Ui, lang: Lang) -> f32 {
-    let font = egui::FontId::proportional(tokens::TEXT);
+fn picker_width(ui: &Ui, t: &Tokens, lang: Lang) -> f32 {
+    let font = egui::FontId::proportional(t.look.text);
     let label = ui.painter().layout_no_wrap(tr(lang, "tag.affiliation").to_string(), font, egui::Color32::WHITE).size().x;
     (ui.available_width() - label - 24.0).clamp(96.0, 200.0)
 }
@@ -169,7 +169,7 @@ fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
         (_, Some(n)) if list.get(id).is_some() => affiliation_name(id, Some(n), list, lang_of(lang)),
         _ => name_of(id, list, lang),
     };
-    let width = picker_width(ui, lang);
+    let width = picker_width(ui, &cx.t, lang);
     if explained(ui, cx, key, tr(lang, key), tr(lang, about), |ui| picker(ui, &t, &shown, width, open).clicked()) {
         typed.open = if open { None } else { Some(which) };
         typed.search.clear();
@@ -187,7 +187,7 @@ fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
     if which == Open::Place {
         group(ui, cx, typed);
         if typed.number().is_none() {
-            widgets::note(ui, RichText::new(tr(lang, "tag.bad_number")).size(tokens::META).color(t.bad));
+            widgets::note(ui, RichText::new(tr(lang, "tag.bad_number")).size(t.look.meta).color(t.bad));
             ui.add_space(8.0);
         }
     }
@@ -207,10 +207,10 @@ fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank, expert: bool) {
         ui,
         30.0,
         |ui| {
-            widgets::line(ui, RichText::new(name).size(tokens::TEXT));
+            widgets::line(ui, RichText::new(name).size(t.look.text));
         },
         |ui| {
-            ui.add(egui::Label::new(RichText::new(figures).size(tokens::META).color(t.dim)).selectable(false));
+            ui.add(egui::Label::new(RichText::new(figures).size(t.look.meta).color(t.dim)).selectable(false));
         },
     );
 }
@@ -246,7 +246,7 @@ fn ranks(ui: &mut Ui, cx: &Cx<'_>, s: &crate::status::Status) {
         }
         ui.add_space(2.0);
         // The figures of expert mode are said in the sentence above.
-        let small = |key: &str| RichText::new(tr(lang, key)).size(tokens::META).color(t.dim);
+        let small = |key: &str| RichText::new(tr(lang, key)).size(t.look.meta).color(t.dim);
         let left = |ui: &mut Ui| drop(widgets::line(ui, small(key)));
         widgets::row(ui, 20.0, left, |ui| {
             if !*cx.expert {
@@ -284,7 +284,7 @@ pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
                     ui,
                     52.0,
                     |ui| {
-                        widgets::note(ui, RichText::new(tr(lang, "tag.save.note")).size(tokens::META).color(t.dim));
+                        widgets::note(ui, RichText::new(tr(lang, "tag.save.note")).size(t.look.meta).color(t.dim));
                     },
                     |ui| save = button(ui, &t, tr(lang, "tag.save"), true, true).clicked(),
                 );

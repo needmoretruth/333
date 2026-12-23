@@ -6,6 +6,7 @@ use crate::prefs::Prefs;
 use crate::screen::draft::Draft;
 use crate::screen::{self, Cx};
 use crate::ui::fonts;
+use crate::ui::look::{Fill, Look};
 use crate::ui::theme::{apply, tokens_for};
 use crate::ui::tokens::{self, Tokens};
 use egui::{CentralPanel, Frame, Margin, Panel, ScrollArea, Ui};
@@ -15,6 +16,7 @@ use std::time::Duration;
 /// The window's state between frames.
 pub struct App {
     link: Link,
+    look: &'static Look,
     prefs: Prefs,
     prefs_path: PathBuf,
     home: PathBuf,
@@ -33,17 +35,18 @@ pub struct App {
 }
 
 impl App {
-    /// A window on `link` for the node at `home`.
+    /// A window on `link` for the node at `home`, drawn in `look`.
     #[must_use]
-    pub fn new(link: Link, home: PathBuf, prefs: Prefs) -> Self {
+    pub fn new(link: Link, home: PathBuf, prefs: Prefs, look: &'static Look) -> Self {
         let empty = Draft::of(&n333_run_std::Settings::default(), "");
         crate::motion::ask();
         Self {
             link,
+            look,
             prefs,
             prefs_path: Prefs::path(&home),
             home,
-            tokens: tokens::light(),
+            tokens: look.tokens(false),
             applied: None,
             fonts_set: false,
             draft: empty.clone(),
@@ -55,7 +58,7 @@ impl App {
     }
 
     fn theme(&mut self, ctx: &egui::Context) {
-        self.tokens = tokens_for(ctx, self.prefs.theme);
+        self.tokens = tokens_for(ctx, self.look, self.prefs.theme);
         if self.applied != Some(self.tokens.dark) {
             self.applied = Some(self.tokens.dark);
             apply(ctx, &self.tokens);
@@ -121,11 +124,21 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
     // The picture stands in the dark, its own light in the middle.
     let reading = screen::manual::reading(ui.ctx());
     let picture = !reading && screen::on_picture(ui, cx);
-    if screen::has_foot(ui, cx) && !reading {
+    let aside = screen::around(ui, cx);
+    let foot = screen::has_foot(ui, cx) && !reading;
+    if foot {
         let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
         Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, cx));
     }
     CentralPanel::default().frame(Frame::new().fill(if picture { screen::home::ground(&t) } else { t.ground })).show(ui, |ui| {
+        let corner = ui.max_rect().min;
+        if aside > 0.0 {
+            screen::aside(ui, cx, corner);
+        }
+        // The picture goes on behind the ways beside it; a page begins after them.
+        let from = if picture { 0.0 } else { aside };
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect().with_min_x(corner.x + from)));
+        let ui = &mut ui;
         // The manual has a scroll of its own, so the page behind it stays where it was.
         if reading {
             screen::manual::window(ui, cx);
@@ -133,7 +146,7 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             // The mark's light at the top left, scrolling away with the page as on the sites.
-            if !picture {
+            if !picture && t.look.fill == Fill::Facets {
                 crate::ui::face::page_light(ui.painter(), ui.max_rect().min, ui.max_rect().width(), &t);
             }
             Frame::new().inner_margin(page).show(ui, |ui| screen::draw(ui, cx));
@@ -147,7 +160,7 @@ impl eframe::App for App {
         // New fonts apply from the next frame, and the first frame has none to draw with.
         if !self.fonts_set {
             self.fonts_set = true;
-            ctx.set_fonts(fonts::definitions());
+            ctx.set_fonts(fonts::definitions(self.look));
             ctx.request_repaint();
             return;
         }

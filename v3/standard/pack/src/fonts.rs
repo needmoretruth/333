@@ -121,6 +121,21 @@ pub(crate) fn make(site: &Path, korean: &Path, mono: &Path, out: &Path) -> Resul
     Ok(())
 }
 
+/// Makes the fonts of the window's second look into `out`: Hangul from the whole
+/// Orbit (`orbit`), Latin from the whole Chakra Petch Regular (`latin_face`), whose
+/// strokes are as thick, and names of nodes from the whole IBM Plex Mono Regular
+/// (`mono`). Orbit's own Latin is as wide as its Hangul and its N reads as another
+/// letter.
+///
+/// # Errors
+/// When a source font is missing or cannot be read.
+pub(crate) fn make_second(orbit: &Path, latin_face: &Path, mono: &Path, out: &Path) -> Result {
+    let hangul = ('\u{AC00}'..='\u{D7A3}').chain('\u{3000}'..'\u{3040}').chain('\u{3131}'..'\u{3190}');
+    put(&out.join("Orbit-400.ttf"), &cut(&read(orbit)?, hangul)?, 0o644)?;
+    put(&out.join("Chakra-400.ttf"), &cut(&read(latin_face)?, latin())?, 0o644)?;
+    put(&out.join("PlexMono-400.ttf"), &cut(&read(mono)?, latin())?, 0o644)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

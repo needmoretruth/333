@@ -4,7 +4,7 @@
 //! name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, explained, manual, me, names, read, share, tag, way};
+use super::{Cx, backup, chrome, explained, heads, manual, me, names, read, share, tag, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
@@ -75,12 +75,39 @@ pub(super) fn is_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     current(ui, cx) == Page::Main
 }
 
+/// The way of the menu the open page belongs to.
+pub(super) fn section_of(ui: &Ui, cx: &Cx<'_>) -> Page {
+    match current(ui, cx) {
+        Page::Share | Page::Read => Page::Settings,
+        Page::Backup => Page::Name,
+        page => page,
+    }
+}
+
+/// Goes to `page` from wherever the user is, the manual too.
+pub(super) fn go(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
+    if current(ui, cx) == Page::Backup {
+        backup::close(ui, cx);
+    }
+    manual::leave(ui.ctx());
+    open(ui, page);
+}
+
+/// Whether the window has room for the ways to the pages down its left.
+pub(super) fn aside(ctx: &egui::Context) -> bool {
+    let whole = ctx.content_rect().size();
+    whole.x >= 820.0 && whole.y >= 600.0
+}
+
 /// Draws the open page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
-    ui.add_space(12.0);
+    let line = chrome::is_line(&cx.t);
+    // The ways that are always there lead back from a page of their own.
+    let deep = matches!(page, Page::Share | Page::Read | Page::Backup);
+    ui.add_space(if line && !deep { 20.0 } else { 12.0 });
     // The writings have a page of their own under the list: back leads there first.
-    if edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui)) {
+    if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui)) {
         if page == Page::Backup {
             backup::close(ui, cx);
         }
@@ -92,6 +119,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         open(ui, back);
     }
     ui.add_space(8.0);
+    if let Some((_, key)) = DOORS.iter().find(|(p, _)| *p == page) {
+        heads::show(ui, cx, page, key);
+    }
     match page {
         Page::Name => {
             me::show(ui, cx);
@@ -99,7 +129,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Page::Believers => believers(ui, cx),
         Page::Way => way::show(ui, cx),
         Page::Settings => {
-            section(ui, &cx.t, tr(cx.lang, "home.settings"));
+            heads::title(ui, cx, "home.settings");
+            if chrome::is_line(&cx.t) {
+                ui.add_space(f32::from(cx.t.look.card_x) + 8.0);
+            }
             super::settings(ui, cx);
         }
         Page::Share => share::show(ui, cx),
@@ -131,11 +164,7 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
         let on =
             page == open_page || matches!(open_page, Page::Share | Page::Read) && page == Page::Settings || open_page == Page::Backup && page == Page::Name;
         if widgets::menu_word(ui, &cx.t, tr(cx.lang, key), on && !reading, pad).clicked() {
-            if open_page == Page::Backup {
-                backup::close(ui, cx);
-            }
-            manual::leave(ui.ctx());
-            open(ui, if page == open_page && !reading { Page::Main } else { page });
+            go(ui, cx, if page == open_page && !reading { Page::Main } else { page });
         }
     }
     ui.spacing_mut().item_spacing.x = between;
@@ -148,7 +177,11 @@ const LISTED: usize = 333;
 /// this node knows.
 fn believers(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    section(ui, &t, tr(lang, "home.believers"));
+    heads::title(ui, cx, "home.believers");
+    if chrome::is_line(&t) {
+        ui.add_space(16.0);
+        widgets::para(ui, &t, tr(lang, "pillar.light"));
+    }
     let Some(s) = cx.snap.status.as_ref() else { return };
     let all = s.believers.unwrap_or(if s.exact { s.active } else { s.estimate });
     let mut known: Vec<_> = s.names.iter().filter(|n| n.own || n.believer || n.praying).collect();
@@ -169,13 +202,13 @@ fn believers(ui: &mut Ui, cx: &Cx<'_>) {
             }
             widgets::row(
                 ui,
-                tokens::CONTROL,
+                t.look.control,
                 |ui| {
                     if n.own {
-                        widgets::line(ui, RichText::new(tr(lang, "home.me")).family(strong()).size(tokens::META).color(t.seal_ink));
+                        widgets::line(ui, RichText::new(tr(lang, "home.me")).family(strong()).size(t.look.meta).color(t.seal_ink));
                         ui.add_space(6.0);
                     }
-                    widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(tokens::META).color(t.ink));
+                    widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(t.look.meta).color(t.ink));
                 },
                 |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
             );

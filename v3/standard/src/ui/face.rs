@@ -165,8 +165,8 @@ pub fn light_on(p: &Painter, rect: Rect, radius: f32, layers: &[Layer]) {
 pub fn lifted_face(p: &Painter, rect: Rect, radius: f32, t: &Tokens, look: Look) {
     let lift = match look {
         Look::Off => &[][..],
-        Look::Press => tokens::shadow(t.dark, "n-face-lift-press"),
-        Look::Rest | Look::Hover => tokens::shadow(t.dark, "n-face-lift"),
+        Look::Press => tokens::shadow(t, "n-face-lift-press"),
+        Look::Rest | Look::Hover => tokens::shadow(t, "n-face-lift"),
     };
     p.extend(shadow_shapes(rect, radius, lift));
     face(p, rect, radius, t, look);
@@ -180,9 +180,9 @@ pub fn page_light(p: &Painter, top: Pos2, width: f32, t: &Tokens) {
     let height = 860.0_f32.min(p.clip_rect().height() * 1.1);
     let washes = [
         // ellipse 34% 52% at 2% 0%, the deep facet, gone at 72 %.
-        (pos2(top.x + 0.02 * width, top.y), vec2(0.34 * width, 0.52 * height) * 0.72, t.facets[3], tokens::share(t.dark, "glow-core")),
+        (pos2(top.x + 0.02 * width, top.y), vec2(0.34 * width, 0.52 * height) * 0.72, t.facets[3], tokens::share(t, "glow-core")),
         // ellipse 62% 78% at 0% 0%, the light facet, gone at 70 %.
-        (top, vec2(0.62 * width, 0.78 * height) * 0.70, t.facets[1], tokens::share(t.dark, "glow-wide")),
+        (top, vec2(0.62 * width, 0.78 * height) * 0.70, t.facets[1], tokens::share(t, "glow-wide")),
     ];
     for (centre, radii, colour, share) in washes {
         if share <= 0.0 {
@@ -205,6 +205,7 @@ pub fn page_light(p: &Painter, top: Pos2, width: f32, t: &Tokens) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::look::STANDARD;
     use super::*;
 
     #[test]
@@ -220,7 +221,7 @@ mod tests {
 
     #[test]
     fn the_face_is_three_planes_and_never_one_flat_orange() {
-        for t in [tokens::light(), tokens::dark()] {
+        for t in [STANDARD.tokens(false), STANDARD.tokens(true)] {
             for look in [Look::Rest, Look::Hover, Look::Press, Look::Off] {
                 let [a, b, c] = planes(&t, look);
                 assert!(a != b && b != c, "{look:?}");

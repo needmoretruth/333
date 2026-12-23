@@ -6,9 +6,9 @@
 //! fails a test (the colours). Gradients are drawn from these colours in
 //! `face.rs`; shadows and the page light are read as the shared copy gives them.
 
+use super::look::{Colours, Look, Shadows, Shares};
 use super::shared::{DARK, DARK_SHADOWS, DARK_SHARES, LIGHT, LIGHT_SHADOWS, LIGHT_SHARES, SIZES, TIMES};
 use egui::Color32;
-use std::sync::LazyLock;
 
 /// Whether two names are the same, in a constant.
 const fn same(a: &str, b: &str) -> bool {
@@ -113,6 +113,8 @@ pub const PAGE_WIDTH: f32 = size("w-read");
 /// read from is in [`read`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tokens {
+    /// The look they are a theme of, with its sizes and shapes.
+    pub look: &'static Look,
     /// Whether this is the dark theme.
     pub dark: bool,
     /// Behind everything (`page`).
@@ -178,18 +180,25 @@ pub struct Tokens {
 /// One layer of a shadow: inset, offset x and y, blur, spread, colour.
 pub use super::shared::ShadowLayer as Layer;
 
-/// The shadow `name` of the theme (`elev-1`, `n-face-lift`), as layers; none when the copy lacks it.
-#[must_use]
-pub fn shadow(dark: bool, name: &str) -> &'static [Layer] {
-    let all = if dark { DARK_SHADOWS } else { LIGHT_SHADOWS };
-    all.iter().find(|(n, _)| *n == name).map_or(&[], |(_, layers)| layers)
+/// The shared design's colours, shadows and shares, each the light theme's and the dark one's.
+pub(super) const SHARED: ([Colours; 2], [Shadows; 2], [Shares; 2]) = ([LIGHT, DARK], [LIGHT_SHADOWS, DARK_SHADOWS], [LIGHT_SHARES, DARK_SHARES]);
+
+/// What `both` holds for the light or the dark theme.
+fn side<T: Copy>(both: [T; 2], dark: bool) -> T {
+    let [light, night] = both;
+    if dark { night } else { light }
 }
 
-/// The share `name` of the theme (`glow-core`), 0 to 1; 0 when the copy lacks it.
+/// The shadow `name` of the theme (`elev-1`, `n-face-lift`), as layers; none when the look has none.
 #[must_use]
-pub fn share(dark: bool, name: &str) -> f32 {
-    let all = if dark { DARK_SHARES } else { LIGHT_SHARES };
-    all.iter().find(|(n, _)| *n == name).map_or(0.0, |(_, v)| *v)
+pub fn shadow(t: &Tokens, name: &str) -> &'static [Layer] {
+    side(t.look.shadows, t.dark).iter().find(|(n, _)| *n == name).map_or(&[], |(_, layers)| layers)
+}
+
+/// The share `name` of the theme (`glow-core`), 0 to 1; 0 when the look has none.
+#[must_use]
+pub fn share(t: &Tokens, name: &str) -> f32 {
+    side(t.look.shares, t.dark).iter().find(|(n, _)| *n == name).map_or(0.0, |(_, v)| *v)
 }
 
 /// The colour `name` of `ground`; a name the copy lacks is magenta, which a test forbids.
@@ -197,11 +206,12 @@ fn colour(ground: &[(&str, [u8; 4])], name: &str) -> Color32 {
     ground.iter().find(|(n, _)| *n == name).map_or(Color32::from_rgb(255, 0, 255), |(_, [r, g, b, a])| Color32::from_rgba_unmultiplied(*r, *g, *b, *a))
 }
 
-/// One theme read from the shared copy.
-fn read(dark: bool) -> Tokens {
-    let ground = if dark { DARK } else { LIGHT };
+/// One theme of `look`, read by the names of the shared design.
+pub(super) fn of(look: &'static Look, dark: bool) -> Tokens {
+    let ground = side(look.colours, dark);
     let pick = |name: &str| colour(ground, name);
     Tokens {
+        look,
         dark,
         ground: pick("page"),
         surface: pick("surface-raised"),
@@ -234,29 +244,17 @@ fn read(dark: bool) -> Tokens {
     }
 }
 
-static THEMES: LazyLock<(Tokens, Tokens)> = LazyLock::new(|| (read(false), read(true)));
-
-/// The light theme.
-#[must_use]
-pub fn light() -> Tokens {
-    THEMES.0
-}
-
-/// The dark theme.
-#[must_use]
-pub fn dark() -> Tokens {
-    THEMES.1
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::anon::ANON;
+    use super::super::look::STANDARD;
     use super::*;
 
     /// Every colour the window uses is in the shared copy, in both themes.
     #[test]
     fn every_colour_comes_from_the_shared_tokens() {
         let magenta = Color32::from_rgb(255, 0, 255);
-        for t in [light(), dark()] {
+        for t in [STANDARD.tokens(false), STANDARD.tokens(true), ANON.tokens(false), ANON.tokens(true)] {
             let all = [
                 t.ground,
                 t.surface,
@@ -286,22 +284,22 @@ mod tests {
                 t.dot_wait,
                 t.dot_bad,
             ];
-            assert!(!t.facets.contains(&magenta), "a facet is missing from shared.rs");
-            assert!(!all.contains(&magenta), "a name is missing from shared.rs");
+            assert!(!t.facets.contains(&magenta), "a facet is missing from the look");
+            assert!(!all.contains(&magenta), "a name is missing from the look");
         }
         // The page of needmoretruth.com, not white.
-        assert_eq!(light().ground, Color32::from_rgb(244, 243, 241));
-        assert_ne!(light().ink, dark().ink);
+        assert_eq!(STANDARD.tokens(false).ground, Color32::from_rgb(244, 243, 241));
+        assert_ne!(STANDARD.tokens(false).ink, STANDARD.tokens(true).ink);
     }
 
     /// The face's lift and the cards' shadow come from the shared copy in both themes.
     #[test]
     fn the_shadows_come_from_the_shared_tokens() {
-        for dark in [false, true] {
-            assert!(shadow(dark, "n-face-lift").iter().any(|(inset, ..)| *inset), "the face's light along its top");
-            assert!(shadow(dark, "n-face-lift").iter().any(|(inset, ..)| !*inset), "the face's shadow under it");
-            assert!(!shadow(dark, "elev-1").is_empty());
+        for t in [STANDARD.tokens(false), STANDARD.tokens(true)] {
+            assert!(shadow(&t, "n-face-lift").iter().any(|(inset, ..)| *inset), "the face's light along its top");
+            assert!(shadow(&t, "n-face-lift").iter().any(|(inset, ..)| !*inset), "the face's shadow under it");
+            assert!(!shadow(&t, "elev-1").is_empty());
         }
-        assert!(share(true, "glow-core") > share(false, "glow-core"), "the page light is stronger on the dark ground");
+        assert!(share(&STANDARD.tokens(true), "glow-core") > share(&STANDARD.tokens(false), "glow-core"), "the page light is stronger on the dark ground");
     }
 }

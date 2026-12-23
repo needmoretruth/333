@@ -4,7 +4,6 @@ use super::super::Cx;
 use super::{EXPORT, FORGET, GET, Here, NUMBERS, TAKE, failed, find, job, runs, size, working};
 use crate::catalog::{say, tr};
 use crate::ui::fonts::strong;
-use crate::ui::tokens;
 use crate::ui::widgets::{button, choice, danger_button, edge_button, note, panel, para, picker, section};
 use egui::{FontId, Id, Label, RichText, Ui};
 
@@ -73,7 +72,7 @@ pub(super) fn numbers(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
         panel(ui, &t, |ui| {
             ui.add(Label::new(RichText::new(in_lines(&hex)).font(FontId::monospace(18.0)).line_height(Some(28.0)).color(t.ink)));
             ui.add_space(8.0);
-            note(ui, RichText::new(format!("333 {version}, {name}")).size(tokens::META).color(t.dim));
+            note(ui, RichText::new(format!("333 {version}, {name}")).size(t.look.meta).color(t.dim));
         });
     }
 }
@@ -117,7 +116,7 @@ fn delete(ui: &mut Ui, cx: &mut Cx<'_>, bytes: u64, busy: bool) {
     ui.add_space(8.0);
     if asking {
         panel(ui, &t, |ui| {
-            note(ui, RichText::new(say(lang, "share.forget.sure", &[&size(bytes)])).family(strong()).size(tokens::SECTION).color(t.ink));
+            note(ui, RichText::new(say(lang, "share.forget.sure", &[&size(bytes)])).family(strong()).size(t.look.section).color(t.ink));
             ui.add_space(6.0);
             para(ui, &t, tr(lang, "share.forget.about"));
             ui.add_space(16.0);

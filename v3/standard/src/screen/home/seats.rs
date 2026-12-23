@@ -1,80 +1,13 @@
-//! The places of the figure 333. Each 3 is the 3 of the window's own typeface,
-//! IBM Plex Sans KR Bold, and its places are spread evenly inside its outline: a
+//! The places of the figure 333. Each 3 is the 3 of the look (`ui::look::Three`),
+//! in the app's own that of its typeface, IBM Plex Sans KR Bold, and its places are spread evenly inside its outline: a
 //! row along the edge, straight at the ends of the stroke, and the rest where
 //! each has the same room as its neighbours. Any number of places can be asked
 //! for, so 333 people and a hundred thousand make the same 3, coarser or finer.
 
+use crate::ui::look::Three;
 use egui::{Vec2, vec2};
 use std::collections::VecDeque;
 
-/// The outline of the 3 of IBM Plex Sans KR Bold (SIL Open Font License 1.1), as
-/// the font holds it: points in font units from the top left, `false` for the
-/// control point of a curve.
-const OUTLINE: [(f32, f32, bool); 56] = [
-    (246.0, 288.0, true),
-    (302.0, 288.0, false),
-    (353.0, 245.0, false),
-    (353.0, 213.0, true),
-    (353.0, 206.0, true),
-    (353.0, 168.0, false),
-    (304.0, 122.0, false),
-    (259.0, 122.0, true),
-    (217.0, 122.0, false),
-    (143.0, 165.0, false),
-    (117.0, 205.0, true),
-    (23.0, 117.0, true),
-    (43.0, 91.0, false),
-    (89.0, 48.0, false),
-    (147.0, 17.0, false),
-    (219.0, 0.0, false),
-    (264.0, 0.0, true),
-    (320.0, 0.0, false),
-    (411.0, 26.0, false),
-    (476.0, 75.0, false),
-    (511.0, 143.0, false),
-    (511.0, 185.0, true),
-    (511.0, 218.0, false),
-    (490.0, 272.0, false),
-    (453.0, 312.0, false),
-    (405.0, 337.0, false),
-    (378.0, 342.0, true),
-    (378.0, 348.0, true),
-    (409.0, 354.0, false),
-    (462.0, 381.0, false),
-    (501.0, 423.0, false),
-    (523.0, 480.0, false),
-    (523.0, 516.0, true),
-    (523.0, 563.0, false),
-    (485.0, 639.0, false),
-    (415.0, 693.0, false),
-    (317.0, 722.0, false),
-    (258.0, 722.0, true),
-    (205.0, 722.0, false),
-    (123.0, 700.0, false),
-    (62.0, 663.0, false),
-    (17.0, 615.0, false),
-    (0.0, 588.0, true),
-    (111.0, 502.0, true),
-    (134.0, 545.0, false),
-    (201.0, 600.0, false),
-    (258.0, 600.0, true),
-    (309.0, 600.0, false),
-    (366.0, 549.0, false),
-    (366.0, 505.0, true),
-    (366.0, 499.0, true),
-    (366.0, 456.0, false),
-    (301.0, 413.0, false),
-    (244.0, 413.0, true),
-    (181.0, 413.0, true),
-    (181.0, 288.0, true),
-];
-/// The size of the outline, and how wide a 3 is for its height.
-const SIZE: Vec2 = vec2(523.0, 722.0);
-pub(super) const WIDE: f32 = SIZE.x / SIZE.y;
-/// The room between two 3s for their height.
-const BETWEEN: f32 = 0.12;
-/// How wide the whole figure is for its height.
-pub(super) const RATIO: f32 = 3.0 * WIDE + 2.0 * BETWEEN;
 /// Up to this many are the 333 places the figure has when few pray.
 pub(super) const FEW: usize = 333;
 
@@ -87,15 +20,20 @@ pub(super) struct Seats {
     pub(super) gap: f32,
     /// The place at the joint of the middle 3.
     pub(super) mine: usize,
+    /// How wide the figure is for its height.
+    pub(super) ratio: f32,
+    /// The outline of each 3, closed.
+    pub(super) lines: Vec<Vec<Vec2>>,
 }
 
 /// The outline as points along it, its height 1, around its middle.
-fn outline() -> Vec<Vec2> {
-    let point = |i: usize| OUTLINE.get(i % OUTLINE.len()).copied().unwrap_or_default();
-    let place = |x: f32, y: f32| (vec2(x, y) - SIZE / 2.0) / SIZE.y;
+fn outline(of: &Three) -> Vec<Vec2> {
+    let points = of.outline;
+    let point = |i: usize| points.get(i % points.len()).copied().unwrap_or_default();
+    let place = |x: f32, y: f32| (vec2(x, y) - of.size / 2.0) / of.size.y;
     let mut out: Vec<Vec2> = Vec::new();
-    for i in 0..OUTLINE.len() {
-        let (a, b, c) = (point(i + OUTLINE.len() - 1), point(i), point(i + 1));
+    for i in 0..points.len() {
+        let (a, b, c) = (point(i + points.len() - 1), point(i), point(i + 1));
         let (p, q, r) = (place(a.0, a.1), place(b.0, b.1), place(c.0, c.1));
         if b.2 {
             out.push(q);
@@ -331,9 +269,9 @@ fn written(at: Vec<Vec2>, gap: f32) -> Vec<Vec2> {
 
 /// `n` places in one 3, its height 1, around its middle, and the room between them.
 #[allow(clippy::cast_precision_loss, reason = "counts of places")]
-fn three(n: usize) -> (Vec<Vec2>, f32) {
-    let line = outline();
-    let area = sides(&line).map(|(a, b)| a.x * b.y - b.x * a.y).sum::<f32>().abs() / 2.0;
+fn three(of: &Three, line: &[Vec2], n: usize) -> (Vec<Vec2>, f32) {
+    let wide = of.wide();
+    let area = sides(line).map(|(a, b)| a.x * b.y - b.x * a.y).sum::<f32>().abs() / 2.0;
     let even = (area / n as f32 / 0.87).sqrt();
     // The ground the places share, as points.
     let per = if n <= 200 {
@@ -347,9 +285,9 @@ fn three(n: usize) -> (Vec<Vec2>, f32) {
     let mut ground = Vec::new();
     let mut y = -0.5 + step / 2.0;
     while y < 0.5 {
-        let mut x = -WIDE / 2.0 + step / 2.0;
-        while x < WIDE / 2.0 {
-            if inside(vec2(x, y), &line) {
+        let mut x = -wide / 2.0 + step / 2.0;
+        while x < wide / 2.0 {
+            if inside(vec2(x, y), line) {
                 ground.push(vec2(x, y));
             }
             x += step;
@@ -359,7 +297,7 @@ fn three(n: usize) -> (Vec<Vec2>, f32) {
     // Of the ways tried, the 333 places are the most even with this row along the edge.
     let (k, deep, turns) = if n <= 200 { (0.99, 0.40, 60) } else { (0.96, 0.44, if n <= 2000 { 30 } else { 14 }) };
     let gap = even * k;
-    let at = spread(&line, &ground, n, gap, gap * deep, turns).unwrap_or_default();
+    let at = spread(line, &ground, n, gap, gap * deep, turns).unwrap_or_default();
     (written(at, gap), gap)
 }
 
@@ -378,12 +316,14 @@ impl Seats {
     }
 
     /// The figure of `count` places, a third of them in each 3.
-    pub(super) fn new(count: usize) -> Self {
-        let (one, gap) = three((count / 3).max(1));
-        let step = vec2(WIDE + BETWEEN, 0.0);
+    pub(super) fn new(of: &Three, count: usize) -> Self {
+        let line = outline(of);
+        let (one, gap) = three(of, &line, (count / 3).max(1));
+        let step = vec2(of.wide() + of.between, 0.0);
         let at: Vec<Vec2> = [-1.0, 0.0, 1.0].iter().flat_map(|k| one.iter().map(move |p| *p + step * *k)).collect();
         let joint = vec2(0.13, -0.015);
         let mine = at.iter().enumerate().min_by(|a, b| (*a.1 - joint).length_sq().total_cmp(&(*b.1 - joint).length_sq())).map_or(0, |(i, _)| i);
-        Self { at, gap, mine }
+        let lines = [-1.0, 0.0, 1.0].iter().map(|k| line.iter().map(|p| *p + step * *k).collect()).collect();
+        Self { at, gap, mine, ratio: of.ratio(), lines }
     }
 }
