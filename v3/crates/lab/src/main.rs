@@ -28,6 +28,8 @@
 //!   that ran through them, in every way a user or a fault can, and fails when
 //!   anything then leaves them before their user chose to connect directly;
 //!   with OLD, from homes that release made (`crate::toroff`; same isolation).
+//!   Then the same with the kill switch on, off, turned on again, and its files
+//!   lost or broken, counting every packet (`crate::killswitch`).
 //! - `n333-lab collide BIN DIR` (with `N333_LAB_BROKEN=sha2` and a
 //!   `333-nano` built with `--features lab`) raises a signature under the
 //!   canary key of the broken SHA-2 at one node of three that no release told
