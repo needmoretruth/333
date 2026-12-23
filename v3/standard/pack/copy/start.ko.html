@@ -6,7 +6,7 @@
 <h2>어떤 컴퓨터인가요?</h2>
 
 <details data-os="win"><summary>Windows <i>10, 11</i></summary><div><ol>
-<li>이 폴더를 준 사람의 컴퓨터에서 333을 열고 <b>333 건네기</b>를 눌러 Windows용 번호를 띄워 달라고 하세요.</li>
+<li>이 폴더를 준 사람에게 333에서 <b>333 건네기</b>를 열고 Windows용 번호를 보여 달라고 하세요.</li>
 <li>이 폴더 안의 <code>install</code> 폴더를 열고 빈 곳을 오른쪽 클릭해 <b>터미널에서 열기</b>를 고른 뒤 아래를 붙여 넣으세요. 나온 번호가 그 화면의 번호와 같아야 합니다.
 <pre><code>Get-FileHash 333-Standard-windows-x86_64-setup.exe</code></pre></li>
 <li>번호가 같으면 파일을 여세요.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
@@ -15,21 +15,21 @@
 
 <details data-os="mac"><summary>Mac <i>Apple 실리콘, Intel</i></summary><div><ol>
 <li>Apple 메뉴에서 <b>이 Mac에 관하여</b>를 여세요. 칩이 Apple M1 이후면 이름에 <code>aarch64</code>가 든 파일, Intel이면 <code>x86_64</code>가 든 파일을 씁니다.</li>
-<li>이 폴더를 준 사람의 컴퓨터에서 333을 열고 <b>333 건네기</b>를 눌러 내 Mac용 번호를 띄워 달라고 하세요.</li>
+<li>이 폴더를 준 사람에게 333에서 <b>333 건네기</b>를 열고 내 Mac용 번호를 보여 달라고 하세요.</li>
 <li>터미널을 열어 <code>shasum -a 256</code>과 빈칸 하나를 치고, <code>install</code> 폴더의 파일을 끌어다 놓은 뒤 Return을 누르세요. 나온 번호가 그 화면의 번호와 같아야 합니다.</li>
 <li>번호가 같으면 파일을 열고 333 Standard를 응용 프로그램 폴더로 끌어다 놓으세요.<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple 실리콘</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
 <span class="quiet">확인할 수 없는 앱이라고 나오면 <b>시스템 설정</b>, <b>개인정보 보호 및 보안</b>에서 <b>그래도 열기</b>를 누르세요. macOS 14 이하에서는 앱을 Control 클릭하고 <b>열기</b>를 고르세요.</span></li>
 </ol></div></details>
 
 <details data-os="linux"><summary>Linux 데스크톱 <i>Ubuntu, Debian, Fedora, Arch</i></summary><div><ol>
-<li>이 폴더를 준 사람의 컴퓨터에서 333을 열고 <b>333 건네기</b>를 눌러 내 Linux용 번호를 띄워 달라고 하세요.</li>
+<li>이 폴더를 준 사람에게 333에서 <b>333 건네기</b>를 열고 내 Linux용 번호를 보여 달라고 하세요.</li>
 <li><code>install</code> 폴더에서 터미널을 열고 아래를 실행하세요. 내 파일 옆의 번호가 그 화면의 번호와 같아야 합니다.
 <pre><code>sha256sum 333-standard*</code></pre></li>
 <li>번호가 같으면 설치하세요.
 <h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>
 <h3>Fedora</h3><pre><code>sudo rpm -U 333-standard-x86_64.rpm</code></pre>
 <h3>Arch</h3><pre><code>sudo pacman -U 333-standard-x86_64.pkg.tar.zst</code></pre></li>
-<li>앱 목록에서 <b>333 Standard</b>를 여세요.</li>
+<li>앱 목록에서 <b>333 Standard</b>를 여세요.<br><span class="quiet">필요한 라이브러리가 없다며 설치가 멈추고 인터넷도 없으면, 아래의 터미널용 프로그램을 쓰세요. 다른 것이 필요 없습니다.</span></li>
 </ol></div></details>
 
 <details data-os="none"><summary>서버, 라즈베리 파이, 터미널만 있는 컴퓨터</summary><div><ol>
@@ -49,7 +49,7 @@ chmod +x ~/333-nano
 <p>333 Standard를 열고 창에서 내 이름을 만드세요. 같은 Wi-Fi에 있는 노드는 스스로 찾고, 나머지는 인터넷이 될 때 찾습니다.</p>
 
 <h2>다음 사람에게 건네세요</h2>
-<p>333 Standard에서 <b>333 건네기</b>를 누르고 이 폴더를 가져오세요. 333이 모든 파일을 출시 키로 확인해 하나 받아 두었다가, 다음 USB에 똑같이 담습니다. 내 이름과 키, 설정은 들어가지 않습니다.</p>
+<p>333 Standard에서 <b>333 건네기</b>를 열고 이 폴더를 가져오세요. 333이 모든 파일을 출시 키로 확인해 하나 받아 두었다가, 다음 USB에 똑같이 담습니다. 내 이름과 키, 설정은 들어가지 않습니다.</p>
 </section>
 
 <aside>

@@ -42,7 +42,8 @@ const STYLE: &str = include_str!("../copy/page.css");
 const PAGE: &str = include_str!("../copy/page.html");
 const START: &str = include_str!("../copy/start.html");
 const START_KO: &str = include_str!("../copy/start.ko.html");
-const MARK: &str = include_str!("../../../../site/favicon.svg");
+/// The lockup of the window's header: the N, 333's candles, 333's name.
+const MARK: [&str; 3] = [include_str!("../../assets/n.svg"), include_str!("../../assets/three.svg"), include_str!("../../assets/name.svg")];
 const LATIN: &[u8] = include_bytes!("../../../../site/assets/fonts/plex/ibm-plex-sans-latin-wght-normal.woff2");
 const REPO: &str = "https://github.com/needmoretruth/333/blob/main/";
 
@@ -138,7 +139,7 @@ fn page(body: &str, title: &str, lang: &str, up: &str) -> String {
     PAGE.replace("{lang}", lang)
         .replace("{title}", title)
         .replace("{style}", &STYLE.replace("{latin}", &base64(LATIN)))
-        .replace("{mark}", MARK.trim())
+        .replace("{mark}", &format!("{}<i></i>{}{}", MARK[0].trim(), MARK[1].trim(), MARK[2].trim()))
         .replace("{up}", up)
         .replace("{start}", if lang == "ko" { "START-HERE.ko.html" } else { "START-HERE.html" })
         .replace("{body}", body)
