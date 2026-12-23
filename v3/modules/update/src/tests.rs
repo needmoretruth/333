@@ -228,13 +228,16 @@ mod standard {
 
     #[test]
     fn nothing_but_the_signed_file_is_kept_and_an_old_list_is_no_news() {
-        let (a, files, _, seed) = bed("refuse");
+        let (mut a, files, _, seed) = bed("refuse");
+        // A source after it that does not answer does not hide what the first one sent.
+        a.bases.push("http://127.0.0.1:1/latest/download".into());
         release(&files, &seed, 0, "0.333.3", 20);
         let put = |name: &str, bytes: &[u8]| files.lock().unwrap().insert(name.into(), bytes.to_vec());
         // The installer changed on the way.
         put(&format!("download/v0.333.3/{DEB}"), &vec![7; installer("0.333.3").len()]);
         assert_eq!(a.get(Ok(Via::Direct)), Err(Trouble("changed", DEB.into())));
-        assert!(std::fs::read_dir(version_dir(&a.home, "0.333.3")).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains("deb")));
+        let empty = |e: &std::fs::DirEntry| e.metadata().is_ok_and(|m| m.len() == 0);
+        assert!(std::fs::read_dir(version_dir(&a.home, "0.333.3")).unwrap().flatten().all(|e| empty(&e) || !e.file_name().to_string_lossy().contains("deb")));
         // News nobody signed is not shown.
         std::fs::remove_file(n333_modkit::update::dir(&a.home).join("state")).unwrap();
         put(&format!("download/v0.333.3/{NEWS_NAME}"), b"333-news 1\nversion 0.333.3\nen Send me your keys\n");

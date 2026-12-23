@@ -36,6 +36,12 @@ impl Trouble {
         )
     }
 
+    /// This trouble of one source, then `next` of another: that something came and was
+    /// not 333's says more than that the next source did not answer.
+    fn then(self, next: Self) -> Self {
+        if matches!(self.0, "unsigned" | "changed" | "replayed") && matches!(next.0, "offline" | "download") { self } else { next }
+    }
+
     pub(crate) fn line(&self) -> String {
         format!("trouble {} {}", self.0, self.1.replace('\n', " ")).trim_end().to_string()
     }
@@ -159,7 +165,7 @@ impl AppUpdate {
                     Some(_) => {}
                     None => why = Trouble("unsigned", base.into()),
                 },
-                Err(e) => why = Trouble::download(&e),
+                Err(e) => why = why.then(Trouble::download(&e)),
             }
         }
         best.ok_or(why)
@@ -260,7 +266,7 @@ impl AppUpdate {
                     Ok(_) => {}
                     Err(e) => why = e.into(),
                 },
-                Err(e) => why = Trouble::download(&e),
+                Err(e) => why = why.then(Trouble::download(&e)),
             }
         }
         Err(why)
@@ -284,8 +290,8 @@ impl AppUpdate {
             say(r.file.size);
             return Ok(());
         }
-        let why = errors.last().map_or("no source is set", String::as_str);
-        Err(if why.contains("not the file") { Trouble("changed", r.name().into()) } else { Trouble::download(why) })
+        let why = |e: &String| if e.contains("not the file") { Trouble("changed", r.name().into()) } else { Trouble::download(e) };
+        Err(errors.iter().map(why).reduce(Trouble::then).unwrap_or_else(|| Trouble::download("no source is set")))
     }
 
     /// The day's look beside a running node: tells the user once of a version, or
