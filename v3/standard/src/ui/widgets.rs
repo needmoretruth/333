@@ -192,6 +192,21 @@ pub fn quiet_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// A quiet button that copies `what`, and says so for two seconds. `words`: the
+/// button's, then the ones that say it is done.
+pub fn copy(ui: &mut Ui, t: &Tokens, what: &str, words: (&str, &str)) {
+    let id = Id::unique(("copied", what));
+    let now = ui.input(|i| i.time);
+    let left = ui.data(|d| d.get_temp::<f64>(id)).map_or(0.0, |at| at + 2.0 - now);
+    if left > 0.0 {
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+    }
+    if quiet_button(ui, t, if left > 0.0 { words.1 } else { words.0 }).clicked() {
+        ui.ctx().copy_text(what.into());
+        ui.data_mut(|d| d.insert_temp(id, now));
+    }
+}
+
 /// A quiet button whose words start at the edge of the text around it: its
 /// padding stands out into the margin, where only the pointer shows it.
 pub fn edge_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {

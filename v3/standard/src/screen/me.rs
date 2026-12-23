@@ -65,8 +65,14 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name, first: bool) {
         ui.add_space(14.0);
     }
     hash_line(ui, cx, n, tokens::FIGURE);
-    ui.add_space(4.0);
-    widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(tokens::META).color(t.ink));
+    widgets::row(
+        ui,
+        tokens::CONTROL_SM,
+        |ui| {
+            widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(tokens::META).color(t.ink));
+        },
+        |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
+    );
     if n.threes > n333_wire::MARK_STEP {
         ui.add_space(4.0);
         let tries = count(16_u64.saturating_pow(u32::from(n.threes)));

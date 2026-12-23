@@ -65,7 +65,7 @@ jobs:
 
           **Checking a file.** `sha256sum -c SHA256SUMS --ignore-missing` says `OK` beside each file that is byte for byte the one attached here. `gh attestation verify FILE --repo needmoretruth/333` says this repository's workflows built it, and from which commit. 333-nano and its modules check the signed manifest themselves before they install or update anything.
 
-          **Handing it on.** `333-copy.zip` is all of this in one file: every installer, the programs, the source and the writings, for a person without the internet. 333 Standard makes the folder or a USB drive from it under Hand 333 on, `333-nano share give FOLDER` on a server.
+          **Giving it to someone.** `333-copy.zip` is all of this in one file: every installer, the programs, the source and the writings, for a person without the internet. 333 Standard makes the folder or a USB drive from it under Put 333 on a USB drive, `333-nano share give FOLDER` on a server.
 
           The notices of the other people's code these programs carry are in `THIRD-PARTY.md`.
           NOTES

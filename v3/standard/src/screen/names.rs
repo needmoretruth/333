@@ -34,7 +34,7 @@ fn name_row(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
             ui.add_space(4.0);
             widgets::line(ui, RichText::new(&n.id).family(egui::FontFamily::Monospace).size(tokens::META).color(t.dim));
         },
-        |_| {},
+        |ui| widgets::copy(ui, &t, &n.id, (tr(cx.lang, "copy"), tr(cx.lang, "copied"))),
     );
 }
 
