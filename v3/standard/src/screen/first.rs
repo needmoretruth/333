@@ -7,14 +7,13 @@
 //! ([`super::name`]). Tor where it is blocked opens the warning first, and its
 //! buttons enter. Then the node starts
 //! (`333-nano start`, as the program's own words say, so it runs after
-//! restarts). The backup `enter` and `join` print is shown once, with why to
-//! keep it and a copy button, until the user says it is written down; the
-//! window keeps it in memory only. A user whose node folder was lost types the
-//! backup instead, and `333-nano restore` runs the same identity again
+//! restarts), and the backup shows ([`super::backup`]). A user whose node folder
+//! was lost types the backup instead, or picks a name whose backup this computer
+//! still has, and `333-nano restore` runs the same identity again
 //! (spec/stable.md 4.3); the step stays while it looks for it.
 
 use super::way::{self, Asked};
-use super::{Cx, name};
+use super::{Cx, backup, name};
 use crate::catalog::tr;
 use crate::entry::{Entry, KIND, Pick, RESTORE};
 use crate::jobs::{Done, Secret};
@@ -24,21 +23,13 @@ use crate::ui::tokens;
 use crate::ui::widgets::{self, button, field, para, row, section};
 use egui::{Id, Label, RichText, Ui};
 
-/// The backup in what the nano said: from `333backup1` to the end of its line
-/// (groups of four), whatever language the rest is in.
-fn backup_in(said: &str) -> Option<String> {
-    let at = said.find("333backup1")?;
-    let line = said.get(at..)?.lines().next()?.trim();
-    Some(line.to_string()).filter(|l| l.len() > 20)
-}
-
 /// The job of kind `kind` of this run, once it has ended.
-fn ended<'a>(cx: &'a Cx<'_>, kind: &str) -> Option<&'a Done> {
+pub(super) fn ended<'a>(cx: &'a Cx<'_>, kind: &str) -> Option<&'a Done> {
     cx.snap.jobs.iter().find(|j| j.kind == kind && !j.running)
 }
 
 /// Whether a job of kind `kind` runs.
-fn running(cx: &Cx<'_>, kind: &str) -> bool {
+pub(super) fn running(cx: &Cx<'_>, kind: &str) -> bool {
     cx.snap.jobs.iter().any(|j| j.kind == kind && j.running)
 }
 
@@ -86,6 +77,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.add_space(16.0);
         if button(ui, &t, tr(lang, "first.other"), false, true).clicked() {
             ui.data_mut(|d| d.insert_temp(other, true));
+            cx.orders.push(backup::list());
         }
     } else if let Some(e) = others(ui, cx, running, restoring, picked(&asked)) {
         entry = Some(e);
@@ -163,8 +155,39 @@ fn restore(ui: &mut Ui, cx: &Cx<'_>, busy: bool, restoring: bool) -> Option<Secr
     let backup = go.then(|| Secret(std::mem::take(&mut text)));
     ui.data_mut(|d| d.insert_temp(id, text));
     para(ui, &t, tr(lang, if restoring { "first.restoring.about" } else { "first.restore.about" }));
+    let backup = backup.or_else(|| kept(ui, cx, busy));
     failed(ui, cx, RESTORE, "first.restore.failed");
     backup
+}
+
+/// The names whose backup this computer still has, each with a button that
+/// restores it; the name goes to the nano in the backup's place.
+fn kept(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<Secret> {
+    let (lang, t) = (cx.lang, cx.t);
+    let names: Vec<&str> = ended(cx, backup::LIST).filter(|d| d.ok).map(|d| d.said.lines().filter(|l| l.starts_with("3331")).collect()).unwrap_or_default();
+    let mut picked = None;
+    if names.is_empty() {
+        return picked;
+    }
+    ui.add_space(16.0);
+    widgets::card(ui, &t, |ui| {
+        ui.add_space(12.0);
+        para(ui, &t, tr(lang, "first.restore.kept"));
+        for name in names {
+            let go = row(
+                ui,
+                tokens::ROW,
+                |ui| {
+                    widgets::line(ui, RichText::new(name).family(egui::FontFamily::Monospace).size(tokens::META).color(t.ink));
+                },
+                |ui| button(ui, &t, tr(lang, "first.restore.go"), false, !busy).clicked(),
+            );
+            if go {
+                picked = Some(Secret(name.to_string()));
+            }
+        }
+    });
+    picked
 }
 
 /// After a restore: starts the node once.
@@ -173,61 +196,5 @@ pub(super) fn restored(ui: &Ui, cx: &mut Cx<'_>) {
     if ended(cx, RESTORE).is_some_and(|d| d.ok) && !ui.data(|d| d.get_temp::<bool>(started)).unwrap_or(false) {
         ui.data_mut(|d| d.insert_temp(started, true));
         cx.orders.push(Order::Start);
-    }
-}
-
-/// After the identity is made: starts the node once, and shows the backup
-/// until the user says it is written down. Returns whether it showed.
-pub(super) fn backup(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
-    let Some(code) = ended(cx, KIND).filter(|d| d.ok).and_then(|d| backup_in(&d.said)) else { return false };
-    let (lang, t) = (cx.lang, cx.t);
-    let (started, kept, copied) = (Id::unique("first-started"), Id::unique("first-kept"), Id::unique("first-copied"));
-    if !ui.data(|d| d.get_temp::<bool>(started)).unwrap_or(false) {
-        ui.data_mut(|d| d.insert_temp(started, true));
-        cx.orders.push(Order::Start);
-    }
-    if ui.data(|d| d.get_temp::<bool>(kept)).unwrap_or(false) {
-        return false;
-    }
-    section(ui, &t, tr(lang, "backup.title"));
-    let was_copied = ui.data(|d| d.get_temp::<bool>(copied)).unwrap_or(false);
-    let mut copy = false;
-    // A card, as every other part of the screen: the code, why to keep it, and
-    // its two buttons.
-    let done = widgets::card(ui, &t, |ui| {
-        ui.add_space(16.0);
-        ui.add(Label::new(RichText::new(&code).family(egui::FontFamily::Monospace).size(17.0).color(t.ink)).wrap());
-        ui.add_space(12.0);
-        ui.add(Label::new(RichText::new(tr(lang, "backup.about")).size(tokens::TEXT).color(t.dim)).wrap().selectable(false));
-        ui.add_space(12.0);
-        let done = row(
-            ui,
-            tokens::ROW,
-            |ui| copy = button(ui, &t, tr(lang, if was_copied { "backup.copied" } else { "backup.copy" }), false, true).clicked(),
-            |ui| button(ui, &t, tr(lang, "backup.done"), true, true).clicked(),
-        );
-        ui.add_space(8.0);
-        done
-    });
-    if copy {
-        ui.ctx().copy_text(code);
-        ui.data_mut(|d| d.insert_temp(copied, true));
-    }
-    if done {
-        ui.data_mut(|d| d.insert_temp(kept, true));
-    }
-    true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_backup_is_found_in_any_language() {
-        let said = "Your name: 3331abc\nRun it.\n\n\nYour backup: 333backup1 qqqq wwww eeee rrrr\nWrite it down.";
-        assert_eq!(backup_in(said).as_deref(), Some("333backup1 qqqq wwww eeee rrrr"));
-        assert_eq!(backup_in("백업: 333backup1 qqqq wwww eeee rrrr\n적어 두세요."), Some("333backup1 qqqq wwww eeee rrrr".into()));
-        assert_eq!(backup_in("no backup here"), None);
     }
 }

@@ -8,6 +8,7 @@
 //! also installs the modules the app arrived with (see [`bundled_dir`]).
 
 use crate::status::Status;
+use n333_modkit::kept::{self, Place};
 use n333_modkit::manifest::{self, Manifest};
 use n333_modkit::way::State;
 use n333_modkit::{Registry, TRANSPORTS, Way, os};
@@ -77,6 +78,9 @@ pub struct Snapshot {
     /// How the home's node connects, `None` while that cannot be read
     /// (`n333_modkit::way`).
     pub way: Option<State>,
+    /// Where the home keeps the backup of its name, `None` when it has none
+    /// (`n333_modkit::kept`).
+    pub backup: Option<Place>,
 }
 
 /// What the user asked for.
@@ -107,6 +111,9 @@ pub enum Order {
     Tag(String, String),
     /// Run a longer command on a thread of its own ([`crate::jobs`]).
     Job(crate::jobs::Job),
+    /// Let go of what the job of this kind said: it holds the backup, and the
+    /// user is done looking at it.
+    Forget(&'static str),
     /// Make this home's identity the way the first run chose ([`crate::entry`]).
     Enter(crate::entry::Entry),
 }
@@ -254,6 +261,7 @@ impl Worker {
                 }
                 Ok(Order::Tag(affiliation, message)) => self.tag(&affiliation, &message),
                 Ok(Order::Job(job)) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
+                Ok(Order::Forget(kind)) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
                 Ok(Order::Enter(entry)) => self.enter(&entry),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -315,6 +323,7 @@ impl Worker {
         let off = reg.off().unwrap_or_default();
         let settings = self.home.settings().unwrap_or_default();
         let way = n333_modkit::way::state(&self.home.dir).ok();
+        let backup = kept::place(&self.home.dir);
         let contacts = settings.contacts.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
         let has_identity = std::fs::read_dir(self.home.dir.join("identities")).is_ok_and(|mut d| d.next().is_some());
         let waiting = self.started.map(|t| t.elapsed() < ANSWER_WITHIN);
@@ -333,6 +342,7 @@ impl Worker {
             };
             (s.status, s.installed, s.off, s.settings, s.contacts, s.has_identity) = (status, installed, off, settings, contacts, has_identity);
             s.way = way;
+            s.backup = backup;
         });
     }
 

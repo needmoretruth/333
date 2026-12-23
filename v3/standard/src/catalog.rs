@@ -82,7 +82,12 @@ const NO_BREAK: char = '\u{a0}';
 /// it made a chunk that left half a line empty before it.
 #[must_use]
 pub fn say(lang: Lang, key: &str, values: &[&str]) -> String {
-    let mut parts = tr(lang, key).split("{}");
+    fill(tr(lang, key), values)
+}
+
+/// [`say`], of the text itself.
+fn fill(text: &str, values: &[&str]) -> String {
+    let mut parts = text.split("{}");
     let mut out = parts.next().unwrap_or("").to_string();
     for (i, part) in parts.enumerate() {
         let value = values.get(i).copied().unwrap_or("");
@@ -111,12 +116,15 @@ pub fn say(lang: Lang, key: &str, values: &[&str]) -> String {
 #[must_use]
 pub fn from_nano(lang: Lang, said: &str) -> String {
     let prompt = tr(Lang::En, "nano.backup.ask");
-    let known: Vec<&str> = table().keys().filter(|(l, k)| *l == "en" && k.starts_with("nano.") && *k != "nano.backup.ask").map(|(_, k)| *k).collect();
+    // A sentence of several lines is known line by line; a line that is one blank
+    // is a sentence of its own.
+    let keys = table().keys().filter(|(l, k)| *l == "en" && k.starts_with("nano.") && *k != "nano.backup.ask");
+    let known: Vec<(&str, &str)> = keys.flat_map(|(_, k)| tr(Lang::En, k).split("\\n").zip(tr(lang, k).split("\\n"))).filter(|(en, _)| *en != "{}").collect();
     let line = |line: &str| {
         let line = line.trim_start_matches(prompt).trim_start();
         // Of two sentences that fit, the one that leaves less in its blanks.
-        let fits = known.iter().filter_map(|k| blanks(tr(Lang::En, k), line).map(|v| (k, v)));
-        fits.min_by_key(|(_, v)| v.iter().map(|x| x.len()).sum::<usize>()).map_or_else(|| line.to_string(), |(k, v)| say(lang, k, &v))
+        let fits = known.iter().filter_map(|(en, own)| blanks(en, line).map(|v| (own, v)));
+        fits.min_by_key(|(_, v)| v.iter().map(|x| x.len()).sum::<usize>()).map_or_else(|| line.to_string(), |(own, v)| fill(own, &v))
     };
     said.lines().map(line).collect::<Vec<_>>().join("\n")
 }
@@ -223,7 +231,9 @@ mod tests {
         let said = "Type your backup: That is not a backup. Check it and type it again.";
         assert_eq!(from_nano(Lang::Ko, said), tr(Lang::Ko, "nano.backup.bad"));
         assert_eq!(from_nano(Lang::En, said), "That is not a backup. Check it and type it again.");
-        assert_eq!(from_nano(Lang::Ko, "That backup is not for 3331abc."), "3331abc의 백업이 아닙니다.");
+        assert_eq!(from_nano(Lang::Ko, "That backup is not for 3331abc."), "이 이름의 백업이 아닙니다:\u{a0}3331abc");
+        let closed = "This computer's password store did not open.\nThe password store stayed locked.";
+        assert_eq!(from_nano(Lang::Ko, closed), "이 컴퓨터의 비밀번호 보관함을 열지 못했습니다.\n비밀번호 보관함이 잠긴 채로 있습니다.");
         assert_eq!(from_nano(Lang::Ko, "Something else"), "Something else");
     }
 

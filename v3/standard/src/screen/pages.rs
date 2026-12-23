@@ -1,8 +1,8 @@
-//! The pages behind the main screen: handing 333 on ([`super::share`]) and its
-//! writings ([`super::read`]). Each takes the window over, with a way back at
-//! its top; the main screen leads to them from one card.
+//! The pages behind the main screen: handing 333 on ([`super::share`]), its
+//! writings ([`super::read`]) and the name's backup ([`super::backup`]). Each takes the window over, with a way back at
+//! its top.
 
-use super::{Cx, read, share};
+use super::{Cx, backup, read, share};
 use crate::catalog::tr;
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, card, divider, edge_button, section};
@@ -18,13 +18,15 @@ pub(super) enum Page {
     Share,
     /// The writings.
     Read,
+    /// The name's backup.
+    Backup,
 }
 
 fn id() -> Id {
     Id::unique("page")
 }
 
-/// The module both pages speak through.
+/// The module the first two pages speak through.
 pub(super) const MODULE: &str = "share";
 
 /// Opens `page` from its top.
@@ -50,17 +52,21 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
         ui.scroll_to_rect_animation(top, Some(Align::TOP), egui::style::ScrollAnimation::none());
     }
     // The module was removed while its page was open.
-    if page == Page::Main || !carried(cx) {
+    if page == Page::Main || page != Page::Backup && !carried(cx) {
         return false;
     }
     ui.add_space(12.0);
     // The writings have a page of their own under the list: back leads there first.
     if edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui)) {
+        if page == Page::Backup {
+            backup::close(ui, cx);
+        }
         open(ui, Page::Main);
     }
     ui.add_space(8.0);
     match page {
         Page::Share => share::show(ui, cx),
+        Page::Backup => backup::show(ui, cx),
         _ => read::show(ui, cx),
     }
     true
@@ -70,7 +76,7 @@ fn carried(cx: &Cx<'_>) -> bool {
     cx.snap.installed.iter().any(|(n, _)| n == MODULE)
 }
 
-/// The card of the main screen that leads to both.
+/// The card of the main screen that leads to handing 333 on and its writings.
 pub(super) fn doors(ui: &mut Ui, cx: &Cx<'_>) {
     if !carried(cx) {
         return;

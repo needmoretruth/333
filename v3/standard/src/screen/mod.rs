@@ -2,6 +2,7 @@
 //! the expert switch the node's settings. Switches and state only; each
 //! explanation opens from its "i".
 
+mod backup;
 mod board;
 mod choose;
 pub mod draft;
@@ -164,7 +165,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                 if first::wanted(cx) {
                     first::show(ui, cx);
                 } else if !pages::show(ui, cx) {
-                    first::backup(ui, cx);
+                    backup::made(ui, cx);
                     first::restored(ui, cx);
                     me::show(ui, cx);
                     status::card(ui, cx);
