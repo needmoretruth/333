@@ -43,8 +43,9 @@ const FRAGMENT = /* glsl */ `
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
-/** The site's mark: the three numerals as drawn in the header and the icon (42 by 18, stroke 3.6). */
-const MARK = "M1.8 1.8H10.2L6.168 8.136A4.032 4.032 0 1 1 2.379 13.547M16.8 1.8H25.2L21.168 8.136A4.032 4.032 0 1 1 17.379 13.547M31.8 1.8H40.2L36.168 8.136A4.032 4.032 0 1 1 32.379 13.547";
+/** The name 333 in the header's letters: the path of the shared mark's `name-en.svg`, 157.62 wide, its letters from 30 to 94. */
+const MARK =
+  "M3.2 84.15V74.09H15.63V80.4L18.65 83.41H35.11L38.13 80.4V70.07L35.2 67.14H16.91V56.53H35.2L38.13 53.61V43.64L35.11 40.63H19.2L16.18 43.64V49.95H3.75V39.89L13.62 30.02H40.69L50.56 39.89V57.27L45.9 61.84L50.56 66.5V84.15L40.69 94.02H13.07ZM58.33 84.15V74.09H70.77V80.4L73.78 83.41H90.24L93.26 80.4V70.07L90.33 67.14H72.05V56.53H90.33L93.26 53.61V43.64L90.24 40.63H74.33L71.31 43.64V49.95H58.88V39.89L68.75 30.02H95.82L105.69 39.89V57.27L101.03 61.84L105.69 66.5V84.15L95.82 94.02H68.21ZM113.46 84.15V74.09H125.9V80.4L128.91 83.41H145.37L148.39 80.4V70.07L145.46 67.14H127.18V56.53H145.46L148.39 53.61V43.64L145.37 40.63H129.46L126.45 43.64V49.95H114.01V39.89L123.89 30.02H150.95L160.82 39.89V57.27L156.16 61.84L160.82 66.5V84.15L150.95 94.02H123.34Z";
 
 /** Sample the inked pixels of the mark, drawn large. */
 async function numeralPoints(count) {
@@ -54,13 +55,10 @@ async function numeralPoints(count) {
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  const k = 16;
-  ctx.setTransform(k, 0, 0, k, (w - 42 * k) / 2, (h - 18 * k) / 2);
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 3.6;
-  ctx.lineCap = "butt";
-  ctx.lineJoin = "miter";
-  ctx.stroke(new Path2D(MARK));
+  const k = 8;
+  ctx.setTransform(k, 0, 0, k, (w - 164 * k) / 2, (h - 124 * k) / 2);
+  ctx.fillStyle = "#fff";
+  ctx.fill(new Path2D(MARK));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const data = ctx.getImageData(0, 0, w, h).data;
   const filled = [];

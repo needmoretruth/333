@@ -536,12 +536,10 @@ document.addEventListener("keydown", (e) => {
 // A cell carries its column's name, which a phone shows above the value.
 const cell = (column, inner) => `<td data-l="${esc(say(`js-network-col-${column}`))}">${inner}</td>`;
 
-// A name whose hash starts with six 3s or more carries a mark: its count at
-// its step, one step for every three (spec/stable.md 4.4). It gives no power.
-function mark(d) {
-  const step = Math.floor((d.threes || 0) / 3);
-  return step >= 2 ? say("js-network-tag-threes", { threes: step * 3 }) : "";
-}
+// A name whose hash starts with six 3s or more carries a mark (spec/stable.md
+// 4.4): those digits, for the name's own text starts with three whatever their
+// count. It gives no power.
+const mark = (d) => (d.threes >= 6 ? "3".repeat(Math.min(d.threes, 64)) : "");
 
 function renderTable() {
   const body = document.querySelector(".nodes tbody");

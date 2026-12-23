@@ -54,7 +54,6 @@ js-network-select-name = Selecciona el nombre de arriba
 js-network-mine = Este es mi nodo
 js-network-tag-site = este sitio
 js-network-tag-group = comparte nombre
-js-network-tag-threes = { $threes } treses
 js-network-tag-yours = tuyo
 js-network-empty = El nodo de este sitio aún no vigila ningún otro nodo.
 
