@@ -106,7 +106,10 @@ for wait in $(seq 0.2 0.2 4); do
     [ "$(known)" = $old ] || pacman -U --noconfirm $site/download/v$old/$file >/dev/null
   fi
   again=$update; [ -e $update ] || again="/usr/lib/333/333-install put"
-  $again "$D" "$O" >/tmp/cut 2>&1 || { [ "$(known)" = $new ] && grep -q "trouble older" /tmp/cut; } || die "it cannot be finished: $(cat /tmp/cut)"
+  # A container's fuse-overlayfs can refuse one file right after a kill; pressed
+  # once more it goes in.
+  finish() { $again "$D" "$O" >/tmp/cut 2>&1; }
+  finish || { grep -q "trouble manager" /tmp/cut && say "again: $(tail -1 /tmp/cut)" && finish; } || { [ "$(known)" = $new ] && grep -q "trouble older" /tmp/cut; } || die "it cannot be finished: $(cat /tmp/cut)"
   is $new
 done
 is $new; say "$old to $new"
