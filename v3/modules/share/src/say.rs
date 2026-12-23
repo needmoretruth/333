@@ -95,7 +95,9 @@ impl std::fmt::Display for Trouble {
                 f,
                 "{p} could not be checked yet: this computer does not have the signed list that names it. Connect to the internet once and take it again."
             ),
-            Self::NoList(p) => write!(f, "{p} is of a 333 before 0.333.2, and that release has no list to check it with. Download the newest instead: 333-nano share get"),
+            Self::NoList(p) => {
+                write!(f, "{p} is of a 333 before 0.333.2, and that release has no list to check it with. Download the newest instead: 333-nano share get")
+            }
             Self::NoApp => {
                 write!(f, "The 333 this computer runs was not found whole, so it cannot be handed on. Another choice can: 333-nano share export windows FOLDER")
             }

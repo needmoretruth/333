@@ -201,7 +201,7 @@ impl Share {
                 let size = self.packed(&t);
                 self.out.say(
                     &format!("choice same {} {} 0 {}", t.version, size.unwrap_or(0), t.target),
-                    &format!("  {:<8} {}; {}", What::Same.word(), What::Same.about(), mb(size.unwrap_or_else(|| t.size()))),
+                    &format!("  {:<8} {}{}", What::Same.word(), What::Same.about(), size.map(|s| format!("; about {}", mb(s))).unwrap_or_default()),
                 );
             }
             None => self.out.say("choice same", ""),
@@ -318,7 +318,8 @@ impl Share {
                 }
             }
         }
-        dir.join(APP_TEXT_NAME).is_file() || get::signed(&self.bases(), version, [TEXT_NAME_2, SIG_NAME_2], &dir, via, |t, s| self.keys.verifies(t, s)).is_none()
+        dir.join(APP_TEXT_NAME).is_file()
+            || get::signed(&self.bases(), version, [TEXT_NAME_2, SIG_NAME_2], &dir, via, |t, s| self.keys.verifies(t, s)).is_none()
     }
 
     /// Downloads a newer whole copy; its version, or `None` when the kept one is
