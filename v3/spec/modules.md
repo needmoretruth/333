@@ -178,6 +178,11 @@ before 0.12 read it.
 - Turning the kill switch on shuts that port, ends every connection, dial and
   question in it, and then answers `reloaded`: from then on nothing leaves. The same
   happens within a tick when either file is lost.
+- What the operating system sends by itself is not the node's to stop. When a VPN is
+  back, a late packet of a connection that ended with it can come in through the
+  tunnel, and the system may refuse it with one TCP RST on the machine's ordinary
+  road, from the tunnel's inner address: no data of 333 and not the machine's address,
+  but it names the node it answers.
 - One rule says how a program beside the node reaches outside
   (`n333_modkit::way::out`): directly only in a home whose way is direct; else through
   the proxy of its Tor module or VPN; else, with the kill switch off, through the port
