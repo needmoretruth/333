@@ -146,7 +146,7 @@ mod standard {
     use n333_fetch::Held;
     use n333_modkit::copy::{File, List, SIG_NAME, TEXT_NAME};
     use n333_modkit::keyset::{KeySet, sign};
-    use n333_modkit::update::{Here, Kind, NEWS_NAME, Note, State, version_dir};
+    use n333_modkit::update::{Here, Kind, NEWS_NAME, State, version_dir};
     use std::path::Path;
     use std::sync::LazyLock;
 
@@ -272,6 +272,7 @@ mod standard {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_version_is_told_of_once() {
+        use n333_modkit::update::Note;
         let (a, files, _, seed) = bed("tell");
         release(&files, &seed, 0, "0.333.3", 20);
         for (n, by_itself) in [(Note::Told, false), (Note::Later, true)] {

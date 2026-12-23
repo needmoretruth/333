@@ -10,8 +10,11 @@ use crate::take::examine;
 use crate::what::What;
 use crate::write::Given;
 use n333_crypto::Seed;
-use n333_modkit::copy::{APP_SIG_NAME, APP_TEXT_NAME, File, List, SIG_NAME, TEXT_NAME};
+#[cfg(not(target_os = "macos"))]
+use n333_modkit::copy::{APP_SIG_NAME, APP_TEXT_NAME};
+use n333_modkit::copy::{File, List, SIG_NAME, TEXT_NAME};
 use n333_modkit::keyset::{self, KeySet};
+#[cfg(not(target_os = "macos"))]
 use n333_modkit::manifest::{Entry, Manifest};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -259,6 +262,7 @@ fn unzipped(file: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 /// An installed app in `dir`, its modules' manifest signed; its node.
+#[cfg(not(target_os = "macos"))]
 fn installed(dir: &Path) -> PathBuf {
     let target = n333_modkit::target_here();
     let (window, nano) = (n333_modkit::os::program_name("333-standard"), n333_modkit::os::program_name("333-nano"));
@@ -282,6 +286,7 @@ fn installed(dir: &Path) -> PathBuf {
 }
 
 /// A person with a home of their own, who runs the app of `nano`.
+#[cfg(not(target_os = "macos"))]
 fn person(home: &Path, nano: &Path) -> Share {
     let mut s = Share::new(home, KEYS.clone(), QUIET);
     s.nano = Some((nano.to_path_buf(), "1.0.0".into()));
@@ -289,6 +294,7 @@ fn person(home: &Path, nano: &Path) -> Share {
 }
 
 /// The app's list for this computer, signed.
+#[cfg(not(target_os = "macos"))]
 fn app_list(app: &Path) -> (String, Vec<u8>) {
     let target = n333_modkit::target_here();
     let pieces = n333_modkit::app::App::of_folder(app, &target).pieces(&target);
