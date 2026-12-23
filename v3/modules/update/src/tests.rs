@@ -153,7 +153,7 @@ mod standard {
     /// The release keys of these tests, and every list signed: signing takes
     /// seconds, and the tests share their releases.
     static KEYS: LazyLock<KeySet> = LazyLock::new(|| KeySet::of_seed(&Seed::from_bytes([22; 32])).unwrap());
-    static SIGNED: Mutex<BTreeMap<(u32, Vec<u8>), Vec<u8>>> = Mutex::new(BTreeMap::new());
+    static SIGNED: Mutex<BTreeMap<Vec<u8>, Vec<u8>>> = Mutex::new(BTreeMap::new());
 
     const DEB: &str = "333-standard_amd64.deb";
 
@@ -167,7 +167,7 @@ mod standard {
         let news = format!("333-news 1\nversion {version}\nen Prays faster\nko 기도가 빨라졌습니다\n").into_bytes();
         let named = vec![File::of(&format!("install/{DEB}"), &deb), File::of(&format!("read/{NEWS_NAME}"), &news)];
         let text = List { version: version.into(), issued, files: named }.text().into_bytes();
-        let sig = SIGNED.lock().unwrap().entry((leaf, text.clone())).or_insert_with(|| sign(seed, &text, [1; 32], leaf).unwrap()).clone();
+        let sig = SIGNED.lock().unwrap().entry(text.clone()).or_insert_with(|| sign(seed, &text, [1; 32], leaf).unwrap()).clone();
         let mut f = files.lock().unwrap();
         for at in ["latest/download".to_string(), format!("download/v{version}")] {
             for (n, b) in [(TEXT_NAME, &text), (SIG_NAME, &sig), (NEWS_NAME, &news), (DEB, &deb)] {
