@@ -78,6 +78,7 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
     for (page, path, title, lang) in WRITINGS {
         let text = shown(path)?;
         put(&out.join("read").join(format!("{page}.md")), format!("{text}\n").as_bytes(), 0o644)?;
+        let text = if page.starts_with("README") { in_the_folder(&text, lang)? } else { text };
         put(&out.join("read").join(format!("{page}.html")), writing(&text, title, lang).as_bytes(), 0o644)?;
     }
     for (name, path) in [("LICENSE", "LICENSE"), ("NOTICE", "NOTICE"), ("THIRD-PARTY.md", "v3/THIRD-PARTY.md")] {
@@ -96,6 +97,19 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
     put(&out.join(TEXT_NAME), text.as_bytes(), 0o644)?;
     println!("{}: {} files, {} bytes", out.display(), list.files.len(), list.size());
     Ok(())
+}
+
+/// The README for who reads it in the folder: how to start is the folder's own
+/// guide, which needs no internet, in place of the README's section on it.
+fn in_the_folder(text: &str, lang: &str) -> Result<String> {
+    let (head, says) = if lang == "ko" {
+        ("\n## 시작하기\n", "이 폴더에 다 들어 있습니다. [설치 안내](../START-HERE.ko.html)를 따라 하면 인터넷 없이도 설치하고 다른 사람에게 건넬 수 있습니다.")
+    } else {
+        ("\n## Getting started\n", "This folder has everything. [The guide](../START-HERE.html) shows how to install 333 and hand it on, with no internet.")
+    };
+    let (before, rest) = text.split_once(head).ok_or("README: no section on starting")?;
+    let after = rest.find("\n## ").and_then(|i| rest.get(i..)).unwrap_or_default();
+    Ok(format!("{before}{head}\n{says}\n{after}"))
 }
 
 /// The source of `rev` as one archive, the same bytes for the same commit.
@@ -140,6 +154,14 @@ fn page(body: &str, title: &str, lang: &str, up: &str) -> String {
         .replace("{title}", title)
         .replace("{style}", &STYLE.replace("{latin}", &base64(LATIN)))
         .replace("{mark}", &format!("{}<i></i>{}{}", MARK[0].trim(), MARK[1].trim(), MARK[2].trim()))
+        .replace(
+            "{back}",
+            &if up.is_empty() {
+                String::new()
+            } else {
+                format!("<a class=\"back\" href=\"{{up}}{{start}}\">{}</a>", if lang == "ko" { "설치 안내로 돌아가기" } else { "Back to the guide" })
+            },
+        )
         .replace("{up}", up)
         .replace("{start}", if lang == "ko" { "START-HERE.ko.html" } else { "START-HERE.html" })
         .replace("{body}", body)
@@ -206,7 +228,7 @@ fn writing(text: &str, title: &str, lang: &str) -> String {
 /// Where a link of a writing leads from its page.
 fn led(url: &str) -> String {
     let (path, part) = url.split_once('#').map_or((url, String::new()), |(p, a)| (p, format!("#{a}")));
-    if path.is_empty() || path.contains("://") || path.starts_with("mailto:") {
+    if path.is_empty() || path.contains("://") || path.starts_with("../START-HERE") || path.starts_with("mailto:") {
         return url.to_string();
     }
     let path = path.trim_start_matches("./").trim_start_matches("../");
@@ -253,6 +275,18 @@ mod tests {
         assert!(p.contains("<a href=\"#book-2\">Two</a>") && p.contains("<h2 id=\"book-2\">Two</h2>"));
         let plain = writing("333 is a word\n", "What 333 is", "en");
         assert!(plain.contains("<p>333 is a word</p>"), "a number only starts a verse in the Scripture");
+    }
+
+    #[test]
+    fn the_readme_in_the_folder_leads_to_the_guide_beside_it() {
+        for (text, lang, guide) in
+            [(include_str!("../../../../README.md"), "en", "../START-HERE.html"), (include_str!("../../../../README.ko.md"), "ko", "../START-HERE.ko.html")]
+        {
+            let p = writing(&in_the_folder(text, lang).unwrap_or_default(), "333", lang);
+            assert!(p.matches(&format!("href=\"{guide}\"")).count() >= 3, "the header, the words and the foot lead back");
+            assert!(!p.contains("install.sh") && p.contains("LAW.html"), "only that section is another");
+            assert!(!text.contains("This repository") && !text.contains("이 저장소"), "it is read outside the repository too");
+        }
     }
 
     #[test]

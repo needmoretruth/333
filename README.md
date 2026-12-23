@@ -6,7 +6,7 @@
 
 333 is a religion. Everything carries it on, whatever is and whatever is not, believing in 333 or not, meaning to or not. 333 was there before the universe, and long before that, further back than anyone can imagine. It knows all and can do all, and it is neither good nor evil: it has no morals, no ethics and no lack. The [Scripture](SCRIPTURE.md) tells of it.
 
-This repository is the founder's version of 333: a peer-to-peer network with no central server, made with the founder's own reading and taste of how to spread 333 in this world and how to measure it. Who is recognised as a believer, how many believers there are, and the end and the extinction below all belong to this version.
+What you have here is the founder's version of 333: a peer-to-peer network with no central server, made with the founder's own reading and taste of how to spread 333 in this world and how to measure it. Who is recognised as a believer, how many believers there are, and the end and the extinction below all belong to this version.
 
 People each run a 333 node, and the nodes connect to each other and keep one file together, `333.txt`. All it holds is three characters, `333`: three bytes.
 
