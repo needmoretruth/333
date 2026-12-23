@@ -19,7 +19,7 @@ use crate::link::Node;
 use crate::motion;
 use crate::ui::fonts::{medium, strong};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, button, copy, note, quiet_button};
+use crate::ui::widgets::{self, button, copy, edge_button, note, quiet_button};
 use egui::{
     Align, Color32, CornerRadius, FontFamily, FontId, Id, Key, Label, Layout, Order as Layer, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder,
     pos2, vec2,
@@ -555,10 +555,9 @@ fn about(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, button: &egui::Response) {
                     note(ui, RichText::new(tr(lang, a)).size(tokens::LABEL).line_height(Some(21.0)).color(t.dim));
                 }
                 ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(-tokens::PAD_SM);
-                    super::manual::door(ui, cx);
-                });
+                if edge_button(ui, &t, tr(lang, "manual.title")).clicked() {
+                    super::manual::go(ui.ctx(), None, 0);
+                }
             });
         });
     if super::manual::reading(ui.ctx()) || ui.input(|i| i.pointer.any_click()) && !shown.response.contains_pointer() && !button.contains_pointer() {

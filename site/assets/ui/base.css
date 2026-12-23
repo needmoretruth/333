@@ -31,6 +31,11 @@
     overflow-wrap: anywhere;
     overflow-x: clip;
   }
+  
+  th,
+  td {
+    overflow-wrap: break-word;
+  }
 
   ::selection {
     background: var(--n-face-tint);

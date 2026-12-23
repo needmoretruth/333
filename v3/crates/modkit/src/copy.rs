@@ -19,6 +19,11 @@
 //! (`333.v2.manifest`); the first line tells the two apart, and neither reader
 //! reads the other's text.
 
+//!
+//! The files an installed 333 Standard is made of have a list of their own
+//! ([`crate::app`]), in the same form under the first line `333-app 1`, so an app
+//! handed on as it is installed can be checked as a whole copy is.
+
 use crate::key::{hex, unhex};
 use crate::keyset::KeySet;
 use n333_crypto::Family;
@@ -29,6 +34,12 @@ pub const HEADER: &str = "333-copy 1";
 pub const TEXT_NAME: &str = "333-copy.txt";
 /// FROZEN: the signatures' file name in a copy.
 pub const SIG_NAME: &str = "333-copy.sig";
+/// FROZEN: the first line of the list of the installed apps' files.
+pub const APP_HEADER: &str = "333-app 1";
+/// FROZEN: the name of the list of the installed apps' files.
+pub const APP_TEXT_NAME: &str = "333-app.txt";
+/// FROZEN: the name of its signatures.
+pub const APP_SIG_NAME: &str = "333-app.sig";
 /// The whole copy as one file, as a release carries it.
 pub const ZIP_NAME: &str = "333-copy.zip";
 /// The most bytes a list is read for: some twenty thousand files.
@@ -124,7 +135,17 @@ impl List {
     /// The text form, which gets signed: the files in path order.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut out = format!("{HEADER}\nversion {}\nissued {}\n", self.version, self.issued);
+        self.text_under(HEADER)
+    }
+
+    /// The text form of a list of installed apps' files.
+    #[must_use]
+    pub fn app_text(&self) -> String {
+        self.text_under(APP_HEADER)
+    }
+
+    fn text_under(&self, header: &str) -> String {
+        let mut out = format!("{header}\nversion {}\nissued {}\n", self.version, self.issued);
         for f in &self.files {
             let [a, b, c] = f.digests.map(|d| hex(&d));
             out.push_str(&format!("file {} {a} {b} {c} {}\n", f.size, f.path));
@@ -136,8 +157,18 @@ impl List {
     /// paths are one on a system that ignores case.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
+        Self::parse_under(HEADER, text)
+    }
+
+    /// Reads a list of installed apps' files, as [`Self::parse`] reads a copy's.
+    #[must_use]
+    pub fn parse_app(text: &str) -> Option<Self> {
+        Self::parse_under(APP_HEADER, text)
+    }
+
+    fn parse_under(header: &str, text: &str) -> Option<Self> {
         let mut lines = text.split_terminator('\n');
-        if lines.next()? != HEADER {
+        if lines.next()? != header {
             return None;
         }
         let version = lines.next()?.strip_prefix("version ").filter(|v| valid_version(v))?.to_string();
@@ -163,6 +194,19 @@ impl List {
     #[must_use]
     pub fn signed(text: &[u8], sig: &[u8], keys: &KeySet) -> Option<Self> {
         keys.verifies(text, sig).then(|| std::str::from_utf8(text).ok().and_then(Self::parse)).flatten()
+    }
+
+    /// Reads the list of installed apps' files `text` only when every key of
+    /// `keys` signed it.
+    #[must_use]
+    pub fn signed_app(text: &[u8], sig: &[u8], keys: &KeySet) -> Option<Self> {
+        keys.verifies(text, sig).then(|| std::str::from_utf8(text).ok().and_then(Self::parse_app)).flatten()
+    }
+
+    /// Whether `v` is a version a list may carry.
+    #[must_use]
+    pub fn versioned(v: &str) -> bool {
+        valid_version(v)
     }
 }
 
@@ -205,5 +249,11 @@ mod tests {
         let other = KeySet::of_seed(&Seed::from_bytes([6; 32])).unwrap();
         assert!(List::signed(text.as_bytes(), &sig, &other).is_none());
         assert!(crate::Manifest::parse(&text).is_none(), "a copy's list is never read as a program list");
+        // The two lists are told apart by their first line, under the signature.
+        assert!(List::signed_app(text.as_bytes(), &sig, &keys).is_none());
+        let app = sample().app_text();
+        let sig = crate::keyset::sign(&seed, app.as_bytes(), [1; 32], 1).unwrap();
+        assert_eq!(List::signed_app(app.as_bytes(), &sig, &keys), Some(sample()));
+        assert!(List::signed(app.as_bytes(), &sig, &keys).is_none());
     }
 }

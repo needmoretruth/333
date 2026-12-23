@@ -4,7 +4,7 @@
 //! name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, manual, me, names, read, setting, share, tag, way};
+use super::{Cx, backup, explained, manual, me, names, read, share, tag, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
@@ -203,7 +203,7 @@ pub(super) fn doors(ui: &mut Ui, cx: &Cx<'_>) {
             if i > 0 {
                 divider(ui, &t);
             }
-            let pressed = setting(ui, cx, tr(lang, name), tr(lang, about), |ui| button(ui, &t, tr(lang, press), false, true).clicked());
+            let pressed = explained(ui, cx, name, tr(lang, name), tr(lang, about), |ui| button(ui, &t, tr(lang, press), false, true).clicked());
             if pressed {
                 open(ui, page);
             }

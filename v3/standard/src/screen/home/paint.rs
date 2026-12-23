@@ -142,30 +142,29 @@ impl Brush<'_> {
         sheet.discs.push(Shape::circle_filled(at, (radius * small).max(if light < 0.5 { 0.9 } else { 0.6 }), thin(c, there * (0.72 + 0.28 * light))));
     }
 
-    /// The empty seats, brighter where the search passes.
+    /// The empty seats.
     fn seats(&self, sheet: &mut Sheet, seats: &Seats, there: f32, lit: impl Fn(usize) -> bool) {
         if there < 0.02 {
             return;
         }
         let ink = if self.t.dark { Color32::from_rgb(206, 186, 170) } else { self.t.ink };
-        let base = if self.t.dark { 0.2 } else { 0.17 };
-        let r = seats.gap * self.tall * 0.17;
-        let mine = seats.at.get(seats.mine).copied().unwrap_or_default();
-        for (i, s) in seats.at.iter().enumerate().filter(|(i, _)| !lit(*i)) {
-            let mut c = thin(ink, base * there);
-            let mut big = 1.0;
-            if let Some(time) = self.search {
-                // A ring of light goes out from this node over the figure and thins out.
-                let far = (*s - mine).length();
-                let gone = (time * 0.62 + 0.004 * chance(i, 2)) % 2.1;
-                let near = 1.0 - ((far - gone) / 0.2).abs();
-                if near > 0.0 {
-                    let k = near * near * (1.0 - gone / 2.1);
-                    c = thin(ink, base * there).lerp_to_gamma(self.warm(0.4), k * there);
-                    big += k * 0.9;
-                }
+        let c = thin(ink, if self.t.dark { 0.2 } else { 0.17 } * there);
+        let r = (seats.gap * self.tall * 0.17).max(0.55);
+        for (_, s) in seats.at.iter().enumerate().filter(|(i, _)| !lit(*i)) {
+            sheet.discs.push(Shape::circle_filled(self.place(*s), r, c));
+        }
+        let Some(time) = self.search else { return };
+        // The search: thin rings go out from this node and fade. A light is a prayer that
+        // came, so nothing of the figure lights up while others are being looked for.
+        let me = self.place(seats.at.get(seats.mine).copied().unwrap_or_default());
+        for behind in [0.0, 0.5] {
+            let gone = time * 0.3 - behind;
+            if gone > 0.0 {
+                let gone = gone.fract();
+                let k = (gone * 8.0).min(1.0) * (1.0 - gone).powi(2);
+                let line = Stroke::new(1.25, thin(ink, k * there * if self.t.dark { 0.6 } else { 0.5 }));
+                sheet.discs.push(Shape::circle_stroke(me, self.tall * (0.08 + 1.1 * gone), line));
             }
-            sheet.discs.push(Shape::circle_filled(self.place(*s), (r * big).max(0.55), c));
         }
     }
 

@@ -15,6 +15,11 @@
 //! n333-sign copy SEEDFILE DIR      check the whole copy n333-pack laid out in DIR
 //!                                  against its list and sign the list with the
 //!                                  key set
+//! n333-sign app SEEDFILE DIR       check the lists of the installed apps' files that
+//!                                  n333-pack made for each system
+//!                                  (DIR/333-app-TARGET.txt) against the signed
+//!                                  manifest in DIR, and sign them as one:
+//!                                  333-app.txt and 333-app.sig
 //! n333-sign pin IDENTITY           print the PINNED_GENESIS line of the main
 //!                                  network whose genesis is IDENTITY
 //! ```
@@ -143,6 +148,62 @@ fn copy(seed_path: &str, dir: &str) -> Result<String, String> {
     Ok(format!("333 {}: {} files, {} bytes, signed (BLAKE2s leaf {leaf})", list.version, list.files.len(), list.size()))
 }
 
+/// Signs the list of the files installed apps are made of: the lists of every
+/// system in `dir`, once the node and the modules in each are those of the signed
+/// manifest there. The window is what the packages workflow built and attested.
+fn app(seed_path: &str, dir: &str) -> Result<String, String> {
+    use n333_modkit::copy::{APP_SIG_NAME, APP_TEXT_NAME, List};
+    let (seed, root) = (read_seed(seed_path)?, Path::new(dir));
+    let read = |n: &str| std::fs::read(root.join(n)).map_err(|e| format!("{n}: {e}"));
+    let keys = KeySet::of_seed(&seed).ok_or("the key set could not be made")?;
+    let text = read(TEXT_NAME_2)?;
+    if !keys.verifies(&text, &read(SIG_NAME_2)?) {
+        return Err(format!("{TEXT_NAME_2} is not signed by this seed"));
+    }
+    let m = std::str::from_utf8(&text).ok().and_then(Manifest::parse).ok_or("the manifest does not read")?;
+    let mut all: Option<List> = None;
+    for target in ["aarch64-macos", "x86_64-linux", "x86_64-macos", "x86_64-windows"] {
+        let name = format!("333-app-{target}.txt");
+        let one = std::str::from_utf8(&read(&name)?).ok().and_then(List::parse_app).ok_or(format!("{name} does not read"))?;
+        for f in &one.files {
+            let path = f.path.strip_prefix(target).and_then(|p| p.strip_prefix('/')).ok_or(format!("{name}: {} is not under {target}/", f.path))?;
+            if !n333_modkit::app::belongs(path, target) {
+                return Err(format!("{name}: {path} is no file of the app"));
+            }
+            let last = path.rsplit('/').next().unwrap_or_default();
+            // On a Mac the node in the app is signed again, so its bytes differ.
+            let listed = if last.starts_with(n333_modkit::PROGRAM_PREFIX) {
+                Some(m.by_file_name(last))
+            } else {
+                (last.trim_end_matches(".exe") == "333-nano" && !target.ends_with("-macos"))
+                    .then(|| m.files.iter().find(|e| e.name == "333-nano" && e.target == target && e.version == one.version))
+            };
+            if listed.is_some_and(|e| e.is_none_or(|e| e.size != f.size || [Some(e.sha256), e.sha3, e.blake2s] != f.digests.map(Some))) {
+                return Err(format!("{name}: {path} is not the file the manifest lists"));
+            }
+        }
+        match &mut all {
+            Some(l) if l.version != one.version => return Err(format!("{name} is of {}, the others of {}", one.version, l.version)),
+            Some(l) => {
+                l.issued = l.issued.max(one.issued);
+                l.files.extend(one.files);
+            }
+            None => all = Some(one),
+        }
+    }
+    let list = all.ok_or("no list")?;
+    let text = list.app_text();
+    let leaf = next_leaf(Path::new(&format!("{seed_path}.leaves")), list.issued)?;
+    let sig = keyset::sign(&seed, text.as_bytes(), random()?, leaf).ok_or("signing with the key set failed")?;
+    if List::signed_app(text.as_bytes(), &sig, &keys).as_ref() != Some(&list) {
+        return Err("the signature made does not verify".into());
+    }
+    for (name, bytes) in [(APP_TEXT_NAME, text.as_bytes()), (APP_SIG_NAME, &sig)] {
+        std::fs::write(root.join(name), bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(format!("the apps of 333 {}: {} files, signed (BLAKE2s leaf {leaf})", list.version, list.files.len()))
+}
+
 fn verify(dir: &str, key: &str) -> Result<String, String> {
     let set = KeySet::parse(key);
     let (text_name, sig_name) = if set.is_some() { (TEXT_NAME_2, SIG_NAME_2) } else { (TEXT_NAME, SIG_NAME) };
@@ -184,6 +245,7 @@ fn main() -> ExitCode {
         ["key", path] => read_seed(path).map(|s| SourceKey::of_seed(&s).text()),
         ["keys", path] => read_seed(path).and_then(|s| KeySet::of_seed(&s).map(|k| k.text()).ok_or_else(|| "the key set could not be made".into())),
         ["manifest", seed, dir] => manifest(seed, dir),
+        ["app", seed, dir] => app(seed, dir),
         ["copy", seed, dir] => copy(seed, dir),
         ["verify", dir, key] => verify(dir, key),
         ["verify", dir] => keyset::OFFICIAL_KEYS
@@ -192,7 +254,7 @@ fn main() -> ExitCode {
             .and_then(|key| verify(dir, key)),
         ["release", tag, seed, dir] => release::release(tag, seed, dir),
         ["pin", id] => pin(id),
-        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | keys SEEDFILE | manifest SEEDFILE DIR | copy SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY".into()),
+        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | keys SEEDFILE | manifest SEEDFILE DIR | copy SEEDFILE DIR | app SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY".into()),
     };
     match result {
         Ok(text) => {
@@ -250,6 +312,50 @@ mod tests {
         assert_eq!(List::signed(list.text().as_bytes(), &sig, &keys), Some(list));
         std::fs::write(root.join("install/a.deb"), b"b").unwrap();
         assert!(copy(s, r).is_err(), "a file the list names otherwise");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_apps_of_every_system_are_signed_as_one_list_when_their_nodes_are_the_released_ones() {
+        use n333_modkit::copy::{APP_SIG_NAME, APP_TEXT_NAME, File, List};
+        let dir = std::env::temp_dir().join(format!("n333-sign-app-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let seed = dir.join("seed");
+        std::fs::write(&seed, [9u8; 32]).unwrap();
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let targets = ["aarch64-macos", "x86_64-linux", "x86_64-macos", "x86_64-windows"];
+        for t in targets {
+            std::fs::write(out.join(format!("333-nano-1.0.0-{t}")), t).unwrap();
+        }
+        let (s, o) = (seed.to_str().unwrap(), out.to_str().unwrap());
+        manifest(s, o).unwrap();
+        let lay = |target: &str, node: &[u8], more: Option<&str>| {
+            let nano = match target {
+                "x86_64-windows" => "333-nano.exe",
+                t if t.ends_with("-macos") => "Contents/MacOS/333-nano",
+                _ => "333-nano",
+            };
+            let files = std::iter::once(nano).chain(more).map(|p| File::of(&format!("{target}/{p}"), node)).collect();
+            let list = List { version: "1.0.0".into(), issued: LEAF_DAY_ZERO, files };
+            std::fs::write(out.join(format!("333-app-{target}.txt")), list.app_text()).unwrap();
+        };
+        assert!(app(s, o).is_err(), "no lists");
+        for t in targets {
+            // A Mac signs the node in the app again: its bytes are others there.
+            lay(t, if t.ends_with("-macos") { b"signed again" } else { t.as_bytes() }, None);
+        }
+        app(s, o).unwrap();
+        let read = |n: &str| std::fs::read(out.join(n)).unwrap();
+        let keys = KeySet::of_seed(&read_seed(s).unwrap()).unwrap();
+        let list = List::signed_app(&read(APP_TEXT_NAME), &read(APP_SIG_NAME), &keys).unwrap();
+        assert_eq!(list.files.len(), 4);
+        assert!(List::signed(&read(APP_TEXT_NAME), &read(APP_SIG_NAME), &keys).is_none(), "it is no list of a whole copy");
+        lay("x86_64-linux", b"another node", None);
+        assert!(app(s, o).is_err(), "a node the manifest does not list");
+        lay("x86_64-linux", b"x86_64-linux", Some("notes.txt"));
+        assert!(app(s, o).is_err(), "a file no app has");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

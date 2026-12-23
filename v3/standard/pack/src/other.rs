@@ -225,6 +225,9 @@ pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, boa
     put(&icon, files::ICO, 0o644)?;
     put(&iss, files::ISS.as_bytes(), 0o644)?;
     std::fs::create_dir_all(out).map_err(at(out))?;
+    // The installer lays them out just so, the icon at the top.
+    put(&source.join("333-standard.ico"), files::ICO, 0o644)?;
+    crate::app::list(&source, "x86_64-windows", version, out)?;
     let wine = iscc.first() == Some(&"wine");
     let (program, words) = iscc.split_first().ok_or("no compiler")?;
     let built = run(Command::new(program)

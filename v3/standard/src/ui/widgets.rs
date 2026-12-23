@@ -294,13 +294,23 @@ pub fn choice(ui: &mut Ui, t: &Tokens, name: &str, second: &str, picked: bool) -
 /// means. Picked, the mark is filled in the ecosystem's orange and the box takes
 /// the picked edge. Clicked picks it.
 pub fn option(ui: &mut Ui, t: &Tokens, name: &str, about: &str, picked: bool) -> Response {
+    option_beside(ui, t, name, about, "", picked)
+}
+
+/// [`option`] with a few words at the right of the name (a size, the room
+/// left). Without an `about` it is one line high.
+pub fn option_beside(ui: &mut Ui, t: &Tokens, name: &str, about: &str, beside: &str, picked: bool) -> Response {
     let (pad, dot, gap) = (16.0, 22.0, 12.0);
     let width = ui.available_width();
     let wrap = (width - 2.0 * pad - dot - gap).max(40.0);
-    let name_g = ui.painter().layout(name.into(), FontId::new(tokens::TEXT, medium()), t.ink, wrap);
-    let about_g = ui.painter().layout(about.into(), FontId::new(tokens::LABEL, FontFamily::Proportional), t.dim, wrap);
+    let small = FontId::new(tokens::LABEL, FontFamily::Proportional);
+    let beside_g = ui.painter().layout(beside.into(), small.clone(), t.dim, wrap / 2.0);
+    let name_wrap = if beside.is_empty() { wrap } else { wrap - beside_g.size().x - gap };
+    let name_g = ui.painter().layout(name.into(), FontId::new(tokens::TEXT, medium()), t.ink, name_wrap);
+    let about_g = ui.painter().layout(about.into(), small, t.dim, wrap);
     let name_h = name_g.size().y;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, pad + name_h + 4.0 + about_g.size().y + pad), Sense::click());
+    let about_h = if about.is_empty() { 0.0 } else { 4.0 + about_g.size().y };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, pad + name_h + about_h + pad), Sense::click());
     let p = ui.painter();
     let round = CornerRadius::same(tokens::RADIUS_CONTROL);
     p.rect_filled(rect, round, if response.hovered() && !picked { t.raised } else { t.surface });
@@ -320,8 +330,11 @@ pub fn option(ui: &mut Ui, t: &Tokens, name: &str, about: &str, picked: bool) ->
     let x = rect.left() + pad + dot + gap;
     p.galley(pos2(x, rect.top() + pad), name_g, t.ink);
     p.galley(pos2(x, rect.top() + pad + name_h + 4.0), about_g, t.dim);
+    let size = beside_g.size();
+    p.galley(pos2(rect.right() - pad - size.x, rect.top() + pad + (name_h - size.y) / 2.0), beside_g, t.dim);
     focus_ring(ui, rect, &response, t, tokens::RADIUS_CONTROL);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, picked, name));
+    let said = if beside.is_empty() { name.to_string() } else { format!("{name}, {beside}") };
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, picked, &said));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 

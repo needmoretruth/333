@@ -6,6 +6,8 @@
 # manifest against the official key built into the code, and packs them with the
 # window into the Windows installer, the macOS disk image and the deb, rpm and
 # Arch packages. Each is installed once on a clean system before it is attached.
+# Beside each goes 333-app-<system>.txt, the files the app is made of once it is
+# installed; packaging/copy/release.sh signs the four as one, 333-app.txt.
 # The last job lists the SHA-256 of every file. The release stays a draft: it is
 # published by hand after a look at it.
 name: packages
@@ -115,6 +117,7 @@ jobs:
           mkdir -p ../../packages
           target/release/n333-pack deb ../../tree "$v" "../../packages/333-standard_${v}_amd64.deb"
           target/release/n333-pack rpm ../../tree "$v" ../../packages
+          target/release/n333-pack app ../../tree x86_64-linux "$v" ../../packages
           cp target/release/n333-pack ../../packages-tool
       # makepkg runs on Arch, as a user rather than root.
       - name: The Arch package, on Arch
@@ -203,9 +206,11 @@ jobs:
           & $nano.FullName version
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: packages/*.exe
+          subject-path: |
+            packages/*.exe
+            packages/333-app-*.txt
       - shell: bash
-        run: gh release upload "$TAG" packages/*.exe --repo "$GITHUB_REPOSITORY" --clobber
+        run: gh release upload "$TAG" packages/*.exe packages/333-app-*.txt --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -245,11 +250,14 @@ jobs:
           target/release/n333-pack modules ../../release ${{ matrix.arch }}-macos "$v" ../../modules
           target/release/n333-pack macos ../../bin ../../modules ../../transports ../../release "$v" ../../app
           mkdir -p ../../packages
+          target/release/n333-pack app ../../app ${{ matrix.arch }}-macos "$v" ../../packages
           hdiutil create -volname "333 Standard" -srcfolder ../../app -ov -format UDZO "../../packages/333-Standard-macos-${{ matrix.arch }}.dmg"
       - uses: actions/attest-build-provenance@v4
         with:
-          subject-path: packages/*.dmg
-      - run: gh release upload "$TAG" packages/*.dmg --repo "$GITHUB_REPOSITORY" --clobber
+          subject-path: |
+            packages/*.dmg
+            packages/333-app-*.txt
+      - run: gh release upload "$TAG" packages/*.dmg packages/333-app-*.txt --repo "$GITHUB_REPOSITORY" --clobber
         env:
           GH_TOKEN: ${{ github.token }}
 

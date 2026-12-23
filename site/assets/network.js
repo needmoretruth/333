@@ -6,6 +6,7 @@
 
 const version = new URL(import.meta.url).search;
 const { start, say, lang, intlLang, number } = await import(`./live.js${version}`);
+const { copyText } = await import(`./ui/behave.js${version}`);
 const paint = await import(`./network-draw.js${version}`);
 const look = await import(`./look.js${version}`);
 const layout = await import(`./network-layout.js${version}`);
@@ -503,12 +504,7 @@ function renderCard() {
       ${n.id === mine ? "" : `<button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-mine>${esc(say("js-network-mine"))}</button>`}
     </div>`;
   card.querySelector("[data-copy-name]").addEventListener("click", async (e) => {
-    try {
-      await navigator.clipboard.writeText(n.id);
-      e.target.textContent = say("js-copied");
-    } catch {
-      e.target.textContent = say("js-network-select-name");
-    }
+    e.target.textContent = (await copyText(n.id)) ? say("js-copied") : say("js-network-select-name");
   });
   const markMine = card.querySelector("[data-mine]");
   if (markMine) markMine.addEventListener("click", () => {

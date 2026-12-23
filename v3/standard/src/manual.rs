@@ -28,7 +28,7 @@ macro_rules! page {
 const PARTS: [(&str, &[Source]); 4] = [
     ("manual.part.start", &[page!("what"), page!("prayer"), page!("believer")]),
     ("manual.part.computer", &[page!("connection"), page!("running"), page!("name"), page!("backup"), page!("tags")]),
-    ("manual.part.extras", &[page!("update"), page!("archive"), page!("esp32"), page!("meeting-point"), page!("modules")]),
+    ("manual.part.extras", &[page!("update"), page!("export"), page!("archive"), page!("esp32"), page!("meeting-point"), page!("modules")]),
     ("manual.part.network", &[page!("node"), page!("finding"), page!("encryption"), page!("duties")]),
 ];
 
