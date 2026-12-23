@@ -3,7 +3,7 @@
 //! (`333-nano share --lines read NAME [ko]`), in Markdown.
 
 use super::Cx;
-use super::pages::to_top;
+use super::pages::{flush, to_top};
 use super::share::job;
 use crate::catalog::{Lang, tr};
 use crate::ui::fonts::strong;
@@ -267,7 +267,7 @@ fn book(ui: &mut Ui, t: &Tokens, lang: Lang, books: &[Part], n: usize) {
     divider(ui, t);
     ui.add_space(12.0);
     let mut to = None;
-    ui.horizontal(|ui| {
+    flush(ui, |ui| {
         for (i, key) in [(n.checked_sub(1), "read.before"), (Some(n + 1), "read.next")] {
             if let Some((i, b)) = i.and_then(|i| Some((i, books.get(i)?)))
                 && quiet_button(ui, t, &crate::catalog::say(lang, key, &[&b.title])).clicked()
@@ -284,6 +284,8 @@ fn book(ui: &mut Ui, t: &Tokens, lang: Lang, books: &[Part], n: usize) {
 
 /// The blocks of a part, under its title when `titled`.
 fn part(ui: &mut Ui, t: &Tokens, p: &Part, titled: bool) {
+    // A line stays short enough to read in a wide window.
+    ui.set_max_width(ui.available_width().min(680.0));
     let body = |s: &str, size: f32| RichText::new(s).size(size).line_height(Some(LEADING)).color(t.ink);
     if titled && !p.title.is_empty() {
         ui.add_space(20.0);

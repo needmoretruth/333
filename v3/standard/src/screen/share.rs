@@ -4,7 +4,7 @@
 //! what they answer in the window's language.
 
 use super::Cx;
-use super::pages::MODULE;
+use super::pages::{MODULE, flush};
 use crate::catalog::{say, tr};
 use crate::jobs::{Done, Job, Step};
 use crate::link::Order;
@@ -82,6 +82,17 @@ impl Here {
             }
         }
         h
+    }
+
+    /// The places offered: the drives, and one folder of this computer. Any
+    /// other folder is reached by its path.
+    fn shown(&self) -> Vec<&Place> {
+        self.places.iter().filter(|p| p.kind == "drive").chain(self.places.iter().find(|p| p.kind != "drive")).collect()
+    }
+
+    /// The version of the copy lying in `p`.
+    fn holds(&self, p: &Place) -> Option<&str> {
+        self.found.iter().find(|(_, path)| std::path::Path::new(path).parent() == Some(std::path::Path::new(&p.path))).map(|(v, _)| v.as_str())
     }
 }
 
@@ -309,15 +320,22 @@ fn target(ui: &mut Ui, cx: &Cx<'_>, here: &Here, bytes: u64) -> (String, bool) {
     let (picked_id, path_id) = (Id::unique("share-place"), Id::unique("share-path"));
     let mut picked: Option<String> = ui.data(|d| d.get_temp(picked_id)).unwrap_or_default();
     // Nothing picked yet, or the drive was pulled out: the first drive or folder.
-    if picked.as_ref().is_none_or(|p| !p.is_empty() && !here.places.iter().any(|h| h.path == *p)) {
-        picked = here.places.first().map(|p| p.path.clone());
+    // A drive that already holds a copy is not the one meant.
+    let places = here.shown();
+    if picked.as_ref().is_none_or(|p| !p.is_empty() && !places.iter().any(|h| h.path == *p)) {
+        picked = places.iter().find(|p| here.holds(p).is_none()).or(places.first()).map(|p| p.path.clone());
     }
-    for p in &here.places {
+    if !places.iter().any(|p| p.kind == "drive") {
+        para(ui, &t, tr(lang, "share.plug"));
+        ui.add_space(12.0);
+    }
+    for p in places {
         let name = match p.kind.as_str() {
             "drive" => p.path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(&p.path).to_string(),
             k => tr(lang, &format!("share.place.{k}")).to_string(),
         };
-        let about = p.free.map_or_else(String::new, |f| if f < bytes { say(lang, "share.full", &[&size(f)]) } else { say(lang, "share.free", &[&size(f)]) });
+        let room = |f: u64| if f < bytes { say(lang, "share.full", &[&size(f)]) } else { say(lang, "share.free", &[&size(f)]) };
+        let about = here.holds(p).map_or_else(|| p.free.map_or_else(String::new, room), |v| say(lang, "share.has", &[v]));
         if option(ui, &t, &name, &about, picked.as_deref() == Some(p.path.as_str())).clicked() {
             picked = Some(p.path.clone());
         }
@@ -381,9 +399,11 @@ fn number(ui: &mut Ui, cx: &mut Cx<'_>, version: &str) {
     let said = find(cx, NUMBERS).map(|j| j.said.as_str()).unwrap_or_default();
     let line = said.lines().filter_map(|l| l.strip_prefix("number ")?.split_once(' ')).find(|(name, _)| name.ends_with(end));
     if let Some((name, hex)) = line {
+        // As the command START-HERE gives there writes it.
+        let hex = if end.ends_with(".exe") { hex.to_ascii_uppercase() } else { hex.to_string() };
         ui.add_space(12.0);
         panel(ui, &t, |ui| {
-            ui.add(Label::new(RichText::new(in_lines(hex)).font(FontId::monospace(18.0)).line_height(Some(28.0)).color(t.ink)));
+            ui.add(Label::new(RichText::new(in_lines(&hex)).font(FontId::monospace(18.0)).line_height(Some(28.0)).color(t.ink)));
             ui.add_space(8.0);
             note(ui, RichText::new(name).size(tokens::META).color(t.dim));
         });
@@ -409,7 +429,7 @@ fn keep(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here, version: &str, bytes: u64) {
         }
     }
     ui.add_space(6.0);
-    ui.horizontal(|ui| {
+    flush(ui, |ui| {
         if quiet_button(ui, &t, tr(lang, "share.renew")).clicked() {
             cx.orders.push(job(GET, &["get"]));
         }
@@ -439,6 +459,8 @@ mod tests {
         assert_eq!(h.places.get(1).and_then(|p| p.free), None);
         assert_eq!(h.found, [("0.333.1".to_string(), "/run/media/u/MY USB/333-0.333.1".to_string())]);
         assert_eq!(Here::read("copy none\n").copy, None);
+        assert_eq!(h.shown().len(), 2);
+        assert_eq!(h.shown().first().and_then(|p| h.holds(p)), Some("0.333.1"));
         assert_eq!(value("at 1 9\nat 4 9\n", "at"), Some("4 9"));
     }
 

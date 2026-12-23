@@ -6,7 +6,7 @@ use super::{Cx, read, share};
 use crate::catalog::tr;
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, card, divider, quiet_button, section};
-use egui::{Align, Id, RichText, Ui};
+use egui::{Align, Id, Rect, RichText, Ui, vec2};
 
 /// What the window shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -46,7 +46,8 @@ pub(super) fn to_top(ui: &Ui) {
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
     let page: Page = ui.data(|d| d.get_temp(id())).unwrap_or_default();
     if ui.data_mut(|d| d.remove_temp::<bool>(id().with("top"))).is_some() {
-        ui.scroll_to_cursor_animation(Some(Align::TOP), egui::style::ScrollAnimation::none());
+        let top = Rect::from_min_size(ui.min_rect().min, vec2(1.0, 1.0));
+        ui.scroll_to_rect_animation(top, Some(Align::TOP), egui::style::ScrollAnimation::none());
     }
     // The module was removed while its page was open.
     if page == Page::Main || !carried(cx) {
@@ -54,7 +55,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
     }
     ui.add_space(12.0);
     // The writings have a page of their own under the list: back leads there first.
-    if quiet_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui)) {
+    if flush(ui, |ui| quiet_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked()) && !(page == Page::Read && read::close(ui)) {
         open(ui, Page::Main);
     }
     ui.add_space(8.0);
@@ -63,6 +64,16 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
         _ => read::show(ui, cx),
     }
     true
+}
+
+/// Quiet buttons whose words start at the page's edge: their own padding stands
+/// out into the margin.
+pub(super) fn flush<R>(ui: &mut Ui, buttons: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.horizontal(|ui| {
+        ui.add_space(-tokens::PAD_SM);
+        buttons(ui)
+    })
+    .inner
 }
 
 fn carried(cx: &Cx<'_>) -> bool {
