@@ -7,6 +7,8 @@
 //!   module among them (`333-nano esp32 ...` once the window installed it);
 //! - `usr/lib/333/esp32/`: the board firmware images that module writes;
 //! - `usr/lib/333/lyrebird`, `snowflake-client`: the Tor bridge programs;
+//! - `usr/lib/333/install.sh`: puts the app among a person's apps where it was
+//!   handed over as files, with no package (`n333_modkit::app`);
 //! - `usr/lib/udev/rules.d/70-333-boards.rules`: lets the person at the
 //!   computer reach a board;
 //! - `usr/share/applications/`, `icons/`: the desktop menu entry and its icon.
@@ -32,6 +34,8 @@ pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, board:
     }
     crate::other::board_images(board, &usr.join("lib/333/esp32"))?;
     put(&usr.join("lib/udev/rules.d/70-333-boards.rules"), files::BOARD_RULES.as_bytes(), 0o644)?;
+    // Run as `sh install.sh`: rpmbuild rewrites the first line of a program.
+    put(&usr.join("lib/333/install.sh"), files::INSTALL_SH.as_bytes(), 0o644)?;
     for m in starting(modules, "333-")? {
         if let Some(name) = m.file_name() {
             install(&m, &usr.join("lib/333/modules").join(name), 0o644)?;

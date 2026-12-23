@@ -1,0 +1,176 @@
+//! Choosing whom the file is for and where it goes, and making it.
+
+use super::super::Cx;
+use super::super::choose::{self, Chosen};
+use super::{EXPORT, GET, Here, TAKE, failed, find, job, runs, size, value, working};
+use crate::catalog::{say, tr};
+use crate::ui::fonts::strong;
+use crate::ui::tokens;
+use crate::ui::widgets::{self, button, field, note, option, panel, para, section, segments};
+use egui::{Id, Label, RichText, Ui};
+
+/// What can be handed on, by the module's words.
+pub(super) const WORDS: [&str; 6] = ["same", "windows", "mac", "linux", "nano", "all"];
+
+/// The kinds of computer, the places, and the button.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
+    let (lang, t) = (cx.lang, cx.t);
+    if runs(cx, EXPORT) {
+        ui.add_space(tokens::GAP_CARD);
+        panel(ui, &t, |ui| working(ui, cx, EXPORT));
+        return;
+    }
+    if done(ui, cx) {
+        return;
+    }
+    section(ui, &t, tr(lang, "share.who"));
+    let word = whom(ui, cx, here);
+    section(ui, &t, tr(lang, "share.where"));
+    let into = place(ui, cx, here);
+    let zip_id = Id::unique("share-folder");
+    let mut folder: bool = ui.data(|d| d.get_temp(zip_id)).unwrap_or(false);
+    let mut go = false;
+    ui.add_space(8.0);
+    widgets::row(
+        ui,
+        tokens::CONTROL,
+        |ui| {
+            if let Some(f) = segments(ui, &t, zip_id.with("choice"), &[(false, tr(lang, "share.as.zip")), (true, tr(lang, "share.as.folder"))], folder) {
+                folder = f;
+            }
+        },
+        |ui| go = button(ui, &t, tr(lang, "share.export"), true, !into.is_empty() && !runs(cx, GET) && !runs(cx, TAKE)).clicked(),
+    );
+    ui.data_mut(|d| d.insert_temp(zip_id, folder));
+    failed(ui, cx, EXPORT);
+    if go {
+        let words = ["export", word, into.as_str(), "--folder"];
+        cx.orders.push(job(EXPORT, if folder { &words } else { &words[..3] }));
+    }
+}
+
+/// The computer the file is for: the word picked.
+fn whom(ui: &mut Ui, cx: &Cx<'_>, here: &Here) -> &'static str {
+    let (lang, t) = (cx.lang, cx.t);
+    let id = Id::unique("share-whom");
+    let same = here.choice("same").is_some_and(|c| c.has.is_some());
+    let mut picked: &'static str = ui.data(|d| d.get_temp(id)).unwrap_or("same");
+    if picked == "same" && !same {
+        picked = "windows";
+    }
+    for w in WORDS.into_iter().filter(|w| *w != "same" || same) {
+        let about = tr(lang, &format!("share.for.{w}.about"));
+        let more = match here.choice(w).and_then(|c| c.has.as_ref()) {
+            _ if w == "same" => String::new(),
+            Some((_, all, 0)) => say(lang, "share.here", &[&size(*all)]),
+            Some((_, all, _)) => say(lang, "share.fetch", &[&size(*all)]),
+            None => tr(lang, "share.fetch.some").to_string(),
+        };
+        let about = if more.is_empty() { about.to_string() } else { format!("{about}\n{more}") };
+        if option(ui, &t, tr(lang, &format!("share.for.{w}")), &about, picked == w).clicked() {
+            picked = w;
+        }
+        ui.add_space(8.0);
+    }
+    ui.data_mut(|d| d.insert_temp(id, picked));
+    picked
+}
+
+/// The folder picked to save in; empty while none is.
+fn place(ui: &mut Ui, cx: &Cx<'_>, here: &Here) -> String {
+    let (lang, t) = (cx.lang, cx.t);
+    let picked_id = Id::unique("share-place");
+    let mut picked: Option<String> = ui.data(|d| d.get_temp(picked_id)).unwrap_or_default();
+    // Nothing picked yet, or the drive was pulled out: the downloads folder.
+    let places = here.shown();
+    if picked.as_ref().is_none_or(|p| !p.is_empty() && !places.iter().any(|h| h.path == *p)) {
+        picked = places.first().map(|p| p.path.clone());
+    }
+    for p in places {
+        let name = match p.kind.as_str() {
+            "drive" => p.path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(&p.path).to_string(),
+            k => tr(lang, &format!("share.place.{k}")).to_string(),
+        };
+        let free = p.free.map(|f| say(lang, "share.free", &[&size(f)])).unwrap_or_default();
+        let about = if p.kind == "drive" { format!("{} {free}", tr(lang, "share.place.drive")) } else { free };
+        if option(ui, &t, &name, about.trim(), picked.as_deref() == Some(p.path.as_str())).clicked() {
+            picked = Some(p.path.clone());
+        }
+        ui.add_space(8.0);
+    }
+    let path = another(ui, cx, &mut picked);
+    ui.add_space(8.0);
+    let into = if picked.as_deref() == Some("") { path.trim().to_string() } else { picked.clone().unwrap_or_default() };
+    ui.data_mut(|d| d.insert_temp(picked_id, picked));
+    into
+}
+
+/// The place that is none of those listed (`picked` empty): a folder chosen in
+/// the system's window, or written where there is none. Returns its path.
+fn another(ui: &mut Ui, cx: &Cx<'_>, picked: &mut Option<String>) -> String {
+    let (lang, t) = (cx.lang, cx.t);
+    let ask_id = Id::unique("share-export-ask");
+    let mut path: String = ui.data(|d| d.get_temp(Id::unique("share-path"))).unwrap_or_default();
+    let mut by_hand: bool = ui.data(|d| d.get_temp(ask_id.with("by-hand"))).unwrap_or(false);
+    match choose::answer(ui, ask_id) {
+        Some(Chosen::Path(p)) => (path, *picked) = (p, Some(String::new())),
+        Some(Chosen::NoWindow) => (by_hand, *picked) = (true, Some(String::new())),
+        Some(Chosen::Nothing) | None => {}
+    }
+    let other = picked.as_deref() == Some("");
+    let about = if path.trim().is_empty() || by_hand { tr(lang, "share.other.about") } else { path.trim() };
+    // Pressed again it asks again: another folder may be meant.
+    if option(ui, &t, tr(lang, "share.other"), about, other).clicked() {
+        if by_hand || !path.trim().is_empty() {
+            *picked = Some(String::new());
+        }
+        if !by_hand && (other || path.trim().is_empty()) {
+            choose::ask(ui, ask_id, tr(lang, "share.other.about"), false);
+        }
+    }
+    if other && by_hand {
+        ui.add_space(8.0);
+        field(ui, &t, &mut path, tr(lang, "share.path"), ui.available_width(), 1);
+    }
+    ui.data_mut(|d| {
+        d.insert_temp(Id::unique("share-path"), path.clone());
+        d.insert_temp(ask_id.with("by-hand"), by_hand);
+    });
+    path
+}
+
+/// What the last export made, until another is wanted; `true` while it shows.
+fn done(ui: &mut Ui, cx: &Cx<'_>) -> bool {
+    let (lang, t) = (cx.lang, cx.t);
+    let Some(j) = find(cx, EXPORT).filter(|j| j.ok).cloned() else { return false };
+    let id = Id::unique("share-export-seen");
+    if ui.data(|d| d.get_temp::<u64>(id)).unwrap_or(0) == j.run {
+        return false;
+    }
+    let gave = value(&j.said, "gave");
+    let path = gave.or_else(|| value(&j.said, "there")).unwrap_or_default().to_string();
+    let bytes = value(&j.said, "size").and_then(|n| n.parse().ok()).unwrap_or(0);
+    ui.add_space(tokens::GAP_CARD);
+    panel(ui, &t, |ui| {
+        note(ui, RichText::new(tr(lang, if gave.is_some() { "share.done" } else { "share.there" })).family(strong()).size(tokens::SECTION).color(t.ink));
+        ui.add_space(8.0);
+        ui.add(Label::new(RichText::new(&path).size(tokens::TEXT).color(t.ink)).wrap());
+        ui.add_space(2.0);
+        para(ui, &t, &size(bytes));
+        ui.add_space(12.0);
+        para(ui, &t, tr(lang, if path.ends_with(".zip") { "share.done.zip" } else { "share.done.folder" }));
+        if let Some(v) = value(&j.said, "older") {
+            ui.add_space(8.0);
+            para(ui, &t, &say(lang, "share.older", &[v]));
+        }
+        if value(&j.said, "proof") == Some("open") {
+            ui.add_space(8.0);
+            para(ui, &t, tr(lang, "share.open.proof"));
+        }
+        ui.add_space(16.0);
+        if button(ui, &t, tr(lang, "share.again"), false, true).clicked() {
+            ui.data_mut(|d| d.insert_temp(id, j.run));
+        }
+    });
+    true
+}

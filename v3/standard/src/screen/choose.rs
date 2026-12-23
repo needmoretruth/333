@@ -31,8 +31,8 @@ fn chosen(path: Option<PathBuf>, took: Duration) -> Chosen {
 }
 
 /// Opens the system's window for the question `id`, unless it is open: for a
-/// folder, or for a zip file.
-pub(super) fn ask(ui: &Ui, id: Id, title: &str, zip: bool) {
+/// folder, or for a file.
+pub(super) fn ask(ui: &Ui, id: Id, title: &str, file: bool) {
     if ui.data(|d| d.get_temp::<Slot>(id)).is_some() {
         return;
     }
@@ -40,8 +40,8 @@ pub(super) fn ask(ui: &Ui, id: Id, title: &str, zip: bool) {
     ui.data_mut(|d| d.insert_temp(id, Arc::clone(&slot)));
     let dialog = rfd::AsyncFileDialog::new().set_title(title);
     // Made here: macOS opens its windows from the main thread only.
-    let folder = (!zip).then(|| dialog.clone().pick_folder());
-    let file = zip.then(|| dialog.add_filter("ZIP", &["zip"]).pick_file());
+    let folder = (!file).then(|| dialog.clone().pick_folder());
+    let file = file.then(|| dialog.pick_file());
     let (ctx, from) = (ui.ctx().clone(), Instant::now());
     std::thread::spawn(move || {
         let got = folder.and_then(pollster::block_on).or_else(|| file.and_then(pollster::block_on));

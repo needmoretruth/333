@@ -2555,6 +2555,7 @@ dependencies = [
 name = "n333-mod-share"
 version = "0.333.1"
 dependencies = [
+ "flate2",
  "fs4",
  "n333-crypto",
  "n333-fetch",
@@ -6495,6 +6496,7 @@ checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.3",
  "indexmap 2.14.2",
  "libc",
