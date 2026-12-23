@@ -27,6 +27,45 @@ const LANGUAGES: &[(&str, &str, &[n333_zero::lang::Glyph])] = &[("ko", KO, n333_
 /// The board's cable name for a language pack (the firmware's `LANG`).
 const LANG: &str = "lang";
 
+/// What the firmware on a board has beside the node, as its `status` says.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Parts {
+    /// The screen is in the firmware.
+    pub screen: bool,
+    /// The language pack the board holds.
+    pub language: Option<String>,
+}
+
+impl Parts {
+    /// The parts in the lines of a `status` answer. A firmware without the
+    /// screen says nothing of one.
+    pub(crate) fn said(status: &[(String, String)]) -> Self {
+        let Some((_, screen)) = status.iter().find(|(k, _)| k == "screen") else { return Self::default() };
+        let code = screen.split(' ').find_map(|w| w.strip_prefix("pack=")).filter(|c| *c != "en");
+        Self { screen: true, language: code.map(String::from) }
+    }
+
+    /// As one word, for the state value: `-`, `screen` or `screen,ko`.
+    pub(crate) fn word(&self) -> String {
+        match (&self.language, self.screen) {
+            (Some(code), true) => format!("{SCREEN},{code}"),
+            (None, true) => SCREEN.into(),
+            _ => "-".into(),
+        }
+    }
+
+    /// Keeps them as the list `flash`, `update` and `setup` go by. The board is
+    /// asked, for the list alone was wrong for a board another computer had set
+    /// up: an update wrote the firmware without the screen over one with it.
+    ///
+    /// # Errors
+    /// When the list cannot be written.
+    pub(crate) fn keep(&self, dir: &Path) -> io::Result<()> {
+        let list: Vec<String> = self.screen.then(|| SCREEN.to_string()).into_iter().chain(self.language.clone()).collect();
+        if list == added(dir) { Ok(()) } else { keep(dir, &list) }
+    }
+}
+
 /// The modules added to the boards of the computer at `dir`, one a line.
 fn list_file(dir: &Path) -> PathBuf {
     dir.join("parts.txt")
@@ -49,7 +88,13 @@ fn keep(dir: &Path, parts: &[String]) -> io::Result<()> {
 /// The firmware image names: with the screen when it was added.
 #[must_use]
 pub(crate) fn images(dir: &Path) -> (&'static str, &'static str) {
-    if added(dir).iter().any(|p| p == SCREEN) { ("zero-screen-full.bin", "zero-screen-app.bin") } else { ("zero-full.bin", "zero-app.bin") }
+    images_with(added(dir).iter().any(|p| p == SCREEN))
+}
+
+/// The firmware image names, with the screen or without.
+#[must_use]
+pub(crate) const fn images_with(screen: bool) -> (&'static str, &'static str) {
+    if screen { ("zero-screen-full.bin", "zero-screen-app.bin") } else { ("zero-full.bin", "zero-app.bin") }
 }
 
 /// The pack of language `code`.
@@ -74,7 +119,7 @@ pub(crate) fn put_language(cable: &mut Cable, code: Option<&str>) -> io::Result<
         Some(c) => pack(c)?.to_slot().ok_or_else(|| io::Error::other(format!("the {c} pack is too big for the board")))?,
         None => Vec::new(),
     };
-    cable.put(LANG, &slot).map_err(|e| io::Error::other(format!("{e}: the board needs the screen first (333-nano esp32 add screen)")))
+    cable.put(LANG, &slot)
 }
 
 /// Notes `part` as added (true) or removed.
@@ -113,6 +158,14 @@ mod tests {
             assert!(slot.len() <= n333_zero::cable::MAX_ITEM && Pack::from_slot(&slot).is_some());
         }
         Ok(())
+    }
+
+    #[test]
+    fn the_board_says_what_it_has() {
+        let said = |v: &str| Parts::said(&[("heap".into(), "free=1".into()), ("screen".into(), v.into())]);
+        assert_eq!(said("panel=1 language=Pack pack=ko").word(), "screen,ko");
+        assert_eq!(said("panel=0 language=English pack=en").word(), "screen");
+        assert_eq!(Parts::said(&[]).word(), "-");
     }
 
     #[test]

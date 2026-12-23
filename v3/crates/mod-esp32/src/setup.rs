@@ -15,6 +15,7 @@ use n333_wire::{Identity, Inception};
 use n333_zero::board::AHEAD;
 use n333_zero::settings::{Contact, IDENTITY, NETWORK, Network, Secret, TIME, Via, WATCH, WIFI, Wifi};
 use std::io;
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 
 /// Batch height of a board's identity, as the desktop's (2^20 epochs a batch: a
@@ -31,23 +32,86 @@ pub(crate) fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// The network a board joins: the one of the running node at `home`, with
-/// that node as its first contact.
+/// The most nodes a board is told of to reach first.
+const CONTACTS: usize = 6;
+
+/// The network a board joins, the one of the running node at `home`, and the
+/// nodes it reaches first. Over the cable that is this computer's node alone,
+/// at its address on this machine, which is what the cable opens; over Wi-Fi
+/// this computer's node on the home network and nodes it knows elsewhere, so
+/// the board stays on when the computer is off.
 ///
 /// # Errors
-/// When the node is not running or has no address others can dial.
+/// When the node is not running or knows no node the board could reach.
 pub(crate) fn network_of(home: &Path, watch: u16, via: Via) -> io::Result<Network> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build()?;
     let control = n333_run_std::Home::new(home.to_path_buf()).control();
-    let status = rt.block_on(n333_run_std::control::request(&control, "status")).ok_or_else(|| other(format!("no node runs at {}", home.display())))?;
+    let ask = |what: &str| rt.block_on(n333_run_std::control::request(&control, what));
+    let status = ask("status").ok_or_else(|| other("Start the node on this computer first: the board joins its network.".into()))?;
     let get = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(' ')).map(str::trim);
     let net = get("net").and_then(|n| n.parse().ok()).ok_or_else(|| other("the node said no round length".into()))?;
-    let genesis = get("genesis").and_then(Identity::parse).ok_or_else(|| other("the node is on no network yet".into()))?;
-    let addr = get("address").filter(|a| *a != "-").ok_or_else(|| other("the node has no address a board can dial (--listen)".into()))?;
+    let genesis = get("genesis")
+        .and_then(Identity::parse)
+        .ok_or_else(|| other("The node on this computer has not joined a network yet. Wait until it is connected.".into()))?;
     // The node's first identity is the one its Hello shows.
     let first = n333_run_std::Home::new(home.to_path_buf()).identities()?.into_iter().next();
     let id = first.map(|(_, inc)| inc.identity()).ok_or_else(|| other("the node has no name".into()))?;
-    Ok(Network { net, genesis: genesis.0, contacts: vec![Contact { addr: addr.to_string(), id: id.0 }], via, watch: if watch == 0 { WATCH } else { watch } })
+    let here = get("here").and_then(|a| a.parse::<SocketAddr>().ok());
+    let mut contacts: Vec<Contact> = own(here, get("address"), via).into_iter().map(|addr| Contact { addr, id: id.0 }).collect();
+    if via == Via::Wifi {
+        contacts.extend(others(&ask("nodes").unwrap_or_default(), &id));
+        contacts.truncate(CONTACTS);
+    }
+    if contacts.is_empty() {
+        return Err(other(match via {
+            Via::Cable => "The node on this computer takes no connections, so the board cannot go through it. Set the board up over Wi-Fi.".into(),
+            Via::Wifi => "The node on this computer knows no node the board could reach yet. Wait until it is connected.".into(),
+        }));
+    }
+    Ok(Network { net, genesis: genesis.0, contacts, via, watch: if watch == 0 { WATCH } else { watch } })
+}
+
+/// The addresses by which a board reaches this computer's node, which takes
+/// connections on `here` and tells other nodes `stated`: over the cable, whose
+/// connections this machine opens, one of its own; over Wi-Fi the machine's
+/// on the home network, then the one it states.
+fn own(here: Option<SocketAddr>, stated: Option<&str>, via: Via) -> Vec<String> {
+    let mut out: Vec<SocketAddr> = Vec::new();
+    match (via, here) {
+        (Via::Cable, Some(a)) if a.ip().is_unspecified() => out.push(SocketAddr::from(([127, 0, 0, 1], a.port()))),
+        (Via::Cable, Some(a)) => out.push(a),
+        (Via::Wifi, Some(a)) if a.ip().is_unspecified() => out.extend(home_address().map(|ip| SocketAddr::new(ip, a.port()))),
+        (Via::Wifi, Some(a)) if !a.ip().is_loopback() => out.push(a),
+        _ => {}
+    }
+    if let Some(a) = stated.and_then(|a| a.parse().ok()).filter(|a| !out.contains(a)) {
+        out.push(a);
+    }
+    out.retain(|a| match via {
+        Via::Cable => n333_zero::lab::local(a.ip()),
+        // The board's network code speaks IPv4 alone.
+        Via::Wifi => a.is_ipv4() && !a.ip().is_loopback(),
+    });
+    out.iter().map(ToString::to_string).collect()
+}
+
+/// This machine's address on the network its connections leave by. A UDP
+/// socket is only pointed at an address kept for documents: nothing is sent.
+fn home_address() -> Option<IpAddr> {
+    let s = std::net::UdpSocket::bind(("0.0.0.0", 0)).ok()?;
+    s.connect(("192.0.2.1", 9)).ok()?;
+    s.local_addr().ok().map(|a| a.ip()).filter(|ip| n333_zero::lab::local(*ip))
+}
+
+/// The nodes in a `nodes` answer that anyone can dial over IPv4, but `own`.
+fn others(nodes: &str, own: &Identity) -> Vec<Contact> {
+    let field = |l: &str, key: &str| l.split(' ').find_map(|w| w.strip_prefix(key).map(String::from));
+    let one = |l: &str| {
+        let id = Identity::parse(l.strip_prefix("node ")?.split(' ').next()?)?;
+        let addr = field(l, "address=")?.parse::<SocketAddr>().ok().filter(SocketAddr::is_ipv4)?;
+        (id != *own && field(l, "door=").as_deref() != Some("1")).then(|| Contact { addr: addr.to_string(), id: id.0 })
+    };
+    nodes.lines().filter_map(one).collect()
 }
 
 /// Where the computer keeps a board identity's seed.
@@ -135,19 +199,30 @@ pub(crate) fn records(local: &Local, genesis: &Identity, from: u64, count: u64) 
     n333_zero::ahead::records(local, genesis, from, count, &mut n333_run_std::OsPlatform::default()).ok_or_else(|| other("signing failed".into()))
 }
 
-/// Empties the board and puts a new identity and the network into it, with `count` address
-/// records signed ahead; returns the identity. Under a switch the node names,
+/// Empties the board and puts a new identity, the network and the Wi-Fi, if
+/// given one, into it, with `count` address records signed ahead; returns the identity. Under a switch the node names,
 /// the crossing follows (`crate::cross`).
 ///
 /// # Errors
 /// When the board refuses a part or does not answer.
-pub(crate) fn setup(cable: &mut Cable, dir: &Path, network: &Network, count: u64, switch: Option<n333_engine::Switch>) -> io::Result<Identity> {
+pub(crate) fn setup(
+    cable: &mut Cable,
+    dir: &Path,
+    network: &Network,
+    by_wifi: Option<&Wifi>,
+    count: u64,
+    switch: Option<n333_engine::Switch>,
+) -> io::Result<Identity> {
     let epoch = epoch_at(unix_now(), network.net);
     let (local, marks, secret) = make_identity(dir, epoch, switch)?;
     println!("Made the board's name {}.", local.id.text());
     // A new identity starts on an empty board: nothing of an earlier one stays.
     println!("Emptying the board...");
     cable.forget()?;
+    // After the emptying, which takes an earlier Wi-Fi out with the rest.
+    if let Some(w) = by_wifi {
+        wifi(cable, w)?;
+    }
     say(cable.put(NETWORK, &bytes(network)?)?);
     say(cable.put(IDENTITY, &bytes(&secret)?)?);
     say(cable.put(&Local::chain_key(&local.id, 0), &marks)?);
@@ -218,6 +293,23 @@ mod tests {
     use n333_crypto::domain;
     use n333_msg::{Address, bound};
     use n333_wire::{Signed, decode};
+
+    #[test]
+    fn a_board_is_told_addresses_it_can_reach() {
+        let at = |a: &str| a.parse::<SocketAddr>().ok();
+        assert_eq!(own(at("0.0.0.0:3333"), None, Via::Cable), ["127.0.0.1:3333"], "a node behind a router is there for the cable");
+        assert_eq!(own(at("[::]:41000"), Some("203.0.113.7:3333"), Via::Cable), ["127.0.0.1:41000"], "and no public address");
+        assert_eq!(own(at("10.33.0.11:3333"), Some("10.33.0.11:3333"), Via::Cable), ["10.33.0.11:3333"]);
+        assert!(own(None, Some("abc.onion:3333"), Via::Wifi).is_empty(), "through Tor the board has no way");
+        assert_eq!(own(at("10.33.0.11:3333"), Some("203.0.113.7:3333"), Via::Wifi), ["10.33.0.11:3333", "203.0.113.7:3333"]);
+        let (a, b, me) = (Identity([1; 32]).text(), Identity([2; 32]).text(), Identity([3; 32]));
+        let nodes = format!(
+            "net 60\nnode {a} address=203.0.113.9:3333 door=0 holders=-\nnode {b} address=203.0.113.9:3333 door=1 holders=-\nnode {} address=203.0.113.8:1 door=0\nnode {b} address=- door=0\nnode {b} address=[2001:db8::1]:3333 door=0\n",
+            me.text()
+        );
+        let got: Vec<_> = others(&nodes, &me).into_iter().map(|c| (c.addr, c.id)).collect();
+        assert_eq!(got, [("203.0.113.9:3333".to_string(), [1; 32])]);
+    }
 
     /// The board cannot sign: what the computer signs for it must be what the
     /// network checks, an address record of the board bound to the network, one

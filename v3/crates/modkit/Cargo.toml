@@ -11,5 +11,9 @@ repository.workspace = true
 n333-crypto.workspace = true
 tokio.workspace = true
 
+# The port a board is on, by the chip's USB identity (Microsoft's, MIT or Apache-2.0).
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.101"
+
 [lints]
 workspace = true

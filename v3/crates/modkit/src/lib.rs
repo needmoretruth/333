@@ -35,6 +35,7 @@ pub mod keyset;
 pub mod link;
 pub mod manifest;
 pub mod os;
+pub mod ports;
 
 pub use frame::Message;
 pub use installed::{Installed, Registry};

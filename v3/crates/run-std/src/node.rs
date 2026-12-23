@@ -248,6 +248,7 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let (transport, forward) = net::bind(&home, &mut settings, &tx, &sealing, &doors, gateway_of).await?;
     let lock = settings.vpn.clone().map(|c| crate::lock::Lock::start(c, &settings, tx.clone(), sealing.clone(), doors.clone())).transpose()?;
     let mut reach = crate::reach::Reach::new(settings.listen.is_some() && lock.is_none(), transport.is_some(), lock.is_some(), settings.net, doors.clone());
+    reach.here = settings.bind.as_ref().or(settings.listen.as_ref()).filter(|_| lock.is_none()).and_then(|a| a.parse().ok());
     reach.start(&mut engine, &tx, &sealing).await;
     let ctx = crate::door::Ctx { sealing: sealing.clone(), to_node: tx.clone(), doors };
     control::serve(&home.control(), tx.clone())?;
