@@ -23,8 +23,12 @@ use n333_engine::Sought;
 use n333_modkit::kept::{self, Place};
 use n333_modkit::os;
 use n333_run_std::{Home, open};
-use n333_wire::{Inception, parse_backup};
+use n333_wire::{Identity, Inception, parse_backup};
 use std::path::{Path, PathBuf};
+
+/// The end of the file name of a retired name's backup, which `restore` cannot
+/// run again and is not offered.
+const RETIRED: &str = "-retired";
 
 /// More than a file of a backup holds; anything longer is something else.
 const LONGEST: u64 = 4096;
@@ -60,12 +64,27 @@ fn read(text: &str) -> Option<Backup> {
     parse_backup(text).map(Backup::from_bytes)
 }
 
+fn text_of(path: &Path) -> Option<String> {
+    std::fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= LONGEST)?;
+    std::fs::read_to_string(path).ok()
+}
+
 /// The backup in the file at `path`: the line that starts with `333backup1`,
 /// whatever its owner wrote around it.
 fn saved(path: &Path) -> Option<Backup> {
-    std::fs::metadata(path).ok().filter(|m| m.is_file() && m.len() <= LONGEST)?;
-    let text = std::fs::read_to_string(path).ok()?;
+    let text = text_of(path)?;
     read(text.get(text.find("333backup1")?..)?.lines().next()?)
+}
+
+fn stem(path: &Path) -> &str {
+    path.file_stem().and_then(|s| s.to_str()).unwrap_or_default()
+}
+
+/// The name whose backup the file at `path` is: what the file is called, or
+/// what it says when its owner called it something else.
+fn name_of(path: &Path) -> Option<String> {
+    let name = |w: &str| Identity::parse(w).map(|i| i.text());
+    name(stem(path)).or_else(|| text_of(path)?.split_whitespace().find_map(|w| name(w.trim_end_matches('.'))))
 }
 
 fn fits(b: &Backup, inc: &Inception) -> bool {
@@ -147,7 +166,9 @@ impl<'a> Keeper<'a> {
         if !dir.is_dir() {
             std::fs::create_dir(&dir).map_err(|e| io_error(&dir, &e))?;
         }
-        os::make_private_dir(&dir).and_then(|()| kept::save(&at, &say("backup.file", &[&shown(backup), name]))).map_err(|e| io_error(&at, &e))?;
+        os::make_private_dir(&dir)
+            .and_then(|()| kept::save(&at, &say("backup.file", &[&shown(backup), name.trim_end_matches(RETIRED)])))
+            .map_err(|e| io_error(&at, &e))?;
         Ok(at)
     }
 
@@ -166,10 +187,34 @@ impl<'a> Keeper<'a> {
         Ok(())
     }
 
-    /// The names whose backup is saved on this computer, each with its file.
-    fn names(&self) -> Vec<(String, PathBuf, Backup)> {
-        let name = |p: &Path| p.file_stem().and_then(|s| s.to_str()).filter(|s| s.starts_with("3331")).map(String::from);
-        self.files().into_iter().filter_map(|(p, b)| Some((name(&p)?, p, b))).collect()
+    /// The names whose backup is saved on this computer, each with its file and
+    /// once, the one saved last first. A retired one runs nowhere again.
+    pub(crate) fn names(&self) -> Vec<(String, PathBuf, Backup)> {
+        let mut names: Vec<(String, PathBuf, Backup)> = Vec::new();
+        for (p, b) in self.files().into_iter().filter(|(p, _)| !stem(p).ends_with(RETIRED)) {
+            if let Some(name) = name_of(&p).filter(|n| names.iter().all(|(m, _, c)| m != n && !same(c, &b))) {
+                names.push((name, p, b));
+            }
+        }
+        names.sort_by_key(|(_, p, _)| std::cmp::Reverse(std::fs::metadata(p).and_then(|m| m.modified()).ok()));
+        names
+    }
+
+    /// The files called after a name that hold no backup that can be read.
+    fn damaged(&self) -> Vec<(String, PathBuf)> {
+        let Some(all) = self.dir.as_ref().ok().and_then(|d| std::fs::read_dir(d).ok()) else { return Vec::new() };
+        let files = all.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "txt") && saved(p).is_none());
+        let mut found: Vec<_> = files.filter_map(|p| Some((Identity::parse(stem(&p))?.text(), p))).collect();
+        found.sort();
+        found
+    }
+
+    /// `backup list`: the names `restore` takes, a line each, then what is
+    /// wrong with the files that hold none.
+    fn list(&self) -> String {
+        let names = self.names().into_iter().map(|(n, ..)| n);
+        let damaged = self.damaged().into_iter().map(|(n, p)| say("backup.damaged", &[&n, &p.display().to_string()]));
+        names.chain(damaged).collect::<Vec<_>>().join("\n")
     }
 
     /// Asks for the backup `restore` runs on: the backup itself, or a name
@@ -183,7 +228,10 @@ impl<'a> Keeper<'a> {
             self.record(Place::Computer, &at.to_string_lossy())?;
             return Ok(b);
         }
-        read(&typed).ok_or_else(|| say("backup.bad", &[]))
+        read(&typed).ok_or_else(|| match Identity::parse(typed.trim()) {
+            Some(name) => say("backup.not_saved", &[&name.text()]),
+            None => say("backup.bad", &[]),
+        })
     }
 
     /// Keeps the backup of an identity just made or restored and says where;
@@ -206,7 +254,7 @@ impl<'a> Keeper<'a> {
     /// `backup [list | keep [PLACE]]`.
     pub(crate) fn command(&self, words: &[&str]) -> Result<String, String> {
         if words == ["list"] {
-            return Ok(self.names().into_iter().map(|(n, ..)| n).collect::<Vec<_>>().join("\n"));
+            return Ok(self.list());
         }
         let stored = self.home.stored().map_err(|e| io_error(&self.home.dir, &e))?;
         let first = stored.first().ok_or_else(|| say("no_identity", &[]))?;
@@ -223,17 +271,16 @@ impl<'a> Keeper<'a> {
                 (None, Some((Place::Computer, at))) => Err(say("backup.gone", &[&at])),
                 _ => Err(say("backup.none_here", &[&id])),
             },
-            ["keep"] => self.move_to(held, &inc, None),
-            ["keep", to] => self.move_to(held, &inc, Some(Place::parse(to).ok_or_else(|| say("backup.places", &[]))?)),
+            ["keep"] => self.move_to(held, &inc, &filed(&id, recover::retired(first)), None),
+            ["keep", to] => self.move_to(held, &inc, &filed(&id, recover::retired(first)), Some(Place::parse(to).ok_or_else(|| say("backup.places", &[]))?)),
             ["keep", ..] => Err(say("backup.places", &[])),
             _ => Err(say("usage", &[])),
         }
     }
 
     /// `backup keep`: the backup this home has (`held`), or the one its owner
-    /// types, goes where `want` says.
-    fn move_to(&self, held: Option<Backup>, inc: &Inception, want: Option<Place>) -> Result<String, String> {
-        let id = inc.identity().text();
+    /// types, goes where `want` says, in a file called `name`.
+    fn move_to(&self, held: Option<Backup>, inc: &Inception, name: &str, want: Option<Place>) -> Result<String, String> {
         let last = held.is_some();
         // Kept already and nowhere else asked for: where it is.
         if last && want.is_none() {
@@ -244,10 +291,10 @@ impl<'a> Keeper<'a> {
             None if want == Some(Place::Nowhere) => return self.record(Place::Nowhere, "").map(|()| self.told()),
             None => {
                 let b = read(&ask_line(&say("backup.ask", &[]))?).ok_or_else(|| say("backup.bad", &[]))?;
-                if fits(&b, inc) { b } else { return Err(say("backup.other", &[&id])) }
+                if fits(&b, inc) { b } else { return Err(say("backup.other", &[&inc.identity().text()])) }
             }
         };
-        Ok(match self.keep(&backup, &id, want)? {
+        Ok(match self.keep(&backup, name, want)? {
             // The last time this computer can show it.
             (Place::Nowhere, _) if last => say("backup.show", &[&shown(&backup)]) + "\n" + &self.told(),
             (_, Some(e)) => say("backup.in_folder_instead", &[&e]),
@@ -263,6 +310,11 @@ impl<'a> Keeper<'a> {
             _ => say("backup.in_none", &[]),
         }
     }
+}
+
+/// What the file of the backup of `id` is called.
+pub(crate) fn filed(id: &str, retired: bool) -> String {
+    format!("{id}{}", if retired { RETIRED } else { "" })
 }
 
 fn ended(s: &n333_run_std::Stored) -> String {
@@ -342,6 +394,24 @@ mod tests {
         // The folder is lost; the name is still offered to `restore`.
         fs::remove_dir_all(&c.home.dir).unwrap();
         assert_eq!(k.command(&["list"]).unwrap(), c.id());
+        // Called something else by its owner, it is still that name's.
+        fs::rename(&at, c.dir().join("mine.txt")).unwrap();
+        assert_eq!(k.command(&["list"]).unwrap(), c.id());
+        // Broken, it is said to be, and not offered.
+        fs::remove_file(c.dir().join("mine.txt")).unwrap();
+        fs::write(&at, "333backup1 qqqq").unwrap();
+        let said = k.command(&["list"]).unwrap();
+        assert!(k.names().is_empty() && !said.starts_with("3331") && said.contains(&c.id()) && said.contains(&at.display().to_string()), "{said}");
+    }
+
+    #[test]
+    fn a_retired_names_backup_stays_and_is_not_offered() {
+        let c = Computer::new(77);
+        let k = c.keeper();
+        k.keep(&c.b, &c.id(), None).unwrap();
+        k.renamed(&c.b, &filed(&c.id(), true));
+        assert!(same(&k.fitting(&c.inc).unwrap(), &c.b) && k.files().len() == 1);
+        assert_eq!(k.command(&["list"]).unwrap(), "");
     }
 
     #[test]
@@ -392,10 +462,11 @@ mod tests {
         assert!(l.keep(&d.b, &c.id(), Some(Place::Computer)).unwrap_err().contains("another backup"));
         assert!(same(&k.fitting(&c.inc).unwrap(), &c.b));
         // A move gave one of them a new name; the backup is the same.
-        k.renamed(&c.b, "3331d");
+        let moved = n333_wire::Identity([7; 32]).text();
+        k.renamed(&c.b, &moved);
         let names: Vec<String> = k.names().into_iter().map(|(n, ..)| n).collect();
-        assert!(names.contains(&"3331d".to_string()) && names.contains(&d.id()) && names.len() == 2);
-        k.keep(&c.b, "3331d", Some(Place::Nowhere)).unwrap();
+        assert!(names.contains(&moved) && names.contains(&d.id()) && names.len() == 2);
+        k.keep(&c.b, &moved, Some(Place::Nowhere)).unwrap();
         assert_eq!(k.command(&["list"]).unwrap(), d.id());
     }
 
@@ -403,7 +474,8 @@ mod tests {
     fn a_file_the_user_renamed_is_found_and_another_names_is_not_taken() {
         let c = Computer::new(76);
         let k = c.keeper();
-        k.keep(&Backup::from_bytes([9; 32]), "3331a", None).unwrap();
+        let other = n333_wire::Identity([9; 32]).text();
+        k.keep(&Backup::from_bytes([9; 32]), &other, None).unwrap();
         assert!(k.fitting(&c.inc).is_none());
         k.keep(&c.b, &c.id(), None).unwrap();
         let mine = c.dir().join("my name.txt");
@@ -412,6 +484,6 @@ mod tests {
         assert_eq!(kept::place(&c.home.dir), Some((Place::Computer, Some(mine))));
         // What is not this home's stays when this home's goes.
         k.keep(&c.b, &c.id(), Some(Place::Nowhere)).unwrap();
-        assert_eq!(k.command(&["list"]).unwrap(), "3331a");
+        assert_eq!(k.command(&["list"]).unwrap(), other);
     }
 }

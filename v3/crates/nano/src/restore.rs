@@ -53,7 +53,7 @@ pub(crate) fn restore(home: &Home, added: String, keep: Option<Place>) -> Result
 fn look(home: &Home, sought: &Sought) -> Result<Vec<(Inception, u8)>, String> {
     let until = unix_now() + LIMIT.as_secs();
     life::spawn(home, &["seek", &until.to_string()])?;
-    eprintln!("{}", say("restore.looking", &[]));
+    println!("{}", say("restore.looking", &[]));
     let request = format!("seek {}", sought.to_text());
     let (started, mut changed) = (Instant::now(), Instant::now());
     let mut found: Vec<(Inception, u8)> = Vec::new();
@@ -66,7 +66,7 @@ fn look(home: &Home, sought: &Sought) -> Result<Vec<(Inception, u8)>, String> {
             found = now;
             changed = Instant::now();
             if !found.is_empty() {
-                eprintln!("{}", say("restore.found", &[&found.len().to_string()]));
+                println!("{}", say("restore.found", &[&found.len().to_string()]));
             }
         }
         if !found.is_empty() && changed.elapsed() >= SETTLE {

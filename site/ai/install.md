@@ -104,7 +104,9 @@ In the commands below, `333-nano` is the node program from step 4.
 - Tor: `333-nano --with arti enter`
 - If the user has an invitation (`PIN@IP:PORT` or `PIN@NAME.onion:PORT`), use `join INVITATION` in place of `enter`.
 
-This makes a new name and prints its backup and where this computer keeps it: `333-backups/NAME.txt` in the user's home folder, or the node's folder where that cannot be written. `333-nano backup` shows it again at any time. Show the backup to the user and tell them to keep a copy away from this computer too: with it alone, `333-nano restore` runs the same name on another computer. If the user wants it kept elsewhere, run `333-nano backup keep` with `computer`, `folder` or `none`. Do not write it into any other file, note or later message. Without it the node runs as before; only `restore`, `rotate` and `retire` need it.
+First run `333-nano backup list`. If it prints names, this computer had one before (the node's folder was deleted, or 333 was installed again). Ask the user whether to continue with it. To continue, run `333-nano --direct restore` (Tor: `333-nano --with arti restore`) in place of `enter` and type the name when it asks. It can take a few minutes. Then go to step 6.
+
+`enter` makes a new name and prints its backup and where this computer keeps it: `333-backups/NAME.txt` in the user's home folder, or the node's folder where that cannot be written. `333-nano backup` shows it again at any time. Show the backup to the user and tell them to keep a copy away from this computer too: with it alone, `333-nano restore` runs the same name on another computer. If the user wants it kept elsewhere, run `333-nano backup keep` with `computer`, `folder` or `none`. Do not write it into any other file, note or later message. Without it the node runs as before; only `restore`, `rotate` and `retire` need it.
 
 ## 6. Start it and check
 

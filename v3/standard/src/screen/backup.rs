@@ -44,6 +44,11 @@ pub(super) fn list() -> Order {
     job(LIST, &["backup", "list"], None)
 }
 
+/// Whether the node was started after its name was made.
+pub(super) fn started_id() -> Id {
+    Id::unique("first-started")
+}
+
 /// Whether the backup was asked for since the page opened.
 fn asked() -> Id {
     Id::unique("backup-asked")
@@ -75,7 +80,7 @@ fn just_made(cx: &Cx<'_>) -> Option<String> {
 pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {
     let Some(text) = just_made(cx) else { return };
     let (lang, t) = (cx.lang, cx.t);
-    let started = Id::unique("first-started");
+    let started = started_id();
     if !open_state(ui, started) {
         ui.data_mut(|d| d.insert_temp(started, true));
         cx.orders.push(Order::Start);

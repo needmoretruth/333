@@ -21,7 +21,7 @@
 //! `333-nano node copy`).
 
 use crate::catalog::say;
-use crate::keep::Keeper;
+use crate::keep::{Keeper, filed};
 use crate::{io_error, life};
 use n333_crypto::bridge::Roots;
 use n333_crypto::{Backup, SecretKey, Seed, Suite};
@@ -109,7 +109,7 @@ pub(crate) fn turn(home: &Home, retire: bool) -> Result<String, String> {
     let (backup, key) = secret(&first.seed, &inc, retire, keeper.fitting(&inc))?;
     let done = life::paused(home, || write_turn(home, &stored, &backup, key, retire))?;
     if let Some(now) = home.stored().ok().as_deref().and_then(<[Stored]>::first) {
-        keeper.renamed(&backup, &now.inception.identity().text());
+        keeper.renamed(&backup, &filed(&now.inception.identity().text(), retire));
     }
     Ok(done)
 }

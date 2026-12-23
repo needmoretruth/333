@@ -7,21 +7,26 @@
 //! ([`super::name`]). Tor where it is blocked opens the warning first, and its
 //! buttons enter. Then the node starts
 //! (`333-nano start`, as the program's own words say, so it runs after
-//! restarts), and the backup shows ([`super::backup`]). A user whose node folder
-//! was lost types the backup instead, or picks a name whose backup this computer
-//! still has, and `333-nano restore` runs the same identity again
-//! (spec/stable.md 4.3); the step stays while it looks for it.
+//! restarts), and the backup shows ([`super::backup`]).
+//!
+//! A user whose node folder was lost, or who installed the app again, still has
+//! the backup saved on this computer (`333-nano backup list`): that name comes
+//! first, to go on with, and making a new one is the choice beside it. One
+//! whose backup is somewhere else types it. Both run `333-nano restore`
+//! (spec/stable.md 4.3), and the window waits while it looks.
 
 use super::way::{self, Asked};
 use super::{Cx, backup, name};
-use crate::catalog::tr;
+use crate::catalog::{ago, from_nano, say, tr};
 use crate::entry::{Entry, KIND, Pick, RESTORE};
 use crate::jobs::{Done, Secret};
 use crate::link::{Node, Order};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, field, para, row, section};
-use egui::{Id, Label, RichText, Ui};
+use crate::ui::widgets::{self, button, field, option, para, row, section};
+use egui::text::LayoutJob;
+use egui::{Align, FontId, Id, Label, RichText, Ui};
+use n333_modkit::kept;
 
 /// The job of kind `kind` of this run, once it has ended.
 pub(super) fn ended<'a>(cx: &'a Cx<'_>, kind: &str) -> Option<&'a Done> {
@@ -41,23 +46,249 @@ pub(super) fn wanted(cx: &Cx<'_>) -> bool {
     !cx.snap.has_identity && cx.snap.node == Node::Stopped || running(cx, RESTORE)
 }
 
-/// The step itself: what it does, the way to connect, the button once one is
-/// picked (or the buttons of Tor's own panel), and joining by an invitation.
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    let restoring = running(cx, RESTORE);
-    let running = running(cx, KIND) || restoring;
+/// What the user goes on with.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+enum Choice {
+    /// A name whose backup this computer has.
+    Saved(String),
+    /// A new one, or one whose backup the user types.
+    #[default]
+    New,
+}
+
+/// What `333-nano backup list` said: the names to go on with, and what is
+/// wrong with the files that hold none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Saved {
+    names: Vec<String>,
+    damaged: Vec<String>,
+}
+
+impl Saved {
+    fn read(said: &str) -> Self {
+        let (names, damaged) = said.lines().map(String::from).filter(|l| !l.is_empty()).partition(|l| l.starts_with("3331"));
+        Self { names, damaged }
+    }
+
+    /// What is picked: what the user did, or the one name there is. Of several
+    /// none is taken for the user, and a new one is made unasked only where
+    /// nothing is saved.
+    fn picked(&self, choice: Option<Choice>) -> Option<Choice> {
+        match (choice, self.names.as_slice()) {
+            (_, []) | (Some(Choice::New), _) => Some(Choice::New),
+            (Some(Choice::Saved(n)), names) if names.contains(&n) => Some(Choice::Saved(n)),
+            (None, [one]) => Some(Choice::Saved(one.clone())),
+            _ => None,
+        }
+    }
+}
+
+fn listed_id() -> Id {
+    Id::unique("first-saved-asked")
+}
+
+fn saved_id() -> Id {
+    Id::unique("first-saved")
+}
+
+fn choice_id() -> Id {
+    Id::unique("first-choice")
+}
+
+fn other_id() -> Id {
+    Id::unique("first-other-open")
+}
+
+fn invite_id() -> Id {
+    Id::unique("first-invite-text")
+}
+
+/// Set to bring the backup's field, or why a restore failed, into view.
+fn seek_id() -> Id {
+    Id::unique("first-seek")
+}
+
+fn sought(ui: &mut Ui) {
+    if ui.data_mut(|d| d.remove_temp::<bool>(seek_id())).unwrap_or(false) {
+        ui.scroll_to_cursor(Some(Align::Center));
+    }
+}
+
+/// The names saved on this computer, asked for when this step comes up and after
+/// each restore that failed, whose file may be the reason; `None` until the first
+/// answer is there, so the screen never changes under the user.
+fn saved(ui: &Ui, cx: &mut Cx<'_>) -> Option<Saved> {
+    // How many restores had ended when it was asked.
+    let tries = ended(cx, RESTORE).map_or(0, |d| d.run);
+    let asked = ui.data(|d| d.get_temp::<u64>(listed_id()));
+    if asked != Some(tries) {
+        ui.data_mut(|d| {
+            d.insert_temp(listed_id(), tries);
+            d.insert_temp(seek_id(), tries > 0);
+        });
+        cx.orders.push(backup::list());
+    } else if let Some(d) = ended(cx, backup::LIST) {
+        let now = if d.ok { Saved::read(&d.said) } else { Saved::default() };
+        ui.data_mut(|d| {
+            if d.get_temp::<Saved>(saved_id()).is_some_and(|was| was != now) {
+                d.insert_temp(seek_id(), tries > 0);
+            }
+            d.insert_temp(saved_id(), now);
+        });
+    }
+    ui.data(|d| d.get_temp::<Saved>(saved_id()))
+}
+
+fn heading(ui: &mut Ui, cx: &Cx<'_>, title: &str, about: &str) {
     ui.add_space(28.0);
-    ui.add(Label::new(RichText::new(tr(lang, "first.title")).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
+    ui.add(Label::new(RichText::new(tr(cx.lang, title)).family(strong()).size(tokens::HERO).color(cx.t.ink)).wrap().selectable(false));
     ui.add_space(10.0);
-    ui.add(Label::new(RichText::new(tr(lang, "first.about")).size(tokens::TEXT).color(t.dim)).wrap().selectable(false));
+    ui.add(Label::new(RichText::new(tr(cx.lang, about)).size(tokens::TEXT).color(cx.t.dim)).wrap().selectable(false));
+}
+
+/// The step itself: the names saved here, if there are some, then the way to
+/// connect and the button that goes on with one or makes a new one.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+    if running(cx, RESTORE) {
+        looking(ui, cx);
+        return;
+    }
+    let making = running(cx, KIND);
+    let Some(saved) = (if making { Some(Saved::default()) } else { saved(ui, cx) }) else {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        return;
+    };
+    let mut choice = saved.picked(ui.data(|d| d.get_temp::<Choice>(choice_id())));
+    if saved.names.is_empty() {
+        heading(ui, cx, "first.title", "first.about");
+        damaged(ui, cx, &saved);
+    } else {
+        heading(ui, cx, "first.saved.title", "first.saved.about");
+        names(ui, cx, &saved, &mut choice);
+        damaged(ui, cx, &saved);
+    }
+    let entry = match &choice {
+        Some(Choice::New) => make(ui, cx, making, if saved.names.is_empty() { "name.title" } else { "first.saved.new.title" }),
+        Some(Choice::Saved(name)) => go_on(ui, cx, name),
+        None => {
+            failed(ui, cx, RESTORE, "first.restore.failed");
+            sought(ui);
+            None
+        }
+    };
+    if choice != Some(Choice::New) {
+        ui.add_space(16.0);
+        if button(ui, &cx.t, tr(cx.lang, "first.other"), false, true).clicked() {
+            type_backup(ui);
+        }
+    }
+    if let Some(e) = entry {
+        // The node starts once for each name made or restored.
+        ui.data_mut(|d| {
+            d.remove_temp::<bool>(started_id());
+            d.remove_temp::<bool>(backup::started_id());
+        });
+        cx.orders.push(Order::Enter(e));
+    }
+}
+
+/// Opens the fields for an invitation and a backup, and shows the latter.
+fn type_backup(ui: &Ui) {
+    ui.data_mut(|d| {
+        d.insert_temp(choice_id(), Choice::New);
+        d.insert_temp(other_id(), true);
+        d.insert_temp(seek_id(), true);
+    });
+    ui.ctx().request_repaint();
+}
+
+/// The files of names whose backup cannot be read, and the way to type it.
+fn damaged(ui: &mut Ui, cx: &Cx<'_>, saved: &Saved) {
+    let (lang, t) = (cx.lang, cx.t);
+    if saved.damaged.is_empty() {
+        return;
+    }
+    ui.add_space(20.0);
+    widgets::banner(ui, &t, |ui| {
+        for line in from_nano(lang, &saved.damaged.join("\n")).lines() {
+            let path = std::path::Path::new(line).is_absolute();
+            let (font, ink) = if path { (FontId::monospace(tokens::META), t.dim) } else { (FontId::proportional(tokens::LABEL), t.ink) };
+            let mut job = LayoutJob::simple(line.into(), font, ink, ui.available_width());
+            // A path has no words to keep whole.
+            job.wrap.break_anywhere = path;
+            ui.add(Label::new(job));
+            ui.add_space(4.0);
+        }
+        para(ui, &t, tr(lang, "first.damaged"));
+        ui.add_space(12.0);
+        if button(ui, &t, tr(lang, "first.damaged.type"), false, true).clicked() {
+            type_backup(ui);
+        }
+    });
+}
+
+/// The names to go on with, and a new one beside them.
+fn names(ui: &mut Ui, cx: &Cx<'_>, saved: &Saved, choice: &mut Option<Choice>) {
+    let (lang, t) = (cx.lang, cx.t);
+    section(ui, &t, tr(lang, "name.title"));
+    let since = |name: &str| {
+        let at = std::fs::metadata(kept::dir()?.join(format!("{name}.txt"))).ok()?.modified().ok()?;
+        Some(say(lang, "first.saved.when", &[&ago(lang, at.elapsed().ok()?.as_secs())]))
+    };
+    let mut items: Vec<(Choice, &str, String)> =
+        saved.names.iter().map(|n| (Choice::Saved(n.clone()), n.as_str(), since(n).unwrap_or_else(|| tr(lang, "first.saved.here").into()))).collect();
+    items.push((Choice::New, tr(lang, "first.saved.new"), tr(lang, "first.saved.new.about").into()));
+    for (i, (item, name, about)) in items.into_iter().enumerate() {
+        if i > 0 {
+            ui.add_space(tokens::GAP);
+        }
+        if option(ui, &t, name, &about, choice.as_ref() == Some(&item)).clicked() {
+            ui.data_mut(|d| d.insert_temp(choice_id(), item.clone()));
+            *choice = Some(item);
+        }
+    }
+}
+
+/// Going on with the saved name `name`: the way to connect and the button.
+fn go_on(ui: &mut Ui, cx: &Cx<'_>, name: &str) -> Option<Entry> {
+    let (lang, t) = (cx.lang, cx.t);
     let asked = way::first(ui, cx);
-    let threes = name::pick(ui, cx);
+    let mut invite = String::new();
+    if ended(cx, RESTORE).is_some_and(|d| !d.ok) {
+        failed(ui, cx, RESTORE, "first.restore.failed");
+        sought(ui);
+        // Someone whose computer reaches the network through a friend's only.
+        ui.add_space(16.0);
+        invite = ui.data(|d| d.get_temp::<String>(invite_id())).unwrap_or_default();
+        field(ui, &t, &mut invite, "PIN@IP:PORT", ui.available_width(), 1);
+        ui.data_mut(|d| d.insert_temp(invite_id(), invite.clone()));
+        ui.add_space(8.0);
+        para(ui, &t, tr(lang, "first.continue.invite"));
+    }
+    ui.add_space(22.0);
+    let pick = match asked {
+        Asked::Now(p) => Some(p),
+        Asked::Panel => None,
+        a => {
+            let pick = picked(&a);
+            button(ui, &t, tr(lang, "first.continue"), true, pick.is_some()).clicked().then_some(pick).flatten()
+        }
+    }?;
+    let invite = Some(invite.trim().to_string()).filter(|i| !i.is_empty());
+    Some(Entry { invite, backup: Some(Secret(name.to_string())), ..Entry::by(pick) })
+}
+
+/// Making a new name: the way to connect, the name, and the button (or the
+/// buttons of Tor's own panel), the name under `title`; an invitation and a backup under it.
+fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool, title: &str) -> Option<Entry> {
+    let (lang, t) = (cx.lang, cx.t);
+    let asked = way::first(ui, cx);
+    let threes = name::pick(ui, cx, title);
     ui.add_space(22.0);
     let mut entry = None;
-    if running {
-        if restoring || !name::searching(ui, cx) {
-            button(ui, &t, tr(lang, if restoring { "first.enter" } else { "first.entering" }), true, false);
+    if making {
+        if !name::searching(ui, cx) {
+            button(ui, &t, tr(lang, "first.entering"), true, false);
         }
     } else if let Asked::Now(pick) = &asked {
         entry = Some(Entry::by(pick.clone()));
@@ -68,23 +299,33 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
     }
     failed(ui, cx, KIND, "first.failed");
-    // The task of the moment first: making a node. Joining by an invitation and
-    // restoring from a backup are for the few who have one, a click away; open
-    // while a restore runs or has failed, so its state stays in sight.
-    let other = Id::unique("first-other-open");
-    let open = ui.data(|d| d.get_temp::<bool>(other)).unwrap_or(false) || restoring || ended(cx, RESTORE).is_some_and(|d| !d.ok);
+    // The task of the moment first: making a name. Joining by an invitation and
+    // typing a backup are for the few who have one, a click away; open after a
+    // restore that failed, so why stays in sight.
+    let open = super::open_state(ui, other_id()) || ended(cx, RESTORE).is_some_and(|d| !d.ok);
     if !open {
         ui.add_space(16.0);
         if button(ui, &t, tr(lang, "first.other"), false, true).clicked() {
-            ui.data_mut(|d| d.insert_temp(other, true));
-            cx.orders.push(backup::list());
+            ui.data_mut(|d| d.insert_temp(other_id(), true));
         }
-    } else if let Some(e) = others(ui, cx, running, restoring, picked(&asked)) {
+    } else if let Some(e) = others(ui, cx, making, picked(&asked)) {
         entry = Some(e);
     }
-    if let Some(e) = entry {
-        cx.orders.push(Order::Enter(Entry { threes, ..e }));
+    entry.map(|e| Entry { threes, ..e })
+}
+
+/// While a restore looks for the name: which one, and that it goes on.
+fn looking(ui: &mut Ui, cx: &Cx<'_>) {
+    let t = cx.t;
+    let choice = ui.data(|d| d.get_temp::<Choice>(choice_id()));
+    heading(ui, cx, "first.restoring", "first.restoring.about");
+    let saved = ui.data(|d| d.get_temp::<Saved>(saved_id())).unwrap_or_default();
+    ui.add_space(20.0);
+    if let Some(Choice::Saved(name)) = saved.picked(choice) {
+        widgets::note(ui, RichText::new(name).family(egui::FontFamily::Monospace).size(tokens::META).color(t.ink));
+        ui.add_space(16.0);
     }
+    widgets::wait_run(ui, &t);
 }
 
 /// The way picked, when it is whole.
@@ -94,11 +335,11 @@ fn picked(asked: &Asked) -> Option<Pick> {
 
 /// Joining by an invitation and restoring from a backup, under the first task; the
 /// entry either asks for. Both wait for a way to connect, `pick`.
-fn others(ui: &mut Ui, cx: &mut Cx<'_>, running: bool, restoring: bool, pick: Option<Pick>) -> Option<Entry> {
+fn others(ui: &mut Ui, cx: &Cx<'_>, making: bool, pick: Option<Pick>) -> Option<Entry> {
     let (lang, t) = (cx.lang, cx.t);
     let mut entry = None;
     section(ui, &t, tr(lang, "first.invite"));
-    let id = Id::unique("first-invite-text");
+    let id = invite_id();
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     // The button follows what the field held when this frame began.
     let typed = !text.trim().is_empty();
@@ -108,7 +349,7 @@ fn others(ui: &mut Ui, cx: &mut Cx<'_>, running: bool, restoring: bool, pick: Op
         |ui| {
             field(ui, &t, &mut text, "PIN@IP:PORT", ui.available_width(), 1);
         },
-        |ui| button(ui, &t, tr(lang, "first.join"), false, !running && typed && pick.is_some()).clicked(),
+        |ui| button(ui, &t, tr(lang, "first.join"), false, !making && typed && pick.is_some()).clicked(),
     );
     if join && let Some(pick) = pick.clone() {
         entry = Some(Entry { invite: Some(text.clone()), ..Entry::by(pick) });
@@ -117,7 +358,7 @@ fn others(ui: &mut Ui, cx: &mut Cx<'_>, running: bool, restoring: bool, pick: Op
     para(ui, &t, tr(lang, "first.invite.about"));
     // Restoring takes the invitation too, when one is pasted above.
     let invite = Some(text.trim().to_string()).filter(|i| !i.is_empty());
-    if let (Some(backup), Some(pick)) = (restore(ui, cx, running || pick.is_none(), restoring), pick) {
+    if let (Some(backup), Some(pick)) = (restore(ui, cx, making || pick.is_none()), pick) {
         entry = Some(Entry { invite, backup: Some(backup), ..Entry::by(pick) });
     }
     entry
@@ -133,68 +374,70 @@ fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str, title: &str) {
     }
 }
 
-/// Restoring from the backup: its field and button, while it looks what it
-/// does, and why it failed. Returns the backup when the button was pressed.
+/// Restoring from a typed backup: its field and button, and why it failed. Returns the backup when the button was pressed.
 /// The field is emptied once the restore begins: the window keeps the backup
 /// no longer than the job that types it into the nano.
-fn restore(ui: &mut Ui, cx: &Cx<'_>, busy: bool, restoring: bool) -> Option<Secret> {
+fn restore(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<Secret> {
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "first.restore"));
     let id = Id::unique("first-restore-text");
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     let typed = text.contains("333backup1");
-    let label = tr(lang, if restoring { "first.restoring" } else { "first.restore.go" });
     let go = row(
         ui,
         tokens::ROW + 8.0,
         |ui| {
             field(ui, &t, &mut text, "333backup1 ...", ui.available_width(), 1);
         },
-        |ui| button(ui, &t, label, false, !busy && typed).clicked(),
+        |ui| button(ui, &t, tr(lang, "first.restore.go"), false, !busy && typed).clicked(),
     );
     let backup = go.then(|| Secret(std::mem::take(&mut text)));
     ui.data_mut(|d| d.insert_temp(id, text));
-    para(ui, &t, tr(lang, if restoring { "first.restoring.about" } else { "first.restore.about" }));
-    let backup = backup.or_else(|| kept(ui, cx, busy));
+    para(ui, &t, tr(lang, "first.restore.about"));
     failed(ui, cx, RESTORE, "first.restore.failed");
+    sought(ui);
     backup
 }
 
-/// The names whose backup this computer still has, each with a button that
-/// restores it; the name goes to the nano in the backup's place.
-fn kept(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<Secret> {
-    let (lang, t) = (cx.lang, cx.t);
-    let names: Vec<&str> = ended(cx, backup::LIST).filter(|d| d.ok).map(|d| d.said.lines().filter(|l| l.starts_with("3331")).collect()).unwrap_or_default();
-    let mut picked = None;
-    if names.is_empty() {
-        return picked;
-    }
-    ui.add_space(16.0);
-    widgets::card(ui, &t, |ui| {
-        ui.add_space(12.0);
-        para(ui, &t, tr(lang, "first.restore.kept"));
-        for name in names {
-            let go = row(
-                ui,
-                tokens::ROW,
-                |ui| {
-                    widgets::line(ui, RichText::new(name).family(egui::FontFamily::Monospace).size(tokens::META).color(t.ink));
-                },
-                |ui| button(ui, &t, tr(lang, "first.restore.go"), false, !busy).clicked(),
-            );
-            if go {
-                picked = Some(Secret(name.to_string()));
-            }
-        }
-    });
-    picked
+fn started_id() -> Id {
+    Id::unique("first-restored-started")
 }
 
-/// After a restore: starts the node once.
+/// Once the home has a name: starts the node once after a restore, and lets go
+/// of what this step was told, to ask again should the folder go meanwhile.
 pub(super) fn restored(ui: &Ui, cx: &mut Cx<'_>) {
-    let started = Id::unique("first-restored-started");
-    if ended(cx, RESTORE).is_some_and(|d| d.ok) && !ui.data(|d| d.get_temp::<bool>(started)).unwrap_or(false) {
-        ui.data_mut(|d| d.insert_temp(started, true));
+    if ended(cx, RESTORE).is_some_and(|d| d.ok) && !super::open_state(ui, started_id()) {
+        ui.data_mut(|d| d.insert_temp(started_id(), true));
         cx.orders.push(Order::Start);
+    }
+    if ui.data(|d| d.get_temp::<u64>(listed_id())).is_some() {
+        ui.data_mut(|d| {
+            d.remove_temp::<u64>(listed_id());
+            d.remove_temp::<Saved>(saved_id());
+            d.remove_temp::<Choice>(choice_id());
+            d.remove_temp::<bool>(other_id());
+            d.remove_temp::<bool>(seek_id());
+        });
+        cx.orders.push(Order::Forget(backup::LIST));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_name_comes_before_a_new_one() {
+        let one = Saved::read("3331aa\nThe saved backup of 3331bb cannot be read:\n/home/sam/333-backups/3331bb.txt");
+        assert_eq!((one.names.as_slice(), one.damaged.len()), (["3331aa".to_string()].as_slice(), 2));
+        let saved = |n: &str| Some(Choice::Saved(n.into()));
+        assert_eq!(one.picked(None), saved("3331aa"));
+        assert_eq!(one.picked(Some(Choice::New)), Some(Choice::New));
+        // Its file went meanwhile: no other is taken in its place.
+        assert_eq!(one.picked(saved("3331cc")), None);
+        let two = Saved::read("3331aa\n3331cc\n");
+        assert_eq!(two.picked(None), None);
+        assert_eq!(two.picked(saved("3331cc")), saved("3331cc"));
+        assert_eq!(Saved::read("").picked(None), Some(Choice::New));
     }
 }

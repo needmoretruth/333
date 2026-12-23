@@ -83,6 +83,10 @@ fn the_backup_is_saved_shown_moved_and_erased() {
     let away = home.with_extension("away");
     assert!(std::fs::rename(&home, &away).is_ok(), "the node's folder is gone");
     assert_eq!(nano(&home, &["backup", "list"]).1.trim(), name, "its name is offered to restore");
+    let home_there = home.display().to_string();
+    let (ok, said) = nano(&home, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]);
+    assert!(ok && said.contains(&name) && said.contains(&format!("--home {home_there} --direct restore")), "a new name says the old one can go on: {said}");
+    assert!(std::fs::remove_dir_all(&home).is_ok());
     assert!(std::fs::rename(&away, &home).is_ok());
     let (ok, said) = nano(&home, &["backup", "keep", "none"]);
     assert!(ok && said.contains(&code) && !file.exists() && !holds(&home.join("backup")), "it is erased, shown a last time: {said}");

@@ -231,7 +231,33 @@ fn check_invite(invite: &str) -> Result<(), String> {
 /// invitation, through the entry sources the user chose.
 fn enter(args: &Args) -> Result<String, String> {
     check_entry(args)?;
-    new_identity(args, None, None).map(|(id, added)| say("enter.done", &[&id]) + &added)
+    let earlier = earlier(args);
+    new_identity(args, None, None).map(|(id, added)| say("enter.done", &[&id]) + &added + &earlier)
+}
+
+/// The names whose backup this computer already had when a new one was asked
+/// for, and the command that runs one of them instead, connected the same way:
+/// whoever deleted the node's folder may have meant to go on with theirs.
+/// Nothing for a further node of a name.
+fn earlier(args: &Args) -> String {
+    let home = args.home();
+    let names: Vec<String> = Keeper::of(&home).names().into_iter().map(|(n, ..)| n).collect();
+    if names.is_empty() || args.node.is_some() {
+        return String::new();
+    }
+    let quoted = |w: &str| if w.contains(' ') { format!("\"{w}\"") } else { w.to_string() };
+    let mut run = vec!["333-nano".to_string()];
+    if args.home.is_some() {
+        run.extend(["--home".into(), quoted(&home.dir.display().to_string())]);
+    }
+    run.extend(args.with.iter().flat_map(|m| ["--with".into(), quoted(m)]));
+    match &args.vpn {
+        Some(name) => run.extend(["--vpn".into(), quoted(name)]),
+        None if args.with.iter().all(|m| transport_of(m).is_none()) => run.push("--direct".into()),
+        None => {}
+    }
+    run.push("restore".into());
+    format!("\n\n{}", say("enter.earlier", &[&names.join("\n  "), &home.dir.display().to_string(), &run.join(" ")]))
 }
 
 /// Refuses to enter without a genesis or without any way to find the network.
@@ -350,7 +376,8 @@ fn command(args: &Args) -> Result<String, String> {
         ["begin", file] => begin(args, file),
         ["join", invite] => {
             check_invite(invite)?;
-            new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added)
+            let earlier = earlier(args);
+            new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added + &earlier)
         }
         ["module", rest @ ..] => manage::command(&args.home(), rest),
         ["affiliation", rest @ ..] => tag::command(&args.home(), tag::Which::Affiliation, rest),

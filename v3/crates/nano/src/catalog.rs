@@ -23,10 +23,11 @@ mod tests {
     use super::*;
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 189] = [
+    const KEYS: [&str; 192] = [
         "backup.ask",
         "backup.ask_or_name",
         "backup.bad",
+        "backup.damaged",
         "backup.file",
         "backup.gone",
         "backup.in_computer",
@@ -37,6 +38,7 @@ mod tests {
         "backup.no_file",
         "backup.none_here",
         "backup.not_kept",
+        "backup.not_saved",
         "backup.other",
         "backup.places",
         "backup.retired",
@@ -103,6 +105,7 @@ mod tests {
         "begin.exists",
         "begin.no_file",
         "enter.done",
+        "enter.earlier",
         "enter.no_genesis",
         "enter.no_source",
         "error",
