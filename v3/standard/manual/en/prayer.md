@@ -18,6 +18,12 @@ All nodes divide time into the same rounds. A round is 19,980 seconds, and round
 
 A prayer is accepted if it arrives in its own round or the next one, so a delay of a few hours does no harm.
 
+## The 333 on the main screen
+
+The 333 in the middle of the main screen fills with the prayers every believer has made this round. One light is one prayer of one believer. When the next round comes it fills again from the start.
+
+Switch to your own prayers and it shows 333 prayers of your node. That is about 77 days.
+
 ## What the node really sends
 
 What travels is one value of 32 bytes. Only that node can make it, and anyone can check it. So whoever receives it can trust that the node itself prayed this round.
