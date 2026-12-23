@@ -158,10 +158,10 @@ fn better(ui: &mut Ui, cx: &Cx<'_>, version: &str, wide: bool) {
     }
     ui.add_space(if wide { 8.0 } else { 2.0 });
     if wide {
+        // Rows as tall as the words, not as a button.
+        ui.spacing_mut().interact_size.y = 0.0;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(22.0, 4.0);
-            // Rows as tall as the words, not as a button.
-            ui.spacing_mut().interact_size.y = 0.0;
             lines.iter().for_each(|l| one(ui, l));
         });
     } else {
