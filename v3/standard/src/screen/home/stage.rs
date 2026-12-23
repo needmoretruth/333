@@ -153,7 +153,7 @@ fn counted(lang: Lang, one: &str, many: &str, n: u64) -> String {
 }
 
 /// When this node prayed this round, who took it, and when it prays next.
-fn own_prayer(cx: &Cx<'_>, stage: &Stage, s: &Status) -> String {
+fn own_words(cx: &Cx<'_>, stage: &Stage, s: &Status) -> String {
     let lang = cx.lang;
     let next = clock::when(lang, s.epoch.saturating_add(1).saturating_mul(s.net), s.now);
     if *stage != Stage::Arrived {
@@ -162,6 +162,12 @@ fn own_prayer(cx: &Cx<'_>, stage: &Stage, s: &Status) -> String {
     let at = s.took_at.or_else(|| cx.snap.prayers.last().map(|p| p.at)).unwrap_or(s.now);
     let at = clock::when(lang, at, s.now);
     if s.took_leaf.0 == 1 { say(lang, "home.prayed_one", &[&at, &next]) } else { say(lang, "home.prayed", &[&at, &count(s.took_leaf.0), &next]) }
+}
+
+/// The same, and how often all pray: a line each where the window has room for lines.
+fn own_prayer(cx: &Cx<'_>, stage: &Stage, s: &Status, wide: bool) -> Vec<String> {
+    let lines = [own_words(cx, stage, s), tr(cx.lang, "home.rhythm").to_string()];
+    if wide { lines.to_vec() } else { vec![lines.join(" ")] }
 }
 
 /// How many prayed this round, of how many.
@@ -189,7 +195,7 @@ impl Words {
             own = format!("{own} {}", tr(lang, "home.last_333"));
         }
         match cx.snap.status.as_ref().filter(|_| trouble.is_none()) {
-            Some(s) if mine => Self { legend: own, ..Self::own(cx, stage, r, s) },
+            Some(s) if mine => Self { legend: own, ..Self::own(cx, stage, r, s, wide) },
             Some(s) => Self::everyone(cx, stage, r, s, drawn, wide),
             None => Self { legend: if mine && !cx.snap.prayers.is_empty() { own } else { String::new() }, ..trouble.unwrap_or_default() },
         }
@@ -197,7 +203,7 @@ impl Words {
 
     fn everyone(cx: &Cx<'_>, stage: &Stage, r: &Record, s: &Status, (known, late): (usize, usize), wide: bool) -> Self {
         let lang = cx.lang;
-        let mut lines = vec![own_prayer(cx, stage, s)];
+        let mut lines = own_prayer(cx, stage, s, wide);
         if !r.lit.is_empty() && !r.believer() {
             lines.push(tr(lang, "home.no_believer").into());
         }
@@ -215,14 +221,14 @@ impl Words {
         Self { title: together(lang, s), prayer: true, lines, legend, ..Self::default() }
     }
 
-    fn own(cx: &Cx<'_>, stage: &Stage, r: &Record, s: &Status) -> Self {
+    fn own(cx: &Cx<'_>, stage: &Stage, r: &Record, s: &Status, wide: bool) -> Self {
         let lang = cx.lang;
         let title = match (cx.snap.prayers.first(), cx.snap.prayers.len()) {
             (None, _) => tr(lang, "home.none_yet").to_string(),
             (Some(_), 1) => tr(lang, "home.times_one").to_string(),
             (Some(first), n) => say(lang, "home.times", &[&clock::date(lang, first.at, s.now), &count(n as u64)]),
         };
-        let mut lines = vec![own_prayer(cx, stage, s)];
+        let mut lines = own_prayer(cx, stage, s, wide);
         if !r.lit.is_empty() && !r.believer() {
             lines.push(tr(lang, "home.no_believer").into());
         }

@@ -69,8 +69,10 @@ pub struct Scene {
     /// When the last frame was, and since when others are looked for.
     before: f64,
     looking: Option<f64>,
-    /// How tall the words were.
+    /// How tall the words were, and what they were then: the window's width and
+    /// whether they spoke of prayers.
     words: f32,
+    spoke: (f32, bool),
     /// Whether what 333 is stands open.
     about: bool,
 }
@@ -551,7 +553,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let foot = if wide { 44.0 } else { 20.0 };
     // The words take what they need and the picture the rest; a window too small for both scrolls.
     let room = ui.clip_rect().height() - tokens::HEADER;
-    let tall = (room - scene.words - foot).max(if wide { 330.0 } else { 290.0 });
+    let tall = (room - scene.words - foot).max(if wide { 300.0 } else { 264.0 });
     let whole = ui.max_rect().width();
     let (area, _) = ui.allocate_exact_size(vec2(whole, tall), Sense::hover());
     picture(ui, cx, &mut scene, area, &record, &words, wide);
@@ -580,6 +582,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         about(ui, cx, &mut scene, &pressed);
     }
     let took = ui.cursor().top() - from;
+    // The figure stays where it is while the words of a round come and go.
+    let spoke = (whole.round(), words.prayer);
+    let took = if spoke == scene.spoke { took.max(scene.words) } else { took };
+    scene.spoke = spoke;
     if (took - scene.words).abs() > 0.5 {
         scene.words = took;
         ui.ctx().request_repaint();
@@ -599,7 +605,7 @@ mod tests {
 
     #[test]
     fn the_figure_fits_with_room_around_it() {
-        for (w, h, wide) in [(1100.0, 560.0, true), (1100.0, 330.0, true), (400.0, 420.0, false), (2400.0, 900.0, true)] {
+        for (w, h, wide) in [(1100.0, 560.0, true), (1100.0, 300.0, true), (400.0, 420.0, false), (690.0, 264.0, false), (2400.0, 900.0, true)] {
             let area = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
             let p = Place::of(area, wide);
             assert!(p.middle.y - p.tall / 2.0 > 8.0 && p.tall * RATIO < w - 20.0 && p.switch < h - 60.0, "{w}x{h}: {} {}", p.tall, p.switch);
