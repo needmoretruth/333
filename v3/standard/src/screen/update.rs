@@ -108,6 +108,9 @@ pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>, ground: Color32) {
 /// From this width on the words and the buttons stand in one row.
 const ROW: f32 = 640.0;
 
+/// Below this height a narrow window says only that there is a newer version.
+const LOW: f32 = 620.0;
+
 /// `head` and the words `body` under it, and the buttons at the right: in the
 /// middle of both in a wide window, else beside the head, or under all where even
 /// that has no room. What was pressed, as [`widgets::choices`].
@@ -163,7 +166,8 @@ fn better(ui: &mut Ui, cx: &Cx<'_>, version: &str, wide: bool) {
         ui.painter().galley(r.min + vec2(16.0, 0.0), galley, cx.t.dim);
         at.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, l));
     };
-    if lines.is_empty() {
+    // A small window has room for the prayer or for these; the version's page has them.
+    if lines.is_empty() || !wide && ui.ctx().content_rect().height() < LOW && pages::open_now(ui.ctx()) != Page::Update {
         return;
     }
     ui.add_space(if wide { 8.0 } else { 2.0 });
@@ -362,6 +366,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add(Label::new(RichText::new(say(lang, "update.version", &[VERSION])).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
     ui.add_space(8.0);
     para(ui, &t, &standing(cx));
+    if let Some(version) = found(cx) {
+        ui.add_space(6.0);
+        better(ui, cx, &version, false);
+    }
     ui.add_space(16.0);
     let busy = cx.snap.update.busy();
     let offered = offered(cx);
