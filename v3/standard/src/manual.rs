@@ -222,10 +222,20 @@ fn folded(text: &str) -> Vec<(char, usize)> {
     text.char_indices().filter(|(_, c)| !c.is_whitespace()).flat_map(|(i, c)| c.to_lowercase().map(move |l| (l, i))).collect()
 }
 
-/// Where `what` stands in `text`, spaces and capitals aside, as bytes.
-fn place(text: &str, what: &[(char, usize)]) -> Option<(usize, usize)> {
+/// Where `what` stands in `text`, spaces and capitals aside, as bytes. With
+/// `whole`, the gaps between the words asked for, words in Latin letters are found
+/// as words: "Tor" is neither in "BitTorrent" nor in "to reveal".
+fn place(text: &str, what: &[(char, usize)], whole: Option<usize>) -> Option<(usize, usize)> {
     let all = folded(text);
-    let at = all.windows(what.len().max(1)).position(|w| w.iter().map(|x| x.0).eq(what.iter().map(|x| x.0)))?;
+    let latin = what.first().is_some_and(|x| x.0.is_ascii_alphanumeric());
+    let fits = |at: usize| {
+        let Some(gaps) = whole.filter(|_| latin) else { return true };
+        let (Some(a), Some(z)) = (all.get(at), all.get(at + what.len() - 1)) else { return false };
+        let before = text.get(..a.1).and_then(|s| s.chars().next_back());
+        !before.is_some_and(|c| c.is_ascii_alphanumeric()) && text.get(a.1..z.1).is_some_and(|s| s.matches(char::is_whitespace).count() <= gaps)
+    };
+    let same = |w: &[(char, usize)]| w.iter().map(|x| x.0).eq(what.iter().map(|x| x.0));
+    let at = all.windows(what.len().max(1)).enumerate().find(|(at, w)| same(w) && fits(*at))?.0;
     let start = all.get(at)?.1;
     let last = all.get(at + what.len().saturating_sub(1))?.1;
     Some((start, last + text.get(last..)?.chars().next()?.len_utf8()))
@@ -253,22 +263,31 @@ pub fn search(lang: Lang, query: &str) -> Vec<Hit> {
     if what.is_empty() {
         return Vec::new();
     }
+    let hits = holding(lang, &what, Some(query.split_whitespace().count() - 1));
+    // Only the middle of a word has it, as "torrent" in BitTorrent: better than nothing.
+    if hits.is_empty() { holding(lang, &what, None) } else { hits }
+}
+
+fn holding(lang: Lang, what: &[(char, usize)], whole: Option<usize>) -> Vec<Hit> {
     let (mut heads, mut texts) = (Vec::new(), Vec::new());
     for (page, p) in pages(lang).iter().enumerate() {
         for (section, s) in p.sections.iter().enumerate() {
-            if place(&s.title, &what).is_some() {
+            if place(&s.title, what, whole).is_some() {
                 heads.push(Hit { page, section, around: [const { String::new() }; 3] });
                 continue;
             }
             let found = s.brief.iter().chain(&s.more).find_map(|b| {
                 let text = words(b);
-                let (a, z) = place(&text, &what)?;
+                let (a, z) = place(&text, what, whole)?;
                 let (before, it, after) = (text.get(..a)?, text.get(a..z)?, text.get(z..)?);
                 let from = before.char_indices().rev().nth(AROUND.0).map_or(0, |(i, _)| i);
                 let short = before.get(from..)?;
                 // From the next whole word, so it does not start in the middle of one.
                 let short = if from == 0 { short } else { short.split_once(' ').map_or(short, |(_, s)| s) };
-                Some([short.to_string(), it.to_string(), after.chars().take(AROUND.1).collect()])
+                let end = after.char_indices().nth(AROUND.1).map_or(after.len(), |(i, _)| i);
+                let rest = after.get(..end)?;
+                let rest = if end == after.len() { rest } else { rest.rsplit_once(' ').map_or(rest, |(s, _)| s) };
+                Some([short.to_string(), it.to_string(), rest.to_string()])
             });
             if let Some(around) = found {
                 texts.push(Hit { page, section, around });
@@ -475,6 +494,10 @@ mod tests {
         assert_eq!(hits[0].section, 0);
         let hits = search(Lang::En, "ONION");
         assert!(hits.iter().any(|h| pages(Lang::En)[h.page].id == "connection" && h.around[1].eq_ignore_ascii_case("onion")));
+        let tor = search(Lang::En, "tor");
+        assert!(!tor.is_empty() && tor.iter().all(|h| !h.around[0].ends_with(char::is_alphabetic) && !h.around[1].contains(' ')));
+        assert!(!search(Lang::En, "kill switch").is_empty() && !search(Lang::En, "killswitch").is_empty());
+        assert!(!search(Lang::En, "torrent").is_empty());
         assert!(search(Lang::En, "  ").is_empty() && search(Lang::En, "zzzzz").is_empty());
     }
 }

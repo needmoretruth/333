@@ -124,7 +124,7 @@ fn ways(ui: &mut Ui, cx: &Cx<'_>, rect: Rect, r: &Response) {
         node(ui.painter(), &t, pos2(right, y), false);
         let middle = rect.center().x;
         for k in 0..stops {
-            let x = if stops == 1 { middle } else { middle + (f32::from(k) - 1.0) * 52.0 };
+            let x = if stops == 1 { middle } else { middle + (f32::from(k) - 1.0) * ((right - left) / 4.8).min(52.0) };
             stop(ui, &t, pos2(x, y), if stops == 1 { "shield" } else { "server" }, t.dim);
         }
         for (x, words, ink) in [(left, "fig.me", t.ink), (middle, through, t.dim), (right, "fig.peer", t.ink)] {

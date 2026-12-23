@@ -1,22 +1,22 @@
 # Connection <!-- way.title -->
 
-Choose how your node connects to other believers. On all three it prays the same and is recognised as a believer the same. Pick the one you like. You can change it later.
+Choose how your node connects to other believers. Your node prays and is recognised as a believer in the same way on all three. Pick the one you like. You can change it later.
 
 ![The way from your node to another believer. Direct goes straight there. Through Tor it passes Tor servers around the world. Through a VPN it passes your VPN.](figure:ways)
 
 - **Direct** is the fastest, with nothing to set up. It is an ordinary connection, like the one you make to a website.
 - **Tor** goes through several places and hides your IP address. The longer way makes it slower.
-- **VPN** uses the VPN you already have, as it is.
+- **VPN** uses the VPN you already have.
 
 <!-- more -->
 
-An IP address is the number your internet connection goes by. A website you visit sees it, and with a direct connection so does the node at the other end. The number tells which internet provider you use and roughly which area you are in. It doesn't give your name or street.
+An IP address is the number that identifies your internet connection. A website you visit sees it, and with a direct connection so does the node at the other end. The number tells which internet provider you use and roughly which area you are in. It doesn't give your name or street.
 
-What your internet provider can tell differs. With a direct connection it can tell that 333 runs at this address, with Tor that you connected to Tor, and with a VPN that you connected to a VPN. Your provider also knows which customer has the address.
+Each way shows your internet provider something different. With a direct connection it can tell that 333 runs at this address. With Tor it can tell only that you connected to Tor, and with a VPN only that you connected to a VPN. Your provider also knows which customer has the address.
 
 Your choice stays until you change it. If Tor or the VPN drops, 333 stops and waits until it is back, and the main screen says why. This is called a kill switch. It is on by default and you can turn it off.
 
-The node at the other end sees your 333 name together with your IP address. Go from direct to Tor, and your address is hidden from then on, though nodes you met before may still have the old one. Go from Tor to direct, and others learn which address that name runs at. To keep name and address apart, pick Tor or the VPN when you make the name, and stay with it.
+With a direct connection, the node at the other end sees your 333 name together with your IP address. If you change from direct to Tor, your address is hidden from then on, though nodes you met before may still have the old one. If you change from Tor to direct, others learn that this name is at your IP address. To keep name and address apart, pick Tor or the VPN when you make the name, and stay with it.
 
 ## Direct <!-- way.direct -->
 
@@ -28,9 +28,9 @@ Choose it to start right away on the internet connection you already use.
 
 Once on, the node does this:
 
-1. It looks for nodes to meet: ones it knew before, ones on the same router, 333's own DHT, BitTorrent's DHT and the meeting points, all together. See [Finding other nodes](finding.md).
+1. It looks for nodes to meet: ones it knew before, ones on the same router, 333's own DHT, BitTorrent's DHT and the meeting points, all together. [Finding other nodes](finding.md) says what each of these is.
 2. It stays connected to 8 nodes and trades prayers with them.
-3. It asks your router to open port 3333 so other nodes can reach it, trying UPnP IGD, then PCP, then NAT-PMP. If the router says no, a node you are already connected to tells the newcomer and your node to connect to each other at the same moment.
+3. It asks your router to open port 3333 so other nodes can reach it, trying UPnP IGD, then PCP, then NAT-PMP. If the router says no, a node already connected to yours helps: it signals your node and the new one, and the two connect to each other at the same moment.
 
 What travels is [encrypted](encryption.md). Your internet provider can tell that 333 runs at this address, and when and how much it sends.
 
@@ -48,21 +48,21 @@ The Tor inside the app is Arti, the Tor Project's own version written in Rust. W
 
 - Every outgoing connection goes through Tor, each peer on a path (circuit) of its own.
 - Server names are looked up inside Tor too.
-- The signal that finds nodes on your router and the BitTorrent DHT are off, since both would show your address.
-- At meeting points, the servers where nodes leave their addresses, the node picks up other addresses and does not leave yours.
+- The signal that finds other nodes in your home network and the BitTorrent DHT are off, since both would show your address.
+- At meeting points, the servers where nodes leave their addresses, the node picks up other addresses but does not post yours.
 - With the kill switch on, the node connects to nothing until Tor is ready.
 
 Tor hides your IP address. [Your name](name.md), your prayers, and the affiliation and message you picked look the same to others as on any route.
 
 **Bridges.** A bridge is a way into Tor that is on no public list. Where Tor is blocked, press "Is Tor blocked where you are?" and paste bridge lines from bridges.torproject.org. obfs4, webtunnel, meek and snowflake bridges all work, with nothing more to install. If you don't know which to use, paste the lines you were given.
 
-obfs4 makes the traffic look like random bytes, and webtunnel like a visit to a website. meek goes through a large cloud company's servers, snowflake through the browsers of volunteers. The first three are carried by a program named `lyrebird` and snowflake by `snowflake-client`, both part of the app.
+obfs4 makes the traffic look like random bytes, and webtunnel like a visit to a website. meek goes through a large cloud company's servers, snowflake through the browsers of volunteers. A program named `lyrebird` handles obfs4, webtunnel and meek, and `snowflake-client` handles snowflake. Both are part of the app.
 
 Technical specification: [modules.md 5](../../../spec/modules.md)
 
 ## Through a VPN <!-- way.vpn -->
 
-Uses the VPN you already have, as it is. Other believers see the VPN's address. When the VPN goes off, 333 stops, and it carries on when the VPN is back. That is the default and you can turn it off.
+Uses the VPN you already have. Other believers see the VPN's address. When the VPN disconnects, 333 stops, and it carries on when the VPN is back. That is the default and you can turn it off.
 
 Choose it if you have a VPN that is always on. The VPN company can tell your address and that you connect to 333. The app does not include a VPN.
 
@@ -72,7 +72,7 @@ A VPN adds a network connection (an interface) to your computer, with a name lik
 
 - On Linux and macOS every connection 333 makes is tied to that interface. On Windows it sends only from that interface's address.
 - Server names are looked up at 9.9.9.9 (Quad9) and 1.1.1.1 (Cloudflare), through the VPN. The DNS server set on your computer may sit outside the VPN, so it isn't used.
-- If you pick your home or office network instead of a VPN, your address shows as it is. The window tells you when a connection doesn't look like a VPN.
+- If you pick your home or office network instead of a VPN, others see your real address. The window tells you when a connection doesn't look like a VPN.
 
 ## Tor through a VPN <!-- tor.vpn -->
 
@@ -82,7 +82,7 @@ Turn it on if your VPN is always on and you want Tor as well.
 
 <!-- more -->
 
-When the VPN goes off, Tor stops with it. Snowflake bridges talk over UDP and can't be combined with this. obfs4, webtunnel and meek bridges can.
+When the VPN disconnects, Tor stops with it. Snowflake bridges talk over UDP and can't be combined with this. obfs4, webtunnel and meek bridges can.
 
 ## Tor installed on this computer <!-- mod.tor -->
 
@@ -90,4 +90,4 @@ Uses the Tor program already installed on this computer instead of the one in th
 
 <!-- more -->
 
-It runs the original Tor, written in C (`tor`), as a process of its own. Only one Tor module runs at a time: turning this on turns off the app's own Tor (Arti) and restarts the node.
+It runs the original Tor, written in C (`tor`), as a process of its own. Only one Tor runs at a time: turning this on turns off the app's own Tor (Arti) and restarts the node.

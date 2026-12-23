@@ -14,7 +14,7 @@ use crate::manual::{self, Block, Page, Section, Span};
 use crate::ui::fonts::{medium, strong};
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, card, divider, edge_button, field, info, quiet_button};
-use egui::text::{CCursor, LayoutJob, TextFormat};
+use egui::text::{LayoutJob, TextFormat};
 use egui::{
     Align, Context, CornerRadius, FontFamily, FontId, Frame, Id, Key, Label, Margin, Modifiers, Rect, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder,
 };
@@ -127,7 +127,11 @@ pub(super) fn under(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
         return;
     }
     let Some(o) = opened(ui.ctx()).filter(|o| o.key == key) else { return };
-    let frame = Frame::new().fill(cx.t.raised).corner_radius(CornerRadius::same(tokens::RADIUS_CONTROL)).inner_margin(Margin::same(16));
+    let frame = Frame::new()
+        .fill(cx.t.ground)
+        .stroke(Stroke::new(1.0, cx.t.edge))
+        .corner_radius(CornerRadius::same(tokens::RADIUS_CONTROL))
+        .inner_margin(Margin::same(16));
     let shown = frame.show(ui, |ui| {
         ui.set_width(ui.available_width());
         short(ui, cx, key);
@@ -278,14 +282,17 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
             Frame::new().inner_margin(Margin { left: 12, right: 12, top: 0, bottom: 0 }).show(ui, |ui| contents(ui, cx, at, false));
         });
         let mut main = ui.new_child(UiBuilder::new().id_salt("manual-text").max_rect(text));
-        scroll(&mut main, ("page", at.visit), |ui| page(ui, cx, &r, at, true));
+        out(&mut main, cx, &r, at, true);
+        scroll(&mut main, ("page", at.visit), |ui| page(ui, cx, at, true));
     } else {
+        let sides = Frame::new().inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 0, bottom: 0 });
+        ui.spacing_mut().item_spacing.y = 0.0;
+        sides.show(ui, |ui| {
+            header(ui, cx);
+            out(ui, cx, &r, at, false);
+        });
         scroll(ui, ("page", at.visit), |ui| {
-            Frame::new().inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 0, bottom: 0 }).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                header(ui, cx);
-                page(ui, cx, &r, at, false);
-            });
+            sides.show(ui, |ui| page(ui, cx, at, false));
         });
     }
 }
@@ -297,9 +304,11 @@ fn scroll(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, add: impl F
     });
 }
 
-/// The ways back over a page, and the page (`listed`: its contents stand beside it).
-fn page(ui: &mut Ui, cx: &Cx<'_>, r: &Reader, at: At, listed: bool) {
+/// The ways back, over the page and still when it scrolls: a link from the window
+/// opens a page far down, where a way back at its top would be out of sight.
+fn out(ui: &mut Ui, cx: &Cx<'_>, r: &Reader, at: At, listed: bool) {
     let (lang, t) = (cx.lang, cx.t);
+    ui.spacing_mut().item_spacing.y = 0.0;
     ui.add_space(12.0);
     widgets::row(
         ui,
@@ -320,7 +329,12 @@ fn page(ui: &mut Ui, cx: &Cx<'_>, r: &Reader, at: At, listed: bool) {
             }
         },
     );
-    ui.add_space(8.0);
+    ui.add_space(4.0);
+}
+
+/// The page (`listed`: its contents stand beside it).
+fn page(ui: &mut Ui, cx: &Cx<'_>, at: At, listed: bool) {
+    ui.add_space(4.0);
     let shown = if listed { Some(at.page.unwrap_or(0)) } else { at.page };
     match shown {
         Some(p) => text(ui, cx, p, at),
@@ -584,24 +598,33 @@ fn rich(ui: &mut Ui, t: &Tokens, spans: &[Span], (size, leading): (f32, f32), in
     ui.painter().galley(at, galley.clone(), ink);
     let mut to = None;
     for (from, end, link, name) in links {
-        let place = |i: usize| galley.pos_from_cursor(CCursor::new(i)).translate(at.to_vec2());
-        if pressed(ui, t, whole.id.with(from), whole.rect, (place(from), place(end)), name) {
+        if pressed(ui, t, whole.id.with(from), &pieces(&galley, at, from..end), name) {
             to = Some(link.to_string());
         }
     }
     to
 }
 
-/// Whether the link `name` was pressed, whose letters run from the first to the
-/// last of `ends` in a paragraph that fills `whole`.
-fn pressed(ui: &Ui, t: &Tokens, id: Id, whole: Rect, (a, z): (Rect, Rect), name: &str) -> bool {
-    let mut pieces = vec![Rect::from_min_max(a.min, z.max)];
-    if a.top() + 2.0 < z.top() {
-        // Broken over lines: to the end of the first, and from the start of the last.
-        pieces = vec![Rect::from_min_max(a.min, pos2(whole.right(), a.bottom())), Rect::from_min_max(pos2(whole.left(), z.top()), z.max)];
+/// Where the letters of `range` stand, a piece for each line they are on, without
+/// the space a line ends in.
+fn pieces(galley: &egui::Galley, at: egui::Pos2, range: std::ops::Range<usize>) -> Vec<Rect> {
+    let (mut all, mut n) = (Vec::new(), 0);
+    for row in &galley.rows {
+        let mine = row.glyphs.iter().enumerate().filter(|(i, g)| range.contains(&(n + i)) && !g.chr.is_whitespace()).map(|(_, g)| g);
+        let (left, right) = mine.fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), g| (l.min(g.pos.x), r.max(g.max_x())));
+        if left < right {
+            let from = at + row.pos.to_vec2();
+            all.push(Rect::from_min_max(pos2(from.x + left, from.y), pos2(from.x + right, from.y + row.size.y)));
+        }
+        n += row.glyphs.len();
     }
+    all
+}
+
+/// Whether the link `name` was pressed, whose words stand in `pieces`.
+fn pressed(ui: &Ui, t: &Tokens, id: Id, pieces: &[Rect], name: &str) -> bool {
     let mut hit = false;
-    for (i, piece) in pieces.into_iter().enumerate() {
+    for (i, &piece) in pieces.iter().enumerate() {
         let r = ui.interact(piece, id.with(i), Sense::click());
         // Its own line, close under the letters: the text's own underline falls at
         // the foot of the tall line.

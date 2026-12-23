@@ -20,23 +20,23 @@ A prayer is accepted if it arrives in its own round or the next one, so a delay 
 
 ## The 333 on the main screen
 
-The 333 in the middle of the main screen fills with the prayers every believer has made this round. One light is one prayer of one believer. When the next round comes it fills again from the start.
+The 333 in the middle of the main screen fills with the prayers of all believers in this round. One light is the prayer of one believer. When the next round comes it fills again from the start.
 
-Switch to your own prayers and it shows 333 prayers of your node. That is about 77 days.
+You can also look at your own prayers alone. Then the 333 fills with 333 prayers of your node, about 77 days of them.
 
 ## What the node really sends
 
-What travels is one value of 32 bytes. Only that node can make it, and anyone can check it. So whoever receives it can trust that the node itself prayed this round.
+The node sends this prayer as one value of 32 bytes. Only that node can make it, and anyone can check it. So whoever receives it can trust that the node itself prayed this round.
 
 A hash is a calculation that always gives the same result for the same input, while the result does not let you find the input. A node hashes a secret value with SHA-256, hashes the result, and so on into a long chain.
 
-The value it made last is announced to everyone at the start. From then on it reveals one more each round, in the opposite order to the one it made them in. That value is the prayer.
+The node uses this chain backwards, from the end. When the name is made it announces the last value to everyone, and each round it reveals the value just before. The revealed value is the prayer.
 
-- Whoever receives it hashes it and checks that the result is the value they got last time. If it is, the prayer is real.
+- Whoever receives it hashes it and checks that the result is the value they got last time. If it is, the prayer is real. If they missed a few, they hash that many more times.
 - Finding the next prayer would mean running a hash backwards, so only the node that has the secret can make it.
 - One chain lasts 1,048,576 rounds, about 664 years.
 
-A signature says once, when the name is made, whose chain it is. The signature is SLH-DSA-SHA2-256s (the US standard FIPS 205), built to withstand quantum computers. It takes 29,792 bytes, so each round's prayer uses a chain value of 32 bytes instead.
+When the name is made, the node signs once to say that the chain is its own. The signature is SLH-DSA-SHA2-256s (the US standard FIPS 205), built to withstand quantum computers. It takes 29,792 bytes, so each round's prayer uses a chain value of 32 bytes instead.
 
 ## How a prayer spreads
 
