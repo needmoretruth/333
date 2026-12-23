@@ -32,6 +32,10 @@ pub struct IdentityStatus {
     pub standing: bool,
     /// Counted present in this epoch or the one before.
     pub now: bool,
+    /// Its leaf of the current epoch came (`now` also takes the epoch before).
+    pub praying: bool,
+    /// It took a leaf of this node's identities this epoch.
+    pub took: bool,
     /// Others can dial it (it stated an address).
     pub reachable: bool,
     /// It was proven to have signed two contradicting records.
@@ -83,6 +87,8 @@ pub struct Status {
     pub took_leaf: usize,
     /// The same in the epoch before.
     pub took_leaf_before: usize,
+    /// When the first of them took it (unix seconds).
+    pub took_leaf_at: Option<u64>,
     /// When a node this node chose to dial (or its inviter) last answered.
     pub last_contact: Option<u64>,
     /// When a node of this network last dialled this one.
@@ -119,6 +125,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 absent: 0,
                 standing: false,
                 now: false,
+                praying: false,
+                took: false,
                 reachable: false,
                 duplicity: false,
                 rotated: self.rotated(&l.id),
@@ -144,6 +152,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                     absent,
                     standing: standing(present, absent),
                     now: e.present.get(base, epoch) || epoch.checked_sub(1).is_some_and(|p| e.present.get(base, p)),
+                    praying: e.present.get(base, epoch),
+                    took: self.has_taken(&e.id),
                     reachable: self.reachable.contains_key(&e.id),
                     duplicity: self.duplicity.contains_key(&e.id),
                     rotated: self.rotated(&e.id),
@@ -171,6 +181,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             dht_nodes: self.dht.table.len(),
             took_leaf: self.took_counts().0,
             took_leaf_before: self.took_counts().1,
+            took_leaf_at: self.took_at(),
             last_contact: self.entry.last_contact,
             last_reached: self.entry.last_reached,
             stated_before: self.stated_before(),
