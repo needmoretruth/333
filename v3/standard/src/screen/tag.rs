@@ -1,7 +1,8 @@
-//! The tags card: the affiliation and message this node's identities say
+//! Tags: the affiliation and message this node's identities say
 //! (spec/stable.md 11), picked from the built-in lists and set without a
 //! restart, and what the node's sample says, each ranked under its own
-//! heading. Empty by default; each row's "i" says who sees it.
+//! heading. The first is part of the top card (`super::me`), the second a card of
+//! its own. Empty by default; each row's "i" says who sees it.
 
 use super::{Cx, setting};
 use crate::catalog::{Lang, count, say, tr};
@@ -185,16 +186,23 @@ fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank) {
 
 /// What the sample says: how many believers it holds and how many of them
 /// show a tag, then the first entries of the affiliation and the message
-/// rankings, each under its heading.
-fn sample(ui: &mut Ui, cx: &Cx<'_>) {
+/// rankings, each under its heading. No card before the node sees a believer.
+pub(super) fn sample(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let Some(s) = cx.snap.status.as_ref() else { return };
-    let (counted, tagged) = s.tags;
+    let (counted, _) = s.tags;
     // A node that sees no believer yet has nothing to say of their tags.
     if counted == 0 {
         return;
     }
-    divider(ui, &t);
+    section(ui, &t, tr(lang, "section.tags"));
+    card(ui, &t, |ui| ranks(ui, cx, s));
+}
+
+/// What the sample's card holds.
+fn ranks(ui: &mut Ui, cx: &Cx<'_>, s: &crate::status::Status) {
+    let (lang, t) = (cx.lang, cx.t);
+    let (counted, tagged) = s.tags;
     let head = if tagged == 0 { tr(lang, "tag.none_yet").to_string() } else { say(lang, "tag.sample", &[&count(counted), &count(tagged)]) };
     widgets::row(
         ui,
@@ -218,8 +226,8 @@ fn sample(ui: &mut Ui, cx: &Cx<'_>) {
     ui.add_space(8.0);
 }
 
-/// The tags card, under the modules.
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+/// The rows that set this node's own tags.
+pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let id = Id::unique("tags.typed");
     let saved = (cx.snap.settings.affiliation.clone(), cx.snap.settings.message.clone());
@@ -227,8 +235,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if typed.from != saved {
         typed = Typed::of(saved.clone());
     }
-    section(ui, &t, tr(lang, "section.tags"));
-    card(ui, &t, |ui| {
+    ui.scope(|ui| {
         pick_row(ui, cx, &mut typed, Open::Place);
         let number = typed.number();
         if number.is_none() {
@@ -255,7 +262,6 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
                 }
             }
         }
-        sample(ui, cx);
     });
     ui.data_mut(|d| d.insert_temp(id, typed));
 }

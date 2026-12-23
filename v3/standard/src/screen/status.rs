@@ -1,5 +1,4 @@
-//! The node's state, the top of the window as the graph is the top of the
-//! site's network page: whether the node is in touch and how, what happens next
+//! The node's state, under its name: whether the node is in touch and how, what happens next
 //! in a sentence for someone who just made their node, then three figures (its
 //! own leaf, the network's believers, its neighbours) over the epoch's ruler.
 //! The epoch's own number and the connection counts mean nothing to a newcomer

@@ -8,15 +8,12 @@ use n333_modkit::os;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 /// One step of a job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
     /// `333-nano --home HOME <words>`.
     Nano(Vec<String>),
-    /// A pause, for a module just switched off to let go of its port.
-    Pause(Duration),
 }
 
 /// A job the window asked for.
@@ -131,15 +128,10 @@ pub fn start(nano_path: PathBuf, home: PathBuf, job: Job, shared: &Arc<Mutex<Sna
     let shared = Arc::clone(shared);
     std::thread::spawn(move || {
         let stem = format!("standard-job-{}", job.kind.replace('.', "-"));
-        let run = |step: &Step| match step {
-            Step::Nano(words) => {
-                let words: Vec<&str> = words.iter().map(String::as_str).collect();
-                said(&nano_path, nano(&nano_path, &home, &words, &job.env, job.input.as_ref().map(|s| s.0.as_str()), job.held, &stem))
-            }
-            Step::Pause(d) => {
-                std::thread::sleep(*d);
-                Ok(String::new())
-            }
+        let run = |step: &Step| {
+            let Step::Nano(words) = step;
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            said(&nano_path, nano(&nano_path, &home, &words, &job.env, job.input.as_ref().map(|s| s.0.as_str()), job.held, &stem))
         };
         let mut result = Ok(String::new());
         for step in &job.steps {

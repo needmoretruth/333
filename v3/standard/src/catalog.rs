@@ -114,7 +114,9 @@ pub fn from_nano(lang: Lang, said: &str) -> String {
     let known: Vec<&str> = table().keys().filter(|(l, k)| *l == "en" && k.starts_with("nano.") && *k != "nano.backup.ask").map(|(_, k)| *k).collect();
     let line = |line: &str| {
         let line = line.trim_start_matches(prompt).trim_start();
-        known.iter().find_map(|k| blanks(tr(Lang::En, k), line).map(|v| say(lang, k, &v))).unwrap_or_else(|| line.to_string())
+        // Of two sentences that fit, the one that leaves less in its blanks.
+        let fits = known.iter().filter_map(|k| blanks(tr(Lang::En, k), line).map(|v| (k, v)));
+        fits.min_by_key(|(_, v)| v.iter().map(|x| x.len()).sum::<usize>()).map_or_else(|| line.to_string(), |(k, v)| say(lang, k, &v))
     };
     said.lines().map(line).collect::<Vec<_>>().join("\n")
 }
@@ -213,7 +215,7 @@ mod tests {
     #[test]
     fn the_nano_sentences_match_the_nano() {
         let nano: HashMap<&str, &str> = include_str!("../../crates/nano/catalog.txt").lines().filter_map(|l| l.split_once(" = ")).collect();
-        for k in keys(Lang::En).into_iter().filter(|k| k.starts_with("nano.")) {
+        for k in keys(Lang::En).into_iter().filter(|k| k.starts_with("nano.") && !k.starts_with("nano.board.")) {
             let theirs = nano.get(k.trim_start_matches("nano.")).map(|t| t.trim());
             assert_eq!(theirs, Some(tr(Lang::En, k).trim()), "{k}");
         }
@@ -222,6 +224,29 @@ mod tests {
         assert_eq!(from_nano(Lang::En, said), "That is not a backup. Check it and type it again.");
         assert_eq!(from_nano(Lang::Ko, "That backup is not for 3331abc."), "3331abc의 백업이 아닙니다.");
         assert_eq!(from_nano(Lang::Ko, "Something else"), "Something else");
+    }
+
+    /// The same for what the board's module says at the end of a command.
+    #[test]
+    fn the_board_sentences_match_its_module() {
+        let source = concat!(
+            include_str!("../../crates/mod-esp32/src/main.rs"),
+            include_str!("../../crates/mod-esp32/src/cable.rs"),
+            include_str!("../../crates/mod-esp32/src/claim.rs")
+        );
+        let blank = |s: &str| {
+            let mut parts = s.split('{');
+            let first = parts.next().unwrap_or_default().to_string();
+            parts.fold(first, |out, p| out + "{}" + p.split_once('}').map_or(p, |(_, rest)| rest))
+        };
+        // A named blank (`{port}`) reads as the catalogue's, and a quote's escape is none.
+        let blanked = blank(source);
+        for k in keys(Lang::En).into_iter().filter(|k| k.starts_with("nano.board.")) {
+            let text = tr(Lang::En, k).trim_end_matches(" Set the board up next.");
+            assert!(source.contains(text) || blanked.contains(text), "{k}: {text}");
+        }
+        assert_eq!(from_nano(Lang::Ko, "The firmware is in, version 1.2. Set the board up next."), say(Lang::Ko, "nano.board.flashed", &["1.2"]));
+        assert_eq!(from_nano(Lang::Ko, "The firmware is in, version 1.2."), say(Lang::Ko, "nano.board.flashed_named", &["1.2"]));
     }
 
     #[test]

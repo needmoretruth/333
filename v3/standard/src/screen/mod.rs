@@ -1,4 +1,4 @@
-//! The one window: the node's state on top, the modules under it, and behind
+//! The one window: the node's name and tags on top, its state, the modules under it, and behind
 //! the expert switch the node's settings. Switches and state only; each
 //! explanation opens from its "i".
 
@@ -7,6 +7,7 @@ pub mod draft;
 mod expert;
 mod extra;
 mod first;
+mod me;
 mod modules;
 mod name;
 mod names;
@@ -157,10 +158,11 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                 } else {
                     first::backup(ui, cx);
                     first::restored(ui, cx);
+                    me::show(ui, cx);
                     status::card(ui, cx);
-                    names::show(ui, cx);
                     modules::list(ui, cx);
-                    tag::show(ui, cx);
+                    tag::sample(ui, cx);
+                    names::show(ui, cx);
                     ui.add_space(tokens::GAP_CARD);
                     expert_switch(ui, cx);
                     if *cx.expert {

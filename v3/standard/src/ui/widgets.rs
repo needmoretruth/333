@@ -95,13 +95,28 @@ pub fn tag(ui: &mut Ui, t: &Tokens, text: &str, colour: Color32) {
 /// laid over the whole track (`--n-face-run`), so the colour under a point stays
 /// put while the bar grows.
 pub fn wait_bar(ui: &mut Ui, t: &Tokens, done: f32) {
+    bar(ui, t, 0.0, done);
+}
+
+/// The same bar while nothing says how far the work is: a third of the run
+/// passes along the track every second and a half, so a wait never reads as stuck.
+pub fn wait_run(ui: &mut Ui, t: &Tokens) {
+    #[expect(clippy::cast_possible_truncation, reason = "a share from 0 to 1")]
+    let at = ((ui.input(|i| i.time) / 1.5) % 1.0) as f32;
+    let head = at * 1.35;
+    bar(ui, t, head - 0.35, head);
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+}
+
+/// The track, filled from `start` to `end` (0 to 1).
+fn bar(ui: &mut Ui, t: &Tokens, start: f32, end: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 4.0), Sense::hover());
     let p = ui.painter();
     p.rect_filled(rect, CornerRadius::same(2), t.raised_strong);
-    let end = rect.left() + rect.width() * done.clamp(0.0, 1.0);
+    let at = |share: f32| rect.left() + rect.width() * share.clamp(0.0, 1.0);
     let last = if t.dark { t.facets[3] } else { t.facets[4] };
     let runs = [(0.0, 0.30, t.facets[1]), (0.30, 0.68, t.facets[2]), (0.68, 1.0, last)];
-    let clip = p.with_clip_rect(egui::Rect::from_min_max(rect.min, egui::pos2(end, rect.max.y)));
+    let clip = p.with_clip_rect(egui::Rect::from_min_max(egui::pos2(at(start), rect.min.y), egui::pos2(at(end), rect.max.y)));
     for (from, to, colour) in runs {
         let part = egui::Rect::from_x_y_ranges(rect.left() + rect.width() * from..=rect.left() + rect.width() * to, rect.y_range());
         // The ends of the run are the pill's own: round only the outer corners.
@@ -413,11 +428,20 @@ pub fn field(ui: &mut Ui, t: &Tokens, text: &mut String, hint: &str, width: f32,
         width.max(ui.fonts_mut(|f| f.layout_no_wrap(hint.into(), font.clone(), t.faint)).size().x + 2.0 * FIELD_X + 2.0)
     };
     let edit = if rows > 1 { TextEdit::multiline(text).desired_rows(rows) } else { TextEdit::singleline(text) };
-    let edit =
-        edit.hint_text(RichText::new(hint).color(t.faint)).font(font).desired_width(width).margin(vec2(FIELD_X, 11.0)).min_size(vec2(width, tokens::CONTROL));
-    let r = ui.add(edit);
+    let r = ui.add(dressed(edit, t, hint, font, width));
     // A long hint (a path) is cut in the field; the pointer shows it whole.
     if text.is_empty() && hint.chars().count() > 24 { r.on_hover_text_at_pointer(hint) } else { r }
+}
+
+/// What every text field looks like.
+fn dressed<'a>(edit: TextEdit<'a>, t: &Tokens, hint: &str, font: FontId, width: f32) -> TextEdit<'a> {
+    edit.hint_text(RichText::new(hint).color(t.faint)).font(font).desired_width(width).margin(vec2(FIELD_X, 11.0)).min_size(vec2(width, tokens::CONTROL))
+}
+
+/// A [`field`] whose letters show as dots.
+pub fn password(ui: &mut Ui, t: &Tokens, text: &mut String, hint: &str, width: f32) -> Response {
+    let font = FontId::new(tokens::TEXT, FontFamily::Proportional);
+    ui.add(dressed(TextEdit::singleline(text).password(true), t, hint, font, width))
 }
 
 /// The light or dark switch, as the shared theme toggle: a sun in the light
