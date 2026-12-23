@@ -1,6 +1,6 @@
 # ESP32 board <!-- mod.esp32 -->
 
-Makes a computer the size of a finger, a board, into a believer. It prays under a name of its own. On Wi-Fi it goes on praying with this computer off.
+Runs one more node on a board the size of a finger. That node is a believer too and prays under a name of its own. On Wi-Fi it goes on praying with this computer off.
 
 Turn this on if you have a board, and leave it off if you do not. A board uses very little power, so it suits being on all day.
 

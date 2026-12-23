@@ -12,4 +12,4 @@
 
 서명은 셋입니다. SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-256s, BLAKE2s를 쓰는 LMS가 모두 맞아야 합니다. 어느 하나가 깨져도 나머지가 남습니다.
 
-명세: [modules.md 3](../../../spec/modules.md)
+기술 명세(영어): [modules.md 3](../../../spec/modules.md)

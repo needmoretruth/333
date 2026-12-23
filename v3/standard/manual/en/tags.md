@@ -10,7 +10,7 @@ The next round's prayer proves that the choice came from this node, so it takes 
 
 An affiliation is what you say it is. Nobody checks that you are in that country.
 
-Specification: [stable.md 11](../../../spec/stable.md)
+Technical specification: [stable.md 11](../../../spec/stable.md)
 
 ## Affiliation <!-- tag.affiliation -->
 

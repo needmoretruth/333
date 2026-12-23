@@ -23,7 +23,7 @@ If one is broken the other still keeps the contents unread. Someone watching the
 
 If the other node has encryption off, that connection is made without it. To refuse those, turn on the setting below.
 
-Specification: [stable.md 5.1](../../../spec/stable.md)
+Technical specification: [stable.md 5.1](../../../spec/stable.md)
 
 ## Only nodes that encrypt <!-- set.only -->
 

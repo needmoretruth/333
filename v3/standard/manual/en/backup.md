@@ -16,21 +16,21 @@ Anyone who has the code can use your name. Don't show it to others.
 2. Press "I have an invitation or a backup".
 3. Type the code under "Get your name back". Spaces and capitals don't matter.
 
-Finding your name's records in the network can take a few minutes. If the old computer still runs the name, it stops there, because the name moves to a new key.
+Finding your name's records in the network can take a few minutes. Bringing the name back gives it a new key, the secret that lets a computer use it. If 333 still runs under that name on the old computer, it stops there.
 
 ## If you lose it
 
-333 keeps running without the backup. Praying and counting as a believer never use it. Three things are no longer possible:
+Without the backup 333 keeps running, and your node goes on praying as the same believer. Three things are no longer possible:
 
 - bringing the name back on another computer
-- moving the name to a new key if the node's files leak (`333-nano rotate`)
-- ending the name for good (`333-nano retire`)
+- moving the name to a new key if the node's files leak (`333-nano rotate` in a terminal)
+- ending the name for good (`333-nano retire` in a terminal)
 
 While this computer works and has the backup saved, you can read it again under "Your backup".
 
 ## Where it is kept <!-- backup.where -->
 
-Where on this computer the app keeps the backup. **Save on this computer** suits most people: if someone gets hold of the node's folder, the backup doesn't go with it.
+You choose where the app keeps your backup. **Save on this computer** suits most people. It is stored apart from the node's folder, which holds the app's own files, so the backup stays safe if that folder leaks.
 
 Pick **Save in the node's folder** if you want to carry one folder around. On a computer other people use, write the code down and pick **Not on this computer**.
 
@@ -46,8 +46,10 @@ The file is readable by your user account only, and the code inside is not encry
 
 ## How it is made
 
-It is 32 random bytes from the operating system, written as 68 letters and digits in a format called bech32m. Copy one wrong and the checksum fails, so the app tells you.
+It is 32 random bytes from the operating system, written as 68 letters and digits in a format called bech32m. Some of them are check characters, so if you copy even one wrong the app tells you.
 
-Your name's key and its recovery key are both hashed out of this code. It doesn't work backwards, so someone who copies the whole node folder still lacks the recovery key. The name's document carries a fingerprint of the recovery key, and other nodes accept a move or an ending only when that key signed it. The signature is SLH-DSA (FIPS 205), a NIST standard made to withstand quantum computers.
+Two keys are worked out from this code: the name's key, for everyday use, and the recovery key, for moving or ending the name. The node's folder holds only the first, and neither the backup nor the recovery key can be worked out from it. If you saved the backup in the node's folder, whoever copies the folder gets both.
 
-Specification: [stable.md 4.1](../../../spec/stable.md), [stable.md 4.3](../../../spec/stable.md)
+Other nodes accept that a name was moved or ended only when the recovery key signed it. The signature is SLH-DSA (FIPS 205), a NIST standard made to withstand quantum computers.
+
+Technical specification: [stable.md 4.1](../../../spec/stable.md), [stable.md 4.3](../../../spec/stable.md)

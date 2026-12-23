@@ -5,7 +5,7 @@
 //! its own. Empty by default. The window has no word for a tag: it is what a
 //! believer says of itself, and both parts have names of their own.
 
-use super::{Cx, setting};
+use super::{Cx, explained};
 use crate::catalog::{Lang, count, say, tr};
 use crate::link::Order;
 use crate::status::Rank;
@@ -146,7 +146,7 @@ fn group(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed) {
     let place = if typed.place == 0 { SHOWN_PLACE } else { typed.place };
     let example = affiliation_name(place, Some(3), &lists().0, lang_of(lang));
     let about = say(lang, "tag.number.about", &[&example]);
-    setting(ui, cx, tr(lang, "tag.number"), &about, |ui| field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), NUMBER, 1));
+    explained(ui, cx, /* i */ "tag.number", tr(lang, "tag.number"), &about, |ui| field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), NUMBER, 1));
 }
 
 /// The place the example of a group shows while none is picked: the Earth.
@@ -170,7 +170,7 @@ fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
         _ => name_of(id, list, lang),
     };
     let width = picker_width(ui, lang);
-    if setting(ui, cx, tr(lang, key), tr(lang, about), |ui| picker(ui, &t, &shown, width, open).clicked()) {
+    if explained(ui, cx, key, tr(lang, key), tr(lang, about), |ui| picker(ui, &t, &shown, width, open).clicked()) {
         typed.open = if open { None } else { Some(which) };
         typed.search.clear();
     }

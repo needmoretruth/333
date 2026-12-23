@@ -1,80 +1,84 @@
 # Connection <!-- way.title -->
 
-Pick the route this computer takes to reach other believers. You pray and count as a believer on all three. What changes is who gets to see your IP address, the number your internet connection goes by.
+Choose how your node connects to other believers. On all three it prays the same and is recognised as a believer the same. Pick the one you like. You can change it later.
 
-![Direct: other believers see your IP address. Tor: they see a Tor address instead. VPN: they see the VPN's address. Your internet provider sees, in the same order, that you run 333, that you use Tor, that you use a VPN.](figure:who-sees)
+![The way from your node to another believer. Direct goes straight there. Through Tor it passes Tor servers around the world. Through a VPN it passes your VPN.](figure:ways)
 
-- Fine with your IP address being seen? **Direct** is the fastest and simplest.
-- Don't want 333 linked to your address? Use **Tor**.
-- Already have a VPN? 333 can run through **that**.
+- **Direct** is the fastest, with nothing to set up. It is an ordinary connection, like the one you make to a website.
+- **Tor** goes through several places and hides your IP address. The longer way makes it slower.
+- **VPN** uses the VPN you already have, as it is.
 
 <!-- more -->
 
-An IP address gives away your internet provider and roughly where you are. It doesn't give your name or street, but your provider knows which customer had it.
+An IP address is the number your internet connection goes by. A website you visit sees it, and with a direct connection so does the node at the other end. The number tells which internet provider you use and roughly which area you are in. It doesn't give your name or street.
 
-Your choice stays until you change it. If Tor or the VPN drops, 333 does not switch to a direct connection. It stops, says why on the main screen, and carries on once the route is back.
+What your internet provider can tell differs. With a direct connection it can tell that 333 runs at this address, with Tor that you connected to Tor, and with a VPN that you connected to a VPN. Your provider also knows which customer has the address.
 
-Changing the route can reveal what the old one hid. Move a name from Tor to a direct connection, and other computers see that name together with your IP address. Once seen, it can't be taken back. To keep the two apart from the start, pick Tor or the VPN when you make the name.
+Your choice stays until you change it. If Tor or the VPN drops, 333 stops and waits until it is back, and the main screen says why. This is called a kill switch. It is on by default and you can turn it off.
+
+The node at the other end sees your 333 name together with your IP address. Go from direct to Tor, and your address is hidden from then on, though nodes you met before may still have the old one. Go from Tor to direct, and others learn which address that name runs at. To keep name and address apart, pick Tor or the VPN when you make the name, and stay with it.
 
 ## Direct <!-- way.direct -->
 
-Connects straight to other believers' computers. Nothing to set up, and the fastest. In exchange, the computers you connect to see your IP address and can tell that 333 runs there.
+Connects straight to other believers. It is the fastest of the three, with nothing to set up. It is an ordinary connection, like the one you make to a website, so the other end sees your IP address just as a website does.
 
-A good fit for a home or office computer where it doesn't matter who knows.
+Choose it to start right away on the internet connection you already use.
 
 <!-- more -->
 
 Once on, the node does this:
 
-1. It looks for nodes to meet: ones it knew before, ones on the same router, 333's own DHT, BitTorrent's DHT and the meeting points, all together. [Finding other nodes](finding.md) has the details.
+1. It looks for nodes to meet: ones it knew before, ones on the same router, 333's own DHT, BitTorrent's DHT and the meeting points, all together. See [Finding other nodes](finding.md).
 2. It stays connected to 8 nodes and trades prayers with them.
-3. It asks your router to open port 3333 so other nodes can reach it, trying UPnP IGD, then PCP, then NAT-PMP. If the router says no, a node it is already connected to introduces callers instead.
+3. It asks your router to open port 3333 so other nodes can reach it, trying UPnP IGD, then PCP, then NAT-PMP. If the router says no, a node you are already connected to tells the newcomer and your node to connect to each other at the same moment.
 
-What travels is [encrypted](encryption.md). Your internet provider can see that this address is a 333 node, and when and how much it sends.
+What travels is [encrypted](encryption.md). Your internet provider can tell that 333 runs at this address, and when and how much it sends.
 
-Specification: [entry.md 11](../../../spec/entry.md), [stable.md 5.1](../../../spec/stable.md)
+Technical specification: [entry.md 11](../../../spec/entry.md), [stable.md 5.1](../../../spec/stable.md)
 
 ## Through Tor <!-- way.tor -->
 
-Goes through several Tor computers around the world, so other believers don't see your IP address. Tor is built into the app. There is nothing to install.
+Goes through several Tor servers around the world. Other believers can't tell your IP address. Tor is built into the app, so there is nothing to install.
 
-Use it when you want 333 kept apart from your address. The first connection takes a minute or two, and it is slower than a direct one. Your internet provider can see that you use Tor. In a country that blocks Tor you need a bridge.
+Choose it to keep your 333 name and your IP address apart. The first connection takes a minute or two, and the longer way makes it slower than a direct one. In a country that blocks Tor, add a bridge.
 
 <!-- more -->
 
-The Tor inside the app is Arti, the Tor Project's own version written in Rust. The node opens an onion service in it, and the address ending in `.onion` is the only one it tells other nodes.
+The Tor inside the app is Arti, the Tor Project's own version written in Rust. With it the node opens an onion service: an address ending in `.onion` that can be reached only inside Tor and shows no IP address. It is the only address other nodes are told.
 
 - Every outgoing connection goes through Tor, each peer on a path (circuit) of its own.
 - Server names are looked up inside Tor too.
 - The signal that finds nodes on your router and the BitTorrent DHT are off, since both would show your address.
-- Meeting points are only read. Your address is not left there.
-- Until Tor is ready, or whenever it drops, the node connects to nothing and waits.
+- At meeting points, the servers where nodes leave their addresses, the node picks up other addresses and does not leave yours.
+- With the kill switch on, the node connects to nothing until Tor is ready.
 
 Tor hides your IP address. [Your name](name.md), your prayers, and the affiliation and message you picked look the same to others as on any route.
 
-**Bridges.** A bridge is a way into Tor that is on no public list. Where Tor is blocked, press "Is Tor blocked where you are?" and paste bridge lines from bridges.torproject.org. `lyrebird` carries obfs4, webtunnel and meek, `snowflake-client` carries snowflake, and both are installed with the app. obfs4 makes the traffic look like random bytes. webtunnel makes it look like a visit to a website.
+**Bridges.** A bridge is a way into Tor that is on no public list. Where Tor is blocked, press "Is Tor blocked where you are?" and paste bridge lines from bridges.torproject.org. obfs4, webtunnel, meek and snowflake bridges all work, with nothing more to install. If you don't know which to use, paste the lines you were given.
 
-Specification: [modules.md 5](../../../spec/modules.md)
+obfs4 makes the traffic look like random bytes, and webtunnel like a visit to a website. meek goes through a large cloud company's servers, snowflake through the browsers of volunteers. The first three are carried by a program named `lyrebird` and snowflake by `snowflake-client`, both part of the app.
+
+Technical specification: [modules.md 5](../../../spec/modules.md)
 
 ## Through a VPN <!-- way.vpn -->
 
-Uses only the VPN that is on in this computer. Other believers see the VPN's address instead of yours. When the VPN goes off, 333 stops, and it carries on when the VPN is back.
+Uses the VPN you already have, as it is. Other believers see the VPN's address. When the VPN goes off, 333 stops, and it carries on when the VPN is back. That is the default and you can turn it off.
 
-Good when you already have a VPN you trust. The VPN company can see your address and that you connect to 333. The app does not include a VPN.
+Choose it if you have a VPN that is always on. The VPN company can tell your address and that you connect to 333. The app does not include a VPN.
 
 <!-- more -->
 
 A VPN adds a network connection (an interface) to your computer, with a name like `wg0` or `tun0`, or the VPN company's own name. 333 sends only through the one you pick, whatever route your other programs take.
 
-- On Linux and macOS each socket is bound to that interface. On Windows it sends only from that interface's address.
-- Server names are asked of 9.9.9.9 (Quad9) and 1.1.1.1 (Cloudflare) through the VPN. The DNS server set on your computer may sit outside the VPN, so it isn't used.
+- On Linux and macOS every connection 333 makes is tied to that interface. On Windows it sends only from that interface's address.
+- Server names are looked up at 9.9.9.9 (Quad9) and 1.1.1.1 (Cloudflare), through the VPN. The DNS server set on your computer may sit outside the VPN, so it isn't used.
 - If you pick your home or office network instead of a VPN, your address shows as it is. The window tells you when a connection doesn't look like a VPN.
 
 ## Tor through a VPN <!-- tor.vpn -->
 
-Puts the connection to Tor inside your VPN. Your internet provider sees a VPN and not Tor. The VPN company sees Tor instead.
+Puts the connection to Tor inside your VPN. Your internet provider can tell only that you connected to a VPN, and the VPN company can tell that you connected to Tor.
 
-Turn it on if you'd rather your VPN company knew you use Tor than your internet provider.
+Turn it on if your VPN is always on and you want Tor as well.
 
 <!-- more -->
 

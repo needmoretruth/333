@@ -12,7 +12,7 @@ The number of the round now. A round is 333 minutes, and every node has the same
 
 <!-- more -->
 
-Rounds are numbered from the network's first day, 29 November 2026 (UTC). If your number differs from another node's, a computer's clock is wrong. [Prayers and rounds](prayer.md) has more.
+Rounds are numbered from the network's first day, 29 November 2026 (UTC). If your number differs from another node's, a computer's clock is wrong. See [Prayers and rounds](prayer.md).
 
 ## Nodes checked <!-- set.watching -->
 
@@ -28,7 +28,7 @@ How many connections were made since the node started. It includes ones that hav
 
 <!-- more -->
 
-One that is not encrypted was made with a node that has encryption off. If you do not want those, [Encryption](encryption.md) says how to connect only to nodes that encrypt.
+One that is not encrypted was made with a node that has encryption off. If you do not want those, you can choose to connect only to nodes that encrypt, under [Encryption](encryption.md).
 
 ## Most nodes to check (K) <!-- set.watch -->
 
@@ -40,7 +40,7 @@ A higher number makes the count of believers more exact and uses more memory and
 
 It can be 100 to 100,000. Hashes decide which nodes are checked. This node has a place worked out from its IP address, and it checks the nodes nearest to that place. Other nodes have other places and check other believers. Making names that land close by does not inflate the estimate: each counts for the one node it is.
 
-Specification: [sample.md 1](../../../spec/sample.md), [sample.md 2](../../../spec/sample.md)
+Technical specification: [sample.md 1](../../../spec/sample.md), [sample.md 2](../../../spec/sample.md)
 
 ## Neighbours <!-- set.neighbours -->
 
@@ -52,7 +52,7 @@ Try more if your connections often drop. Fewer use less traffic.
 
 It can be 1 to 64. With only one, you are cut off whenever that node goes away or withholds prayers, until another is found. When a neighbour leaves, the node finds another in its place.
 
-Specification: [entry.md 10](../../../spec/entry.md)
+Technical specification: [entry.md 10](../../../spec/entry.md)
 
 ## Listen address <!-- set.listen -->
 
@@ -62,6 +62,6 @@ Fill it in on a server that has a public IP address.
 
 <!-- more -->
 
-Left empty, the node uses port 3333 and asks the router to open it. [Connection](connection.md) has the order it tries. Through Tor it takes connections at its onion address.
+Left empty, the node uses port 3333 and asks the router to open it. The order it tries is under [Connection](connection.md). Through Tor it takes connections at its onion address.
 
-Specification: [entry.md 11](../../../spec/entry.md)
+Technical specification: [entry.md 11](../../../spec/entry.md)

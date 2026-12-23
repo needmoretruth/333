@@ -19,4 +19,4 @@ Before it starts a module, the node checks the list's signature and the file's h
 
 Modules run as processes apart from the node. If one stops, the node starts it again. Prayers go out without any module.
 
-Specification: [modules.md 3](../../../spec/modules.md), [modules.md 4](../../../spec/modules.md)
+Technical specification: [modules.md 3](../../../spec/modules.md), [modules.md 4](../../../spec/modules.md)

@@ -206,6 +206,13 @@ fn follow(ctx: &Context, lang: Lang, to: Option<String>) {
     }
 }
 
+/// Opens the manual at what it says of the row `key`.
+pub(super) fn open_key(ctx: &Context, lang: Lang, key: &str) {
+    if let Some((page, section)) = manual::find(lang, key) {
+        go(ctx, Some(page), section);
+    }
+}
+
 /// Opens the manual at the page `id` (`--manual connection`), or at its contents.
 pub fn open_at(ctx: &Context, id: &str) {
     go(ctx, manual::linked(Lang::En, &format!("{id}.md")), 0);
@@ -483,7 +490,7 @@ fn hit(ui: &mut Ui, t: &Tokens, p: &Page, s: &Section, around: &[String; 3]) -> 
 fn blocks(ui: &mut Ui, cx: &Cx<'_>, all: &[Block], size: (f32, f32)) -> Option<String> {
     let t = cx.t;
     let mut to = None;
-    for b in all {
+    for (i, b) in all.iter().enumerate() {
         match b {
             Block::Text(s) => to = rich(ui, &t, s, size, t.ink).or(to),
             Block::Item(n, s) => {
@@ -511,7 +518,8 @@ fn blocks(ui: &mut Ui, cx: &Cx<'_>, all: &[Block], size: (f32, f32)) -> Option<S
             }
         }
         // Lines of one list stand closer than paragraphs.
-        ui.add_space(if matches!(b, Block::Item(..)) { size.1 * 0.28 } else { size.1 * 0.5 });
+        let listed = |b: &Block| matches!(b, Block::Item(..));
+        ui.add_space(if listed(b) && all.get(i + 1).is_some_and(listed) { size.1 * 0.28 } else { size.1 * 0.5 });
     }
     to
 }
@@ -553,16 +561,13 @@ fn rich(ui: &mut Ui, t: &Tokens, spans: &[Span], (size, leading): (f32, f32), in
         } else {
             FontFamily::Proportional
         };
-        let mut form = TextFormat {
+        let form = TextFormat {
             font_id: FontId::new(if s.code { size - 1.5 } else { size }, family),
             color: if s.link.is_some() { t.seal_ink } else { ink },
             line_height: Some(leading),
             valign: Align::Center,
             ..TextFormat::default()
         };
-        if s.link.is_some() {
-            form.underline = Stroke::new(1.0, t.seal_ink);
-        }
         job.append(&s.text, 0.0, form);
         let end = letters + s.text.chars().count();
         if let Some(to) = &s.link {
@@ -598,6 +603,9 @@ fn pressed(ui: &Ui, t: &Tokens, id: Id, whole: Rect, (a, z): (Rect, Rect), name:
     let mut hit = false;
     for (i, piece) in pieces.into_iter().enumerate() {
         let r = ui.interact(piece, id.with(i), Sense::click());
+        // Its own line, close under the letters: the text's own underline falls at
+        // the foot of the tall line.
+        ui.painter().hline(piece.x_range(), piece.center().y + 11.0, Stroke::new(1.0, t.seal_ink));
         if r.has_focus() {
             ui.painter().rect_stroke(piece.expand(2.0), CornerRadius::same(4), Stroke::new(2.0, t.ring), egui::StrokeKind::Outside);
         }

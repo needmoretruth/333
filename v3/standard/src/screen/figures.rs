@@ -1,6 +1,6 @@
 //! The manual's pictures, drawn from the window's own colours so they sit in
 //! both themes at any width. Each says in shapes what its words would take
-//! longer to: who sees this computer's address, a prayer arriving and being
+//! longer to: what each way of connecting passes, a prayer arriving and being
 //! written down, what the record is, what a backup does.
 //!
 //! What moves does so for a few seconds after the picture comes into sight and
@@ -15,7 +15,7 @@ use egui::{Align2, Color32, CornerRadius, FontFamily, FontId, Id, Painter, Pos2,
 use egui::{pos2, vec2};
 
 /// The names a page may use (`figure:NAME`).
-pub const FIGURES: [&str; 5] = ["who-sees", "prayer", "standing", "record", "backup"];
+pub const FIGURES: [&str; 5] = ["ways", "prayer", "standing", "record", "backup"];
 
 /// How long a picture moves, and how long one round of it takes, in seconds.
 const MOVES: f64 = 8.0;
@@ -27,10 +27,10 @@ const WIDEST: f32 = 560.0;
 pub(super) fn draw(ui: &mut Ui, cx: &Cx<'_>, name: &str, alt: &str) {
     let width = ui.available_width().min(WIDEST);
     let height = match name {
-        "who-sees" => 3.0 * ROW + 74.0,
-        "prayer" => 214.0,
+        "ways" => 3.0 * ROW,
+        "prayer" => 240.0,
         "standing" => 104.0,
-        "record" => 178.0,
+        "record" => 200.0,
         "backup" => 138.0,
         _ => return,
     };
@@ -42,7 +42,7 @@ pub(super) fn draw(ui: &mut Ui, cx: &Cx<'_>, name: &str, alt: &str) {
     // Its own ground, a shade off what is around it in both places it stands.
     ui.painter().rect(rect, CornerRadius::same(tokens::RADIUS_CONTROL), cx.t.surface, Stroke::new(1.0, cx.t.edge), StrokeKind::Inside);
     match name {
-        "who-sees" => who_sees(ui, cx, rect, &r),
+        "ways" => ways(ui, cx, rect, &r),
         "prayer" => prayer(ui, cx, rect, &r),
         "standing" => standing(ui, cx, rect),
         "record" => record(ui, cx, rect),
@@ -92,57 +92,47 @@ fn computer(p: &Painter, t: &Tokens, at: Pos2, on: Option<Color32>) {
     }
 }
 
-/// The height of one way in [`who_sees`].
-const ROW: f32 = 112.0;
+/// A node: a program and not a machine, so a mark of its own and no computer.
+/// `mine` is the reader's.
+fn node(p: &Painter, t: &Tokens, at: Pos2, mine: bool) {
+    let (fill, ink) = if mine { (t.ink, t.on_ink) } else { (t.surface, t.ink) };
+    p.circle(at, 19.0, fill, Stroke::new(1.8, t.ink));
+    write(p, at, Align2::CENTER_CENTER, "333", 13.0, strong(), ink);
+}
 
-/// The three ways, and on each how far this computer's own address goes (the
-/// orange) and what the two who look on see.
-fn who_sees(ui: &mut Ui, cx: &Cx<'_>, rect: Rect, r: &Response) {
+/// The height of one way in [`ways`].
+const ROW: f32 = 118.0;
+
+/// The three ways: what each passes between this node and another believer.
+fn ways(ui: &mut Ui, cx: &Cx<'_>, rect: Rect, r: &Response) {
     let (lang, t) = (cx.lang, cx.t);
     let go = beat(ui, r);
-    let (left, right) = (rect.left() + 38.0, rect.right() - 38.0);
-    for (i, (name, stops, provider, others)) in [
-        ("way.direct", 0_u8, "fig.provider.direct", "fig.others.direct"),
-        ("way.tor", 3, "fig.provider.tor", "fig.others.tor"),
-        ("way.vpn", 1, "fig.provider.vpn", "fig.others.vpn"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    let (left, right) = (rect.left() + 52.0, rect.right() - 52.0);
+    for (i, (name, stops, through)) in [("way.direct", 0_u8, ""), ("way.tor", 3, "fig.tor"), ("way.vpn", 1, "fig.vpn")].into_iter().enumerate() {
         #[expect(clippy::cast_precision_loss, reason = "three rows")]
         let top = rect.top() + ROW * i as f32;
         if i > 0 {
             ui.painter().hline(rect.x_range(), top, Stroke::new(1.0, t.edge));
         }
         write(ui.painter(), pos2(rect.left() + 16.0, top + 12.0), Align2::LEFT_TOP, tr(lang, name), tokens::LABEL, strong(), t.ink);
-        let y = top + 58.0;
-        let span = right - left;
-        // Where on the line its stops stand.
-        let at = |k: u8| left + span * if stops == 1 { 0.5 } else { 0.34 + 0.16 * f32::from(k) };
-        let shown = if stops == 0 { right } else { at(0) };
+        let y = top + 62.0;
         ui.painter().hline(left..=right, y, Stroke::new(2.0, t.edge_strong));
-        ui.painter().hline(left..=shown, y, Stroke::new(3.0, t.seal));
-        let x = left + span * go;
         if go < 1.0 {
-            ui.painter().circle_filled(pos2(x, y), 5.0, if x <= shown { t.seal } else { t.faint });
+            ui.painter().circle_filled(pos2(left + (right - left) * go, y), 5.0, t.ink);
         }
-        computer(ui.painter(), &t, pos2(left, y), Some(t.seal));
-        computer(ui.painter(), &t, pos2(right, y), None);
+        node(ui.painter(), &t, pos2(left, y), true);
+        node(ui.painter(), &t, pos2(right, y), false);
+        let middle = rect.center().x;
         for k in 0..stops {
-            stop(ui, &t, pos2(at(k), y), if stops == 1 { "shield" } else { "server" }, t.dim);
+            let x = if stops == 1 { middle } else { middle + (f32::from(k) - 1.0) * 52.0 };
+            stop(ui, &t, pos2(x, y), if stops == 1 { "shield" } else { "server" }, t.dim);
         }
-        let low = top + ROW - 13.0;
-        write(ui.painter(), pos2(rect.left() + 16.0, low), Align2::LEFT_BOTTOM, tr(lang, provider), tokens::META, FontFamily::Proportional, t.dim);
-        let ink = if stops == 0 { t.seal_ink } else { t.ink };
-        write(ui.painter(), pos2(rect.right() - 16.0, low), Align2::RIGHT_BOTTOM, tr(lang, others), tokens::META, medium(), ink);
+        for (x, words, ink) in [(left, "fig.me", t.ink), (middle, through, t.dim), (right, "fig.peer", t.ink)] {
+            if !words.is_empty() {
+                write(ui.painter(), pos2(x, y + 26.0), Align2::CENTER_TOP, tr(lang, words), tokens::META, medium(), ink);
+            }
+        }
     }
-    // What the orange is, and whose words stand left and right.
-    let top = rect.top() + 3.0 * ROW;
-    ui.painter().hline(rect.x_range(), top, Stroke::new(1.0, t.edge));
-    let key = top + 21.0;
-    ui.painter().hline(rect.left() + 16.0..=rect.left() + 38.0, key, Stroke::new(3.0, t.seal));
-    write(ui.painter(), pos2(rect.left() + 46.0, key), Align2::LEFT_CENTER, tr(lang, "fig.orange"), tokens::META, FontFamily::Proportional, t.dim);
-    write(ui.painter(), pos2(rect.left() + 16.0, key + 26.0), Align2::LEFT_CENTER, tr(lang, "fig.sides"), tokens::META, FontFamily::Proportional, t.dim);
 }
 
 /// A row of squares, one a round: `full` says which hold a prayer, the last of
@@ -160,28 +150,29 @@ fn squares(p: &Painter, t: &Tokens, at: Pos2, size: f32, full: &[bool], last: f3
     }
 }
 
-/// A prayer leaves this computer, and each that receives it writes it down.
+/// A prayer leaves this node, and each that receives it writes it down.
 fn prayer(ui: &mut Ui, cx: &Cx<'_>, rect: Rect, r: &Response) {
     let (lang, t) = (cx.lang, cx.t);
     let go = beat(ui, r);
     let fly = (go / 0.6).min(1.0);
     let down = if go >= 1.0 { 1.0 } else { ((go - 0.6) / 0.15).clamp(0.0, 1.0) };
     let p = ui.painter();
-    let me = pos2(rect.left() + 50.0, rect.top() + 92.0);
+    let me = pos2(rect.left() + 50.0, rect.top() + 118.0);
     let other = rect.left() + rect.width() * 0.46;
     let past: [&[bool]; 3] = [&[true, true, true, false, true, true], &[true, true, true, true, true, true], &[false, true, true, true, true, true]];
     let size = ((rect.right() - other - 34.0 - 16.0) / 6.0 - 4.0).min(20.0);
     for (i, full) in past.iter().enumerate() {
         #[expect(clippy::cast_precision_loss, reason = "three rows")]
-        let to = pos2(other, rect.top() + 34.0 + 58.0 * i as f32);
+        let to = pos2(other, rect.top() + 60.0 + 58.0 * i as f32);
         p.line_segment([me, to], Stroke::new(1.5, t.edge_strong));
         if fly < 1.0 {
             p.circle_filled(me + (to - me) * fly, 5.0, t.seal);
         }
-        computer(p, &t, to, None);
+        node(p, &t, to, false);
         squares(p, &t, pos2(to.x + 32.0, to.y), size, full, down);
     }
-    computer(p, &t, me, Some(t.seal));
+    node(p, &t, me, true);
+    write(p, pos2(other - 19.0, rect.top() + 14.0), Align2::LEFT_TOP, tr(lang, "fig.peers"), tokens::META, medium(), t.ink);
     write(p, me + vec2(0.0, 26.0), Align2::CENTER_TOP, tr(lang, "fig.me"), tokens::META, medium(), t.ink);
     p.hline(rect.x_range(), rect.bottom() - 34.0, Stroke::new(1.0, t.edge));
     write(p, pos2(rect.left() + 16.0, rect.bottom() - 17.0), Align2::LEFT_CENTER, tr(lang, "fig.square"), tokens::META, FontFamily::Proportional, t.dim);
@@ -220,10 +211,12 @@ fn record(ui: &Ui, cx: &Cx<'_>, rect: Rect) {
             p.rect_filled(r, CornerRadius::same(2), if on { t.seal } else { t.raised_strong });
         }
     }
-    let low = rect.bottom() - 40.0;
+    let low = rect.top() + 130.0;
     write(p, pos2(from, low), Align2::LEFT_TOP, tr(lang, "fig.old"), tokens::META, FontFamily::Proportional, t.dim);
     write(p, pos2(rect.right() - 16.0, low), Align2::RIGHT_TOP, tr(lang, "fig.recent"), tokens::META, FontFamily::Proportional, t.dim);
     write(p, pos2(rect.left() + 16.0, low), Align2::LEFT_TOP, tr(lang, "fig.name"), tokens::META, FontFamily::Proportional, t.dim);
+    p.hline(rect.x_range(), rect.bottom() - 34.0, Stroke::new(1.0, t.edge));
+    write(p, pos2(rect.left() + 16.0, rect.bottom() - 17.0), Align2::LEFT_CENTER, tr(lang, "fig.record"), tokens::META, FontFamily::Proportional, t.dim);
 }
 
 /// The name on a computer that broke, the code, the same name on a new one.

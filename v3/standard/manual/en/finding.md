@@ -16,7 +16,7 @@ A DHT is an address book split among many computers. To find a name, the node as
 
 However an address was found, the node checks for itself that the other side is on the same 333 network. Whoever gave the address cannot move this node to another one.
 
-Specification: [entry.md 1](../../../spec/entry.md)
+Technical specification: [entry.md 1](../../../spec/entry.md)
 
 ## Look on this local network <!-- set.nearby -->
 
@@ -28,7 +28,7 @@ Devices on that network can tell that this computer runs 333. Turn it off if you
 
 It sends a short signal on UDP port 3333 to everything on the local network. The signal does not go past the router. Through Tor it is off.
 
-Specification: [entry.md 5](../../../spec/entry.md)
+Technical specification: [entry.md 5](../../../spec/entry.md)
 
 ## 333 DHT seeds <!-- set.seeds -->
 
@@ -38,7 +38,7 @@ Nodes to ask first when entering the address book (DHT) that 333 nodes share. Us
 
 Once in, the node remembers the ones it met and no longer needs these. The DHT works like Kademlia, with 16 nodes to a bucket. A lookup goes along four separate paths, so if one gives false answers the others still find it.
 
-Specification: [entry.md 3](../../../spec/entry.md)
+Technical specification: [entry.md 3](../../../spec/entry.md)
 
 ## BitTorrent DHT <!-- set.mainline -->
 
@@ -50,7 +50,7 @@ Other computers in that address book learn that this IP address runs 333. Turn i
 
 This DHT is called Mainline and is specified in BEP 5. About every 25 minutes the node announces its address under a value 333 has set, and gets the other addresses under it. On an office or school network that blocks torrents, this traffic may be blocked or noticed. Through Tor it is off.
 
-Specification: [entry.md 6](../../../spec/entry.md)
+Technical specification: [entry.md 6](../../../spec/entry.md)
 
 ## More BitTorrent DHT nodes <!-- set.mainline_nodes -->
 
@@ -68,9 +68,9 @@ A server you visit learns this node's address.
 
 <!-- more -->
 
-What it knows is the address and when you came. Prayers do not pass through it. Address records are signed by their nodes, so the server cannot invent them. Through Tor, the node only reads there and leaves no address. [Run a meeting point](meeting-point.md) says how to open one.
+What it knows is the address and when you came. Prayers do not pass through it. Address records are signed by their nodes, so the server cannot invent them. Through Tor, the node only reads there and leaves no address. To open one yourself, see [Run a meeting point](meeting-point.md).
 
-Specification: [entry.md 4](../../../spec/entry.md)
+Technical specification: [entry.md 4](../../../spec/entry.md)
 
 ## Use the built-in ones <!-- set.defaults -->
 
@@ -90,7 +90,7 @@ A file with addresses of nodes to connect to first. If another believer gave you
 
 It is a text file with one address a line, as `IP:PORT` or `NAME@IP:PORT`. With a name, the node checks that whoever answers at the address really has that name.
 
-Specification: [entry.md 7](../../../spec/entry.md)
+Technical specification: [entry.md 7](../../../spec/entry.md)
 
 ## Nodes to connect to first <!-- set.direct -->
 
@@ -100,4 +100,4 @@ Nodes to try before looking anywhere else. Enter another computer of yours, or a
 
 What you enter is saved in the address file, one a line, as `IP:PORT` or `NAME@IP:PORT`. If an IP address changes you have to enter the new one.
 
-Specification: [entry.md 7](../../../spec/entry.md)
+Technical specification: [entry.md 7](../../../spec/entry.md)

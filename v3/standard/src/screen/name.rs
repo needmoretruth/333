@@ -5,10 +5,10 @@
 //! (`333-nano --threes N`, spec/stable.md 4.4). Each choice is the digits the
 //! hash will start with; every node shows them and they give no power.
 
-use super::Cx;
+use super::{Cx, section_explained};
 use crate::catalog::{count, rough, say, tr};
 use crate::ui::tokens;
-use crate::ui::widgets::{button, option, para, section, wait_bar};
+use crate::ui::widgets::{button, option, para, wait_bar};
 use egui::{Id, Label, RichText, Ui};
 use n333_run_std::naming;
 use std::sync::{Once, OnceLock};
@@ -46,7 +46,7 @@ pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>, title: &str) -> u8 {
     // While a search runs, its count is the choice: also one the window started
     // again on opening, before this window was asked anything.
     let mut picked = standing(cx.home).map(|s| s.want).or_else(|| ui.data(|d| d.get_temp::<u8>(id))).unwrap_or(CHOICES[0]);
-    section(ui, &t, tr(lang, title));
+    section_explained(ui, cx, title);
     para(ui, &t, tr(lang, "name.about"));
     ui.add_space(12.0);
     // While the nano searches, the speed it really makes, as the line below the

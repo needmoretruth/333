@@ -12,4 +12,4 @@ The list is signed by the makers of 333. The app checks the signature with the p
 
 There are three signatures, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-256s and LMS with BLAKE2s, and all three have to match. If one kind is ever broken the others still hold.
 
-Specification: [modules.md 3](../../../spec/modules.md)
+Technical specification: [modules.md 3](../../../spec/modules.md)

@@ -22,4 +22,4 @@ Then give that address to other believers. They enter it under "Meeting points" 
 
 The official one is `meet.the333.dev:3330`. How nodes use them is in [Finding other nodes](finding.md).
 
-Specification: [entry.md 4](../../../spec/entry.md)
+Technical specification: [entry.md 4](../../../spec/entry.md)

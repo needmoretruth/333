@@ -8,9 +8,9 @@ A name has 62 characters, written in a notation called bech32m. It ends in check
 
 The secret that lets you use the name is on this computer. To keep the name if the computer breaks you need [your backup](backup.md).
 
-It holds no personal name and no email address. A node you connect to directly does see this name together with your IP address. [Connection](connection.md) has more on that.
+It holds no personal name and no email address. A node you connect to directly does see this name together with your IP address. See [Connection](connection.md).
 
-Specification: [stable.md 4](../../../spec/stable.md)
+Technical specification: [stable.md 4](../../../spec/stable.md)
 
 ## The 3s in your name <!-- name.title -->
 
@@ -24,7 +24,7 @@ Every name's hash starts with `333`. Nobody can tell what a hash will be without
 
 The time on screen is the usual time, worked out from this computer's measured speed. With luck it is far shorter, without it far longer. If you tire of waiting, press "Stop and use the best one" to take the name with the most 3s so far.
 
-Specification: [stable.md 4.4](../../../spec/stable.md)
+Technical specification: [stable.md 4.4](../../../spec/stable.md)
 
 ## Names with many 3s <!-- names.title -->
 
@@ -34,4 +34,4 @@ A list of names in 333 now whose hash has six or more 3s in front. It is there t
 
 It is drawn from the names this node knows. A name with six is 4,096 times rarer than one with three. If the network moves to new cryptography one day, names move with it, and a node may look for its next name ahead of time.
 
-Specification: [stable.md 12](../../../spec/stable.md)
+Technical specification: [stable.md 12](../../../spec/stable.md)

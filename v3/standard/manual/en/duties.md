@@ -6,7 +6,7 @@ Besides sending its own prayer, a node helps others. All three are on from the s
 
 With all three off, this node is still a believer while its prayers arrive. Helping earns nothing extra. If many nodes turned these off, prayers would spread slowly and addresses would be hard to find.
 
-Specification: [stable.md 7](../../../spec/stable.md)
+Technical specification: [stable.md 7](../../../spec/stable.md)
 
 ## Send my prayers <!-- set.push -->
 
@@ -36,6 +36,6 @@ Off, it answers only for its own name.
 
 <!-- more -->
 
-The DHT is an address book that 333 nodes share. The nodes nearest to a name look after that name's address. What they give out is the address its node published and signed itself. [Finding other nodes](finding.md) has more.
+The DHT is an address book that 333 nodes share. The nodes nearest to a name look after that name's address. What they give out is the address its node published and signed itself. See [Finding other nodes](finding.md).
 
-Specification: [entry.md 3](../../../spec/entry.md)
+Technical specification: [entry.md 3](../../../spec/entry.md)
