@@ -53,6 +53,7 @@ start-next-arch = ターミナルで次のコマンドを実行します。
 start-next-linux = ファイルを開いてインストールするか、ターミナルでそのコマンドを実行します。
 start-next-any = ファイルを開いてインストールします。
 start-next-why = 333は開発者証明書で署名していないため、WindowsとmacOSは初めて開くときに警告します。
+start-next-already = すでに333 Standardを使っている場合は、ウィンドウを閉じて、そのまま上書きインストールしてください。名前と設定は残ります。その後は、新しいバージョンが出るとアプリが知らせます。
 start-next-stuck = 困ったら<a href="#ai">AIに聞いてください</a>。一歩ずつ案内してくれます。
 start-files-title = すべてのコンピューター
 start-ai-chat-title = チャットで

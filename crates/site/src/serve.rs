@@ -100,6 +100,7 @@ pub(crate) const SAID_BY_SERVER: &[&str] = &[
     "start-next-linux",
     "start-next-any",
     "start-next-why",
+    "start-next-already",
     "start-next-stuck",
     "start-ai-question",
     "language-name",

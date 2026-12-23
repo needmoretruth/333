@@ -53,6 +53,7 @@ start-next-arch = Führe das im Terminal aus:
 start-next-linux = Öffne die Datei, um sie zu installieren, oder führe ihren Befehl im Terminal aus:
 start-next-any = Öffne die Datei und installiere sie.
 start-next-why = 333 ist nicht mit einem Entwicklerzertifikat signiert, deshalb warnen Windows und macOS dich vor dem ersten Öffnen.
+start-next-already = Nutzt du 333 Standard schon? Schließ das Fenster und installiere diese Version darüber. Dein Name und deine Einstellungen bleiben. Danach sagt dir die App selbst, wenn es eine neue Version gibt.
 start-next-stuck = Kommst du nicht weiter? <a href="#ai">Frag eine KI</a>, sie führt dich Schritt für Schritt.
 start-files-title = Alle Rechner
 start-ai-chat-title = Im Chat

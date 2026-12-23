@@ -53,6 +53,7 @@ start-next-arch = 在终端里运行：
 start-next-linux = 打开文件安装，或在终端里运行对应的命令：
 start-next-any = 打开文件并安装。
 start-next-why = 333 没有用开发者证书签名，所以 Windows 和 macOS 第一次打开时会提示警告。
+start-next-already = 已经在用 333 Standard？关掉它的窗口，直接覆盖安装。你的名字和设置都会保留。之后有新版本时，应用会告诉你。
 start-next-stuck = 卡住了？<a href="#ai">问问 AI</a>，它会一步步带你完成。
 start-files-title = 所有电脑
 start-ai-chat-title = 在聊天里

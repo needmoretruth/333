@@ -24,6 +24,7 @@ start-next-arch = Run this in a terminal:
 start-next-linux = Open the file to install it, or run its command in a terminal:
 start-next-any = Open the file and install it.
 start-next-why = 333 is not signed with a developer certificate, so Windows and macOS warn you before it opens the first time.
+start-next-already = Already using 333 Standard? Close its window and install this one over it. Your name and settings stay. From then on the app tells you when there is a newer version.
 start-next-stuck = Stuck? <a href="#ai">Ask an AI</a> to walk you through it.
 
 start-files-title = Every computer
