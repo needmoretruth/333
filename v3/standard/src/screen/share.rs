@@ -111,6 +111,9 @@ impl Here {
 pub(super) fn size(bytes: u64) -> String {
     if bytes >= 10_000_000_000 {
         format!("{} GB", crate::catalog::count(bytes / 1_000_000_000))
+    } else if bytes >= 1_000_000_000 {
+        // Rounded down: it says how much room is left.
+        format!("{}.{} GB", bytes / 1_000_000_000, bytes / 100_000_000 % 10)
     } else {
         format!("{} MB", crate::catalog::count(bytes.div_ceil(1_000_000)))
     }
@@ -131,9 +134,11 @@ fn value<'a>(said: &'a str, key: &str) -> Option<&'a str> {
 
 /// A failed job's words: the module's `trouble CODE ABOUT` in the window's
 /// language, anything else as it was said.
-fn trouble(cx: &Cx<'_>, said: &str) -> String {
+fn trouble(cx: &Cx<'_>, said: &str, own: bool) -> String {
     let Some(rest) = value(said, "trouble") else { return said.lines().last().unwrap_or_default().to_string() };
     let (code, about) = rest.split_once(' ').unwrap_or((rest, ""));
+    // The app here, about to be exported, is not as 333 released it.
+    let code = if own && code == "changed" { "own" } else { code };
     let values: Vec<String> = if code == "room" { about.split(' ').filter_map(|n| n.parse().ok()).map(size).collect() } else { vec![about.to_string()] };
     let values: Vec<&str> = values.iter().map(String::as_str).collect();
     say(cx.lang, &format!("share.bad.{code}"), &values)
@@ -179,7 +184,7 @@ fn refuses(said: &str) -> bool {
 fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
     if let Some(j) = find(cx, kind).filter(|j| !j.running && !j.ok) {
         ui.add_space(10.0);
-        ui.add(Label::new(RichText::new(trouble(cx, &j.said)).size(tokens::LABEL).color(cx.t.bad)).wrap());
+        ui.add(Label::new(RichText::new(trouble(cx, &j.said, kind == EXPORT)).size(tokens::LABEL).color(cx.t.bad)).wrap());
     }
 }
 
@@ -251,6 +256,7 @@ mod tests {
             "not-a-copy",
             "unsigned",
             "changed",
+            "own",
             "missing",
             "unproven",
             "no-list",
@@ -268,6 +274,7 @@ mod tests {
         let keys = keys.chain(export::WORDS.iter().flat_map(|w| [format!("share.for.{w}"), format!("share.for.{w}.about")]));
         let keys = keys.chain(["downloads", "desktop", "documents", "home"].iter().map(|k| format!("share.place.{k}")));
         let keys = keys.chain(kept::SYSTEMS.iter().map(|(k, _)| (*k).to_string()));
+        let keys = keys.chain(export::SYSTEMS.iter().map(|s| format!("share.system.{s}")));
         for key in keys.chain([GET, TAKE, EXPORT].iter().map(|k| format!("{k}.at"))) {
             for lang in Lang::ALL {
                 assert_ne!(tr(lang, &key), key, "{key} missing");

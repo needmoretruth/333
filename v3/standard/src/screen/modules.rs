@@ -4,7 +4,7 @@
 //! A module the node does not carry is not listed: the window promises nothing
 //! that is not there.
 
-use super::{Cx, board, extra, pages, setting, tor, way};
+use super::{Cx, board, explained, extra, pages, tor, way};
 use crate::catalog::{say, tr};
 use crate::link::{Node, Order};
 use crate::modules::{self, KNOWN, Known};
@@ -71,7 +71,7 @@ pub(super) fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
     let known = modules::of(name).is_some();
     let (shown, about) = if known { (tr(lang, &name_key), tr(lang, &about_key)) } else { (name, "") };
     let (on, word, colour) = state(cx, name);
-    let clicked = setting(ui, cx, shown, about, |ui| {
+    let clicked = explained(ui, cx, &name_key, shown, about, |ui| {
         let r = switch(ui, t, Id::unique(("module", name)), on, true, shown);
         ui.add(egui::Label::new(RichText::new(&word).size(tokens::META).color(colour)).selectable(false));
         r.clicked()

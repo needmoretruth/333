@@ -1,20 +1,22 @@
-//! A newer 333 Standard. [`card`] stands at the window's foot, on every page
+//! A newer 333 Standard. [`panel`] stands at the window's foot, on every page
 //! alike, while there is a version to have, one on its way, or word of the last
-//! change; [`show`] is the page behind the version's row on the main screen: when
+//! change. It takes room of its own, so it covers neither the picture nor the
+//! prayer: one row in a wide window, a few short lines in a narrow one. [`show`] is
+//! the page behind the version's row in the settings: when
 //! it last looked, looking now, whether to be told, whether to have it done by
 //! itself, and the way back to the version before.
 
 use super::pages::{self, Page};
 use super::share::{progress, size};
-use super::{Cx, setting};
+use super::{Cx, backup, explained, setting};
 use crate::catalog::{ago, say, tr};
 use crate::jobs::{Job, Step};
 use crate::link::Order;
 use crate::ui::fonts::strong;
-use crate::ui::tokens;
+use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, copy, divider, para, section, switch, wait_bar, wait_run};
 use crate::update::{Ask, GET, LOOK, MODULE, Stage, VERSION, news};
-use egui::{CornerRadius, Frame, Id, Label, Margin, Panel, RichText, Sense, Stroke, Ui};
+use egui::{Align, Color32, CornerRadius, Frame, Id, Label, Layout, Margin, Panel, Rect, RichText, Sense, Stroke, Ui, UiBuilder, WidgetText, pos2, vec2};
 use n333_modkit::update::Here;
 
 /// Where a person whose 333 was handed over as files gets an installer.
@@ -73,16 +75,18 @@ fn says(cx: &Cx<'_>) -> Option<Says> {
         }
         _ => {}
     }
-    // Making a name first is not interrupted.
-    let wanted = cx.snap.has_identity && u.here.is_some();
+    // Making a name first, and keeping its backup, is not interrupted.
+    let wanted = cx.snap.has_identity && !backup::fresh(cx) && u.here.is_some();
     found(cx).filter(|v| wanted && u.later.as_ref() != Some(v)).map(Says::New)
 }
 
-/// The card's place at the window's foot, while there is something to say.
-pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>) {
+/// The foot of the window, while there is something to say; `ground` is what the
+/// page over it stands on.
+pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>, ground: Color32) {
     if says(cx).is_none() {
         return;
     }
+    let side = super::side(ui.available_width());
     let (surface, edge) = (cx.t.surface, cx.t.edge);
     let round = CornerRadius { nw: tokens::RADIUS_CARD, ne: tokens::RADIUS_CARD, sw: 0, se: 0 };
     // The line runs along the top and its corners alone: the window's own edge is
@@ -92,76 +96,117 @@ pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>) {
         .stroke(Stroke::new(1.0, edge))
         .corner_radius(round)
         .outer_margin(Margin { left: -1, right: -1, top: 0, bottom: -1 })
-        .inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 20, bottom: 20 });
+        .inner_margin(Margin { left: side, right: side, top: 16, bottom: 16 });
     let under = ui.painter().add(egui::Shape::Noop);
-    let shown = Panel::bottom("update").frame(frame).show_separator_line(false).show(ui, |ui| card(ui, cx)).response.rect;
+    let shown = Panel::bottom("update").frame(frame).show_separator_line(false).show(ui, |ui| said(ui, cx)).response.rect;
     // The page's own ground behind the round corners.
-    ui.painter().set(under, egui::Shape::rect_filled(shown, 0.0, cx.t.ground));
+    ui.painter().set(under, egui::Shape::rect_filled(shown, 0.0, ground));
 }
 
-fn title(ui: &mut Ui, cx: &Cx<'_>, text: &str) {
-    ui.add(Label::new(RichText::new(text).family(strong()).size(tokens::SECTION).color(cx.t.ink)).wrap().selectable(false));
-}
+/// From this width on the words and the buttons stand in one row.
+const ROW: f32 = 640.0;
 
-/// What a version made better, a line each.
-fn better(ui: &mut Ui, cx: &Cx<'_>, version: &str) {
-    for (n, l) in news(&cx.snap.update.state, version, cx.lang).iter().enumerate() {
-        ui.add_space(if n == 0 { 10.0 } else { 6.0 });
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 10.0;
-            let (dot, _) = ui.allocate_exact_size(egui::vec2(6.0, tokens::LABEL * 1.35), Sense::hover());
-            ui.painter().circle_filled(dot.center(), 3.0, cx.t.facets[2]);
-            para(ui, &cx.t, l);
+/// `head` and the words `body` under it, and the buttons at the right: in the
+/// middle of both in a wide window, else beside the head, or under all where even
+/// that has no room. What was pressed, as [`widgets::choices`].
+fn laid(ui: &mut Ui, t: &Tokens, head: &str, body: impl FnOnce(&mut Ui, bool), main: Option<&str>, other: &str) -> Option<bool> {
+    let whole = ui.available_width();
+    let need = main.map_or(0.0, |m| widgets::button_width(ui, m) + tokens::GAP) + widgets::button_width(ui, other);
+    let head = WidgetText::from(RichText::new(head).family(strong()).size(tokens::SECTION).color(t.ink));
+    let long = head.clone().into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x;
+    let wide = whole >= ROW;
+    let beside = wide || long + 16.0 + need <= whole;
+    let from = ui.cursor().min;
+    let title = |ui: &mut Ui| drop(ui.add(Label::new(head).wrap().selectable(false)));
+    if wide {
+        ui.allocate_ui_with_layout(vec2(whole - need - 40.0, 0.0), Layout::top_down(Align::Min), |ui| {
+            title(ui);
+            body(ui, true);
         });
+    } else {
+        ui.allocate_ui_with_layout(vec2(whole, if beside { tokens::CONTROL } else { 0.0 }), Layout::left_to_right(Align::Center), title);
+        body(ui, false);
+        if !beside {
+            ui.add_space(16.0);
+        }
+    }
+    if !beside {
+        return widgets::choices(ui, t, main, other);
+    }
+    let end = if wide { ui.cursor().top().max(from.y + tokens::CONTROL) } else { from.y + tokens::CONTROL };
+    let place = Rect::from_min_max(pos2(from.x + whole - need - 1.0, (from.y + end - tokens::CONTROL) / 2.0), pos2(from.x + whole, end));
+    ui.scope_builder(UiBuilder::new().max_rect(place), |ui| widgets::choices(ui, t, main, other)).inner
+}
+
+/// What a version made better: one after the other in a wide window, a line each
+/// in a narrow one.
+fn better(ui: &mut Ui, cx: &Cx<'_>, version: &str, wide: bool) {
+    let lines = news(&cx.snap.update.state, version, cx.lang);
+    let one = |ui: &mut Ui, l: &str| {
+        let words = WidgetText::from(RichText::new(l).size(tokens::LABEL).color(cx.t.dim));
+        let galley = words.into_galley(ui, Some(egui::TextWrapMode::Wrap), ui.max_rect().width() - 16.0, egui::TextStyle::Body);
+        let (r, at) = ui.allocate_exact_size(galley.size() + vec2(16.0, 0.0), Sense::hover());
+        let first = galley.rows.first().map_or(tokens::LABEL, |r| r.height());
+        ui.painter().circle_filled(r.min + vec2(3.0, first / 2.0), 3.0, cx.t.facets[2]);
+        ui.painter().galley(r.min + vec2(16.0, 0.0), galley, cx.t.dim);
+        at.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, l));
+    };
+    if lines.is_empty() {
+        return;
+    }
+    ui.add_space(if wide { 8.0 } else { 2.0 });
+    if wide {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(22.0, 4.0);
+            lines.iter().for_each(|l| one(ui, l));
+        });
+    } else {
+        for (n, l) in lines.iter().enumerate() {
+            ui.add_space(if n == 0 { 0.0 } else { 3.0 });
+            one(ui, l);
+        }
     }
 }
 
-/// The card: what there is to say, and the one or two things to do about it.
-fn card(ui: &mut Ui, cx: &mut Cx<'_>) {
+/// What there is to say, and the one or two things to do about it.
+fn said(ui: &mut Ui, cx: &mut Cx<'_>) {
     let Some(said) = says(cx) else { return };
     let (lang, t) = (cx.lang, cx.t);
-    let width = ui.available_width().min(tokens::PAGE_WIDTH);
-    let side = ((ui.available_width() - width) / 2.0).max(0.0);
-    ui.horizontal(|ui| {
-        ui.add_space(side);
-        ui.vertical(|ui| {
-            ui.set_width(width);
-            ui.spacing_mut().item_spacing.y = 0.0;
-            match said {
-                Says::Doing(stage) => doing(ui, cx, &stage),
-                Says::Failed(code, about) => failed(ui, cx, &code, &about),
-                Says::After(key, version) => {
-                    title(ui, cx, &say(lang, key, &[&version]));
-                    if key == "update.done" {
-                        better(ui, cx, &version);
-                    }
-                    ui.add_space(18.0);
-                    if widgets::choices(ui, &t, None, tr(lang, "update.close")).is_some() {
-                        cx.orders.push(Order::Read);
-                    }
+    ui.spacing_mut().item_spacing.y = 0.0;
+    match said {
+        Says::Doing(stage) => doing(ui, cx, &stage),
+        Says::Failed(code, about) => failed(ui, cx, &code, &about),
+        Says::After(key, version) => {
+            let news = |ui: &mut Ui, wide| {
+                if key == "update.done" {
+                    better(ui, cx, &version, wide);
                 }
-                Says::New(version) => offer(ui, cx, &version),
+            };
+            if laid(ui, &t, &say(lang, key, &[&version]), news, None, tr(lang, "update.close")).is_some() {
+                cx.orders.push(Order::Read);
             }
-        });
-    });
+        }
+        Says::New(version) => offer(ui, cx, &version),
+    }
 }
 
 fn offer(ui: &mut Ui, cx: &mut Cx<'_>, version: &str) {
     let (lang, t) = (cx.lang, cx.t);
-    title(ui, cx, &say(lang, "update.new", &[version]));
-    better(ui, cx, version);
     let (how, press) = match cx.snap.update.here {
         Some(Here::System) => ("update.system", None),
         Some(Here::Handed) => ("update.handed", Some("update.download")),
         Some(Here::Move) => ("update.move", None),
         _ => ("", Some("update.now")),
     };
-    if !how.is_empty() {
-        ui.add_space(8.0);
-        para(ui, &t, tr(lang, how));
-    }
-    ui.add_space(18.0);
-    match widgets::choices(ui, &t, press.map(|k| tr(lang, k)), tr(lang, if press.is_some() { "update.later" } else { "update.close" })) {
+    let words = |ui: &mut Ui, wide| {
+        better(ui, cx, version, wide);
+        if !how.is_empty() {
+            ui.add_space(8.0);
+            para(ui, &t, tr(lang, how));
+        }
+    };
+    let other = tr(lang, if press.is_some() { "update.later" } else { "update.close" });
+    match laid(ui, &t, &say(lang, "update.new", &[version]), words, press.map(|k| tr(lang, k)), other) {
         Some(true) if press == Some("update.download") => ui.ctx().open_url(egui::OpenUrl::new_tab(DOWNLOADS)),
         Some(true) => cx.orders.push(asks(Ask::Update)),
         Some(false) => cx.orders.push(asks(Ask::Later(version.into()))),
@@ -179,7 +224,7 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>, stage: &Stage) {
         Stage::Allow => ("update.allowing", None),
         _ => ("update.opening", None),
     };
-    title(ui, cx, tr(lang, key));
+    ui.add(Label::new(RichText::new(tr(lang, key)).family(strong()).size(tokens::SECTION).color(t.ink)).wrap().selectable(false));
     ui.add_space(12.0);
     match at {
         Some((done, total)) if total > 0 => {
@@ -210,23 +255,24 @@ fn bad(code: &str) -> String {
 
 fn failed(ui: &mut Ui, cx: &mut Cx<'_>, code: &str, about: &str) {
     let (lang, t) = (cx.lang, cx.t);
-    title(ui, cx, tr(lang, if code == "not-opened" { "update.bad.opened" } else { "update.bad" }));
-    ui.add_space(6.0);
-    para(ui, &t, &say(lang, &bad(code), &[about]));
-    if code == "no-agent" {
-        ui.add_space(8.0);
-        ui.add(Label::new(RichText::new(about).monospace().size(tokens::META).color(t.ink)).wrap());
-        ui.add_space(6.0);
-        copy(ui, &t, about, (tr(lang, "update.copy"), tr(lang, "update.copied")));
-    }
-    ui.add_space(18.0);
     let (press, ask) = match code {
         "not-opened" => (Some("update.back.press"), Ask::Back),
         // Tried as an update nobody watched, or not possible here: nothing to press.
         "unfit" | "manager" if found(cx).is_none() => (None, Ask::Update),
         _ => (found(cx).map(|_| "update.again"), Ask::Update),
     };
-    match widgets::choices(ui, &t, press.map(|k| tr(lang, k)), tr(lang, "update.close")) {
+    let words = |ui: &mut Ui, wide: bool| {
+        ui.add_space(if wide { 6.0 } else { 2.0 });
+        para(ui, &t, &say(lang, &bad(code), &[about]));
+        if code == "no-agent" {
+            ui.add_space(8.0);
+            ui.add(Label::new(RichText::new(about).monospace().size(tokens::META).color(t.ink)).wrap());
+            ui.add_space(6.0);
+            copy(ui, &t, about, (tr(lang, "update.copy"), tr(lang, "update.copied")));
+        }
+    };
+    let head = tr(lang, if code == "not-opened" { "update.bad.opened" } else { "update.bad" });
+    match laid(ui, &t, head, words, press.map(|k| tr(lang, k)), tr(lang, "update.close")) {
         Some(true) => {
             cx.orders.push(Order::Read);
             cx.orders.push(asks(ask));
@@ -264,7 +310,13 @@ fn unanswered(cx: &Cx<'_>) -> String {
     say(cx.lang, &bad(&code), &[&about])
 }
 
-/// The main screen's row that leads to the page.
+/// Whether this 333 can bring the newer version itself.
+fn offered(cx: &Cx<'_>) -> bool {
+    found(cx).is_some() && matches!(cx.snap.update.here, Some(Here::Kind(_)))
+}
+
+/// The settings' row: this version, a newer one with the button that installs it,
+/// and the page.
 pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
     if cx.snap.update.here.is_none() {
         return;
@@ -273,8 +325,17 @@ pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add_space(tokens::GAP_CARD);
     let about = standing(cx);
     let name = say(lang, "update.version", &[VERSION]);
-    let pressed = widgets::card(ui, &t, |ui| setting(ui, cx, &name, &about, |ui| button(ui, &t, tr(lang, "update.open"), false, true).clicked()));
-    if pressed {
+    let (offered, busy) = (offered(cx), cx.snap.update.busy());
+    let (now, page) = widgets::card(ui, &t, |ui| {
+        setting(ui, cx, &name, &about, |ui| {
+            let now = offered && button(ui, &t, tr(lang, "update.now"), true, !busy).clicked();
+            (now, button(ui, &t, tr(lang, "update.open"), false, true).clicked())
+        })
+    });
+    if now {
+        cx.orders.push(asks(Ask::Update));
+    }
+    if page {
         pages::open(ui, Page::Update);
     }
 }
@@ -287,10 +348,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     para(ui, &t, &standing(cx));
     ui.add_space(16.0);
     let busy = cx.snap.update.busy();
-    let offered = found(cx).filter(|_| matches!(cx.snap.update.here, Some(Here::Kind(_))));
+    let offered = offered(cx);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = tokens::GAP;
-        if offered.is_some() && button(ui, &t, tr(lang, "update.now"), true, !busy).clicked() {
+        if offered && button(ui, &t, tr(lang, "update.now"), true, !busy).clicked() {
             cx.orders.push(asks(Ask::Update));
         }
         if button(ui, &t, tr(lang, "update.look"), false, !busy && !looking(cx)).clicked() {
@@ -302,22 +363,24 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let on = cx.snap.pending.iter().find(|(n, _)| n == MODULE).map_or(on, |(_, o)| *o);
     let by_itself = matches!(cx.snap.update.here, Some(Here::Kind(_)));
     widgets::card(ui, &t, |ui| {
-        let name = tr(lang, "update.tell");
-        if setting(ui, cx, name, tr(lang, "update.tell.about"), |ui| switch(ui, &t, Id::unique("update-tell"), on, true, name).clicked()) {
+        let name = tr(lang, "mod.update");
+        if explained(ui, cx, "mod.update", name, tr(lang, "update.tell.about"), |ui| switch(ui, &t, Id::unique("update-tell"), on, true, name).clicked()) {
             cx.orders.push(Order::Switch(MODULE.into(), !on));
         }
         // What needs no asking still needs the look the first switch stands for.
         if on && by_itself {
             divider(ui, &t);
             let (name, auto) = (tr(lang, "update.auto"), cx.snap.update.auto);
-            if setting(ui, cx, name, tr(lang, "update.auto.about"), |ui| switch(ui, &t, Id::unique("update-auto"), auto, !busy, name).clicked()) {
+            if explained(ui, cx, "update.auto", name, tr(lang, "update.auto.about"), |ui| {
+                switch(ui, &t, Id::unique("update-auto"), auto, !busy, name).clicked()
+            }) {
                 cx.orders.push(asks(Ask::Auto(!auto)));
             }
         }
         if let Some(v) = cx.snap.update.previous.clone() {
             divider(ui, &t);
             let about = say(lang, "update.back.about", &[&v]);
-            if setting(ui, cx, tr(lang, "update.back"), &about, |ui| button(ui, &t, tr(lang, "update.back.press"), false, !busy).clicked()) {
+            if explained(ui, cx, "update.back", tr(lang, "update.back"), &about, |ui| button(ui, &t, tr(lang, "update.back.press"), false, !busy).clicked()) {
                 cx.orders.push(asks(Ask::Back));
             }
         }

@@ -21,12 +21,12 @@ fn list(seen: &[Seen]) -> String {
     if seen.is_empty() { say("vpn.list_none", &[]) } else { seen.iter().map(line).collect::<Vec<_>>().join("\n") }
 }
 
-/// What the settings hold, and whether that VPN is on now.
-fn shown(choice: Option<&Choice>, seen: &[Seen]) -> String {
+/// What the settings hold, whether that VPN is on now, and what that means.
+fn shown(choice: Option<&Choice>, kill_switch: bool, seen: &[Seen]) -> String {
     match choice {
         None => say("vpn.off", &[]),
         Some(c) if find(c, seen).is_some() => say("vpn.on_up", &[&c.name]),
-        Some(c) => say("vpn.on_down", &[&c.name]),
+        Some(c) => say(if kill_switch { "vpn.on_down" } else { "vpn.on_down_open" }, &[&c.name]),
     }
 }
 
@@ -73,10 +73,10 @@ fn off(home: &Home) -> Result<(), String> {
 
 /// Runs `333-nano vpn [NAME [yes]|off|list]`.
 pub(crate) fn command(home: &Home, rest: &[&str]) -> Result<String, String> {
-    let now = || way::state(&home.dir).map(|s| s.vpn.as_deref().and_then(Choice::parse)).map_err(|e| io_error(&home.dir, &e));
+    let now = || way::state(&home.dir).map(|s| (s.vpn.as_deref().and_then(Choice::parse), s.kill_switch)).map_err(|e| io_error(&home.dir, &e));
     let seen = interfaces();
     match rest {
-        [] => return Ok(shown(now()?.as_ref(), &seen) + &crate::direct::held_line(home)),
+        [] => return now().map(|(vpn, kill)| shown(vpn.as_ref(), kill, &seen) + &crate::direct::held_line(home)),
         ["list"] => return Ok(list(&seen)),
         ["off"] => off(home)?,
         [name @ .., "yes"] if !name.is_empty() => choose(home, &name.join(" "), true)?,
@@ -90,7 +90,8 @@ pub(crate) fn command(home: &Home, rest: &[&str]) -> Result<String, String> {
     } else {
         say("vpn.not_running", &[])
     };
-    Ok(shown(now()?.as_ref(), &seen) + "\n" + &node + &crate::direct::held_line(home))
+    let (vpn, kill) = now()?;
+    Ok(shown(vpn.as_ref(), kill, &seen) + "\n" + &node + &crate::direct::held_line(home))
 }
 
 #[cfg(test)]

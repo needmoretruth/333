@@ -73,7 +73,7 @@ pub fn tr(lang: Lang, key: &str) -> &'static str {
 }
 
 /// The space a line does not break at.
-const NO_BREAK: char = '\u{a0}';
+pub(crate) const NO_BREAK: char = '\u{a0}';
 
 /// The text of `key` with each `{}` replaced by the next of `values`. A figure
 /// stays on one line with the word it belongs to: the word after it when one
@@ -209,6 +209,19 @@ pub fn bytes(n: u64) -> String {
     format!("{value:.1}{}", UNITS.get(unit).unwrap_or(&"PB"))
 }
 
+/// Every text of the window in `lang` (the manual's test of what it quotes).
+#[cfg(test)]
+pub(crate) fn texts(lang: Lang) -> Vec<&'static str> {
+    table().iter().filter(|((l, _), _)| *l == lang.code()).map(|(_, text)| *text).collect()
+}
+
+/// Whether Korean `text` has what marks a machine's: see the test below.
+#[cfg(test)]
+pub(crate) fn machine_korean(text: &str) -> bool {
+    const ENDINGS: [&str; 16] = ["지만", "고", "며", "는데", "은데", "ㄴ데", "면서", "어서", "아서", "니까", "으나", "거나", "든지", "도록", "과", "와"];
+    ENDINGS.iter().any(|e| text.contains(&format!("{e},"))) || text.contains(['\u{2014}', '\u{2013}', '\u{b7}', '\u{30fb}']) || text.contains(" - ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,10 +346,7 @@ mod tests {
     /// and dashes or middle dots. The plain sentence has none of them.
     #[test]
     fn korean_lines_read_as_people_write() {
-        const ENDINGS: [&str; 16] = ["지만", "고", "며", "는데", "은데", "ㄴ데", "면서", "어서", "아서", "니까", "으나", "거나", "든지", "도록", "과", "와"];
-        let machine = |text: &str| {
-            ENDINGS.iter().any(|e| text.contains(&format!("{e},"))) || text.contains(['\u{2014}', '\u{2013}', '\u{b7}', '\u{30fb}']) || text.contains(" - ")
-        };
+        let machine = machine_korean;
         assert!(machine("환영하지만, 지금") && machine("막혀 있고, 쓰는") && machine("노드 \u{2014} 연결") && machine("A \u{b7} B"));
         assert!(!machine("암호화 {}, 평문 {}") && !machine("333-nano begin, join, enter"));
         let wrong: Vec<String> = keys(Lang::Ko).into_iter().filter(|k| machine(tr(Lang::Ko, k))).map(|k| format!("{k}: {}", tr(Lang::Ko, k))).collect();
@@ -362,7 +372,7 @@ mod tests {
         let n = NO_BREAK;
         assert_eq!(say(Lang::En, "set.connections.value", &["1,420", "0"]), format!("1,420{n}encrypted, 0{n}not"));
         assert_eq!(say(Lang::Ko, "set.connections.value", &["1,420", "0"]), format!("암호화됨{n}1,420, 안 됨{n}0"));
-        assert_eq!(say(Lang::En, "stat.next", &[&ago(Lang::En, 12)]), format!("Next round in{n}12{n}s"));
+        assert_eq!(say(Lang::Ko, "home.together", &["12"]), format!("신자{n}12명이 함께 기도했습니다"));
         // A word is no figure: the country breaks as the words around it.
         assert_eq!(say(Lang::Ko, "tor.warn.body", &["중국"]).matches(n).count(), 0);
     }

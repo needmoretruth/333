@@ -2,6 +2,8 @@
 // and the copy buttons. The server already wrote every number into the HTML; this only keeps
 // them current while the page stays open.
 
+const { copyText } = await import(`./ui/behave.js${new URL(import.meta.url).search}`);
+
 const EVERY_MS = 15000;
 
 const root = document.documentElement;
@@ -193,11 +195,10 @@ function copies() {
       button.setAttribute("aria-label", word);
       button.title = word;
     };
-    try {
-      await navigator.clipboard.writeText(code.textContent.trim());
+    if (await copyText(code.textContent.trim())) {
       mark("check", say("js-copied"));
       button.setAttribute("data-done", "");
-    } catch {
+    } else {
       const range = document.createRange();
       range.selectNodeContents(code);
       const selection = getSelection();

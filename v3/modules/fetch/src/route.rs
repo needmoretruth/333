@@ -2,7 +2,7 @@
 
 use crate::Via;
 use n333_modkit::os;
-use n333_modkit::way::{self, Way};
+use n333_modkit::way::{self, Out, Way};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::time::Duration;
@@ -36,34 +36,29 @@ impl std::fmt::Display for Held {
     }
 }
 
-/// The `socks=` address of the status line that starts with `start`, when the
-/// line also says `up`.
-fn socks(status: &str, start: &str, up: &str) -> Option<SocketAddr> {
-    let line = status.lines().find(|l| l.starts_with(start))?;
-    let words: Vec<&str> = line.split(' ').collect();
-    words.contains(&up).then(|| words.iter().find_map(|w| w.strip_prefix("socks="))?.parse().ok()).flatten()
-}
-
 /// The way out for the node of `home`, as the home says it connects
 /// (`n333_modkit::way`): through its Tor module, through its VPN's proxy (`vpn`
-/// when the node handed it over, else as the running node says), or straight out.
+/// when the node handed it over, else as the running node says), or straight out;
+/// with the kill switch off and that way gone, through the running node.
 /// A home held back, or one that cannot be read, is never taken for a direct one.
 ///
 /// # Errors
 /// When Tor or the VPN is not ready, or nothing may leave this home.
 pub fn route(home: &Path, vpn: Option<SocketAddr>) -> Result<Via, Held> {
-    let state = way::state(home).map_err(|e| Held::Unknown(e.to_string()))?;
     let status = || os::request(&os::control_path(home), "status", Duration::from_secs(5)).unwrap_or_default();
-    match state.way {
-        Way::Tor(t) => socks(&status(), &format!("transport {t} "), "ready=1").map(Via::Socks).ok_or(Held::Tor(t)),
-        Way::Vpn => {
-            let name = state.vpn.as_deref().and_then(|v| v.split_whitespace().next()).unwrap_or_default().to_string();
-            vpn.or_else(|| socks(&status(), "vpn ", "up=1")).map(Via::Socks).ok_or(Held::Vpn(name))
-        }
-        Way::Held(Some(t)) => Err(Held::Off(t)),
-        Way::Held(None) => Err(Held::Unknown("its settings or its record of the way are missing".into())),
-        Way::Direct => Ok(vpn.map_or(Via::Direct, Via::Socks)),
-    }
+    let state = match way::out(home, status).map_err(|e| Held::Unknown(e.to_string()))? {
+        Out::Direct => return Ok(vpn.map_or(Via::Direct, Via::Socks)),
+        Out::Proxy(p) => return Ok(Via::Socks(p)),
+        Out::Wait(s) => s,
+    };
+    Err(match state.way {
+        Way::Tor(t) => Held::Tor(t),
+        // The proxy the node handed over refuses while the VPN is off.
+        Way::Vpn if vpn.is_some() => return Ok(vpn.map_or(Via::Direct, Via::Socks)),
+        Way::Vpn => Held::Vpn(state.vpn.as_deref().and_then(|v| v.split_whitespace().next()).unwrap_or_default().to_string()),
+        Way::Held(Some(t)) => Held::Off(t),
+        Way::Held(None) | Way::Direct => Held::Unknown("its settings or its record of the way are missing".into()),
+    })
 }
 
 #[cfg(test)]
@@ -81,6 +76,8 @@ mod tests {
         assert_eq!(route(&home, None), Err(Held::Vpn("wg0".into())), "no node answers here");
         let proxy: SocketAddr = "127.0.0.1:9".parse().unwrap();
         assert_eq!(route(&home, Some(proxy)), Ok(Via::Socks(proxy)));
+        way::set_kill_switch(&home, false).unwrap();
+        assert_eq!(route(&home, None), Err(Held::Vpn("wg0".into())), "the kill switch off, and no node to go through");
         way::keep_to_tor(&home).unwrap();
         assert!(matches!(route(&home, None), Err(Held::Off(_))), "Tor is off: nothing straight out");
         assert!(matches!(route(&home, Some(proxy)), Err(Held::Off(_))), "nor through the VPN, which would tie the name to it");
@@ -89,12 +86,5 @@ mod tests {
         std::fs::write(home.join("way"), "dire").unwrap();
         assert!(matches!(route(&home, None), Err(Held::Unknown(_))), "a line cut short is no choice");
         let _ = std::fs::remove_dir_all(&home);
-    }
-
-    #[test]
-    fn a_proxy_counts_only_while_it_is_up() {
-        let s = "vpn wg0 up=0 socks=127.0.0.1:7\ntransport arti ready=1 socks=127.0.0.1:8\n";
-        assert_eq!(socks(s, "vpn ", "up=1"), None);
-        assert_eq!(socks(s, "transport arti ", "ready=1"), "127.0.0.1:8".parse().ok());
     }
 }

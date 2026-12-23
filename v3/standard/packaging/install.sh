@@ -29,6 +29,10 @@ if [ "$here" != "$(CDPATH='' cd -- "$to" 2>/dev/null && pwd -P || :)" ]; then
   for p in 333-standard 333-nano lyrebird snowflake-client install.sh 333-standard.png modules esp32 licenses; do
     if [ -e "$here/$p" ]; then cp -R -- "$here/$p" "$to.new/"; fi
   done
+  # The signed list that came with it, for whoever gets the app from here.
+  for p in 333-app.txt 333-app.sig; do
+    if [ -f "$here/$p" ]; then cp -- "$here/$p" "$to.new/"; elif [ -f "$here/../$p" ]; then cp -- "$here/../$p" "$to.new/"; fi
+  done
   rm -rf -- "$to.old"
   if [ -e "$to" ]; then mv -- "$to" "$to.old"; fi
   mv -- "$to.new" "$to"

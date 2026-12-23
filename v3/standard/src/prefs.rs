@@ -15,6 +15,8 @@ pub struct Prefs {
     pub theme: Theme,
     /// Whether expert mode is on.
     pub expert: bool,
+    /// Whether the first screen shows this node's own prayers, not everyone's.
+    pub mine: bool,
 }
 
 impl Prefs {
@@ -28,12 +30,13 @@ impl Prefs {
     /// for what it does not say.
     #[must_use]
     pub fn load(path: &Path) -> Self {
-        let mut p = Self { lang: Lang::of_desktop(), theme: Theme::System, expert: false };
+        let mut p = Self { lang: Lang::of_desktop(), theme: Theme::System, expert: false, mine: false };
         for line in std::fs::read_to_string(path).unwrap_or_default().lines() {
             match line.split_once(' ') {
                 Some(("lang", v)) => p.lang = Lang::of_code(v.trim()).unwrap_or(p.lang),
                 Some(("theme", v)) => p.theme = Theme::of_word(v.trim()).unwrap_or(p.theme),
                 Some(("expert", v)) => p.expert = v.trim() == "1",
+                Some(("prayers", v)) => p.mine = v.trim() == "mine",
                 _ => {}
             }
         }
@@ -55,7 +58,10 @@ impl Prefs {
             std::fs::create_dir_all(home)?;
             n333_modkit::os::make_private_dir(home)?;
         }
-        std::fs::write(path, format!("lang {}\ntheme {theme}\nexpert {}\n", self.lang.code(), u8::from(self.expert)))
+        std::fs::write(
+            path,
+            format!("lang {}\ntheme {theme}\nexpert {}\nprayers {}\n", self.lang.code(), u8::from(self.expert), if self.mine { "mine" } else { "all" }),
+        )
     }
 }
 
@@ -69,7 +75,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("n333-standard-prefs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = Prefs::path(&dir);
-        let p = Prefs { lang: Lang::Ko, theme: Theme::Light, expert: true };
+        let p = Prefs { lang: Lang::Ko, theme: Theme::Light, expert: true, mine: true };
         assert!(p.save(&path).is_ok());
         assert_eq!(Prefs::load(&path), p);
         let _ = std::fs::remove_dir_all(&dir);

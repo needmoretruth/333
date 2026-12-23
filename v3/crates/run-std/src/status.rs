@@ -26,6 +26,9 @@ pub fn status_lines(engine: &Node) -> String {
         s.took_leaf,
         s.took_leaf_before
     ));
+    if let Some(at) = s.took_leaf_at {
+        out.push_str(&format!("took-leaf-at {at}\n"));
+    }
     out.push_str(&format!("address {}\n", engine.listen().unwrap_or("-")));
     if let Some(sw) = engine.switch() {
         out.push_str(&format!("switch {} {}\n", sw.epoch, sw.suite.number()));
@@ -54,7 +57,7 @@ fn identity_lines(identities: &[n333_engine::IdentityStatus]) -> String {
     let mut out = String::new();
     for m in identities {
         out.push_str(&format!(
-            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={} owner={:016x} threes={}\n",
+            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={} owner={:016x} threes={} praying={} took={}\n",
             m.id.text(),
             u8::from(m.local),
             m.seen_for,
@@ -66,7 +69,9 @@ fn identity_lines(identities: &[n333_engine::IdentityStatus]) -> String {
             u8::from(m.duplicity),
             m.rotated.map_or_else(|| "-".to_string(), |e| e.to_string()),
             m.owner,
-            m.id.threes()
+            m.id.threes(),
+            u8::from(m.praying),
+            u8::from(m.took)
         ));
     }
     out

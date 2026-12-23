@@ -4,12 +4,13 @@
 //! apply when the node starts, so Apply saves them and restarts it.
 
 use super::draft::{Draft, NEIGHBOURS_RANGE, WATCH_RANGE, Wrong};
-use super::{Cx, setting};
+use super::{Cx, explained, setting};
 use crate::catalog::{Lang, bytes, count, say, tr};
+use crate::clock;
 use crate::link::Order;
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, card, divider, field, section, switch, tag};
-use egui::{Id, RichText, Ui};
+use egui::{Id, RichText, Ui, vec2};
 
 /// The text under a field that does not read.
 fn wrong_line(ui: &mut Ui, lang: Lang, t: &Tokens, wrong: &[Wrong], which: Wrong) {
@@ -31,7 +32,7 @@ fn toggle(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &mut bool, enabled: bool) 
     let t = cx.t;
     let (name, about) = (tr(lang, key), about_of(lang, key));
     let on = *value;
-    if setting(ui, cx, name, about, |ui| switch(ui, &t, Id::unique(("set", key)), on, enabled, name).clicked()) {
+    if explained(ui, cx, key, name, about, |ui| switch(ui, &t, Id::unique(("set", key)), on, enabled, name).clicked()) {
         *value = !on;
     }
 }
@@ -46,16 +47,67 @@ fn about_of(lang: Lang, key: &str) -> &'static str {
 fn short_field(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &mut String, hint: &str, width: f32) {
     let t = cx.t;
     let lang = cx.lang;
-    setting(ui, cx, tr(lang, key), about_of(lang, key), |ui| field(ui, &t, value, hint, width, 1));
+    explained(ui, cx, key, tr(lang, key), about_of(lang, key), |ui| field(ui, &t, value, hint, width, 1));
 }
 
 /// A row with its name, then a field of several lines across the card.
 fn long_field(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &mut String, hint: &str) {
     let t = cx.t;
     let lang = cx.lang;
-    setting(ui, cx, tr(lang, key), about_of(lang, key), |_| ());
+    explained(ui, cx, key, tr(lang, key), about_of(lang, key), |_| ());
     field(ui, &t, value, hint, ui.available_width(), 2);
     ui.add_space(12.0);
+}
+
+/// The round running: a ruler of 333 minutes (every third drawn, every 33rd
+/// longer), the minutes gone in ink, now a bar in the orange.
+fn ruler(ui: &mut Ui, t: &Tokens, done: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), egui::Sense::hover());
+    let p = ui.painter();
+    let minutes = 333_u16;
+    let step = rect.width() / f32::from(minutes);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a minute of 333")]
+    let gone = ((done.clamp(0.0, 1.0) * f32::from(minutes)) as u16).min(minutes - 1);
+    for m in (0..minutes).step_by(3) {
+        let x = (rect.left() + (f32::from(m) + 0.5) * step).round() + 0.5;
+        let tall = if m % 33 == 0 { 12.0 } else { 7.0 };
+        let colour = if m < gone { t.ink } else { t.edge_strong };
+        p.line_segment([egui::pos2(x, rect.bottom()), egui::pos2(x, rect.bottom() - tall)], egui::Stroke::new(1.0, colour));
+    }
+    let x = (rect.left() + (f32::from(gone) + 0.5) * step).round();
+    p.rect_filled(egui::Rect::from_min_max(egui::pos2(x - 1.0, rect.top()), egui::pos2(x + 2.0, rect.bottom())), 0.0, t.seal);
+}
+
+/// What the node counts for itself, which the first screen leaves out: its
+/// neighbours, who took its leaf, the last contact, and the round running.
+pub(super) fn figures(ui: &mut Ui, cx: &Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let Some(s) = cx.snap.status.as_ref() else { return };
+    section(ui, &t, tr(lang, "stat.title"));
+    let at = |age: Option<u64>| age.map_or_else(|| "–".to_string(), |a| clock::when(lang, s.now.saturating_sub(a), s.now));
+    let most = u64::try_from(cx.snap.settings.neighbours).unwrap_or(u64::MAX);
+    let rows = [
+        ("stat.leaf.took", say(lang, "stat.leaf.rounds", &[&count(s.took_leaf.0), &count(s.took_leaf.1)])),
+        ("stat.neighbours", format!("{} ({})", count(s.neighbours), say(lang, "stat.neighbours.of", &[&count(most)]))),
+        ("stat.praying.now", s.praying.map_or_else(|| "–".into(), count)),
+        ("touch.dialled", at(s.contact_age)),
+        ("touch.reached", at(s.reached_age)),
+        ("stat.next", clock::when(lang, (s.epoch + 1) * s.net, s.now)),
+    ];
+    card(ui, &t, |ui| {
+        for (i, (key, value)) in rows.into_iter().enumerate() {
+            if i > 0 {
+                divider(ui, &t);
+            }
+            setting(ui, cx, tr(lang, key), "", |ui| {
+                ui.add(egui::Label::new(RichText::new(value).size(tokens::TEXT).color(t.dim)).selectable(false));
+            });
+        }
+        if let Some(p) = s.epoch_progress() {
+            ruler(ui, &t, p);
+            ui.add_space(16.0);
+        }
+    });
 }
 
 fn node_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
@@ -67,7 +119,7 @@ fn node_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
     let connections = s.map_or("–".to_string(), |s| say(lang, "set.connections.value", &[&count(s.sealed), &count(s.plain)]));
     card(ui, &t, |ui| {
         for (key, value) in [("set.epoch", epoch), ("set.watching", watching), ("set.connections", connections)] {
-            setting(ui, cx, tr(lang, key), about_of(lang, key), |ui| {
+            explained(ui, cx, key, tr(lang, key), about_of(lang, key), |ui| {
                 ui.add(egui::Label::new(RichText::new(value).size(tokens::TEXT).color(t.dim)).selectable(false));
             });
             divider(ui, &t);

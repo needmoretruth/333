@@ -62,12 +62,33 @@ fn cut(font: &[u8], wanted: impl Iterator<Item = char>) -> Result<Vec<u8>> {
 /// The window's words.
 const CATALOG: &str = include_str!("../../catalog.txt");
 
+/// The words of the manual's Korean pages, whose headings are semibold too.
+const MANUAL: [&str; 17] = [
+    include_str!("../../manual/ko/archive.md"),
+    include_str!("../../manual/ko/backup.md"),
+    include_str!("../../manual/ko/believer.md"),
+    include_str!("../../manual/ko/connection.md"),
+    include_str!("../../manual/ko/duties.md"),
+    include_str!("../../manual/ko/encryption.md"),
+    include_str!("../../manual/ko/esp32.md"),
+    include_str!("../../manual/ko/finding.md"),
+    include_str!("../../manual/ko/meeting-point.md"),
+    include_str!("../../manual/ko/modules.md"),
+    include_str!("../../manual/ko/name.md"),
+    include_str!("../../manual/ko/node.md"),
+    include_str!("../../manual/ko/prayer.md"),
+    include_str!("../../manual/ko/running.md"),
+    include_str!("../../manual/ko/tags.md"),
+    include_str!("../../manual/ko/update.md"),
+    include_str!("../../manual/ko/what.md"),
+];
+
 /// The Hangul syllables of the window's own words. The medium and semibold faces
 /// draw only those (names, the state line, buttons); a syllable they lack falls
 /// back to the regular face, and the window's test of its fonts fails on any word of the
 /// catalogue the semibold cannot draw, so a new word means running this again.
 fn catalog_syllables() -> Vec<char> {
-    let mut s: Vec<char> = CATALOG.chars().filter(|c| ('\u{AC00}'..='\u{D7A3}').contains(c)).collect();
+    let mut s: Vec<char> = std::iter::once(CATALOG).chain(MANUAL).flat_map(str::chars).filter(|c| ('\u{AC00}'..='\u{D7A3}').contains(c)).collect();
     s.sort_unstable();
     s.dedup();
     s

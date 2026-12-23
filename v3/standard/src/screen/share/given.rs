@@ -18,6 +18,27 @@ fn take(cx: &mut Cx<'_>, path: &str) {
     }
 }
 
+/// Whether the file at `path` of version `v` has something not kept here yet,
+/// as its name says: one part of 333 that is here already is not offered again.
+fn brings(here: &Here, v: &str, path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or_default().trim_end_matches(".zip");
+    let Some(rest) = name.strip_prefix("333-").and_then(|n| n.strip_prefix(v)?.strip_prefix('-')) else { return true };
+    here.choice(rest).and_then(|c| c.has.as_ref()).is_none_or(|(of, _, lack)| of != v || *lack > 0)
+}
+
+/// A newer 333 than any known here, on a drive that is plugged in: its version
+/// and path.
+fn lying(cx: &Cx<'_>, here: &Here) -> Option<(String, String)> {
+    let known = here.choice("all").and_then(|c| c.has.as_ref()).map(|(v, _, lack)| (v.clone(), *lack == 0));
+    // What this window just wrote there is nobody else's.
+    let ours = find(cx, EXPORT).and_then(|j| value(&j.said, "gave").or_else(|| value(&j.said, "there"))).unwrap_or_default();
+    here.found
+        .iter()
+        .filter(|(v, p)| p != ours && brings(here, v, p))
+        .find(|(v, _)| known.as_ref().is_none_or(|(k, whole)| n333_modkit::manifest::newer(v, k) || (!whole && v == k)))
+        .cloned()
+}
+
 /// The panel things are dropped on.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
     let (lang, t) = (cx.lang, cx.t);
@@ -32,9 +53,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
         Some(Chosen::Nothing) | None => {}
     }
     section(ui, &t, tr(lang, "share.given"));
-    // A newer 333 than any known here, on a drive that is plugged in.
-    let known = here.choice("all").and_then(|c| c.has.as_ref()).map(|(v, _, lack)| (v.clone(), *lack == 0));
-    let found = here.found.iter().find(|(v, _)| known.as_ref().is_none_or(|(k, whole)| n333_modkit::manifest::newer(v, k) || (!whole && v == k))).cloned();
+    let found = lying(cx, here);
     let shown = panel(ui, &t, |ui| {
         if runs(cx, TAKE) {
             working(ui, cx, TAKE);
@@ -115,7 +134,7 @@ fn came(ui: &mut Ui, cx: &Cx<'_>, j: &Done) {
         }
         // Not checked is not wrong.
         let open = value(&j.said, "trouble").is_some_and(|r| r.starts_with("unproven") || r.starts_with("no-list"));
-        ui.add(Label::new(RichText::new(trouble(cx, &j.said)).size(tokens::LABEL).color(if open { t.ink } else { t.bad })).wrap());
+        ui.add(Label::new(RichText::new(trouble(cx, &j.said, false)).size(tokens::LABEL).color(if open { t.ink } else { t.bad })).wrap());
         return;
     }
     let version = |key: &str| value(&j.said, key).map(|v| v.split(' ').next().unwrap_or_default().to_string());
@@ -153,4 +172,18 @@ fn typed(ui: &mut Ui, cx: &mut Cx<'_>) {
         path = String::new();
     }
     ui.data_mut(|d| d.insert_temp(id, path));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_part_that_is_here_already_is_not_offered_again() {
+        let h = Here::read("choice linux 0.333.2 9 0\nchoice mac 0.333.2 9 9\nchoice all 0.333.2 90 80\n");
+        assert!(!brings(&h, "0.333.2", "/media/u/K/333-0.333.2-linux.zip"));
+        for (v, name) in [("0.333.2", "333-0.333.2-mac.zip"), ("0.333.2", "333-0.333.2.zip"), ("0.333.3", "333-0.333.3-linux.zip"), ("0.333.2", "gift.zip")] {
+            assert!(brings(&h, v, &format!("E:\\{name}")), "{name}");
+        }
+    }
 }

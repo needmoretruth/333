@@ -77,9 +77,15 @@ mod tests {
     /// again: else it shows in the regular weight where the rest is heavier.
     #[test]
     fn the_korean_faces_draw_every_word_of_the_window() {
-        let catalog = include_str!("../../catalog.txt");
+        let mut catalog = include_str!("../../catalog.txt").to_string();
+        for s in crate::manual::pages(crate::catalog::Lang::Ko).iter().flat_map(|p| &p.sections) {
+            catalog.push_str(&s.title);
+            for b in s.brief.iter().chain(&s.more) {
+                catalog.push_str(&crate::manual::words(b));
+            }
+        }
         assert!(lacks(HANGUL, "가힣똠").is_empty(), "the regular face keeps every syllable");
-        assert_eq!(lacks(HANGUL_STRONG, catalog), Vec::<char>::new(), "run n333-pack fonts again");
-        assert_eq!(lacks(HANGUL_MEDIUM, catalog), Vec::<char>::new(), "run n333-pack fonts again");
+        assert_eq!(lacks(HANGUL_STRONG, &catalog), Vec::<char>::new(), "run n333-pack fonts again");
+        assert_eq!(lacks(HANGUL_MEDIUM, &catalog), Vec::<char>::new(), "run n333-pack fonts again");
     }
 }

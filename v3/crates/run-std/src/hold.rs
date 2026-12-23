@@ -3,7 +3,8 @@
 //!
 //! A node held back runs as one whose Tor is not ready: no name looked up, no
 //! router asked, no beacon, no listener others could reach, no connection, and the
-//! programs beside it behind a proxy that refuses everything.
+//! programs beside it behind a proxy that refuses everything. With the kill switch
+//! off it goes on by `crate::fallback`, as one whose Tor or VPN went off does.
 
 use crate::egress::{self, Egress};
 use crate::home::{Home, Settings};
@@ -81,7 +82,11 @@ impl Hold {
         }
         if let Way::Held(t) = &hold.state.way {
             let why = t.as_ref().map_or_else(|| "how this node connected cannot be read".to_string(), |t| format!("Tor ({t}) is off"));
-            println!("{} {why}: nothing leaves until its user chooses a way (333-nano status)", crate::node::unix_now());
+            if hold.state.kill_switch {
+                println!("{} {why}: nothing leaves until its user chooses a way (333-nano status)", crate::node::unix_now());
+            } else {
+                println!("{} {why}, and its kill switch too", crate::node::unix_now());
+            }
         }
         Ok(hold)
     }

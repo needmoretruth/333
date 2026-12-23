@@ -388,6 +388,17 @@ fn an_app_somebody_gave_is_kept_once_the_signed_list_tells_it() {
     std::fs::create_dir(&out).unwrap();
     to.export(What::of_target(&n333_modkit::target_here()).unwrap(), &out, true).unwrap();
     assert_eq!(all(&out).into_values().next(), std::fs::read(with.join(file.file_name().unwrap())).ok());
+    // Whoever runs it from there hands on the same file, list and all.
+    let next = dir.join("next");
+    for (p, b) in unzipped(&with.join(file.file_name().unwrap())) {
+        let p = next.join(p.split_once('/').unwrap().1);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b).unwrap();
+    }
+    let again = dir.join("again");
+    std::fs::create_dir(&again).unwrap();
+    person(&dir.join("c"), &next.join("app").join(n333_modkit::os::program_name("333-nano"))).export(What::Same, &again, true).unwrap();
+    assert_eq!(all(&again).into_values().next(), all(&out).into_values().next());
     // The window changed by one byte is told by the same list.
     std::fs::write(dir.join("programs").join(n333_modkit::os::program_name("333-standard")), [8; 5000]).unwrap();
     assert!(matches!(from.export(What::Same, &out, false), Err(Trouble::Changed(_))));

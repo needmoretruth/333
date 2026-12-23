@@ -34,6 +34,18 @@ fn ago(s: u64) -> String {
     }
 }
 
+/// Serving recent records is on by default: says what it cost once it cost anything.
+fn served(lines: &str, line: &mut impl FnMut(String)) {
+    if let Some(sv) = lines.lines().find_map(|l| l.strip_prefix("served ")) {
+        let n = |k: &str| field(sv, k).parse::<u64>().unwrap_or(0);
+        let (now, before, refused) = (n("bytes"), n("bytes-before"), n("refused") + n("refused-before"));
+        if now + before + refused > 0 {
+            let kb = |b: u64| b.div_ceil(1000).to_string();
+            line(say("status.served", &[&kb(now), &kb(before), &refused.to_string()]));
+        }
+    }
+}
+
 /// The lines above the table: whether the node is connected, how, and what it saw.
 fn head(lines: &str, out: &mut String) {
     let value = |k: &str| lines.lines().find_map(|l| l.strip_prefix(k).and_then(|r| r.strip_prefix(' '))).unwrap_or("-");
@@ -50,12 +62,17 @@ fn head(lines: &str, out: &mut String) {
     let net = value("net").parse::<u64>().unwrap_or(19_980);
     // What stops everything first: a node held back, or the VPN of the VPN lock.
     let held = crate::direct::in_status(lines);
-    if let Some(v) = vpn(lines).filter(|_| held.is_none()) {
+    // With the kill switch off: the way it goes instead while its own is gone.
+    let kill = crate::kill::in_status(lines);
+    let instead = kill.as_ref().and_then(|k| k.instead.clone());
+    let own = held.is_none() && instead.is_none();
+    if let Some(v) = instead.or_else(|| vpn(lines).filter(|_| own)) {
         line(v);
     }
-    let tor = transport(lines).filter(|_| held.is_none());
+    let tor = transport(lines).filter(|_| own);
     line(match (dialled, reached) {
         _ if let Some(h) = held => h,
+        (a, Some(r)) | (Some(r), a) if shut(lines) => say("status.lost", &[&ago(a.map_or(r, |a| a.min(r)))]),
         (Some(a), _) if a < 2 * net => say("status.connected", &[&ago(a)]),
         (_, Some(r)) if r < 2 * net => say("status.reached", &[&ago(r)]),
         (None, None) => say("status.alone", &[]),
@@ -65,7 +82,7 @@ fn head(lines: &str, out: &mut String) {
     line(say("status.neighbours", &[&neighbours, dht]));
     let count = |a: &str, b: &str| (value(a).parse::<u64>().unwrap_or(0) + value(b).parse::<u64>().unwrap_or(0)).to_string();
     line(say("status.encrypt", &[value("encrypt"), &count("sealed-in", "sealed-out"), &count("plain-in", "plain-out")]));
-    tor.into_iter().for_each(&mut line);
+    tor.into_iter().chain(kill.map(|k| k.line)).for_each(&mut line);
     reach(lines, &mut line);
     if let Some(old) = lines.lines().find_map(|l| l.strip_prefix("stated-address ")) {
         let (now, epoch) = (value("now").parse::<u64>().unwrap_or(0), value("epoch").parse::<u64>().unwrap_or(0));
@@ -76,15 +93,7 @@ fn head(lines: &str, out: &mut String) {
     line(say("status.head", &[value("epoch"), value("net")]));
     line(say("status.took", &[value("took-leaf"), value("took-leaf-before")]));
     counts(lines, &mut line);
-    // Serving recent records is on by default: say what it cost once it cost anything.
-    if let Some(sv) = lines.lines().find_map(|l| l.strip_prefix("served ")) {
-        let n = |k: &str| field(sv, k).parse::<u64>().unwrap_or(0);
-        let (now, before, refused) = (n("bytes"), n("bytes-before"), n("refused") + n("refused-before"));
-        if now + before + refused > 0 {
-            let kb = |b: u64| b.div_ceil(1000).to_string();
-            line(say("status.served", &[&kb(now), &kb(before), &refused.to_string()]));
-        }
-    }
+    served(lines, &mut line);
     let first: Vec<&str> = lines.lines().filter_map(|l| l.strip_prefix("first-contacts ")).collect();
     if !first.is_empty() {
         line(say("status.first", &[&first.join(", ")]));
@@ -211,6 +220,13 @@ fn transport(lines: &str) -> Option<String> {
     Some(if t.split(' ').any(|w| w == "ready=1") { say("status.tor_ready", &[name, address]) } else { say("status.tor_wait", &[name]) })
 }
 
+/// Whether nothing of 333 leaves now, whoever answered a moment ago: the Tor module
+/// it goes through is not ready or the VPN of the VPN lock is off, and it goes no other way.
+fn shut(lines: &str) -> bool {
+    let says = |k: &str, w: &str| lines.lines().any(|l| l.starts_with(k) && l.split(' ').any(|x| x == w));
+    (says("transport ", "ready=0") || says("vpn ", "up=0")) && !says("way-now ", "direct") && !says("way-now ", "vpn")
+}
+
 /// The VPN lock's line, when the lock is on.
 fn vpn(lines: &str) -> Option<String> {
     let v = lines.lines().find_map(|l| l.strip_prefix("vpn "))?;
@@ -331,6 +347,10 @@ mod tests {
         assert!(remembered.starts_with("Not connected: no node of the network has answered yet"), "{remembered}");
         let lost = show("net 20\nneighbours 3\ncontact-age 600\nreached-age 900\n");
         assert!(lost.starts_with("Not connected: a node of the network was last heard from 10 minutes ago"), "{lost}");
+        for gone in ["transport tor ready=0\n", "vpn wg0 up=0 socks=127.0.0.1:9\n"] {
+            let t = show(&format!("net 20\nneighbours 3\ncontact-age 5\nreached-age 9\n{gone}"));
+            assert!(!t.contains("Connected:") && t.contains("last heard from 5 seconds ago"), "nothing leaves: {t}");
+        }
         let served = show("served bytes=2097152 refused=314 bytes-before=0 refused-before=0\n");
         assert!(served.contains("Served to archives: 2098 KB this round, 0 KB in the last; asks refused: 314."), "{served}");
         assert!(!show("served bytes=0 refused=0 bytes-before=0 refused-before=0\n").contains("Served"), "nothing served, nothing said");

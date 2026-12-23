@@ -190,6 +190,10 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
             }
         });
         ui.add_space(tokens::GAP);
+        if widgets::word_link(ui, &t, tr(lang, "tor.more.manual")).clicked() {
+            super::manual::open_key(ui.ctx(), lang, "way.tor");
+        }
+        ui.add_space(tokens::GAP);
         ui.add(egui::Label::new(RichText::new(say(lang, "tor.more.mail", &[MAIL])).size(tokens::META).color(t.dim)).wrap().selectable(true));
     }
     ui.add_space(tokens::GAP * 1.5);

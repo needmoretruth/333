@@ -8,6 +8,7 @@ use crate::journal::Journal;
 use crate::platform::Platform;
 use alloc::collections::BTreeSet;
 use alloc::string::String;
+use alloc::vec::Vec;
 use n333_wire::Identity;
 
 /// The most peers [`Took`] remembers in one epoch (a bound on memory; more than
@@ -23,6 +24,8 @@ pub(crate) struct Took {
     peers: BTreeSet<Identity>,
     /// How many took one in the epoch before `epoch`.
     before: usize,
+    /// When the first of them took it (unix seconds).
+    first: Option<u64>,
 }
 
 /// The connections of the current epoch by errand (logged as the epoch ends,
@@ -67,8 +70,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         if self.took.epoch != self.epoch {
             let (_, before) = self.took_counts();
-            self.took = Took { epoch: self.epoch, peers: BTreeSet::new(), before };
+            self.took = Took { epoch: self.epoch, peers: BTreeSet::new(), before, first: None };
         }
+        self.took.first.get_or_insert(self.now);
         if self.took.peers.len() < MAX_TAKERS {
             self.took.peers.insert(peer);
         }
@@ -85,6 +89,31 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         } else {
             (0, 0)
         }
+    }
+
+    /// The epoch the node is in.
+    #[must_use]
+    pub const fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    /// The epochs of the last 333 a local identity is counted present in, oldest
+    /// first: when this node prayed, for a node that kept no record of it yet.
+    #[must_use]
+    pub fn own_present(&self) -> Vec<u64> {
+        let base = self.watch.base();
+        let own = |e: u64| self.watch.iter().any(|w| self.local_index(&w.id).is_some() && w.present.get(base, e));
+        (base.saturating_sub(n333_rules::ATTENDANCE_WINDOW - 1)..=base).filter(|e| own(*e)).collect()
+    }
+
+    /// Whether `id` took a local identity's leaf in the current epoch.
+    pub(crate) fn has_taken(&self, id: &Identity) -> bool {
+        self.took.epoch == self.epoch && self.took.peers.contains(id)
+    }
+
+    /// When the first peer took a local identity's leaf in the current epoch.
+    pub(crate) fn took_at(&self) -> Option<u64> {
+        self.took.first.filter(|_| self.took.epoch == self.epoch)
     }
 
     /// Changes the address others dial. A Tor transport learns its onion address

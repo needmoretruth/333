@@ -2,7 +2,8 @@
 //! this one.
 
 use egui::{Id, Ui};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -21,6 +22,31 @@ pub(super) enum Chosen {
 }
 
 type Slot = Arc<Mutex<Option<Chosen>>>;
+
+/// The system's program that shows a folder in its own window.
+const SHOWS: &str = if cfg!(windows) {
+    "explorer"
+} else if cfg!(target_os = "macos") {
+    "open"
+} else {
+    "xdg-open"
+};
+
+/// Whether this system can show a folder: Linux may come without `xdg-open`.
+pub(super) fn can_show() -> bool {
+    static CAN: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        cfg!(any(windows, target_os = "macos")) || std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(SHOWS).is_file()))
+    });
+    *CAN
+}
+
+/// Shows `folder` in the system's own window.
+pub(super) fn show(folder: &Path) {
+    if let Ok(mut child) = Command::new(SHOWS).arg(folder).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
+        // Waited for, so what it leaves behind is not kept as a dead process.
+        std::thread::spawn(move || child.wait());
+    }
+}
 
 fn chosen(path: Option<PathBuf>, took: Duration) -> Chosen {
     match path {
