@@ -25,6 +25,7 @@
 //!   modules.
 //! - [`way`]: how the node of a home may reach the network: through Tor,
 //!   through a VPN, directly, or not at all until its user chooses.
+//! - [`update`]: bringing an installed 333 Standard to a newer version.
 //! - [`os`]: what differs between Unix and Windows (the local API's address,
 //!   private files, program names).
 
@@ -43,6 +44,7 @@ pub mod link;
 pub mod manifest;
 pub mod os;
 pub mod ports;
+pub mod update;
 pub mod way;
 
 pub use frame::Message;

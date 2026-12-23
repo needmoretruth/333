@@ -268,7 +268,8 @@ fn next(system: System, words: &Speaker<'_>) -> String {
     }
     let _ = write!(
         out,
-        r#"<p class="fine">{}</p></div>"#,
+        r#"<p class="fine">{}</p><p class="fine">{}</p></div>"#,
+        words.word("start-next-already"),
         words.word("start-next-stuck")
     );
     out

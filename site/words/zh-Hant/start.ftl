@@ -53,6 +53,7 @@ start-next-arch = 在終端機裡執行：
 start-next-linux = 打開檔案安裝，或在終端機裡執行對應的指令：
 start-next-any = 打開檔案並安裝。
 start-next-why = 333 沒有用開發者憑證簽署，所以 Windows 和 macOS 第一次打開時會警告。
+start-next-already = 已經在用 333 Standard？關掉它的視窗，直接覆蓋安裝。你的名字和設定都會保留。之後有新版本時，應用程式會告訴你。
 start-next-stuck = 卡住了？<a href="#ai">問問 AI</a>，它會一步步帶你完成。
 start-files-title = 所有電腦
 start-ai-chat-title = 在聊天裡

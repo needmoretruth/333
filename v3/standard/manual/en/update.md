@@ -1,15 +1,43 @@
-# Update notifier <!-- mod.update -->
+# Updates
 
-Checks once a day whether a new version of 333 is out, and tells you. It is on from the start. Nothing is installed until you press the button.
-
-Off, the app has no way to tell you about a new version. Turn it off only if you would rather check yourself.
+When a new version is out, the foot of the window shows it and what got better. Press "Update" and 333 downloads it, installs it and opens again as the new version. Your name and settings stay as they are. You can also look for yourself at any time, under the version in "Settings".
 
 <!-- more -->
 
-It fetches the list of new versions every 24 hours. If you connect through Tor or a VPN, this check goes that way too.
+Linux asks for your computer's password before it installs. A Mac asks when the app's folder is not yours, and Windows does not ask. The password window belongs to your system, and 333 never sees what you type in it.
 
-The list is signed by the makers of 333. The app checks the signature with the public keys it carries, and checks that the file it downloaded has the hash in the list. If either fails the file is not used, so a file swapped on the way does not get installed.
+If the download is cut off, the next one goes on from there. If the computer goes off in the middle of installing, your name is still there: start it again and press "Update" once more to finish. If the new version does not run, you get back the one you had.
 
-There are three signatures, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-256s and LMS with BLAKE2s, and all three have to match. If one kind is ever broken the others still hold.
+The app installs only what the makers of 333 signed. It checks all three signatures on the list (SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-256s and LMS with BLAKE2s) with the public keys it carries, and compares the size and the hashes of the download with the list. The program that installs checks all of it again from the beginning, and installs the very file it checked. It turns away a version lower than yours, and an old list.
 
-Technical specification: [modules.md 3](../../../spec/modules.md)
+Technical specification: [modules.md 8](../../../spec/modules.md)
+
+## New version notices <!-- mod.update -->
+
+Looks for a new version once a day. If the window is closed, your computer shows one notice for each version. It is on from the start.
+
+Off, you do not hear of new versions. Turn it off only if you would rather look yourself.
+
+<!-- more -->
+
+It fetches the list of new versions every 24 hours. If you connect through Tor or a VPN, both the look and the download go that way. While your Tor or VPN is off, it asks for nothing.
+
+## Install automatically <!-- update.auto -->
+
+While this is on, a new version is installed when the window is closed, and the node starts again. A notice tells you afterwards.
+
+You never have to press anything, but the app also changes on the day a version comes out. Leave it off if you want to see what changed first.
+
+<!-- more -->
+
+On Linux, turning it on asks for your password once. After that, installing a newer version 333 signed asks for none. Turning it off, or removing the app, takes that permission away.
+
+If a version could not be installed this way, a notice tells you, and it is not tried again by itself.
+
+## Previous version <!-- update.back -->
+
+If you do not like the new version, press "Go back". You get the one you had before the update. Your name, settings and backup stay as they are.
+
+<!-- more -->
+
+The app keeps the installer of the version before, and checks its signatures again when you go back. The version you went back from is not offered again. The next one is.

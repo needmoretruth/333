@@ -53,6 +53,7 @@ start-next-arch = Rulu ĉi tion en terminalo:
 start-next-linux = Malfermu la dosieron por instali ĝin, aŭ rulu ĝian komandon en terminalo:
 start-next-any = Malfermu la dosieron kaj instalu ĝin.
 start-next-why = 333 ne estas subskribita per programista atestilo, do Windows kaj macOS avertas vin antaŭ la unua malfermo.
+start-next-already = Ĉu vi jam uzas 333 Standard? Fermu ĝian fenestron kaj instalu ĉi tiun version super ĝi. Via nomo kaj viaj agordoj restas. Poste la programo mem diros al vi, kiam estas nova versio.
 start-next-stuck = Ĉu vi blokiĝis? <a href="#ai">Demandu AI</a>, kaj ĝi gvidos vin paŝon post paŝo.
 start-files-title = Ĉiuj komputiloj
 start-ai-chat-title = En babilo

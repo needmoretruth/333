@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           want="${GITHUB_REF_NAME#v}"
-          for f in v3/Cargo.toml v3/modules/Cargo.toml v3/standard/Cargo.toml v3/standard/pack/Cargo.toml v3/firmware/Cargo.toml; do
+          for f in v3/Cargo.toml v3/modules/Cargo.toml v3/standard/Cargo.toml v3/standard/pack/Cargo.toml v3/standard/install/Cargo.toml v3/firmware/Cargo.toml; do
             have="$(sed -n -E '/^\[(workspace\.)?package\]/,/^\[/{s/^version = "(.*)"/\1/p}' "$f")"
             [ "$have" = "$want" ] || { echo "$f says $have, the tag says $want"; exit 1; }
           done
@@ -57,7 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<'NOTES'
-          **333 Standard** is the app: the node, its window and its modules in one install. Take the file for your system: `.exe` for Windows, `.dmg` for a Mac, `.deb` for Ubuntu and Debian, `.rpm` for Fedora, `.pkg.tar.zst` for Arch.
+          **333 Standard** is the app: the node, its window and its modules in one install. Take the file for your system: `.exe` for Windows, `.dmg` for a Mac, `.deb` for Ubuntu and Debian, `.rpm` for Fedora, `.pkg.tar.zst` for Arch. To update a 333 Standard from before 0.333.2, install the new one over it: the name and the settings stay. From 0.333.2 on the app says when there is a newer version and installs it with one button.
 
           **333-nano** is the node alone, for a server or a small machine: `333-nano-<version>-<arch>-<os>`. On Windows run the Linux one in WSL2. Make it executable and run `333-nano help`. Modules (`333-mod-*`) are added with `333-nano module add NAME`, which downloads them from here and checks each against `333-manifest.txt` and its signature.
 

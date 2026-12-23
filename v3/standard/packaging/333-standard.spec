@@ -14,6 +14,9 @@ Requires:       libwayland-client.so.0()(64bit) libwayland-cursor.so.0()(64bit) 
 Requires:       libX11.so.6()(64bit) libX11-xcb.so.1()(64bit) libXcursor.so.1()(64bit) libXi.so.6()(64bit) libXrender.so.1()(64bit)
 Requires:       libxkbcommon.so.0()(64bit) libxkbcommon-x11.so.0()(64bit)
 
+# Asks for the password when 333 is updated from its own window.
+Recommends:     polkit
+
 %global debug_package %{nil}
 %global __strip /bin/true
 
@@ -23,6 +26,15 @@ whether it is in touch, and starts it again after every restart.
 
 %install
 cp -a %{_tree}/usr %{buildroot}/
+# How this 333 was installed, and so how it is updated (333-install).
+echo rpm > %{buildroot}/usr/lib/333/package
+
+%postun
+# What 333-install keeps goes with the package; a node's home stays.
+if [ "$1" = 0 ]; then
+  rm -rf /var/lib/333-standard
+  rm -f /etc/polkit-1/rules.d/49-333-standard-*.rules
+fi
 
 %files
 %license /usr/share/doc/333-standard/copyright
@@ -34,4 +46,5 @@ cp -a %{_tree}/usr %{buildroot}/
 /usr/lib/udev/rules.d/70-333-boards.rules
 /usr/lib/333
 /usr/share/applications/333-standard.desktop
+/usr/share/polkit-1/actions/dev.the333.standard.policy
 /usr/share/icons/hicolor/*/apps/333-standard.png

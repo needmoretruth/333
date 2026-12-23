@@ -1,12 +1,13 @@
 //! The pages behind the first screen, by the header: this node's name, the
 //! believers, the connection and the settings; from the settings on to handing
-//! 333 on ([`super::share`]) and its writings ([`super::read`]), and from the
-//! name to its backup ([`super::backup`]). Each takes the window over, with a way
+//! 333 on ([`super::share`]), its writings ([`super::read`]) and the version
+//! ([`super::update`]), and from the name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, chrome, explained, heads, manual, me, names, read, share, tag, way};
+use super::{Cx, backup, chrome, explained, heads, manual, me, names, read, share, tag, update, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
+use crate::ui::logo;
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, card, divider, edge_button, section};
 use egui::{Align, FontFamily, Id, Rect, RichText, Ui, vec2};
@@ -31,6 +32,8 @@ pub(super) enum Page {
     Read,
     /// The name's backup.
     Backup,
+    /// The version, and newer ones.
+    Update,
 }
 
 fn id() -> Id {
@@ -78,7 +81,7 @@ pub(super) fn is_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
 /// The way of the menu the open page belongs to.
 pub(super) fn section_of(ui: &Ui, cx: &Cx<'_>) -> Page {
     match current(ui, cx) {
-        Page::Share | Page::Read => Page::Settings,
+        Page::Share | Page::Read | Page::Update => Page::Settings,
         Page::Backup => Page::Name,
         page => page,
     }
@@ -104,7 +107,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
     let line = chrome::is_line(&cx.t);
     // The ways that are always there lead back from a page of their own.
-    let deep = matches!(page, Page::Share | Page::Read | Page::Backup);
+    let deep = matches!(page, Page::Share | Page::Read | Page::Backup | Page::Update);
     ui.add_space(if line && !deep { 20.0 } else { 12.0 });
     // The writings have a page of their own under the list: back leads there first.
     if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui)) {
@@ -113,7 +116,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         let back = match page {
             Page::Backup => Page::Name,
-            Page::Share | Page::Read => Page::Settings,
+            Page::Share | Page::Read | Page::Update => Page::Settings,
             _ => Page::Main,
         };
         open(ui, back);
@@ -137,6 +140,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         Page::Share => share::show(ui, cx),
         Page::Backup => backup::show(ui, cx),
+        Page::Update => update::show(ui, cx),
         Page::Read => read::show(ui, cx),
         Page::Main => {}
     }
@@ -149,11 +153,17 @@ const DOORS: [(Page, &str); 4] = [(Page::Name, "names.own"), (Page::Believers, "
 pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     let reading = manual::reading(ui.ctx());
     let open_page = current(ui, cx);
-    let tight = ui.ctx().content_rect().width() < 560.0;
-    let pad = if tight { 4.0 } else { 13.0 };
+    let need = |ui: &Ui, pad: f32| {
+        let words = DOORS.iter().map(|d| d.1).chain(["manual.title"]);
+        words.map(|key| widgets::menu_width(ui, &cx.t, tr(cx.lang, key), pad)).sum::<f32>() + tokens::GAP * 1.5 + logo::LOCKUP
+    };
+    let room = ui.available_width();
+    let pad = if need(ui, 13.0) <= room { 13.0 } else { 4.0 };
+    // Where even close together the words and the lockup have no room for it, the
+    // manual is among the answers of the first screen.
+    let fits = need(ui, pad) <= room;
     let between = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
-    // A narrow window has the manual among the answers of the first screen.
-    if !tight && widgets::menu_word(ui, &cx.t, tr(cx.lang, "manual.title"), reading, pad).clicked() {
+    if fits && widgets::menu_word(ui, &cx.t, tr(cx.lang, "manual.title"), reading, pad).clicked() {
         if reading {
             manual::leave(ui.ctx());
         } else {
@@ -161,8 +171,9 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
     }
     for (page, key) in DOORS.into_iter().rev() {
-        let on =
-            page == open_page || matches!(open_page, Page::Share | Page::Read) && page == Page::Settings || open_page == Page::Backup && page == Page::Name;
+        let on = page == open_page
+            || matches!(open_page, Page::Share | Page::Read | Page::Update) && page == Page::Settings
+            || open_page == Page::Backup && page == Page::Name;
         if widgets::menu_word(ui, &cx.t, tr(cx.lang, key), on && !reading, pad).clicked() {
             go(ui, cx, if page == open_page && !reading { Page::Main } else { page });
         }

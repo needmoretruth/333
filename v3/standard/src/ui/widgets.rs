@@ -227,6 +227,11 @@ pub fn quiet_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// How wide [`menu_word`] draws `text`.
+pub fn menu_width(ui: &Ui, t: &Tokens, text: &str, pad: f32) -> f32 {
+    ui.painter().layout_no_wrap(text.into(), FontId::new(t.look.label, medium()), Color32::PLACEHOLDER).size().x + 2.0 * pad
+}
+
 /// A word of the header that leads to a page, brighter while its page is open.
 pub fn menu_word(ui: &mut Ui, t: &Tokens, text: &str, here: bool, pad: f32) -> Response {
     let g = ui.painter().layout_no_wrap(text.into(), FontId::new(t.look.label, medium()), Color32::PLACEHOLDER);
@@ -552,7 +557,7 @@ pub fn node(ui: &mut Ui, t: &Tokens) {
 }
 
 /// How wide [`button`] draws `text`.
-fn button_width(ui: &Ui, t: &Tokens, text: &str) -> f32 {
+pub fn button_width(ui: &Ui, t: &Tokens, text: &str) -> f32 {
     let g = ui.painter().layout_no_wrap(text.into(), FontId::new(t.look.text, medium()), Color32::PLACEHOLDER);
     g.size().x + 2.0 * f32::from(t.look.card_x)
 }

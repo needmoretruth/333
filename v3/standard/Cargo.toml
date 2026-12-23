@@ -8,12 +8,12 @@
 
 [workspace]
 resolver = "3"
-members = [".", "pack"]
+members = [".", "install", "pack"]
 
 [package]
 name = "n333-standard"
 description = "333 Standard: the desktop window that shows and switches a 333-nano and its modules."
-version = "0.333.1"
+version = "0.333.2"
 edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"
@@ -43,6 +43,9 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 # Waits for that window's answer on a thread of its own (already in the build
 # through rfd; MIT or Apache-2.0).
 pollster = "0.4"
+# The system's own notice of a new version while no window is open. Held at the last
+# release on zbus 5, which rfd already brings. MIT or Apache-2.0.
+notify-rust = "=4.18.2"
 # The header's logos (the N and 333's candles) drawn from the shared design's SVG files:
 # resvg turns them into pixels once per size. No text, no fonts, no raster images.
 resvg = { version = "0.50", default-features = false }
@@ -77,6 +80,10 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 opt-level = 2
+
+# The tests of the installer sign lists, which takes minutes unoptimised.
+[profile.dev.package.n333-crypto]
+opt-level = 3
 
 [profile.release]
 strip = "symbols"

@@ -53,6 +53,7 @@ start-next-arch = 터미널에서 아래 명령을 실행하세요.
 start-next-linux = 파일을 열어 설치하거나 터미널에서 아래 명령을 실행하세요.
 start-next-any = 파일을 열어 설치하세요.
 start-next-why = 333은 개발자 인증서로 서명하지 않아서 처음 열 때 Windows와 macOS가 경고를 띄웁니다.
+start-next-already = 이미 333 Standard를 쓰고 있다면 창을 닫고 그대로 덮어 설치하세요. 이름과 설정은 남습니다. 그다음부터는 새 버전이 나오면 앱이 알려 줍니다.
 start-next-stuck = 잘 안 되면 <a href="#ai">AI에게 물어보세요</a>. 하나씩 알려 줍니다.
 start-files-title = 컴퓨터별 파일
 start-ai-chat-title = 채팅 AI로

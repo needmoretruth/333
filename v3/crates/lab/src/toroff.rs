@@ -200,9 +200,13 @@ pub(crate) fn tunnel_down() -> io::Result<()> {
 /// neighbour messages do not show.
 fn counter(host: &str) -> io::Result<()> {
     netns::ns(host, &["sysctl", "-qw", &format!("net.ipv6.conf.v{host}.disable_ipv6=1")])?;
+    // A late packet of a connection that ended with the tunnel comes in once the tunnel
+    // is back, and the kernel refuses it by itself, on whatever road leads to its sender:
+    // no packet of the node, and with the tunnel's inner address, not this machine's.
+    let refusal = format!("ip saddr {} tcp flags & rst == rst", crate::vpn::TUNNEL.1);
     let (link, tunnel) = (format!("oifname \"v{host}\""), crate::vpn::PORT);
     let rules = format!(
-        "table inet leak {{\n counter datagrams {{}}\n counter opened {{}}\n counter others {{}}\n chain out {{\n  type filter hook output priority 0;\n  meta mark {EXIT_MARK} accept\n  ip daddr {LAN}.{EXIT_DNS} accept\n  {link} udp dport {tunnel} accept\n  {link} meta l4proto udp counter name others\n  {link} tcp sport != 3333 counter name others\n  {link} meta l4proto udp counter name datagrams accept\n  {link} tcp flags & (syn|ack) == syn counter name opened accept\n }}\n}}\n"
+        "table inet leak {{\n counter datagrams {{}}\n counter opened {{}}\n counter others {{}}\n chain out {{\n  type filter hook output priority 0;\n  meta mark {EXIT_MARK} accept\n  ip daddr {LAN}.{EXIT_DNS} accept\n  {link} udp dport {tunnel} accept\n  {link} {refusal} accept\n  {link} meta l4proto udp counter name others\n  {link} tcp sport != 3333 counter name others\n  {link} meta l4proto udp counter name datagrams accept\n  {link} tcp flags & (syn|ack) == syn counter name opened accept\n }}\n}}\n"
     );
     netns::ns_input(host, &["nft", "-f", "-"], &rules).map(drop)
 }
