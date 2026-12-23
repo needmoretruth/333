@@ -10,7 +10,6 @@
 //! how far it is stands in `job`, which the module reports.
 
 use std::fs::{File, OpenOptions};
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -63,9 +62,10 @@ impl Claim {
 
     /// Says how far the work is, of 100.
     pub(crate) fn percent(&self, done: usize) {
-        // Whole in one write, so the module never reads half of it.
-        if let Ok(mut f) = OpenOptions::new().write(true).truncate(true).open(&self.job) {
-            let _ = f.write_all(format!("{} {}", self.what, done.min(100)).as_bytes());
+        // Put in place whole: the module read the file emptied for the next word.
+        let new = self.job.with_extension("new");
+        if std::fs::write(&new, format!("{} {}", self.what, done.min(100))).is_ok() {
+            let _ = std::fs::rename(&new, &self.job);
         }
     }
 }

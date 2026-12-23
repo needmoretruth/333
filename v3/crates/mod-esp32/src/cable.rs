@@ -13,10 +13,13 @@ use std::time::{Duration, Instant};
 /// verifies for some thirty seconds, and a command given up before that failed
 /// for a board that was well. A board taken out ends the wait at once.
 const ANSWER: Duration = Duration::from_secs(60);
-/// How long a board has to answer before it is started again, and after: a
-/// restarted 333 board says Hello within a second or two.
-const FIRST: Duration = Duration::from_secs(12);
-const AGAIN: Duration = Duration::from_secs(12);
+/// How long a command waits for the board's Hello before it starts the board
+/// again, and after. A node of 0.333.0 or before answers only between its work.
+pub(crate) const PATIENT: Duration = Duration::from_secs(12);
+/// The same for a board just found: 333 firmware says Hello within a second or
+/// two of its start, and a person who plugged in a new board waits to be told
+/// that it has none.
+pub(crate) const FOUND: Duration = Duration::from_secs(4);
 
 /// Whether what the cable is used for is to stop now (the module's, when a
 /// command wants the board).
@@ -102,8 +105,8 @@ impl Cable {
     ///
     /// # Errors
     /// Why it could not be reached.
-    pub(crate) fn find(path: &Path, restart_once: bool, stop: &dyn Fn() -> Stop) -> Result<(Self, String, Option<String>), Trouble> {
-        let (mut until, mut restart) = (Instant::now() + FIRST, restart_once);
+    pub(crate) fn find(path: &Path, wait: Duration, restart_once: bool, stop: &dyn Fn() -> Stop) -> Result<(Self, String, Option<String>), Trouble> {
+        let (mut until, mut restart) = (Instant::now() + wait, restart_once);
         loop {
             if stop()() {
                 return Err(Trouble::Gone);
@@ -115,7 +118,13 @@ impl Cable {
             });
             let last = match asked {
                 Ok((c, (build, id))) => return Ok((c, build, id)),
-                Err(e) => Trouble::of(&e),
+                // A chip with no firmware that starts, a new one among them,
+                // starts over and over and takes its USB device along: as long
+                // as it comes back, it is a silent board, not one taken out.
+                Err(e) => match Trouble::of(&e) {
+                    Trouble::Gone if Instant::now() >= until && n333_modkit::ports::found().is_some() => Trouble::Silent,
+                    t => t,
+                },
             };
             if matches!(last, Trouble::Denied) {
                 return Err(last);
@@ -124,7 +133,7 @@ impl Cable {
                 if last != Trouble::Silent || !std::mem::take(&mut restart) || Self::open_now(path).and_then(|c| c.restart()).is_err() {
                     return Err(last);
                 }
-                until = Instant::now() + AGAIN;
+                until = Instant::now() + wait;
             } else {
                 std::thread::sleep(Duration::from_millis(200));
             }
@@ -210,6 +219,19 @@ impl Cable {
     /// # Errors
     /// When the board does not answer in time.
     pub(crate) fn hello_within(&mut self, wait: Duration) -> io::Result<(String, Option<String>)> {
+        self.hello(wait).inspect_err(|_| self.drop_unread())
+    }
+
+    /// Drops what the board has not read. Without this, closing the port of a
+    /// board that reads nothing (no firmware, or one that hangs) waited thirty
+    /// seconds for it, and as long a command waited for the module to let go.
+    pub(crate) fn drop_unread(&self) {
+        let _ = self.port.discard_output_buffer();
+    }
+
+    fn hello(&mut self, wait: Duration) -> io::Result<(String, Option<String>)> {
+        // Ends a line the one before was cut off in ([`Self::drop_unread`]).
+        self.port.write_all(b"\n")?;
         // A board that is still starting misses what is sent: ask again.
         let until = Instant::now() + wait;
         while Instant::now() < until {
@@ -242,7 +264,7 @@ impl Cable {
         std::thread::sleep(Duration::from_millis(1500));
         // It can leave the bus once more while it starts: opened again until it says Hello.
         let (path, stop) = (self.path.clone(), self.stop.take());
-        let (cable, ..) = Self::find(&path, true, &|| Box::new(|| false)).map_err(|t| io::Error::other(t.say(&path)))?;
+        let (cable, ..) = Self::find(&path, PATIENT, true, &|| Box::new(|| false)).map_err(|t| io::Error::other(t.say(&path)))?;
         *self = cable;
         self.stop = stop;
         Ok(())

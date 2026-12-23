@@ -24,7 +24,7 @@ use tokio::sync::watch;
 const LOOK: Duration = Duration::from_millis(250);
 /// How long before a board that did not answer is asked again. It is asked
 /// only, not started again: a board with other firmware keeps to its work.
-const SILENT_AGAIN: Duration = Duration::from_secs(10);
+const SILENT_AGAIN: Duration = Duration::from_secs(5);
 
 /// What the module sees on the ports.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -111,7 +111,7 @@ fn look(tx: &watch::Sender<Seen>, dir: &Path, port: impl Fn() -> Option<PathBuf>
             let dir = dir.to_path_buf();
             Box::new(move || claim::job(&dir).is_some())
         };
-        match Cable::find(&p, !again, &stop) {
+        match Cable::find(&p, crate::cable::FOUND, !again, &stop) {
             Err(Trouble::Gone) => {}
             Err(t) => {
                 silent = (t == Trouble::Silent).then(|| (p.clone(), Instant::now()));

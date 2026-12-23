@@ -128,6 +128,8 @@ impl Rom {
                 return Ok(());
             }
         }
+        // Or the port waits thirty seconds for the chip to read it before it closes.
+        let _ = self.port.discard_output_buffer();
         Err(other("the board's ROM loader did not answer"))
     }
 

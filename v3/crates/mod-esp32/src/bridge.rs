@@ -79,6 +79,12 @@ fn open(conn: u64, addr: &str, cable: &Writer) -> Option<TcpStream> {
 /// # Errors
 /// When the cable fails or the board says nothing for [`HUNG`].
 pub(crate) fn run(mut cable: Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<()> {
+    let ended = carry(&mut cable, every, has);
+    cable.drop_unread();
+    ended
+}
+
+fn carry(cable: &mut Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<()> {
     let writer = cable.writer();
     writer.send(&Line::Time(unix_now()))?;
     writer.send(&Line::Do("status".into()))?;

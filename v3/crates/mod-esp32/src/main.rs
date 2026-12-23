@@ -142,8 +142,9 @@ const TRIES: u32 = 3;
 
 /// Asks the board, while its firmware still runs, what it is before that is
 /// written over: what it has beside the node is noted, so that what is written
-/// has it too, and a firmware newer than the one carried here stays (`flash`,
-/// or an image named, writes an older one on purpose).
+/// has it too, and its screen says that it is being written. A firmware newer
+/// than the one carried here stays (`flash`, or an image named, writes an older
+/// one on purpose).
 fn before(home: &Path, port: &Path, on_purpose: bool) -> Result<(), String> {
     let Some((mut cable, build)) = Cable::quick(port) else { return Ok(()) };
     if !on_purpose {
@@ -152,6 +153,9 @@ fn before(home: &Path, port: &Path, on_purpose: bool) -> Result<(), String> {
     if let Some(Err(e)) = cable.ask("status").ok().map(|s| parts::Parts::said(&s).keep(&keep(home))) {
         eprintln!("{e}");
     }
+    // The panel keeps its last picture while the chip is in its loader.
+    let _ = cable.send(&n333_zero::cable::Line::Do("writing".into()));
+    std::thread::sleep(Duration::from_millis(500));
     Ok(())
 }
 
@@ -180,11 +184,6 @@ fn write(claim: &Claim, port: &Path, file: &Path, offset: u32) -> Result<(String
         }
     };
     claim.percent(0);
-    // The panel keeps its last picture while the chip is in its loader.
-    if let Some((cable, _)) = Cable::quick(port) {
-        let _ = cable.send(&n333_zero::cable::Line::Do("writing".into()));
-        std::thread::sleep(Duration::from_millis(500));
-    }
     let mut tried = 1;
     while let Err(e) = rom::Rom::enter(port).and_then(|rom| rom.write(offset, &bytes, &mut told)) {
         if tried == TRIES {
@@ -207,7 +206,7 @@ fn write(claim: &Claim, port: &Path, file: &Path, offset: u32) -> Result<(String
 
 /// The board at `port`, answering: its cable, build and name.
 fn reach(port: &Path) -> Result<(Cable, String, Option<String>), String> {
-    Cable::find(port, true, &|| Box::new(|| false)).map_err(|t| t.say(port))
+    Cable::find(port, cable::PATIENT, true, &|| Box::new(|| false)).map_err(|t| t.say(port))
 }
 
 /// The cable to the board at `port`, once it answered.
