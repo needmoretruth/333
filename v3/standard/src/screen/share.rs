@@ -108,7 +108,7 @@ impl Here {
 }
 
 /// Bytes as the window writes them.
-fn size(bytes: u64) -> String {
+pub(super) fn size(bytes: u64) -> String {
     if bytes >= 10_000_000_000 {
         format!("{} GB", crate::catalog::count(bytes / 1_000_000_000))
     } else if bytes >= 1_000_000_000 {
@@ -146,7 +146,7 @@ fn trouble(cx: &Cx<'_>, said: &str, own: bool) -> String {
 
 /// How far the running job `kind` has come: done and total bytes. The nano
 /// writes its output into a file of the home while it runs ([`crate::jobs::nano`]).
-fn progress(cx: &Cx<'_>, kind: &str) -> Option<(u64, u64)> {
+pub(super) fn progress(cx: &Cx<'_>, kind: &str) -> Option<(u64, u64)> {
     let text = std::fs::read_to_string(cx.home.join(format!("{}.out", crate::jobs::stem(kind)))).ok()?;
     let (done, total) = value(&text, "at")?.split_once(' ')?;
     Some((done.parse().ok()?, total.parse().ok()?))

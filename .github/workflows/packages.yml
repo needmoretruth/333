@@ -108,9 +108,9 @@ jobs:
         run: |
           set -euo pipefail
           v="${TAG#v}"
-          cargo build --release --locked -p n333-standard -p n333-pack
+          cargo build --release --locked -p n333-standard -p n333-install -p n333-pack
           mkdir -p ../../bin
-          cp target/release/333-standard ../../bin/
+          cp target/release/333-standard target/release/333-install ../../bin/
           install -m 755 "../../release/333-nano-$v-x86_64-linux" ../../bin/333-nano
           target/release/n333-pack modules ../../release x86_64-linux "$v" ../../modules
           target/release/n333-pack tree ../../bin ../../modules ../../transports ../../release ../../tree
@@ -149,7 +149,7 @@ jobs:
           set -euo pipefail
           cd packages
           ls -l
-          try='333-nano version && mkdir -m 700 /tmp/h && 333-nano --home /tmp/h module add /usr/lib/333/modules/333-mod-meet-*-x86_64-linux && ls /usr/lib/333/esp32'
+          try='333-nano version && 333-standard --version && /usr/lib/333/333-install --version && cat /usr/lib/333/package && mkdir -m 700 /tmp/h && 333-nano --home /tmp/h module add /usr/lib/333/modules/333-mod-meet-*-x86_64-linux && ls /usr/lib/333/esp32'
           docker run --rm -v "$PWD:/p:ro" ubuntu:22.04 bash -euc "apt-get update -qq && apt-get install -y -qq /p/*.deb >/dev/null && $try"
           docker run --rm -v "$PWD:/p:ro" fedora:latest bash -euc "dnf install -y -q /p/*.rpm >/dev/null && $try"
           docker run --rm -v "$PWD:/p:ro" archlinux:latest bash -euc "pacman -Sy --noconfirm >/dev/null && pacman -U --noconfirm /p/*.pkg.tar.zst >/dev/null && $try"
@@ -188,9 +188,9 @@ jobs:
         run: |
           set -euo pipefail
           v="${TAG#v}"
-          cargo build --release --locked -p n333-standard -p n333-pack
+          cargo build --release --locked -p n333-standard -p n333-install -p n333-pack
           mkdir -p ../../bin
-          cp target/release/333-standard.exe ../../bin/
+          cp target/release/333-standard.exe target/release/333-install.exe ../../bin/
           cp "../../release/333-nano-$v-x86_64-windows" ../../bin/333-nano.exe
           target/release/n333-pack modules ../../release x86_64-windows "$v" ../../modules
           target/release/n333-pack windows ../../bin ../../modules ../../transports ../../release "$v" ../../packages "C:/Program Files (x86)/Inno Setup 6/ISCC.exe"
@@ -204,6 +204,8 @@ jobs:
           $nano = Get-ChildItem -Recurse -Filter 333-nano.exe "$env:LOCALAPPDATA\Programs","$env:ProgramFiles" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $nano) { throw "333-nano.exe was not installed" }
           & $nano.FullName version
+          & (Join-Path $nano.DirectoryName 333-install.exe) --version
+          if ($LASTEXITCODE) { throw "333-install.exe does not run" }
       - uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
@@ -243,9 +245,9 @@ jobs:
           v="${TAG#v}"
           rustup target add ${{ matrix.target }}
           cargo build --release --locked -p n333-pack
-          cargo build --release --locked -p n333-standard --target ${{ matrix.target }}
+          cargo build --release --locked -p n333-standard -p n333-install --target ${{ matrix.target }}
           mkdir -p ../../bin
-          cp target/${{ matrix.target }}/release/333-standard ../../bin/
+          cp target/${{ matrix.target }}/release/333-standard target/${{ matrix.target }}/release/333-install ../../bin/
           install -m 755 "../../release/333-nano-$v-${{ matrix.arch }}-macos" ../../bin/333-nano
           target/release/n333-pack modules ../../release ${{ matrix.arch }}-macos "$v" ../../modules
           target/release/n333-pack macos ../../bin ../../modules ../../transports ../../release "$v" ../../app

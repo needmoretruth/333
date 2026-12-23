@@ -20,6 +20,7 @@ mod read;
 mod share;
 mod tag;
 mod tor;
+pub mod update;
 mod vpn;
 mod way;
 
@@ -187,6 +188,7 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
         let name = tr(cx.lang, "home.look");
         row(ui, tokens::ROW, |ui| drop(widgets::line(ui, RichText::new(name).size(tokens::TEXT))), |ui| look(ui, cx));
     });
+    update::door(ui, cx);
     modules::list(ui, cx);
     if pages::carried(cx) {
         pages::doors(ui, cx);

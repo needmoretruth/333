@@ -84,32 +84,40 @@ fn newest(reg: &Registry, key: &SourceKey, bases: &[String], via: Via, errors: &
     best
 }
 
-/// Brings the file of `entry` into `staged/`, from the first base that has it,
-/// resuming a part an earlier try left. Whether it is there and checked.
+/// Brings the file of `entry` into `staged/`, from the first base that has it.
+/// Whether it is there and checked.
 pub(crate) fn stage(staged: &Path, entry: &Entry, bases: &[String], via: Via, errors: &mut Vec<String>) -> bool {
-    let done = staged.join(entry.file_name());
-    if std::fs::read(&done).is_ok_and(|b| entry.matches(&b)) {
+    bring(staged, &entry.file_name(), entry.size, &|b| entry.matches(b), bases, via, errors)
+}
+
+/// Brings the file `name` of `size` bytes into `dir`, from the first base that has
+/// it, resuming a part an earlier try left. Whether it is there and `good`.
+pub(crate) fn bring(dir: &Path, name: &str, size: u64, good: &dyn Fn(&[u8]) -> bool, bases: &[String], via: Via, errors: &mut Vec<String>) -> bool {
+    let done = dir.join(name);
+    if std::fs::read(&done).is_ok_and(|b| good(&b)) {
         return true;
     }
-    let part: PathBuf = staged.join(format!("{}.part", entry.file_name()));
+    let part: PathBuf = dir.join(format!("{name}.part"));
     for base in bases {
         let Ok(mut f) = File::options().read(true).write(true).create(true).truncate(false).open(&part) else {
             errors.push(format!("{}: cannot be written", part.display()));
             return false;
         };
         let have = f.metadata().map_or(0, |m| m.len());
-        let from = if have >= entry.size { 0 } else { have };
-        if let Err(e) = http::fetch_into(&format!("{base}/{}", entry.file_name()), from, via, &mut f, entry.size) {
+        // A part as long as the file is whole already, or wrong.
+        if have < size
+            && let Err(e) = http::fetch_into(&format!("{base}/{name}"), have, via, &mut f, size)
+        {
             errors.push(e);
             continue;
         }
         drop(f);
-        if std::fs::read(&part).is_ok_and(|b| entry.matches(&b)) {
+        if std::fs::read(&part).is_ok_and(|b| good(&b)) {
             return std::fs::rename(&part, &done).is_ok();
         }
         // Whole but wrong: these bytes are not the signed file; start over elsewhere.
         let _ = std::fs::remove_file(&part);
-        errors.push(format!("{base}/{}: not the file the signed manifest names", entry.file_name()));
+        errors.push(format!("{base}/{name}: not the file the signed list names"));
     }
     false
 }
@@ -129,8 +137,10 @@ fn wanted<'m>(reg: &Registry, key: &SourceKey, m: &'m Manifest, node_version: &s
     out
 }
 
-/// Looks once. Returns what is staged and what went wrong on the way.
-pub(crate) fn run(reg: &Registry, mirrors: &[String], via: Via, node_version: &str) -> (Vec<Found>, Vec<String>) {
+/// Looks once. Returns what is staged and what went wrong on the way. `app`: this
+/// node is part of 333 Standard, which brings what 333 releases to a newer version
+/// as a whole ([`crate::app`]); here only what others release is looked for.
+pub(crate) fn run(reg: &Registry, mirrors: &[String], via: Via, node_version: &str, app: bool) -> (Vec<Found>, Vec<String>) {
     let staged = reg.dir.join("staged");
     let mut errors = Vec::new();
     if let Err(e) = std::fs::create_dir_all(&staged) {
@@ -138,6 +148,9 @@ pub(crate) fn run(reg: &Registry, mirrors: &[String], via: Via, node_version: &s
     }
     let mut found: Vec<Found> = Vec::new();
     for (url, key) in reg.trusted_sources() {
+        if app && n333_modkit::keyset::official_for(&key).is_some() {
+            continue;
+        }
         let bases = bases(&url, mirrors);
         let Some((m, from)) = newest(reg, &key, &bases, via, &mut errors) else { continue };
         for (what, e) in wanted(reg, &key, &m, node_version) {

@@ -75,13 +75,6 @@ fn look(home: &Home, sought: &Sought) -> Result<Vec<(Inception, u8)>, String> {
     }
     let _ = life::ask(home, "stop");
     life::wait_gone(home);
-    // The node removes its socket as it ends; its journal is free after.
-    for _ in 0..50 {
-        if !home.control().exists() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
     Ok(found)
 }
 

@@ -35,14 +35,15 @@ fn the_systemd_unit_runs_the_home_with_the_users_path_and_lingers() {
     assert!(text.contains("Environment=\"PATH=/home/u/.local/bin:/usr/bin\""));
     assert!(text.contains("Restart=on-failure") && text.contains("WantedBy=default.target"));
     assert!(text.contains("StandardOutput=append:/home/u/my 333%%/log"), "{text}");
-    assert_eq!(p.steps[1], run(&["systemctl", "--user", "enable", "--now", "333-nano-1a2b3c4d.service"]));
-    assert_eq!(p.steps[2], run(&["loginctl", "enable-linger"]));
-    assert_eq!(p.optional, vec![2], "linger may need polkit; the unit still runs from login");
+    assert_eq!(p.steps[1], run(&["systemctl", "--user", "enable", "333-nano-1a2b3c4d.service"]));
+    assert_eq!(p.steps[2], run(&["systemctl", "--user", "restart", "333-nano-1a2b3c4d.service"]), "also when the node before it is still ending");
+    assert_eq!(p.steps[3], run(&["loginctl", "enable-linger"]));
+    assert_eq!(p.optional, vec![3], "linger may need polkit; the unit still runs from login");
     let root = linux::register(&j, true);
     assert_eq!(root.files[0].0, PathBuf::from("/etc/systemd/system/333-nano-1a2b3c4d.service"));
     assert!(String::from_utf8(root.files[0].1.clone()).unwrap().contains("WantedBy=multi-user.target"));
-    assert_eq!(root.steps[1], run(&["systemctl", "enable", "--now", "333-nano-1a2b3c4d.service"]));
-    assert_eq!(root.steps.len(), 2, "no linger for a system unit");
+    assert_eq!(root.steps[2], run(&["systemctl", "restart", "333-nano-1a2b3c4d.service"]));
+    assert_eq!(root.steps.len(), 3, "no linger for a system unit");
 }
 
 #[test]

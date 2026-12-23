@@ -1,10 +1,10 @@
 //! The pages behind the first screen, by the header: this node's name, the
 //! believers, the connection and the settings; from the settings on to handing
-//! 333 on ([`super::share`]) and its writings ([`super::read`]), and from the
-//! name to its backup ([`super::backup`]). Each takes the window over, with a way
+//! 333 on ([`super::share`]), its writings ([`super::read`]) and the version
+//! ([`super::update`]), and from the name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, explained, manual, me, names, read, share, tag, way};
+use super::{Cx, backup, explained, manual, me, names, read, share, tag, update, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
@@ -31,6 +31,8 @@ pub(super) enum Page {
     Read,
     /// The name's backup.
     Backup,
+    /// The version, and newer ones.
+    Update,
 }
 
 fn id() -> Id {
@@ -86,7 +88,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         let back = match page {
             Page::Backup => Page::Name,
-            Page::Share | Page::Read => Page::Settings,
+            Page::Share | Page::Read | Page::Update => Page::Settings,
             _ => Page::Main,
         };
         open(ui, back);
@@ -104,6 +106,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         Page::Share => share::show(ui, cx),
         Page::Backup => backup::show(ui, cx),
+        Page::Update => update::show(ui, cx),
         Page::Read => read::show(ui, cx),
         Page::Main => {}
     }
@@ -128,8 +131,9 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
     }
     for (page, key) in DOORS.into_iter().rev() {
-        let on =
-            page == open_page || matches!(open_page, Page::Share | Page::Read) && page == Page::Settings || open_page == Page::Backup && page == Page::Name;
+        let on = page == open_page
+            || matches!(open_page, Page::Share | Page::Read | Page::Update) && page == Page::Settings
+            || open_page == Page::Backup && page == Page::Name;
         if widgets::menu_word(ui, &cx.t, tr(cx.lang, key), on && !reading, pad).clicked() {
             if open_page == Page::Backup {
                 backup::close(ui, cx);

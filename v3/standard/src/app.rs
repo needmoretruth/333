@@ -30,6 +30,8 @@ pub struct App {
     scene: screen::home::Scene,
     /// Where the machine appears to be, read once.
     guess: Option<crate::country::Guess>,
+    /// Whether the window has drawn itself.
+    opened: bool,
 }
 
 impl App {
@@ -51,6 +53,7 @@ impl App {
             ring: (None, f64::MIN),
             scene: screen::home::Scene::default(),
             guess: crate::country::guess(),
+            opened: false,
         }
     }
 
@@ -113,6 +116,22 @@ impl App {
     }
 }
 
+impl App {
+    /// A change of version passes from one window to the next: this one, drawn once,
+    /// says it runs, and closes when the one it opened has said so.
+    fn change_over(&mut self, ctx: &egui::Context, snap: &Snapshot) {
+        if !self.opened {
+            self.opened = true;
+            if self.home.is_dir() {
+                let _ = n333_modkit::update::Note::Opened.write(&self.home, crate::update::VERSION);
+            }
+        }
+        if snap.update.stage == Some(crate::update::Stage::Leave) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
 /// The window of the first screen, a page, or the manual over them.
 fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
@@ -125,7 +144,9 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
         let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
         Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, cx));
     }
-    CentralPanel::default().frame(Frame::new().fill(if picture { screen::home::ground(&t) } else { t.ground })).show(ui, |ui| {
+    let ground = if picture { screen::home::ground(&t) } else { t.ground };
+    screen::update::panel(ui, cx, ground);
+    CentralPanel::default().frame(Frame::new().fill(ground)).show(ui, |ui| {
         // The manual has a scroll of its own, so the page behind it stays where it was.
         if reading {
             screen::manual::window(ui, cx);
@@ -175,6 +196,7 @@ impl eframe::App for App {
         window(ui, &mut cx);
         let (orders, new_lang, new_theme) = (std::mem::take(&mut cx.orders), cx.new_lang, cx.new_theme);
         self.hand_on(orders, (expert, mine), new_lang, new_theme);
+        self.change_over(&ctx, &snap);
         if ring.is_some() {
             ctx.request_repaint();
         } else {

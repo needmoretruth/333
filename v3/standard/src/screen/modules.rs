@@ -98,12 +98,13 @@ pub(super) fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
 /// order, then those the user added. Outside expert mode an expert one is listed
 /// only while it is on. The board's is always listed: a board the system does not
 /// find is when its row is needed most. The Tor the app carries is a way to connect, not a module to switch
-/// ([`super::way`]), and the one that keeps the installers has its switch on their
-/// page ([`super::share`]).
+/// ([`super::way`]), the one that keeps the installers has its switch on their
+/// page ([`super::share`]), the one that looks for newer versions on the version's
+/// ([`super::update`]).
 fn listed(cx: &Cx<'_>) -> Vec<String> {
     let carried = |n: &str| cx.snap.installed.iter().any(|(i, _)| i == n);
     let wanted = |k: &Known| *cx.expert || state(cx, k.name).0 || !k.expert;
-    let elsewhere = [crate::entry::TOR, pages::MODULE];
+    let elsewhere = [crate::entry::TOR, pages::MODULE, crate::update::MODULE];
     let mut names: Vec<String> = KNOWN.iter().filter(|k| !elsewhere.contains(&k.name) && carried(k.name) && wanted(k)).map(|k| k.name.to_string()).collect();
     names.extend(cx.snap.installed.iter().filter(|(n, _)| modules::of(n).is_none()).map(|(n, _)| n.clone()));
     names

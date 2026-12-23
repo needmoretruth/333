@@ -80,7 +80,7 @@ pub fn belongs(path: &str, target: &str) -> bool {
     if target.ends_with("-macos") {
         return match parts.as_slice() {
             ["Contents", "Info.plist"] | ["Contents", "_CodeSignature", "CodeResources"] => true,
-            ["Contents", "MacOS", name] => program(name, &["333-standard", "333-nano"]),
+            ["Contents", "MacOS", name] => program(name, &["333-standard", "333-nano", crate::update::PROGRAM]),
             ["Contents", "Resources", name] => *name == "333-standard.icns" || program(name, &["lyrebird", "snowflake-client"]) || notice(name),
             ["Contents", "Resources", "modules", name] => module(name),
             ["Contents", "Resources", "esp32", name] => image(name),
@@ -90,7 +90,7 @@ pub fn belongs(path: &str, target: &str) -> bool {
     match parts.as_slice() {
         [name] => {
             program(name, &["333-standard", "333-nano", "lyrebird", "snowflake-client"])
-                || (target.ends_with("-windows") && *name == "333-standard.ico")
+                || (target.ends_with("-windows") && (*name == "333-standard.ico" || program(name, &[crate::update::PROGRAM])))
                 || (target.ends_with("-linux") && ["install.sh", "333-standard.png"].contains(name))
         }
         ["modules", name] => module(name),
@@ -104,7 +104,7 @@ pub fn belongs(path: &str, target: &str) -> bool {
 #[must_use]
 pub fn runs(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or_default();
-    ["333-standard", "333-nano", "lyrebird", "snowflake-client", "install.sh"].contains(&name.strip_suffix(".exe").unwrap_or(name))
+    ["333-standard", "333-nano", "lyrebird", "snowflake-client", "install.sh", crate::update::PROGRAM].contains(&name.strip_suffix(".exe").unwrap_or(name))
 }
 
 impl App {
@@ -129,6 +129,16 @@ impl App {
                 None
             }
         })
+    }
+
+    /// Whether it is a macOS app.
+    pub(crate) fn is_mac(&self) -> bool {
+        self.laid == Laid::Mac
+    }
+
+    /// Whether its files lie in one folder.
+    pub(crate) fn is_flat(&self) -> bool {
+        self.laid == Laid::Flat
     }
 
     /// The Linux app under the folder `usr` of a package not installed.

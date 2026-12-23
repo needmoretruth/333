@@ -481,7 +481,7 @@ pub fn section(ui: &mut Ui, t: &Tokens, text: &str) {
 }
 
 /// How wide [`button`] draws `text`.
-fn button_width(ui: &Ui, text: &str) -> f32 {
+pub fn button_width(ui: &Ui, text: &str) -> f32 {
     let g = ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::TEXT, medium()), Color32::PLACEHOLDER);
     g.size().x + 2.0 * f32::from(tokens::CARD_X)
 }

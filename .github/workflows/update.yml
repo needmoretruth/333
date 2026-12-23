@@ -1,0 +1,91 @@
+# An installed 333 Standard brought to a newer version and back, on every system
+# (v3/spec/modules.md, section 8): releases made of this source with keys of the
+# run's own (packaging/update-test), served on the machine itself, installed for real.
+name: update
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - packaging/update-test/**
+      - v3/standard/install/**
+      - v3/standard/packaging/**
+      - v3/standard/src/update.rs
+      - v3/modules/update/**
+      - v3/crates/modkit/src/update.rs
+      - .github/workflows/update.yml
+
+env:
+  CARGO_TERM_COLOR: never
+  SPEED: --config profile.release.lto=false --config profile.release.codegen-units=16
+
+jobs:
+  linux:
+    name: Fedora, Ubuntu and Arch
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y pkg-config libwayland-dev libxkbcommon-dev rpm
+      - name: Three releases
+        shell: bash
+        run: |
+          set -euo pipefail
+          make=packaging/update-test/make.sh
+          $make prepare work
+          $make build work 0.333.98
+          $make build work 0.333.99
+          $make as work 0.333.99 0.333.100
+          for k in fedora ubuntu arch; do docker build -q -t update-$k -f packaging/update-test/Containerfile.$k packaging/update-test; done
+          docker build -q -t update-makepkg - <<< $'FROM update-arch\nRUN pacman -Sy --noconfirm --needed base-devel >/dev/null && useradd -m builder'
+          for v in 0.333.98 0.333.99 0.333.100; do
+            $make pack work $v deb
+            $make pack work $v rpm
+            docker run --rm -v "$PWD:$PWD" update-makepkg bash -euc "chown -R builder '$PWD/work/$v'; su builder -c '$PWD/$make pack $PWD/work $v arch'"
+            sudo chown -R "$USER" work
+            $make release work $v
+          done
+      - name: Each system goes to the new version and back, with no network
+        run: |
+          for t in "fedora rpm" "ubuntu deb" "arch arch"; do
+            set -- $t
+            docker run --rm --network none -v "$PWD/work:/w" -v "$PWD/packaging/update-test:/t:ro" "update-$1" bash /t/linux.sh "$2"
+          done
+
+  mac:
+    name: macOS
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          set -euo pipefail
+          make=packaging/update-test/make.sh
+          $make prepare work
+          $make build work 0.333.98
+          $make build work 0.333.99
+          $make as work 0.333.99 0.333.100
+          for v in 0.333.98 0.333.99 0.333.100; do $make pack work $v macos; $make release work $v; done
+          $make serve work & sleep 2
+          packaging/update-test/mac.sh work
+
+  windows:
+    name: Windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          set -euo pipefail
+          [ -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup -y --no-progress
+          make=packaging/update-test/make.sh
+          $make prepare work
+          $make build work 0.333.98
+          $make build work 0.333.99
+          for v in 0.333.98 0.333.99; do $make pack work $v windows; $make release work $v; done
+      - shell: pwsh
+        run: |
+          $server = Start-Process -PassThru python -ArgumentList 'packaging/update-test/serve.py', 'work/server'
+          Start-Sleep 2
+          packaging/update-test/windows.ps1 -Work (Resolve-Path work)
+          Stop-Process $server

@@ -32,7 +32,7 @@
 
 먼저 노드를 하나 실행합니다. 공식 프로그램은 세 가지이고 [the333.dev/ko/start](https://the333.dev/ko/start)에서 내 컴퓨터에 맞는 것을 받으세요.
 
-- **333 Standard**: 데스크톱 앱입니다. Windows, macOS, Linux(Ubuntu, Fedora, Arch)용이 있습니다. 설치하고 열어서 **시작하기**를 누르세요.
+- **333 Standard**: 데스크톱 앱입니다. Windows, macOS, Linux(Ubuntu, Fedora, Arch)용이 있습니다. 설치하고 열어서 **시작하기**를 누르세요. 새 버전이 나오면 앱이 알려 주고, **업데이트**를 누르면 이름과 설정은 그대로 두고 바뀝니다.
 - **333-nano**: 터미널에서 쓰는 작은 프로그램입니다. Linux와 macOS에서 돌아가고 Windows에서는 WSL2에서 돌아갑니다.
 - **nano zero**: ESP32-S3 보드(플래시 16MB, PSRAM 8MB)에서 돌아갑니다. 333 Standard나 333-nano로 설치합니다. 보드를 꽂으면 333 Standard에 나옵니다.
 

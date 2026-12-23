@@ -128,6 +128,8 @@ before 0.12 read it.
 
 - Nothing changes by itself. Every add, update, reinstall and removal is a
   command the user typed; a node never updates a module or itself on its own.
+  333 Standard is brought to a newer version as a whole (section 8): when its user
+  presses the button, or while its window is closed when they chose that.
 - A module updates only from the key it was installed with, and only to a
   higher version. Reinstall fetches the same version again; a source that no
   longer has it is refused rather than moved to another version.
@@ -207,7 +209,10 @@ before 0.12 read it.
   downloads newer files into `modules/staged/` (resuming a part an earlier try
   left) and states a `notice` naming the command that installs them. It never
   installs: the manager takes a staged file only when the user asks for that
-  version, and checks it again.
+  version, and checks it again. Beside a node that is part of an installed 333
+  Standard it looks for a newer 333 Standard instead of the node and modules of the
+  official source, which come with the app; modules of other sources it looks for as
+  before.
 
 ## 5. Tor mode (default; design 11.2)
 
@@ -238,7 +243,7 @@ first byte for byte.
 | `install/` | 333 Standard for each system |
 | `nano/` | the node and its modules for each system, with the manifests of section 3 |
 | `board/` | the ESP32-S3 images |
-| `read/` | the Scripture and the other writings, as pages and as text |
+| `read/` | the Scripture and the other writings, as pages and as text, and from 0.333.2 `333-news.txt`, what the version made better (section 8) |
 | `source/333-<version>.tar.gz` | the source of the release |
 | `app/` | the signed list of installed apps (section 7), from 0.333.2 |
 | `LICENSE`, `NOTICE`, `THIRD-PARTY.md`, `SHA256SUMS` | as in the release |
@@ -332,3 +337,99 @@ copy, `share forget` deletes what is kept. Downloads go the way the node goes: w
 Tor or a VPN chosen and off, nothing leaves. The window asks which release is the
 newest when its export page is opened, at most once a day. Switched on, the module
 looks for a newer copy once a day and downloads it.
+
+## 8. A newer 333 Standard (default)
+
+An installed 333 Standard is brought to a newer version by its system's own
+installer file, from inside its window. What decides whether a file may be installed
+is the signed list of the whole copy (section 6), `333-copy.txt` with
+`333-copy.sig`: it names every installer of a release with its size and three digests
+under the three signatures of the key set. The files are attached to each release;
+nothing else is asked of a server.
+
+**Looking.** The module `update` fetches the list from
+`releases/latest/download/` (and from mirrors the user lists), on its own schedule and
+when the window asks (`333-nano update --lines look`). It takes a list only with all
+three signatures, and passes over one issued before the newest it has seen. When its
+version is higher it fetches `333-news.txt` too:
+
+```
+333-news 1
+version <version>
+en <what is better; a line each, of which the window shows three>
+ko <the same in Korean>
+```
+
+The words are shown only when the signed list names this very file. What was found
+lies in `modules/update/app/` in the home (`state`), where the window reads it. With the window
+closed the system shows one notice for each version. Switching the module `update`
+off ends the looking and the notices.
+
+**Downloading.** `333-nano update --lines get` fetches the installer for this system
+into `modules/update/app/<version>/`, resumed where it stopped, and beside it the one of the
+version that runs, to go back to. A file with other bytes than the list says is
+deleted. All of this goes the way the node goes: with Tor or a VPN chosen and off,
+nothing leaves.
+
+**Installing.** `333-install`, a program inside the app, installs and does nothing
+else. It takes no word for what it is handed: it reads the list, the signatures and
+the installer itself, with the keys built into it, and refuses
+
+- a list without all three signatures, or a file that differs from its line in size
+  or any digest;
+- a file the list names for another system or another kind of package;
+- a version that is not higher than the installed one, and a list older than the
+  newest it has installed from. The installed version itself goes in again only where
+  a computer that went off left it half in: programs of two versions, or a package
+  manager that lists two or none.
+
+What it checked is what is installed. It reads the file once into memory, checks
+those bytes, writes them to a new file only it can write to, and hands the system that
+one: on Linux in `/var/lib/333-standard`, a folder of root; on a Mac in a new folder
+closed to others; on Windows a file it holds open so that nobody can change it, checked
+again through that handle. Changing the downloaded file afterwards changes nothing.
+
+| system | how it is installed | who allows it |
+|---|---|---|
+| Fedora, RHEL, openSUSE | `rpm -U FILE` | polkit's window |
+| Debian, Ubuntu | `apt-get install FILE` with no source | polkit's window |
+| Arch | `pacman -U FILE` with no repository | polkit's window |
+| macOS | the app in the disk image changes places with the installed one in one step (`renamex_np`) | macOS's window, only where the folder is not the user's |
+| Windows | the installer, for this user alone | nobody |
+
+On Linux the package manager installs it, so the system goes on knowing what it has,
+and it is asked for nothing on the network. Each package says its kind in
+`/usr/lib/333/package`. A 333 Standard without that file came from the system's own
+packages: the window says a newer version is out and leaves it to them. An app handed
+on as files (section 7) is told to download an installer. polkit's window is asked for
+two programs: `/usr/lib/333/update`, which can only install a newer version 333
+signed, and `/usr/lib/333/333-install`, which goes back or changes the choice below.
+
+**After it.** `333-install` runs the new programs; when they do not say their version
+it puts the installer before back. The new window writes that it is open, and only
+then does the old one close. When it does not open within a minute, Windows goes back
+by itself and the other systems offer it. The node starts again as the new version. The
+home is not touched by any of this: a name, its keys, its backup and the settings are
+in no installer and in no place an installer writes to, so a power cut on the way costs
+at most the change of version, which the next try finishes. rpm and dpkg put the files in
+place at once, so the programs run after any cut. pacman takes the old files away and
+writes the new ones one by one, and a cut in that moment can leave the app without its
+programs, the name and the settings untouched. Then, as root, with the installer that was
+downloaded or a new one:
+
+```sh
+rm -f /var/lib/pacman/db.lck
+rm -rf /var/lib/pacman/local/333-standard-*
+pacman -U --overwrite 'usr/*' 333-standard-x86_64.pkg.tar.zst
+```
+
+**Going back.** The installer of the version before is kept, and its signature checked
+again when it is used. A version gone back from or put off is not offered again; the
+next one is. The modules go back with the app (`module rollback`).
+
+**By itself.** `module set update auto yes` (a switch in the window, off to begin with)
+installs a newer version while the window is closed, and tells the user afterwards. On
+Linux switching it on asks for the password once and writes a polkit rule that lets
+this user alone run `/usr/lib/333/update` without one; switching it off, or removing
+the package, takes the rule away. An update that fails this way is told of and not
+tried again by itself.
