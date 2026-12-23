@@ -246,8 +246,9 @@ fn fact(ui: &mut Ui, cx: &Cx<'_>, name: &str, value: &str) {
     note(ui, RichText::new(value).size(tokens::LABEL).color(cx.t.ink));
 }
 
-/// A refused copy: that it is not to be used, what to do now, and why.
-fn refusal(ui: &mut Ui, cx: &mut Cx<'_>, r: &Refused) {
+/// A refused copy: that it is not to be used, what to do now, and why. With a
+/// good one `kept` there is nothing left to get.
+fn refusal(ui: &mut Ui, cx: &mut Cx<'_>, r: &Refused, kept: bool) {
     let (lang, t) = (cx.lang, cx.t);
     let (head, now) = if r.path.is_none() { ("share.stop.kept", "share.stop.kept.now") } else { ("share.stop", "share.stop.now") };
     let (why, about) = value(&r.said, "trouble").and_then(|l| l.split_once(' ')).unwrap_or(("unsigned", ""));
@@ -263,6 +264,9 @@ fn refusal(ui: &mut Ui, cx: &mut Cx<'_>, r: &Refused) {
         }
         if let Some(p) = &r.path {
             fact(ui, cx, "share.stop.where", p);
+        }
+        if r.path.is_some() && kept {
+            return;
         }
         ui.add_space(18.0);
         if r.path.is_none() {
@@ -313,14 +317,14 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     };
     let refused = refused(ui, cx, &here);
     if let Some(r) = refused.iter().find(|r| r.path.is_none()) {
-        refusal(ui, cx, r);
+        refusal(ui, cx, r, here.copy.is_some());
         return;
     }
     // What is offered is never a copy that was refused.
     here.found.retain(|(_, f)| !refused.iter().filter_map(|r| r.path.as_ref()).any(|p| in_it(f, p)));
     let bad = refused.last().filter(|_| !runs(cx, GET) && !runs(cx, TAKE));
     if let Some(r) = bad {
-        refusal(ui, cx, r);
+        refusal(ui, cx, r, here.copy.is_some());
         // Another panel follows; a section brings its own room.
         if here.copy.is_some() || !here.found.is_empty() {
             ui.add_space(20.0);
