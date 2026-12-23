@@ -35,16 +35,22 @@ impl Ink {
         let first = u32::try_from(self.mesh.vertices.len()).unwrap_or(u32::MAX);
         let [wide_a, wide_b] = width;
         let [ink_a, ink_b] = colour;
+        // No wider than its softened edges it has no middle to draw: most of a crowd.
+        let thin = wide_a.max(wide_b) <= self.soft;
         for (at, wide, ink) in [(a, wide_a, ink_a), (b, wide_b, ink_b)] {
             // Thinner than a pixel it is as wide as one, and fainter.
             let ink = ink.gamma_multiply((wide / self.soft).min(1.0));
             let core = (wide - self.soft).max(0.0) / 2.0;
-            for (off, ink) in [(-core - self.soft, Color32::TRANSPARENT), (-core, ink), (core, ink), (core + self.soft, Color32::TRANSPARENT)] {
-                self.corner(at + side * off, ink);
+            self.corner(at + side * (-core - self.soft), Color32::TRANSPARENT);
+            self.corner(at - side * core, ink);
+            if !thin {
+                self.corner(at + side * core, ink);
             }
+            self.corner(at + side * (core + self.soft), Color32::TRANSPARENT);
         }
-        for k in 0..3 {
-            let (p, q) = (first + k, first + k + 4);
+        let across = if thin { 3 } else { 4 };
+        for k in 0..across - 1 {
+            let (p, q) = (first + k, first + k + across);
             self.mesh.indices.extend([p, p + 1, q, p + 1, q + 1, q]);
         }
     }

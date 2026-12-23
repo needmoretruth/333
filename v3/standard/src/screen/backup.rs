@@ -148,7 +148,9 @@ pub(super) fn close(ui: &Ui, cx: &mut Cx<'_>) {
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let title = RichText::new(tr(lang, "backup.title")).family(strong()).size(t.look.hero).color(t.ink);
-    row(ui, 30.0, |ui| named(ui, cx, "backup.title", title), |_| ());
+    // A look with larger names needs more than the window's own row.
+    let tall = 30.0_f32.max(t.look.hero * if super::chrome::is_line(&t) { 1.45 } else { 1.0 });
+    row(ui, tall, |ui| named(ui, cx, "backup.title", title), |_| ());
     ui.add_space(16.0);
     manual::under(ui, cx, "backup.title");
     let here = matches!(cx.snap.backup, Some(Place::Computer | Place::Folder));
