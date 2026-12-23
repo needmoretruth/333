@@ -278,7 +278,10 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
         let whole = (CONTENTS + 56.0 + LINE).min(room);
         let left = ui.max_rect().left() + (ui.available_width() - whole) / 2.0;
         let (top, bottom) = (ui.max_rect().top(), ui.max_rect().bottom());
-        let mut head = ui.new_child(UiBuilder::new().id_salt("manual-head").max_rect(Rect::from_min_max(pos2(left, top), pos2(left + whole, bottom))));
+        // The header stands where it does on every other page.
+        let side = f32::from(super::side(ui.available_width()));
+        let span = Rect::from_min_max(pos2(ui.max_rect().left() + side, top), pos2(ui.max_rect().right() - side, bottom));
+        let mut head = ui.new_child(UiBuilder::new().id_salt("manual-head").max_rect(span));
         head.spacing_mut().item_spacing.y = 0.0;
         header(&mut head, cx);
         let under = head.min_rect().bottom();

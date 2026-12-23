@@ -140,6 +140,12 @@ fn section_explained(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
     manual::under(ui, cx, key);
 }
 
+/// The empty room at each side of a window this wide.
+#[must_use]
+pub const fn side(width: f32) -> i8 {
+    if width >= 700.0 { tokens::PAGE * 2 } else { tokens::PAGE }
+}
+
 /// Whether the picture of the first screen fills the window.
 pub fn on_picture(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     !first::wanted(cx) && !backup::fresh(cx) && pages::is_home(ui, cx)

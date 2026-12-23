@@ -116,7 +116,7 @@ impl App {
 /// The window of the first screen, a page, or the manual over them.
 fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
-    let side = if ui.available_width() >= 700.0 { tokens::PAGE * 2 } else { tokens::PAGE };
+    let side = screen::side(ui.available_width());
     let page = Margin { left: side, right: side, top: 0, bottom: 0 };
     // The picture stands in the dark, its own light in the middle.
     let reading = screen::manual::reading(ui.ctx());
