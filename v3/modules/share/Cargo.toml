@@ -1,0 +1,28 @@
+[package]
+name = "n333-mod-share"
+description = "333-mod-share: hand the whole of 333 to the next person as one folder: take a copy, check it with no internet, give it on, read the Scripture."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-mod-share"
+path = "src/main.rs"
+
+[dependencies]
+n333-modkit.workspace = true
+tokio.workspace = true
+n333-fetch = { path = "../fetch" }
+# A copy as one file. Stored only: what it holds is compressed already, and
+# without a compressor a copy is made byte for byte the same everywhere. MIT.
+zip = { version = "9.10", default-features = false }
+# The free space of a drive, on every system. MIT OR Apache-2.0.
+fs4 = "1.1"
+
+[dev-dependencies]
+n333-crypto = { path = "../../crates/crypto" }
+
+[lints]
+workspace = true

@@ -3,6 +3,7 @@
 //! explanation opens from its "i".
 
 mod board;
+mod choose;
 pub mod draft;
 mod expert;
 mod extra;
@@ -11,6 +12,9 @@ mod me;
 mod modules;
 mod name;
 mod names;
+mod pages;
+mod read;
+mod share;
 mod status;
 mod tag;
 mod tor;
@@ -159,7 +163,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                 // A home without an identity makes one here first.
                 if first::wanted(cx) {
                     first::show(ui, cx);
-                } else {
+                } else if !pages::show(ui, cx) {
                     first::backup(ui, cx);
                     first::restored(ui, cx);
                     me::show(ui, cx);
@@ -168,6 +172,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                     modules::list(ui, cx);
                     tag::sample(ui, cx);
                     names::show(ui, cx);
+                    pages::doors(ui, cx);
                     ui.add_space(tokens::GAP_CARD);
                     expert_switch(ui, cx);
                     if *cx.expert {

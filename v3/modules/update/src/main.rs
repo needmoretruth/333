@@ -18,15 +18,14 @@
 #![forbid(unsafe_code)]
 
 mod check;
-mod http;
 #[cfg(test)]
 mod tests;
 
-use http::Via;
+use n333_fetch::Held;
 use n333_modkit::link::Order;
-use n333_modkit::{Link, Message, Registry, Way};
+use n333_modkit::{Link, Message, Registry};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -54,27 +53,12 @@ fn config(setup: &Message) -> Config {
     }
 }
 
-/// How to reach the sources: through the Tor module when there is one (and
-/// only once it is ready), else through the node's VPN proxy under the VPN lock
-/// (which lets nothing out while the VPN is off), else straight out where the
-/// home connects directly (`n333_modkit::way`). `None`: wait.
-fn route(node_home: &Path, vpn: Option<std::net::SocketAddr>) -> Option<Via> {
-    let t = match n333_modkit::way(node_home).ok()? {
-        Way::Tor(t) => t,
-        // The node's proxy goes through the VPN alone, or refuses while the node is held back.
-        Way::Held(_) | Way::Vpn => return vpn.map(Via::Socks),
-        Way::Direct => return Some(vpn.map_or(Via::Direct, Via::Socks)),
-    };
-    let text = n333_modkit::os::request(&n333_modkit::os::control_path(node_home), "status", Duration::from_secs(5))?;
-    let line = text.lines().find_map(|l| l.strip_prefix(&format!("transport {t} ")))?;
-    let socks = line.split(' ').find_map(|w| w.strip_prefix("socks="))?.parse().ok()?;
-    line.contains("ready=1").then_some(Via::Socks(socks))
-}
-
 /// One look, off the async thread; the lines for the node.
 async fn look(c: &Config) -> Vec<(String, String)> {
-    let Some(via) = route(&c.node_home, c.vpn) else {
-        return vec![("ready".into(), "1".into()), ("notice".into(), "waiting for Tor before looking for new versions".into())];
+    let via = match n333_fetch::route(&c.node_home, c.vpn) {
+        Ok(v) => v,
+        Err(Held::Tor(_)) => return vec![("ready".into(), "1".into()), ("notice".into(), "waiting for Tor before looking for new versions".into())],
+        Err(e) => return vec![("ready".into(), "1".into()), ("notice".into(), e.to_string())],
     };
     let (home, mirrors, version) = (c.node_home.clone(), c.mirrors.clone(), c.node_version.clone());
     let (found, errors) = tokio::task::spawn_blocking(move || check::run(&Registry::of_home(&home), &mirrors, via, &version))

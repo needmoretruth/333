@@ -1,0 +1,89 @@
+//! Choosing a folder or a file in the system's own window, and dropping one on
+//! this one.
+
+use egui::{Id, Ui};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// A window that ends faster than a hand could close it never opened.
+const TOO_FAST: Duration = Duration::from_millis(400);
+
+/// What came of the window asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Chosen {
+    /// This path.
+    Path(String),
+    /// Nothing: it was closed.
+    Nothing,
+    /// The system has no such window.
+    NoWindow,
+}
+
+type Slot = Arc<Mutex<Option<Chosen>>>;
+
+fn chosen(path: Option<PathBuf>, took: Duration) -> Chosen {
+    match path {
+        Some(p) => Chosen::Path(p.display().to_string()),
+        None if took < TOO_FAST => Chosen::NoWindow,
+        None => Chosen::Nothing,
+    }
+}
+
+/// Opens the system's window for the question `id`, unless it is open: for a
+/// folder, or for a zip file.
+pub(super) fn ask(ui: &Ui, id: Id, title: &str, zip: bool) {
+    if ui.data(|d| d.get_temp::<Slot>(id)).is_some() {
+        return;
+    }
+    let slot = Slot::default();
+    ui.data_mut(|d| d.insert_temp(id, Arc::clone(&slot)));
+    let dialog = rfd::AsyncFileDialog::new().set_title(title);
+    // Made here: macOS opens its windows from the main thread only.
+    let folder = (!zip).then(|| dialog.clone().pick_folder());
+    let file = zip.then(|| dialog.add_filter("ZIP", &["zip"]).pick_file());
+    let (ctx, from) = (ui.ctx().clone(), Instant::now());
+    std::thread::spawn(move || {
+        let got = folder.and_then(pollster::block_on).or_else(|| file.and_then(pollster::block_on));
+        let got = chosen(got.map(|h| h.path().to_path_buf()), from.elapsed());
+        *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(got);
+        ctx.request_repaint();
+    });
+}
+
+/// The answer to `id`, once.
+pub(super) fn answer(ui: &Ui, id: Id) -> Option<Chosen> {
+    let slot = ui.data(|d| d.get_temp::<Slot>(id))?;
+    let got = slot.lock().unwrap_or_else(PoisonError::into_inner).take()?;
+    ui.data_mut(|d| d.remove_temp::<Slot>(id));
+    Some(got)
+}
+
+/// Whether something can be dropped on the window: the window toolkit does not
+/// take a drop on Wayland.
+pub(super) fn takes_a_drop() -> bool {
+    !cfg!(target_os = "linux") || ["WAYLAND_DISPLAY", "WAYLAND_SOCKET"].iter().all(|v| std::env::var_os(v).is_none_or(|v| v.is_empty()))
+}
+
+/// What was dropped on the window in this frame.
+pub(super) fn dropped(ui: &Ui) -> Option<String> {
+    let p = ui.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()))?;
+    (!p.as_os_str().is_empty()).then(|| p.display().to_string())
+}
+
+/// Whether something is held over the window.
+pub(super) fn held_over(ui: &Ui) -> bool {
+    ui.input(|i| !i.raw.hovered_files.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_that_never_opened_is_told_from_one_that_was_closed() {
+        assert_eq!(chosen(None, Duration::from_millis(5)), Chosen::NoWindow);
+        assert_eq!(chosen(None, Duration::from_secs(2)), Chosen::Nothing);
+        assert_eq!(chosen(Some("/a b".into()), Duration::ZERO), Chosen::Path("/a b".into()));
+    }
+}

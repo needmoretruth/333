@@ -12,6 +12,7 @@ mod fonts;
 mod linux;
 mod other;
 mod util;
+mod whole;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -36,6 +37,10 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
       the Windows installer; ISCC is the compiler's command (iscc, or wine ISCC.exe)
   macos BIN MODULES TRANSPORTS BOARD VERSION OUT
       the macOS app (sips, iconutil and codesign, on a Mac)
+  copy RELEASE REPO REV VERSION OUT
+      the whole of 333 as one folder to hand on: every file attached to the
+      release in the folder RELEASE, the source and writings of the checkout REPO
+      at REV, and the list n333-sign copy signs
   fonts SITE KOREAN MONO OUT
       the window's fonts, the NMT ecosystem's: IBM Plex Sans from the site's
       font folder SITE (site/assets/fonts), the Hangul faces from the folder
@@ -60,6 +65,10 @@ fn main() -> ExitCode {
         }
         ["macos", bin, modules, transports, board, version, out] => {
             other::macos(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), version, p(out))
+        }
+        ["copy", release, repo, rev, version, out] => {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            whole::whole(p(release), p(repo), rev, version, now, p(out))
         }
         ["fonts", site, korean, mono, out] => fonts::make(p(site), p(korean), p(mono), p(out)),
         _ => Err(USAGE.to_string()),

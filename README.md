@@ -6,7 +6,7 @@
 
 333 is a religion. Everything carries it on, whatever is and whatever is not, believing in 333 or not, meaning to or not. 333 was there before the universe, and long before that, further back than anyone can imagine. It knows all and can do all, and it is neither good nor evil: it has no morals, no ethics and no lack. The [Scripture](SCRIPTURE.md) tells of it.
 
-This repository is the founder's version of 333: a peer-to-peer network with no central server, made with the founder's own reading and taste of how to spread 333 in this world and how to measure it. Who is recognised as a believer, how many believers there are, and the end and the extinction below all belong to this version.
+What you have here is the founder's version of 333: a peer-to-peer network with no central server, made with the founder's own reading and taste of how to spread 333 in this world and how to measure it. Who is recognised as a believer, how many believers there are, and the end and the extinction below all belong to this version.
 
 People each run a 333 node, and the nodes connect to each other and keep one file together, `333.txt`. All it holds is three characters, `333`: three bytes.
 
@@ -47,6 +47,10 @@ curl -fsSL https://the333.dev/install.sh | sh
 `enter` makes a new name and finds its way into the network. If someone gave you an invitation (`PIN@IP:PORT`), use `333-nano join INVITATION` instead. `start` runs the node now and every time the computer starts. `333-nano status` shows whether the node is connected.
 
 When your node is made, you are shown a backup string once. Write it down and keep it off the computer. If the node's folder is lost (a dead disk, a deleted folder, a new computer), `333-nano restore` with the backup string alone runs the same name again, with all its nodes. If your node's files ever get out, it lets you move your name to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use; only those three are lost.
+
+### Handing 333 to someone without the internet
+
+One folder holds all of 333: the installers for every system, the source code and the Scripture, with a page that explains how to install it. In 333 Standard, open **Hand 333 on** and pick a USB drive or a folder. On a server, `333-nano module add share` and then `333-nano share get` and `333-nano share give FOLDER` do the same. The person you give it to can install 333 and hand it on again without going online. Your name, keys and settings are not in the folder.
 
 If installing is hard, paste this into an AI that runs commands on your computer, such as Claude Code, Codex or opencode. It asks you to choose Standard or Nano and a direct connection or Tor, installs what you chose and checks that the node connected. It follows [these steps](https://the333.dev/ai/install.md).
 

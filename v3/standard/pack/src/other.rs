@@ -6,12 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The official modules every package carries: update, archive, meet, arti
-/// (Tor built in) and esp32 (a board on the USB cable). Standard installs all
+/// (Tor built in), esp32 (a board on the USB cable) and share (a whole copy of 333
+/// to hand on, and the Scripture). Standard installs all
 /// but the update notifier switched off: a node with a Tor module on connects
 /// only through it, so turning it on is the user's choice, made after the
 /// warning where Tor is blocked. 333-mod-tor needs a tor program and stays for
 /// those who install one.
-const MODULES: [&str; 5] = ["update", "archive", "meet", "arti", "esp32"];
+const MODULES: [&str; 6] = ["update", "archive", "meet", "arti", "esp32", "share"];
 
 /// The board firmware images the ESP32 module writes: headless and with the
 /// screen, each whole and as the app alone.

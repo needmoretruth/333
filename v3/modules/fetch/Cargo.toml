@@ -1,0 +1,19 @@
+[package]
+name = "n333-fetch"
+description = "Downloads for the modules that bring files: HTTPS that resumes, through Tor or the VPN when the node uses one."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+n333-modkit.workspace = true
+rustls.workspace = true
+# The operating system's own certificate store (Windows, macOS; on Linux the
+# system's CA files), so new and retired authorities reach this program with
+# the system's updates. MIT OR Apache-2.0.
+rustls-platform-verifier = "0.7"
+
+[lints]
+workspace = true

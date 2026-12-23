@@ -7,13 +7,15 @@
 #                   is rustls.
 #   333-mod-update  the heavy updater: HTTPS of its own (rustls), mirrors,
 #                   resumed downloads, rollback.
+#   333-mod-share   a whole copy of 333 to hand on by folder: it downloads one
+#                   with the updater's HTTPS (fetch/), and carries the Scripture.
 #
 # Each is its own program; the node reaches it only through the module socket
 # (n333-modkit, shared by path with the main workspace).
 
 [workspace]
 resolver = "3"
-members = ["archive", "arti", "update"]
+members = ["archive", "arti", "fetch", "share", "update"]
 
 [workspace.package]
 version = "0.333.0"
@@ -46,14 +48,10 @@ too_many_lines = "warn"
 [profile.dev]
 debug = "line-tables-only"
 
+# Dependencies optimised, as in the main workspace: the tests sign, hash and make
+# whole trees of one-time keys, and unoptimised each takes minutes.
 [profile.dev.package."*"]
 debug = false
-
-# The archive's tests sign and hash: unoptimised SLH-DSA takes seconds a signature.
-[profile.dev.package.slh-dsa]
-opt-level = 3
-
-[profile.dev.package.sha2]
 opt-level = 3
 
 [profile.dev.package.n333-crypto]

@@ -12,5 +12,10 @@ publish = false
 # Fonts: reads WOFF2, makes a static instance of a variable font, subsets (Apache-2.0).
 allsorts = { version = "0.17", default-features = false, features = ["flate2_rust"] }
 
+# The list of a whole copy, as the module that hands it on reads it.
+n333-modkit = { path = "../../crates/modkit" }
+# The writings as pages (MIT).
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
+
 [lints]
 workspace = true

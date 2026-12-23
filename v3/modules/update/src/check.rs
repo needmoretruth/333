@@ -5,7 +5,7 @@
 //! stopped, and checked. Nothing is installed: `333-nano module update` and
 //! `333-nano update` find the staged file, check it again and install it.
 
-use crate::http::{self, Via};
+use n333_fetch::{self as http, Via};
 use n333_modkit::manifest::{Entry, Manifest, SIG_NAME, SIG_NAME_2, TEXT_NAME, TEXT_NAME_2, newer};
 use n333_modkit::{PROGRAM_PREFIX, Registry, SourceKey, target_here};
 use std::fs::File;

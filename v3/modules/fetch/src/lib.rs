@@ -8,6 +8,11 @@
 //! against its source's signed manifest afterwards. TLS only keeps an onlooker
 //! from reading which versions this machine asks for.
 
+#![forbid(unsafe_code)]
+
+mod route;
+pub use route::{Held, route};
+
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
@@ -15,6 +20,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use rustls_platform_verifier::BuilderVerifierExt;
+
+/// In every error of a host that was not reached at all.
+pub const UNREACHED: &str = "no connection";
 
 /// How long a connection or a read may stall.
 const STALL: Duration = Duration::from_secs(30);
@@ -25,7 +33,7 @@ const MAX_HEAD: usize = 16 * 1024;
 
 /// How connections leave the machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Via {
+pub enum Via {
     /// Straight out.
     Direct,
     /// Through a SOCKS5 proxy (the Tor module's port), which resolves names.
@@ -34,7 +42,7 @@ pub(crate) enum Via {
 
 /// A URL this client reads.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Url {
+pub struct Url {
     tls: bool,
     host: String,
     port: u16,
@@ -43,7 +51,7 @@ pub(crate) struct Url {
 
 impl Url {
     /// Reads `http://` and `https://` URLs.
-    pub(crate) fn parse(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         let (tls, rest) = if let Some(r) = s.strip_prefix("https://") { (true, r) } else { (false, s.strip_prefix("http://")?) };
         let (authority, path) = rest.find('/').map_or((rest, "/"), |i| (rest.get(..i).unwrap_or(rest), rest.get(i..).unwrap_or("/")));
         let default = if tls { 443 } else { 80 };
@@ -135,8 +143,8 @@ fn connect(u: &Url, via: Via) -> Result<Box<dyn Stream>, String> {
     let at = format!("{}:{}", u.host, u.port);
     let tcp = match via {
         Via::Direct => {
-            let addrs: Vec<SocketAddr> = (u.host.as_str(), u.port).to_socket_addrs().map_err(|e| format!("{at}: {e}"))?.collect();
-            addrs.iter().find_map(|a| TcpStream::connect_timeout(a, STALL).ok()).ok_or(format!("{at}: no connection"))?
+            let addrs: Vec<SocketAddr> = (u.host.as_str(), u.port).to_socket_addrs().map_err(|e| format!("{at}: {UNREACHED} ({e})"))?.collect();
+            addrs.iter().find_map(|a| TcpStream::connect_timeout(a, STALL).ok()).ok_or(format!("{at}: {UNREACHED}"))?
         }
         Via::Socks(p) => socks(p, &u.host, u.port).map_err(|e| format!("{at}: {e}"))?,
     };
@@ -242,7 +250,7 @@ fn body(r: impl BufRead, head: &Head, out: &mut impl Write, max: u64) -> Result<
 ///
 /// # Errors
 /// No connection, an HTTP error, too many redirects or too many bytes.
-pub(crate) fn fetch_into(url: &str, from: u64, via: Via, file: &mut File, max: u64) -> Result<(), String> {
+pub fn fetch_into(url: &str, from: u64, via: Via, file: &mut File, max: u64) -> Result<(), String> {
     let mut u = Url::parse(url).ok_or_else(|| format!("{url}: not an http(s) URL"))?;
     for _ in 0..=MAX_REDIRECTS {
         let mut s = connect(&u, via)?;
@@ -279,7 +287,7 @@ pub(crate) fn fetch_into(url: &str, from: u64, via: Via, file: &mut File, max: u
 ///
 /// # Errors
 /// As [`fetch_into`].
-pub(crate) fn read(url: &str, via: Via, max: u64, scratch: &std::path::Path) -> Result<Vec<u8>, String> {
+pub fn read(url: &str, via: Via, max: u64, scratch: &std::path::Path) -> Result<Vec<u8>, String> {
     let mut f = File::options().read(true).write(true).create(true).truncate(true).open(scratch).map_err(|e| e.to_string())?;
     fetch_into(url, 0, via, &mut f, max)?;
     let bytes = std::fs::read(scratch).map_err(|e| e.to_string());

@@ -160,6 +160,22 @@ pub fn button(ui: &mut Ui, t: &Tokens, text: &str, main: bool, enabled: bool) ->
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }
 
+/// A button that deletes something, as the shared one of variant danger: red
+/// words on a soft red fill, so it never looks like the next step.
+pub fn danger_button(ui: &mut Ui, t: &Tokens, text: &str, enabled: bool) -> Response {
+    let share = if enabled { 1.0 } else { 0.45 };
+    let ink = faded(t.bad, share);
+    let g = ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::TEXT, medium()), ink);
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * f32::from(tokens::CARD_X), tokens::CONTROL), sense);
+    let fill = if enabled && response.hovered() { lerp_colour(t.surface, t.dot_bad, 0.2) } else { t.bad_soft };
+    ui.painter().rect_filled(rect, CornerRadius::same(tokens::RADIUS_CONTROL), faded(fill, share));
+    ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
+    focus_ring(ui, rect, &response, t, tokens::RADIUS_CONTROL);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, text));
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+}
+
 /// A small quiet button, as the shared ghost button of size sm: words on no
 /// fill, the fill showing under the pointer. For a second action beside a
 /// list (show more, show fewer).
@@ -172,6 +188,21 @@ pub fn quiet_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     }
     ui.painter().galley(rect.center() - g.size() / 2.0, g, t.ink);
     focus_ring(ui, rect, &response, t, tokens::RADIUS_SM);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A quiet button whose words start at the edge of the text around it: its
+/// padding stands out into the margin, where only the pointer shows it.
+pub fn edge_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
+    let g = ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::LABEL, medium()), t.ink);
+    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + tokens::PAD_SM, tokens::CONTROL_SM), Sense::click());
+    let shown = rect.with_min_x(rect.left() - tokens::PAD_SM);
+    if response.hovered() {
+        ui.painter().rect_filled(shown, CornerRadius::same(tokens::RADIUS_SM), t.raised);
+    }
+    ui.painter().galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, t.ink);
+    focus_ring(ui, shown, &response, t, tokens::RADIUS_SM);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

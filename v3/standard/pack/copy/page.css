@@ -1,0 +1,63 @@
+@font-face{font-family:"Plex";src:url(data:font/woff2;base64,{latin}) format("woff2");font-weight:100 700}
+:root{color-scheme:light dark;--page:#f0efed;--card:#fbfaf9;--ink:#181614;--dim:#48443f;--hint:#66625e;--edge:#d7d6d4;--fill:#e7e6e4;--mark:#a33007;--face:linear-gradient(135deg,#feae1f 0 30%,#fe970f 30% 68%,#fe7303 68%);--on:#1c1208}
+@media(prefers-color-scheme:dark){:root{--page:#141210;--card:#1f1c1a;--ink:#f2ece4;--dim:#bfb8b0;--hint:#a39d97;--edge:#36322f;--fill:#2b2725;--mark:#fe970f}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:24px}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.65 "Plex","Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",system-ui,sans-serif;overflow-wrap:anywhere}
+:lang(ko){word-break:keep-all}
+header,main,footer{max-width:1080px;margin:0 auto;padding:0 24px}
+header{padding-top:24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.back{display:inline-flex;align-items:center;min-height:44px;font-size:16px;font-weight:600}
+footer .back{display:flex}
+header a[aria-label]{display:inline-flex;align-items:center;gap:10px;min-height:44px;color:inherit;text-decoration:none;font-size:18px}
+header svg{height:26px;width:auto}
+header i{width:1px;height:26px;background:var(--edge)}
+footer{padding-top:56px;padding-bottom:48px;color:var(--hint);font-size:14px}
+a{color:var(--mark);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--mark);outline-offset:3px;border-radius:6px}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.15;letter-spacing:-.02em;margin:40px 0 14px;text-wrap:balance}
+h2{font-size:24px;line-height:1.3;letter-spacing:-.01em;margin:56px 0 16px}
+h3{font-size:18px;margin:28px 0 8px}
+p,ul,ol{margin:0 0 14px}
+.lede{font-size:19px;color:var(--dim);max-width:38em;margin-bottom:8px}
+.lang{color:var(--hint);font-size:15px}
+code{font:.88em/1.5 ui-monospace,"Cascadia Mono",Consolas,"SF Mono",Menlo,"Liberation Mono",monospace;background:var(--fill);border-radius:5px;padding:2px 6px}
+pre{margin:8px 0 14px;background:var(--fill);border-radius:10px;padding:12px 16px;overflow-x:auto}
+pre code{user-select:all;-webkit-user-select:all;cursor:pointer;background:none;padding:0;white-space:pre-wrap}
+.cols{display:grid;gap:16px 40px;align-items:start}
+@media(min-width:900px){.cols{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}}
+details{background:var(--card);border:1px solid var(--edge);border-radius:14px;margin:0 0 10px}
+summary{display:flex;align-items:center;gap:12px;min-height:60px;padding:0 20px;cursor:pointer;font-weight:600;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";margin-left:auto;width:9px;height:9px;border:solid var(--hint);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-3px,-3px)}
+details[open] summary::after{transform:rotate(-135deg) translate(-3px,-3px)}
+summary i{font-style:normal;font-weight:400;font-size:14px;color:var(--hint)}
+details>div{padding:0 20px 20px}
+details ol{padding-left:0;list-style:none;counter-reset:s}
+details li{position:relative;padding-left:38px;margin-bottom:16px;counter-increment:s}
+details li::before{content:counter(s);position:absolute;left:0;top:1px;width:25px;height:25px;border-radius:50%;background:var(--fill);font-size:14px;font-weight:600;line-height:25px;text-align:center}
+.file{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border-radius:10px;background:var(--face);color:var(--on);font-weight:600;text-decoration:none;margin:6px 8px 6px 0}
+.cols section>h2:first-child{margin-top:12px}
+.side{background:var(--card);border:1px solid var(--edge);border-radius:14px;padding:20px 22px}
+.side h2,.side h3{margin-top:0;font-size:18px}
+.books{list-style:none;padding:0;margin:0}
+.books a{display:block;padding:11px 0;border-top:1px solid var(--edge);color:inherit;text-decoration:none}
+.books li:first-child a{border-top:0}
+.books a:hover{color:var(--mark)}
+.quiet{color:var(--dim);font-size:15.5px}
+/* A page to read is one column: its header and foot keep to the text. */
+body:has(article)>*{max-width:808px}
+article{max-width:760px;margin:0 auto;padding-top:16px}
+article h1{font-size:clamp(28px,4.5vw,40px)}
+article blockquote{margin:0 0 16px;padding-left:18px;border-left:3px solid var(--edge);color:var(--dim)}
+article table{border-collapse:collapse;display:block;overflow-x:auto}
+article td,article th{border-bottom:1px solid var(--edge);padding:8px 14px 8px 0;text-align:left;vertical-align:top}
+hr{border:0;border-top:1px solid var(--edge);margin:40px 0}
+.scripture{font-size:18px;line-height:1.8}
+.scripture h2{font-size:30px;margin-top:80px}
+.scripture h3{color:var(--hint);font-weight:500}
+.scripture p{position:relative}
+.scripture ol a{color:inherit;text-decoration-color:var(--edge)}
+.n{font-size:13px;color:var(--mark);font-weight:600;margin-right:9px}
+@media(min-width:900px){.n{position:absolute;right:100%;margin-right:14px;top:3px}}

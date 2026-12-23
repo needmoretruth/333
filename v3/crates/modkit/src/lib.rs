@@ -17,6 +17,7 @@
 //!   input and output), frames of `key value` lines.
 //! - [`manifest`] and [`key`]: the list of files a module source offers, signed by
 //!   the source's key, which every downloaded file is checked against.
+//! - [`copy`]: the signed list of a whole copy of 333, handed on by folder.
 //! - [`installed`]: what this home has installed, from which source.
 //! - [`link`]: the module's side of the link.
 //! - [`bridge`]: Tor bridge lines and their transport programs, for both Tor
@@ -30,6 +31,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
 
 pub mod bridge;
+pub mod copy;
 pub mod frame;
 pub mod installed;
 pub mod key;

@@ -12,6 +12,9 @@
 //!                                  (KEY: a key or key set; the official one
 //!                                  when left out)
 //! n333-sign release TAG SEED DIR   sign a release the release workflow built
+//! n333-sign copy SEEDFILE DIR      check the whole copy n333-pack laid out in DIR
+//!                                  against its list and sign the list with the
+//!                                  key set
 //! n333-sign pin IDENTITY           print the PINNED_GENESIS line of the main
 //!                                  network whose genesis is IDENTITY
 //! ```
@@ -107,6 +110,39 @@ fn manifest(seed_path: &str, dir: &str) -> Result<String, String> {
     Ok(format!("{text}signed by {}\n{TEXT_NAME_2} signed by its key set (BLAKE2s leaf {leaf})", SourceKey::of_seed(&seed).text()))
 }
 
+/// Signs the list of the whole copy in `dir` (`n333-pack copy`), once every file
+/// it names is there as it says and nothing else is.
+fn copy(seed_path: &str, dir: &str) -> Result<String, String> {
+    use n333_modkit::copy::{List, SIG_NAME, TEXT_NAME};
+    let (seed, root) = (read_seed(seed_path)?, Path::new(dir));
+    let text = std::fs::read_to_string(root.join(TEXT_NAME)).map_err(|e| format!("{TEXT_NAME}: {e}"))?;
+    let list = List::parse(&text).ok_or("the copy's list does not read")?;
+    for f in &list.files {
+        let bytes = std::fs::read(root.join(&f.path)).map_err(|e| format!("{}: {e}", f.path))?;
+        if !f.matches(&bytes) {
+            return Err(format!("{} is not the file the list names", f.path));
+        }
+    }
+    let (mut found, mut todo) = (0, vec![root.to_path_buf()]);
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).map_err(|e| format!("{}: {e}", d.display()))?.flatten() {
+            if e.path().is_dir() { todo.push(e.path()) } else { found += 1 }
+        }
+    }
+    let signed = usize::from(root.join(SIG_NAME).exists());
+    if found != list.files.len() + 1 + signed {
+        return Err(format!("{dir} holds {found} files, the list names {}", list.files.len()));
+    }
+    let leaf = next_leaf(Path::new(&format!("{seed_path}.leaves")), list.issued)?;
+    let sig = keyset::sign(&seed, text.as_bytes(), random()?, leaf).ok_or("signing with the key set failed")?;
+    let keys = KeySet::of_seed(&seed).ok_or("the key set could not be made")?;
+    if List::signed(text.as_bytes(), &sig, &keys).is_none() {
+        return Err("the signature made does not verify".into());
+    }
+    std::fs::write(root.join(SIG_NAME), &sig).map_err(|e| e.to_string())?;
+    Ok(format!("333 {}: {} files, {} bytes, signed (BLAKE2s leaf {leaf})", list.version, list.files.len(), list.size()))
+}
+
 fn verify(dir: &str, key: &str) -> Result<String, String> {
     let set = KeySet::parse(key);
     let (text_name, sig_name) = if set.is_some() { (TEXT_NAME_2, SIG_NAME_2) } else { (TEXT_NAME, SIG_NAME) };
@@ -148,6 +184,7 @@ fn main() -> ExitCode {
         ["key", path] => read_seed(path).map(|s| SourceKey::of_seed(&s).text()),
         ["keys", path] => read_seed(path).and_then(|s| KeySet::of_seed(&s).map(|k| k.text()).ok_or_else(|| "the key set could not be made".into())),
         ["manifest", seed, dir] => manifest(seed, dir),
+        ["copy", seed, dir] => copy(seed, dir),
         ["verify", dir, key] => verify(dir, key),
         ["verify", dir] => keyset::OFFICIAL_KEYS
             .or(n333_modkit::OFFICIAL_KEY)
@@ -155,7 +192,7 @@ fn main() -> ExitCode {
             .and_then(|key| verify(dir, key)),
         ["release", tag, seed, dir] => release::release(tag, seed, dir),
         ["pin", id] => pin(id),
-        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | keys SEEDFILE | manifest SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY".into()),
+        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | keys SEEDFILE | manifest SEEDFILE DIR | copy SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY".into()),
     };
     match result {
         Ok(text) => {
@@ -189,6 +226,31 @@ mod tests {
         assert!(line.starts_with("pub const PINNED_GENESIS: Option<Identity> = Some(Identity([0x07, 0x07,"), "{line}");
         assert_eq!(line.matches("0x07").count(), 32);
         assert!(pin("333qtypo").is_err());
+    }
+
+    #[test]
+    fn a_whole_copy_is_signed_only_as_its_list_says() {
+        use n333_modkit::copy::{File, List, SIG_NAME, TEXT_NAME};
+        let dir = std::env::temp_dir().join(format!("n333-sign-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("333-1.0");
+        std::fs::create_dir_all(root.join("install")).unwrap();
+        let seed = dir.join("seed");
+        std::fs::write(&seed, [9u8; 32]).unwrap();
+        std::fs::write(root.join("install/a.deb"), b"a").unwrap();
+        let list = List { version: "1.0".into(), issued: LEAF_DAY_ZERO, files: vec![File::of("install/a.deb", b"a")] };
+        std::fs::write(root.join(TEXT_NAME), list.text()).unwrap();
+        let (s, r) = (seed.to_str().unwrap(), root.to_str().unwrap());
+        std::fs::write(root.join("notes"), b"left here").unwrap();
+        assert!(copy(s, r).is_err(), "a file the list does not name");
+        std::fs::remove_file(root.join("notes")).unwrap();
+        copy(s, r).unwrap();
+        let keys = KeySet::of_seed(&read_seed(s).unwrap()).unwrap();
+        let sig = std::fs::read(root.join(SIG_NAME)).unwrap();
+        assert_eq!(List::signed(list.text().as_bytes(), &sig, &keys), Some(list));
+        std::fs::write(root.join("install/a.deb"), b"b").unwrap();
+        assert!(copy(s, r).is_err(), "a file the list names otherwise");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
