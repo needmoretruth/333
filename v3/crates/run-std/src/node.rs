@@ -3,6 +3,7 @@
 
 use crate::control;
 use crate::entry::Sources;
+use crate::fallback::{Fallback, Look};
 use crate::hold::Hold;
 use crate::home::Home;
 use crate::modules::{FromModule, Modules};
@@ -209,6 +210,8 @@ struct Running {
     /// The way the node may go: its Tor transport (design 11.2), held or not.
     hold: Hold,
     via: Via,
+    /// Where it goes while that way is gone, the kill switch off.
+    fallback: Fallback,
     /// What the readers of all connections may hold unhandled (`net::Budget`).
     budget: net::Budget,
     /// The sealing mode and the static key (`crate::seal`).
@@ -277,11 +280,12 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     control::serve(&home.control(), tx.clone())?;
     let proxy = hold.proxy(lock.as_ref())?;
     let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, proxy, tx.clone()).await;
-    let via = if tor { Via::Down } else { Via::Direct };
+    let (via, fallback) = (if tor { Via::Down } else { Via::Direct }, Fallback::default());
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let (writers, budget, counts, ahead) = (BTreeMap::new(), net::Budget::new(), Counts::default(), crate::naming::Ahead::default());
     let (logs, wire, off) = (crate::logs::Logs::of(&home), WireLog::from_env(), crate::offloop::OffLoop::default());
-    let mut r = Running { logs, home, engine, writers, tx, modules, hold, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead, off, lock };
+    let mut r =
+        Running { logs, home, engine, writers, tx, modules, hold, via, fallback, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead, off, lock };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let woke = tokio::select! {
@@ -298,27 +302,39 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
         r.engine.platform_mut().step("commands");
         r.held(held.elapsed(), what);
         if stop {
-            r.modules.stop_all().await;
-            r.reach.stop().await;
-            // Let the local API task write "stopping" before the runtime goes away;
-            // otherwise the client sees a closed socket and reports the node as not running.
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            let _ = std::fs::remove_file(r.home.control());
+            r.end().await;
             return Ok(());
         }
     }
 }
 
 impl Running {
+    /// The last things of a node told to stop.
+    async fn end(&mut self) {
+        self.modules.stop_all().await;
+        self.reach.stop().await;
+        // Let the local API task write "stopping" before the runtime goes away;
+        // otherwise the client sees a closed socket and reports the node as not running.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let _ = std::fs::remove_file(self.home.control());
+    }
+
     /// Rereads the tag and the module settings. Another way (a transport added or
     /// removed, another VPN, a choice to connect directly) changes how the node listens and dials:
-    /// that takes a restart, which the caller does.
+    /// that takes a restart, which the caller does. The kill switch takes effect
+    /// here: when it is on, nothing that went round Tor or the VPN is left once
+    /// the caller has its answer.
     async fn reload(&mut self, reply: oneshot::Sender<String>) {
         let settings = self.home.settings().ok();
         if let Some(s) = &settings {
             self.engine.set_tag(s.tag());
         }
-        let answer = if way::state(&self.home.dir).is_ok_and(|w| w == self.hold.state) {
+        let now = way::state(&self.home.dir).ok().filter(|w| w.same_way(&self.hold.state));
+        if now.as_ref().is_none_or(|w| w.kill_switch) && self.fallback.end().await {
+            self.close_all();
+        }
+        let answer = if now.is_some() {
+            self.look_way();
             self.modules.reload(settings.map(|s| s.modules).unwrap_or_default()).await;
             "reloaded\n"
         } else {
@@ -372,9 +388,49 @@ impl Running {
         }
     }
 
-    /// How the node dials now: as its transport says, and not at all while the
-    /// VPN of the lock is off.
+    /// How the node dials now: its own way, or while that is gone as the
+    /// fallback says (not at all with the kill switch on).
     fn via(&self) -> Via {
+        match self.own_way() {
+            Via::Down => self.fallback.via(),
+            own => own,
+        }
+    }
+
+    /// Reads the kill switch, and goes round a way that is gone or back to one that
+    /// is there again. The file is read every time: one that is lost or broken
+    /// while the node runs is a kill switch that is on.
+    fn look_way(&mut self) {
+        if !self.hold.state.has_kill_switch() {
+            return;
+        }
+        let off = way::state(&self.home.dir).is_ok_and(|w| !w.kill_switch && w.same_way(&self.hold.state));
+        self.hold.state.kill_switch = !off;
+        let look = Look {
+            there: self.own_way() != Via::Down,
+            off,
+            no_tor: matches!(self.hold.state.way, way::Way::Held(_)),
+            vpn: self.lock.as_ref().map(|l| (l.proxy, l.up())),
+        };
+        if self.fallback.look(look) {
+            self.close_all();
+            if self.via() != Via::Down {
+                self.engine.transport_ready();
+            }
+        }
+    }
+
+    /// Closes every connection: the node goes another way now.
+    fn close_all(&mut self) {
+        for (conn, w) in std::mem::take(&mut self.writers) {
+            let _ = w.send(Out::Close);
+            self.engine.closed(conn);
+        }
+    }
+
+    /// The node's own way: as its transport says, and not at all while the
+    /// VPN of the lock is off.
+    fn own_way(&self) -> Via {
         match &self.lock {
             Some(l) if !l.up() => Via::Down,
             _ => self.via,
@@ -387,10 +443,7 @@ impl Running {
     fn watch_vpn(&mut self) {
         let Some(change) = self.lock.as_mut().map(crate::lock::Lock::look) else { return };
         if change.lost {
-            for (conn, w) in std::mem::take(&mut self.writers) {
-                let _ = w.send(Out::Close);
-                self.engine.closed(conn);
-            }
+            self.close_all();
         }
         if change.up {
             self.engine.transport_ready();
@@ -399,6 +452,7 @@ impl Running {
 
     fn tick(&mut self) {
         self.watch_vpn();
+        self.look_way();
         // Every ten seconds: whether an archive beside it published a snapshot.
         if self.ticks.is_multiple_of(20) {
             self.engine.set_snapshot(crate::serving::snapshot_span(&self.home.dir));
@@ -492,6 +546,11 @@ impl Running {
                     out.push_str(&format!("transport {t} ready={}{socks}\n", u8::from(self.via != Via::Down)));
                 }
                 out.push_str(&self.hold.line());
+                if self.hold.state.has_kill_switch() {
+                    let own = (self.own_way() != Via::Down).then_some(if self.hold.tor.is_some() { "tor" } else { "vpn" });
+                    out.push_str(if self.hold.state.kill_switch { "kill-switch on\n" } else { "kill-switch off\n" });
+                    out.push_str(&self.fallback.line(own));
+                }
                 out.push_str(&self.modules.status_lines());
                 (out, false)
             }
@@ -534,11 +593,22 @@ impl Running {
             _ => Via::Down,
         };
         if via != self.via {
-            println!("{} transport {name} {}", unix_now(), if via == Via::Down { "down: the network is stopped" } else { "ready" });
+            println!(
+                "{} transport {name} {}",
+                unix_now(),
+                if via != Via::Down {
+                    "ready"
+                } else if self.hold.state.kill_switch {
+                    "down: the network is stopped"
+                } else {
+                    "down"
+                }
+            );
             self.via = via;
             if via != Via::Down {
                 self.engine.transport_ready();
             }
+            self.look_way();
         }
         let onion = state.get("onion").filter(|o| o.ends_with(".onion:3333"));
         if let Some(o) = onion

@@ -14,7 +14,7 @@ An IP address is the number that identifies your internet connection. A website 
 
 Each way shows your internet provider something different. With a direct connection it can tell that 333 runs at this address. With Tor it can tell only that you connected to Tor, and with a VPN only that you connected to a VPN. Your provider also knows which customer has the address.
 
-Your choice stays until you change it. If Tor or the VPN drops, 333 stops and waits until it is back, and the main screen says why. This is called a kill switch. It is on by default and you can turn it off.
+Your choice stays until you change it. If Tor or the VPN drops, 333 stops too and waits until it is back. The kill switch does that, and there is more about it below.
 
 With a direct connection, the node at the other end sees your 333 name together with your IP address. If you change from direct to Tor, your address is hidden from then on, though nodes you met before may still have the old one. If you change from Tor to direct, others learn that this name is at your IP address. To keep name and address apart, pick Tor or the VPN when you make the name, and stay with it.
 
@@ -62,7 +62,7 @@ Technical specification: [modules.md 5](../../../spec/modules.md)
 
 ## Through a VPN <!-- way.vpn -->
 
-Uses the VPN you already have. Other believers see the VPN's address. When the VPN disconnects, 333 stops, and it carries on when the VPN is back. That is the default and you can turn it off.
+Uses the VPN you already have. Other believers see the VPN's address. When the VPN disconnects, 333 stops, and it carries on when the VPN is back.
 
 Choose it if you have a VPN that is always on. The VPN company can tell your address and that you connect to 333. The app does not include a VPN.
 
@@ -74,6 +74,24 @@ A VPN adds a network connection (an interface) to your computer, with a name lik
 - Server names are looked up at 9.9.9.9 (Quad9) and 1.1.1.1 (Cloudflare), through the VPN. The DNS server set on your computer may sit outside the VPN, so it isn't used.
 - If you pick your home or office network instead of a VPN, others see your real address. The window tells you when a connection doesn't look like a VPN.
 
+## Kill switch <!-- kill -->
+
+When Tor or your VPN drops, 333 stops too, and it connects again by itself once that is back. It is on from the start.
+
+With it off, 333 connects directly in the meantime. Turn it off if never missing a prayer matters more to you than hiding your IP address. While 333 is direct, other believers can see your name together with your IP address.
+
+<!-- more -->
+
+333 waits a little before it goes direct, so a short break doesn't show your address: 10 seconds for a VPN, 20 for Tor that was connected, and 3 minutes for Tor that is connecting for the first time. When Tor or the VPN is back, 333 returns to it.
+
+In the meantime your node only connects out to others. It takes no connections from outside, and the signal that finds nodes in your home network and the BitTorrent DHT stay off.
+
+Turning it off counts only for the way you have picked now. Pick another way and the kill switch is on again. If you turn it on while 333 is direct, every direct connection ends on the spot. If the file that keeps this setting is lost or damaged, the kill switch counts as on.
+
+If you use Tor through a VPN and only Tor drops, 333 goes on through the VPN.
+
+Technical specification: [modules.md 4](../../../spec/modules.md)
+
 ## Tor through a VPN <!-- tor.vpn -->
 
 Puts the connection to Tor inside your VPN. Your internet provider can tell only that you connected to a VPN, and the VPN company can tell that you connected to Tor.
@@ -82,7 +100,7 @@ Turn it on if your VPN is always on and you want Tor as well.
 
 <!-- more -->
 
-When the VPN disconnects, Tor stops with it. Snowflake bridges talk over UDP and can't be combined with this. obfs4, webtunnel and meek bridges can.
+When the VPN disconnects, so does Tor. Snowflake bridges talk over UDP and can't be combined with this. obfs4, webtunnel and meek bridges can.
 
 ## Tor installed on this computer <!-- mod.tor -->
 

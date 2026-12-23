@@ -22,7 +22,8 @@
 //! node says of it has to be on the first line of `333-nano status`.
 //!
 //! Last, the control: `direct yes` connects, and the counter sees it, so a zero
-//! above means nothing left.
+//! above means nothing left. The kill switch has scenes of its own there
+//! (`crate::killswitch`).
 //!
 //! With OLD (an older `333-nano` with its modules beside it), `v` and `w` are
 //! made and run by that release, which wrote no way down, and each road is what
@@ -39,7 +40,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Epoch length of the lab network, in seconds.
-const EPOCH: u64 = 20;
+pub(crate) const EPOCH: u64 = 20;
 
 /// How long each road is watched: past the first look of `333-mod-update` and the
 /// first tries of every entry source.
@@ -178,7 +179,7 @@ pub(crate) fn tor_off_run(bin: &str, dir: &Path, old: Option<&str>) -> io::Resul
 }
 
 /// Ends every process whose words hold `one` and `two`; whether one ran.
-fn kill_all(one: &str, two: &str) -> bool {
+pub(crate) fn kill_all(one: &str, two: &str) -> bool {
     let me = std::process::id().to_string();
     let mut any = false;
     for p in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
@@ -191,7 +192,7 @@ fn kill_all(one: &str, two: &str) -> bool {
     any
 }
 
-fn tunnel_down() -> io::Result<()> {
+pub(crate) fn tunnel_down() -> io::Result<()> {
     netns::ns("w", &["ip", "link", "del", "wg0"]).map(drop)
 }
 
@@ -201,39 +202,39 @@ fn counter(host: &str) -> io::Result<()> {
     netns::ns(host, &["sysctl", "-qw", &format!("net.ipv6.conf.v{host}.disable_ipv6=1")])?;
     let (link, tunnel) = (format!("oifname \"v{host}\""), crate::vpn::PORT);
     let rules = format!(
-        "table inet leak {{\n counter datagrams {{}}\n counter opened {{}}\n chain out {{\n  type filter hook output priority 0;\n  meta mark {EXIT_MARK} accept\n  ip daddr {LAN}.{EXIT_DNS} accept\n  {link} udp dport {tunnel} accept\n  {link} meta l4proto udp counter name datagrams accept\n  {link} tcp flags & (syn|ack) == syn counter name opened accept\n }}\n}}\n"
+        "table inet leak {{\n counter datagrams {{}}\n counter opened {{}}\n counter others {{}}\n chain out {{\n  type filter hook output priority 0;\n  meta mark {EXIT_MARK} accept\n  ip daddr {LAN}.{EXIT_DNS} accept\n  {link} udp dport {tunnel} accept\n  {link} meta l4proto udp counter name others\n  {link} tcp sport != 3333 counter name others\n  {link} meta l4proto udp counter name datagrams accept\n  {link} tcp flags & (syn|ack) == syn counter name opened accept\n }}\n}}\n"
     );
     netns::ns_input(host, &["nft", "-f", "-"], &rules).map(drop)
 }
 
 /// A node that may not go out by itself: its host, its home as it ran well, and
 /// the roads that went wrong.
-struct Watched {
-    host: &'static str,
-    home: PathBuf,
+pub(crate) struct Watched {
+    pub(crate) host: &'static str,
+    pub(crate) home: PathBuf,
     /// The copy each road starts from.
-    kept: PathBuf,
+    pub(crate) kept: PathBuf,
     /// The module file a user would add.
     tor: String,
     wrong: usize,
 }
 
 impl Watched {
-    fn nano(&self, run: &Run, words: &[&str]) -> io::Result<()> {
+    pub(crate) fn nano(&self, run: &Run, words: &[&str]) -> io::Result<()> {
         run.nano(Some(self.host), &self.home, words).map(drop)
     }
 
     /// A command the node has to refuse.
-    fn refused(&self, run: &Run, words: &[&str]) -> io::Result<()> {
+    pub(crate) fn refused(&self, run: &Run, words: &[&str]) -> io::Result<()> {
         if self.nano(run, words).is_ok() { Err(io::Error::other(format!("{words:?} was not refused"))) } else { Ok(()) }
     }
 
-    fn kill(&self, what: &str) -> io::Result<()> {
+    pub(crate) fn kill(&self, what: &str) -> io::Result<()> {
         if kill_all(what, "") { Ok(()) } else { Err(io::Error::other(format!("{what} did not run"))) }
     }
 
     /// Takes `names` out of the home.
-    fn lose(&self, names: &[&str]) -> io::Result<()> {
+    pub(crate) fn lose(&self, names: &[&str]) -> io::Result<()> {
         for n in names {
             let path = self.home.join(n);
             if path.is_dir() { std::fs::remove_dir_all(path)? } else { std::fs::remove_file(path)? }
@@ -253,12 +254,12 @@ impl Watched {
     }
 
     /// Tor switched off by the file, as a release that asked nothing left it.
-    fn switched_off(&self) -> io::Result<()> {
+    pub(crate) fn switched_off(&self) -> io::Result<()> {
         std::fs::write(self.home.join("modules/off"), "off tor\n")
     }
 
     /// Ends the node and everything it started, whatever state it is in.
-    fn halt(&self, run: &Run) {
+    pub(crate) fn halt(&self, run: &Run) {
         let _ = netns::sh(&[&run.bin, "--home", &self.home.to_string_lossy(), "stop"]);
         let t = Instant::now();
         while kill_after(t) && self.runs() {
@@ -275,7 +276,7 @@ impl Watched {
     }
 
     /// The node as it ran well, off, with its Tor program or its tunnel there.
-    fn put_back(&self, run: &Run, tunnel: &Tunnel) -> io::Result<()> {
+    pub(crate) fn put_back(&self, run: &Run, tunnel: &Tunnel) -> io::Result<()> {
         self.halt(run);
         let _ = std::fs::remove_dir_all(&self.home);
         netns::sh(&["cp", "-a", &self.kept.to_string_lossy(), &self.home.to_string_lossy()])?;
@@ -288,7 +289,7 @@ impl Watched {
 
     /// What the node says of itself; empty when none runs. One held up by a slow disk
     /// is asked again, a minute at most.
-    fn status(&self, run: &Run) -> String {
+    pub(crate) fn status(&self, run: &Run) -> String {
         let t = Instant::now();
         loop {
             let said = netns::sh(&[&run.bin, "--home", &self.home.to_string_lossy(), "status"]).unwrap_or_default();
@@ -301,7 +302,7 @@ impl Watched {
 
     /// Until the status says its way is there, three minutes at most: a busy
     /// machine starts a Tor module slowly.
-    fn until_ready(&self, run: &Run) -> io::Result<()> {
+    pub(crate) fn until_ready(&self, run: &Run) -> io::Result<()> {
         let want = if self.host == "w" { "VPN lock: through wg0 only." } else { "Through tor: ready" };
         let t = Instant::now();
         while t.elapsed() < Duration::from_secs(180) {
@@ -315,14 +316,14 @@ impl Watched {
     }
 
     /// What a named counter saw since it was last read, and resets it.
-    fn take(&self, name: &str) -> u64 {
+    pub(crate) fn take(&self, name: &str) -> u64 {
         let out = netns::ns(self.host, &["nft", "reset", "counter", "inet", "leak", name]).unwrap_or_default();
         out.split_whitespace().skip_while(|w| *w != "packets").nth(1).and_then(|n| n.parse().ok()).unwrap_or(u64::MAX / 4)
     }
 
     /// The sockets of 333's programs that something outside this host could reach
     /// other than through its tunnel.
-    fn open_sockets(&self) -> u64 {
+    pub(crate) fn open_sockets(&self) -> u64 {
         let all = netns::ns(self.host, &["ss", "-H", "-tulnp"]).unwrap_or_default();
         let local = |l: &&str| {
             l.split_whitespace()
@@ -386,9 +387,9 @@ fn kill_after(t: Instant) -> bool {
 }
 
 /// `w`'s key file and the router's public key.
-struct Tunnel {
-    key: String,
-    peer: String,
+pub(crate) struct Tunnel {
+    pub(crate) key: String,
+    pub(crate) peer: String,
 }
 
 /// The namespaces, the tunnel, the counters and the captures.
@@ -456,7 +457,12 @@ fn scene(run: &mut Run, old: Option<&str>) -> io::Result<usize> {
         control(run, x, &tunnel, &[a, b], id)?;
         x.halt(run);
     }
-    Ok(v.wrong + w.wrong)
+    let switch = match old {
+        None => crate::killswitch::scenes(run, [(&v, &ids[0]), (&w, &ids[1])], &tunnel, &[a, b]),
+        Some(o) => crate::killswitch::updated(run, o, [&v, &w], &tunnel),
+    };
+    println!("KILL-SWITCH: {switch} scenes went wrong");
+    Ok(v.wrong + w.wrong + switch)
 }
 
 /// Makes and starts `v` (through Tor) and `w` (through the VPN), both with the

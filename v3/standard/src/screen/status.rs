@@ -8,7 +8,7 @@ use super::{Cx, way};
 use crate::catalog::{Lang, ago, count, say, tr};
 use crate::entry::Pick;
 use crate::link::{Node, Order};
-use crate::status::{Status, Touch};
+use crate::status::{Round, Status, Touch};
 use crate::ui::fonts::{self, strong};
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, light, row};
@@ -60,11 +60,21 @@ fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
     let (lang, t, snap) = (cx.lang, cx.t, cx.snap);
     let text = |k: &str| tr(lang, k).to_string();
     match (&snap.node, &snap.status) {
+        (Node::Running, Some(s)) if let Some(round) = s.round => round_headline(lang, &t, s, round),
         // Tor off in a home that ran through it, or how it ran unreadable: nothing leaves.
         (Node::Running, Some(Status { held: Some(tor), .. })) => (text(if tor.is_empty() { "node.lost_way" } else { "node.held" }), t.dot_bad, String::new()),
         // The VPN lock holds everything back while its VPN is off.
         (Node::Running, Some(Status { vpn: Some((name, false)), .. })) => (text("node.vpn_off"), t.dot_bad, say(lang, "touch.vpn_off", &[name])),
         (Node::Running, Some(s)) => match s.touch() {
+            // In touch until a moment ago, and nothing leaves until Tor is back.
+            Touch::Dialled(a) | Touch::Reached(a) if *way != TorWay::Clear => {
+                let failed = matches!(way, TorWay::Failed(_));
+                (
+                    text(if failed { "node.tor.failed" } else { "node.tor" }),
+                    if failed { t.dot_bad } else { t.dot_wait },
+                    say(lang, "touch.lost", &[&ago(lang, a)]),
+                )
+            }
             Touch::Dialled(a) => (text(connected(s)), t.seal, say(lang, "touch.dialled", &[&ago(lang, a)])),
             Touch::Reached(a) => (text(connected(s)), t.seal, say(lang, "touch.reached", &[&ago(lang, a)])),
             Touch::Alone | Touch::Lost(_) if matches!(way, TorWay::Failed(_)) => (text("node.tor.failed"), t.dot_bad, String::new()),
@@ -81,6 +91,38 @@ fn headline(cx: &Cx<'_>, way: &TorWay) -> (String, Color32, String) {
     }
 }
 
+/// The same while the node's own way is gone and its kill switch is off: the way it
+/// goes meanwhile. Yellow: it works, and not the way its user chose.
+fn round_headline(lang: Lang, t: &Tokens, s: &Status, round: Round) -> (String, Color32, String) {
+    let text = |k: &str| tr(lang, k).to_string();
+    let gone = if s.held.is_some() {
+        "node.held"
+    } else if s.transport.is_some() {
+        "node.tor"
+    } else {
+        "node.vpn_gone"
+    };
+    let there = if round == Round::Vpn { "node.connected.vpn" } else { "node.direct" };
+    match (round, s.touch()) {
+        (Round::Soon, _) => (text(gone), t.dot_wait, String::new()),
+        (_, Touch::Dialled(a)) => (text(there), t.dot_wait, say(lang, "touch.dialled", &[&ago(lang, a)])),
+        (_, Touch::Reached(a)) => (text(there), t.dot_wait, say(lang, "touch.reached", &[&ago(lang, a)])),
+        _ => (text("node.alone"), t.dot_wait, text("touch.alone")),
+    }
+}
+
+/// What that means for its user, and what ends it.
+const fn round_next(s: &Status, round: Round) -> &'static str {
+    match (round, s.transport.is_some()) {
+        (Round::Direct, true) if s.held.is_some() => "next.round.held",
+        (Round::Direct, true) => "next.round.tor",
+        (Round::Direct, false) => "next.round.vpn",
+        (Round::Vpn, _) => "next.round.by_vpn",
+        (Round::Soon, true) => "next.soon.tor",
+        (Round::Soon, false) => "next.soon.vpn",
+    }
+}
+
 /// The state line of a node in touch: through the VPN under the VPN lock.
 fn connected(s: &Status) -> &'static str {
     if s.vpn.is_some() { "node.connected.vpn" } else { "node.connected" }
@@ -90,6 +132,9 @@ fn connected(s: &Status) -> &'static str {
 /// home that ran through it, the VPN of the VPN lock off, Tor connecting, slow, or unable to start (a folder others can change, or
 /// another reason), nodes being found, the first leaf on its way, or a believer.
 fn next(s: &Status, way: &TorWay) -> &'static str {
+    if let Some(round) = s.round {
+        return round_next(s, round);
+    }
     if let Some(tor) = &s.held {
         return if tor.is_empty() { "next.lost_way" } else { "next.held" };
     }
@@ -97,10 +142,11 @@ fn next(s: &Status, way: &TorWay) -> &'static str {
         return "next.vpn_off";
     }
     match (s.touch(), way) {
-        (Touch::Alone | Touch::Lost(_), TorWay::Failed(why)) if why.to_lowercase().contains("permission") => "next.tor.folder",
-        (Touch::Alone | Touch::Lost(_), TorWay::Failed(_)) => "next.tor.failed",
-        (Touch::Alone, TorWay::Slow) => "next.tor.slow",
+        (_, TorWay::Failed(why)) if why.to_lowercase().contains("permission") => "next.tor.folder",
+        (_, TorWay::Failed(_)) => "next.tor.failed",
+        (_, TorWay::Slow) => "next.tor.slow",
         (Touch::Alone, TorWay::Waiting) => "next.tor",
+        (_, TorWay::Waiting) => "next.tor.again",
         (touch, _) => next_on_the_network(s, touch),
     }
 }
@@ -214,7 +260,7 @@ fn guidance(ui: &mut Ui, cx: &mut Cx<'_>, s: &Status, way: &TorWay) {
     // What Tor said stays in the Connection card, a few lines below.
     match (&s.held, &s.vpn, way) {
         (Some(tor), _, _) => ways_on(ui, cx, (!tor.is_empty()).then(|| ("way.tor_on", Order::Way(Pick::Tor(Vec::new())))), tor.is_empty()),
-        (None, Some((_, false)), _) => ways_on(ui, cx, None, false),
+        (None, Some((_, false)), _) if s.round.is_none() => ways_on(ui, cx, None, false),
         (None, _, TorWay::Failed(_)) => ways_on(ui, cx, Some(("button.retry", Order::Restart)), false),
         (None, _, TorWay::Slow) => ways_on(ui, cx, None, false),
         _ => {}
@@ -292,6 +338,10 @@ mod tests {
         assert_eq!(at(&Status { held: Some(String::new()), ..tor.clone() }, 0.0), "next.lost_way");
         let off = Status { vpn: Some(("wg0".into(), false)), ..touched.clone() };
         assert_eq!(at(&off, 0.0), "next.vpn_off", "the VPN lock holds everything back");
+        let round = |s: &Status, r: Round| next(&Status { round: Some(r), ..s.clone() }, &TorWay::Clear);
+        assert_eq!((round(&off, Round::Soon), round(&off, Round::Direct)), ("next.soon.vpn", "next.round.vpn"), "the kill switch off");
+        assert_eq!((round(&tor, Round::Soon), round(&tor, Round::Direct)), ("next.soon.tor", "next.round.tor"));
+        assert_eq!(round(&Status { held: Some("arti".into()), ..tor.clone() }, Round::Direct), "next.round.held");
         assert_eq!(connected(&Status { vpn: Some(("wg0".into(), true)), ..touched }), "node.connected.vpn");
     }
 

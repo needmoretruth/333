@@ -19,6 +19,28 @@
 //! unknown <unix ms>                nowhere: how it connected could not be read
 //! ```
 //!
+//! ## The kill switch
+//!
+//! That nothing leaves while Tor or the VPN is gone is the kill switch: on in every
+//! home, and its user's to turn off for the way the home goes now
+//! ([`set_kill_switch`]). Off, the node goes on directly while its way is gone and
+//! back to it once it is there. The file `kill-switch` beside `way` holds one line:
+//!
+//! ```text
+//! off <unix ms> <the last line of `way`>   off, for that way
+//! on <unix ms>                             on
+//! ```
+//!
+//! Off is said only by a whole file that repeats the line of `way` in force. So a
+//! file lost, cut short or broken, another way chosen, and a home copied without
+//! it all mean on. A release that knows no kill switch does not read the file, and
+//! holds back as it always did.
+//!
+//! What goes out while a way is gone goes through the running node alone, which
+//! says where in its `status` (`way-now`): the programs beside it ask [`out`].
+//!
+//! ## The file `way`
+//!
 //! It is outside `modules/` and apart from `settings`, so losing either loses no
 //! way. Every node writes it as it starts. A home of an older release has none:
 //! its settings say whether it is locked to a VPN, and what a Tor module left in
@@ -28,6 +50,7 @@
 use crate::{Registry, TRANSPORTS};
 use std::fs;
 use std::io::{self, Write};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -40,8 +63,8 @@ pub enum Way {
     Tor(String),
     /// Through the VPN of [`State::vpn`] alone, and nowhere while it is off.
     Vpn,
-    /// Nowhere, until its user chooses: the home ran through this Tor module and
-    /// none is on, or (`None`) how it ran cannot be read any more.
+    /// Nowhere, until its user chooses (or, with the kill switch off, directly):
+    /// the home ran through this Tor module and none is on, or (`None`) how it ran cannot be read any more.
     Held(Option<String>),
 }
 
@@ -53,10 +76,31 @@ pub struct State {
     /// The VPN (`NAME [ADDRESS]`) every connection goes through: with
     /// [`Way::Vpn`] always, with [`Way::Tor`] when Tor itself goes through one.
     pub vpn: Option<String>,
+    /// Whether nothing may leave while the way is gone. Off only where its user
+    /// turned it off for this very way.
+    pub kill_switch: bool,
+}
+
+impl State {
+    /// Whether `other` is the same way through the same VPN, whatever their kill
+    /// switches say.
+    #[must_use]
+    pub fn same_way(&self, other: &Self) -> bool {
+        self.way == other.way && self.vpn == other.vpn
+    }
+
+    /// Whether this way has a kill switch: it goes through Tor or a VPN.
+    #[must_use]
+    pub const fn has_kill_switch(&self) -> bool {
+        matches!(self.way, Way::Tor(_) | Way::Vpn | Way::Held(Some(_)))
+    }
 }
 
 /// The name of the file in the home.
 pub const FILE: &str = "way";
+
+/// The name of the file that says the kill switch is off.
+pub const KILL_SWITCH: &str = "kill-switch";
 
 /// What the file's last line says.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,14 +128,23 @@ fn file(home: &Path) -> PathBuf {
 }
 
 fn kept(home: &Path) -> Kept {
+    line_in_force(home).0
+}
+
+/// What the file's last line says, and that line.
+fn line_in_force(home: &Path) -> (Kept, String) {
     let bytes = match fs::read(file(home)) {
         Ok(b) => b,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Kept::Nothing,
-        Err(_) => return Kept::Broken,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return (Kept::Nothing, String::new()),
+        Err(_) => return (Kept::Broken, String::new()),
     };
     let text = String::from_utf8_lossy(&bytes);
     // A line cut short by a full disk or a power cut is no choice anyone made.
-    let Some(last) = text.strip_suffix('\n').and_then(|t| t.lines().last()) else { return Kept::Broken };
+    let Some(last) = text.strip_suffix('\n').and_then(|t| t.lines().last()) else { return (Kept::Broken, String::new()) };
+    (read_line(last), last.to_string())
+}
+
+fn read_line(last: &str) -> Kept {
     let whole = |at: &str| at.parse::<u64>().is_ok();
     let vpn = |words: &[&str]| Some(words.join(" ")).filter(|w| !w.trim().is_empty());
     match last.split(' ').collect::<Vec<_>>().as_slice() {
@@ -100,6 +153,14 @@ fn kept(home: &Path) -> Kept {
         ["vpn", at, rest @ ..] if whole(at) => vpn(rest).map_or(Kept::Broken, Kept::Vpn),
         _ => Kept::Broken,
     }
+}
+
+/// Whether the kill switch was turned off for the way that `line` of the file
+/// `way` says: only a whole file that repeats it says so.
+fn turned_off(home: &Path, line: &str) -> bool {
+    let Ok(text) = fs::read_to_string(home.join(KILL_SWITCH)) else { return false };
+    let said = text.strip_suffix('\n').and_then(|t| t.strip_prefix("off ")).and_then(|t| t.split_once(' '));
+    said.is_some_and(|(at, of)| at.parse::<u64>().is_ok() && !line.is_empty() && of == line)
 }
 
 /// Reads the one line of the settings file (`n333_run_std::home`) a way hangs on.
@@ -138,19 +199,41 @@ fn has_run(home: &Path) -> bool {
 /// # Errors
 /// When the lists of modules cannot be read: nothing may leave then either.
 pub fn state(home: &Path) -> io::Result<State> {
-    let (kept, set) = (kept(home), set(home));
+    let (kept, line) = line_in_force(home);
+    let mut s = going(home, kept.clone())?;
+    // Off is for the way written down: not for one that took its place since.
+    let written = match (&s.way, &kept) {
+        (Way::Tor(t), Kept::Tor(k, v)) => t == k && s.vpn == *v,
+        (Way::Vpn, Kept::Vpn(v)) => s.vpn.as_ref() == Some(v),
+        (Way::Held(Some(t)), Kept::Tor(k, _)) => t == k,
+        _ => false,
+    };
+    if written && turned_off(home, &line) {
+        s.kill_switch = false;
+        // Tor is gone: what is left of the way is the VPN Tor went through.
+        if let (Way::Held(_), Kept::Tor(_, v)) = (&s.way, kept) {
+            s.vpn = v;
+        }
+    }
+    Ok(s)
+}
+
+/// The way of `home`, whose file `way` says `kept`, with the kill switch on.
+fn going(home: &Path, kept: Kept) -> io::Result<State> {
+    let set = set(home);
     let vpn = match (&set, &kept) {
         (Set::Vpn(v), _) | (_, Kept::Vpn(v) | Kept::Tor(_, Some(v))) => Some(v.clone()),
         _ => None,
     };
-    let held = |t| State { way: Way::Held(t), vpn: None };
+    let of = |way, vpn| State { way, vpn, kill_switch: true };
+    let held = |t| of(Way::Held(t), None);
     if let Some(t) = Registry::of_home(home).transport()? {
-        return Ok(State { way: Way::Tor(t), vpn });
+        return Ok(of(Way::Tor(t), vpn));
     }
     Ok(match kept {
         Kept::Tor(t, _) => held(Some(t)),
-        _ if vpn.is_some() => State { way: Way::Vpn, vpn },
-        Kept::Direct => State { way: Way::Direct, vpn: None },
+        _ if vpn.is_some() => of(Way::Vpn, vpn),
+        Kept::Direct => of(Way::Direct, None),
         Kept::Broken => held(ran(home)),
         Kept::Nothing => match (ran(home), set) {
             (Some(t), _) => held(Some(t)),
@@ -158,7 +241,7 @@ pub fn state(home: &Path) -> io::Result<State> {
             (None, Set::Lost) if named(home) => held(None),
             // A name brought here by hand, without what it left where it ran.
             (None, _) if named(home) && !has_run(home) => held(None),
-            (None, _) => State { way: Way::Direct, vpn: None },
+            (None, _) => of(Way::Direct, None),
         },
         Kept::Vpn(_) => held(None),
     })
@@ -191,13 +274,17 @@ pub fn is_onion(addr: &str) -> bool {
     addr.rsplit_once(':').is_some_and(|(host, _)| host.ends_with(".onion"))
 }
 
+fn unix_ms() -> u128 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis())
+}
+
 /// Adds the line of `new`, unless it is in force, on disk before this returns: a
 /// power cut right after must not lose it.
 fn add(home: &Path, new: &Kept) -> io::Result<()> {
     if kept(home) == *new {
         return Ok(());
     }
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
+    let now = unix_ms();
     let line = match new {
         Kept::Tor(t, None) => format!("tor {t} {now}"),
         Kept::Tor(t, Some(v)) => format!("tor {t} {now} {v}"),
@@ -212,13 +299,23 @@ fn add(home: &Path, new: &Kept) -> io::Result<()> {
     }
     text.extend_from_slice(line.as_bytes());
     text.push(b'\n');
+    // The kill switch is on in a way newly gone. The line above says so by itself
+    // unless it reads as an earlier one, written within the same millisecond.
+    if home.join(KILL_SWITCH).exists() {
+        put(home, KILL_SWITCH, format!("on {now}\n").as_bytes())?;
+    }
+    put(home, FILE, &text)
+}
+
+/// Writes the file `name` of `home`, whole or not at all, on disk before this returns.
+fn put(home: &Path, name: &str, text: &[u8]) -> io::Result<()> {
     fs::create_dir_all(home)?;
-    let tmp = home.join("way.new");
+    let tmp = home.join(format!("{name}.new"));
     let mut f = fs::File::create(&tmp)?;
-    f.write_all(&text)?;
+    f.write_all(text)?;
     f.sync_all()?;
     drop(f);
-    fs::rename(&tmp, file(home))?;
+    fs::rename(&tmp, home.join(name))?;
     // The rename itself, where a folder can be flushed.
     #[cfg(unix)]
     let _ = fs::File::open(home).and_then(|d| d.sync_all());
@@ -293,6 +390,65 @@ pub fn choose_direct(home: &Path) -> io::Result<()> {
     add(home, &Kept::Direct)
 }
 
+/// Turns the kill switch of the way the home goes now on or off, as its user chose.
+/// It is on again by itself in another way.
+///
+/// # Errors
+/// When the home connects directly, or how it does cannot be read
+/// ([`io::ErrorKind::InvalidInput`]); when the way cannot be read or the choice not
+/// written down: it stays as it was then.
+pub fn set_kill_switch(home: &Path, on: bool) -> io::Result<()> {
+    if on {
+        return put(home, KILL_SWITCH, format!("on {}\n", unix_ms()).as_bytes());
+    }
+    if !state(home)?.has_kill_switch() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    settle(home)?;
+    put(home, KILL_SWITCH, format!("off {} {}\n", unix_ms(), line_in_force(home).1).as_bytes())
+}
+
+/// How a program beside the node reaches outside now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Out {
+    /// Straight out: the home connects directly.
+    Direct,
+    /// Through this SOCKS5 proxy: the Tor module's, or one of the running node's own.
+    Proxy(SocketAddr),
+    /// Not at all: the way of this state is not there.
+    Wait(State),
+}
+
+/// The `socks=` address of the line of `status` that starts with `start` and also
+/// says `word`.
+fn socks(status: &str, start: &str, word: &str) -> Option<SocketAddr> {
+    let words: Vec<&str> = status.lines().find_map(|l| l.strip_prefix(start))?.split(' ').collect();
+    words.contains(&word).then(|| words.iter().find_map(|w| w.strip_prefix("socks="))?.parse().ok()).flatten()
+}
+
+/// How a program beside the node of `home` reaches outside now, `status` being
+/// what the running node answers to `status` (nothing when none runs). A home that
+/// goes through Tor or a VPN never lets one straight out: while its way is gone
+/// and its kill switch is off, the way out is the proxy of the node, which shuts it
+/// as soon as either changes.
+///
+/// # Errors
+/// As [`state`].
+pub fn out(home: &Path, status: impl FnOnce() -> String) -> io::Result<Out> {
+    let s = state(home)?;
+    if s.way == Way::Direct {
+        return Ok(Out::Direct);
+    }
+    let status = status();
+    let own = match &s.way {
+        Way::Tor(t) => socks(&status, &format!("transport {t} "), "ready=1"),
+        Way::Vpn => socks(&status, "vpn ", "up=1"),
+        Way::Held(_) | Way::Direct => None,
+    };
+    let gone = || if s.kill_switch { None } else { socks(&status, "way-now ", "direct").or_else(|| socks(&status, "way-now ", "vpn")) };
+    Ok(own.or_else(gone).map_or(Out::Wait(s), Out::Proxy))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -322,6 +478,14 @@ mod tests {
 
     fn held(name: &str) -> Way {
         Way::Held(Some(name.into()))
+    }
+
+    fn on(way: Way, vpn: Option<&str>) -> State {
+        State { way, vpn: vpn.map(Into::into), kill_switch: true }
+    }
+
+    fn is_on(home: &Path) -> bool {
+        state(home).unwrap().kill_switch
     }
 
     #[test]
@@ -357,7 +521,7 @@ mod tests {
         let h = home("vpn");
         name_in(&h);
         settings(&h, "net 60\nvpn wg0 10.2.0.2\n");
-        let locked = State { way: Way::Vpn, vpn: Some("wg0 10.2.0.2".into()) };
+        let locked = on(Way::Vpn, Some("wg0 10.2.0.2"));
         assert_eq!(settle(&h).unwrap(), locked, "an older release's home");
         for text in ["", "net 60\n", "net 60\nvpn", "net 60\nvpn \n", "net 60\nvp"] {
             settings(&h, text);
@@ -369,11 +533,11 @@ mod tests {
         assert_eq!(settle(&h).unwrap().vpn.as_deref(), Some("tun0"), "another VPN");
         // Tor through the VPN: with Tor off, held until the user picks the VPN alone.
         install(&h, "tor");
-        assert_eq!(settle(&h).unwrap(), State { way: Way::Tor("tor".into()), vpn: Some("tun0".into()) });
+        assert_eq!(settle(&h).unwrap(), on(Way::Tor("tor".into()), Some("tun0")));
         settings(&h, "net 60\n");
         assert_eq!(state(&h).unwrap().vpn.as_deref(), Some("tun0"), "Tor goes on through it");
         Registry::of_home(&h).set_off("tor", true).unwrap();
-        assert_eq!(state(&h).unwrap(), State { way: held("tor"), vpn: None });
+        assert_eq!(state(&h).unwrap(), on(held("tor"), None));
         choose_vpn(&h, "tun0").unwrap();
         assert_eq!(way(&h).unwrap(), Way::Vpn);
         drop_vpn(&h).unwrap();
@@ -447,6 +611,110 @@ mod tests {
         // The lists of modules unreadable: no answer at all, and nobody goes out on none.
         fs::create_dir_all(Registry::of_home(&h).dir.join("installed")).unwrap();
         assert!(way(&h).is_err());
+        let _ = fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn the_kill_switch_is_off_only_for_the_way_it_was_turned_off_for() {
+        let h = home("kill");
+        settings(&h, "net 60\n");
+        assert!(set_kill_switch(&h, false).is_err() && is_on(&h), "a direct home has none");
+        install(&h, "tor");
+        assert!(is_on(&h), "on by default");
+        set_kill_switch(&h, false).unwrap();
+        assert!(!is_on(&h) && recorded(&h));
+        assert_eq!(settle(&h).unwrap(), State { way: Way::Tor("tor".into()), vpn: None, kill_switch: false }, "after a restart");
+        let reg = Registry::of_home(&h);
+        reg.set_off("tor", true).unwrap();
+        assert_eq!(settle(&h).unwrap(), State { way: held("tor"), vpn: None, kill_switch: false }, "Tor gone is what it was turned off for");
+        reg.set_off("tor", false).unwrap();
+        set_kill_switch(&h, true).unwrap();
+        assert!(is_on(&h));
+        // Another way, and the same one chosen again after it.
+        set_kill_switch(&h, false).unwrap();
+        choose_vpn(&h, "wg0 10.2.0.2").unwrap();
+        assert!(is_on(&h), "Tor through a VPN");
+        set_kill_switch(&h, false).unwrap();
+        reg.set_off("tor", true).unwrap();
+        assert_eq!(state(&h).unwrap(), State { way: held("tor"), vpn: Some("wg0 10.2.0.2".into()), kill_switch: false }, "its VPN is left");
+        choose_vpn(&h, "wg0 10.2.0.2").unwrap();
+        assert_eq!(state(&h).unwrap(), on(Way::Vpn, Some("wg0 10.2.0.2")));
+        set_kill_switch(&h, false).unwrap();
+        settings(&h, "net 60\nvpn wg1\n");
+        assert!(is_on(&h), "another VPN named by hand, before the node wrote it down");
+        settle(&h).unwrap();
+        assert!(is_on(&h));
+        set_kill_switch(&h, false).unwrap();
+        choose_direct(&h).unwrap();
+        settings(&h, "net 60\n");
+        choose_vpn(&h, "wg1").unwrap();
+        assert!(is_on(&h), "chosen anew");
+        let _ = fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn a_kill_switch_that_cannot_be_read_is_on() {
+        let h = home("kill-broken");
+        settings(&h, "net 60\n");
+        choose_vpn(&h, "wg0").unwrap();
+        set_kill_switch(&h, false).unwrap();
+        let (file, way) = (h.join(KILL_SWITCH), h.join(FILE));
+        let (off, line) = (fs::read(&file).unwrap(), fs::read(&way).unwrap());
+        for n in 0..off.len() {
+            fs::write(&file, &off[..n]).unwrap();
+            assert!(is_on(&h), "cut after {n} bytes");
+        }
+        let text = String::from_utf8(off.clone()).unwrap();
+        for bad in
+            [format!("{text}{text}"), format!("{text}\n"), text.replace("off ", "off x"), text.replace("off", "OFF"), "off 5 \n".into(), "off 5\n".into()]
+        {
+            fs::write(&file, &bad).unwrap();
+            assert!(is_on(&h), "{bad:?}");
+        }
+        fs::remove_file(&file).unwrap();
+        assert!(is_on(&h), "gone");
+        fs::create_dir(&file).unwrap();
+        assert!(is_on(&h) && set_kill_switch(&h, false).is_err() && is_on(&h), "not a file");
+        fs::remove_dir(&file).unwrap();
+        fs::write(&file, &off).unwrap();
+        assert!(!is_on(&h), "the control: whole, it is off");
+        fs::remove_file(&way).unwrap();
+        settings(&h, "net 60\nvpn wg0\n");
+        assert!(is_on(&h), "the way file gone");
+        settle(&h).unwrap();
+        assert!(is_on(&h), "and written anew");
+        fs::write(&way, &line[..line.len() - 1]).unwrap();
+        assert!(is_on(&h), "the way file cut short");
+        fs::write(&way, b"unknown 5\n").unwrap();
+        fs::write(&file, b"off 5 unknown 5\n").unwrap();
+        settings(&h, "net 60\n");
+        name_in(&h);
+        assert_eq!(state(&h).unwrap(), on(Way::Held(None), None), "no way to turn it off for");
+        let _ = fs::remove_dir_all(&h);
+    }
+
+    #[test]
+    fn programs_beside_the_node_go_where_the_node_goes() {
+        let h = home("out");
+        settings(&h, "net 60\n");
+        let at = |p: u16| Out::Proxy(SocketAddr::from(([127, 0, 0, 1], p)));
+        let ask = |status: &str| out(&h, || status.to_string()).unwrap();
+        let waits = |status: &str| matches!(ask(status), Out::Wait(_));
+        assert_eq!(ask(""), Out::Direct);
+        choose_vpn(&h, "wg0").unwrap();
+        let down = "vpn wg0 up=0 socks=127.0.0.1:7\nkill-switch off\nway-now direct socks=127.0.0.1:9\n";
+        assert_eq!(ask("vpn wg0 up=1 socks=127.0.0.1:7\nway-now vpn\n"), at(7));
+        assert!(waits("") && waits(down), "on by the home's files, whatever the node says");
+        set_kill_switch(&h, false).unwrap();
+        assert_eq!(ask(down), at(9));
+        assert!(waits("") && waits("vpn wg0 up=0 socks=127.0.0.1:7\nway-now none\n"), "nothing goes round the node");
+        assert!(waits("vpn wg0 up=0 socks=127.0.0.1:7\n"), "a node that knows no kill switch");
+        install(&h, "arti");
+        settle(&h).unwrap();
+        assert_eq!(ask("transport arti ready=1 socks=127.0.0.1:8\n"), at(8));
+        assert!(waits("transport arti ready=0\nvpn wg0 up=1 socks=127.0.0.1:7\nway-now none\n"), "the VPN is not the way of a home through Tor");
+        set_kill_switch(&h, false).unwrap();
+        assert_eq!(ask("transport arti ready=0\nvpn wg0 up=1 socks=127.0.0.1:7\nway-now vpn socks=127.0.0.1:7\n"), at(7));
         let _ = fs::remove_dir_all(&h);
     }
 

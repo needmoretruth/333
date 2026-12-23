@@ -65,7 +65,7 @@ fn open_state(ui: &Ui, id: Id) -> bool {
 
 /// The least width, in points, a row's sentence is set in beside its control;
 /// with less it goes under the control, across the card.
-const BESIDE: f32 = 240.0;
+pub(crate) const BESIDE: f32 = 240.0;
 
 /// A card row with a name and a control at the right, and under the name `about`,
 /// the sentence that says what it is and what the control changes, if any.
@@ -77,6 +77,12 @@ pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, name: &str, about: &str, cont
 /// [`setting`], with an "i" beside the name that opens what the manual says of
 /// the row `key` (its catalogue key; no "i" where the manual has nothing).
 fn explained<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
+    explained_from(ui, cx, BESIDE, key, name, about, control)
+}
+
+/// [`explained`] whose sentence is set beside its control from `least` points on:
+/// more than `BESIDE` keeps it like a row next to it with wider controls.
+fn explained_from<R>(ui: &mut Ui, cx: &Cx<'_>, least: f32, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
     let t = cx.t;
     let left = ui.cursor().left();
     // Where the control begins, which leaves the sentence the room before it.
@@ -100,7 +106,7 @@ fn explained<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about: &str, co
         // The name stands in the middle of the row: the sentence follows it as the
         // next line, or starts under the control.
         let (width, up) =
-            if beside >= BESIDE { (beside, tokens::ROW / 2.0 - 13.0) } else { (ui.available_width(), (tokens::ROW - tokens::CONTROL) / 2.0 - 4.0) };
+            if beside >= least { (beside, tokens::ROW / 2.0 - 13.0) } else { (ui.available_width(), (tokens::ROW - tokens::CONTROL) / 2.0 - 4.0) };
         ui.add_space(-up);
         ui.scope(|ui| {
             ui.set_max_width(width);
@@ -173,8 +179,12 @@ fn expert_switch(ui: &mut Ui, cx: &mut Cx<'_>) {
 pub fn state_code(snap: &Snapshot) -> u8 {
     use crate::link::Node;
     use crate::status::Touch;
-    if snap.node == Node::Running && snap.status.as_ref().is_some_and(|s| s.held.is_some()) {
-        return 7;
+    if let (Node::Running, Some(s)) = (&snap.node, &snap.status) {
+        match s.round {
+            Some(crate::status::Round::Direct) => return 8,
+            None if s.held.is_some() => return 7,
+            _ => {}
+        }
     }
     match (&snap.node, snap.status.as_ref().map(crate::status::Status::touch)) {
         (Node::Running, Some(Touch::Dialled(_) | Touch::Reached(_))) => 1,

@@ -35,7 +35,8 @@ pub fn switch(ui: &mut Ui, t: &Tokens, id: Id, on: bool, enabled: bool, label: &
     let round = CornerRadius::same(14);
     let share = if enabled { 1.0 } else { 0.45 };
     let p = ui.painter();
-    let off_track = if response.hovered() && enabled { t.raised_strong.gamma_multiply(1.4) } else { t.raised_strong };
+    // Towards the ink, so the white knob stays seen on it in both themes.
+    let off_track = if response.hovered() && enabled { t.raised_strong.lerp_to_gamma(t.ink, 0.12) } else { t.raised_strong };
     // Off a grey track; on the N's face edged with its deep facet, fading in as the knob slides.
     p.rect_filled(rect, round, faded(off_track, share));
     if how_far > 0.0 {
@@ -483,6 +484,34 @@ pub fn choices(ui: &mut Ui, t: &Tokens, main: Option<&str>, other: &str) -> Opti
 pub fn word_link(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     ui.add(Label::new(RichText::new(text).size(tokens::META).color(t.seal_ink).underline()).sense(Sense::click()))
         .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A window over the page that asks one thing, as the shared dialog: `go` does it,
+/// `keep`, Escape and a press beside it leave everything as it is. What was
+/// answered (`true`: go), or `None` while it is open.
+pub fn ask(ui: &Ui, t: &Tokens, id: Id, title: &str, body: &str, go: &str, keep: &str) -> Option<bool> {
+    let frame = Frame::new()
+        .fill(t.surface)
+        .stroke(Stroke::new(1.0, t.edge))
+        .corner_radius(CornerRadius::same(tokens::RADIUS_CARD))
+        .inner_margin(Margin::same(tokens::CARD_X));
+    let width = (ui.ctx().content_rect().width() - 2.0 * f32::from(tokens::CARD_X)).min(420.0) - 2.0 * f32::from(tokens::CARD_X);
+    let shown = egui::Modal::new(id.with("window")).frame(frame).show(ui.ctx(), |ui| {
+        ui.set_width(width);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        note(ui, RichText::new(title).family(strong()).size(tokens::SECTION).color(t.ink));
+        ui.add_space(tokens::GAP);
+        note(ui, RichText::new(body).size(tokens::TEXT).color(t.dim));
+        ui.add_space(20.0);
+        ui.allocate_ui_with_layout(vec2(width, tokens::CONTROL), Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = tokens::GAP;
+            let gone = danger_button(ui, t, go, true).clicked();
+            let kept = button(ui, t, keep, false, true).clicked();
+            if gone { Some(true) } else { kept.then_some(false) }
+        })
+        .inner
+    });
+    shown.inner.or_else(|| shown.should_close().then_some(false))
 }
 
 /// Text in one line, cut with an ellipsis when it does not fit.

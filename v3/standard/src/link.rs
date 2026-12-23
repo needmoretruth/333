@@ -102,6 +102,9 @@ pub enum Order {
     Way(crate::entry::Pick),
     /// Tor itself through this VPN, or through none.
     TorVpn(Option<String>),
+    /// Turn the kill switch of the way the node goes now on, or off as the user
+    /// chose after reading what others can see then.
+    KillSwitch(bool),
     /// Save these settings and contacts file text, and restart the node.
     Apply(Box<Settings>, String),
     /// Give a Tor module these bridge lines and switch it on.
@@ -251,11 +254,10 @@ impl Worker {
                 }
                 Ok(Order::TorVpn(vpn)) => {
                     self.moving();
-                    match vpn {
-                        Some(name) => self.ordered(&["vpn", &name, "yes"]),
-                        None => self.ordered(&["vpn", "off"]),
-                    }
+                    let words = vpn.as_ref().map_or(vec!["vpn", "off"], |name| vec!["vpn", name.as_str(), "yes"]);
+                    self.ordered(&words);
                 }
+                Ok(Order::KillSwitch(on)) => self.ordered(if on { &["kill-switch", "on"] } else { &["kill-switch", "off", "yes"] }),
                 Ok(Order::Apply(settings, contacts)) => self.apply(&settings, &contacts),
                 Ok(Order::Bridges(name, lines)) => self.bridges(&name, &lines),
                 Ok(Order::Set(name, key, values)) => {

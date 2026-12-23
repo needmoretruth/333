@@ -463,6 +463,7 @@ mod tests {
                 ("set.relay", d.relay),
                 ("set.lookups", d.lookups),
                 ("set.serve", d.serve),
+                ("kill", true),
                 ("mod.update", crate::modules::default_on("update")),
                 ("mod.archive", crate::modules::default_on("archive")),
                 ("mod.esp32", crate::modules::default_on("esp32")),
