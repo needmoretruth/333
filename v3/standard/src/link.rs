@@ -10,6 +10,7 @@
 use crate::status::Status;
 use n333_modkit::kept::{self, Place};
 use n333_modkit::manifest::{self, Manifest};
+use n333_modkit::update::Note;
 use n333_modkit::way::State;
 use n333_modkit::{Registry, TRANSPORTS, Way, os};
 use n333_run_std::{Home, Settings};
@@ -83,6 +84,8 @@ pub struct Snapshot {
     pub backup: Option<Place>,
     /// The file it is in.
     pub backup_file: Option<PathBuf>,
+    /// The version, and newer ones ([`crate::update`]).
+    pub update: crate::update::View,
 }
 
 /// What the user asked for.
@@ -118,6 +121,10 @@ pub enum Order {
     Forget(&'static str),
     /// Make this home's identity the way the first run chose ([`crate::entry`]).
     Enter(crate::entry::Entry),
+    /// Change the version of the app, or how that is done ([`crate::update`]).
+    Update(crate::update::Ask),
+    /// The user has read what the last change of version came to.
+    Read,
 }
 
 /// The handle the window holds.
@@ -132,7 +139,7 @@ impl Link {
     pub fn start(home: PathBuf, nano: PathBuf, auto_start: bool, repaint: Box<dyn Fn() + Send>) -> Self {
         let shared = Arc::new(Mutex::new(Snapshot::default()));
         let (orders, rx) = channel();
-        let mut worker = Worker { home: Home::new(home), nano, started: None, bundled_done: false, shared: shared.clone(), repaint };
+        let mut worker = Worker { home: Home::new(home), nano, started: None, bundled_done: false, window: None, shared: shared.clone(), repaint };
         std::thread::spawn(move || worker.run(&rx, auto_start));
         Self { shared, orders }
     }
@@ -147,6 +154,23 @@ impl Link {
     pub fn send(&self, order: Order) {
         let _ = self.orders.send(order);
     }
+}
+
+/// What a window does as it opens, without one: the home and its node in step with
+/// the app that is installed now ([`crate::update::settle`]).
+pub(crate) fn settle(home: &Path, nano: &Path) {
+    let shared = Arc::new(Mutex::new(Snapshot::default()));
+    let mut w = Worker {
+        home: Home::new(home.to_path_buf()),
+        nano: nano.to_path_buf(),
+        started: None,
+        bundled_done: false,
+        window: None,
+        shared,
+        repaint: Box::new(|| ()),
+    };
+    w.refresh();
+    w.set_up();
 }
 
 /// One request to the local API: the answer without its version line, or `None`
@@ -216,22 +240,34 @@ struct Worker {
     started: Option<Instant>,
     /// Whether the bundled modules were looked at since the home had an identity.
     bundled_done: bool,
+    /// Held while this window is open ([`crate::update::hold_window`]).
+    window: Option<std::fs::File>,
     shared: Arc<Mutex<Snapshot>>,
     repaint: Box<dyn Fn() + Send>,
 }
 
 impl Worker {
-    fn run(&mut self, rx: &Receiver<Order>, auto_start: bool) {
+    /// What a window does once, as it opens.
+    fn open(&mut self, auto_start: bool) {
         let can_tor = carried(&self.nano).iter().any(|c| c.name == crate::entry::TOR);
-        self.with(|s| s.can_tor = can_tor);
+        // Said once, by the first window that opens after a change of version.
+        let after = Note::After.read(&self.home.dir);
+        Note::After.clear(&self.home.dir);
+        self.with(|s| (s.can_tor, s.update.after) = (can_tor, after));
         self.refresh();
-        self.install_bundled();
-        self.apply_defaults();
+        self.set_up();
         let left_off = self.home.dir.join(OFF).exists();
         if auto_start && !left_off && self.with(|s| s.node == Node::Stopped && s.has_identity) {
             self.start();
         }
         self.resume_search();
+        if self.with(|s| s.has_identity && s.update.due(!s.off.iter().any(|n| n == crate::update::MODULE))) {
+            self.look();
+        }
+    }
+
+    fn run(&mut self, rx: &Receiver<Order>, auto_start: bool) {
+        self.open(auto_start);
         loop {
             match rx.recv_timeout(EVERY) {
                 Ok(Order::Start) => self.start(),
@@ -265,6 +301,8 @@ impl Worker {
                 Ok(Order::Job(job)) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
                 Ok(Order::Forget(kind)) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
                 Ok(Order::Enter(entry)) => self.enter(&entry),
+                Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
+                Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -326,6 +364,7 @@ impl Worker {
         let settings = self.home.settings().unwrap_or_default();
         let way = n333_modkit::way::state(&self.home.dir).ok();
         let backup = kept::place(&self.home.dir);
+        self.window = self.window.take().or_else(|| crate::update::hold_window(&self.home.dir));
         let contacts = settings.contacts.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
         let has_identity = std::fs::read_dir(self.home.dir.join("identities")).is_ok_and(|mut d| d.next().is_some());
         let waiting = self.started.map(|t| t.elapsed() < ANSWER_WITHIN);
@@ -344,6 +383,7 @@ impl Worker {
             };
             (s.status, s.installed, s.off, s.settings, s.contacts, s.has_identity) = (status, installed, off, settings, contacts, has_identity);
             s.way = way;
+            s.update.refresh(&self.nano, &self.home.dir);
             (s.backup, s.backup_file) = backup.map_or((None, None), |(p, at)| (Some(p), at));
         });
     }
@@ -387,6 +427,36 @@ impl Worker {
         let _ = std::fs::write(&done_file, done.iter().map(|n| format!("{n}\n")).collect::<String>());
         self.wire_transports(&dir);
         self.refresh();
+    }
+
+    /// Puts the home in step with this app: its modules, their defaults, and, when
+    /// the app changed since it last ran here (updated or put back, by itself or by
+    /// the system), the node, which goes on with the program there is now.
+    fn set_up(&mut self) {
+        self.install_bundled();
+        self.apply_defaults();
+        let Some(last) = crate::update::changed(&self.home.dir).filter(|_| self.home.dir.is_dir()) else { return };
+        if last.is_some_and(|l| manifest::newer(&l, crate::update::VERSION)) {
+            let installed = self.with(|s| s.installed.clone());
+            for c in carried(&self.nano) {
+                if installed.iter().any(|(n, v)| *n == c.name && manifest::newer(v, &c.version)) {
+                    let _ = self.nano(&["module", "rollback", &c.name]);
+                }
+            }
+        }
+        if self.with(|s| s.node == Node::Running) {
+            self.stop();
+            self.start();
+        }
+        crate::update::noted(&self.home.dir);
+        self.refresh();
+    }
+
+    /// Looks for a newer version now, on a thread of its own.
+    fn look(&self) {
+        if let Order::Job(job) = crate::screen::update::look() {
+            crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared);
+        }
     }
 
     /// Points each module at what the app carries beside its modules, unless the

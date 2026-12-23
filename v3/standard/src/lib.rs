@@ -15,3 +15,4 @@ pub mod prefs;
 pub mod screen;
 pub mod status;
 pub mod ui;
+pub mod update;

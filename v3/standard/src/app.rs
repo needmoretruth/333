@@ -32,6 +32,8 @@ pub struct App {
     fit_seen: (f32, f64),
     /// Where the machine appears to be, read once.
     guess: Option<crate::country::Guess>,
+    /// Whether the window has drawn itself.
+    opened: bool,
 }
 
 impl App {
@@ -53,6 +55,7 @@ impl App {
             fit,
             fit_seen: (0.0, 0.0),
             guess: crate::country::guess(),
+            opened: false,
         }
     }
 
@@ -125,6 +128,22 @@ impl App {
     }
 }
 
+impl App {
+    /// A change of version passes from one window to the next: this one, drawn once,
+    /// says it runs, and closes when the one it opened has said so.
+    fn change_over(&mut self, ctx: &egui::Context, snap: &Snapshot) {
+        if !self.opened {
+            self.opened = true;
+            if self.home.is_dir() {
+                let _ = n333_modkit::update::Note::Opened.write(&self.home, crate::update::VERSION);
+            }
+        }
+        if snap.update.stage == Some(crate::update::Stage::Leave) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -159,6 +178,7 @@ impl eframe::App for App {
             let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
             Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, &mut cx));
         }
+        screen::update::panel(ui, &mut cx);
         let shown = CentralPanel::default().frame(Frame::new().fill(t.ground)).show(ui, |ui| {
             let shown = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 // The mark's light at the top left, scrolling away with the page as on the sites.
@@ -170,6 +190,7 @@ impl eframe::App for App {
         let (orders, new_lang, new_theme) = (std::mem::take(&mut cx.orders), cx.new_lang, cx.new_theme);
         self.fit_height(&ctx, shown.inner, snap.status.is_some());
         self.hand_on(orders, expert, new_lang, new_theme);
+        self.change_over(&ctx, &snap);
         if ring.is_some() {
             ctx.request_repaint();
         } else {

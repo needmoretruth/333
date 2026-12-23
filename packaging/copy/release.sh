@@ -4,19 +4,21 @@
 # apps are made of: with it a 333 tells an app handed over as it was installed from
 # a changed one. Then the whole copy: made from
 # the files attached to it, signed with the key set, checked, and attached as
-# 333-copy.zip, 333-copy.txt and 333-copy.sig. Run where the release seed is,
-# after the packages workflow attached every installer.
+# 333-copy.zip, 333-copy.txt and 333-copy.sig, with 333-news.txt: what this version
+# made better, in the words of packaging/copy/333-news.txt, as an app says it before
+# it updates itself. Run where the release seed is, after the packages workflow
+# attached every installer.
 #
 #   packaging/copy/release.sh TAG SEEDFILE [WORKDIR]
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n 10p "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n 12p "$0"; exit 2; }
 tag=$1 seed=$(realpath "$2") repo=needmoretruth/333
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 version=${tag#v}
 work=${3:-$(mktemp -d)}
 mkdir -p "$work/release"
 gh release download "$tag" --repo "$repo" --dir "$work/release" --clobber
-rm -f "$work"/release/333-copy.* "$work"/release/333-app.*
+rm -f "$work"/release/333-copy.* "$work"/release/333-app.* "$work"/release/333-news.txt
 # Only what this repository's workflows built goes into a copy people hand on:
 # the manifest and its signatures come from the seed, everything else from there.
 for f in "$work"/release/*; do
@@ -35,4 +37,5 @@ done
 # As the person given it checks it, with the keys the module carries.
 "$root/v3/modules/target/release/333-mod-share" check "$work/333-copy.zip"
 gh release upload "$tag" --repo "$repo" --clobber "$work/release/333-app.txt" "$work/release/333-app.sig" \
-  "$work/333-copy.zip" "$work/333-$version/333-copy.txt" "$work/333-$version/333-copy.sig"
+  "$work/333-copy.zip" "$work/333-$version/333-copy.txt" "$work/333-$version/333-copy.sig" \
+  "$work/333-$version/read/333-news.txt"

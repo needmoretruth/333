@@ -19,6 +19,7 @@ mod share;
 mod status;
 mod tag;
 mod tor;
+pub mod update;
 mod vpn;
 mod way;
 
@@ -191,6 +192,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                     tag::sample(ui, cx);
                     names::show(ui, cx);
                     pages::doors(ui, cx);
+                    update::door(ui, cx);
                     ui.add_space(tokens::GAP_CARD);
                     expert_switch(ui, cx);
                     if *cx.expert {

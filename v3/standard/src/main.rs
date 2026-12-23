@@ -12,6 +12,9 @@
 //! ```text
 //! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang en|ko]
 //!              [--theme system|dark|light] [--expert on|off] [--size WxH]
+//! 333-standard --version
+//! 333-standard [--home DIR] --tell | --update-now | --settle   (no window: see
+//!              n333_standard::update)
 //! ```
 
 #![forbid(unsafe_code)]
@@ -21,7 +24,7 @@
 use n333_standard::catalog::{Lang, say, tr};
 use n333_standard::prefs::Prefs;
 use n333_standard::ui::theme::Theme;
-use n333_standard::{app, link};
+use n333_standard::{app, link, update};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -44,6 +47,8 @@ struct Args {
     theme: Option<Theme>,
     expert: Option<bool>,
     size: Option<[f32; 2]>,
+    /// What to do instead of opening a window.
+    unseen: Option<fn(&std::path::Path, &std::path::Path)>,
 }
 
 /// The `333-nano` beside this program, else the one on the PATH.
@@ -59,7 +64,7 @@ fn size(word: &str) -> Option<[f32; 2]> {
 
 fn args() -> Result<Args, String> {
     let home = n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"));
-    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None };
+    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None, unseen: None };
     let mut it = std::env::args().skip(1);
     while let Some(w) = it.next() {
         let mut value = || it.next().ok_or_else(|| w.clone());
@@ -71,6 +76,9 @@ fn args() -> Result<Args, String> {
             "--theme" => a.theme = Some(Theme::of_word(&value()?).ok_or_else(|| w.clone())?),
             "--expert" => a.expert = Some(value()? == "on"),
             "--size" => a.size = Some(size(&value()?).ok_or_else(|| w.clone())?),
+            "--tell" => a.unseen = Some(update::tell),
+            "--update-now" => a.unseen = Some(update::unseen),
+            "--settle" => a.unseen = Some(update::settle),
             _ => return Err(w),
         }
     }
@@ -82,6 +90,11 @@ fn icon() -> egui::IconData {
 }
 
 fn main() -> ExitCode {
+    // Asked by the program that installs, to see that this one runs here.
+    if std::env::args().skip(1).eq(["--version"]) {
+        println!("333-standard {}", update::VERSION);
+        return ExitCode::SUCCESS;
+    }
     let lang = Lang::of_desktop();
     let a = match args() {
         Ok(a) => a,
@@ -91,6 +104,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(f) = a.unseen {
+        f(&a.nano, &a.home);
+        return ExitCode::SUCCESS;
+    }
     let mut prefs = Prefs::load(&Prefs::path(&a.home));
     prefs.lang = a.lang.unwrap_or(prefs.lang);
     prefs.theme = a.theme.unwrap_or(prefs.theme);

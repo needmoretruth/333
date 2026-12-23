@@ -1,0 +1,29 @@
+# Its own small program, apart from the window: on Linux it runs as root, so it
+# holds nothing but the check of a signed installer and the call that installs it.
+[package]
+name = "n333-install"
+description = "333-install: checks an installer of 333 Standard against 333's release keys and installs those very bytes, or puts the version before back."
+version = "0.333.1"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+repository = "https://github.com/needmoretruth/333"
+publish = false
+
+[[bin]]
+name = "333-install"
+path = "src/main.rs"
+
+[dependencies]
+n333-modkit = { path = "../../crates/modkit" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Swaps two folders in one step, so no moment is without the app (Apache-2.0 WITH
+# LLVM-exception, Apache-2.0 or MIT).
+rustix = { version = "1.1", default-features = false, features = ["std", "fs"] }
+
+[dev-dependencies]
+n333-crypto = { path = "../../crates/crypto" }
+
+[lints]
+workspace = true

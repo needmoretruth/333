@@ -1,8 +1,9 @@
 //! The pages behind the main screen: handing 333 on ([`super::share`]), its
-//! writings ([`super::read`]) and the name's backup ([`super::backup`]). Each takes the window over, with a way back at
+//! writings ([`super::read`]), the name's backup ([`super::backup`]) and the version
+//! ([`super::update`]). Each takes the window over, with a way back at
 //! its top.
 
-use super::{Cx, backup, read, setting, share};
+use super::{Cx, backup, read, setting, share, update};
 use crate::catalog::tr;
 use crate::ui::widgets::{button, card, divider, edge_button, section};
 use egui::{Align, Id, Rect, Ui, vec2};
@@ -19,6 +20,8 @@ pub(super) enum Page {
     Read,
     /// The name's backup.
     Backup,
+    /// The version, and newer ones.
+    Update,
 }
 
 fn id() -> Id {
@@ -51,7 +54,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
         ui.scroll_to_rect_animation(top, Some(Align::TOP), egui::style::ScrollAnimation::none());
     }
     // The module was removed while its page was open.
-    if page == Page::Main || page != Page::Backup && !carried(cx) {
+    if page == Page::Main || !matches!(page, Page::Backup | Page::Update) && !carried(cx) {
         return false;
     }
     ui.add_space(12.0);
@@ -66,6 +69,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
     match page {
         Page::Share => share::show(ui, cx),
         Page::Backup => backup::show(ui, cx),
+        Page::Update => update::show(ui, cx),
         _ => read::show(ui, cx),
     }
     true

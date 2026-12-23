@@ -10,10 +10,14 @@ arch=('x86_64')
 url='https://github.com/needmoretruth/333'
 license=('Apache-2.0' 'BSD-2-Clause' 'BSD-3-Clause')
 depends=('glibc' 'gcc-libs' 'libglvnd' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrender' 'libxkbcommon' 'libxkbcommon-x11')
+optdepends=('polkit: update 333 from its own window')
 options=('!strip' '!debug')
+install=333-standard.install
 
 package() {
   cp -a "${N333_TREE:?set N333_TREE to the n333-pack tree folder}/usr" "$pkgdir/"
+  # How this 333 was installed, and so how it is updated (333-install).
+  echo arch > "$pkgdir/usr/lib/333/package"
   install -D -m 644 "$pkgdir/usr/share/doc/333-standard/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   for l in "$pkgdir"/usr/share/doc/333-standard/{LICENSE.*,NOTICES.*,THIRD-PARTY.md}; do install -m 644 "$l" "$pkgdir/usr/share/licenses/$pkgname/"; done
 }

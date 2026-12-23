@@ -36,9 +36,14 @@ CloseApplications=yes
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
 
+; The modules of the version before, whose names carry its number.
+[InstallDelete]
+Type: files; Name: "{app}\modules\*"
+
 [Files]
 Source: "{#Source}\333-standard.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\333-nano.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\333-install.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\esp32\*"; DestDir: "{app}\esp32"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#Source}\modules\*"; DestDir: "{app}\modules"; Flags: ignoreversion
 Source: "{#Source}\lyrebird.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
@@ -47,7 +52,7 @@ Source: "{#Source}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion 
 Source: "{#Icon}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\333 Standard"; Filename: "{app}\333-standard.exe"; IconFilename: "{app}\333-standard.ico"
+Name: "{autoprograms}\333 Standard"; Filename: "{app}\333-standard.exe"; IconFilename: "{app}\333-standard.ico"; AppUserModelID: "dev.the333.standard"
 Name: "{autodesktop}\333 Standard"; Filename: "{app}\333-standard.exe"; IconFilename: "{app}\333-standard.ico"
 
 [Run]
