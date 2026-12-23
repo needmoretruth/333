@@ -8,6 +8,7 @@ use crate::journal::Journal;
 use crate::platform::Platform;
 use alloc::collections::BTreeSet;
 use alloc::string::String;
+use alloc::vec::Vec;
 use n333_wire::Identity;
 
 /// The most peers [`Took`] remembers in one epoch (a bound on memory; more than
@@ -85,6 +86,21 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         } else {
             (0, 0)
         }
+    }
+
+    /// The epoch the node is in.
+    #[must_use]
+    pub const fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
+    /// The epochs of the last 333 a local identity is counted present in, oldest
+    /// first: when this node prayed, for a node that kept no record of it yet.
+    #[must_use]
+    pub fn own_present(&self) -> Vec<u64> {
+        let base = self.watch.base();
+        let own = |e: u64| self.watch.iter().any(|w| self.local_index(&w.id).is_some() && w.present.get(base, e));
+        (base.saturating_sub(n333_rules::ATTENDANCE_WINDOW - 1)..=base).filter(|e| own(*e)).collect()
     }
 
     /// Changes the address others dial. A Tor transport learns its onion address

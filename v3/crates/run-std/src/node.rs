@@ -226,6 +226,8 @@ struct Running {
     ahead: crate::naming::Ahead,
     /// Work done on its own thread; the loop's longest hold.
     off: crate::offloop::OffLoop,
+    /// The record of this node's prayers in its home (`crate::prayers`).
+    prayers: crate::prayers::Record,
     /// The VPN lock, when the settings name a VPN (`crate::lock`).
     lock: Option<crate::lock::Lock>,
 }
@@ -267,7 +269,7 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     let hold = Hold::begin(&home, &mut settings)?;
     // Under the VPN lock no beacon goes to the local network: it is outside the VPN.
     settings.nearby &= settings.vpn.is_none();
-    let tor = hold.tor.is_some();
+    let (tor, via) = if hold.tor.is_some() { (true, Via::Down) } else { (false, Via::Direct) };
     let forward = net::bind(tor, &mut settings, &tx, &sealing, &doors, gateway_of).await?;
     let lock = settings.vpn.clone().map(|c| crate::lock::Lock::start(c, &settings, tx.clone(), sealing.clone(), doors.clone())).transpose()?;
     let mut reach = crate::reach::Reach::new(settings.listen.is_some() && lock.is_none(), tor, lock.is_some(), settings.net, doors.clone());
@@ -277,11 +279,11 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
     control::serve(&home.control(), tx.clone())?;
     let proxy = hold.proxy(lock.as_ref())?;
     let modules = Modules::start(home.dir.clone(), settings.modules.clone(), forward, proxy, tx.clone()).await;
-    let via = if tor { Via::Down } else { Via::Direct };
     let mut sources = Sources::start(&settings, &mut engine, &tx);
     let (writers, budget, counts, ahead) = (BTreeMap::new(), net::Budget::new(), Counts::default(), crate::naming::Ahead::default());
     let (logs, wire, off) = (crate::logs::Logs::of(&home), WireLog::from_env(), crate::offloop::OffLoop::default());
-    let mut r = Running { logs, home, engine, writers, tx, modules, hold, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead, off, lock };
+    let prayers = crate::prayers::Record::open(&home.dir, u64::from(settings.net), || engine.own_present());
+    let mut r = Running { prayers, logs, home, engine, writers, tx, modules, hold, via, budget, sealing, counts, wire, ticks: 0, reach, ctx, ahead, off, lock };
     let mut tick = tokio::time::interval(Duration::from_millis(500));
     loop {
         let woke = tokio::select! {
@@ -408,6 +410,8 @@ impl Running {
         self.engine.platform_mut().step("reach");
         self.engine.tick(unix_now());
         self.off.start(&mut self.engine, &self.tx);
+        let (now, before) = self.engine.took_counts();
+        self.prayers.note(self.engine.epoch(), unix_now(), now, before);
         self.engine.platform_mut().step("next job");
         self.modules.tick();
         if self.ticks.is_multiple_of(120) {
