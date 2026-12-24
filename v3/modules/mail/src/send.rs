@@ -35,12 +35,16 @@ pub(crate) fn letter(app: &Arc<App>, to: Identity, kind: &str, text: Vec<u8>) ->
     }
     let n = c.letters.add(Kept::new(true, to, number, time, time, kind, text)).map_err(|e| e.to_string())?;
     // Whoever is written to is known.
-    if c.known(&to) != Known::Accepted {
+    let first = c.known(&to) != Known::Accepted;
+    if first {
         c.settings.decide(to, Known::Accepted);
         c.settings.save(&app.dir).map_err(|e| e.to_string())?;
     }
     drop(c);
     app.tell(Event::Letter(n));
+    if first {
+        app.tell(Event::Names);
+    }
     app.wake.notify_one();
     Ok((n, number))
 }
@@ -193,6 +197,9 @@ async fn letters(app: &Arc<App>, busy: &Busy) {
             };
             if !begin(busy, what) {
                 continue;
+            }
+            if k.copies.is_empty() {
+                app.tell(Event::State(k.n));
             }
             let (app, busy) = (app.clone(), busy.clone());
             tokio::spawn(async move {

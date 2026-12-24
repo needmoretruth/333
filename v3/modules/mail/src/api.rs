@@ -37,9 +37,13 @@ pub(crate) fn one_line(text: &[u8]) -> String {
     out
 }
 
-/// Whether a character moves or hides what is written beside it.
+/// Whether a character moves or hides what is written beside it, or shows nothing
+/// itself. The joiner of emoji and of some scripts stays: it is part of a word.
 pub(crate) fn hides(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{2028}' | '\u{2029}')
+    c.is_control()
+        || matches!(c, '\u{ad}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{200b}' | '\u{200e}' | '\u{200f}')
+        || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}' | '\u{feff}' | '\u{ffa0}' | '\u{fff9}'..='\u{fffb}')
+        || matches!(c, '\u{e0000}'..='\u{e0fff}')
 }
 
 /// The text a request's words spell.
@@ -99,14 +103,21 @@ fn state(c: &Core, k: &Kept) -> String {
     match k.state {
         State::Unread | State::Read if k.unchecked.is_some() => "unchecked".into(),
         State::Unread if c.is_new(k) => "new".into(),
+        // Its reader's keys are here: it is being locked and handed over.
+        State::Waiting if !k.copies.is_empty() || c.has_keys(&k.name) => "sending".into(),
         s => s.to_string(),
     }
 }
 
 fn letter_line(c: &Core, n: u64) -> Option<String> {
     let k = c.letters.whole(n).filter(|k| !k.gone)?;
-    // Of a file its name; the file itself is written with `save`.
-    let text = if k.kind == FILE { k.text.split(|b| *b == b'\n').next().unwrap_or_default() } else { &k.text };
+    // Of a file its size and its name; the file itself is written with `save`.
+    let text = if k.kind == FILE {
+        let name = k.text.split(|b| *b == b'\n').next().unwrap_or_default();
+        format!("{} {}", k.text.len().saturating_sub(name.len() + 1), one_line(name))
+    } else {
+        one_line(&k.text)
+    };
     Some(format!(
         "letter {n} {} {} {} {} {} {} {} {}\n",
         hex::encode(&k.letter),
@@ -116,7 +127,7 @@ fn letter_line(c: &Core, n: u64) -> Option<String> {
         state(c, &k),
         k.at,
         k.kind,
-        one_line(text)
+        text
     ))
 }
 
@@ -154,7 +165,7 @@ fn status(c: &Core) -> String {
     let (unread, new) = c.unread();
     let _ = writeln!(out, "unread {unread}\nnew {new}");
     let on = |b: bool| if b { "on" } else { "off" };
-    let _ = writeln!(out, "show {}\nwork {}\nreceipts {}", if c.settings.believers { "believers" } else { "all" }, c.settings.work, on(c.settings.receipts));
+    let _ = writeln!(out, "show {}\nwork {}\nreceipts {}\ntell {}", if c.settings.believers { "believers" } else { "all" }, c.settings.work, on(c.settings.receipts), c.settings.tell);
     out
 }
 
@@ -203,7 +214,10 @@ fn known(app: &App, who: &Asker, verb: &str, name: &str) -> String {
 
 fn saved(app: &App, c: &Core) -> String {
     match c.settings.save(&app.dir) {
-        Ok(()) => "ok\n".into(),
+        Ok(()) => {
+            app.tell(Event::Names);
+            "ok\n".into()
+        }
         Err(e) => format!("error {e}\n"),
     }
 }
@@ -242,15 +256,22 @@ async fn answer(app: &Arc<App>, who: &Asker, line: &str) -> String {
             } else {
                 Ok(())
             };
+            if done.is_ok() {
+                app.tell(Event::State(n));
+            }
             done.map_or_else(|e| format!("error {e}\n"), |()| if verb == "delete" { "deleted\n".into() } else { "ok\n".into() })
         }
         "accept" | "block" | "unblock" => known(app, who, verb, rest),
+        "readers" if who.may("names") => {
+            let c = app.core();
+            c.store.names.iter().filter(|(_, h)| h.keys.is_some()).map(|(id, _)| format!("reader {}\n", id.text())).collect()
+        }
         "names" if who.may("names") => {
             let c = app.core();
             c.settings.names.iter().map(|(id, n)| format!("name {} {} {}\n", id.text(), n.known.word(), n.word.as_deref().unwrap_or("-"))).collect()
         }
         "send-file" | "save" | "call" | "set" | "allow" | "allowed" | "export" | "import" if *who == Asker::User => of_the_user(app, verb, rest, &words).await,
-        "names" | "send-file" | "save" | "call" | "set" | "allow" | "allowed" | "export" | "import" => NOT_ALLOWED.into(),
+        "names" | "readers" | "send-file" | "save" | "call" | "set" | "allow" | "allowed" | "export" | "import" => NOT_ALLOWED.into(),
         _ => "error no such request\n".into(),
     }
 }
@@ -303,13 +324,14 @@ async fn of_the_user(app: &Arc<App>, verb: &str, rest: &str, words: &[&str]) -> 
         "send-file" => send_file(app, rest),
         "save" => save(app, rest),
         "call" => {
-            let [name, word] = words else { return "error call NAME WORD\n".into() };
-            if !is_word(word) {
-                return "error a word of at most 32 letters\n".into();
+            let Some((name, called)) = words.split_first() else { return "error call NAME WORD\n".into() };
+            let word = called.join(" ");
+            if !called.is_empty() && !is_word(&word) {
+                return "error at most 32 letters, and not a 333 name\n".into();
             }
             let mut c = app.core();
             let Some(id) = c.settings.meant(name) else { return "error no such name\n".into() };
-            c.settings.call(id, word);
+            c.settings.call(id, Some(word).filter(|w| !w.is_empty()));
             saved(app, &c)
         }
         "set" => {
@@ -395,8 +417,9 @@ fn told(app: &App, who: &Asker, e: Event) -> Option<String> {
         }
         Event::State(n) => {
             let k = c.letters.all.get(&n).filter(|k| who.reaches(&k.kind, "read"))?;
-            Some(format!("state {} {}\n", hex::encode(&k.letter), state(&c, k)))
+            Some(format!("state {} {}\n", hex::encode(&k.letter), if k.gone { "deleted".into() } else { state(&c, k) }))
         }
+        Event::Names => who.may("names").then(|| "names\n".into()),
         Event::Post(item) => post_line(&mut c, &item).filter(|(kind, _)| who.reaches(kind, "read")).map(|(_, l)| l),
     }
 }

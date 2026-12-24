@@ -103,6 +103,33 @@ async fn tend(app: Arc<App>) {
     }
 }
 
+/// Has the app beside this node, if there is one, show a notice of a letter that came
+/// and was not read at once in an open window: at most one in a while, whatever comes.
+async fn notice(app: Arc<App>) {
+    let beside = |nano: std::ffi::OsString| Path::new(&nano).with_file_name(n333_modkit::os::program_name("333-standard"));
+    let Some(standard) = std::env::var_os(n333_modkit::NANO).map(beside).filter(|p| p.is_file()) else { return };
+    let mut events = app.told.subscribe();
+    loop {
+        let n = match events.recv().await {
+            Ok(core::Event::Letter(n)) => n,
+            Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+            Err(_) => return,
+        };
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let due = {
+            let c = app.core();
+            !matches!(c.settings.tell, "ask" | "off")
+                && c.letters.all.get(&n).is_some_and(|k| !k.gone && !k.out && k.state == kept::State::Unread && c.is_shown(&k.name) && c.known(&k.name) != settings::Known::Blocked)
+        };
+        if due {
+            let (program, home) = (standard.clone(), app.node.clone());
+            let _ = tokio::task::spawn_blocking(move || n333_modkit::os::outlive(&program, &home, "--letters")).await;
+            tokio::time::sleep(Duration::from_secs(20)).await;
+            events = events.resubscribe();
+        }
+    }
+}
+
 /// Tells the node how many letters wait to be read, whenever that changes: what a
 /// program that shows the node shows without asking this module.
 async fn report(link: &mut Link, app: &App) {
@@ -147,6 +174,7 @@ async fn as_module() -> Result<(), String> {
     tokio::spawn(tend(app.clone()));
     tokio::spawn(hand::links(app.clone()));
     tokio::spawn(send::outgoing(app.clone()));
+    tokio::spawn(notice(app.clone()));
     report(&mut link, &app).await;
     Ok(())
 }

@@ -70,7 +70,7 @@ fn text(line: &str) -> String {
 
 /// What the user calls a name, or the whole of it: it is what an answer needs.
 fn called(names: &str, name: &str) -> String {
-    let word = names.lines().find_map(|l| l.strip_prefix("name ")?.strip_prefix(name)?.trim_start().split(' ').nth(1));
+    let word = names.lines().find_map(|l| l.strip_prefix("name ")?.strip_prefix(name)?.trim_start().split_once(' ').map(|(_, w)| w));
     word.filter(|w| *w != "-").unwrap_or(name).to_string()
 }
 
@@ -87,6 +87,7 @@ fn stands(state: &str) -> String {
     match state.split_once(':') {
         Some((_, n)) => format!("carried by {}", plural(n, "other node")),
         None => match state {
+            "sending" => "going out".into(),
             "waiting" => "waiting: that name's node was not seen with messages on yet".into(),
             "arrived" => "arrived".into(),
             "gave-up" => "did not arrive in half a year".into(),
@@ -106,7 +107,10 @@ fn letter(names: &str, line: &str) -> Option<String> {
     let stands = stands(state);
     let stands = if stands.is_empty() { stands } else { format!(", {stands}") };
     let said = match *kind {
-        "file" => format!("a file: {} (333-nano mail save {n} PATH)", text(said)),
+        "file" => {
+            let (bytes, name) = said.split_once(' ').unwrap_or(("0", said));
+            format!("a file: {}, {} (333-nano mail save {n} PATH)", text(name), size(bytes))
+        }
         "text" => text(said),
         k => format!("[{k}] {}", text(said)),
     };
@@ -186,7 +190,7 @@ pub(crate) async fn run(socket: &Path, args: &[String]) -> Result<String, String
         ["read"] | ["read", _] => {
             let names = ask(socket, "names").await?;
             let lines = ask(socket, "list").await?;
-            let of = words.get(1).map(|n| names.lines().find(|l| l.split(' ').nth(3) == Some(*n)).and_then(|l| l.split(' ').nth(1)).unwrap_or(n));
+            let of = words.get(1).map(|n| names.lines().find(|l| l.splitn(4, ' ').nth(3).is_some_and(|w| w == *n || w.replace(' ', "_") == *n)).and_then(|l| l.split(' ').nth(1)).unwrap_or(n));
             for l in lines.lines().filter(|l| of.is_none_or(|n| l.contains(&format!(" {n} "))) && l.split(' ').nth(3) == Some("in")) {
                 if let Some(n) = l.split(' ').nth(1) {
                     ask(socket, &format!("read {n}")).await?;
@@ -214,7 +218,8 @@ pub(crate) async fn run(socket: &Path, args: &[String]) -> Result<String, String
         }
         ["save", n, path] => ask(socket, &format!("save {n} {}", whole(path))).await.map(ok),
         ["export" | "import", path] => ask(socket, &format!("{} {}", words.first().unwrap_or(&""), whole(path))).await.map(ok),
-        ["call", name, word] => ask(socket, &words.join(" ")).await.map(|_| format!("{word} is {name} from now on\n")),
+        ["call", name] => ask(socket, &words.join(" ")).await.map(|_| format!("{name} is called by its name from now on\n")),
+        ["call", name, word @ ..] => ask(socket, &words.join(" ")).await.map(|_| format!("{} is {name} from now on\n", word.join(" "))),
         ["accept" | "block" | "unblock" | "delete", _] | ["set", _, _] => ask(socket, &words.join(" ")).await.map(ok),
         _ => Err(USAGE.into()),
     }

@@ -102,6 +102,7 @@ fn args() -> Result<Args, String> {
             }
             "--wear" => a.look = Start::Try(PathBuf::from(value()?)),
             "--tell" => a.unseen = Some(update::tell),
+            "--letters" => a.unseen = Some(n333_standard::letters::tell),
             "--update-now" => a.unseen = Some(update::unseen),
             "--settle" => a.unseen = Some(update::settle),
             "--manual" => a.manual = Some(value()?),

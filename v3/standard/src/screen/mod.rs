@@ -12,6 +12,7 @@ mod figures;
 mod first;
 mod heads;
 pub mod home;
+pub(crate) mod letters;
 pub mod manual;
 mod me;
 mod modules;
@@ -71,9 +72,17 @@ pub struct Cx<'a> {
     pub guess: Option<&'a crate::country::Guess>,
     /// The programs of the plugins.
     pub programs: &'a crate::programs::Programs,
+    /// The letters.
+    pub letters: &'a crate::letters::Letters,
 }
 
 impl Cx<'_> {
+    /// Now, by this computer's clock.
+    #[must_use]
+    pub fn now(&self) -> u64 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    }
+
     /// Whether the feature `name` of the app is there (`n333_plugin::names::FEATURES`):
     /// a plugin or the user can take one away.
     #[must_use]
@@ -435,7 +444,9 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     };
     ui.with_layout(Layout::top_down(Align::Min), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        plugins::dropped(ui, cx);
+        if !letters::takes(ui, cx) {
+            plugins::dropped(ui, cx);
+        }
         // A home without an identity makes one here first.
         let first = first::wanted(cx);
         if chrome::has_header(cx) {
@@ -449,7 +460,8 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
             parts::at(ui, cx, "home");
             return;
         }
-        column(ui, t.look.page_width, &mut |ui| {
+        let most = if pages::wide(ui, cx) { t.look.page_width.max(letters::WIDTH) } else { t.look.page_width };
+        column(ui, most, &mut |ui| {
             if first {
                 first::show(ui, cx);
             } else if made {

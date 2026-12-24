@@ -13,7 +13,6 @@ use n333_modkit::update::{Found, Here, Kind, LINUX_STORE, MAX_NEWS, NEWS_NAME, N
 use n333_modkit::{Registry, manifest::newer};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::UNIX_EPOCH;
 
 /// What went wrong: a word the window knows it by, and what it is about.
@@ -307,31 +306,11 @@ impl AppUpdate {
         if !said(Note::Later) {
             let unasked = by_itself && matches!(self.here, Here::Kind(_)) && self.get(via).is_ok();
             if unasked {
-                start(app, &self.home, "--update-now");
+                n333_modkit::os::outlive(app, &self.home, "--update-now");
             } else if !said(Note::Told) {
-                start(app, &self.home, "--tell");
+                n333_modkit::os::outlive(app, &self.home, "--tell");
             }
         }
         Some(format!("333 Standard {} is out; open 333 Standard to install it", f.version))
-    }
-}
-
-/// Starts the app with `word` so that it outlives this module and the node, which
-/// an update starts again: outside the node's service where systemd runs one.
-fn start(app: &Path, home: &Path, word: &str) {
-    if cfg!(target_os = "linux") {
-        let mut c = Command::new("systemd-run");
-        // What it opens in turn, a window or the node's new start, outlives it too.
-        c.args(["--user", "--quiet", "--collect", "--property=KillMode=process", "--"]).arg(app).arg("--home").arg(home).arg(word);
-        c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-        if c.status().is_ok_and(|s| s.success()) {
-            return;
-        }
-    }
-    let mut c = Command::new(app);
-    c.arg("--home").arg(home).arg(word);
-    if let Ok(mut child) = n333_modkit::os::apart(&mut c).spawn() {
-        // Reaped when it ends, however long that takes.
-        std::thread::spawn(move || child.wait());
     }
 }

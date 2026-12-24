@@ -60,6 +60,12 @@ pub fn when(lang: Lang, unix: u64, now: u64) -> String {
     when_in(lang, unix, now, &TimeZone::system())
 }
 
+/// The time of day of `unix`.
+#[must_use]
+pub fn time(lang: Lang, unix: u64) -> String {
+    time_in(lang, unix, &TimeZone::system())
+}
+
 /// The day of `unix`, with the year when it is not `now`'s.
 #[must_use]
 pub fn date(lang: Lang, unix: u64, now: u64) -> String {

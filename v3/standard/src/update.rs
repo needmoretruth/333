@@ -398,7 +398,7 @@ pub fn settle(nano: &Path, home: &Path) {
     crate::link::settle(home, nano);
     if Note::After.read(home).as_deref() == Some(&format!("new {VERSION}")) {
         let lang = Prefs::load(&Prefs::path(home)).lang;
-        notice(home, &say(lang, "update.done", &[VERSION]), &news(&State::load(home), VERSION, lang).join("\n"));
+        notice(home, &say(lang, "update.done", &[VERSION]), &news(&State::load(home), VERSION, lang).join("\n"), None);
     }
 }
 
@@ -419,7 +419,7 @@ pub fn tell(nano: &Path, home: &Path) {
         lines.push(tr(lang, "update.tell.open").into());
     }
     let _ = Note::Told.write(home, &version);
-    if !notice(home, &title, &lines.join("\n")) {
+    if !notice(home, &title, &lines.join("\n"), None) {
         // Nothing here shows notices: the window will.
         Note::Told.clear(home);
     }
@@ -438,12 +438,12 @@ pub fn news(state: &State, version: &str, lang: Lang) -> Vec<String> {
 pub(crate) fn notice_of(home: &Path, whose: &n333_plugin::manifest::Text, title: &str, text: &str) {
     let lang = Prefs::load(&Prefs::path(home)).lang;
     let (home, title, text) = (home.to_path_buf(), format!("{}: {title}", whose.get(lang.code())), text.to_string());
-    std::thread::spawn(move || notice(&home, &title, &text));
+    std::thread::spawn(move || notice(&home, &title, &text, None));
 }
 
 /// Shows a notice of the system and opens the window when it is pressed; whether
-/// it could be shown.
-fn notice(home: &Path, title: &str, body: &str) -> bool {
+/// it could be shown. `page`: the page the window opens at.
+pub(crate) fn notice(home: &Path, title: &str, body: &str, page: Option<&'static str>) -> bool {
     let lang = Prefs::load(&Prefs::path(home)).lang;
     let mut n = notify_rust::Notification::new();
     n.appname("333 Standard").summary(title).body(body);
@@ -468,7 +468,7 @@ fn notice(home: &Path, title: &str, body: &str) -> bool {
                 && !window_open(&home)
                 && let Some(me) = os::this_program()
             {
-                let _ = os::apart(Command::new(me).arg("--home").arg(&home)).spawn();
+                let _ = os::apart(Command::new(me).arg("--home").arg(&home).args(page.iter().flat_map(|p| ["--page", p]))).spawn();
             }
         });
         let _ = done.send(());

@@ -372,7 +372,7 @@ fn card(ui: &Ui, cx: &Cx<'_>, at: Pos2, pick: &Pick, r: &Record, pinned: bool) {
 }
 
 /// A name shortened in its middle.
-fn short(name: &str) -> String {
+pub(crate) fn short(name: &str) -> String {
     let c: Vec<char> = name.chars().collect();
     if c.len() <= 18 { name.into() } else { c.iter().take(12).chain(&['…']).chain(c.iter().skip(c.len() - 4)).collect() }
 }
@@ -542,12 +542,18 @@ fn said(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, wide: bool) {
         ui.add_space(if i == 0 { 10.0 } else { 3.0 });
         note(ui, RichText::new(l).size(15.0).line_height(Some(23.0)).color(t.dim));
     }
-    if words.presses.is_empty() {
+    let letters = super::letters::came(cx);
+    if words.presses.is_empty() && letters.is_none() {
         return;
     }
     ui.add_space(16.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(tokens::GAP, tokens::GAP);
+        if let Some(said) = letters
+            && button(ui, &t, &said, words.presses.is_empty(), true).clicked()
+        {
+            super::pages::go(ui, cx, super::pages::Page::Letters);
+        }
         for (i, press) in words.presses.iter().enumerate() {
             let (Press::Do(name, _) | Press::Ways(name)) = press;
             if button(ui, &t, tr(lang, name), i == 0 && !words.waits, true).clicked() {

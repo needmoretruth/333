@@ -47,6 +47,8 @@ pub(crate) enum Event {
     /// A letter that goes out stands otherwise.
     State(u64),
     Post(ItemId),
+    /// What the user decided or calls a name, or a choice, is another now.
+    Names,
 }
 
 /// The state behind the lock.
@@ -566,6 +568,11 @@ impl Core {
     /// Names whose card is needed to say who wrote a letter.
     pub(crate) fn unchecked(&self) -> HashSet<Identity> {
         self.letters.all.values().filter(|k| k.unchecked.is_some() && !k.gone).map(|k| k.name).collect()
+    }
+
+    /// Whether a letter can be locked to `name` now.
+    pub(crate) fn has_keys(&self, name: &Identity) -> bool {
+        self.store.names.get(name).is_some_and(|h| h.keys.is_some())
     }
 
     /// Whether a letter of the box is kept apart, as from a name nobody accepted.

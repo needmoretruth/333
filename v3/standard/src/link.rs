@@ -194,6 +194,8 @@ pub struct Link {
     orders: Sender<Order>,
     /// The programs of the plugins.
     pub programs: Programs,
+    /// The letters, read from their module.
+    pub letters: crate::letters::Letters,
 }
 
 impl Link {
@@ -209,6 +211,7 @@ impl Link {
         let (orders, rx) = channel();
         let repaint: Arc<dyn Fn() + Send + Sync> = Arc::from(repaint);
         let programs = Programs::new(orders.clone(), Arc::clone(&repaint));
+        let letters = crate::letters::Letters::start(&home.dir, Arc::clone(&repaint));
         let mut worker = Worker {
             plugged: plugged::Plugged::new(&home.dir, Some(programs.clone())),
             orders: orders.clone(),
@@ -223,7 +226,7 @@ impl Link {
             shown: Snapshot::default(),
         };
         std::thread::spawn(move || worker.run(&rx, starts));
-        Self { shared, orders, programs }
+        Self { shared, orders, programs, letters }
     }
 
     /// A copy of what the thread knows now.

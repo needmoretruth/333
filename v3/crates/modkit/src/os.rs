@@ -11,7 +11,7 @@
 //! - Background programs on Windows start without a console window of their own.
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -86,12 +86,53 @@ pub fn apart(cmd: &mut Command) -> &mut Command {
     no_window(cmd)
 }
 
+/// Starts the app with `word` so that it outlives this module and the node, which
+/// an update starts again: outside the node's service where systemd runs one.
+pub fn outlive(app: &Path, home: &Path, word: &str) {
+    if cfg!(target_os = "linux") {
+        let mut c = Command::new("systemd-run");
+        // What it opens in turn, a window or the node's new start, outlives it too.
+        c.args(["--user", "--quiet", "--collect", "--property=KillMode=process", "--"]).arg(app).arg("--home").arg(home).arg(word);
+        c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+        if c.status().is_ok_and(|s| s.success()) {
+            return;
+        }
+    }
+    let mut c = Command::new(app);
+    c.arg("--home").arg(home).arg(word);
+    if let Ok(mut child) = apart(&mut c).spawn() {
+        // Reaped when it ends, however long that takes.
+        std::thread::spawn(move || child.wait());
+    }
+}
+
 /// The program that runs, by the path it was started from. Linux says of a file
 /// replaced since, by an update, that it is deleted: what lies there now is meant.
 #[must_use]
 pub fn this_program() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     Some(exe.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map(PathBuf::from).unwrap_or(exe))
+}
+
+/// The folder a Linux desktop keeps for `key` (`XDG_DOWNLOAD_DIR`), in the
+/// words of its `user-dirs.dirs`: its name follows the person's language.
+fn named(dirs: &str, key: &str, home: &Path) -> Option<PathBuf> {
+    let value = dirs.lines().find_map(|l| l.trim().strip_prefix(key)?.trim().strip_prefix('='))?.trim().trim_matches('"');
+    Some(match value.strip_prefix("$HOME") {
+        Some(rest) => home.join(rest.trim_start_matches('/')),
+        None => PathBuf::from(value),
+    })
+}
+
+/// A folder of the user's own: the one the desktop keeps for `key`, else `plain` in
+/// their home; `None` where there is none.
+#[must_use]
+pub fn user_folder(key: &str, plain: &str) -> Option<PathBuf> {
+    let home = user_home()?;
+    let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
+    let dirs = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
+    // A folder the desktop does not keep is written there as the home itself.
+    Some(named(&dirs, key, &home).unwrap_or_else(|| home.join(plain))).filter(|p| *p != home && p.is_dir())
 }
 
 /// `path` made absolute with its links resolved, written as people and
@@ -124,11 +165,34 @@ pub fn control_path(home: &Path) -> PathBuf {
 /// answer: the answer without its version line, or `None` when no node answers.
 #[must_use]
 pub fn request(path: &Path, what: &str, wait: Duration) -> Option<String> {
-    let mut s = connect(path, wait)?;
+    let mut s = connect(path, Some(wait))?;
     s.write_all(format!("{what}\n").as_bytes()).ok()?;
     let mut out = String::new();
     s.read_to_string(&mut out).ok()?;
     out.strip_prefix("api 1").map(|r| r.trim_start_matches('\n').to_string())
+}
+
+/// Asks `what` of the local API at `path` and hands `each` the lines of the answer as
+/// they come, an empty one first when it answers: until the other side closes, or
+/// `each` says no. Whether it answered at all.
+pub fn follow(path: &Path, what: &str, mut each: impl FnMut(&str) -> bool) -> bool {
+    let Some(mut s) = connect(path, None) else { return false };
+    if s.write_all(format!("{what}\n").as_bytes()).is_err() {
+        return false;
+    }
+    let (mut lines, mut line) = (std::io::BufReader::new(s), String::new());
+    if !matches!(lines.read_line(&mut line), Ok(n) if n > 0) || line.trim_end() != "api 1" {
+        return false;
+    }
+    let mut more = each("");
+    while more {
+        line.clear();
+        match lines.read_line(&mut line) {
+            Ok(n) if n > 0 => more = each(line.trim_end_matches(['\r', '\n'])),
+            _ => break,
+        }
+    }
+    true
 }
 
 /// Waits until no node listens at `path`, at most `within`; whether none does. A
@@ -137,7 +201,7 @@ pub fn request(path: &Path, what: &str, wait: Duration) -> Option<String> {
 #[must_use]
 pub fn gone(path: &Path, within: Duration) -> bool {
     let until = std::time::Instant::now() + within;
-    while connect(path, Duration::from_secs(1)).is_some() {
+    while connect(path, Some(Duration::from_secs(1))).is_some() {
         if std::time::Instant::now() >= until {
             return false;
         }
@@ -147,16 +211,16 @@ pub fn gone(path: &Path, within: Duration) -> bool {
 }
 
 #[cfg(unix)]
-fn connect(path: &Path, wait: Duration) -> Option<std::os::unix::net::UnixStream> {
+fn connect(path: &Path, wait: Option<Duration>) -> Option<std::os::unix::net::UnixStream> {
     let s = std::os::unix::net::UnixStream::connect(path).ok()?;
-    s.set_read_timeout(Some(wait)).ok()?;
+    s.set_read_timeout(wait).ok()?;
     Some(s)
 }
 
 /// A pipe client. A pipe whose instances are all busy says so; the node makes a
 /// new one at once, so the client tries again a few times.
 #[cfg(windows)]
-fn connect(path: &Path, _wait: Duration) -> Option<File> {
+fn connect(path: &Path, _wait: Option<Duration>) -> Option<File> {
     /// `ERROR_PIPE_BUSY`.
     const BUSY: i32 = 231;
     for _ in 0..20 {
@@ -172,6 +236,15 @@ fn connect(path: &Path, _wait: Duration) -> Option<File> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_desktop_folder_has_the_name_its_language_gives_it() {
+        let d = "# c\nXDG_DOWNLOAD_DIR=\"$HOME/다운로드\"\nXDG_DESKTOP_DIR=\"/data/desk\"\n";
+        let home = Path::new("/home/u");
+        assert_eq!(named(d, "XDG_DOWNLOAD_DIR", home), Some(PathBuf::from("/home/u/다운로드")));
+        assert_eq!(named(d, "XDG_DESKTOP_DIR", home), Some(PathBuf::from("/data/desk")));
+        assert_eq!(named(d, "XDG_DOCUMENTS_DIR", home), None);
+    }
 
     #[test]
     fn a_home_has_one_address_and_programs_their_suffix() {

@@ -10,6 +10,7 @@ pub mod clock;
 pub mod country;
 pub mod entry;
 pub mod jobs;
+pub mod letters;
 pub mod link;
 pub mod manual;
 pub mod modules;

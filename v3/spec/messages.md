@@ -406,7 +406,7 @@ closes it. Texts are one line: `\n` for a new line, `\\` for a backslash.
 
 | request | answer |
 |---|---|
-| `status` | `name`, `ready` (1 once others can write to this name), `carriers` (nodes known to carry: by their records, or because they did with this one), `links`, `letters N BYTES`, `posts N BYTES`, `cards N BYTES`, `room BYTES`, `traffic BYTES`, `sent BYTES` and `taken BYTES` since the start, `bits`, `floor`, `unread`, `new`, `show`, `work`, `receipts` |
+| `status` | `name`, `ready` (1 once others can write to this name), `carriers` (nodes known to carry: by their records, or because they did with this one), `links`, `letters N BYTES`, `posts N BYTES`, `cards N BYTES`, `room BYTES`, `traffic BYTES`, `sent BYTES` and `taken BYTES` since the start, `bits`, `floor`, `unread`, `new`, `show`, `work`, `receipts`, `tell` |
 | `send NAME TEXT` | `sent LETTER`, or `error ...`. NAME is a 333 name or what the user calls it |
 | `send-file NAME PATH` | the same with a file: a letter of kind `file`, its name, a new line and its bytes |
 | `post TEXT` | `posted ID` |
@@ -416,17 +416,21 @@ closes it. Texts are one line: `\n` for a new line, `\\` for a backslash.
 | `save LETTER PATH` | `ok`: writes what it says, or the file in it, to a new file |
 | `delete LETTER` | `deleted` |
 | `accept NAME`, `block NAME`, `unblock NAME` | `ok` |
-| `call NAME WORD` | `ok`: what the user calls a name (one word) |
-| `names` | one `name NAME accepted\|blocked\|- WORD` each |
-| `set KEY VALUE` | `ok`: `show all\|believers`, `work N`, `receipts on\|off`, `room MB`, `traffic MB` |
+| `call NAME WORD` | `ok`: what the user calls a name, at most 32 letters; with no WORD, its name again. A space in it is written `_` where it stands for a NAME and more follows |
+| `names` | one `name NAME accepted\|blocked\|- WORD` each, the rest of the line being the word |
+| `readers` | one `reader NAME` for every name a letter can be locked to now: its keys are here |
+| `set KEY VALUE` | `ok`: `show all\|believers`, `work N`, `receipts on\|off`, `tell ask\|off\|came\|name\|words` (what the notice of a new letter shows; `ask` until it is chosen, with no notice), `room MB`, `traffic MB` |
 | `allow PLUGIN WHAT...`, `allowed` | `ok`; one `allow PLUGIN WHAT...` each |
 | `export FILE`, `import FILE` | writes everything this node carries to one file, and takes such a file in: letters pass on a stick where no network is. The file says no more than a connection would |
-| `watch` | stays open: `letter ...`, `post ...` and `state LETTER STATE` lines as they happen, and `missed` when the reader was too slow to be told all |
+| `watch` | stays open: `letter ...`, `post ...`, `state LETTER STATE` lines as they happen (`deleted` when it was), `names` when something was decided of a name or a choice changed, so `names` and `list` say otherwise now, and `missed` when the reader was too slow to be told all |
 
-STATE of a letter that goes out: `waiting`, `carried:N`, `arrived`, `gave-up`; of
+STATE of a letter that goes out: `waiting` (its reader's keys are not here: they
+have letters off, or are not heard of yet), `sending` (it is being locked and handed
+over), `carried:N`, `arrived`, `gave-up`; of
 one that came: `new` (from a name not accepted yet), `unread`, `read`, `unchecked`
-(the card that says who wrote it is not here yet). Characters that would move or
-hide other text are left out of TEXT. The module also tells its node `unread`, `new`
+(the card that says who wrote it is not here yet). TEXT of a file is its size in
+bytes and its name. Characters that would move or hide other text, or show nothing
+themselves, are left out of TEXT. The module also tells its node `unread`, `new`
 and `carriers`, so `status` of the node has them (`module-value mail new 2`).
 
 `N` grows by one per line kept, so a program that was off asks `after` the last it

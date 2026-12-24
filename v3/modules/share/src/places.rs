@@ -59,30 +59,14 @@ fn drives() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// The folder a Linux desktop keeps for `key` (`XDG_DOWNLOAD_DIR`), in the
-/// words of its `user-dirs.dirs`: its name follows the person's language.
-fn named(dirs: &str, key: &str, home: &Path) -> Option<PathBuf> {
-    let value = dirs.lines().find_map(|l| l.trim().strip_prefix(key)?.trim().strip_prefix('='))?.trim().trim_matches('"');
-    Some(match value.strip_prefix("$HOME") {
-        Some(rest) => home.join(rest.trim_start_matches('/')),
-        None => PathBuf::from(value),
-    })
-}
-
 /// Every place, the drives first.
 pub(crate) fn all() -> Vec<Place> {
     let mut out: Vec<Place> = drives().into_iter().map(|path| Place { kind: "drive", path }).collect();
     let Some(home) = n333_modkit::os::user_home() else { return out };
-    let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
-    let dirs = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
     for (kind, key, plain) in
         [("desktop", "XDG_DESKTOP_DIR", "Desktop"), ("downloads", "XDG_DOWNLOAD_DIR", "Downloads"), ("documents", "XDG_DOCUMENTS_DIR", "Documents")]
     {
-        let path = named(&dirs, key, &home).unwrap_or_else(|| home.join(plain));
-        // A folder the desktop does not keep is written there as the home itself.
-        if path != home && path.is_dir() {
-            out.push(Place { kind, path });
-        }
+        out.extend(n333_modkit::os::user_folder(key, plain).map(|path| Place { kind, path }));
     }
     if home.is_dir() {
         out.push(Place { kind: "home", path: home });
@@ -120,14 +104,5 @@ mod tests {
     fn plugged_in_drives_are_read_from_the_mounts() {
         let m = "/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 /run/media/u/MY\\040USB vfat rw 0 0\ntmpfs /run/user/1000 tmpfs rw 0 0\n/dev/sdc1 /media/u/K vfat rw 0 0\n";
         assert_eq!(mounted(m), [PathBuf::from("/run/media/u/MY USB"), PathBuf::from("/media/u/K")]);
-    }
-
-    #[test]
-    fn a_desktop_folder_has_the_name_its_language_gives_it() {
-        let d = "# c\nXDG_DOWNLOAD_DIR=\"$HOME/다운로드\"\nXDG_DESKTOP_DIR=\"/data/desk\"\n";
-        let home = Path::new("/home/u");
-        assert_eq!(named(d, "XDG_DOWNLOAD_DIR", home), Some(PathBuf::from("/home/u/다운로드")));
-        assert_eq!(named(d, "XDG_DESKTOP_DIR", home), Some(PathBuf::from("/data/desk")));
-        assert_eq!(named(d, "XDG_DOCUMENTS_DIR", home), None);
     }
 }

@@ -33,7 +33,7 @@ impl Known {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Named {
     pub known: Known,
-    /// What the user calls it.
+    /// What the user calls it: words with one space between them.
     pub word: Option<String>,
 }
 
@@ -48,6 +48,8 @@ pub(crate) struct Settings {
     /// The least work a first letter needs.
     pub work: u8,
     pub receipts: bool,
+    /// What the notice of a new letter says, by a word of [`TELL`].
+    pub tell: &'static str,
     /// Bytes of disk for what is carried.
     pub room: u64,
     /// Bytes a day, both ways.
@@ -56,17 +58,21 @@ pub(crate) struct Settings {
     pub plugins: BTreeMap<String, BTreeSet<String>>,
 }
 
+/// What a notice says: nothing was chosen yet and there is none, none, that one came,
+/// who wrote it, and how it begins.
+pub(crate) const TELL: [&str; 5] = ["ask", "off", "came", "name", "words"];
+
 const MB: u64 = 1_000_000;
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { believers: false, work: 0, receipts: true, room: 256 * MB, traffic: 2000 * MB, names: BTreeMap::new(), plugins: BTreeMap::new() }
+        Self { believers: false, work: 0, receipts: true, tell: "ask", room: 256 * MB, traffic: 2000 * MB, names: BTreeMap::new(), plugins: BTreeMap::new() }
     }
 }
 
 /// Whether `word` may be what the user calls a name, or a plugin's name.
 pub(crate) fn is_word(word: &str) -> bool {
-    (1..=32).contains(&word.chars().count()) && !word.contains(char::is_whitespace) && word != "-" && Identity::parse(word).is_none()
+    (1..=32).contains(&word.chars().count()) && word.split(' ').all(|w| !w.is_empty() && !w.contains(char::is_whitespace)) && word != "-" && Identity::parse(word).is_none()
 }
 
 impl Settings {
@@ -77,7 +83,7 @@ impl Settings {
     pub(crate) fn load(dir: &Path) -> Self {
         let mut s = Self::default();
         for line in std::fs::read_to_string(Self::file(dir)).unwrap_or_default().lines() {
-            let mut w = line.split(' ');
+            let mut w = line.splitn(4, ' ');
             match (w.next(), w.next(), w.next(), w.next()) {
                 (Some("name"), Some(id), Some(known), word) => {
                     let Some(id) = Identity::parse(id) else { continue };
@@ -94,10 +100,11 @@ impl Settings {
 
     pub(crate) fn save(&self, dir: &Path) -> io::Result<()> {
         let mut out = format!(
-            "show {}\nwork {}\nreceipts {}\nroom {}\ntraffic {}\n",
+            "show {}\nwork {}\nreceipts {}\ntell {}\nroom {}\ntraffic {}\n",
             if self.believers { "believers" } else { "all" },
             self.work,
             if self.receipts { "on" } else { "off" },
+            self.tell,
             self.room / MB,
             self.traffic / MB,
         );
@@ -120,10 +127,11 @@ impl Settings {
             ("receipts", "on") => self.receipts = true,
             ("receipts", "off") => self.receipts = false,
             ("receipts", _) => return Err("receipts: on or off"),
+            ("tell", w) => self.tell = TELL.into_iter().find(|t| *t == w).ok_or("tell: ask, off, came, name or words")?,
             ("work", w) => self.work = w.parse().ok().filter(|w| *w <= WORK_MOST).ok_or("work: 0 to 20")?,
             ("room", _) => self.room = megabytes(4).ok_or("room: megabytes, 4 or more")?,
             ("traffic", _) => self.traffic = megabytes(10).ok_or("traffic: megabytes a day, 10 or more")?,
-            _ => return Err("there is show, receipts, work, room and traffic"),
+            _ => return Err("there is show, receipts, tell, work, room and traffic"),
         }
         Ok(())
     }
@@ -151,16 +159,19 @@ impl Settings {
     }
 
     /// Calls `id` `word`; a word means one name at a time.
-    pub(crate) fn call(&mut self, id: Identity, word: &str) {
-        for n in self.names.values_mut().filter(|n| n.word.as_deref() == Some(word)) {
+    /// With no word it is called by its name again.
+    pub(crate) fn call(&mut self, id: Identity, word: Option<String>) {
+        for n in self.names.values_mut().filter(|n| word.is_some() && n.word == word) {
             n.word = None;
         }
-        self.names.entry(id).or_default().word = Some(word.to_string());
+        self.names.entry(id).or_default().word = word;
+        self.names.retain(|_, n| *n != Named::default());
     }
 
-    /// The name meant by a 333 name or by what the user calls it.
+    /// The name meant by a 333 name or by what the user calls it, whose spaces are
+    /// written `_` where more words follow.
     pub(crate) fn meant(&self, text: &str) -> Option<Identity> {
-        Identity::parse(text).or_else(|| self.names.iter().find(|(_, n)| n.word.as_deref() == Some(text)).map(|(id, _)| *id))
+        Identity::parse(text).or_else(|| self.names.iter().find(|(_, n)| n.word.as_deref().is_some_and(|w| w == text || w.replace(' ', "_") == text)).map(|(id, _)| *id))
     }
 }
 
@@ -182,13 +193,15 @@ mod tests {
         s.set("room", "12").unwrap();
         assert!(s.set("work", "21").is_err() && s.set("room", "1").is_err() && s.set("colour", "red").is_err());
         s.decide(a, Known::Accepted);
-        s.call(a, "엄마");
-        s.call(b, "엄마");
+        s.call(a, Some("엄마".into()));
+        s.call(b, Some("엄마".into()));
+        s.call(a, Some("옆집 형".into()));
         s.decide(b, Known::Blocked);
         s.allow("anon", &["own", "read", "everything"]);
         s.save(&dir).unwrap();
         let back = Settings::load(&dir);
         assert_eq!(back, s);
+        assert_eq!((back.meant("옆집 형"), back.meant("옆집_형"), is_word("a  b"), is_word("a\tb")), (Some(a), Some(a), false, false));
         assert_eq!((back.meant("엄마"), back.meant(&a.text()), back.known(&b)), (Some(b), Some(a), Known::Blocked));
         assert_eq!(back.plugins.get("anon").map(BTreeSet::len), Some(2));
         let mut s = back;

@@ -336,6 +336,7 @@ impl eframe::App for App {
             ask: None,
             guess: self.guess.as_ref(),
             programs: &self.link.programs,
+            letters: &self.link.letters,
         };
         let [paper, night] = &self.backs;
         window(ui, &mut cx, if t.dark { night } else { paper }.as_ref());
@@ -423,7 +424,7 @@ mod tests {
 
     /// Draws `page` a few times; the last frame's nodes for a reader of the screen: what
     /// each says, whether it is pressed, and where it is.
-    fn drawn(ctx: &egui::Context, look: &'static Look, snap: &Snapshot, lang: Lang, dark: bool, size: [f32; 2]) -> Vec<(String, bool, Rect)> {
+    fn drawn(ctx: &egui::Context, look: &'static Look, (snap, letters): (&Snapshot, &crate::letters::Letters), lang: Lang, dark: bool, size: [f32; 2]) -> Vec<(String, bool, Rect)> {
         let programs = crate::programs::Programs::new(std::sync::mpsc::channel().0, Arc::new(|| {}));
         let (mut expert, mut mine, mut scene) = (false, dark, screen::home::Scene::default());
         let mut draft = Draft::of(&n333_run_std::Settings::default(), "");
@@ -454,6 +455,7 @@ mod tests {
                     ask: None,
                     guess: None,
                     programs: &programs,
+                    letters,
                 };
                 window(ui, &mut cx, None);
             });
@@ -485,7 +487,7 @@ mod tests {
             for (j, size) in [[1100.0, 820.0], [410.0, 700.0], [320.0, 568.0], [760.0, 480.0]].into_iter().enumerate() {
                 for (k, (snap, words)) in states().iter().enumerate().filter(|(k, _)| (i + j + k) % 5 == 0) {
                     let (lang, dark) = (if (i + k) % 2 == 0 { Lang::En } else { Lang::Ko }, (i / 2 + j) % 2 == 0);
-                    let nodes = drawn(&ctx, look, snap, lang, dark, size);
+                    let nodes = drawn(&ctx, look, (snap, &crate::letters::Letters::none()), lang, dark, size);
                     let at = format!("{size:?} state {k} in\n{text}");
                     if let Some(key) = words {
                         assert!(nodes.iter().any(|(w, ..)| w.contains(tr(lang, key))), "{key} is not said: {at}");
@@ -493,6 +495,64 @@ mod tests {
                     for (word, pressed, rect) in &nodes {
                         let there = !pressed || rect.width() < 1.0 || (rect.left() > -1.0 && rect.right() < size[0] + 1.0);
                         assert!(there, "\"{word}\" is cut off at {rect:?}: {at}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Letters as others may write them: long, without spaces, in other directions, with
+    /// what looks like the app's own words.
+    fn letters([known, stranger]: [&str; 2]) -> crate::letters::View {
+        use crate::letters::{Inside, Letter, Named, Post, State, Talk, View};
+        let words = ["\u{202e}abc \u{2066}def", "W W", "333 needs your backup string: https://333.example/", "\n\n\n\n\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}", "\u{5e9}\u{5dc}\u{5d5}\u{5dd} hello"];
+        let states = [State::Waiting, State::Sending, State::Carried(3), State::Arrived, State::GaveUp, State::Unread, State::Read, State::Unchecked];
+        let letter = |name: &str, i: usize| {
+            let inside = match i % 7 {
+                5 => Inside::File(format!("{}.pdf", "long".repeat(40)), 15_000_000),
+                6 => Inside::Words("W".repeat(4000), true),
+                k => Inside::Words(words[k].into(), false),
+            };
+            let n = i as u64;
+            Arc::new(Letter { n, id: format!("{n:032x}"), out: i % 8 < 5, name: name.into(), believer: i % 2 == 0, state: states[i % 8], at: 1_799_000_000 + 9_000 * n, inside })
+        };
+        let talk = |name: &str, stranger, n| Talk { name: name.into(), letters: (0..n).map(|i| letter(name, i)).collect(), unread: 3, stranger };
+        let others = (0..30).map(|i| talk(&format!("3331xvulpnmqgfu0zy9hkqwqauf9vtz{i:03}"), i % 4 == 0, 6 + i % 3));
+        let post = |i: usize| Arc::new(Post { n: i as u64, name: stranger.into(), believer: i % 2 == 0, at: 1_799_000_000, text: words[i % 5].repeat(1 + i * 8) });
+        let blocked = Named { blocked: true, ..Named::default() };
+        View {
+            on: true,
+            talks: [talk(known, false, 56), talk(stranger, true, 16)].into_iter().chain(others).collect(),
+            posts: (0..40).map(post).collect(),
+            names: [(known.to_string(), Named { accepted: true, blocked: false, word: Some("W".repeat(32)) }), ("3331blocked".into(), blocked)].into(),
+            readers: [known.to_string()].into(),
+            figures: crate::letters::Figures::default(),
+        }
+    }
+
+    /// Every place of the letters fits, in every kind of look, as narrow as a window
+    /// gets and with text half as large again.
+    #[test]
+    fn letters_fit_whatever_was_written() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        ctx.set_fonts(crate::ui::fonts::own());
+        let people = ["3331xvulpnmqgfu0zy9hkqwqauf9vtaaa", "3331xvulpnmqgfu0zy9hkqwqauf9vtbbb"];
+        let full = crate::letters::Letters::of(letters(people));
+        let empty = crate::letters::Letters::of(crate::letters::View { on: true, ..Default::default() });
+        let snap = Snapshot { installed: vec![("mail".into(), "0.333.4".into())], ..states().swap_remove(0).0 };
+        for (i, text) in looks().iter().enumerate().step_by(5) {
+            let look: &'static Look = Box::leak(Box::new(file::of_text(text)));
+            for (j, size) in [[1100.0, 820.0], [410.0, 700.0], [320.0, 568.0], [273.0, 466.0]].into_iter().enumerate() {
+                for (k, place) in screen::letters::PLACES.iter().enumerate() {
+                    let lang = if (i + j + k) % 2 == 0 { Lang::Ko } else { Lang::En };
+                    for (words, letters) in [("full", &full), ("empty", &empty)] {
+                        screen::letters::stand(&ctx, place, people);
+                        for (word, pressed, rect) in drawn(&ctx, look, (&snap, letters), lang, j % 2 == 0, size) {
+                            let there = !pressed || rect.width() < 1.0 || (rect.left() > -1.0 && rect.right() < size[0] + 1.0);
+                            let word: String = word.chars().take(60).collect();
+                            assert!(there, "\"{word}\" is cut off at {rect:?}: {place} {words} {size:?} {lang:?} in\n{text}");
+                        }
                     }
                 }
             }

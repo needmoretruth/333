@@ -43,7 +43,7 @@ pub const THEME: &str = "theme";
 pub const LANGUAGE: &str = "language";
 
 /// Every setting a plugin can give a value.
-pub const SETTINGS: [Setting; 23] = [
+pub const SETTINGS: [Setting; 24] = [
     Setting {
         name: CONNECTION,
         values: Values::Words(&["direct", "tor"]),
@@ -101,6 +101,7 @@ pub const SETTINGS: [Setting; 23] = [
         about: "A summary of each round, or every prayer of it.",
     },
     switch("module.share", "off", "Keep a whole copy of 333 to hand on."),
+    switch("module.mail", "off", "Write and receive letters, and hold other people's locked ones."),
     switch("module.esp32", "off", "Run a believer on an ESP32 board."),
     switch("module.meet", "off", "Be a meeting point for new nodes."),
 ];
@@ -141,9 +142,10 @@ const fn feature(name: &'static str, module: Option<&'static str>, about: &'stat
 }
 
 /// Every feature that can be taken away.
-pub const FEATURES: [Feature; 11] = [
+pub const FEATURES: [Feature; 12] = [
     feature("update", Some("update"), "Looking for new versions of the app, and the page and the notices about them."),
     feature("share", Some("share"), "Exporting the app as files, and keeping a whole copy to hand on."),
+    feature("letters", Some("mail"), "Letters with other believers, and what is written to everyone."),
     feature("scripture", None, "Reading the Scripture and the writings in the app."),
     feature("archive", Some("archive"), "Keeping the records of every believer."),
     feature("esp32", Some("esp32"), "Running a believer on an ESP32 board."),
