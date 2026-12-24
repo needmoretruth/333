@@ -33,12 +33,12 @@ current. Do not edit it by hand.
 | Work | Version | Licence | Carried by |
 | --- | --- | --- | --- |
 | Galmuri | glyphs at 13 rows | OFL-1.1 | nano zero's Korean pack: the glyphs of the letters the board's screen says |
-| Chakra Petch | regular; the shape of the Bold's 3 | OFL-1.1 | 333 Standard: the Latin letters of a second set of fonts |
-| IBM Plex Mono | regular | OFL-1.1 | 333 Standard: node names and addresses in a second set of fonts |
+| Chakra Petch | regular; the shape of the Bold's 3 | OFL-1.1 | the look in `plugins/anon/look`, in no program: its Latin letters and its figure |
+| IBM Plex Mono | regular | OFL-1.1 | the look in `plugins/anon/look`, in no program: node names and addresses |
 | IBM Plex Sans | Latin, instances at weight 400, 500 and 600 | OFL-1.1 | 333 Standard: the window's Latin text, the NMT ecosystem's face |
 | IBM Plex Sans KR | regular, medium, semibold | OFL-1.1 | 333 Standard: the window's Hangul, the NMT ecosystem's face |
 | Liberation Mono | 2.1.5, regular | OFL-1.1 | 333 Standard: node names and addresses |
-| Orbit | 1.000, regular | OFL-1.1 | 333 Standard: the Hangul of a second set of fonts |
+| Orbit | 1.000, regular | OFL-1.1 | the look in `plugins/anon/look`, in no program: its Hangul |
 | lyrebird | 0.10.0 (59ac7e400c38) | BSD-2-Clause AND BSD-3-Clause | 333 Standard: Tor bridges (obfs4, webtunnel, meek), a program of its own beside the node |
 | snowflake-client | v2.15.4 (1c644981fb56) | BSD-3-Clause | 333 Standard: Tor's Snowflake bridge, a program of its own beside the node |
 
