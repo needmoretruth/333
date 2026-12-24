@@ -235,8 +235,7 @@ fn observe(
             threes: identity.threes,
             reach,
             country: spot.as_ref().map(|s| s.country.clone()),
-            holders: d
-                .holders
+            holders: keepers(identity, d.holders, &status.identities)
                 .into_iter()
                 .filter(|h| watched.contains_key(h.as_str()) && stated(h))
                 .collect(),
@@ -264,6 +263,22 @@ fn observe(
         countries,
         tags,
     })
+}
+
+/// The nodes that keep the prayer of `of`: those its pushes go to by this node's table
+/// (`table`), which never names this node itself, and what this node saw: it keeps the
+/// prayer of every other that prays, and the others said that they took its own.
+fn keepers(of: &read::Identity, table: Vec<String>, all: &[read::Identity]) -> Vec<String> {
+    let seen = all
+        .iter()
+        .filter(|other| other.id != of.id && ((of.now && other.local) || (of.local && other.took)));
+    let mut out = table;
+    for other in seen {
+        if !out.contains(&other.id) {
+            out.push(other.id.clone());
+        }
+    }
+    out
 }
 
 /// Places added up per whole degree, and countries, most first.
@@ -373,13 +388,13 @@ mod tests {
                     "status",
                     "now 2000\nepoch 100\nnet 20\ngenesis 3331g\nwatched 3\nlimit 3000\nexact 1\ncounts 1\nbelievers 2\npraying 3\n\
                      identity 3331g local=1 seen=60 present=59 absent=1 standing=1 now=1 reachable=1 duplicity=0 rotated=- owner=000000000000000a\n\
-                     identity 3331h local=0 seen=30 present=30 absent=0 standing=1 now=1 reachable=0 duplicity=0 rotated=- owner=000000000000000b threes=6\n\
+                     identity 3331h local=0 seen=30 present=30 absent=0 standing=1 now=1 reachable=0 duplicity=0 rotated=- owner=000000000000000b threes=6 took=1\n\
                      identity 3331i local=0 seen=2 present=1 absent=1 standing=0 now=1 reachable=0 duplicity=0 rotated=- owner=000000000000000b\n",
                 ),
                 (
                     "nodes",
-                    "net 20\nnode 3331g created=40 key=00 address=192.0.2.7:3333 door=0 holders=3331h,3331i\n\
-                     node 3331h created=70 key=01 address=xyz.onion:3333 door=0 holders=3331g\n\
+                    "net 20\nnode 3331g created=40 key=00 address=192.0.2.7:3333 door=0 holders=3331i\n\
+                     node 3331h created=70 key=01 address=xyz.onion:3333 door=0 holders=\n\
                      node 3331i created=98 key=02 address=- door=0 holders=3331g,3331h\n",
                 ),
                 ("invite", "invite 3331g@192.0.2.7:3333\n"),
@@ -411,8 +426,11 @@ mod tests {
         assert!(nodes[0].get("group").is_none());
         assert_eq!(nodes[1]["threes"], 6);
         assert!(nodes[0].get("threes").is_none());
-        // 3331i states no address, so no line is drawn to it.
+        // 3331i states no address, so no line is drawn to it; 3331h said that it took
+        // the prayer of this node, which keeps those of the others.
         assert_eq!(nodes[0]["holders"], serde_json::json!(["3331h"]));
+        assert_eq!(nodes[1]["holders"], serde_json::json!(["3331g"]));
+        assert_eq!(nodes[2]["holders"], serde_json::json!(["3331g", "3331h"]));
         assert_eq!(written["tags"], Value::Null);
         assert!(names_an_ip("3331g@[2001:db8::1]:3333"));
         assert!(!names_an_ip("3331g@the333.dev:3333"));
