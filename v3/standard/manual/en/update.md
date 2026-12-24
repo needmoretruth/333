@@ -8,7 +8,7 @@ Linux asks for your computer's password before it installs. A Mac asks when the 
 
 If the download is cut off, the next one goes on from there. If the computer goes off in the middle of installing, your name is still there: start it again and press "Update" once more to finish. If the new version does not run, you get back the one you had.
 
-The app installs only what the makers of 333 signed. It checks all three signatures on the list (SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-256s and LMS with BLAKE2s) with the public keys it carries, and compares the size and the hashes of the download with the list. The program that installs checks all of it again from the beginning, and installs the very file it checked. It turns away a version lower than yours, and an old list.
+The app installs only what needmoretruth signed. It checks all three signatures on the list (SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-256s and LMS with BLAKE2s) with the public keys it carries, and compares the size and the hashes of the download with the list. The program that installs checks all of it again from the beginning, and installs the very file it checked. It turns away a version lower than yours, and an old list.
 
 Technical specification: [modules.md 8](../../../spec/modules.md)
 
@@ -30,7 +30,7 @@ You never have to press anything, but the app also changes on the day a version 
 
 <!-- more -->
 
-On Linux, turning it on asks for your password once. After that, installing a newer version 333 signed asks for none. Turning it off, or removing the app, takes that permission away.
+On Linux, turning it on asks for your password once. After that, installing a newer version needmoretruth signed asks for none. Turning it off, or removing the app, takes that permission away.
 
 If a version could not be installed this way, a notice tells you, and it is not tried again by itself.
 

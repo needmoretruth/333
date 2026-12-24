@@ -1,4 +1,4 @@
-//! The plugins 333 made that are not installed: a picture of each, what it changes,
+//! The plugins needmoretruth made that are not installed: a picture of each, what it changes,
 //! and one button that downloads it over the way the node goes, checks it, installs
 //! it and applies it.
 

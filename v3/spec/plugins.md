@@ -64,7 +64,7 @@ not say who holds the key, and the app does not call it verified. So:
 - A file with no signature can be installed. The app says that nobody can tell who made
   it.
 - 333's own key is the first key of its releases (`modkit::OFFICIAL_KEY`). Only a file
-  it signed is shown as made by 333, and only there does the app leave out its warning
+  it signed is shown as made by needmoretruth, and only there does the app leave out its warning
   that what follows is the user's own responsibility.
 
 ## 3. Whose value a setting has (default)
@@ -97,7 +97,7 @@ A plugin can never take away or change:
 
 - the line that says how the node is connected and whether others see the user's IP
   address, and what stops leaving when Tor or the VPN is gone. Another plugin's words do
-  not reach these lines, in any language, unless 333 signed it;
+  not reach these lines, in any language, unless needmoretruth signed it;
 - the page where plugins are turned on and off;
 - the backup of the user's name, and the key of the name itself, which no module of any
   kind reads.
@@ -130,7 +130,7 @@ and checked in that process each time:
 | `near:HOST:PORT` | plain requests to that address on this computer or in the home |
 | `settings` | giving settings a value, one below the user's own choice; the three of section 4 never |
 | `notice` | the desktop's notices |
-| `circuits` | the addresses of the Tor servers each connection goes through (`modules.md`, section 5), and leaving them for new ones |
+| `circuits` | the addresses of the Tor servers each connection goes through, and those the last ones went through (`open` false; `modules.md`, section 5), and leaving them for new ones |
 | `messages` | messages between believers, where the node has them |
 
 A program always has one folder of its own, of at most the size it names (64 MB when it

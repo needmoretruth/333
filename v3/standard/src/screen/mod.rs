@@ -358,6 +358,34 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
         expert::settings(ui, cx);
         parts::at(ui, cx, "expert");
     }
+    if cx.has("maker") {
+        maker(ui, cx);
+    }
+}
+
+/// The founder's own site.
+const MAKER: &str = "https://needmoretruth.com";
+
+/// Who made the app, and the way to the rest of what they make.
+fn maker(ui: &mut Ui, cx: &Cx<'_>) {
+    let (t, lang) = (cx.t, cx.lang);
+    ui.add_space(t.look.gap_card);
+    let pressed = card(ui, &t, |ui| {
+        setting(ui, cx, tr(lang, "maker.name"), tr(lang, "maker.about"), |ui| {
+            widgets::button(ui, &t, tr(lang, "maker.open"), false, true).on_hover_text(MAKER).clicked()
+        })
+    });
+    if pressed {
+        ui.ctx().open_url(egui::OpenUrl::new_tab(MAKER));
+    }
+}
+
+/// The same way as a link, beside what the founder made.
+fn maker_link(ui: &mut Ui, cx: &Cx<'_>) {
+    ui.add_space(4.0);
+    let label = RichText::new(tr(cx.lang, "maker.open")).size(cx.t.look.meta).color(cx.t.seal_ink).underline();
+    ui.hyperlink_to(label, MAKER).on_hover_text(MAKER);
+    ui.add_space(6.0);
 }
 
 /// The expert switch, in a card of its own.

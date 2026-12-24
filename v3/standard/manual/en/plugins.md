@@ -6,7 +6,7 @@ A plugin is one file that changes 333. It can add or change the look, the settin
 
 ## Installing one
 
-For a plugin 333 made, press "Install and apply" on the page. 333 downloads it, checks its signature and puts it on at once. The window stays open.
+For a plugin needmoretruth made, press "Install and apply" on the page. 333 downloads it, checks its signature and puts it on at once. The window stays open.
 
 If somebody gave you a `.333plugin` file, drop it anywhere on the window. Before it is installed you see what it adds, changes and takes away. You can also look at its modules one by one and switch off the ones you do not want. A module you switched off never runs, not even once.
 

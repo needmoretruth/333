@@ -183,7 +183,7 @@ impl Worker {
             // The module writes them; what it left when it ended says nothing of now.
             let ready = self.peek(|s| s.status.as_ref().and_then(|s| s.transport.clone())).filter(|(_, ready)| *ready);
             let dir = ready.filter(|_| p.see_circuits()).map(|(name, _)| Registry::of_home(&self.home.dir).data(&name));
-            let of = |c: circuits::Circuit| Circuit { onion: c.onion, hops: c.hops };
+            let of = |c: circuits::Circuit| Circuit { onion: c.onion, hops: c.hops, open: c.open };
             p.circuits(dir.map(|d| circuits::read(&d).into_iter().map(of).collect()).unwrap_or_default());
         }
         if facts != self.plugged.facts {
@@ -643,7 +643,7 @@ impl Worker {
         self.values().into_iter().filter(|(n, v)| n != LANGUAGE && !held.contains_key(n) && own(n, v)).collect()
     }
 
-    /// Asks which plugins 333 made, on a thread of its own.
+    /// Asks which plugins needmoretruth made, on a thread of its own.
     fn gallery(&self) {
         // A page asks at every frame until it sees that it was heard. Two runs at once
         // would take away each other's files.
@@ -664,7 +664,7 @@ impl Worker {
         });
     }
 
-    /// Brings the plugin `id` 333 made, then looks into it; one that asks nothing is
+    /// Brings the plugin `id` needmoretruth made, then looks into it; one that asks nothing is
     /// installed at once.
     fn get(&self, id: &str) {
         self.forget_found();

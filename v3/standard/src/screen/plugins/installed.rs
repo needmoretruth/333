@@ -155,6 +155,9 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown, first: bool) {
     if folded(ui, cx, open, tr(lang, "plugins.details"), tr(lang, "plugins.details.hide")) {
         ui.add_space(10.0);
         para(ui, &t, &whose(cx, p));
+        if is_ours(p.entry.key.as_deref()) && p.entry.making.is_none() && cx.has("maker") {
+            super::super::maker_link(ui, cx);
+        }
         ui.add_space(12.0);
         // Those of one that is off are shown as they are when it is on.
         let as_on = p.opened.as_ref().map(|o| o.units(&Entry { on: true, ..p.entry.clone() })).unwrap_or_default();

@@ -72,7 +72,7 @@ grep -qE "v$new/.*(rpm|deb|zst) [1-9]" $at/asked || die "it began again: $(cat $
 D=$(dirname "$(find $H -name 333-copy.txt -path "*$new*")") O=$(dirname "$(find $H -name 333-copy.txt -path "*$old*")")
 file=$(basename "$f")
 
-say "only root, and only what 333 signed"
+say "only root, and only what the release key signed"
 if sun $update "$D" "$O" 2>/tmp/e; then die "a user installed it"; fi; grep -q "trouble not-root" /tmp/e || die "$(cat /tmp/e)"
 cp -R "$D" /tmp/evil; printf 'x' | dd of="/tmp/evil/$file" bs=1 seek=5000 conv=notrunc status=none
 refused changed $update /tmp/evil

@@ -14,7 +14,7 @@ use std::process::Command;
 /// What this version made better, as the app tells its user before the update.
 const NEWS: &str = "packaging/copy/333-news.txt";
 
-/// The list of the plugins 333 made (`333-plugin release`).
+/// The list of the plugins needmoretruth made (`333-plugin release`).
 const PLUGINS: &str = "333-plugins.txt";
 
 /// The writings: the page's name, where its text lies in the source, its title
@@ -109,7 +109,7 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
     Ok(())
 }
 
-/// The plugins 333 made, with the list the app reads and their pictures.
+/// The plugins needmoretruth made, with the list the app reads and their pictures.
 fn plugins(release: &Path, out: &Path) -> Result {
     let list = release.join(PLUGINS);
     if !list.is_file() {

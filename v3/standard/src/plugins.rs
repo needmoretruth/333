@@ -46,7 +46,7 @@ pub enum Ask {
     GiveBack(String),
     /// Save what is on now as one plugin.
     Save(Save),
-    /// Ask which plugins 333 made.
+    /// Ask which plugins needmoretruth made.
     Gallery,
     /// Download the plugin `id` 333 made, and install it.
     Get(String),
@@ -183,7 +183,7 @@ impl Offer {
     }
 }
 
-/// The plugins 333 made.
+/// The plugins needmoretruth made.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Gallery {
     /// Not asked for yet.
@@ -336,7 +336,7 @@ pub fn pixels(dir: &Path, name: &str) -> PathBuf {
     dir.join(".px").join(name)
 }
 
-/// What the module `share` says of the plugins 333 made (`share --lines plugins`).
+/// What the module `share` says of the plugins needmoretruth made (`share --lines plugins`).
 #[must_use]
 pub fn offers(nano: &Path, home: &Path, said: &str) -> Vec<Offer> {
     let to = Store::of(home).dir.join("offers");

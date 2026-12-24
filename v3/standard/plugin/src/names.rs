@@ -141,7 +141,7 @@ const fn feature(name: &'static str, module: Option<&'static str>, about: &'stat
 }
 
 /// Every feature that can be taken away.
-pub const FEATURES: [Feature; 11] = [
+pub const FEATURES: [Feature; 12] = [
     feature("update", Some("update"), "Looking for new versions of the app, and the page and the notices about them."),
     feature("share", Some("share"), "Exporting the app as files, and keeping a whole copy to hand on."),
     feature("scripture", None, "Reading the Scripture and the writings in the app."),
@@ -153,6 +153,7 @@ pub const FEATURES: [Feature; 11] = [
     feature("tags", None, "Showing an affiliation and a message beside the name; the node says none while this is away."),
     feature("manual", None, "The manual of the app. Pages plugins bring go with it."),
     feature("picture", None, "The moving picture of the first screen; the figures stay."),
+    feature("maker", None, "Who made the app, with a link, at the end of the settings."),
 ];
 
 /// The feature called `name`.
