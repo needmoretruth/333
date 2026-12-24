@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 /// Seconds a look on trial stays without an answer.
 const TRIAL: f64 = 20.0;
 /// Seconds after which a look is one the window can be drawn in.
-const PROVEN: f64 = 10.0;
+const PROVEN: f64 = 5.0;
 /// Seconds between two looks at the files of a folder that is followed.
 const EVERY: f64 = 0.4;
 /// The file in the home that says a look is being put on.
@@ -70,6 +70,8 @@ pub struct Wardrobe {
     kept: bool,
     /// Whether the folder's files are followed.
     followed: bool,
+    /// Whether the look came on trial.
+    tried: bool,
     next: Option<Next>,
     /// Whether what is drawn is the look of `dir`.
     worn: bool,
@@ -99,6 +101,7 @@ impl Wardrobe {
             on,
             kept,
             followed,
+            tried: trial,
             next: None,
             worn: false,
             notes: Vec::new(),
@@ -138,6 +141,12 @@ impl Wardrobe {
         Some((name, self.on))
     }
 
+    /// Whether a look waits to be changed to.
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        self.next.is_some()
+    }
+
     /// The look to change to, once.
     pub fn take(&mut self) -> Option<Next> {
         self.next.take()
@@ -172,11 +181,13 @@ impl Wardrobe {
         match ask {
             Ask::Try(dir) => {
                 (self.dir, self.on, self.kept, self.followed) = (Some(dir), true, false, true);
-                self.trial = Some(f64::MAX);
+                (self.tried, self.trial) = (true, Some(f64::MAX));
                 self.read();
             }
             Ask::Keep => (self.trial, self.kept) = (None, true),
             Ask::On(on) => {
+                // Turned on again after a trial, it is kept.
+                self.kept |= on && self.tried;
                 self.trial = None;
                 self.on = on;
                 if on {
@@ -344,7 +355,10 @@ mod tests {
         w.pass(119.0);
         assert!(w.take().is_none() && w.known().is_some_and(|(_, on)| on));
         w.pass(121.0);
-        assert_eq!(w.take().map(|n| n.look == standard()), Some(true));
+        assert_eq!((w.ready(), w.take().map(|n| n.look == standard()), w.saved()), (true, Some(true), None));
+        // Turned on again it was chosen.
+        w.ask(Ask::On(true));
+        assert_eq!(w.saved(), Some((true, dir.clone())));
         w.ask(Ask::Try(dir.clone()));
         w.ask(Ask::Keep);
         assert_eq!(w.saved(), Some((true, dir.clone())));

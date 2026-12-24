@@ -222,7 +222,8 @@ fn section_explained(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
         }
         named(ui, cx, key, name);
     };
-    row(ui, 26.0, left, |_| ());
+    let tall = widgets::tall(ui, 26.0, t.look.section, crate::ui::fonts::strong());
+    row(ui, tall, left, |_| ());
     ui.add_space(12.0);
     manual::under(ui, cx, key);
 }

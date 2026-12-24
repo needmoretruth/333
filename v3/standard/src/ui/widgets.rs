@@ -555,6 +555,12 @@ pub fn banner<R>(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui) -> R) -> R {
     })
 }
 
+/// The height of a row `least` tall that holds a line of `family`: the letters of some
+/// fonts need more.
+pub fn tall(ui: &Ui, least: f32, size: f32, family: FontFamily) -> f32 {
+    least.max(ui.fonts_mut(|f| f.row_height(&FontId::new(size, family))))
+}
+
 /// A row `height` tall: `right` is laid out first from the right edge, then
 /// `left` fills what is left, so a long name is cut instead of covering the
 /// control.

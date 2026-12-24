@@ -84,6 +84,21 @@ impl App {
         ctx.request_repaint();
     }
 
+    /// Asks for the next frame: at once while something moves or a look waits, else in
+    /// `again` seconds or when a line that follows the clock is due.
+    fn wake(&self, ctx: &egui::Context, moving: bool, again: Option<f64>) {
+        if moving || self.wardrobe.ready() {
+            ctx.request_repaint();
+        } else {
+            // The link asks for a frame when something changed; this one is for
+            // the lines that follow the clock alone.
+            ctx.request_repaint_after(Duration::from_secs(if screen::follows_clock(ctx) { 1 } else { 20 }));
+        }
+        if let Some(seconds) = again {
+            ctx.request_repaint_after(Duration::from_secs_f64(seconds));
+        }
+    }
+
     fn theme(&mut self, ctx: &egui::Context) {
         self.tokens = tokens_for(ctx, self.look, self.prefs.theme);
         if self.applied != Some(self.tokens.dark) {
@@ -270,16 +285,7 @@ impl eframe::App for App {
         }
         self.hand_on(orders, (expert, mine), new_lang, new_theme);
         self.change_over(&ctx, &snap);
-        if ring.is_some() {
-            ctx.request_repaint();
-        } else {
-            // The link asks for a frame when something changed; this one is for
-            // the lines that follow the clock alone.
-            ctx.request_repaint_after(Duration::from_secs(if screen::follows_clock(&ctx) { 1 } else { 20 }));
-        }
-        if let Some(seconds) = again {
-            ctx.request_repaint_after(Duration::from_secs_f64(seconds));
-        }
+        self.wake(&ctx, ring.is_some(), again);
     }
 }
 

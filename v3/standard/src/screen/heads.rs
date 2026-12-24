@@ -31,9 +31,10 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, page: Page, key: &str) {
     let size = if narrow { t.look.page_title * 0.8 } else { t.look.page_title };
     ui.add_space(if narrow { 0.0 } else { 14.0 });
     let name = RichText::new(tr(cx.lang, key)).family(strong()).size(size).color(t.ink);
+    let tall = widgets::tall(ui, size * 1.3, size, strong());
     widgets::row(
         ui,
-        size * 1.3,
+        tall,
         |ui| {
             ui.add(Label::new(name).selectable(false));
             match page {

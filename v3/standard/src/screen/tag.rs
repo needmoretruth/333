@@ -11,7 +11,7 @@ use crate::link::Order;
 use crate::status::Rank;
 use crate::ui::tokens::Tokens;
 use crate::ui::widgets::{self, button, card, choice, divider, field, picker, section};
-use egui::{Id, RichText, ScrollArea, Ui};
+use egui::{FontFamily, Id, RichText, ScrollArea, Ui};
 use n333_tags::{List, affiliation_code, affiliation_name, parse_affiliation, parse_word, places, word_code, word_name, words};
 use std::sync::OnceLock;
 
@@ -203,9 +203,10 @@ fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank, expert: bool) {
     }
     .unwrap_or_else(|_| r.code.clone());
     let figures = if expert { say(lang, "tag.figures", &[&count(r.count), &r.share, &count(r.weight)]) } else { count(r.weight) };
+    let tall = widgets::tall(ui, 30.0, t.look.text, FontFamily::Proportional);
     widgets::row(
         ui,
-        30.0,
+        tall,
         |ui| {
             widgets::line(ui, RichText::new(name).size(t.look.text));
         },
@@ -248,7 +249,8 @@ fn ranks(ui: &mut Ui, cx: &Cx<'_>, s: &crate::status::Status) {
         // The figures of expert mode are said in the sentence above.
         let small = |key: &str| RichText::new(tr(lang, key)).size(t.look.meta).color(t.dim);
         let left = |ui: &mut Ui| drop(widgets::line(ui, small(key)));
-        widgets::row(ui, 20.0, left, |ui| {
+        let tall = widgets::tall(ui, 20.0, t.look.meta, FontFamily::Proportional);
+        widgets::row(ui, tall, left, |ui| {
             if !*cx.expert {
                 widgets::line(ui, small("tag.believers"));
             }

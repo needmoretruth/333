@@ -70,9 +70,10 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name, first: bool) {
     // Under a title of its own the page has said what this is.
     let first = first && t.look.heads == crate::ui::look::Heads::Card;
     if first {
+        let tall = widgets::tall(ui, 30.0, t.look.meta, FontFamily::Proportional);
         widgets::row(
             ui,
-            30.0,
+            tall,
             |ui| {
                 widgets::line(ui, RichText::new(tr(lang, "names.own")).size(t.look.meta).color(t.faint));
                 ask(ui, cx);

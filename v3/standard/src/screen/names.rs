@@ -25,9 +25,10 @@ const fn step(threes: u8) -> u8 {
 /// much of it as fits.
 fn name_row(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
     let t = cx.t;
+    let tall = widgets::tall(ui, 32.0, t.look.text, crate::ui::fonts::figure());
     widgets::row(
         ui,
-        32.0,
+        tall,
         |ui| {
             widgets::line(ui, RichText::new(threes(n.threes)).family(crate::ui::fonts::figure()).size(t.look.text).color(t.seal_ink));
             ui.add_space(4.0);
