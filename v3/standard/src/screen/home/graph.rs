@@ -27,6 +27,8 @@ const WANDER: f32 = 45.0;
 pub(super) struct Light {
     /// Its name.
     pub(super) id: String,
+    /// What it is called beside it, while the lights are few.
+    pub(super) word: String,
     /// Its place in [`Graph::order`].
     slot: usize,
     /// Where it waits around the figure: from the lower left (0) over the top to the lower right (1).

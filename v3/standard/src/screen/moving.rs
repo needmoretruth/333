@@ -62,10 +62,10 @@ pub(super) fn close(ui: &Ui) {
 /// One of the two names, under what it is.
 fn one(ui: &mut Ui, cx: &Cx<'_>, key: &str, id: &str) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(8.0);
+    ui.add_space(12.0);
     row(
         ui,
-        t.look.row,
+        t.look.control,
         |ui| {
             ui.vertical(|ui| {
                 widgets::line(ui, RichText::new(tr(lang, key)).size(t.look.meta).color(t.dim));
@@ -76,7 +76,7 @@ fn one(ui: &mut Ui, cx: &Cx<'_>, key: &str, id: &str) {
         },
         |ui| widgets::copy(ui, &t, id, (tr(lang, "copy"), tr(lang, "copied"))),
     );
-    ui.add_space(8.0);
+    ui.add_space(12.0);
 }
 
 /// The page.
@@ -177,12 +177,12 @@ fn moved(ui: &mut Ui, cx: &mut Cx<'_>, old: &str, new: &str) {
         note(ui, RichText::new(tr(lang, "move.done")).family(strong()).size(t.look.section).color(t.ink));
         ui.add_space(4.0);
         para(ui, &t, tr(lang, "move.done.about"));
-        ui.add_space(10.0);
+        ui.add_space(14.0);
         divider(ui, &t);
         one(ui, cx, "move.next", new);
         divider(ui, &t);
         one(ui, cx, "move.old", old);
-        ui.add_space(8.0);
+        ui.add_space(4.0);
         let done = button(ui, &t, tr(lang, "backup.done"), true, true).clicked();
         ui.add_space(16.0);
         done

@@ -539,7 +539,7 @@ impl Board<'_> {
         }
         for c in graph.others.iter().filter(|c| !c.is_gone()) {
             let there = if self.wide { there } else { there * c.light };
-            self.say(tr(lang, "home.believer"), self.tip(c), t.look.meta, thin(t.dim, there));
+            self.say(&c.word, self.tip(c), t.look.meta, thin(t.dim, there));
             let late = if self.wide { (1.0 - c.light * 2.0).max(0.0) } else { 0.0 };
             if late > 0.05 {
                 self.say(tr(lang, "home.not_yet"), self.tip(c) + vec2(0.0, 19.0), t.look.meta, thin(t.faint, there * late));

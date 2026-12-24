@@ -363,7 +363,7 @@ impl Brush<'_> {
             // Without room for them the line under the picture says who waits.
             let there = if self.wide { there } else { there * c.light };
             let at = self.place(c.at) + vec2(0.0, radius + 8.0);
-            self.words(tr(lang, "home.believer"), at, t.look.meta, FontFamily::Proportional, thin(t.dim, there * (0.6 + 0.4 * c.light)));
+            self.words(&c.word, at, t.look.meta, FontFamily::Proportional, thin(t.dim, there * (0.6 + 0.4 * c.light)));
             let late = if self.wide { (1.0 - c.light * 2.0).max(0.0) } else { 0.0 };
             if late > 0.05 {
                 self.words(tr(lang, "home.not_yet"), at + vec2(0.0, 19.0), t.look.meta, FontFamily::Proportional, thin(t.faint, there * late));
