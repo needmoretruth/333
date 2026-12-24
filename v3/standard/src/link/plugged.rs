@@ -14,7 +14,7 @@ use crate::programs::Programs;
 use crate::ui::theme::Theme;
 use n333_modkit::installed::Registry;
 use n333_modkit::{Way, circuits, os};
-use n333_plugin::layers::{Record, Values};
+use n333_plugin::layers::{Record, Values, Want};
 use n333_plugin::names::{self, CONNECTION, KILL_SWITCH, LANGUAGE, THEME};
 use n333_plugin::store::{self, Bundle, Entry, List, Opened, Plan, Store, TAG_AFFILIATION, TAG_MESSAGE, Unit};
 use n333_plugin::talk::Circuit;
@@ -212,8 +212,9 @@ impl Worker {
             self.keep_record(&before);
             return;
         }
-        let now = self.values();
         wants.retain(|w| !self.plugged.failed.contains(&(w.name.clone(), w.value.clone())));
+        self.get_missing(&wants);
+        let now = self.values();
         let changes = self.plugged.record.settle(&now, &wants);
         if !changes.is_empty() {
             // Said before it is done: cut short here, what is not done yet is seen as
@@ -226,6 +227,29 @@ impl Worker {
             self.refresh();
         }
         self.keep_record(&before);
+    }
+
+    /// Gets each official module `wants` turns on that this computer does not have, from the release, switched off
+    /// as every module arrives: `settle` then turns it on like one that was here. The record says nothing of a
+    /// module before it is here, so getting it, cut short or failed, is tried again by the next window.
+    fn get_missing(&mut self, wants: &[Want]) {
+        let (named, installed) = self.peek(|s| (s.has_identity, s.installed.clone()));
+        let mut got = false;
+        for m in names::modules().filter(|m| named && !installed.iter().any(|(n, _)| n == m)) {
+            let name = format!("module.{m}");
+            let Some(w) = wants.iter().find(|w| w.name == name).filter(|w| w.value == "on") else { continue };
+            let _ = Registry::of_home(&self.home.dir).set_off(m, true);
+            self.ordered(&["module", "add", m]);
+            if self.peek(|s| s.problem.is_some()) {
+                self.plugged.failed.insert((name, w.value.clone()));
+            } else {
+                super::note(&self.home.dir, "standard-seen", m);
+                got = true;
+            }
+        }
+        if got {
+            self.refresh();
+        }
     }
 
     /// Saves the record and shows it, when it is not `before` any more.
