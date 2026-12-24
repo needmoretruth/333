@@ -109,6 +109,7 @@ fn top(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &str) {
     let acts = |ui: &mut Ui| {
         if quiet_button(ui, &t, tr(lang, if given { "letters.call.again" } else { "letters.call" })).clicked() {
             d.word = if d.word.is_some() { None } else { Some(view.called(name).unwrap_or_default().into()) };
+            d.focus |= d.word.is_some();
         }
         widgets::copy(ui, &t, name, (tr(lang, "letters.copy"), tr(lang, "copied")));
         if quiet_button(ui, &t, tr(lang, "letters.block")).clicked() {
@@ -134,6 +135,9 @@ fn call(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, name: &str) {
         ui.spacing_mut().item_spacing.x = tokens::GAP;
         let wide = (ui.available_width() - widgets::button_width(ui, &t, tr(lang, "letters.call.keep")) - tokens::GAP - 4.0).min(300.0);
         let r = widgets::field(ui, &t, &mut w, tr(lang, "letters.call.hint"), wide, 1);
+        if std::mem::take(&mut d.focus) {
+            r.request_focus();
+        }
         if w.chars().count() > 32 {
             w = w.chars().take(32).collect();
         }
