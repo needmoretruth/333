@@ -84,6 +84,7 @@ jobs:
           $make build work 0.333.99
           for v in 0.333.98 0.333.99; do $make pack work $v windows; $make release work $v; done
       - shell: pwsh
+        timeout-minutes: 15
         run: |
           $server = Start-Process -PassThru python -ArgumentList 'packaging/update-test/serve.py', 'work/server'
           Start-Sleep 2

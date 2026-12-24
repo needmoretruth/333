@@ -246,6 +246,20 @@ fn connect(path: &Path, _wait: Option<Duration>) -> Option<File> {
 mod tests {
     use super::*;
 
+    /// Why [`shorten`] is there: on Windows the handle that appends cannot.
+    #[test]
+    fn a_file_that_is_appended_to_can_be_shortened_on_every_system() {
+        let path = std::env::temp_dir().join(format!("n333-shorten-{}", std::process::id()));
+        std::fs::write(&path, b"one two").unwrap();
+        let mut f = OpenOptions::new().append(true).open(&path).unwrap();
+        assert_eq!(f.set_len(7).is_err(), cfg!(windows));
+        shorten(&path, 4).unwrap();
+        f.write_all(b"three").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"one three");
+        std::fs::remove_file(&path).unwrap();
+        assert!(shorten(&path, 0).is_err());
+    }
+
     #[test]
     fn a_desktop_folder_has_the_name_its_language_gives_it() {
         let d = "# c\nXDG_DOWNLOAD_DIR=\"$HOME/다운로드\"\nXDG_DESKTOP_DIR=\"/data/desk\"\n";

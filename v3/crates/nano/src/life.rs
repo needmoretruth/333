@@ -178,6 +178,7 @@ pub(crate) fn update(home: &Home, rollback: bool) -> Result<String, String> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::new_log;
     use std::io::Write;

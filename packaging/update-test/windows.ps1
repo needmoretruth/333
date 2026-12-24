@@ -18,13 +18,15 @@ function Run($file, [string[]]$words) {
 function Version { (Run "$app\333-nano.exe" @('version')).Said.Trim() -replace '333-nano ', '' }
 function Is($v) { $n = Version; if ($n -ne $v) { throw "333-nano is $n, not $v" } }
 function Until($v) { foreach ($i in 1..180) { try { if ((Version) -eq $v) { return } } catch {}; Start-Sleep 1 }; throw "$v did not come: $(Version)" }
-# The node as the app starts it: what it says goes to files, which the node goes on holding.
-function Start-Node {
-  $p = Start-Process -PassThru -NoNewWindow -FilePath "$app\333-nano.exe" -ArgumentList '--home', $h, 'start' -RedirectStandardOutput "$h.out" -RedirectStandardError "$h.err"
+# What leaves a node running, run as the app runs it: what it says goes to files, for the node goes on
+# holding what it was given, and a pipe would never end.
+function Leaves($file, [string[]]$words) {
+  $p = Start-Process -PassThru -NoNewWindow -FilePath $file -ArgumentList $words -RedirectStandardOutput "$h.out" -RedirectStandardError "$h.err"
   $null = $p.Handle
-  if (-not $p.WaitForExit(60000)) { throw 'start did not end' }
-  if ($p.ExitCode) { throw "start: $(Get-Content -Raw "$h.out") $(Get-Content -Raw "$h.err")" }
+  if (-not $p.WaitForExit(300000)) { throw "$words did not end" }
+  if ($p.ExitCode) { throw "$words : $(Get-Content -Raw "$h.out") $(Get-Content -Raw "$h.err")" }
 }
+function Start-Node { Leaves "$app\333-nano.exe" @('--home', $h, 'start') }
 function Runs($when) {
   foreach ($i in 1..60) { $r = Run "$app\333-nano.exe" @('--home', $h, 'status'); if (-not $r.Code) { Say "the node runs $when"; return }; Start-Sleep 1 }
   throw "the node does not run $when : $($r.Said) $(Get-Content -Raw "$h\log" -ErrorAction SilentlyContinue)"
@@ -61,13 +63,13 @@ $f = (Get-ChildItem "$evil\*setup.exe").FullName; $b = [IO.File]::ReadAllBytes($
 Refused 'changed' @('put', $evil, '--home', $h, '--unseen')
 Refused 'older' @('put', $o, '--home', $h, '--unseen')
 Say 'by itself, with no window open: the app starts the installer and ends'
-Run "$app\333-standard.exe" @('--home', $h, '--update-now') | Out-Null
+Leaves "$app\333-standard.exe" @('--home', $h, '--update-now')
 Until $new; Say "$old to $new"
 Runs "of $new"
 $link = Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter '333 Standard.lnk' | Select-Object -First 1
 if (-not $link) { throw 'the start menu lost its entry' }
 if (@(Get-ChildItem "$app\modules\333-mod-update-*").Count -ne 1) { throw 'the module of the version before stayed' }
-$r = Run "$h\modules\update\app\333-install.exe" @('back', $o, '--home', $h, '--unseen'); if ($r.Code) { throw $r.Said }
+Leaves "$h\modules\update\app\333-install.exe" @('back', $o, '--home', $h, '--unseen')
 Is $old; Say 'and back'
 Runs "of $old again"
 $r = Run "$app\333-nano.exe" @('--home', $h, 'stop'); if ($r.Code) { throw $r.Said }
