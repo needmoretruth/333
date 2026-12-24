@@ -69,7 +69,8 @@ const USAGE: &str = "usage: 333-mod-esp32 [--home DIR] [--port PATH] COMMAND
                        the board takes the time from (pool.ntp.org:123 when not named)
   leave-wifi           the board leaves its Wi-Fi for a minute, then joins again
   bridge [--every S]   carry the board's connections through this computer
-  log                  show what the board prints, sending it nothing
+  log [--for S]        show what the board prints, sending it nothing (for S
+                       seconds; until it is stopped when not said)
   status               what the board says of itself
   bench                the board's timings (a firmware built with bench)";
 
@@ -258,14 +259,7 @@ fn run(a: &Args) -> Result<String, String> {
             bridge::run(cable(port)?, Duration::from_secs(every), &|_| ()).map_err(e)?;
             Ok(String::new())
         }
-        Some("log") => {
-            let mut cable = Cable::open(port).map_err(e)?;
-            loop {
-                if let Some(line) = cable.line(std::time::Instant::now() + Duration::from_secs(1)).map_err(e)? {
-                    n333_modkit::outln!("{line}");
-                }
-            }
-        }
+        Some("log") => log(port, rest),
         Some(word @ ("status" | "bench" | "leave-wifi")) => {
             let mut cable = cable(port)?;
             let lines = cable.ask(word).map_err(e)?;
@@ -273,6 +267,25 @@ fn run(a: &Args) -> Result<String, String> {
         }
         _ => Err(USAGE.into()),
     }
+}
+
+/// Shows what the board on `port` prints, for as long as the words say (`log --for
+/// S`), or until this program is stopped.
+fn log(port: &Path, words: &[String]) -> Result<String, String> {
+    let e = |e: std::io::Error| e.to_string();
+    let long = match (words.get(1).map(String::as_str), words.get(2).map(|n| n.parse::<u64>())) {
+        (None, _) => None,
+        (Some("--for"), Some(Ok(s))) => Some(Duration::from_secs(s)),
+        _ => return Err(USAGE.into()),
+    };
+    let mut cable = Cable::open(port).map_err(e)?;
+    let start = std::time::Instant::now();
+    while long.is_none_or(|l| start.elapsed() < l) {
+        if let Some(line) = cable.line(std::time::Instant::now() + Duration::from_secs(1)).map_err(e)? {
+            n333_modkit::outln!("{line}");
+        }
+    }
+    Ok(String::new())
 }
 
 /// Signs and puts in more address records for the board named.

@@ -2,10 +2,9 @@
 //! must leave a home a node starts from, whatever the running node hands to
 //! a thread of its own. A build where `333-nano begin` ended with its first
 //! address record nowhere signed said "That file is not 333.txt" and every
-//! lab scene stopped at its first step; this fails then. `begin` makes a
-//! network only in a build that pins no genesis: `cargo test -p n333-nano
-//! --features lab` runs it (the engine's test of a genesis made apart,
-//! tests/network.rs, runs in every build).
+//! lab scene stopped at its first step; this fails then. Up to
+//! 0.333.4 a release, which pins the genesis of 333, refused every `begin`
+//! with those words: the network begun is now the one its home runs.
 
 #![allow(clippy::panic, reason = "a test says what failed by panicking")]
 
@@ -36,13 +35,15 @@ fn fresh(name: &str) -> PathBuf {
     dir.join(".333-nano")
 }
 
-#[cfg(feature = "lab")]
 #[test]
 fn begin_makes_a_network() {
     let scripture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../site/333.txt");
     let a = fresh("begin");
     let (ok, said) = nano(&a, &["begin", &scripture.to_string_lossy()]);
     assert!(ok && said.contains("Your name: 333"), "begin made a network: {said}");
+    let name = said.lines().find_map(|l| l.strip_prefix("Your name: ")).unwrap_or_default();
+    let settings = std::fs::read_to_string(a.join("settings")).unwrap_or_default();
+    assert!(settings.contains(&format!("genesis {name}")), "its home runs that network: {settings}");
     let (ok, said) = nano(&a, &["begin", &scripture.to_string_lossy()]);
     assert!(!ok && said.contains("already has a name"), "a second network in one home is refused: {said}");
     let _ = std::fs::remove_dir_all(user(&a));

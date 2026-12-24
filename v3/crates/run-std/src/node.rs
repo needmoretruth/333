@@ -620,6 +620,7 @@ impl Running {
                     out.push_str(if self.hold.state.kill_switch { "kill-switch on\n" } else { "kill-switch off\n" });
                     out.push_str(&self.fallback.line(own));
                 }
+                out.push_str(&format!("process {}\n", std::process::id()));
                 out.push_str(&self.modules.status_lines());
                 (out, false)
             }
