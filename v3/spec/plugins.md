@@ -77,6 +77,10 @@ plugin put in a setting and what was there before; a setting that says something
 since was changed by its user, in the window, with `333-nano` or in the file. When a
 plugin goes, only the settings that still say what it put there go back.
 
+A look is one thing, not many settings, and the one asked for last is worn: a plugin's
+once it is installed or switched on, and the user's own once it was tried and kept while
+the plugin is on (`spec/look.md`).
+
 Two values stay when the plugin that gave them goes, because taking them back would show
 others the user's address with no word from the user: the connection through Tor, and
 the kill switch on.

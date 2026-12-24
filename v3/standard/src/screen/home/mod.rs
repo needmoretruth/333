@@ -14,8 +14,8 @@ mod seats;
 mod stage;
 mod stand;
 
-use super::Cx;
 use super::way;
+use super::{Cx, chrome};
 use crate::catalog::{count, rough, say, tr};
 use crate::clock;
 use crate::link::Node;
@@ -390,7 +390,9 @@ fn whose(ui: &mut Ui, cx: &mut Cx<'_>, lights: &Lights) -> bool {
     let (lang, t) = (cx.lang, cx.t);
     let names = [tr(lang, "home.everyone"), tr(lang, "home.mine")];
     let words = names.map(|n| ui.painter().layout_no_wrap(n.into(), FontId::new(t.look.label, medium()), Color32::PLACEHOLDER));
-    let one = words.iter().map(|g| g.size().x).fold(0.0, f32::max).max(68.0) + 34.0;
+    let word = words.iter().map(|g| g.size().x).fold(0.0, f32::max);
+    // A narrow window leaves the page's margins free on both sides.
+    let one = (word.max(68.0) + 34.0).min(ui.ctx().content_rect().width() / 2.0 - 19.0).max(word + 12.0);
     let (tray, _) = ui.allocate_exact_size(vec2(one * 2.0 + 6.0, 38.0), Sense::hover());
     let p = ui.painter().clone();
     let lamp = paint::lamp(lights, t.dark);
@@ -485,7 +487,7 @@ fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, lights: &'static Lig
     }
     if !words.legend.is_empty() {
         ui.add_space(11.0);
-        ui.add(Label::new(RichText::new(&words.legend).size(t.look.label).color(t.dim)).wrap().selectable(false));
+        widgets::clear(&mut ui, &t, |ui| ui.add(Label::new(RichText::new(&words.legend).size(t.look.label).color(t.dim)).wrap().selectable(false)));
     }
 }
 
@@ -507,6 +509,11 @@ fn after_light(ui: &mut Ui, round: bool, colour: Color32, tall: f32, words: impl
 
 /// The words under the picture, and what to press.
 fn words_and_presses(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, wide: bool) {
+    let t = cx.t;
+    widgets::clear(ui, &t, |ui| said(ui, cx, words, wide));
+}
+
+fn said(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, wide: bool) {
     let (lang, t) = (cx.lang, cx.t);
     ui.spacing_mut().item_spacing.y = 0.0;
     if let Some((name, why)) = &words.notice {
@@ -608,6 +615,10 @@ fn about(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, button: &egui::Response) {
 }
 
 /// The button that asks what 333 is was drawn: opens and closes the answers.
+fn what_is(ui: &mut Ui, cx: &Cx<'_>) -> Option<egui::Response> {
+    (!chrome::asks(ui, cx)).then(|| quiet_button(ui, &cx.t, tr(cx.lang, "home.what")))
+}
+
 pub(super) fn again_press(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, ask: &egui::Response) {
     if ask.clicked() {
         scene.about = !scene.about;
@@ -619,6 +630,29 @@ pub(super) fn again_press(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, ask: &egui::R
 /// Where the node of `cx` stands, `status` what it says while it runs.
 pub(super) fn stage_of(ui: &Ui, cx: &Cx<'_>, status: Option<&crate::status::Status>) -> Stage {
     Stage::of(&cx.snap.node, status, cx.snap.has_identity, stage::waited(ui, status))
+}
+
+/// The words under the picture, across a window `whole` wide; what opens the answers
+/// about the picture, where it is there.
+fn under(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, (wide, whole): (bool, f32)) -> Option<egui::Response> {
+    if wide {
+        let row = ui.cursor().min;
+        let side = 128.0;
+        let words_at = Layout::top_down(Align::Min);
+        ui.allocate_ui_with_layout(vec2((whole - side).min(860.0), 0.0), words_at, |ui| words_and_presses(ui, cx, words, true));
+        let end = ui.cursor().top();
+        let corner = Rect::from_min_max(pos2(row.x, end - cx.t.look.control_sm), pos2(row.x + whole, end));
+        let what = |ui: &mut Ui| what_is(ui, cx);
+        ui.scope_builder(UiBuilder::new().max_rect(corner).layout(Layout::right_to_left(Align::Center)), what).inner
+    } else {
+        words_and_presses(ui, cx, words, false);
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.add_space(-tokens::PAD_SM);
+            what_is(ui, cx)
+        })
+        .inner
+    }
 }
 
 /// The first screen, in the window under the header.
@@ -656,25 +690,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
     let from = ui.cursor().top();
     ui.add_space(if wide && words.notice.is_none() { 4.0 } else { 14.0 });
-    let pressed = if wide {
-        let row = ui.cursor().min;
-        let side = 128.0;
-        ui.allocate_ui_with_layout(vec2((whole - side).min(860.0), 0.0), Layout::top_down(Align::Min), |ui| words_and_presses(ui, cx, &words, true));
-        let end = ui.cursor().top();
-        let corner = Rect::from_min_max(pos2(row.x, end - cx.t.look.control_sm), pos2(row.x + whole, end));
-        let what = |ui: &mut Ui| quiet_button(ui, &cx.t, tr(cx.lang, "home.what"));
-        ui.scope_builder(UiBuilder::new().max_rect(corner).layout(Layout::right_to_left(Align::Center)), what).inner
-    } else {
-        words_and_presses(ui, cx, &words, false);
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            ui.add_space(-tokens::PAD_SM);
-            quiet_button(ui, &cx.t, tr(cx.lang, "home.what"))
-        })
-        .inner
-    };
-    again_press(ui, cx, &mut scene, &pressed);
-    stand::keep(ui, &mut scene, whole, &words, ui.cursor().top() - from);
+    let pressed = under(ui, cx, &words, (wide, whole));
+    if let Some(pressed) = pressed {
+        again_press(ui, cx, &mut scene, &pressed);
+    }
+    let took = ui.cursor().top() - from;
+    stand::keep(ui, &mut scene, whole, &words, took);
     *cx.scene = scene;
 }
 

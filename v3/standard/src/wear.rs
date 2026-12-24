@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 /// Seconds a look on trial stays without an answer.
 const TRIAL: f64 = 20.0;
 /// Seconds after which a look is one the window can be drawn in.
-const PROVEN: f64 = 10.0;
+const PROVEN: f64 = 5.0;
 /// Seconds between two looks at the files of a folder that is followed.
 const EVERY: f64 = 0.4;
 /// The file in the home that says a look is being put on.
@@ -70,10 +70,19 @@ pub struct Wardrobe {
     kept: bool,
     /// Whether the folder's files are followed.
     followed: bool,
+    /// The look the user chose, and whether it is on.
+    mine: Option<(bool, PathBuf)>,
     /// The look a plugin brings, and whether the plugin is being made: worn as long as
-    /// the plugin is on, unless the window was opened in another one.
+    /// the plugin is on, unless the user keeps another one while it is.
     brought: Option<(PathBuf, bool)>,
+    /// The plugin's look the user's own was kept over.
+    over: Option<PathBuf>,
+    /// Whether the plugin's is the known look.
+    plugins: bool,
+    /// Whether the window was opened in a look for this time alone.
     only: bool,
+    /// Whether the look came on trial.
+    tried: bool,
     next: Option<Next>,
     /// Whether what is drawn is the look of `dir`.
     worn: bool,
@@ -88,13 +97,13 @@ pub struct Wardrobe {
 }
 
 impl Wardrobe {
-    /// What the window opens in: `saved` is the known folder and whether it is on.
+    /// What the window opens in: `mine` is the folder the user chose and whether it is on.
     #[must_use]
-    pub fn new(home: &Path, saved: Option<(bool, PathBuf)>, start: Start) -> Self {
+    pub fn new(home: &Path, mine: Option<(bool, PathBuf)>, start: Start) -> Self {
         let (kept, followed, trial) = (start == Start::Saved, matches!(start, Start::Once(_) | Start::Try(_)), matches!(start, Start::Try(_)));
         let (on, dir) = match start {
-            Start::Saved => saved.map_or((false, None), |(on, dir)| (on, Some(dir))),
-            Start::Own => (false, saved.map(|(_, dir)| dir)),
+            Start::Saved => mine.clone().map_or((false, None), |(on, dir)| (on, Some(dir))),
+            Start::Own => (false, mine.clone().map(|(_, dir)| dir)),
             Start::Once(dir) | Start::Try(dir) => (true, Some(dir)),
         };
         let mut w = Self {
@@ -103,8 +112,12 @@ impl Wardrobe {
             on,
             kept,
             followed,
+            mine,
             brought: None,
+            over: None,
+            plugins: false,
             only: !kept,
+            tried: trial,
             next: None,
             worn: false,
             notes: Vec::new(),
@@ -118,6 +131,7 @@ impl Wardrobe {
         // It closed while this look was being put on: not again by itself.
         if std::fs::remove_file(w.home.join(MARK)).is_ok() && w.kept && w.on {
             w.on = false;
+            w.mine = w.saved();
             w.notes = vec![Note::plain("looks.stopped", &[KEY])];
         }
         if w.on {
@@ -127,23 +141,63 @@ impl Wardrobe {
         w
     }
 
-    /// Wears the look `brought` by a plugin, its folder and whether its files are being
-    /// worked on, and once there is none any more the one the user has `saved`.
-    pub fn brought(&mut self, brought: Option<(PathBuf, bool)>, saved: Option<&(bool, PathBuf)>) {
-        if self.only || self.brought == brought {
+    /// The plugin's look the user's own was kept over, as it was saved.
+    #[must_use]
+    pub fn over(mut self, over: Option<PathBuf>) -> Self {
+        self.over = over;
+        self
+    }
+
+    /// Follows the look a plugin brings, its folder and whether its files are being
+    /// worked on. It is the one asked for last unless the user kept another over it.
+    pub fn bring(&mut self, brought: Option<(PathBuf, bool)>) {
+        if self.brought == brought {
             return;
         }
-        (self.trial, self.kept) = (None, brought.is_none());
-        match &brought {
-            Some((dir, making)) => (self.dir, self.on, self.followed) = (Some(dir.clone()), true, *making),
-            None => (self.dir, self.on, self.followed) = (saved.map(|(_, dir)| dir.clone()), saved.is_some_and(|(on, _)| *on), false),
+        if self.brought.is_some() && brought.is_none() {
+            self.over = None;
         }
         self.brought = brought;
-        if self.on {
-            self.read();
-        } else {
-            self.ask(Ask::On(false));
+        // One worn this time alone stays, and one on trial waits for its answer.
+        if !self.only && self.trial.is_none() {
+            self.settle();
         }
+    }
+
+    /// Wears what is worn when nothing is on trial: the look of a plugin or the one the
+    /// user keeps, else the app's own.
+    fn settle(&mut self) {
+        let plugin = self.brought.clone().filter(|(dir, _)| self.over.as_ref() != Some(dir));
+        (self.trial, self.only, self.plugins) = (None, false, plugin.is_some());
+        let known = plugin.map(|(dir, making)| (true, dir, making)).or_else(|| self.mine.clone().map(|(on, dir)| (on, dir, false)));
+        match known {
+            Some((true, dir, making)) => {
+                (self.dir, self.on, self.followed) = (Some(dir), true, making);
+                (self.kept, self.tried) = (!self.plugins, false);
+                self.read();
+            }
+            // The one that was tried can still be turned on.
+            _ if self.tried => self.take_off(),
+            other => {
+                (self.dir, self.kept, self.followed) = (other.map(|(_, dir, _)| dir), true, false);
+                self.take_off();
+            }
+        }
+    }
+
+    /// Goes to the app's own look.
+    fn take_off(&mut self) {
+        self.proven();
+        self.notes.clear();
+        (self.trial, self.on, self.worn) = (None, false, false);
+        self.next = Some(own_look());
+    }
+
+    /// The user's choice is the known look, over whatever a plugin brings.
+    fn chosen(&mut self) {
+        self.mine = self.dir.clone().map(|dir| (self.on, dir));
+        self.over = self.brought.as_ref().map(|(dir, _)| dir.clone());
+        (self.kept, self.only, self.plugins, self.tried) = (true, false, false, false);
     }
 
     /// What is to be saved: the known folder and whether it is on.
@@ -152,16 +206,28 @@ impl Wardrobe {
         self.dir.clone().filter(|_| self.kept).map(|dir| (self.on, dir))
     }
 
+    /// The plugin's look that one was kept over, to be saved with it.
+    #[must_use]
+    pub fn saved_over(&self) -> Option<PathBuf> {
+        self.over.clone()
+    }
+
     /// The name of the known look and whether it is worn.
     #[must_use]
     pub fn known(&self) -> Option<(String, bool)> {
         // One a plugin brings is switched with the plugin.
-        let dir = self.dir.as_ref().filter(|_| self.brought.is_none())?;
+        let dir = self.dir.as_ref().filter(|_| !self.plugins)?;
         // A look lies in the folder `look` of what brought it.
         let named = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned());
         let whole = dir.canonicalize().unwrap_or_else(|_| dir.clone());
         let name = named(&whole).filter(|n| n != "look").or_else(|| whole.parent().and_then(named)).unwrap_or_default();
         Some((name, self.on))
+    }
+
+    /// Whether a look waits to be changed to.
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        self.next.is_some()
     }
 
     /// The look to change to, once.
@@ -198,20 +264,28 @@ impl Wardrobe {
         match ask {
             Ask::Try(dir) => {
                 (self.dir, self.on, self.kept, self.followed) = (Some(dir), true, false, true);
-                self.trial = Some(f64::MAX);
+                (self.plugins, self.tried, self.trial) = (false, true, Some(f64::MAX));
                 self.read();
             }
-            Ask::Keep => (self.trial, self.kept) = (None, true),
-            Ask::On(on) => {
+            Ask::Keep => {
                 self.trial = None;
+                self.chosen();
+            }
+            // Refused: back to what was worn before it.
+            Ask::On(false) if self.trial.is_some() => self.settle(),
+            Ask::On(on) => {
                 self.on = on;
                 if on {
+                    // Turned on again after a trial, it is kept.
+                    if self.tried {
+                        self.chosen();
+                    }
                     self.read();
                 } else {
-                    self.proven();
-                    self.notes.clear();
-                    self.worn = false;
-                    self.next = Some(own_look());
+                    self.take_off();
+                }
+                if self.kept {
+                    self.mine = self.saved();
                 }
             }
         }
@@ -334,7 +408,12 @@ pub fn checked(dir: &Path, lang: Lang) -> (Vec<String>, bool) {
     match file::read(dir) {
         Ok(worn) => {
             let fine = worn.notes.iter().all(|n| !n.wrong);
-            let mut lines: Vec<String> = worn.notes.iter().map(|n| n.say(lang)).collect();
+            let mut lines: Vec<String> = worn.notes.iter().filter(|n| n.wrong).map(|n| n.say(lang)).collect();
+            // To leave a value out is allowed: all of them are one line.
+            let left: Vec<&str> = worn.notes.iter().filter(|n| !n.wrong).flat_map(file::Note::about).collect();
+            if !left.is_empty() {
+                lines.push(say(lang, "looks.left", &[&left.join(", ")]).replace(crate::catalog::NO_BREAK, " "));
+            }
             lines.push(tr(lang, if fine { "looks.fine" } else { "looks.mended" }).into());
             (lines, fine)
         }
@@ -365,7 +444,10 @@ mod tests {
         w.pass(119.0);
         assert!(w.take().is_none() && w.known().is_some_and(|(_, on)| on));
         w.pass(121.0);
-        assert_eq!(w.take().map(|n| n.look == standard()), Some(true));
+        assert_eq!((w.ready(), w.take().map(|n| n.look == standard()), w.saved()), (true, Some(true), None));
+        // Turned on again it was chosen.
+        w.ask(Ask::On(true));
+        assert_eq!(w.saved(), Some((true, dir.clone())));
         w.ask(Ask::Try(dir.clone()));
         w.ask(Ask::Keep);
         assert_eq!(w.saved(), Some((true, dir.clone())));
@@ -396,21 +478,71 @@ mod tests {
         let saved = (true, one.clone());
         let mut w = Wardrobe::new(&home, Some(saved.clone()), Start::Saved);
         assert_eq!(text(&mut w), Some(18.0));
-        w.brought(Some((two.clone(), false)), Some(&saved));
+        w.bring(Some((two.clone(), false)));
         assert_eq!((text(&mut w), w.saved(), w.known()), (Some(20.0), None, None));
-        w.brought(Some((two.clone(), false)), Some(&saved));
+        w.bring(Some((two.clone(), false)));
         assert_eq!(text(&mut w), None, "read once");
-        w.brought(None, Some(&saved));
+        w.bring(None);
         assert_eq!((text(&mut w), w.saved()), (Some(18.0), Some(saved)));
-        w.brought(Some((two.clone(), false)), None);
-        w.brought(None, None);
+        let mut w = Wardrobe::new(&home, None, Start::Saved);
+        w.bring(Some((two.clone(), false)));
+        w.bring(None);
         assert_eq!(w.take().map(|n| n.look == standard()), Some(true));
         // A window opened in one look stays in it.
         let mut w = Wardrobe::new(&home, None, Start::Own);
         w.take();
-        w.brought(Some((two.clone(), false)), None);
+        w.bring(Some((two.clone(), false)));
         assert_eq!(text(&mut w), None);
         for d in [home, one, two] {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+
+    #[test]
+    fn a_look_that_is_refused_goes_back_to_the_one_worn_before() {
+        let home = folder("home4");
+        let look = |name: &str, text: &str| {
+            let dir = folder(name);
+            assert!(std::fs::write(dir.join("look.toml"), format!("format = 1\n[size]\ntext = {text}\n")).is_ok());
+            dir
+        };
+        let (mine, plugins, new) = (look("mine", "17"), look("plugins", "18"), look("new", "19"));
+        let text = |w: &mut Wardrobe| w.take().map(|n| n.look.text);
+        // The user's own.
+        let mut w = Wardrobe::new(&home, Some((true, mine.clone())), Start::Saved);
+        w.take();
+        w.ask(Ask::Try(new.clone()));
+        assert_eq!(text(&mut w), Some(19.0));
+        w.ask(Ask::On(false));
+        assert_eq!((text(&mut w), w.saved()), (Some(17.0), Some((true, mine.clone()))));
+        // A plugin's, asked for last; nobody answers.
+        w.bring(Some((plugins.clone(), false)));
+        assert_eq!((text(&mut w), w.saved(), w.known()), (Some(18.0), None, None));
+        w.ask(Ask::Try(new.clone()));
+        w.take();
+        w.pass(1.0);
+        w.pass(22.0);
+        assert_eq!((text(&mut w), w.saved(), w.known()), (Some(18.0), None, None));
+        // Kept, it is over the plugin's, now and when the window opens again.
+        w.ask(Ask::Try(new.clone()));
+        w.ask(Ask::Keep);
+        w.take();
+        assert_eq!((w.saved(), w.saved_over()), (Some((true, new.clone())), Some(plugins.clone())));
+        let mut w = Wardrobe::new(&home, w.saved(), Start::Saved).over(w.saved_over());
+        w.take();
+        w.bring(Some((plugins.clone(), false)));
+        assert_eq!((text(&mut w), w.known().map(|k| k.1)), (None, Some(true)));
+        // The plugin installed once more is asked for last.
+        w.bring(None);
+        w.bring(Some((plugins.clone(), false)));
+        assert_eq!(text(&mut w), Some(18.0));
+        // Opened on trial from the command line.
+        let mut w = Wardrobe::new(&home, Some((true, mine.clone())), Start::Try(new.clone()));
+        w.bring(Some((plugins.clone(), false)));
+        assert_eq!(text(&mut w), Some(19.0));
+        w.ask(Ask::On(false));
+        assert_eq!(text(&mut w), Some(18.0));
+        for d in [home, mine, plugins, new] {
             let _ = std::fs::remove_dir_all(d);
         }
     }

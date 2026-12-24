@@ -53,7 +53,7 @@ impl App {
     #[must_use]
     pub fn new(link: Link, home: PathBuf, prefs: Prefs, start: Start) -> Self {
         let look = standard();
-        let wardrobe = Wardrobe::new(&home, prefs.look.clone(), start);
+        let wardrobe = Wardrobe::new(&home, prefs.look.clone(), start).over(prefs.over.clone());
         let empty = Draft::of(&n333_run_std::Settings::default(), "");
         crate::motion::ask();
         Self {
@@ -89,7 +89,7 @@ impl App {
             let making = plan.plugins.iter().any(|p| p.entry.id == id && p.entry.making.is_some());
             (folder.clone(), making)
         });
-        self.wardrobe.brought(look, self.prefs.look.as_ref());
+        self.wardrobe.bring(look);
     }
 
     /// Changes to the look the wardrobe has ready. New fonts are there from the next
@@ -114,6 +114,21 @@ impl App {
         self.backs = backs.map(|image| Some(ctx.load_texture("behind", image?, how)));
         self.next = Some(look);
         ctx.request_repaint();
+    }
+
+    /// Asks for the next frame: at once while something moves or a look waits, else in
+    /// `again` seconds or when a line that follows the clock is due.
+    fn wake(&self, ctx: &egui::Context, moving: bool, again: Option<f64>) {
+        if moving || self.wardrobe.ready() {
+            ctx.request_repaint();
+        } else {
+            // The link asks for a frame when something changed; this one is for
+            // the lines that follow the clock alone.
+            ctx.request_repaint_after(Duration::from_secs(if screen::follows_clock(ctx) { 1 } else { 20 }));
+        }
+        if let Some(seconds) = again {
+            ctx.request_repaint_after(Duration::from_secs_f64(seconds));
+        }
     }
 
     fn theme(&mut self, ctx: &egui::Context) {
@@ -180,6 +195,11 @@ impl App {
         // A look worn for this time alone leaves the saved one as it is.
         if look.is_some() && look != self.prefs.look {
             self.prefs.look = look;
+            changed = true;
+        }
+        let over = self.wardrobe.saved_over();
+        if over != self.prefs.over {
+            self.prefs.over = over;
             changed = true;
         }
         (self.prefs.expert, self.prefs.mine) = (expert, mine);
@@ -273,20 +293,6 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>, back: Option<&TextureHandle>) {
     });
 }
 
-/// Asks for the next frame: at once while the `ring` grows, and in `again` seconds
-/// where the wardrobe looks again. The link asks for one when something changed; the
-/// slow one here is for the lines that follow the clock alone.
-fn come_back(ctx: &egui::Context, ring: bool, again: Option<f64>) {
-    if ring {
-        ctx.request_repaint();
-    } else {
-        ctx.request_repaint_after(Duration::from_secs(if screen::follows_clock(ctx) { 1 } else { 20 }));
-    }
-    if let Some(seconds) = again {
-        ctx.request_repaint_after(Duration::from_secs_f64(seconds));
-    }
-}
-
 impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.link.programs.end();
@@ -340,7 +346,7 @@ impl eframe::App for App {
         }
         self.hand_on(orders, (expert, mine), new_lang, new_theme);
         self.change_over(&ctx, &snap);
-        come_back(&ctx, ring.is_some(), again);
+        self.wake(&ctx, ring.is_some(), again);
     }
 }
 

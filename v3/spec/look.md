@@ -186,7 +186,8 @@ mono = ["app:mono"]
 
 An entry is the name of a TTF or OTF file, or a table: `file`; `weight`, 1 to 1000,
 of a variable font; `shift`, -0.5 to 0.5, how far down its letters are moved for
-their size, where a font sits high or low. `"app:text"`, `"app:medium"`,
+their size. The app sets the letters of all fonts of a list on one line, so `shift` is
+hardly ever needed. `"app:text"`, `"app:medium"`,
 `"app:strong"` and `"app:mono"` are the app's own (IBM Plex Sans with IBM Plex Sans
 KR, and Liberation Mono). A font is at most 24 MB, all together 48 MB. WOFF is not
 read.
@@ -267,6 +268,7 @@ light = "paper.svg"
 dark = "night.svg"
 strength = [0.5, 0.4]   # how much of it shows in the light theme and the dark, 0 to 1
 fit = "cover"           # once across the window, or "tile": side by side at its own size
+clear = 0.6             # how far it steps back under words on the bare page, 0 to 1
 ```
 
 One of the two may be left out. An SVG is at most 256 KB and has no text, images,
@@ -401,5 +403,7 @@ first screen while the node is off: that is when most words are there.
 
 It cannot hide or reword the connection, whether others can see this computer's
 address, warnings, or how to leave the look; the bar that says a look is wrong or on
-trial is always the app's own. It carries no program: another drawing than the kinds
+trial is always the app's own. A look that is not kept gives way to the one worn before it,
+a plugin's or the user's. One that is kept while a plugin brings another stays over the
+plugin's until that plugin is switched off or taken away. It carries no program: another drawing than the kinds
 above is the work of a module.

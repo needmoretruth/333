@@ -149,7 +149,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let title = RichText::new(tr(lang, "backup.title")).family(strong()).size(t.look.hero).color(t.ink);
     // A look with larger names needs more than the window's own row.
-    let tall = 30.0_f32.max(ui.fonts_mut(|f| f.row_height(&egui::FontId::new(t.look.hero, strong()))));
+    let tall = widgets::tall(ui, 30.0, t.look.hero, strong());
     row(ui, tall, |ui| named(ui, cx, "backup.title", title), |_| ());
     ui.add_space(16.0);
     manual::under(ui, cx, "backup.title");
