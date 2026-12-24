@@ -3,7 +3,7 @@
 
 use super::{Fake, Net, fake_sign};
 use n333_crypto::Backup;
-use n333_engine::{Config, Engine, Journal, Local, MemJournal, Order, recovery_with};
+use n333_engine::{Config, Engine, Journal, Local, MemJournal, Order, Rename, recovery_with, rename_with};
 use n333_msg::{Recovery, open_signed};
 use n333_wire::Kind;
 
@@ -83,5 +83,36 @@ impl Net {
     /// the one before).
     pub fn counts_now(&self, at: usize, of: n333_wire::Identity) -> bool {
         self.node(at).status().identities.iter().any(|s| s.id == of && s.now)
+    }
+}
+
+impl Net {
+    /// The move of machine `i`'s first identity to a new name in this epoch,
+    /// signed by `backup`: the record, the new local half on node number
+    /// `node` and its first chain (what `333-nano move` makes).
+    pub fn rename_record(&self, i: usize, backup: &Backup, node: u32) -> (Vec<u8>, Local, Vec<u8>) {
+        let engine = self.node(i);
+        let local = &engine.locals()[0];
+        let (next, marks) = local.unnamed_rename(self.epoch(), engine.generation(&local.id), node).unwrap().named(None).unwrap();
+        let to = Rename { old: &local.inception, network: &engine.genesis().unwrap(), rule: 1 };
+        let record = rename_with(backup, &to, &next.inception, &mut |k, d, b| Some((k.scheme().number(), fake_sign(&k.public(), d, b)))).unwrap();
+        (record, next, marks)
+    }
+
+    /// Machine `i` restarts under the name a move made: what `333-nano move`
+    /// does once the record is signed.
+    pub fn rename(&mut self, i: usize, record: Vec<u8>, local: Local, marks: &[u8]) {
+        self.down(i);
+        let mut journal = self.machines[i].engine.take().unwrap().into_journal();
+        journal.put(&Local::chain_key(&local.id, 0), marks);
+        let mut engine = Engine::new(self.machines[i].cfg.clone(), journal, Fake { n: i as u64 * 1_000_000 + self.now }, self.now);
+        assert!(engine.take_record(Kind::Crossing.number(), record));
+        self.machines[i].first = Some(local.inception);
+        self.machines[i].seed = *local.seed().as_bytes();
+        self.machines[i].roots = local.roots().cloned();
+        self.machines[i].rotation = None;
+        engine.add_local(local);
+        self.machines[i].engine = Some(engine);
+        self.machines[i].up = true;
     }
 }

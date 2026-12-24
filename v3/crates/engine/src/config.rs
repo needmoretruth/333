@@ -121,6 +121,10 @@ pub struct Config {
     /// sets it; off (the default) the engine does the work in place, as
     /// simulations and a board do.
     pub apart: bool,
+    /// Whether this node takes moves to a new name (spec/stable.md 12.9;
+    /// program default on). Off it does as builds before them did, for
+    /// simulations of a network that runs both.
+    pub renames: bool,
 }
 
 /// The switch away from the suite this release runs on, when a release names
@@ -185,6 +189,7 @@ impl Config {
             switch: None,
             cross_here: true,
             apart: false,
+            renames: true,
         }
     }
 }

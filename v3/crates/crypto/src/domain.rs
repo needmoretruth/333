@@ -63,6 +63,14 @@ pub const REC_CROSS_KEY: &[u8] = b"333.v2.rec.cross.key";
 /// backup's recovery key): that key signs the crossing's claim in place of
 /// the bridges the document lacks (spec/stable.md 12.4).
 pub const REC_CROSS_RECOVERY: &[u8] = b"333.v2.rec.cross.recovery";
+/// The seed of the key that moves an identity to a new name, from the backup:
+/// apart from every key a node holds (spec/stable.md 12.9).
+pub const RENAME_KEY: &[u8] = b"333.v2.rename.key";
+/// What the recovery bridges sign once with leaf 0: the key that moves the
+/// identity to new names.
+pub const REC_RENAME_KEY: &[u8] = b"333.v2.rec.rename.key";
+/// A move to a new name: the crossing record's body, signed by that key.
+pub const REC_RENAME: &[u8] = b"333.v2.rec.rename";
 /// A signed rotation record: the recovery key moves an identity to a new key and
 /// presence chain, or retires it.
 pub const REC_ROTATE: &[u8] = b"333.v2.rec.rotate";

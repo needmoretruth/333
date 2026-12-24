@@ -160,8 +160,8 @@ document version 1):
 A node runs on its seed (with the identity's document and newest rotation
 record) and never needs the backup or the recovery key. Where the backup is kept
 is the program's and its user's choice, and no other node can tell. Whoever holds
-it can rotate, retire and restore the identity, so a copy of a node's files that
-does not have it gives a thief none of the three. `333-nano` and 333 Standard
+it can rotate, retire and restore the identity and move it to another name (12.9),
+so a copy of a node's files that does not have it gives a thief none of the four. `333-nano` and 333 Standard
 offer three places, changed at any time (`333-nano backup keep`): a file of its
 own outside the node's folder, `333-backups/NAME.txt` in the user's home folder,
 readable by that user only (the default: a copy of the node's folder leaves it
@@ -170,7 +170,8 @@ offer the names saved there when a computer without a node is to get one; the
 file of a retired name becomes `NAME-retired.txt` and is not offered); the
 node's folder (what is used where no such file can be written); and nowhere on the
 computer. The user has one secret to look after: losing it changes nothing in
-daily use and only takes rotation, retirement and restoring (section 4.3) away.
+daily use and only takes rotation, retirement, moving and restoring (section 4.3)
+away.
 Vectors: kind `backup`.
 
 Since 0.12 the recovery key no longer moves a key under the same document
@@ -238,6 +239,16 @@ document (section 7.5), each moving the node to the one new seed and its own
 new chain from it. A node on another machine holds only the seed it was made
 from: it falls quiet when it hears of its rotation, like any node holding an
 older seed, until it is made again from the new one. Vectors: kind `node`.
+
+**Running them.** `333-nano node add [N]` makes nodes in the home's process,
+`node list` names them, the identity's first one first, and `node remove NAME`
+stops running one: its files go to the home's folder `removed-nodes`, and to the
+network it is a node that was switched off. The first node is the name itself
+and is not removed. `node copy FILE` writes the seed, the document and the
+newest rotation, which is all another computer needs (`--node FILE`): not the backup, and not the first
+node's bridges, since every node makes its own. 333 Standard does the four under
+"My nodes".
+
 
 ### 4.3 Restoring from the backup
 
@@ -329,9 +340,15 @@ Measured with `cargo run --release -p n333-run-std --example naming_speed`
 
 **Making one.** `333-nano --threes N` (with `begin`, `join`, `enter` or `node
 add`) and the first run of 333 Standard search on every thread of the
-machine, say first how long that takes on average at the speed they measure
-there, and stop at the user's word (Enter; Standard's button, through the file
-`naming.stop` in the home) with the best name found. The search takes nonces
+machine but one (on all of a machine with two), say first how long that takes on
+average, to the second, at the speed they measure there, and stop at the user's
+word (Enter; Standard's button, through the file `naming.stop` in the home) with
+the best name found; with `quit` in that file, with none. So does
+`333-nano move --threes N`, which looks while the node runs and then goes on
+under the name found (12.9). Both say more when the average is over six hours;
+Standard asks again over a day and once more over a week, and neither refuses.
+Standard offers 3 to 16, since the `2^64` nonces of a document hold one name
+with sixteen on average. The search takes nonces
 in order from the node's number times `2^32` in chunks of `2^16` that the
 threads share, and ends at the first chunk holding a name with `N` threes once
 every chunk before it is done: so a search that runs to its end finds the
@@ -588,6 +605,7 @@ appears.
 | 9 | keeps its past windows of what it observed and answers History (version 1); stated in `offers` only, with how far back it reaches (spec/archive.md section 1.1) |
 | 10 | takes recoveries and crossings (kinds 110 and 111, section 12); a node that leaves it out is sent neither |
 | 11 | carries letters (version 1); stated in `offers` only, epochs 0, while the module that does it runs (spec/messages.md section 2) |
+| 12 | takes a crossing the backup of a document of version 2 or 3 signed (a move to a new name, version 1, section 12.9); a node that leaves it out is sent none |
 
 ## 7. The network
 
@@ -874,13 +892,13 @@ reads until the node closes the connection. The answer starts with the line
 
 | request | answer lines |
 |---|---|
-| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `counts` (the version of the official counts below, 1), `believers` and `praying` (the official counts of section 8 by this node's sample, a count when `exact` is 1: the network's believers, and the nodes whose leaf of the current epoch came), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), optional `took-leaf-at` (unix seconds: when the first of them took it this epoch), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity, and one per identity of this node's own it does not watch yet (a name just made, a node still joining: `seen` 0), with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`, `rotated` (the epoch of its newest rotation, or `-`), `owner` (16 hex digits, the first 8 bytes of the key it signs with: lines with one owner are the nodes of one identity, section 4.2), `threes` (how many hex digits `3` its hash starts with, section 4.4), `praying` (1 once its leaf of the current epoch came), `took` (1 when it took a leaf of this node's identities this epoch), then one `name-ahead <old name> created=<epoch> want=<threes> threes=<threes> nonce=<nonce or -> complete=0|1 name=<name or ->` line per local identity whose crossing at a named switch searches ahead for a name that keeps its mark (section 4.4: the epoch the new document is made in, the 3s wanted, the most found, its nonce, whether the search ended, and the name it makes once it did), and `retired` (how many retired identities this node knows). `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). `listens` (1 when the node was given an address to listen on, so it needs neither a router port nor a door), `here` (the address of this machine it takes connections on, by which a program on it reaches the node, or `-`), `mapped` (the outside address a home router forwards to this node over UPnP, PCP or NAT-PMP, or `-`), `door` (the door this node holds open and states, or `-`), `doors-held` (doors other nodes hold open at this one). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. In a home that goes through Tor or a VPN: `kill-switch on\|off`, and `way-now tor\|vpn\|direct\|none [socks=IP:PORT]`, where the node goes at this moment: its own way, or with the kill switch off, while that is gone, another through the port it names (`modules.md` section 4). `way-held <module or ->` while the way this home connects (`modules.md` section 4) is not there and its user has chosen no other: nothing leaves unless the kill switch is off, and the module named is the Tor module it ran through (`-` when how it connected cannot be read; a `transport` line then says `ready=0`). `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, any `module-problem <name> <text>` and `module-notice <name> <text>` it reports, and one `module-value <name> <key> <value>` line for each other value of its last State (`modules.md`). Then the tag lines of section 11.5, at most the first 5 entries of each ranking |
+| `status` | `now`, `epoch`, `net` (epoch length in seconds), `genesis`, `active` (present last epoch), `watched`, `limit` (K), `file` (0 or 1), `joining` (0 or 1), `bytes-per-identity`, optional `refused` (`pin`, `genesis` or `no-network`), `neighbours` (the neighbours chosen this epoch), `dht-nodes`, `estimate` (present last epoch in the whole network by this node's sample), `held` (the sample it rests on), `exact` (1 while the node watches everybody it heard of, so `estimate` is a count), `counts` (the version of the official counts below, 1), `believers` and `praying` (the official counts of section 8 by this node's sample, a count when `exact` is 1: the network's believers, and the nodes whose leaf of the current epoch came), `took-leaf` (how many nodes took a leaf of this node's identities this epoch so far), `took-leaf-before` (the same in the epoch before), optional `took-leaf-at` (unix seconds: when the first of them took it this epoch), `address` (the address this node states in its address record, or `-`; with a Tor module only the onion address, and none until the module reports it), optional `stated-address` (the address the record of this epoch still states when it is not `address`: one address record an epoch, so `address` takes over at the next epoch), `contact-age` (seconds since a node this node dialled, or its inviter, last answered, or `-`), `reached-age` (seconds since a node of the network last dialled this one and said Hello, or `-`; status only, entry never rests on it), any `first-contacts <source> <n>`, and one `identity <text> key=value ...` line per watched identity, and one per identity of this node's own it does not watch yet (a name just made, a node still joining: `seen` 0), with `local`, `seen` (epochs from the first this node saw it to the current one, both counted), `present`, `absent`, `standing`, `now` (present this epoch), `reachable`, `duplicity`, `rotated` (the epoch of its newest rotation, or `-`), `owner` (16 hex digits, the first 8 bytes of the key it signs with: lines with one owner are the nodes of one identity, section 4.2), `threes` (how many hex digits `3` its hash starts with, section 4.4), `praying` (1 once its leaf of the current epoch came), `took` (1 when it took a leaf of this node's identities this epoch), `was` (the names it had before it moved, the last first, separated by commas, or `-`: section 12.9), then one `name-ahead <old name> created=<epoch> want=<threes> threes=<threes> nonce=<nonce or -> complete=0|1 name=<name or ->` line per local identity whose crossing at a named switch searches ahead for a name that keeps its mark (section 4.4: the epoch the new document is made in, the 3s wanted, the most found, its nonce, whether the search ended, and the name it makes once it did), and `retired` (how many retired identities this node knows). `encrypt` (`on`, `only` or `off`), `sealed-in`, `sealed-out`, `plain-in`, `plain-out` (connections this node took and opened since it started, sealed and plain). `listens` (1 when the node was given an address to listen on, so it needs neither a router port nor a door), `here` (the address of this machine it takes connections on, by which a program on it reaches the node, or `-`), `mapped` (the outside address a home router forwards to this node over UPnP, PCP or NAT-PMP, or `-`), `door` (the door this node holds open and states, or `-`), `doors-held` (doors other nodes hold open at this one). With a Tor module: `transport <name> ready=0\|1 [socks=IP:PORT]`. In a home that goes through Tor or a VPN: `kill-switch on\|off`, and `way-now tor\|vpn\|direct\|none [socks=IP:PORT]`, where the node goes at this moment: its own way, or with the kill switch off, while that is gone, another through the port it names (`modules.md` section 4). `way-held <module or ->` while the way this home connects (`modules.md` section 4) is not there and its user has chosen no other: nothing leaves unless the kill switch is off, and the module named is the Tor module it ran through (`-` when how it connected cannot be read; a `transport` line then says `ready=0`). `served bytes=N refused=N bytes-before=N refused-before=N` (serving recent records in this epoch and the one before, spec/archive.md). Per attached module: `module <name> version=V state=off\|waiting\|starting\|running ready=0\|1 restarts=N`, any `module-problem <name> <text>` and `module-notice <name> <text>` it reports, and one `module-value <name> <key> <value>` line for each other value of its last State (`modules.md`). Then the tag lines of section 11.5, at most the first 5 entries of each ranking |
 | `tags` | the tag lines of section 11.5, every entry of each ranking |
 | `invite` | `invite <pin>@<ip:port>`, or `invite -` when nobody can dial this node |
 | `servers` | `net`, `genesis`, `epoch`, then `server <identity> <address> <epochs>` per watched identity whose address record offers serving recent records, `snapshot ...` per one that offers a snapshot and `history ...` per one that keeps past windows (spec/archive.md), and `mail ...` per one that carries letters, with epochs 0 (spec/messages.md) |
 | `nodes` | `net`, `genesis`, `epoch`, then `node <identity> created=<epoch> key=<16 hex> address=<address or -> door=0\|1 holders=<identity>,...` per watched node: its document's created epoch, its sample key (spec/sample.md 2), the address it is dialled at (with `door=1` a door another node holds open for it, spec/entry.md 11), else the address its newest address record states (an onion address a node without Tor does not dial), and the holders of its key in this node's DHT table, nearest first, which get its pushes (spec/sample.md 5), or `-`. For a client that draws the network; it reads every watched document, so it is asked rarely |
 | `key <identity>` | `key <scheme> <hex>`: the scheme and public key the identity signs with now, as this node followed its recoveries and crossings (section 12.3), or `key -` for one unknown, retired, or left on a retired suite; a line `retired` follows for one this node knows to be retired. For a module that checks what an identity signed outside the network (spec/archive.md, spec/messages.md) |
-| `moved <identity>` | `moved <identity>`: the name the identity goes by now, after its crossings (section 12.4), or `moved -` when this node knows of none |
+| `moved <identity>` | `moved <identity>`: the name the identity goes by now, after its crossings (sections 12.4 and 12.9), or `moved -` when this node knows of none |
 | `record <identity>` | `record <hex>`: the newest address record of an identity this node dials by one, or `record -`. With `<hex>` of a record after the identity: `record ok` when it is that identity's, signed by the key this node knows it by, and this node gets through to the address it states, or `record -`; the node keeps nothing of it (spec/messages.md section 7.5) |
 | `carry <identity>` | `carry ok`, and the connection is from then on one to that node for the module `mail`, frames both ways until a side closes it; or `carry none` (spec/messages.md section 2). With `<hex>` of its address record after the identity, the node dials by that record when it holds none as new |
 | `stop` | `stopping`; the node then exits |
@@ -1118,7 +1136,8 @@ the suite of its newest recovery, else of its document (version 1 and 2:
 suite 1). Whoever breaks a family forges that family's signatures under any
 key bytes; a signature in another scheme than the key's says nothing.
 
-A node sends kinds 110 and 111 only to peers whose Hello lists capability 10.
+A node sends kinds 110 and 111 only to peers whose Hello lists capability 10,
+and a move to a new name (12.9) only to those that list 12 as well.
 Kind 108 (rotation by the recovery key) is refused: the recovery key of a
 document of version 1 moves it by a crossing to a document with bridges
 (12.4).
@@ -1314,7 +1333,9 @@ A document of version 1 has no bridges. A release that names a switch moves
 each one it runs, at its first epoch on that release and before `E`, by the
 same record: the old key signs the claim in place of the bridges, and the new
 document is of version 3 in suite 1 made in that epoch, with the same seed
-and key, the bridges of the seed (or those its machine keeps) and recovery
+and key and a chain of its own (its node number is the old one's with the top
+bit turned over: the same number would make the old chain again, whose first
+values the old name revealed already), the bridges of the seed (or those its machine keeps) and recovery
 bridges of the seed, which stands for its backup. The others take the move
 whenever it reaches them until `E + 1`, as each gets the release, and send it
 along until then, so a node that ran an earlier release while it was new takes
@@ -1431,6 +1452,7 @@ Nothing is left without one.
 | backup and recovery (recovery bridges, kind 110) | 12.5 | an identity moved by a thief | every family |
 | collisions (kind 112) and canary forgeries (kind 113): the switch with no release | 12.4 | none: a false one fails its check where it lands; a true one only brings the switch closer, never nearer than three epochs ahead of a node that has run a whole epoch | every family: each is checked in its own family alone; with every suite fallen, update (a new suite) |
 | canary keys | 12.4 | a scheme broken only against keys someone holds goes unseen | update (a release names the switch) |
+| the renaming key (SLH-DSA-SHAKE-256s, suite 2) | 12.9 | a name that moved before, or whose record is forged in both bridge families, moved by another; its key and backup stay its holder's | number (another leaf's purpose, a capability) |
 | bridges (LMS over SHA-3 and BLAKE2s), crossings (kind 111) | 12.2 to 12.4 | a family broken before its crossing | every family in the window; after it a crossing moves nothing, and a node first started then reads none; every crossing commits the next bridges |
 | item ids `H(kind, bytes)` | 5, 7 | two records with one id: one hidden in reconciliation | number (capability 1's successor) |
 | set reconciliation hashing | capability 1 | lost or slow reconciliation | number (new capability) |
@@ -1523,6 +1545,76 @@ the identity left says nothing. An archive written before 0.12 is sealed
 again on opening: every column whose window's bits it still holds and every
 head, in `both`; the old head signatures are dropped and the newest head is
 signed. A snapshot written before 0.12 is not taken.
+
+### 12.9 Moving to a new name (version 1)
+
+The holder of an identity may go on under another name whenever wanted: a new
+one, or one with more 3s (4.4). The old name signs "from now on I am this
+name", and whoever watched the old one goes on with the new one.
+
+The record is a crossing (kind 111) as in 12.4, body and envelope unchanged.
+What is new is who signs it and when it is taken, so a build before this one
+refuses it; a node sends it only to a peer whose Hello lists capability 12. To
+the others the new name is one that just came: its document is of version 3,
+which they take, and both kinds of node run on in one network. A node updated
+later is offered the record like any other and takes it then.
+
+**Who signs.** Leaf 0 of each recovery bridge (12.5 uses 1 to 31) signs, under
+`bound("333.v2.rec.rename.key", network)`, the 64 bytes of one public key, the
+renaming key: generation 0 in suite 2 of the seed
+`guarded_SHA3("333.v2.rename.key", backup)`. That key signs the record's whole
+body under `bound("333.v2.rec.rename", network)`. The proofs are the two bridges'
+and the key's (scheme 2), about 39 KB in all. FROZEN (version 1), and why:
+
+- A leaf of a bridge may sign one message only, and a move's message (the new
+  document with the nonce found) is another each time. So the leaf signs the
+  one thing that never changes, a key that may sign any number of messages.
+- The key is of suite 2 whatever suite the network runs on: leaf 0 can name one
+  key for good, and a break of SHA-2 forges no move.
+- The node's own bridges and key sign nothing here. A copy of the node's
+  folder holds those, and so moves nothing: it takes the backup (4.1). Whoever
+  has only the folder can still run the name it holds, old or new, as before;
+  changing the key (`333-nano rotate`) ends that.
+
+**The new document.** Version 3 in the suite the identity runs on, `created` the
+record's `epoch`, the old document's height and recovery commitments, the key,
+generation and node bridges the identity has now, the old name as `ancestor`,
+the anchor of a chain of its own, and any nonce that makes the name start with
+`333`. The key stays, so the identity's other nodes stay its nodes (4.2), and
+the backup rotates, retires, restores and moves on from the new document as
+before. The chain must be another: it comes from the key, the seed and the node
+number, and with the old number its first values would be those the old name
+revealed long ago. `333-nano` draws a number from `2^31` up at random; a
+taker refuses the old document's anchor.
+
+**When it is taken.** `epoch` is not before the old document's `created` nor
+after the taker's next epoch; the suite is the network's in `epoch`; the
+identity is not retired; and its key, generation and bridges are what the taker
+holds as its newest. A taker that has not seen the recovery to that generation
+waits for it. There is no last day.
+
+**What goes over.** As in 12.4: at the first epoch after `epoch` a node that
+watched the old name moves what it holds of it to the new one (when it first
+saw it, the epochs it was present in, its pin, its tag) and lets the old one go,
+so a believer stays one, counted once. The `created` epoch of the new document
+is the move's: a node that never saw the old name counts the new one from its
+own record of it, as it does every name. Such a node keeps the record too once
+it watches the new name, only to know which name it was (`was`, section 10): the
+record says so by the old name's own signature and needs nobody's word.
+A node keeps the crossings of each name it watches back through 4 names, and
+offers them for as long as it does.
+
+**Two moves of one name** (one backup used on two machines at once): the one
+with the greater `(epoch, item id)` stands, unless its rival's name moved on
+already; what a node held of the other name goes over to it. `333-nano move`
+moves only a name that has not moved.
+
+A document of version 1 has no recovery bridges: `333-nano move` makes the move
+by the backup of 12.4, with the nonce found, and so may only before a switch.
+Vectors: kind `rename`, which the engine's record is checked against in
+`crates/engine/tests/crossing.rs`. Tested in `crates/engine/tests/rename.rs`:
+beside a build without capability 12, over restarts, after a rotation, by a node
+that comes later, with one family's bridge missing, and by a copy of the folder.
 
 ## 13. Nodes without TCP
 

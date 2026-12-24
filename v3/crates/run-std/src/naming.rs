@@ -30,7 +30,7 @@ pub struct How {
 }
 
 impl How {
-    /// Every thread of the machine, flat out: making an identity.
+    /// The machine's [`threads`], flat out: making an identity.
     #[must_use]
     pub fn all() -> Self {
         Self { threads: threads(), pace: 1.0 }
@@ -43,11 +43,27 @@ impl How {
     }
 }
 
-/// The threads this machine runs at once.
+/// The threads a search takes: all this machine runs at once but one, so the
+/// node, the window and whatever else is open go on while it looks (on a
+/// machine of two, both: half the speed would cost more than it leaves).
 #[must_use]
 pub fn threads() -> usize {
-    std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+    let all = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    if all > 2 { all - 1 } else { all }
 }
+
+/// A span of time in the parts a person says it in, so the nano and the window
+/// say one time alike: `[years, days, hours, minutes, seconds]`, a year of
+/// 365 days.
+#[must_use]
+pub fn parts(seconds: f64) -> [u64; 5] {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a span shown to a person")]
+    let s = seconds.max(0.0).round() as u64;
+    [s / 31_536_000, s % 31_536_000 / 86_400, s % 86_400 / 3600, s % 3600 / 60, s % 60]
+}
+
+/// A search longer than this is said to be long, in seconds: six hours.
+pub const LONG: f64 = 6.0 * 3600.0;
 
 /// What the threads share while they search one node number's nonces.
 struct Shared {

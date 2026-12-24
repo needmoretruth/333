@@ -229,10 +229,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// The recovery or crossing record of `id` to send with its address while
     /// it is fresh (made this epoch or the last): the nodes it goes to need it
-    /// to check the address and leaves that follow, or to move the old name.
-    pub(crate) fn fresh_rotation(&self, id: &Identity) -> Option<Item> {
+    /// to check the address and leaves that follow, or to move the old name
+    /// (`renames`: they take a move to a new name).
+    pub(crate) fn fresh_rotation(&self, id: &Identity, renames: bool) -> Option<Item> {
         let t = self.turns.get(id).filter(|t| t.epoch + 1 >= self.epoch);
-        t.and_then(|t| self.turn_item(t)).or_else(|| self.fresh_crossing(id))
+        t.and_then(|t| self.turn_item(t)).or_else(|| self.fresh_crossing(id, renames))
     }
 
     /// Holds `t` as `id`'s newest turn.
@@ -242,9 +243,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
 
     /// The records that move `id` as they are passed on: its newest recovery
     /// and the crossing that made it while fresh.
-    pub(crate) fn turn_items(&self, id: &Identity) -> Vec<Item> {
+    pub(crate) fn turn_items(&self, id: &Identity, renames: bool) -> Vec<Item> {
         let turn = self.turns.get(id).and_then(|t| self.turn_item(t));
-        turn.into_iter().chain(self.fresh_crossing(id)).collect()
+        turn.into_iter().chain(self.fresh_crossing(id, renames)).collect()
     }
 
     /// The record `t` was made of, as it is passed on.

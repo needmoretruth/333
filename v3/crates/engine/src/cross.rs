@@ -20,6 +20,12 @@
 //! wins over one by the node key, taken or not, and stays offered while it is
 //! kept: a copy of the node's folder holds the node key, not the backup.
 //! Once a name moved, its address no longer makes it watched again.
+//!
+//! An identity of version 2 or 3 goes on under a new name whenever its holder
+//! wants, signed by its backup (spec/stable.md 12.9, [`crate::rename`]): no
+//! window ends such a move. A node that watched the old name moves what it
+//! holds of it; one that knows only the new name keeps the record too and
+//! shows which name it was before.
 
 use crate::accept::Outcome;
 use crate::command::{ConnId, Event};
@@ -49,8 +55,41 @@ pub(crate) struct Crossed {
     /// Where the record is stored, and its item id.
     pub at: u32,
     pub item: u64,
-    /// Whether the backup's recovery key signed it (a document of version 1).
-    pub backup: bool,
+    /// Who signed it.
+    pub by: By,
+}
+
+impl Crossed {
+    /// Whether it is a move to a new name, which only a peer that lists
+    /// [`n333_wire::CAP_RENAME`] is sent.
+    pub(crate) const fn renames(&self) -> bool {
+        matches!(self.by, By::Renamer)
+    }
+}
+
+/// Who signed a crossing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum By {
+    /// The bridges the node holds, or the node key of a document of version 1.
+    Node,
+    /// The backup's recovery key (a document of version 1).
+    Recovery,
+    /// The key the backup's recovery bridges name (spec/stable.md 12.9).
+    Renamer,
+}
+
+impl By {
+    /// Who signed the crossing of `old` in `signed`, read without checking
+    /// the signatures.
+    fn of(old: &Inception, signed: &Signed) -> Self {
+        if recovery_key(old, signed).is_some() {
+            Self::Recovery
+        } else if crate::rename::renamer(old, signed).is_some() {
+            Self::Renamer
+        } else {
+            Self::Node
+        }
+    }
 }
 
 /// The key that signed a move of `old`, a document of version 1, in place of
@@ -70,7 +109,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// window takes it once it runs one (only one that lacks it gets it;
     /// pushes carry a crossing in its window alone, [`Self::fresh_crossing`]).
     pub(crate) fn offered(&self, c: &Crossed) -> bool {
-        c.backup || self.epoch <= c.epoch + 1 || self.cfg.switch.is_some_and(|s| c.epoch < s.epoch && self.epoch <= s.epoch + 1)
+        c.by != By::Node || self.epoch <= c.epoch + 1 || self.cfg.switch.is_some_and(|s| c.epoch < s.epoch && self.epoch <= s.epoch + 1)
     }
 
     /// The bridges a crossing of `id` must be signed by now: those its newest
@@ -88,6 +127,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     #[must_use]
     pub fn ancestor(&self, id: &Identity) -> Option<Identity> {
         self.crossings.get(id).map(|c| c.old)
+    }
+
+    /// The names `id` went by before, the last one first.
+    pub(crate) fn names_before(&self, id: &Identity) -> Vec<Identity> {
+        self.made_by(id).into_iter().map(|(_, c)| c.old).collect()
     }
 
     /// Whether `old` crossed, as far as this node knows.
@@ -109,8 +153,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// switch's window ends (its machine moves it when the release reaches
     /// it, the others when it reaches them). And a new document made of the
     /// old one: the same recovery commitments and key generation, the old
-    /// name as its ancestor. A move by the backup makes key generation 1.
-    fn crossing_fits(&self, c: &Crossing, old: &Inception, new: &Inception, backup: bool) -> bool {
+    /// name as its ancestor. A move by the backup of a document of version 1
+    /// makes key generation 1; a move to a new name ([`Self::rename_fits`])
+    /// has rules of its own.
+    fn crossing_fits(&self, c: &Crossing, old: &Inception, new: &Inception, by: By) -> bool {
         let (window, suite) = match (old.version(), self.cfg.switch) {
             (1, s) => (
                 c.epoch <= self.epoch + 1 && s.is_none_or(|s| self.epoch <= s.epoch + 1),
@@ -121,7 +167,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         };
         let recovery = self.pledges(old).map_or(new.recovery.is_some(), |p| new.recovery == Some(p.recovery));
         let id = old.identity();
-        let generation = if backup { 1 } else { self.turns.get(&id).map_or(old.generation(), |t| t.generation) };
+        let generation = if by == By::Recovery { 1 } else { self.turns.get(&id).map_or(old.generation(), |t| t.generation) };
         self.rule_known(c.rule)
             && window
             && suite
@@ -136,7 +182,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Whether every bridge `old` holds now (for a document of version 1, its
     /// key, or with `backup` its recovery key) signed `c`'s claim, and the new
     /// document's key the whole record.
-    fn crossing_signed(&mut self, old: &Inception, new: &Inception, c: &Crossing, signed: &Signed, backup: bool) -> bool {
+    fn crossing_signed(&mut self, old: &Inception, new: &Inception, c: &Crossing, signed: &Signed, by: By) -> bool {
+        if by == By::Renamer {
+            return self.rename_signed(old, signed);
+        }
+        let backup = by == By::Recovery;
         let (Some(proofs), Some(suite)) = (proofs_of(signed), new.suite()) else {
             return false;
         };
@@ -174,28 +224,28 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             return Outcome::Refused("a document this build does not read");
         };
         let (old_id, new_id) = (old.identity(), new.identity());
-        let backup = recovery_key(&old, &o.signed).is_some();
-        let held = self.crossings.iter().find(|(_, c)| c.old == old_id).map(|(n, c)| (*n, c.backup));
-        if self.crossings.contains_key(&new_id) || held.is_some_and(|(_, by_backup)| by_backup || !backup) {
+        let by = By::of(&old, &o.signed);
+        let item = item_id(Kind::Crossing.number(), bytes);
+        let held = self.crossings.iter().find(|(_, c)| c.old == old_id).map(|(n, c)| (*n, *c));
+        if self.crossings.contains_key(&new_id) || held.is_some_and(|(n, c)| !self.gives_way(&n, &c, (by, o.body.epoch, item))) {
             return Outcome::Known;
         }
-        if !self.crossing_fits(&o.body, &old, &new, backup) {
-            return Outcome::Refused("crossing fails its checks");
+        let fits = match by {
+            By::Renamer => self.rename_fits(&o.body, &old, &new),
+            _ if self.crossing_fits(&o.body, &old, &new, by) => Outcome::Stored,
+            _ => Outcome::Refused("crossing fails its checks"),
+        };
+        if fits != Outcome::Stored {
+            return fits;
         }
-        // A node that does not watch the old name (nor the name a move by its
-        // node key made) holds nothing to move: the new name reaches it like
-        // any other.
         let instead = held.map(|(n, _)| n);
-        if self.watch.find(&old_id).is_none() && instead.is_none_or(|n| self.watch.find(&n).is_none()) {
-            return Outcome::Known;
-        }
-        if self.genesis.is_none() {
-            return Outcome::Pending;
+        if let Some(no_use) = self.no_use_for(&[Some(old_id), instead], &new_id, by) {
+            return no_use;
         }
         if let Err(o) = self.admit_document(&new_id, &new) {
             return o;
         }
-        if !self.crossing_signed(&old, &new, &o.body, &o.signed, backup) {
+        if !self.crossing_signed(&old, &new, &o.body, &o.signed, by) {
             return Outcome::Refused("crossing signature");
         }
         let Some(at) = self.journal.append(Log::Crossing, bytes) else {
@@ -212,12 +262,42 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             entry.since = entry.since.min(u32::try_from(o.body.epoch).unwrap_or(u32::MAX));
             self.watch.insert(entry, true);
         }
-        let item = item_id(Kind::Crossing.number(), bytes);
-        self.crossings.insert(new_id, Crossed { old: old_id, epoch: o.body.epoch, at, item, backup });
+        self.crossings.insert(new_id, Crossed { old: old_id, epoch: o.body.epoch, at, item, by });
         self.carry_pin(&old_id, new_id);
         self.moved_to(old_id, new_id, instead);
         self.log(Event::Crossed { identity: old_id, to: new_id, suite: new.suite().map_or(0, |s| s.number()) });
         Outcome::Stored
+    }
+
+    /// What becomes of a crossing from the names `from` to `new` that this
+    /// node has no use for now. A node that does not watch the old name (nor
+    /// the name a move by its node key made) holds nothing to move: the new
+    /// name reaches it like any other. A move to a new name is kept for that
+    /// name too, so it waits until the name is watched.
+    fn no_use_for(&self, from: &[Option<Identity>], new: &Identity, by: By) -> Option<Outcome> {
+        let watched = |id: &Identity| self.watch.find(id).is_some();
+        if self.genesis.is_none() {
+            return Some(Outcome::Pending);
+        }
+        match (from.iter().flatten().any(watched), by) {
+            (true, _) => None,
+            (false, By::Renamer) => (!watched(new)).then_some(Outcome::Pending),
+            (false, _) => Some(Outcome::Known),
+        }
+    }
+
+    /// Whether the held crossing `c` of a name (to `new`) gives way to
+    /// another of the same name, signed by `by` for `epoch` with item id
+    /// `item`: one by the node to one by the backup, and of two moves to a new
+    /// name (one backup on two machines) the one of the earlier epoch, or, in
+    /// one epoch, of the smaller item id, unless its new name moved on already. So every
+    /// node ends at one name whichever came to it first.
+    fn gives_way(&self, new: &Identity, c: &Crossed, (by, epoch, item): (By, u64, u64)) -> bool {
+        match (c.by, by) {
+            (By::Node, By::Recovery | By::Renamer) => true,
+            (By::Renamer, By::Renamer) => (epoch, item) > (c.epoch, c.item) && !self.crossed_from(new),
+            _ => false,
+        }
     }
 
     /// `old` goes by `new` now, and so does `instead`, a move by the node key
@@ -285,12 +365,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// goes by now on that very connection ([`Self::stated_other`],
     /// [`Self::find_hello`]), however many crossings back the name it dialled
     /// is. Only a node that dialled a name gone by asks for it, so it costs
-    /// nobody else.
-    pub(crate) fn own_crossings(&self, old: &Identity) -> Vec<Item> {
+    /// nobody else. One that does not take moves to a new name (`renames`)
+    /// gets none that hold one.
+    pub(crate) fn own_crossings(&self, old: &Identity, renames: bool) -> Vec<Item> {
         for l in &self.locals {
             let chain = self.made_by(&l.id);
             if let Some(i) = chain.iter().position(|(_, c)| c.old == *old) {
                 let back = chain.get(..=i).unwrap_or_default().iter().rev();
+                if !renames && back.clone().any(|(_, c)| c.renames()) {
+                    return Vec::new();
+                }
                 return back.filter_map(|(_, c)| Some(Item { kind: Kind::Crossing.number(), bytes: self.journal.read(Log::Crossing, c.at)? })).collect();
             }
         }
@@ -353,24 +437,26 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             let Some(doc) = o.body.document() else {
                 continue;
             };
-            let (old, new, backup) = (doc.identity(), new.identity(), recovery_key(&doc, &o.signed).is_some());
-            // A move by the backup took the place of one by the node key.
-            match self.crossings.iter().find(|(_, c)| c.old == old).map(|(n, c)| (*n, c.backup)) {
-                Some((n, false)) if backup => {
+            let (old, new, by) = (doc.identity(), new.identity(), By::of(&doc, &o.signed));
+            let item = item_id(Kind::Crossing.number(), &b);
+            // The one that took the place of another, whichever is read first.
+            match self.crossings.iter().find(|(_, c)| c.old == old).map(|(n, c)| (*n, *c)) {
+                Some((n, c)) if self.gives_way(&n, &c, (by, o.body.epoch, item)) => {
                     self.crossings.remove(&n);
                 }
                 Some(_) => continue,
                 None => {}
             }
-            self.crossings.insert(new, Crossed { old, epoch: o.body.epoch, at, item: item_id(Kind::Crossing.number(), &b), backup });
+            self.crossings.insert(new, Crossed { old, epoch: o.body.epoch, at, item, by });
             self.carry_pin(&old, new);
         }
     }
 
     /// The crossing that made `id`, while it is fresh (its window): the nodes
     /// it goes to with the new name's records need it to move the old name.
-    pub(crate) fn fresh_crossing(&self, id: &Identity) -> Option<Item> {
-        let c = self.crossings.get(id).filter(|c| self.epoch <= c.epoch + 1)?;
+    /// `renames`: they take a move to a new name.
+    pub(crate) fn fresh_crossing(&self, id: &Identity, renames: bool) -> Option<Item> {
+        let c = self.crossings.get(id).filter(|c| self.epoch <= c.epoch + 1 && (renames || !c.renames()))?;
         Some(Item { kind: Kind::Crossing.number(), bytes: self.journal.read(Log::Crossing, c.at)? })
     }
 

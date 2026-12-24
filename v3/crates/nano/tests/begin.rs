@@ -142,3 +142,51 @@ fn a_search_ends_with_the_window_that_ran_it() {
     assert!(!home.join("naming").exists(), "nothing says a search runs");
     let _ = std::fs::remove_dir_all(user(&home));
 }
+
+/// A name runs more nodes and fewer (spec/stable.md 4.2): one more here, its own
+/// name and all, listed after the first; taken away again with its files kept
+/// beside; the first stays; a file makes one more on another computer, and
+/// holds nothing the backup or the first node keeps for itself.
+#[test]
+fn nodes_are_added_listed_taken_away_and_copied() {
+    let (home, there) = (fresh("nodes"), fresh("nodes-there"));
+    let first = made(&nano(&home, &["join", "333a7c01d2e4f596@10.33.0.1:3333"]).1);
+    let (ok, said) = nano(&home, &["node", "add"]);
+    assert!(ok, "one more: {said}");
+    let list = nano(&home, &["node", "list"]).1;
+    let names: Vec<&str> = list.split_whitespace().filter(|w| w.len() == 64 && w.starts_with("333")).collect();
+    let [a, second] = names[..] else { panic!("two nodes are listed: {list}") };
+    assert!(a == first && second != first && said.contains(second), "the first one first: {list}");
+
+    let (ok, said) = nano(&home, &["node", "remove", &first]);
+    assert!(!ok && said.contains("the first node"), "the name itself stays: {said}");
+    let (ok, said) = nano(&home, &["node", "remove", second]);
+    assert!(ok && said.contains(second), "the other one goes: {said}");
+    let list = nano(&home, &["node", "list"]).1;
+    assert!(list.contains(&first) && !list.contains(second), "and is listed no more: {list}");
+    assert!(std::fs::read_dir(home.join("removed-nodes")).is_ok_and(|mut d| d.next().is_some()), "its files are kept beside");
+    assert!(!nano(&home, &["node", "remove", second]).0, "it is not there to take away twice");
+
+    let file = user(&home).join("copy");
+    let path = file.display().to_string();
+    assert!(nano(&home, &["node", "copy", &path]).0 && !nano(&home, &["node", "copy", &path]).0, "written once, never over another file");
+    let held: Vec<String> =
+        std::fs::read_dir(user(&home).join("333-backups")).into_iter().flatten().flatten().filter_map(|f| std::fs::read_to_string(f.path()).ok()).collect();
+    let text = std::fs::read(&file).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    assert!(held.iter().flat_map(|b| b.lines()).filter(|l| l.starts_with("333backup1")).all(|l| !text.contains(l)), "the file has no backup");
+    let (ok, said) = nano(&there, &["--direct", "--node", &path, "join", "333a7c01d2e4f596@10.33.0.1:3333"]);
+    assert!(ok && !said.contains("333backup1"), "another computer runs one more, and gets no backup: {said}");
+    let one = nano(&there, &["node", "list"]).1;
+    assert!(!one.contains(&first) && one.contains("333"), "a node with a name of its own: {one}");
+    // Nothing of the network yet: there is nobody who would hear of a move.
+    let (ok, said) = nano(&home, &["move"]);
+    assert!(!ok && nano(&home, &["node", "list"]).1.contains(&first), "a name moves once its network is known: {said}");
+    for h in [&home, &there] {
+        let _ = std::fs::remove_dir_all(user(h));
+    }
+}
+
+/// The name in what the nano said of making it.
+fn made(said: &str) -> String {
+    said.lines().find_map(|l| l.strip_prefix("Your name: ")).unwrap_or_else(|| panic!("no name shown: {said}")).to_string()
+}

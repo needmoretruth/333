@@ -108,7 +108,7 @@ fn write(home: &Home, backup: &Backup, sought: &Sought, found: Vec<(Inception, u
     // new name (spec/stable.md 4.3).
     let key = found.iter().any(|(d, _)| sought.owner(d) == Some(Owner::VersionOne)).then(|| backup.recovery());
     let generation = found.iter().map(|(_, g)| *g).max().unwrap_or(0).saturating_add(1);
-    let mover = recover::Mover { backup: backup.clone(), key, generation: Some(generation), suite: engine.suite_at(epoch), epoch, genesis };
+    let mover = recover::Mover { backup: backup.clone(), key, generation: Some(generation), suite: engine.suite_at(epoch), epoch, genesis, named: None };
     let mut files = Vec::new();
     for (inc, _) in &found {
         files.push(mover.apply(&mut engine, inc, true)?);

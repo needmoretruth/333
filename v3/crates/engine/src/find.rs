@@ -270,7 +270,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let target = Identity(f.target);
         // A node that does not answer lookups still answers for its own
         // identities; anything else gets an empty Found, so the asker moves on.
-        let crossings = self.own_crossings(&target);
+        let renames = self.takes_renames(conn);
+        let crossings = self.own_crossings(&target, renames);
         if !self.cfg.lookups && !self.is_local(&target) && crossings.is_empty() {
             self.answer(conn, &Frame::of(Kind::Found.number(), &Found { target: f.target, peers: Vec::new(), items: Vec::new() }));
             return true;
@@ -290,7 +291,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         // it holds its own records, which would go back 35 KB or more a Found.
         let own = self.conns.get(&conn).and_then(Conn::peer_identity) == Some(target);
         // The turns first: the address and batches after them are signed by the key they name.
-        let rotation = self.turn_items(&target);
+        let rotation = self.turn_items(&target, renames);
         let record = record.map(|bytes| Item { kind: Kind::Address.number(), bytes });
         let mut items: Vec<Item> = rotation.into_iter().chain(record).chain(self.where_item(&target, 0)).collect();
         let batches: Vec<u32> = self.batches.range((target, 0)..=(target, u32::MAX)).rev().take(2).map(|(_, (_, at, _))| *at).collect();
@@ -299,7 +300,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         // it learns them all (`crate::nodes`).
         if self.is_local(&target) {
             for s in self.siblings(&target).into_iter().take(SIBLINGS_FOUND) {
-                let rotation = self.turn_items(&s);
+                let rotation = self.turn_items(&s, renames);
                 let record = self.watch.find(&s).filter(|(_, e)| e.stated != n333_roll::NONE).and_then(|(_, e)| self.journal.read(Log::Address, e.address_at));
                 items.extend(rotation.into_iter().chain(record.map(|bytes| Item { kind: Kind::Address.number(), bytes })));
             }

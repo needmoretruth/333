@@ -45,6 +45,9 @@ pub struct IdentityStatus {
     /// The first eight bytes of the key it signs with: nodes with the same
     /// owner are one identity's (spec/stable.md 4.2).
     pub owner: u64,
+    /// The names it went by before, the last one first, as the crossings this
+    /// node took say (spec/stable.md 12.4 and 12.9).
+    pub was: Vec<Identity>,
 }
 
 /// The state of a node.
@@ -131,6 +134,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 duplicity: false,
                 rotated: self.rotated(&l.id),
                 owner: crate::nodes::owner_of(&l.inception.key),
+                was: self.names_before(&l.id),
             })
             .collect()
     }
@@ -153,6 +157,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             duplicity: self.duplicity.contains_key(&e.id),
             rotated: self.rotated(&e.id),
             owner: e.owner,
+            was: self.names_before(&e.id),
         }
     }
 

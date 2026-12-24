@@ -199,10 +199,14 @@ and never sends one to a name it blocked.
 - **Several nodes of one identity** (`stable.md` section 4.2) are several names with
   one signing key. A letter to one of them goes to each of them that has a card, as
   separate letters.
-- **A name that crossed to a new one** (12.4, `moved <identity>` of the node): a
+- **A name that goes by a new one** (12.4 and 12.9, `moved <identity>` of the node): a
   letter to the old name goes to the new one. The reader's module signs a new card
   for the new name, and keeps the old one's secrets as long as letters locked to
-  them are carried.
+  them are carried. The module asks the node about each name it has letters with or
+  a decision on, keeps the answer (`moved OLD NEW` in its settings, since a node
+  lets go of an old name in time) and takes what its user decided over to the new
+  name: accepted, blocked, and what they call it. A name that was blocked stays so
+  under the new one, whatever was said of the new one before.
 - **A restore, a rotation or a lost folder**: the new home signs a new card. A
   sender whose letter has not arrived and sees a new card locks it again to it by
   itself.
@@ -422,7 +426,7 @@ closes it. Texts are one line: `\n` for a new line, `\\` for a backslash.
 | `delete LETTER` | `deleted` |
 | `accept NAME`, `block NAME`, `unblock NAME` | `ok` |
 | `call NAME WORD` | `ok`: what the user calls a name, at most 32 letters; with no WORD, its name again. A space in it is written `_` where it stands for a NAME and more follows |
-| `names` | one `name NAME accepted\|blocked\|- WORD` each, the rest of the line being the word |
+| `names` | one `name NAME accepted\|blocked\|- WORD` each, the rest of the line being the word, then one `moved OLD NEW` for each name that goes by a new one: letters with either are with one person |
 | `readers` | one `reader NAME` for every name a letter can be locked to now: its keys are here |
 | `set KEY VALUE` | `ok`: `show all\|believers`, `work N`, `receipts on\|off`, `tell ask\|off\|came\|name\|words` (what the notice of a new letter shows; `ask` until it is chosen, with no notice), `room MB`, `traffic MB` |
 | `allow PLUGIN WHAT...`, `allowed` | `ok`; one `allow PLUGIN WHAT...` each |

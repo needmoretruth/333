@@ -210,6 +210,39 @@ pub(crate) fn recovery(b: &Block) -> Out {
     Ok(out)
 }
 
+/// The move of the identity made from `seed` (as [`document`], the seed
+/// standing for the backup) to a new name in `epoch` on node number `node`, for
+/// the network of `genesis` (spec/stable.md 12.9): the key the recovery
+/// bridges name with leaf 0, the new document and the record it signs.
+pub(crate) fn rename(b: &Block) -> Out {
+    let seed = Seed::from_bytes(b32(b, "seed")?);
+    let backup = n333_crypto::Backup::from_bytes(*seed.as_bytes());
+    let (node, epoch) = (num::<u32>(b, "node")?, num::<u64>(b, "epoch")?);
+    let doc = document(&seed, num(b, "created")?, num(b, "height")?).ok_or("no faithful document")?;
+    let from = u64::from(node) << 32;
+    let first = batch_seed_in(Suite::One, &chain_seed_in(Suite::One, &seed, from), 0);
+    let anchor = Checkpoints::build(&first, &Tweak::new(&doc.key, 0), u32::from(doc.height)).ok_or("height")?.0;
+    let after = Some(After { suite: 1, generation: 0, ancestor: doc.identity().0 });
+    let mut new = Inception { created: epoch, anchor, after, nonce: from, ..doc };
+    new.nonce = new.search(from, 1, 1 << 20, |id| id.prefix() == Prefix::Faithful).ok_or("no faithful document")?;
+    let body = Crossing { rule: 1, inception: doc.to_bytes().to_vec(), epoch, to: new.to_bytes().to_vec() };
+    let genesis = Identity(b32(b, "genesis")?);
+    let key_seed = Suite::Two.family().guarded(domain::RENAME_KEY, &[seed.as_bytes()]);
+    let key = SecretKey::derive_in(Suite::Two, &Seed::from_bytes(key_seed), 0);
+    let mut all = bridge_proofs(&backup.recovery_roots(), 0, &bound(domain::REC_RENAME_KEY, &genesis), &key.public().0)?;
+    all.push(key_proof(&key, &bound(domain::REC_RENAME, &genesis), &encode(&body))?);
+    let record = encode(&seal_proofs(&body, &all));
+    Ok(vec![
+        pair("key_seed", hex(&key_seed)),
+        pair("key", hex(&key.public().0)),
+        pair("anchor", hex(&anchor)),
+        pair("new_document", hex(&new.to_bytes())),
+        pair("new_identity", hex(&new.identity().0)),
+        pair("record_len", record.len().to_string()),
+        pair("record_sha256", hex(&hash(b"", &record))),
+    ])
+}
+
 /// A document vector of `inc` (version 2, or 3 with its suite, generation
 /// and ancestor).
 fn document_block(inc: &Inception) -> Block {
@@ -261,6 +294,17 @@ pub(crate) fn samples() -> Vec<Block> {
         moved("recovery", ("generation", "1"), "1", "28125020"),
         moved("recovery", ("generation", "2"), "2", "28125050"),
         moved("recovery", ("generation", "0"), "2", "28125060"),
+        block(
+            "rename",
+            &[
+                ("seed", seed.clone()),
+                ("created", "28125000".into()),
+                ("height", "5".into()),
+                ("node", "2415919105".into()),
+                ("epoch", "28125044".into()),
+                ("genesis", hex(&[0x51; 32])),
+            ],
+        ),
     ]);
     out
 }

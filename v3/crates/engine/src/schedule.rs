@@ -125,7 +125,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let keys: Vec<u64> = self
             .locals
             .iter()
-            .filter_map(|l| self.watch.find(&l.id).map(|(_, m)| m.key).or_else(|| self.fresh_rotation(&l.id).and(self.turns.get(&l.id)).map(|t| t.key)))
+            .filter_map(|l| self.watch.find(&l.id).map(|(_, m)| m.key).or_else(|| self.fresh_rotation(&l.id, true).and(self.turns.get(&l.id)).map(|t| t.key)))
             .collect();
         if !self.cfg.push || self.genesis.is_none() || !self.has_file || keys.is_empty() {
             return;

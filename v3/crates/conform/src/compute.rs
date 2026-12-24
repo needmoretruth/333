@@ -57,6 +57,7 @@ pub(crate) fn compute(b: &Block) -> Out {
         "suite_chain" => crate::bridge::suite_chain(b),
         "crossing" => crate::bridge::crossing(b),
         "recovery" => crate::bridge::recovery(b),
+        "rename" => crate::bridge::rename(b),
         "node" => crate::nodes::node(b),
         "counts" => crate::nodes::counts(b),
         "hello" => network::hello(b),
