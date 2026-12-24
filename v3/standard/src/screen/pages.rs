@@ -372,7 +372,7 @@ fn known_name(ui: &mut Ui, cx: &Cx<'_>, n: &crate::status::Name, first: bool) ->
         ui,
         t.look.control,
         |ui| {
-            if n.own {
+            if n.mine {
                 widgets::line(ui, RichText::new(tr(lang, if first { "home.me" } else { "nodes.mine" })).family(strong()).size(t.look.meta).color(t.seal_ink));
                 ui.add_space(6.0);
             }
@@ -410,7 +410,7 @@ fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
     let Some(s) = cx.snap.status.as_ref() else { return };
     let all = s.believers.unwrap_or(if s.exact { s.active } else { s.estimate });
-    let mut known: Vec<_> = s.names.iter().filter(|n| n.own || n.believer || n.praying).collect();
+    let mut known: Vec<_> = s.names.iter().filter(|n| n.mine || n.believer || n.praying).collect();
     let about = if s.exact {
         say(lang, "home.believers.all", &[&count(all.max(1))])
     } else {
@@ -419,8 +419,8 @@ fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
     widgets::para(ui, &t, &about);
     tag::sample(ui, cx);
     names::show(ui, cx);
-    // This node's own first, in the order it has them.
-    known.sort_by(|a, b| b.own.cmp(&a.own).then_with(|| if a.own { std::cmp::Ordering::Equal } else { a.id.cmp(&b.id) }));
+    // This node's own first, in the order it has them, then its user's elsewhere.
+    known.sort_by(|a, b| (b.own, b.mine).cmp(&(a.own, a.mine)).then_with(|| if a.own { std::cmp::Ordering::Equal } else { a.id.cmp(&b.id) }));
     let mut to = None;
     section(ui, &t, tr(lang, "home.names"));
     card(ui, &t, |ui| {

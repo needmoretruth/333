@@ -104,6 +104,17 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
+/// The field of the backup, which this computer does not have.
+fn backup(ui: &mut Ui, cx: &Cx<'_>, text: &mut String) {
+    let t = cx.t;
+    divider(ui, &t);
+    ui.add_space(14.0);
+    para(ui, &t, tr(cx.lang, "move.backup"));
+    ui.add_space(10.0);
+    field(ui, &t, text, "333backup1 ...", ui.available_width(), 1);
+    ui.add_space(16.0);
+}
+
 /// The name now, the 3s of the next one, the backup when this computer does not have
 /// it, and the question before it moves.
 fn pick(ui: &mut Ui, cx: &mut Cx<'_>, own: String) {
@@ -126,12 +137,7 @@ fn pick(ui: &mut Ui, cx: &mut Cx<'_>, own: String) {
         threes = name::choose(ui, cx, Id::unique("moving-threes"), u8::try_from(has).unwrap_or(0));
         ui.add_space(18.0);
         if !here {
-            divider(ui, &t);
-            ui.add_space(14.0);
-            para(ui, &t, tr(lang, "move.backup"));
-            ui.add_space(10.0);
-            field(ui, &t, &mut text, "333backup1 ...", ui.available_width(), 1);
-            ui.add_space(16.0);
+            backup(ui, cx, &mut text);
         }
         go = button(ui, &t, tr(lang, "move.go"), true, !taken && (here || text.contains("333backup1"))).clicked();
         if taken {
@@ -165,6 +171,7 @@ fn pick(ui: &mut Ui, cx: &mut Cx<'_>, own: String) {
 /// The name moved: the two of them, and what happens now.
 fn moved(ui: &mut Ui, cx: &mut Cx<'_>, old: &str, new: &str) {
     let (lang, t) = (cx.lang, cx.t);
+    ui.add_space(8.0);
     let done = card(ui, &t, |ui| {
         ui.add_space(16.0);
         note(ui, RichText::new(tr(lang, "move.done")).family(strong()).size(t.look.section).color(t.ink));

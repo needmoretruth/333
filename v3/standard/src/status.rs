@@ -141,6 +141,11 @@ pub struct Name {
     pub threes: u8,
     /// Whether it is one of this node's own.
     pub own: bool,
+    /// The start of the key it signs with, and whether that is the key of this node's
+    /// own names: a node the user runs, here or on another computer (spec/stable.md 4.2).
+    pub owner: String,
+    /// See [`Name::owner`].
+    pub mine: bool,
     /// Whether it is a believer by this node's record: standing, and present once at least.
     pub believer: bool,
     /// Whether its prayer of this epoch came.
@@ -187,8 +192,9 @@ impl Status {
         let id = rest.split(' ').next().unwrap_or_default().to_string();
         let threes = field(rest, "threes").and_then(|t| t.parse().ok()).unwrap_or(0);
         let was = field(rest, "was").filter(|w| *w != "-").map(|w| w.split(',').map(String::from).collect()).unwrap_or_default();
+        let owner = field(rest, "owner").unwrap_or_default().to_string();
         let seen = field(rest, "seen").and_then(|n| n.parse().ok()).unwrap_or(0);
-        Arc::make_mut(&mut self.names).push(Name { id, threes, own, believer, praying: is("praying"), took: is("took"), seen, present, was });
+        Arc::make_mut(&mut self.names).push(Name { id, threes, own, owner, mine: own, believer, praying: is("praying"), took: is("took"), seen, present, was });
     }
 
     /// Reads an answer (without its `api 1` line). Unknown lines are skipped, so a
@@ -261,6 +267,7 @@ impl Status {
         }
         s.round = s.round.filter(|_| !kill_switch);
         s.one_name_each();
+        s.mine();
         let [si, so, pi, po] = sealed_plain;
         (s.sealed, s.plain) = (si + so, pi + po);
         s
@@ -272,6 +279,16 @@ impl Status {
         let at = |n: &Name| own.iter().position(|o| *o == n.id).unwrap_or(own.len());
         if own.len() > 1 && !self.names.iter().filter(|n| n.own).map(at).is_sorted() {
             Arc::make_mut(&mut self.names).sort_by_key(|n| if n.own { at(n) } else { own.len() });
+        }
+    }
+
+    /// Finds this user's nodes on other computers: the names under a key of their own.
+    fn mine(&mut self) {
+        let keys: Vec<String> = self.names.iter().filter(|n| n.own && !n.owner.is_empty()).map(|n| n.owner.clone()).collect();
+        if self.names.iter().any(|n| !n.own && keys.contains(&n.owner)) {
+            for n in Arc::make_mut(&mut self.names) {
+                n.mine |= keys.contains(&n.owner);
+            }
         }
     }
 
@@ -439,6 +456,18 @@ mod tests {
         assert_eq!(names, [("333bb", 7, false), ("333aa", 3, true)]);
         assert_eq!(s.ahead, Some((6, 5, false)));
         assert_eq!(Status::parse("identity 333cc local=0\n").names.first().map(|n| n.threes), Some(0), "an older node gives no count");
+    }
+
+    #[test]
+    fn nodes_of_the_same_key_are_the_users_wherever_they_run() {
+        let s = Status::parse(
+            "identity 333aa local=1 standing=1 owner=01\n\
+             identity 333bb local=0 standing=1 owner=01\n\
+             identity 333cc local=0 standing=1 owner=02\n",
+        );
+        assert_eq!(s.names.iter().map(|n| n.mine).collect::<Vec<_>>(), [true, true, false]);
+        let older = Status::parse("identity 333aa local=1 standing=1\nidentity 333bb local=0 standing=1\n");
+        assert_eq!(older.names.iter().map(|n| n.mine).collect::<Vec<_>>(), [true, false], "an older node says no key");
     }
 
     #[test]

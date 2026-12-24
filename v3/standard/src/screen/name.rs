@@ -3,8 +3,9 @@
 //! Every name starts with three; more are looked for, which takes time
 //! (`333-nano --threes N`, spec/stable.md 4.4): said to the second at the speed
 //! this computer measured, louder the longer it is, asked again over a day and
-//! once more over a week, and never refused. While the search runs its place shows how it stands, with a button that
-//! ends it and takes the best name found. The 3s give no power.
+//! once more over a week, and never refused. While the search runs its place shows
+//! how it stands, with a button that ends it and takes the best name found. The 3s
+//! give no power.
 
 use super::{Cx, section_explained};
 use crate::catalog::{count, exact, rough, say, tr};
@@ -14,7 +15,9 @@ use crate::ui::tokens;
 use crate::ui::widgets::{self, ask, button, card, note, para, segments, step, wait_bar};
 use egui::{FontFamily, FontId, Id, Label, RichText, Ui};
 use n333_run_std::naming;
-use std::sync::{Once, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 /// The counts that are one press away.
 const QUICK: [u8; 4] = [3, 6, 9, 12];
@@ -27,22 +30,44 @@ const DAY: f64 = 86_400.0;
 /// And from here on twice.
 const WEEK: f64 = 7.0 * DAY;
 
-/// What [`rate`] measured.
-static RATE: OnceLock<f64> = OnceLock::new();
+/// The most names a second [`rate`] measured, as the bits of an `f64` (of two positive
+/// ones the larger has the larger bits); 0 before the first.
+static RATE: AtomicU64 = AtomicU64::new(0);
 
-/// Names this computer tries a second on the threads a search takes, measured once on
-/// a thread of its own (about a third of a second) the first time it is asked.
-fn rate(ui: &Ui) -> Option<f64> {
-    static ASKED: Once = Once::new();
-    ASKED.call_once(|| {
-        std::thread::spawn(|| {
-            let _ = RATE.set(naming::rate(naming::threads()));
-        });
-    });
-    if RATE.get().is_none() {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+/// How many times it is measured, and how long after one the next may begin: other
+/// programs that hold the threads, as this window does while it opens, only ever make
+/// the figure too low, so the best of them is the nearest.
+const TAKES: u8 = 4;
+const APART: Duration = Duration::from_secs(3);
+
+/// The measurements begun, and when the last one was.
+static TAKEN: Mutex<(u8, Option<Instant>)> = Mutex::new((0, None));
+
+/// The speed measured so far.
+fn known() -> Option<f64> {
+    Some(f64::from_bits(RATE.load(Ordering::Relaxed))).filter(|r| *r > 0.0)
+}
+
+/// Names this computer tries a second on the threads a search takes, measured on
+/// a thread of its own (about a third of a second each time) while the choice is
+/// shown; not while a search runs, which holds the threads and tells the speed itself
+/// ([`speed`]).
+fn rate(ui: &Ui, cx: &Cx<'_>) -> Option<f64> {
+    let mut taken = TAKEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if taken.0 < TAKES {
+        if taken.1.is_none_or(|last| last.elapsed() >= APART) && !busy(cx) {
+            *taken = (taken.0 + 1, Some(Instant::now()));
+            std::thread::spawn(|| RATE.fetch_max(naming::rate(naming::threads()).to_bits(), Ordering::Relaxed));
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(if known().is_none() { 100 } else { 500 }));
     }
-    RATE.get().copied()
+    known()
+}
+
+/// Takes the speed a search really has for what this computer does.
+fn learned(real: f64) {
+    TAKEN.lock().unwrap_or_else(PoisonError::into_inner).0 = TAKES;
+    RATE.store(real.to_bits(), Ordering::Relaxed);
 }
 
 /// What a wait of so many seconds asks of the user.
@@ -78,7 +103,7 @@ pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>, title: &str) -> u8 {
         ui.add_space(16.0);
         let picked = choose(ui, cx, id, LEAST);
         // Nobody has to wait to begin.
-        if RATE.get().is_some_and(|r| wait(naming::expected_seconds(picked, *r)) > Wait::Short) {
+        if known().is_some_and(|r| wait(naming::expected_seconds(picked, r)) > Wait::Short) {
             ui.add_space(8.0);
             para(ui, &t, tr(cx.lang, "name.long.first"));
         }
@@ -135,7 +160,7 @@ pub(super) fn choose(ui: &mut Ui, cx: &Cx<'_>, id: Id, start: u8) -> u8 {
 /// How long that takes here, to the second, and what it asks of the user.
 fn time(ui: &mut Ui, cx: &Cx<'_>, threes: u8) {
     let (lang, t) = (cx.lang, cx.t);
-    let measured = rate(ui).map(|r| naming::expected_seconds(threes, r));
+    let measured = rate(ui, cx).map(|r| naming::expected_seconds(threes, r));
     let said = match measured {
         _ if threes == LEAST => tr(lang, "name.plain").to_string(),
         None => tr(lang, "name.measuring").to_string(),
@@ -148,8 +173,7 @@ fn time(ui: &mut Ui, cx: &Cx<'_>, threes: u8) {
     para(ui, &t, tr(lang, if threes == LEAST { "name.plain.about" } else { "name.luck" }));
     if wait(seconds) > Wait::Short {
         ui.add_space(12.0);
-        let words = tr(lang, if wait(seconds) == Wait::Long { "name.long" } else { "name.days" });
-        widgets::warning(ui, &t, words);
+        widgets::warning(ui, &t, tr(lang, "name.long"));
     }
 }
 
@@ -171,7 +195,7 @@ pub(super) fn agreed<T: Clone + Send + Sync + 'static>(ui: &Ui, cx: &Cx<'_>, id:
         return Some(held.what);
     }
     ui.data_mut(|d| d.insert_temp(id, held.clone()));
-    let speed = rate(ui)?;
+    let speed = rate(ui, cx)?;
     let seconds = naming::expected_seconds(threes, speed);
     let long = wait(seconds);
     if long < Wait::Days {
@@ -183,7 +207,7 @@ pub(super) fn agreed<T: Clone + Send + Sync + 'static>(ui: &Ui, cx: &Cx<'_>, id:
         let fewer = exact(lang, naming::expected_seconds(threes - 1, speed));
         [say(lang, "name.week.title", &[&takes]), say(lang, "name.week.body", &[&fewer]), tr(lang, "name.week.go").into()]
     } else {
-        [tr(lang, "name.day.title").into(), say(lang, "name.day.body", &[&number, &takes]), tr(lang, "name.day.go").into()]
+        [say(lang, "name.day.title", &[&takes]), say(lang, "name.day.body", &[&number]), tr(lang, "name.day.go").into()]
     };
     match ask(ui, &t, id.with(held.again), &title, &body, &go, tr(lang, "name.day.keep"))? {
         true if long == Wait::Weeks && !held.again => {
@@ -222,7 +246,8 @@ fn standing(home: &std::path::Path) -> Option<Standing> {
 /// first saw this search, over the time since, once that is two seconds long.
 /// Until then the speed measured before it began (the window's own, which the
 /// choice showed; the nano's if the window never measured), so the time shown
-/// keeps to what the user picked from and then settles on the true speed.
+/// keeps to what the user picked from and then settles on the true speed, which every
+/// time shown from then on is worked out from.
 fn speed(ui: &Ui, s: &Standing) -> f64 {
     let id = Id::unique(("name-search-seen", s.want));
     let now = ui.input(|i| i.time);
@@ -237,7 +262,10 @@ fn speed(ui: &Ui, s: &Standing) -> f64 {
     let (secs, tried) = (now - since, s.tried.saturating_sub(from));
     #[allow(clippy::cast_precision_loss, reason = "a rate")]
     let real = (secs >= 2.0 && tried > 0).then(|| tried as f64 / secs);
-    real.or_else(|| RATE.get().copied()).unwrap_or(s.rate)
+    if let Some(real) = real {
+        learned(real);
+    }
+    real.or_else(known).unwrap_or(s.rate)
 }
 
 /// How far the search is, as the shared wait shows it: the chance it would have
@@ -261,8 +289,12 @@ const QUIT: &str = "quit";
 /// also one that makes none. Returns whether it showed.
 pub(super) fn searching(ui: &mut Ui, cx: &Cx<'_>, quits: bool) -> bool {
     let Some(s) = standing(cx.home) else { return false };
-    let (lang, t) = (cx.lang, cx.t);
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+    let (lang, mut t) = (cx.lang, cx.t);
+    if !quits {
+        // On the bar at the foot, which has the grey of the buttons itself.
+        (t.raised, t.raised_strong) = (t.raised_strong, t.edge_strong);
+    }
+    ui.ctx().request_repaint_after(Duration::from_millis(250));
     let speed = speed(ui, &s);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a span shown to a person")]
     let average = rough(lang, (naming::expected_seconds(s.want, speed).round() as u64).max(1));

@@ -245,10 +245,11 @@ older seed, until it is made again from the new one. Vectors: kind `node`.
 stops running one: its files go to the home's folder `removed-nodes`, and to the
 network it is a node that was switched off. The first node is the name itself
 and is not removed. `node copy FILE` writes the seed, the document and the
-newest rotation, which is all another computer needs (`--node FILE`): not the backup, and not the first
-node's bridges, since every node makes its own. 333 Standard does the four under
-"My nodes".
-
+newest rotation, which is all another computer needs (`--node FILE`): not the backup, and not the
+first node's bridges, since every node makes its own. 333 Standard does the four
+under "My nodes". One node more in a process, measured with ten on one that had
+eight neighbours, took 43 KB of memory, 39 KB of disk and 7.3 KB of traffic an
+epoch, 32 KB a day: the connections, the watch list and the program are shared.
 
 ### 4.3 Restoring from the backup
 

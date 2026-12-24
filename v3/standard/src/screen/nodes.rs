@@ -6,7 +6,7 @@ use super::first::{ended, running};
 use super::letters::{folder, free};
 use super::pages::{self, Page};
 use super::{Cx, choose, manual, name, named, open_state};
-use crate::catalog::{bytes, count, from_nano, say, tr};
+use crate::catalog::{Lang, bytes, count, from_nano, say, tr};
 use crate::grow::{self, ADD, Ask, COPY, REMOVE, What};
 use crate::link::{Node, Order};
 use crate::ui::fonts::strong;
@@ -18,7 +18,7 @@ use std::path::PathBuf;
 
 /// What one more node takes on this computer, as measured with ten more of them on one program
 /// (spec/stable.md 4.2): memory, disk, and what it sends and receives in a day.
-const COST: [u64; 3] = [2 << 20, 2 << 20, 2 << 20];
+const COST: [u64; 3] = [44 << 10, 40 << 10, 32 << 10];
 
 fn threes_id() -> Id {
     Id::unique("nodes-threes")
@@ -35,10 +35,10 @@ fn sure_id() -> Id {
 /// The way to the page, a row of the name's card.
 pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let n = cx.snap.names.own.len();
-    if n == 0 {
+    if cx.snap.names.own.is_empty() {
         return;
     }
+    let n = cx.snap.names.own.len() + others(cx).len();
     divider(ui, &t);
     let pressed = row(
         ui,
@@ -56,9 +56,10 @@ pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
     manual::under(ui, cx, "nodes.title");
 }
 
-/// Why the job of kind `kind` did not do it, if it did not.
+/// Why the job of kind `kind` did not do it, if it did not. A search the user ended
+/// did what they asked.
 pub(super) fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
-    if let Some(d) = ended(cx, kind).filter(|d| !d.ok) {
+    if let Some(d) = ended(cx, kind).filter(|d| !d.ok && !d.said.contains(tr(Lang::En, "nano.name.quit"))) {
         ui.add_space(8.0);
         note(ui, RichText::new(from_nano(cx.lang, &d.said)).size(cx.t.look.meta).color(cx.t.bad));
     }
@@ -81,6 +82,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     note(ui, RichText::new(tr(lang, "nodes.about")).size(t.look.text).line_height(Some(25.0)).color(t.dim));
     section(ui, &t, tr(lang, "nodes.here"));
     here(ui, cx);
+    there(ui, cx);
     more(ui, cx);
     elsewhere(ui, cx);
     remove(ui, cx);
@@ -88,47 +90,75 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 
 /// The nodes this computer runs, each with what it does now.
 fn here(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
     let own = cx.snap.names.own.clone();
     let idle = !running(cx, ADD) && !running(cx, REMOVE) && !running(cx, grow::MOVE);
-    card(ui, &t, |ui| {
+    card(ui, &cx.t, |ui| {
         for (i, id) in own.iter().enumerate() {
             if i > 0 {
-                divider(ui, &t);
+                divider(ui, &cx.t);
             }
-            let on = cx.snap.node == Node::Running;
-            let is = cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.id == *id));
-            let state = match is {
-                _ if !on => "nodes.off",
-                Some(n) if n.praying => "nodes.prayed",
-                _ => "nodes.waits",
-            };
-            ui.add_space(12.0);
-            row(
-                ui,
-                t.look.control,
-                |ui| {
-                    ui.vertical(|ui| {
-                        let font = FontId::monospace(t.look.text);
-                        ui.add(Label::new(super::me::written(&super::home::short(id), &font, t.seal_ink, t.ink)).selectable(false));
-                        ui.add_space(3.0);
-                        let said = tr(lang, state);
-                        let said = if i == 0 { format!("{}. {said}", tr(lang, "names.own")) } else { said.to_string() };
-                        widgets::line(ui, RichText::new(said).size(t.look.meta).color(t.dim));
-                    });
-                },
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    if i > 0 && idle && quiet_button(ui, &t, tr(lang, "nodes.remove")).clicked() {
-                        ui.data_mut(|d| d.insert_temp(sure_id(), id.clone()));
-                    }
-                    widgets::copy(ui, &t, id, (tr(lang, "copy"), tr(lang, "copied")));
-                },
-            );
-            ui.add_space(12.0);
+            one(ui, cx, id, i == 0, i > 0 && idle);
         }
     });
     failed(ui, cx, REMOVE);
+}
+
+/// The nodes of this name on other computers, as the network shows them. One removed
+/// here is among them until the network forgets it.
+fn others(cx: &Cx<'_>) -> Vec<String> {
+    let removed = cx.home.join("removed-nodes");
+    let names = cx.snap.status.as_ref().map(|s| s.names.clone()).unwrap_or_default();
+    names.iter().filter(|n| n.mine && !n.own && !removed.join(&n.id).exists()).map(|n| n.id.clone()).collect()
+}
+
+fn there(ui: &mut Ui, cx: &Cx<'_>) {
+    let ids = others(cx);
+    if ids.is_empty() {
+        return;
+    }
+    section(ui, &cx.t, tr(cx.lang, "nodes.there"));
+    card(ui, &cx.t, |ui| {
+        for (i, id) in ids.iter().enumerate() {
+            if i > 0 {
+                divider(ui, &cx.t);
+            }
+            one(ui, cx, id, false, false);
+        }
+    });
+}
+
+/// One node: its name, whether it prayed, and its button when it can be removed.
+fn one(ui: &mut Ui, cx: &Cx<'_>, id: &str, first: bool, removes: bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    let is = cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.id == id));
+    let state = match is {
+        _ if cx.snap.node != Node::Running => "nodes.off",
+        Some(n) if n.praying => "nodes.prayed",
+        _ => "nodes.waits",
+    };
+    ui.add_space(12.0);
+    row(
+        ui,
+        t.look.control,
+        |ui| {
+            ui.vertical(|ui| {
+                let font = FontId::monospace(t.look.text);
+                ui.add(Label::new(super::me::written(&super::home::short(id), &font, t.seal_ink, t.ink)).selectable(false));
+                ui.add_space(3.0);
+                let said = tr(lang, state);
+                let said = if first { format!("{}. {said}", tr(lang, "names.own")) } else { said.to_string() };
+                widgets::line(ui, RichText::new(said).size(t.look.meta).color(t.dim));
+            });
+        },
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            if removes && quiet_button(ui, &t, tr(lang, "nodes.remove")).clicked() {
+                ui.data_mut(|d| d.insert_temp(sure_id(), id.to_string()));
+            }
+            widgets::copy(ui, &t, id, (tr(lang, "copy"), tr(lang, "copied")));
+        },
+    );
+    ui.add_space(12.0);
 }
 
 /// Asks before a node is stopped for good.
@@ -228,8 +258,6 @@ fn elsewhere(ui: &mut Ui, cx: &mut Cx<'_>) {
             ui.add_space(8.0);
             para(ui, &t, tr(lang, key));
         }
-        ui.add_space(12.0);
-        widgets::warning(ui, &t, tr(lang, "nodes.other.care"));
         ui.add_space(14.0);
         match file {
             Some(at) if at.exists() => written(ui, cx, &at),
@@ -238,7 +266,7 @@ fn elsewhere(ui: &mut Ui, cx: &mut Cx<'_>) {
                     para(ui, &t, tr(lang, "nodes.copy.deleted"));
                     ui.add_space(10.0);
                 }
-                if button(ui, &t, tr(lang, "nodes.copy"), true, !running(cx, COPY)).clicked()
+                if button(ui, &t, tr(lang, "nodes.copy"), false, !running(cx, COPY)).clicked()
                     && let (Some(folder), Some(own)) = (folder(), cx.snap.names.own.first())
                 {
                     let at = free(&folder, &format!("{}.333node", n333_wire::name_start(own)));
@@ -262,6 +290,8 @@ fn written(ui: &mut Ui, cx: &Cx<'_>, at: &std::path::Path) {
     job.wrap.break_anywhere = true;
     ui.add(Label::new(job));
     ui.add_space(12.0);
+    widgets::warning(ui, &t, tr(lang, "nodes.other.care"));
+    ui.add_space(14.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, tokens::GAP);
         if choose::can_show()

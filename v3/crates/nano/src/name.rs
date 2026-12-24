@@ -24,13 +24,12 @@ pub(crate) fn parse(text: &str) -> Option<u8> {
 }
 
 /// A span of seconds to the second, from the largest part that is not zero
-/// ("2 h 14 min 33 s"); one of years stops at the days.
+/// ("2 h 14 min 33 s").
 pub(crate) fn span(seconds: f64) -> String {
     const UNITS: [&str; 5] = ["span.years", "span.days", "span.hours", "span.minutes", "span.seconds"];
     let parts = naming::parts(seconds.max(1.0));
     let from = parts.iter().position(|p| *p > 0).unwrap_or(4);
-    let to = if from == 0 { 2 } else { 5 };
-    let said = parts.iter().zip(UNITS).take(to).skip(from);
+    let said = parts.iter().zip(UNITS).skip(from);
     said.map(|(n, unit)| say(if *n == 1 && unit != "span.hours" { one(unit) } else { unit }, &[&group(*n)])).collect::<Vec<_>>().join(" ")
 }
 
@@ -65,6 +64,10 @@ pub(crate) fn progress_file(home: &Path) -> PathBuf {
 /// Set by 333 Standard: the search's input is the window's and ends with it.
 const WINDOW_INPUT: &str = "N333_WINDOW_INPUT";
 
+fn from_window() -> bool {
+    std::env::var(WINDOW_INPUT).is_ok_and(|v| v == "1")
+}
+
 /// The file whose presence stops a search.
 #[must_use]
 pub(crate) fn stop_file(home: &Path) -> PathBuf {
@@ -80,7 +83,7 @@ const QUIT: &str = "quit";
 /// the returned flag says no name is to be made.
 fn watch_input(stop: &Arc<AtomicBool>) -> Arc<AtomicBool> {
     let (enter, gone) = (stop.clone(), Arc::new(AtomicBool::new(false)));
-    let window = std::env::var(WINDOW_INPUT).is_ok_and(|v| v == "1");
+    let window = from_window();
     let ended = gone.clone();
     std::thread::spawn(move || {
         let mut line = String::new();
@@ -110,9 +113,12 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Re
     let rate = naming::rate(threads);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "names a second, shown")]
     let shown_rate = group(rate.round() as u64);
-    n333_modkit::errln!("{}", say("name.looking", &[&want.to_string(), &threads.to_string(), &shown_rate, &span(naming::expected_seconds(want, rate))]));
-    if naming::expected_seconds(want, rate) > naming::LONG {
-        n333_modkit::errln!("{}", say("name.long", &[]));
+    // The window says both itself, and shows what is written here as what went wrong.
+    if !from_window() {
+        n333_modkit::errln!("{}", say("name.looking", &[&want.to_string(), &threads.to_string(), &shown_rate, &span(naming::expected_seconds(want, rate))]));
+        if naming::expected_seconds(want, rate) > naming::LONG {
+            n333_modkit::errln!("{}", say("name.long", &[]));
+        }
     }
     let _ = std::fs::remove_file(stop_file(home));
     let stop = Arc::new(AtomicBool::new(false));
@@ -165,7 +171,7 @@ mod tests {
         assert_eq!(span(8073.0), "2 h 14 min 33 s");
         assert_eq!(span(90_061.0), "1 day 1 h 1 min 1 s");
         assert_eq!(span(400_000.0), "4 days 15 h 6 min 40 s");
-        assert_eq!(span(3.2e8), "10 years 53 days");
+        assert_eq!(span(3.2e8), "10 years 53 days 16 h 53 min 20 s");
         assert_eq!(group(1_234_567), "1,234,567");
         assert_eq!((parse("9"), parse("2"), parse("65"), parse("x")), (Some(9), None, None, None));
     }
