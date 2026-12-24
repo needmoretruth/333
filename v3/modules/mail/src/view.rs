@@ -1,8 +1,9 @@
 //! What the node beside this module says of the network: who is a believer, which
 //! names are one identity's, and which nodes carry.
 
-use crate::core::App;
+use crate::core::{App, Event};
 use n333_run_std::Home;
+use n333_run_std::beside::moved;
 use n333_run_std::control::request;
 use n333_wire::Identity;
 use std::collections::{BTreeSet, HashMap};
@@ -39,6 +40,28 @@ pub(crate) async fn record(app: &App, id: &Identity) -> Option<Vec<u8>> {
 pub(crate) async fn holds(node: &Path, id: &Identity, record: &[u8]) -> bool {
     let ask = format!("record {} {}", id.text(), n333_wire::hex::encode(record));
     request(&Home::new(node.to_path_buf()).control(), &ask).await.is_some_and(|a| a.lines().any(|l| l == "record ok"))
+}
+
+/// Follows the names the user has letters with or decided something of where the
+/// node says they moved (spec/stable.md 12.9): what was decided goes along, and is
+/// kept, since the node forgets a name in time.
+pub(crate) async fn follow(app: &App) -> std::io::Result<()> {
+    let names: BTreeSet<Identity> = {
+        let c = app.core();
+        let with = c.letters.all.values().filter(|k| !k.gone).map(|k| &k.name);
+        c.settings.names.keys().chain(with).map(|n| c.settings.now(n)).filter(|n| !c.own.is(n)).collect()
+    };
+    let mut news = false;
+    for old in names {
+        if let Some(new) = moved(&app.node, &old).await {
+            news |= app.core().settings.moves(old, new);
+        }
+    }
+    if news {
+        app.core().settings.save(&app.dir)?;
+        app.tell(Event::Names);
+    }
+    Ok(())
 }
 
 impl View {

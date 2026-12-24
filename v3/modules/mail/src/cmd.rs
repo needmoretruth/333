@@ -68,8 +68,24 @@ fn text(line: &str) -> String {
     out
 }
 
+/// The name `name` goes by now, by the `moved` lines of `names`.
+fn now<'a>(names: &'a str, name: &'a str) -> &'a str {
+    let mut at = name;
+    for _ in 0..=names.lines().count() {
+        let Some(next) = names.lines().find_map(|l| l.strip_prefix("moved ")?.strip_prefix(at)?.strip_prefix(' ')) else { break };
+        at = next;
+    }
+    at
+}
+
+/// Whether the `letter` line `l` is one with `of`, under whatever name it had then.
+fn with(names: &str, l: &str, of: Option<&str>) -> bool {
+    of.is_none_or(|n| l.split(' ').nth(4).is_some_and(|name| now(names, name) == now(names, n)))
+}
+
 /// What the user calls a name, or the whole of it: it is what an answer needs.
 fn called(names: &str, name: &str) -> String {
+    let name = now(names, name);
     let word = names.lines().find_map(|l| l.strip_prefix("name ")?.strip_prefix(name)?.trim_start().split_once(' ').map(|(_, w)| w));
     word.filter(|w| *w != "-").unwrap_or(name).to_string()
 }
@@ -118,7 +134,7 @@ fn letter(names: &str, line: &str) -> Option<String> {
 }
 
 fn letters(names: &str, lines: &str, of: Option<&str>) -> String {
-    lines.lines().filter(|l| of.is_none_or(|n| l.contains(&format!(" {n} ")))).filter_map(|l| letter(names, l)).collect()
+    lines.lines().filter(|l| with(names, l, of)).filter_map(|l| letter(names, l)).collect()
 }
 
 async fn overview(socket: &Path) -> Result<String, String> {
@@ -179,7 +195,7 @@ async fn read(socket: &Path, who: Option<&str>) -> Result<String, String> {
     let of = who.map(|n| {
         names.lines().find(|l| l.splitn(4, ' ').nth(3).is_some_and(|w| w == n || w.replace(' ', "_") == n)).and_then(|l| l.split(' ').nth(1)).unwrap_or(n)
     });
-    for l in lines.lines().filter(|l| of.is_none_or(|n| l.contains(&format!(" {n} "))) && l.split(' ').nth(3) == Some("in")) {
+    for l in lines.lines().filter(|l| with(&names, l, of) && l.split(' ').nth(3) == Some("in")) {
         if let Some(n) = l.split(' ').nth(1) {
             ask(socket, &format!("read {n}")).await?;
         }

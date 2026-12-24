@@ -261,7 +261,8 @@ async fn answer(app: &Arc<App>, who: &Asker, line: &str) -> String {
         }
         "names" if who.may("names") => {
             let c = app.core();
-            c.settings.names.iter().map(|(id, n)| format!("name {} {} {}\n", id.text(), n.known.word(), n.word.as_deref().unwrap_or("-"))).collect()
+            let names = c.settings.names.iter().map(|(id, n)| format!("name {} {} {}\n", id.text(), n.known.word(), n.word.as_deref().unwrap_or("-")));
+            names.chain(c.settings.moved.iter().map(|(old, new)| format!("moved {} {}\n", old.text(), new.text()))).collect()
         }
         "send-file" | "save" | "call" | "set" | "allow" | "allowed" | "export" | "import" if *who == Asker::User => of_the_user(app, verb, rest, &words).await,
         "names" | "readers" | "send-file" | "save" | "call" | "set" | "allow" | "allowed" | "export" | "import" => NOT_ALLOWED.into(),
