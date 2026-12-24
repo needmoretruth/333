@@ -307,7 +307,7 @@ impl Words {
         if meanwhile(s).is_none() {
             lines.push(tr(lang, "home.goes_on").into());
         }
-        if !s.exact {
+        if !s.exact && known > 0 {
             lines.push(say(lang, "home.sample", &[&count(known as u64)]));
         }
         let mut legend = tr(lang, "home.light").to_string();

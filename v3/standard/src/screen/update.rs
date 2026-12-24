@@ -85,7 +85,7 @@ fn says(cx: &Cx<'_>) -> Option<Says> {
 pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>, ground: Color32) {
     // The settings and the version's page say a newer version themselves, with its button.
     let told = matches!(pages::open_now(ui.ctx()), Page::Settings | Page::Update);
-    if says(cx).is_none_or(|s| told && matches!(s, Says::New(_))) {
+    if !cx.has("update") || says(cx).is_none_or(|s| told && matches!(s, Says::New(_))) {
         return;
     }
     let side = super::side(ui.available_width());

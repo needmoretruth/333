@@ -104,8 +104,10 @@ pub(super) fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
 fn listed(cx: &Cx<'_>) -> Vec<String> {
     let carried = |n: &str| cx.snap.installed.iter().any(|(i, _)| i == n);
     let wanted = |k: &Known| *cx.expert || state(cx, k.name).0 || !k.expert;
+    let there = |n: &str| n333_plugin::names::FEATURES.iter().all(|f| f.module != Some(n) || cx.has(f.name));
     let elsewhere = [crate::entry::TOR, pages::MODULE, crate::update::MODULE];
-    let mut names: Vec<String> = KNOWN.iter().filter(|k| !elsewhere.contains(&k.name) && carried(k.name) && wanted(k)).map(|k| k.name.to_string()).collect();
+    let mut names: Vec<String> =
+        KNOWN.iter().filter(|k| !elsewhere.contains(&k.name) && there(k.name) && carried(k.name) && wanted(k)).map(|k| k.name.to_string()).collect();
     names.extend(cx.snap.installed.iter().filter(|(n, _)| modules::of(n).is_none()).map(|(n, _)| n.clone()));
     names
 }

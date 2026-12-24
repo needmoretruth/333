@@ -1,0 +1,221 @@
+//! A plugin that was looked into and is not installed yet: whose it is, what it
+//! adds, changes and takes away, its modules for who wants to choose among them,
+//! what is asked on its own, and one button.
+
+use super::super::Cx;
+use super::super::parts::picture;
+use super::folded;
+use super::list::{self, Sum};
+use crate::catalog::{Lang, count, say, tr};
+use crate::link::{Order, renames};
+use crate::plugins::{Answers, Ask, Found, is_ours, pixels, short};
+use crate::ui::fonts::strong;
+use crate::ui::tokens;
+use crate::ui::widgets::{ask, banner, button, card, choices, divider, note, option, para, section};
+use egui::{Id, Label, RichText, Ui};
+use n333_plugin::store::{Ask as Question, Refused};
+
+/// What a text of a plugin's maker may take of the page before it is cut.
+const LONG: usize = 1200;
+
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found) {
+    let id = Id::unique(("plugin-answers", &f.dir));
+    // Until they choose, the new name: the old one was seen with this address.
+    let start = || Answers { new_name: true, ..Answers::default() };
+    let mut a: Answers = ui.data(|d| d.get_temp(id)).unwrap_or_else(start);
+    ui.add_space(8.0);
+    who(ui, cx, f);
+    if let Some(why) = f.refused {
+        refused(ui, cx, why);
+        return;
+    }
+    let units = f.units(&a.switched);
+    let sum = Sum::of(cx, &units);
+    changes(ui, cx, &sum);
+    allows(ui, cx, &sum);
+    ui.add_space(14.0);
+    let (lang, t) = (cx.lang, cx.t);
+    let see = say(lang, "plugins.modules.see", &[&count(units.len() as u64)]);
+    if folded(ui, cx, id.with("modules"), &see, tr(lang, "plugins.modules.hide")) {
+        ui.add_space(8.0);
+        if let Some((path, on)) = list::show(ui, cx, "found", &units) {
+            a.switched.insert(path, on);
+        }
+    }
+    let named = renames(cx.snap, f, &a.switched);
+    if named {
+        name(ui, cx, &mut a);
+    }
+    ui.add_space(tokens::GAP_CARD);
+    if !is_ours(f.key.as_deref()) {
+        para(ui, &t, tr(lang, "plugins.own_risk"));
+        ui.add_space(14.0);
+    }
+    let press = tr(lang, if f.old.is_some() { "plugins.update" } else { "plugins.get" });
+    press_and_ask(ui, cx, f, &mut a, (id.with("asking"), press, named));
+    ui.data_mut(|d| d.insert_temp(id, a));
+}
+
+/// The button `press`, and after it what the plugin asks on its own, one thing at a
+/// time; `asked` holds whether it was pressed, `named` whether the name was asked.
+fn press_and_ask(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found, a: &mut Answers, (asked, press, named): (Id, &str, bool)) {
+    let (lang, t) = (cx.lang, cx.t);
+    match choices(ui, &t, Some(press), tr(lang, "plugins.cancel")) {
+        Some(true) => {
+            ui.data_mut(|d| d.insert_temp(asked, true));
+        }
+        Some(false) => cx.orders.push(Order::Plugin(Ask::Leave)),
+        None => {}
+    }
+    if ui.data(|d| d.get_temp(asked)).unwrap_or(false) {
+        let open = f.questions(&a.switched).into_iter().find(|q| !a.yes.contains(&q.word()));
+        match open {
+            None => {
+                let answers = Answers { new_name: a.new_name && named, ..a.clone() };
+                cx.orders.push(Order::Plugin(Ask::Put(answers)));
+                ui.data_mut(|d| d.insert_temp(asked, false));
+            }
+            Some(q) => match question(ui, cx, &q) {
+                Some(true) => drop(a.yes.insert(q.word())),
+                Some(false) => {
+                    ui.data_mut(|d| d.insert_temp(asked, false));
+                }
+                None => {}
+            },
+        }
+    }
+}
+
+/// Asks about one thing on its own. What was answered.
+pub(super) fn question(ui: &Ui, cx: &Cx<'_>, q: &Question) -> Option<bool> {
+    let lang = cx.lang;
+    let name = match q {
+        Question::Setting(name, _) => name.as_str(),
+        Question::Native => "native",
+    };
+    let key = format!("plugins.ask.{name}");
+    let (title, body) = (tr(lang, &key), tr(lang, &format!("{key}.body")));
+    ask(ui, &cx.t, Id::unique(("plugin-question", q.word())), title, body, tr(lang, "plugins.ask.go"), tr(lang, "plugins.cancel"))
+}
+
+/// Its picture, its name, who made it and what it says of itself.
+fn who(ui: &mut Ui, cx: &Cx<'_>, f: &Found) {
+    let (lang, t, m) = (cx.lang, cx.t, &f.opened.manifest);
+    if let Some(p) = &m.picture {
+        picture(ui, cx, &pixels(&f.dir, p), m.name.get(lang.code()), Some(f32::INFINITY));
+        ui.add_space(20.0);
+    }
+    ui.add(Label::new(RichText::new(m.name.get(lang.code())).family(strong()).size(tokens::PAGE_TITLE).color(t.ink)).wrap());
+    ui.add_space(6.0);
+    para(ui, &t, &maker(cx, f));
+    let about: String = m.about.get(lang.code()).chars().take(LONG).collect();
+    if !about.is_empty() {
+        ui.add_space(14.0);
+        note(ui, RichText::new(about).size(tokens::TEXT).line_height(Some(26.0)).color(t.ink));
+    }
+    ui.add_space(22.0);
+}
+
+/// Who made it, as far as its signature says: a name anybody can write is never
+/// shown as known.
+fn maker(cx: &Cx<'_>, f: &Found) -> String {
+    let (lang, said) = (cx.lang, f.opened.manifest.maker.as_str());
+    let version = say(lang, "plugins.version", &[&f.opened.manifest.version]);
+    let who = match &f.key {
+        k if is_ours(k.as_deref()) => tr(lang, "plugins.made.333").to_string(),
+        _ if f.making.is_some() => tr(lang, "plugins.made.here").to_string(),
+        None => tr(lang, "plugins.made.unsigned").to_string(),
+        Some(k) if f.old.as_ref().is_some_and(|o| o.key.as_ref() == Some(k)) => tr(lang, "plugins.made.same").to_string(),
+        Some(k) if said.is_empty() => say(lang, "plugins.made.new", &[&short(k)]),
+        Some(k) => say(lang, "plugins.made.says", &[said, &short(k)]),
+    };
+    format!("{version}. {who}")
+}
+
+fn refused(ui: &mut Ui, cx: &mut Cx<'_>, why: Refused) {
+    let (lang, t) = (cx.lang, cx.t);
+    let key = match why {
+        Refused::Unsigned => "plugins.refused.unsigned",
+        Refused::OtherMaker => "plugins.refused.other",
+    };
+    banner(ui, &t, |ui| {
+        note(ui, RichText::new(tr(lang, key)).size(tokens::TEXT).color(t.ink));
+        ui.add_space(12.0);
+        if button(ui, &t, tr(lang, "plugins.close"), false, true).clicked() {
+            cx.orders.push(Order::Plugin(Ask::Leave));
+        }
+    });
+}
+
+/// How many things a line names before it says how many more there are.
+const NAMED: usize = 12;
+
+/// What it adds, changes and takes away: a line each.
+fn changes(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
+    let (lang, t) = (cx.lang, cx.t);
+    let lines = [("plugins.adds", &sum.adds), ("plugins.sets", &sum.sets), ("plugins.takes", &sum.takes), ("plugins.unknowns", &sum.unknown)];
+    if lines.iter().all(|l| l.1.is_empty()) {
+        para(ui, &t, tr(lang, "plugins.nothing"));
+        return;
+    }
+    card(ui, &t, |ui| {
+        for (i, (key, what)) in lines.iter().filter(|l| !l.1.is_empty()).enumerate() {
+            if i > 0 {
+                divider(ui, &t);
+            }
+            ui.add_space(15.0);
+            let mut words = what.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+            if what.len() > NAMED {
+                words = say(lang, "plugins.more", &[&words, &count((what.len() - NAMED) as u64)]);
+            }
+            let first = RichText::new(tr(lang, key)).family(strong()).size(tokens::TEXT).color(if *key == "plugins.unknowns" { t.quiet } else { t.seal_ink });
+            ui.horizontal_top(|ui| {
+                let wide = if lang == Lang::Ko { 60.0 } else { 84.0 };
+                ui.allocate_ui(egui::vec2(wide, 24.0), |ui| {
+                    ui.set_min_width(wide);
+                    ui.add(Label::new(first).selectable(false));
+                });
+                ui.vertical(|ui| {
+                    note(ui, RichText::new(words).size(tokens::TEXT).line_height(Some(25.0)).color(t.ink));
+                });
+            });
+            ui.add_space(13.0);
+        }
+    });
+}
+
+/// What its programs may use, a sentence each.
+fn allows(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
+    let (lang, t) = (cx.lang, cx.t);
+    if sum.allows.is_empty() {
+        return;
+    }
+    section(ui, &t, tr(lang, "plugins.allows"));
+    card(ui, &t, |ui| {
+        for (i, a) in sum.allows.iter().enumerate() {
+            if i > 0 {
+                divider(ui, &t);
+            }
+            ui.add_space(14.0);
+            note(ui, RichText::new(a).size(tokens::TEXT).color(t.ink));
+            ui.add_space(14.0);
+        }
+    });
+    ui.add_space(8.0);
+    para(ui, &t, tr(lang, "plugins.allows.never"));
+}
+
+/// Whether the node goes on under the name others saw with this computer's address.
+fn name(ui: &mut Ui, cx: &Cx<'_>, a: &mut Answers) {
+    let (lang, t) = (cx.lang, cx.t);
+    section(ui, &t, tr(lang, "plugins.name.title"));
+    para(ui, &t, tr(lang, "plugins.name.why"));
+    ui.add_space(12.0);
+    if option(ui, &t, tr(lang, "plugins.name.new"), tr(lang, "plugins.name.new.about"), a.new_name).clicked() {
+        a.new_name = true;
+    }
+    ui.add_space(8.0);
+    if option(ui, &t, tr(lang, "plugins.name.keep"), tr(lang, "plugins.name.keep.about"), !a.new_name).clicked() {
+        a.new_name = false;
+    }
+}

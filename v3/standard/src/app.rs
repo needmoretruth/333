@@ -1,6 +1,7 @@
 //! The window: reads the link's snapshot each frame, draws the screen, hands
 //! the user's orders to the link, and keeps the window's own choices.
 
+use crate::catalog::Lang;
 use crate::link::{Link, Snapshot};
 use crate::prefs::Prefs;
 use crate::screen::draft::Draft;
@@ -20,7 +21,8 @@ pub struct App {
     home: PathBuf,
     tokens: Tokens,
     applied: Option<bool>,
-    fonts_set: bool,
+    /// The fonts plugins bring, once the window has any at all.
+    fonts: Option<Vec<PathBuf>>,
     /// The expert fields, and the saved settings they started from.
     draft: Draft,
     draft_base: Draft,
@@ -32,6 +34,8 @@ pub struct App {
     guess: Option<crate::country::Guess>,
     /// Whether the window has drawn itself.
     opened: bool,
+    /// The change of the window's own choices for a plugin last read.
+    window: u64,
 }
 
 impl App {
@@ -47,18 +51,20 @@ impl App {
             home,
             tokens: tokens::light(),
             applied: None,
-            fonts_set: false,
+            fonts: None,
             draft: empty.clone(),
             draft_base: empty,
             ring: (None, f64::MIN),
             scene: screen::home::Scene::default(),
             guess: crate::country::guess(),
             opened: false,
+            window: 0,
         }
     }
 
     fn theme(&mut self, ctx: &egui::Context) {
         self.tokens = tokens_for(ctx, self.prefs.theme);
+        self.link.programs.drawn_dark(self.tokens.dark);
         if self.applied != Some(self.tokens.dark) {
             self.applied = Some(self.tokens.dark);
             apply(ctx, &self.tokens);
@@ -73,6 +79,21 @@ impl App {
                 self.draft = saved.clone();
             }
             self.draft_base = saved;
+        }
+    }
+
+    /// Reads the window's own choices again when a plugin changed them. A language
+    /// whose plugin went is drawn as the desktop asks.
+    fn follow_plugins(&mut self, snap: &Snapshot) {
+        if snap.plugins.window != self.window {
+            self.window = snap.plugins.window;
+            self.prefs = Prefs::load(&self.prefs_path);
+        }
+        if !Lang::all().iter().any(|l| l.0 == self.prefs.lang) {
+            self.prefs.lang = Lang::of_desktop();
+        }
+        if !snap.plugins.has("expert") {
+            self.prefs.expert = false;
         }
     }
 
@@ -163,19 +184,26 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.link.programs.end();
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         // New fonts apply from the next frame, and the first frame has none to draw with.
-        if !self.fonts_set {
-            self.fonts_set = true;
-            ctx.set_fonts(fonts::definitions());
+        let wanted = crate::plugins::fonts(&self.link.snapshot().plugins.plan);
+        if self.fonts.as_ref() != Some(&wanted) {
+            ctx.set_fonts(fonts::definitions(&wanted));
             ctx.request_repaint();
-            return;
+            if self.fonts.replace(wanted).is_none() {
+                return;
+            }
         }
         self.theme(&ctx);
         let t = self.tokens;
         let snap = self.link.snapshot();
         self.follow(&snap);
+        self.follow_plugins(&snap);
         let ring = self.ring(ctx.input(|i| i.time), &snap);
         let (mut expert, mut mine) = (self.prefs.expert, self.prefs.mine);
         let mut cx = Cx {
@@ -192,6 +220,7 @@ impl eframe::App for App {
             orders: Vec::new(),
             ring,
             guess: self.guess.as_ref(),
+            programs: &self.link.programs,
         };
         window(ui, &mut cx);
         let (orders, new_lang, new_theme) = (std::mem::take(&mut cx.orders), cx.new_lang, cx.new_theme);

@@ -100,7 +100,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             ui.add_space(14.0);
             divider(ui, &t);
         }
-        super::tag::rows(ui, cx);
+        if cx.has("tags") {
+            super::tag::rows(ui, cx);
+        }
         super::backup::door(ui, cx);
     });
 }

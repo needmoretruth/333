@@ -1,8 +1,9 @@
 //! The words of the window, read from `catalog.txt`, so wording and new
-//! languages never touch code.
+//! languages never touch code. A plugin's words lie over them ([`lay_over`]).
 
-use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
 
 const CATALOG: &str = include_str!("../catalog.txt");
 
@@ -13,10 +14,12 @@ pub enum Lang {
     En,
     /// Korean.
     Ko,
+    /// One a plugin added, by its code: what it has no words for is in English.
+    Added(&'static str),
 }
 
 impl Lang {
-    /// Every language, in the order the switch shows them.
+    /// Every language the app comes with, in the order the switch shows them.
     pub const ALL: [Self; 2] = [Self::En, Self::Ko];
 
     /// The section name in the catalogue and the word in the preferences file.
@@ -25,13 +28,22 @@ impl Lang {
         match self {
             Self::En => "en",
             Self::Ko => "ko",
+            Self::Added(code) => code,
         }
+    }
+
+    /// Every language there is, with its name in itself.
+    #[must_use]
+    pub fn all() -> Vec<(Self, &'static str)> {
+        let own = [(Self::En, tr(Self::En, "lang.en")), (Self::Ko, tr(Self::Ko, "lang.ko"))];
+        let over = OVER.read().unwrap_or_else(PoisonError::into_inner);
+        own.into_iter().chain(over.names.iter().map(|(code, name)| (Self::Added(code), *name))).collect()
     }
 
     /// The language with this code.
     #[must_use]
     pub fn of_code(code: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|l| l.code() == code)
+        Self::all().into_iter().map(|l| l.0).find(|l| l.code() == code)
     }
 
     /// The language the desktop asks for (`LANG`, `LC_ALL`, `LC_MESSAGES`), else English.
@@ -61,15 +73,93 @@ fn table() -> &'static Table {
     })
 }
 
+/// The words of plugins, over the app's own.
+struct Over {
+    /// By the language's code and the key.
+    words: Option<HashMap<(&'static str, &'static str), &'static str>>,
+    /// The languages they add.
+    names: Vec<(&'static str, &'static str)>,
+}
+
+static OVER: RwLock<Over> = RwLock::new(Over { words: None, names: Vec::new() });
+
+/// `text`, kept as long as the program runs, once however often it is asked for.
+fn kept(text: &str) -> &'static str {
+    static KEPT: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
+    let mut all = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let all = all.get_or_insert_default();
+    if let Some(k) = all.get(text) {
+        return k;
+    }
+    let k: &'static str = Box::leak(text.to_string().into_boxed_str());
+    all.insert(k);
+    k
+}
+
+/// What tells the user which way the node goes, who sees this computer's address
+/// and what a plugin does, by how its keys begin: only 333 says it.
+const OWN: [&str; 14] =
+    ["way.", "kill.", "next.", "node.", "leave.", "tor.", "vpn.", "plugins.", "home.vpn_off", "home.tor", "home.no_way", "home.soon.", "error.", "nano."];
+
+/// One file of words of a plugin.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sheet {
+    /// The language's code.
+    pub language: String,
+    /// Its name in itself, for one the app does not have.
+    pub name: String,
+    /// The file: `key = words` on each line.
+    pub file: PathBuf,
+    /// Made by 333: it may say everything.
+    pub ours: bool,
+}
+
+/// Lays the words of `sheets` over the app's own, the first over the others, in
+/// place of those laid before.
+pub fn lay_over(sheets: &[Sheet]) {
+    let own = table();
+    let (mut words, mut names) = (HashMap::new(), Vec::<(&'static str, &'static str)>::new());
+    for s in sheets.iter().rev() {
+        let code = kept(&s.language);
+        let added = !Lang::ALL.iter().any(|l| l.code() == code);
+        let Ok(text) = std::fs::read_to_string(&s.file) else { continue };
+        for (key, said) in text.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| l.split_once('=')) {
+            let (key, said) = (key.trim(), said.trim());
+            let Some(english) = own.get(&("en", key)) else { continue };
+            // A figure must not go missing, and what only 333 says it says itself.
+            let fits = english.matches("{}").count() == said.matches("{}").count();
+            if !said.is_empty() && fits && (s.ours || !OWN.iter().any(|p| key.starts_with(p))) {
+                words.insert((code, kept(key)), kept(said));
+            }
+        }
+        if added {
+            names.retain(|n| n.0 != code);
+            names.push((code, kept(if s.name.is_empty() { &s.language } else { &s.name })));
+        }
+    }
+    names.sort_unstable();
+    let mut over = OVER.write().unwrap_or_else(PoisonError::into_inner);
+    *over = Over { words: Some(words).filter(|w| !w.is_empty()), names };
+}
+
+/// Every word a plugin may say another way, in English, a `key = words` line each.
+#[must_use]
+pub fn english() -> String {
+    let all = CATALOG.split_once("[en]").and_then(|(_, r)| r.split_once("\n[")).map_or("", |(en, _)| en);
+    let may = |l: &&str| l.starts_with('#') || !OWN.iter().any(|p| l.starts_with(p));
+    all.trim_start().lines().filter(may).fold(String::new(), |out, l| out + l + "\n")
+}
+
 /// The text of `key` in `lang`; English when the language lacks it, and the key
 /// itself when English does too (a test rules that out for every key in use).
 #[must_use]
 pub fn tr(lang: Lang, key: &str) -> &'static str {
+    if let Some(w) = OVER.read().unwrap_or_else(PoisonError::into_inner).words.as_ref().and_then(|w| w.get(&(lang.code(), key))) {
+        return w;
+    }
     let t = table();
-    t.get(&(lang.code(), key)).or_else(|| t.get(&("en", key))).copied().unwrap_or_else(|| {
-        // Leaked once per unknown key, so the screen shows what is missing.
-        Box::leak(key.to_string().into_boxed_str())
-    })
+    // An unknown key is shown itself, so the screen says what is missing.
+    t.get(&(lang.code(), key)).or_else(|| t.get(&("en", key))).copied().unwrap_or_else(|| kept(key))
 }
 
 /// The space a line does not break at.

@@ -129,6 +129,29 @@ impl Scene {
         self.coming = Some((want, done));
     }
 
+    /// Keeps how much room the words took. The figure stays where it is while the words
+    /// of a round come and go.
+    fn took(&mut self, ui: &Ui, took: f32, spoke: (f32, bool)) {
+        let took = if spoke == self.spoke { took.max(self.words) } else { took };
+        self.spoke = spoke;
+        if (took - self.words).abs() > 0.5 {
+            self.words = took;
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// Moves the picture on, or puts it away where a plugin took it: how many nodes it
+    /// shows, and how many of them have not prayed yet.
+    fn shown(&mut self, ui: &Ui, cx: &Cx<'_>, stage: &Stage, drawn: bool) -> (usize, usize) {
+        if !drawn {
+            self.graph = Graph::default();
+            return (0, 0);
+        }
+        self.step(ui, cx, stage);
+        let (known, prayed) = self.graph.counts();
+        (known + 1, known - prayed)
+    }
+
     /// Moves the picture on to now and asks for the next frame when it needs one.
     fn step(&mut self, ui: &Ui, cx: &Cx<'_>, stage: &Stage) {
         let now = ui.input(|i| i.time);
@@ -572,17 +595,22 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let stage = Stage::of(&cx.snap.node, status, cx.snap.has_identity, stage::waited(ui, status));
     let epoch = cx.snap.status.as_ref().map_or_else(|| cx.snap.epoch_by_clock(), |s| s.epoch);
     let record = Record::of(&cx.snap.prayers, epoch);
-    scene.step(ui, cx, &stage);
-    let (known, prayed) = scene.graph.counts();
     let wide = ui.available_width() >= WIDE;
-    let words = Words::of(cx, &stage, &record, *cx.mine, (known + 1, known - prayed), wide);
+    // Without the picture none of its lights are placed, and nothing moves.
+    let drawn = cx.has("picture");
+    let shown = scene.shown(ui, cx, &stage, drawn);
+    let words = Words::of(cx, &stage, &record, *cx.mine && drawn, shown, wide);
     let foot = if wide { 44.0 } else { 20.0 };
     // The words take what they need and the picture the rest; a window too small for both scrolls.
     let room = ui.clip_rect().height() - tokens::HEADER;
     let tall = (room - scene.words - foot).max(if wide { 300.0 } else { 264.0 });
     let whole = ui.max_rect().width();
-    let (area, _) = ui.allocate_exact_size(vec2(whole, tall), Sense::hover());
-    picture(ui, cx, &mut scene, area, &record, &words, wide);
+    if drawn {
+        let (area, _) = ui.allocate_exact_size(vec2(whole, tall), Sense::hover());
+        picture(ui, cx, &mut scene, area, &record, &words, wide);
+    } else {
+        ui.add_space((room * 0.12).max(18.0));
+    }
     let from = ui.cursor().top();
     ui.add_space(if wide && words.notice.is_none() { 4.0 } else { 14.0 });
     let pressed = if wide {
@@ -607,15 +635,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     } else if scene.about {
         about(ui, cx, &mut scene, &pressed);
     }
-    let took = ui.cursor().top() - from;
-    // The figure stays where it is while the words of a round come and go.
-    let spoke = (whole.round(), words.prayer);
-    let took = if spoke == scene.spoke { took.max(scene.words) } else { took };
-    scene.spoke = spoke;
-    if (took - scene.words).abs() > 0.5 {
-        scene.words = took;
-        ui.ctx().request_repaint();
-    }
+    scene.took(ui, ui.cursor().top() - from, (whole.round(), words.prayer));
     *cx.scene = scene;
 }
 

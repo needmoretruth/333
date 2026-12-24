@@ -15,7 +15,9 @@ mod me;
 mod modules;
 mod name;
 mod names;
-mod pages;
+pub mod pages;
+mod parts;
+mod plugins;
 mod read;
 mod share;
 mod tag;
@@ -60,6 +62,17 @@ pub struct Cx<'a> {
     pub ring: Option<f32>,
     /// Where the machine appears to be, from its time zone (the Tor warning).
     pub guess: Option<&'a crate::country::Guess>,
+    /// The programs of the plugins.
+    pub programs: &'a crate::programs::Programs,
+}
+
+impl Cx<'_> {
+    /// Whether the feature `name` of the app is there (`n333_plugin::names::FEATURES`):
+    /// a plugin or the user can take one away.
+    #[must_use]
+    pub fn has(&self, name: &str) -> bool {
+        self.snap.plugins.has(name)
+    }
 }
 
 /// Whether the explanation `id` is open; toggled by its "i".
@@ -147,15 +160,20 @@ pub const fn side(width: f32) -> i8 {
     if width >= 700.0 { tokens::PAGE * 2 } else { tokens::PAGE }
 }
 
+/// Whether the first screen shows.
+fn on_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
+    !first::wanted(cx) && !backup::fresh(cx) && pages::is_home(ui, cx)
+}
+
 /// Whether the picture of the first screen fills the window.
 pub fn on_picture(ui: &mut Ui, cx: &Cx<'_>) -> bool {
-    !first::wanted(cx) && !backup::fresh(cx) && pages::is_home(ui, cx)
+    cx.has("picture") && on_home(ui, cx)
 }
 
 /// The language and the theme.
 fn look(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let choices: Vec<(Lang, &str)> = Lang::ALL.iter().map(|l| (*l, tr(lang, if *l == Lang::En { "lang.en" } else { "lang.ko" }))).collect();
+    let choices = Lang::all();
     if let Some(l) = segments(ui, &t, Id::unique("lang"), &choices, lang) {
         cx.new_lang = Some(l);
     }
@@ -188,16 +206,24 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
         let name = tr(cx.lang, "home.look");
         row(ui, tokens::ROW, |ui| drop(widgets::line(ui, RichText::new(name).size(tokens::TEXT))), |ui| look(ui, cx));
     });
-    update::door(ui, cx);
+    if cx.has("update") {
+        update::door(ui, cx);
+    }
+    plugins::door(ui, cx);
+    pages::added(ui, cx);
+    parts::at(ui, cx, "settings");
     modules::list(ui, cx);
     if pages::carried(cx) {
         pages::doors(ui, cx);
     }
-    ui.add_space(tokens::GAP_CARD);
-    expert_switch(ui, cx);
+    if cx.has("expert") {
+        ui.add_space(tokens::GAP_CARD);
+        expert_switch(ui, cx);
+    }
     if *cx.expert {
         expert::figures(ui, cx);
         expert::settings(ui, cx);
+        parts::at(ui, cx, "expert");
     }
 }
 
@@ -281,14 +307,16 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     };
     ui.with_layout(Layout::top_down(Align::Min), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
+        plugins::dropped(ui, cx);
         // A home without an identity makes one here first.
         let first = first::wanted(cx);
         column(ui, f32::INFINITY, &mut |ui| header(ui, cx));
         // The backup of a name just made comes before everything else.
         let made = !first && backup::fresh(cx);
-        if on_picture(ui, cx) {
+        if on_home(ui, cx) {
             first::restored(ui, cx);
             home::show(ui, cx);
+            parts::at(ui, cx, "home");
             return;
         }
         column(ui, tokens::PAGE_WIDTH, &mut |ui| {

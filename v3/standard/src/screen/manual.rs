@@ -180,7 +180,8 @@ pub(super) fn side(ui: &mut Ui, cx: &Cx<'_>, right: f32) {
 /// The short explanation of the row `key`, and the way into the manual.
 fn short(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
     let Some((page, section)) = manual::find(cx.lang, key) else { return };
-    let Some(s) = manual::pages(cx.lang).get(page).and_then(|p| p.sections.get(section)) else { return };
+    let all = manual::pages(cx.lang);
+    let Some(s) = all.get(page).and_then(|p| p.sections.get(section)) else { return };
     ui.spacing_mut().item_spacing.y = 0.0;
     let to = blocks(ui, cx, &s.brief, SMALL);
     ui.add_space(6.0);
@@ -231,7 +232,7 @@ pub fn reading(ctx: &Context) -> bool {
 /// The way into the manual from the header.
 pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    if reading(ui.ctx()) {
+    if reading(ui.ctx()) || !cx.has("manual") {
         return;
     }
     if quiet_button(ui, &t, tr(lang, "manual.title")).clicked() {
@@ -417,9 +418,9 @@ fn contents(ui: &mut Ui, cx: &Cx<'_>, at: At, whole: bool) {
     let mut part = "";
     for (i, p) in all.iter().enumerate() {
         if p.part != part {
-            part = p.part;
+            part = &p.part;
             ui.add_space(24.0);
-            ui.add(Label::new(RichText::new(tr(lang, part)).size(tokens::META).color(t.faint)).selectable(false));
+            ui.add(Label::new(RichText::new(p.part_in(lang)).size(tokens::META).color(t.faint)).selectable(false));
             ui.add_space(6.0);
         }
         let here = !whole && at.page.unwrap_or(0) == i;
@@ -468,13 +469,14 @@ fn entry(ui: &mut Ui, t: &Tokens, name: &str, here: bool, whole: bool) -> bool {
 fn found(ui: &mut Ui, cx: &Cx<'_>, query: &str, whole: bool) {
     let (lang, t) = (cx.lang, cx.t);
     let hits = manual::search(lang, query);
+    let all = manual::pages(lang);
     if hits.is_empty() {
         widgets::note(ui, RichText::new(tr(lang, "manual.none")).size(tokens::LABEL).color(t.dim));
         return;
     }
     let lines = |ui: &mut Ui| {
         for (i, h) in hits.iter().enumerate() {
-            let Some((p, s)) = manual::pages(lang).get(h.page).and_then(|p| Some((p, p.sections.get(h.section)?))) else { continue };
+            let Some((p, s)) = all.get(h.page).and_then(|p| Some((p, p.sections.get(h.section)?))) else { continue };
             if whole && i > 0 {
                 divider(ui, &t);
             }
@@ -535,6 +537,11 @@ fn blocks(ui: &mut Ui, cx: &Cx<'_>, all: &[Block], size: (f32, f32)) -> Option<S
                     .or(to);
             }
             Block::Table(rows) => to = table(ui, &t, rows).or(to),
+            Block::Picture(pixels, alt) => {
+                ui.add_space(6.0);
+                super::parts::picture(ui, cx, pixels, alt, None);
+                ui.add_space(6.0);
+            }
             Block::Figure(name, alt) => {
                 ui.add_space(6.0);
                 figures::draw(ui, cx, name, alt);

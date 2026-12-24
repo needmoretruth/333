@@ -220,7 +220,7 @@ fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank, expert: bool) {
 /// before one of them says something, which leaves nothing to show.
 pub(super) fn sample(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let Some(s) = cx.snap.status.as_ref() else { return };
+    let Some(s) = cx.snap.status.as_ref().filter(|_| cx.has("tags")) else { return };
     let (counted, tagged) = s.tags;
     if counted == 0 || (tagged == 0 && !*cx.expert) {
         return;

@@ -35,9 +35,10 @@ pub fn figure() -> FontFamily {
     strong()
 }
 
-/// Every font and family the window uses.
+/// Every font and family the window uses, and those of plugins, `added`, for the
+/// letters the app's own have none for. Each was read through when it was opened.
 #[must_use]
-pub fn definitions() -> FontDefinitions {
+pub fn definitions(added: &[std::path::PathBuf]) -> FontDefinitions {
     let mut fonts = FontDefinitions::empty();
     let faces = [
         ("text", TEXT),
@@ -51,7 +52,15 @@ pub fn definitions() -> FontDefinitions {
     for (name, bytes) in faces {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
     }
-    let family = |faces: &[&str]| faces.iter().map(|f| (*f).to_string()).collect::<Vec<_>>();
+    let mut more = Vec::new();
+    for at in added {
+        if let Ok(bytes) = std::fs::read(at) {
+            let name = at.to_string_lossy().into_owned();
+            fonts.font_data.insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
+            more.push(name);
+        }
+    }
+    let family = |faces: &[&str]| faces.iter().map(|f| (*f).to_string()).chain(more.iter().cloned()).collect::<Vec<_>>();
     fonts.families.insert(FontFamily::Proportional, family(&["text", "hangul"]));
     fonts.families.insert(medium(), family(&["text-medium", "hangul-medium", "hangul"]));
     fonts.families.insert(strong(), family(&["text-strong", "hangul-strong", "hangul"]));

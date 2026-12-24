@@ -12,7 +12,7 @@
 //! ```text
 //! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang en|ko]
 //!              [--theme system|dark|light] [--expert on|off] [--size WxH]
-//!              [--manual PAGE]
+//!              [--manual PAGE] [--page PAGE] [FILE.333plugin]
 //! 333-standard --version
 //! 333-standard [--home DIR] --tell | --update-now | --settle   (no window: see
 //!              n333_standard::update)
@@ -49,6 +49,9 @@ struct Args {
     /// What to do instead of opening a window.
     unseen: Option<fn(&std::path::Path, &std::path::Path)>,
     manual: Option<String>,
+    page: Option<String>,
+    /// A plugin's file to look into.
+    plugin: Option<PathBuf>,
 }
 
 /// The `333-nano` beside this program, else the one on the PATH.
@@ -64,7 +67,19 @@ fn size(word: &str) -> Option<[f32; 2]> {
 
 fn args() -> Result<Args, String> {
     let home = n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"));
-    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None, unseen: None, manual: None };
+    let mut a = Args {
+        home,
+        nano: nano_beside(),
+        start: true,
+        lang: None,
+        theme: None,
+        expert: None,
+        size: None,
+        unseen: None,
+        manual: None,
+        page: None,
+        plugin: None,
+    };
     let mut it = std::env::args().skip(1);
     while let Some(w) = it.next() {
         let mut value = || it.next().ok_or_else(|| w.clone());
@@ -80,6 +95,8 @@ fn args() -> Result<Args, String> {
             "--update-now" => a.unseen = Some(update::unseen),
             "--settle" => a.unseen = Some(update::settle),
             "--manual" => a.manual = Some(value()?),
+            "--page" => a.page = Some(value()?),
+            _ if !w.starts_with('-') && w.ends_with(&format!(".{}", n333_plugin::ENDING)) => a.plugin = Some(PathBuf::from(w)),
             _ => return Err(w),
         }
     }
@@ -119,6 +136,9 @@ fn main() -> ExitCode {
         f(&a.nano, &a.home);
         return ExitCode::SUCCESS;
     }
+    // Before the choices are read: one can be a language a plugin adds.
+    let plan = n333_plugin::store::Plan::read(&n333_plugin::store::Store::of(&a.home));
+    n333_standard::plugins::show_words(&plan);
     let mut prefs = Prefs::load(&Prefs::path(&a.home));
     prefs.lang = a.lang.unwrap_or(prefs.lang);
     prefs.theme = a.theme.unwrap_or(prefs.theme);
@@ -134,7 +154,14 @@ fn main() -> ExitCode {
                 n333_standard::screen::manual::open_at(&cc.egui_ctx, &page);
             }
             let ctx = cc.egui_ctx.clone();
+            if let Some(page) = a.page {
+                n333_standard::screen::pages::open_at(&cc.egui_ctx, &page);
+            }
             let link = link::Link::start(home.clone(), nano, start, Box::new(move || ctx.request_repaint()));
+            if let Some(file) = a.plugin {
+                n333_standard::screen::pages::open_at(&cc.egui_ctx, "plugins");
+                link.send(link::Order::Plugin(n333_standard::plugins::Ask::Look(file)));
+            }
             Ok(Box::new(app::App::new(link, home, prefs)))
         }),
     );

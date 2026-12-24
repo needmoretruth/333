@@ -1,0 +1,256 @@
+//! The plugins: the ones 333 made with one button each, a file somebody handed
+//! over, what is installed with its switches, what the app comes with that can be
+//! switched off, and making and saving one. What was looked into takes the page
+//! until its user has answered ([`found`]). Nothing here can be changed or hidden
+//! by a plugin.
+
+mod found;
+mod gallery;
+mod installed;
+mod list;
+mod own;
+
+use super::choose::{self, Chosen};
+use super::pages::{self, Page};
+use super::{Cx, explained};
+use crate::catalog::{say, tr};
+use crate::link::Order;
+use crate::plugins::{Ask, Doing, Trouble};
+use crate::ui::fonts::strong;
+use crate::ui::tokens;
+use crate::ui::widgets::{self, banner, button, card, note, panel, para, section, wait_run};
+use egui::{Id, Label, RichText, Ui};
+use n333_plugin::names;
+use std::path::PathBuf;
+
+/// The words of a module kind's, a setting's or a feature's name in the catalogue.
+pub(super) fn named(cx: &Cx<'_>, what: &str, name: &str) -> &'static str {
+    tr(cx.lang, &format!("plugins.{what}.{name}"))
+}
+
+/// What a value of a setting is called in the window: on, off, or its own word.
+pub(super) fn valued(cx: &Cx<'_>, name: &str, value: &str) -> String {
+    match names::setting(name).map(|s| s.values) {
+        Some(names::Values::Switch) => tr(cx.lang, if value == "on" { "plugins.on" } else { "plugins.off" }).to_string(),
+        Some(names::Values::Number(..)) => value.parse().map_or_else(|_| value.to_string(), crate::catalog::count),
+        Some(names::Values::Words([])) => {
+            crate::catalog::Lang::all().into_iter().find(|l| l.0.code() == value).map_or_else(|| value.to_string(), |l| l.1.to_string())
+        }
+        _ => {
+            let key = format!("plugins.value.{name}.{value}");
+            tr(cx.lang, &key).to_string()
+        }
+    }
+}
+
+/// The way to this page from the settings.
+pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let on = cx.snap.plugins.plan.plugins.iter().filter(|p| p.entry.on).count();
+    let about = if on == 0 { tr(lang, "plugins.about").to_string() } else { say(lang, "plugins.about.on", &[&crate::catalog::count(on as u64)]) };
+    ui.add_space(tokens::GAP_CARD);
+    // The first line of the card; under it the pages plugins bring.
+    let pressed = card(ui, &t, |ui| {
+        explained(ui, cx, "plugins.title", tr(lang, "plugins.title"), &about, |ui| button(ui, &t, tr(lang, "plugins.open"), false, true).clicked())
+    });
+    if pressed {
+        pages::open(ui, Page::Plugins);
+    }
+}
+
+/// A file dropped anywhere on the window that is a plugin: looked into, on this page.
+pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) {
+    let ours =
+        |p: &str| p.to_ascii_lowercase().ends_with(&format!(".{}", n333_plugin::ENDING)) || std::path::Path::new(p).join(n333_plugin::MANIFEST).is_file();
+    if cx.snap.has_identity
+        && let Some(p) = choose::dropped(ui).filter(|p| ours(p))
+    {
+        look(ui, cx, &p);
+    }
+}
+
+fn look(ui: &Ui, cx: &mut Cx<'_>, path: &str) {
+    cx.orders.push(Order::Plugin(Ask::Look(PathBuf::from(path))));
+    pages::open(ui, Page::Plugins);
+}
+
+/// The page.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    if let Some(f) = cx.snap.plugins.found.clone() {
+        found::show(ui, cx, &f);
+        return;
+    }
+    let some = !cx.snap.plugins.plan.plugins.is_empty();
+    section(ui, &t, tr(lang, if some { "plugins.installed" } else { "plugins.title" }));
+    doing(ui, cx);
+    went_wrong(ui, cx);
+    installed::show(ui, cx);
+    gallery::show(ui, cx);
+    hand_over(ui, cx);
+    own::features(ui, cx);
+    own::make(ui, cx);
+}
+
+/// What goes on now because of a plugin: in the words of what it does, never as
+/// something to wait for without a reason.
+fn doing(ui: &mut Ui, cx: &Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let to_tor = matches!(cx.snap.way.as_ref().map(|w| &w.way), Some(n333_modkit::Way::Tor(_)))
+        && match &cx.snap.node {
+            crate::link::Node::Starting | crate::link::Node::Restarting => true,
+            crate::link::Node::Running => cx.snap.status.as_ref().is_some_and(|s| matches!(s.transport, Some((_, false)))),
+            _ => false,
+        };
+    let key = match &cx.snap.plugins.doing {
+        Some(Doing::Look) => "plugins.doing.look",
+        Some(Doing::Save) => "plugins.doing.save",
+        Some(Doing::Put) if !to_tor => "plugins.doing.put",
+        // On the card of the plugin itself.
+        Some(Doing::Get(_)) => return,
+        _ if to_tor => "plugins.doing.tor",
+        _ => return,
+    };
+    panel(ui, &t, |ui| {
+        ui.add(Label::new(RichText::new(tr(lang, key)).family(strong()).size(tokens::SECTION).color(t.ink)).wrap().selectable(false));
+        ui.add_space(12.0);
+        wait_run(ui, &t);
+        if key == "plugins.doing.tor" {
+            ui.add_space(10.0);
+            para(ui, &t, tr(lang, "plugins.doing.tor.under"));
+        }
+    });
+    ui.add_space(tokens::GAP_CARD);
+}
+
+/// The sentence of `trouble`, and under it what it is about, for a maker.
+fn trouble(ui: &mut Ui, cx: &Cx<'_>, w: &Trouble) {
+    let (lang, t) = (cx.lang, cx.t);
+    let whole = say(lang, w.key, &[&w.about]);
+    note(ui, RichText::new(&whole).size(tokens::TEXT).color(t.ink));
+    // Where the sentence has no place for it: a maker needs it word for word.
+    if !w.about.is_empty() && !tr(lang, w.key).contains("{}") {
+        ui.add_space(4.0);
+        ui.add(Label::new(RichText::new(&w.about).size(tokens::META).color(t.dim)).wrap());
+    }
+}
+
+/// What went wrong last, until its user has read it.
+fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let Some(w) = cx.snap.plugins.trouble.clone() else { return };
+    let (lang, t) = (cx.lang, cx.t);
+    banner(ui, &t, |ui| {
+        trouble(ui, cx, &w);
+        ui.add_space(12.0);
+        if button(ui, &t, tr(lang, "plugins.close"), false, true).clicked() {
+            cx.orders.push(Order::Plugin(Ask::Leave));
+        }
+    });
+    ui.add_space(tokens::GAP_CARD);
+}
+
+/// A file somebody handed over: dropped on the window or chosen.
+fn hand_over(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let (id, by_hand) = (Id::unique("plugins-file"), Id::unique("plugins-file-by-hand"));
+    match choose::answer(ui, id) {
+        Some(Chosen::Path(p)) => look(ui, cx, &p),
+        Some(Chosen::NoWindow) => {
+            ui.data_mut(|d| d.insert_temp(by_hand, String::new()));
+        }
+        _ => {}
+    }
+    let held = choose::held_over(ui);
+    section(ui, &t, tr(lang, "plugins.file.title"));
+    panel(ui, &t, |ui| {
+        let words = |ui: &mut Ui| {
+            let key = if held {
+                "plugins.file.drop"
+            } else if choose::takes_a_drop() {
+                "plugins.file.about"
+            } else {
+                "plugins.file.choose.about"
+            };
+            note(ui, RichText::new(tr(lang, key)).size(tokens::TEXT).color(t.ink));
+            ui.add_space(4.0);
+            para(ui, &t, tr(lang, "plugins.file.offline"));
+        };
+        let press = tr(lang, "plugins.file.choose");
+        let pressed = beside(ui, words, widgets::button_width(ui, press), |ui| button(ui, &t, press, false, true).clicked());
+        if pressed {
+            choose::ask(ui, id, press, true);
+        }
+        // The system has no window to choose in: written by hand.
+        if let Some(mut path) = ui.data(|d| d.get_temp::<String>(by_hand)) {
+            ui.add_space(14.0);
+            let r = widgets::field(ui, &t, &mut path, tr(lang, "plugins.file.path"), ui.available_width(), 1);
+            if r.lost_focus() && !path.trim().is_empty() {
+                look(ui, cx, path.trim());
+            }
+            ui.data_mut(|d| d.insert_temp(by_hand, path));
+        }
+    });
+}
+
+/// `words` with a control `need` wide at their right, or under them where there is
+/// no room for both.
+pub(super) fn beside<R>(ui: &mut Ui, words: impl FnOnce(&mut Ui), need: f32, control: impl FnOnce(&mut Ui) -> R) -> R {
+    let whole = ui.available_width();
+    if whole - need - 24.0 < 280.0 {
+        words(ui);
+        ui.add_space(14.0);
+        return control(ui);
+    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 24.0;
+        ui.vertical(|ui| {
+            ui.set_width(whole - need - 24.0);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            words(ui);
+        });
+        control(ui)
+    })
+    .inner
+}
+
+/// Whether what `id` names is unfolded; pressed, its line folds it or not.
+fn folded(ui: &mut Ui, cx: &Cx<'_>, id: Id, open: &str, close: &str) -> bool {
+    let is = super::open_state(ui, id);
+    if widgets::edge_button(ui, &cx.t, if is { close } else { open }).clicked() {
+        ui.data_mut(|d| d.insert_temp(id, !is));
+        ui.ctx().request_repaint();
+    }
+    is
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::catalog::{Lang, tr};
+    use n333_plugin::names::{FEATURES, SETTINGS, Values};
+
+    #[test]
+    fn everything_a_plugin_names_has_its_words() {
+        let has = |key: &str| {
+            for lang in Lang::ALL {
+                assert_ne!(tr(lang, key), key, "{lang:?}");
+            }
+        };
+        for s in SETTINGS {
+            has(&format!("plugins.setting.{}", s.name));
+            if let Values::Words(words) = s.values {
+                words.iter().for_each(|w| has(&format!("plugins.value.{}.{w}", s.name)));
+            }
+            if s.asks.is_some() {
+                has(&format!("plugins.ask.{}", s.name));
+                has(&format!("plugins.ask.{}.body", s.name));
+            }
+        }
+        for f in FEATURES {
+            has(&format!("plugins.feature.{}", f.name));
+            has(&format!("plugins.feature.{}.about", f.name));
+        }
+        for a in ["facts", "site", "any", "near", "settings", "notice", "messages", "unknown", "folder"] {
+            has(&format!("plugins.allow.{a}"));
+        }
+    }
+}

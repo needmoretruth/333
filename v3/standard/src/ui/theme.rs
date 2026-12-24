@@ -26,6 +26,16 @@ impl Theme {
             _ => None,
         }
     }
+
+    /// The word [`Self::of_word`] reads.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Dark => "dark",
+            Self::Light => "light",
+        }
+    }
 }
 
 /// The colours for `theme` now: the desktop's choice when it says one, else

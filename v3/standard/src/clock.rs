@@ -13,7 +13,7 @@ fn time_in(lang: Lang, unix: u64, tz: &TimeZone) -> String {
     let Some(z) = zoned(unix, tz) else { return String::new() };
     let (half, hour) = (if z.hour() < 12 { "clock.am" } else { "clock.pm" }, (z.hour() + 11) % 12 + 1);
     match lang {
-        Lang::En => say(lang, half, &[&say(lang, "clock.minute", &[&hour.to_string(), &format!("{:02}", z.minute())])]),
+        Lang::En | Lang::Added(_) => say(lang, half, &[&say(lang, "clock.minute", &[&hour.to_string(), &format!("{:02}", z.minute())])]),
         Lang::Ko if z.minute() == 0 => say(lang, half, &[&say(lang, "clock.hour", &[&hour.to_string()])]),
         Lang::Ko => say(lang, half, &[&say(lang, "clock.minute", &[&hour.to_string(), &z.minute().to_string()])]),
     }
@@ -22,14 +22,14 @@ fn time_in(lang: Lang, unix: u64, tz: &TimeZone) -> String {
 fn date_in(lang: Lang, unix: u64, now: u64, tz: &TimeZone) -> String {
     let (Some(z), Some(n)) = (zoned(unix, tz), zoned(now, tz)) else { return String::new() };
     let day = match lang {
-        Lang::En => say(lang, "clock.date", &[&z.strftime("%b").to_string(), &z.day().to_string()]),
+        Lang::En | Lang::Added(_) => say(lang, "clock.date", &[&z.strftime("%b").to_string(), &z.day().to_string()]),
         Lang::Ko => say(lang, "clock.date", &[&z.month().to_string(), &z.day().to_string()]),
     };
     if z.year() == n.year() {
         day
     } else {
         let year = z.year().to_string();
-        say(lang, "clock.year", &if lang == Lang::En { [day.as_str(), &year] } else { [year.as_str(), &day] })
+        say(lang, "clock.year", &if lang != Lang::Ko { [day.as_str(), &year] } else { [year.as_str(), &day] })
     }
 }
 
@@ -45,6 +45,13 @@ fn when_in(lang: Lang, unix: u64, now: u64, tz: &TimeZone) -> String {
     } else {
         say(lang, "clock.on", &[&date_in(lang, unix, now, tz), &time])
     }
+}
+
+/// How many seconds this computer's clock is ahead of UTC now.
+#[must_use]
+pub fn ahead() -> i32 {
+    let now = Timestamp::now();
+    TimeZone::system().to_offset(now).seconds()
 }
 
 /// When `unix` is or was, seen from `now`: the time today, with the day otherwise.
@@ -67,7 +74,7 @@ pub fn span(lang: Lang, s: u64) -> String {
     }
     let (h, m) = (s / 3600, s % 3600 / 60);
     let hours = say(lang, "clock.hours", &[&h.to_string()]);
-    let minutes = if lang == Lang::En && m == 1 { tr(lang, "clock.one_minute").to_string() } else { say(lang, "clock.minutes", &[&m.to_string()]) };
+    let minutes = if lang != Lang::Ko && m == 1 { tr(lang, "clock.one_minute").to_string() } else { say(lang, "clock.minutes", &[&m.to_string()]) };
     match (h, m) {
         (0, _) => minutes,
         (_, 0) => hours,

@@ -9,8 +9,10 @@
 //! `![what it shows](figure:NAME)`, drawn by the window; a link to another page
 //! is `[words](page.md)`, one to the specification `[stable.md 5.1](../../../spec/stable.md)`.
 
-use crate::catalog::Lang;
-use std::sync::OnceLock;
+use crate::catalog::{Lang, tr};
+use std::borrow::Cow;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 /// The repository's files on the web, for a link that leaves the manual.
 const REPOSITORY: &str = "https://github.com/needmoretruth/333/blob/main/v3/spec/";
@@ -56,6 +58,8 @@ pub enum Block {
     Table(Vec<[Vec<Span>; 2]>),
     /// A picture the window draws, and what it shows in words.
     Figure(String, String),
+    /// A picture of a plugin: its plain pixels, and what it shows in words.
+    Picture(PathBuf, String),
 }
 
 /// A heading and what stands under it; a page's first is the page itself.
@@ -74,15 +78,23 @@ pub struct Section {
 /// A page of the manual.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
-    /// Its file's name without the ending.
-    pub id: &'static str,
-    /// The catalogue key of the part it belongs to.
-    pub part: &'static str,
+    /// Its file's name without the ending; a plugin's, `plugin/module`.
+    pub id: Cow<'static, str>,
+    /// The catalogue key of the part it belongs to; of a plugin's, the plugin's name.
+    pub part: Cow<'static, str>,
+    /// Whether a plugin brought it.
+    pub added: bool,
     /// Its sections, the page's own first.
     pub sections: Vec<Section>,
 }
 
 impl Page {
+    /// The name of its part.
+    #[must_use]
+    pub fn part_in(&self, lang: Lang) -> &str {
+        if self.added { &self.part } else { tr(lang, &self.part) }
+    }
+
     /// The page's title.
     #[must_use]
     pub fn title(&self) -> &str {
@@ -140,6 +152,13 @@ fn blocks(piece: &str, out: &mut Vec<Block>) {
         out.push(Block::Figure(name.to_string(), alt.to_string()));
         return;
     }
+    // A picture of a plugin's own, by its place in it.
+    if let Some((alt, file)) = piece.strip_prefix("![").and_then(|p| p.strip_suffix(')')).and_then(|p| p.split_once("](")) {
+        if n333_plugin::manifest::is_inside(file) {
+            out.push(Block::Picture(file.into(), alt.to_string()));
+        }
+        return;
+    }
     if piece.starts_with('|') {
         let cells = |l: &str| {
             let mut c = l.trim_matches('|').splitn(2, '|').map(|c| spans(c.trim()));
@@ -178,14 +197,79 @@ fn sections(text: &str) -> Vec<Section> {
     out
 }
 
-/// The manual in `lang`, read once.
+/// A page a plugin brings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Added {
+    /// `plugin/module`.
+    pub path: String,
+    /// The plugin's name, by the language's code.
+    pub plugin: n333_plugin::manifest::Text,
+    /// The folder of the plugin's files.
+    pub dir: PathBuf,
+    /// The page's file in it, by the language's code.
+    pub file: n333_plugin::manifest::Text,
+}
+
+/// What plugins make of the manual, and what it reads as with that.
+#[derive(Default)]
+struct Made {
+    added: Vec<Added>,
+    away: bool,
+    read: Vec<(Lang, Arc<Vec<Page>>)>,
+}
+
+static MADE: Mutex<Option<Made>> = Mutex::new(None);
+
+/// Puts the pages of plugins behind the manual's own; `away` leaves no manual.
+pub fn put(added: Vec<Added>, away: bool) {
+    *MADE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Made { added, away, read: Vec::new() });
+}
+
+/// The manual in `lang` with the pages plugins bring.
 #[must_use]
-pub fn pages(lang: Lang) -> &'static [Page] {
+pub fn pages(lang: Lang) -> Arc<Vec<Page>> {
+    let mut made = MADE.lock().unwrap_or_else(PoisonError::into_inner);
+    let made = made.get_or_insert_default();
+    if let Some((_, p)) = made.read.iter().find(|(l, _)| *l == lang) {
+        return Arc::clone(p);
+    }
+    let mut all = if made.away { Vec::new() } else { own_pages(lang).to_vec() };
+    if !made.away {
+        all.extend(made.added.iter().filter_map(|a| read_added(lang, a)));
+    }
+    let all = Arc::new(all);
+    made.read.push((lang, Arc::clone(&all)));
+    all
+}
+
+/// The page `a`; `None` when its file is not there any more.
+fn read_added(lang: Lang, a: &Added) -> Option<Page> {
+    let text = std::fs::read_to_string(a.dir.join(a.file.get(lang.code()))).ok()?;
+    let mut sections = sections(&text.replace("\r\n", "\n"));
+    for s in &mut sections {
+        // Only 333 explains its own rows.
+        s.key = None;
+        for b in s.brief.iter_mut().chain(&mut s.more) {
+            if let Block::Picture(p, _) = b {
+                *p = crate::plugins::pixels(&a.dir, &p.display().to_string());
+            }
+        }
+    }
+    (!sections.is_empty()).then(|| Page { id: a.path.clone().into(), part: a.plugin.get(lang.code()).to_string().into(), added: true, sections })
+}
+
+/// The app's own manual in `lang`, read once.
+fn own_pages(lang: Lang) -> &'static [Page] {
     static PAGES: OnceLock<[Vec<Page>; 2]> = OnceLock::new();
     let [en, ko] = PAGES.get_or_init(|| {
         let read = |ko: bool| {
-            let of = |part, (id, e, k): &Source| Page { id, part, sections: sections(if ko { k } else { e }) };
-            PARTS.iter().flat_map(|(part, all)| all.iter().map(move |s| of(*part, s))).collect()
+            let of = |part: &'static str, (id, e, k): &Source| Page {
+                id: (*id).into(),
+                part: part.into(),
+                added: false,
+                sections: sections(if ko { k } else { e }),
+            };
+            PARTS.iter().flat_map(|(part, all)| all.iter().map(move |s| of(part, s))).collect()
         };
         [read(false), read(true)]
     });
@@ -248,7 +332,7 @@ pub fn words(b: &Block) -> String {
     match b {
         Block::Text(s) | Block::Item(_, s) => join(s),
         Block::Table(rows) => rows.iter().map(|[a, b]| format!("{} {}", join(a), join(b))).collect::<Vec<_>>().join(" "),
-        Block::Figure(_, alt) => alt.clone(),
+        Block::Figure(_, alt) | Block::Picture(_, alt) => alt.clone(),
     }
 }
 
@@ -301,8 +385,10 @@ fn holding(lang: Lang, what: &[(char, usize)], whole: Option<usize>) -> Vec<Hit>
 #[cfg(test)]
 #[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::panic)]
 mod tests {
+    // The app's own pages: what a plugin brings is its maker's to look after.
+    use super::own_pages as pages;
     use super::*;
-    use crate::catalog::{bytes, count, tr};
+    use crate::catalog::{bytes, count};
 
     /// Rows of the window that need no explanation of their own: the name and
     /// the line under it say all, or another task holds their screen.
@@ -319,7 +405,7 @@ mod tests {
     fn links(b: &Block) -> Vec<(&str, &str)> {
         match b {
             Block::Text(s) | Block::Item(_, s) => s.iter().filter_map(|s| Some((s.text.as_str(), s.link.as_deref()?))).collect(),
-            Block::Table(_) | Block::Figure(..) => Vec::new(),
+            Block::Table(_) | Block::Figure(..) | Block::Picture(..) => Vec::new(),
         }
     }
 

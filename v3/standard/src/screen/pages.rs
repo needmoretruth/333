@@ -4,7 +4,7 @@
 //! ([`super::update`]), and from the name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, explained, manual, me, names, read, share, tag, update, way};
+use super::{Cx, backup, explained, manual, me, names, parts, plugins, read, share, tag, update, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::logo;
@@ -34,6 +34,15 @@ pub(super) enum Page {
     Backup,
     /// The version, and newer ones.
     Update,
+    /// The plugins.
+    Plugins,
+    /// A page a plugin brings, by a number of its path ([`own`]).
+    Own(u64),
+}
+
+/// The number of the plugin's page at `path`.
+fn own(path: &str) -> u64 {
+    egui::Id::unique(("plugin-page", path)).value()
 }
 
 fn id() -> Id {
@@ -66,7 +75,15 @@ pub(super) fn to_top(ui: &Ui) {
 /// The page open now: the first screen again when the module a page speaks through was removed.
 fn current(ui: &Ui, cx: &Cx<'_>) -> Page {
     let page: Page = ui.data(|d| d.get_temp(id())).unwrap_or_default();
-    if matches!(page, Page::Share | Page::Read) && !carried(cx) { Page::Main } else { page }
+    let there = match page {
+        Page::Share => carried(cx) && cx.has("share"),
+        Page::Read => carried(cx) && cx.has("scripture"),
+        Page::Believers => cx.has("believers"),
+        Page::Update => cx.has("update"),
+        Page::Own(n) => cx.snap.plugins.plan.screens.iter().any(|s| s.place == "page" && own(&s.path) == n),
+        _ => true,
+    };
+    if there { page } else { Page::Main }
 }
 
 /// Whether the first screen shows; brings the next one to its top when asked.
@@ -89,7 +106,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         let back = match page {
             Page::Backup => Page::Name,
-            Page::Share | Page::Read | Page::Update => Page::Settings,
+            Page::Share | Page::Read | Page::Update | Page::Plugins => Page::Settings,
             _ => Page::Main,
         };
         open(ui, back);
@@ -109,6 +126,14 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Page::Backup => backup::show(ui, cx),
         Page::Update => update::show(ui, cx),
         Page::Read => read::show(ui, cx),
+        Page::Plugins => plugins::show(ui, cx),
+        Page::Own(n) => {
+            let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
+            if let Some(s) = plan.screens.iter().find(|s| s.place == "page" && own(&s.path) == n) {
+                section(ui, &cx.t, s.name.get(cx.lang.code()));
+                parts::one(ui, cx, s);
+            }
+        }
         Page::Main => {}
     }
 }
@@ -120,9 +145,15 @@ const DOORS: [(Page, &str); 4] = [(Page::Name, "names.own"), (Page::Believers, "
 pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     let reading = manual::reading(ui.ctx());
     let open_page = current(ui, cx);
+    let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
+    // The pages plugins bring stand after the app's own, before the manual.
+    let mut doors: Vec<(Page, String)> =
+        DOORS.iter().filter(|d| d.0 != Page::Believers || cx.has("believers")).map(|(p, key)| (*p, tr(cx.lang, key).to_string())).collect();
+    doors.extend(plan.screens.iter().filter(|s| s.place == "page").map(|s| (Page::Own(own(&s.path)), s.name.get(cx.lang.code()).chars().take(24).collect())));
+    let the_manual = cx.has("manual").then(|| tr(cx.lang, "manual.title"));
     let need = |ui: &Ui, pad: f32| {
-        let words = DOORS.iter().map(|d| d.1).chain(["manual.title"]);
-        words.map(|key| widgets::menu_width(ui, tr(cx.lang, key), pad)).sum::<f32>() + tokens::GAP * 1.5 + logo::LOCKUP
+        let words = doors.iter().map(|d| d.1.as_str()).chain(the_manual);
+        words.map(|word| widgets::menu_width(ui, word, pad)).sum::<f32>() + tokens::GAP * 1.5 + logo::LOCKUP
     };
     let room = ui.available_width();
     let pad = if need(ui, 13.0) <= room { 13.0 } else { 4.0 };
@@ -130,18 +161,21 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     // manual is among the answers of the first screen.
     let fits = need(ui, pad) <= room;
     let between = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
-    if fits && widgets::menu_word(ui, &cx.t, tr(cx.lang, "manual.title"), reading, pad).clicked() {
+    if fits && the_manual.is_some() && widgets::menu_word(ui, &cx.t, tr(cx.lang, "manual.title"), reading, pad).clicked() {
         if reading {
             manual::leave(ui.ctx());
         } else {
             manual::go(ui.ctx(), None, 0);
         }
     }
-    for (page, key) in DOORS.into_iter().rev() {
+    // Those a narrow window has no room for are in its settings ([`added`]).
+    ui.data_mut(|d| d.insert_temp(id().with("fits"), fits));
+    let room = |page: &Page| fits || !matches!(page, Page::Own(_));
+    for (page, word) in doors.into_iter().filter(|d| room(&d.0)).rev() {
         let on = page == open_page
-            || matches!(open_page, Page::Share | Page::Read | Page::Update) && page == Page::Settings
+            || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins) && page == Page::Settings
             || open_page == Page::Backup && page == Page::Name;
-        if widgets::menu_word(ui, &cx.t, tr(cx.lang, key), on && !reading, pad).clicked() {
+        if widgets::menu_word(ui, &cx.t, &word, on && !reading, pad).clicked() {
             if open_page == Page::Backup {
                 backup::close(ui, cx);
             }
@@ -150,6 +184,37 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
     }
     ui.spacing_mut().item_spacing.x = between;
+}
+
+/// The pages plugins bring, where the header had no room for them.
+pub(super) fn added(ui: &mut Ui, cx: &Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    if ui.data(|d| d.get_temp::<bool>(id().with("fits"))).unwrap_or(true) {
+        return;
+    }
+    for s in cx.snap.plugins.plan.screens.iter().filter(|s| s.place == "page") {
+        ui.add_space(tokens::GAP_CARD);
+        let name: String = s.name.get(lang.code()).chars().take(60).collect();
+        let press = |ui: &mut Ui| button(ui, &t, tr(lang, "plugins.open"), false, true).clicked();
+        let open_it = card(ui, &t, |ui| widgets::row(ui, tokens::ROW, |ui| drop(widgets::line(ui, RichText::new(name).size(tokens::TEXT))), press));
+        if open_it {
+            open(ui, Page::Own(own(&s.path)));
+        }
+    }
+}
+
+/// Opens the page called `word` as the window opens (`--page`).
+pub fn open_at(ctx: &egui::Context, word: &str) {
+    let page = match word {
+        "plugins" => Page::Plugins,
+        "settings" => Page::Settings,
+        "connection" => Page::Way,
+        "believers" => Page::Believers,
+        "name" => Page::Name,
+        "update" => Page::Update,
+        _ => return,
+    };
+    ctx.data_mut(|d| d.insert_temp(id(), page));
 }
 
 /// How many names the page lists.
@@ -206,11 +271,14 @@ pub(super) fn carried(cx: &Cx<'_>) -> bool {
 /// The card that leads to handing 333 on and its writings.
 pub(super) fn doors(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
+    let ways = [(Page::Share, "share", "share.title", "share.about", "share.open"), (Page::Read, "scripture", "read.scripture", "read.by", "read.open")];
+    let ways: Vec<_> = ways.into_iter().filter(|w| cx.has(w.1)).collect();
+    if ways.is_empty() {
+        return;
+    }
     section(ui, &t, tr(lang, "section.whole"));
     card(ui, &t, |ui| {
-        for (i, (page, name, about, press)) in
-            [(Page::Share, "share.title", "share.about", "share.open"), (Page::Read, "read.scripture", "read.by", "read.open")].into_iter().enumerate()
-        {
+        for (i, (page, _, name, about, press)) in ways.into_iter().enumerate() {
             if i > 0 {
                 divider(ui, &t);
             }
