@@ -496,7 +496,7 @@ mod tests {
         );
         let tor = network.split(r#"<g class="places tor">"#).nth(1).unwrap();
         assert!(tor.starts_with(r#"<circle class="ring""#), "{tor}");
-        assert!(network.contains(r#"<span class="who"><button class="name name-fit" type="button" data-pick="333aaaaaaaaaaaaa">333aaaaaaaaaaaaa</button><span class="nmt-badge">this site</span></span>"#));
+        assert!(network.contains(r#"<span class="who"><a class="name name-fit" href="?node=333aaaaaaaaaaaaa#node" data-pick="333aaaaaaaaaaaaa">333aaaaaaaaaaaaa</a><span class="nmt-badge">this site</span></span>"#));
         assert!(network.contains("<code>333-nano join 333a@the333.dev:3333</code>"));
         assert!(!network.contains("id=\"tags\""), "no tags, no section");
         assert!(!network.contains("{{"), "every token is filled");

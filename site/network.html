@@ -79,7 +79,14 @@
       <p class="now"><span>{{t:figure-ends}}</span> <time datetime="{{epoch_ends_utc}}" data-countdown>{{epoch_ends_said}}</time></p>
     </div>
     {{html:network_empty}}
-    <aside class="node-card nmt-card" aria-live="polite" hidden></aside>
+    <aside class="nmt-panel node-panel" id="node" data-name="network-node" aria-labelledby="node-name" hidden>
+      <div class="nmt-panel-edge" role="separator" aria-orientation="vertical" tabindex="0" aria-label="{{a:js-network-widen}}" title="{{a:js-network-widen}}"></div>
+      <div class="nmt-panel-head">
+        <h3 class="name-fit" id="node-name"></h3>
+        <button class="nmt-icon-btn" data-size="sm" type="button" data-nmt-close aria-label="{{a:js-network-close}}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#x"></use></svg></button>
+      </div>
+      <div class="nmt-panel-body" aria-live="polite"></div>
+    </aside>
     <noscript><p class="muted">{{t:network-needs-script}}</p></noscript>
   </section>
 

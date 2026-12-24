@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The official modules every package carries: update, archive, meet, arti
-/// (Tor built in), esp32 (a board on the USB cable) and share (a whole copy of 333
-/// to hand on, and the Scripture). Standard installs all
+/// (Tor built in), esp32 (a board on the USB cable), share (a whole copy of 333
+/// to hand on, and the Scripture) and mail (the letters). Standard installs all
 /// but the update notifier switched off: a node with a Tor module on connects
 /// only through it, so turning it on is the user's choice, made after the
 /// warning where Tor is blocked. 333-mod-tor needs a tor program and stays for
 /// those who install one.
-const MODULES: [&str; 6] = ["update", "archive", "meet", "arti", "esp32", "share"];
+const MODULES: [&str; 7] = ["update", "archive", "meet", "arti", "esp32", "share", "mail"];
 
 /// The board firmware images the ESP32 module writes: headless and with the
 /// screen, each whole and as the app alone.
@@ -310,6 +310,14 @@ fn applications_link(out: &Path) -> Result {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0.333.4 shipped the Letters plugin and left out the module that carries letters.
+    #[test]
+    fn a_package_carries_every_module_a_plugin_can_switch() {
+        for m in n333_plugin::names::modules() {
+            assert!(MODULES.contains(&m), "{m} is in no package");
+        }
+    }
 
     #[test]
     fn the_modules_of_a_go_binary_are_read_with_their_replacements() {

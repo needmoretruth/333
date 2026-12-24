@@ -1,8 +1,8 @@
 333-news 1
-version 0.333.4
+version 0.333.5
 en Your name is shown as its hash, with every 3 you found in it
-en With the Letters plugin you can write to any 333 name, even while their computer is off
+en The Letters plugin works now, so you can write to any 333 name: 0.333.4 left out the part that carries letters
 en On Windows 333 now starts: no version since 0.11.0 could
 ko 이름이 해시 그대로 보입니다. 직접 찾은 3도 모두 보입니다
-ko 편지 플러그인을 설치하면 333 이름으로 편지를 주고받습니다. 상대 컴퓨터가 꺼져 있어도 도착합니다
+ko 편지 플러그인을 설치하면 333 이름으로 편지를 주고받습니다. 0.333.4에서 편지가 되지 않던 결함을 고쳤습니다
 ko 윈도우에서 333이 켜집니다. 0.11.0부터 지금까지 켜지지 않던 결함을 고쳤습니다

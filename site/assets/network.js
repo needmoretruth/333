@@ -7,6 +7,8 @@
 const version = new URL(import.meta.url).search;
 const { start, say, lang, intlLang, number } = await import(`./live.js${version}`);
 const { copyText } = await import(`./ui/behave.js${version}`);
+// The panel's own module, by the address behave.js takes it by: the two share what is open.
+const { openPanel, closePanel, fitPanel } = await import("./ui/panel.js");
 const paint = await import(`./network-draw.js${version}`);
 const look = await import(`./look.js${version}`);
 const layout = await import(`./network-layout.js${version}`);
@@ -19,7 +21,9 @@ const frame = document.querySelector(".stage");
 const rail = document.querySelector(".rail");
 const side = document.querySelector(".side");
 const run = document.querySelector(".epoch-run");
-const card = document.querySelector(".node-card");
+const card = document.querySelector(".node-panel");
+const cardName = card.querySelector("h3");
+const cardBody = card.querySelector(".nmt-panel-body");
 const empty = document.querySelector("[data-sky-empty]");
 const said = document.getElementById("find-said");
 const range = document.querySelector('[data-zoom="range"]');
@@ -452,19 +456,34 @@ document.querySelector(".find").addEventListener("submit", (e) => {
 
 // The card for one node --------------------------------------------------------------------
 
-function select(n, centre) {
+/** Chooses `n`; with nothing chosen the card closes. `quiet`: as the page comes up, where
+ * nobody asked for the card, so a phone is not scrolled to it. */
+function select(n, centre, quiet = false) {
+  if (!n) {
+    closePanel(card);
+    return;
+  }
   selected = n;
   renderCard();
-  if (n && centre) centreOn(n);
+  const from = document.activeElement;
+  if (quiet) {
+    card.hidden = false;
+    fitPanel(card);
+  } else openPanel(card, from && !card.contains(from) ? from : undefined);
+  if (centre) centreOn(n);
   schedule();
-  if (n) loop();
+  loop();
 }
+card.addEventListener("nmt:close", () => {
+  selected = null;
+  schedule();
+});
 
 function chips(list) {
   if (!list.length) return "—";
   const first = list.slice(0, 16);
   const more = list.length > first.length ? `<span class="muted">${esc(say("js-network-more", { count: list.length - first.length }))}</span>` : "";
-  return `<span class="links">${first.map((m) => `<button class="nmt-btn" data-variant="outline" data-size="sm" type="button" data-pick="${esc(m.id)}">${esc(short(m.id))}</button>`).join("")}${more}</span>`;
+  return `${first.map((m) => `<button class="nmt-btn" data-variant="outline" data-size="sm" type="button" data-pick="${esc(m.id)}">${esc(short(m.id))}</button>`).join("")}${more}`;
 }
 
 function stateLine(n) {
@@ -478,9 +497,8 @@ function prayed(d) {
 
 function renderCard() {
   const n = selected;
-  card.hidden = !n;
   if (!n) {
-    card.innerHTML = "";
+    card.hidden = true;
     return;
   }
   const d = n.data;
@@ -494,27 +512,25 @@ function renderCard() {
     [say("js-network-col-prayed"), prayed(d)],
     [say("js-network-col-reach"), esc(REACH_WORDS[d.reach] || REACH_WORDS.none)],
     [say("js-network-col-country"), d.country ? esc(countryName(d.country)) : "—"],
-    [say("js-network-row-keepers"), chips(n.keepers), "names"],
-    [say("js-network-row-keeps-for"), chips(n.keeps), "names"],
+    [say("js-network-row-keepers"), chips(n.keepers), "data-wide"],
+    [say("js-network-row-keeps-for"), chips(n.keeps), "data-wide"],
   ];
-  if (n.kin.length) rows.push([say("js-network-row-identity"), chips(n.kin), "names"]);
-  card.innerHTML = `
-    <span class="edge" role="separator" aria-orientation="vertical" aria-label="${esc(say("js-network-widen"))}" title="${esc(say("js-network-widen"))}" tabindex="0"></span>
-    <button class="nmt-icon-btn close" data-size="sm" type="button" data-close aria-label="${esc(say("js-network-close"))}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#x"></use></svg></button>
-    <h3 class="name-fit" title="${esc(n.id)}">${esc(n.id)}</h3>
+  if (n.kin.length) rows.push([say("js-network-row-identity"), chips(n.kin), "data-wide"]);
+  cardName.textContent = cardName.title = n.id;
+  cardBody.innerHTML = `
     <p class="role">${esc(roles.join(", ") || say("js-network-role-none"))}</p>
     <p class="full">${nameLine(n.id)}</p>
-    <dl>${rows.map(([k, v, is = ""]) => `<dt class="${is}">${esc(k)}</dt><dd class="${is}">${v}</dd>`).join("")}</dl>
+    <dl class="nmt-facts">${rows.map(([k, v, wide = ""]) => `<div ${wide}><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("")}</dl>
     <div class="actions">
       <button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-copy-name>${esc(say("js-network-copy-name"))}</button>
       ${n.id === mine ? "" : `<button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-mine>${esc(say("js-network-mine"))}</button>`}
     </div>`;
-  const button = card.querySelector("[data-copy-name]");
+  const button = cardBody.querySelector("[data-copy-name]");
   button.addEventListener("click", async () => {
     const copied = await copyText(n.id);
     button.textContent = copied ? say("js-copied") : say("js-network-select-name");
   });
-  const markMine = card.querySelector("[data-mine]");
+  const markMine = cardBody.querySelector("[data-mine]");
   if (markMine) markMine.addEventListener("click", () => {
     remember(n.id);
     renderCard();
@@ -523,44 +539,11 @@ function renderCard() {
   });
 }
 
+/** The node a press chose: the press may be on a part of its name. */
+const picked = (e) => byId.get(e.target.closest?.("[data-pick]")?.dataset.pick);
 card.addEventListener("click", (e) => {
-  if (e.target.closest && e.target.closest("[data-close]")) {
-    select(null, false);
-    return;
-  }
-  const id = e.target.getAttribute && e.target.getAttribute("data-pick");
-  if (id && byId.has(id)) select(byId.get(id), true);
-});
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && selected) select(null, false);
-});
-
-// The card's left edge is drawn with the pointer or the arrow keys; pressed twice, the card has its own width again.
-const widen = (to) => card.style.setProperty("--card", `${Math.round(Math.max(300, to))}px`);
-const onEdge = (e) => e.target.closest && e.target.closest(".edge");
-card.addEventListener("pointerdown", (e) => {
-  const edge = onEdge(e);
-  if (!edge) return;
-  e.preventDefault();
-  const from = e.clientX;
-  const width = card.offsetWidth;
-  const move = (m) => widen(width + from - m.clientX);
-  const done = () => {
-    removeEventListener("pointermove", move);
-    removeEventListener("pointerup", done);
-    removeEventListener("pointercancel", done);
-  };
-  addEventListener("pointermove", move);
-  addEventListener("pointerup", done);
-  addEventListener("pointercancel", done);
-});
-card.addEventListener("dblclick", (e) => {
-  if (onEdge(e)) card.style.removeProperty("--card");
-});
-card.addEventListener("keydown", (e) => {
-  if (!onEdge(e) || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
-  e.preventDefault();
-  widen(card.offsetWidth + (e.key === "ArrowLeft" ? 32 : -32));
+  const n = picked(e);
+  if (n) select(n, true);
 });
 
 // The table ---------------------------------------------------------------------------------
@@ -578,7 +561,7 @@ function renderTable() {
     const d = n.data;
     const tags = [n.site ? say("js-network-tag-site") : "", d.group ? say("js-network-tag-group") : "", n.id === mine ? say("js-network-tag-yours") : ""].filter(Boolean);
     return `<tr data-id="${esc(n.id)}"${n.id === mine ? ' class="mine"' : ""}>`
-      + `<td><span class="who"><button class="name name-fit" type="button" data-pick="${esc(n.id)}">${nameLine(n.id)}</button>${tags.length ? `<span class="nmt-badge">${esc(tags.join(", "))}</span>` : ""}</span></td>`
+      + `<td><span class="who"><a class="name name-fit" href="?node=${esc(n.id)}#node" data-pick="${esc(n.id)}">${nameLine(n.id)}</a>${tags.length ? `<span class="nmt-badge">${esc(tags.join(", "))}</span>` : ""}</span></td>`
       + `<td>${stateLine(n)}</td>`
       + cell("created", typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: number(d.created) })) : "—")
       + cell("prayed", prayed(d))
@@ -588,10 +571,13 @@ function renderTable() {
 }
 
 document.querySelector(".nodes").addEventListener("click", (e) => {
-  const id = e.target.getAttribute && e.target.getAttribute("data-pick");
-  if (id && byId.has(id)) {
-    select(byId.get(id), true);
-    frame.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "start" });
+  // A link, so a press before this script is here opens the page with the node chosen.
+  const n = e.ctrlKey || e.metaKey || e.shiftKey ? null : picked(e);
+  if (n) {
+    e.preventDefault();
+    select(n, true);
+    // On a phone the card stands under the graph, and opening it already went there.
+    if (getComputedStyle(card).position !== "relative") frame.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "start" });
   }
 });
 
@@ -609,7 +595,7 @@ function apply(next) {
     const wanted = new URLSearchParams(location.search).get("node");
     const pick = (wanted && nodes.find((n) => n.id.startsWith(wanted.toLowerCase()))) || (mine && byId.get(mine)) || null;
     fit();
-    if (pick) select(pick, false);
+    if (pick) select(pick, false, !(wanted && location.hash === "#node"));
   }
   renderCard();
   renderTable();

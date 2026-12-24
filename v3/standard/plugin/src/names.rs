@@ -115,6 +115,11 @@ pub const SETTINGS: [Setting; 25] = [
     switch("module.meet", "off", "Be a meeting point for new nodes."),
 ];
 
+/// The official modules a plugin can switch, by the name after `module.`.
+pub fn modules() -> impl Iterator<Item = &'static str> {
+    SETTINGS.iter().filter_map(|s| s.name.strip_prefix("module.")).filter(|m| !m.contains('.'))
+}
+
 /// The setting called `name`.
 #[must_use]
 pub fn setting(name: &str) -> Option<&'static Setting> {

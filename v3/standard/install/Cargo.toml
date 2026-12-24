@@ -3,7 +3,7 @@
 [package]
 name = "n333-install"
 description = "333-install: checks an installer of 333 Standard against 333's release keys and installs those very bytes, or puts the version before back."
-version = "0.333.4"
+version = "0.333.5"
 edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"
