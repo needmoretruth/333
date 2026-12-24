@@ -15,7 +15,7 @@
 //! left alone. A writer found not appending (the emptied log begins with zero
 //! bytes) leaves its log alone from then on.
 
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -48,7 +48,7 @@ pub(crate) fn trim(path: &Path, max: u64) -> io::Result<bool> {
     fs::copy(path, &tmp)?;
     fs::rename(&tmp, &old)?;
     // Lines written between the copy and here are lost: a few at most.
-    OpenOptions::new().write(true).open(path)?.set_len(0)?;
+    n333_modkit::os::shorten(path, 0)?;
     Ok(true)
 }
 
@@ -98,6 +98,7 @@ impl Logs {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use std::fs::OpenOptions;
     use std::io::Write;
 
     #[test]

@@ -40,6 +40,15 @@ pub fn create_private(path: &Path) -> io::Result<File> {
     o.open(path)
 }
 
+/// Shortens the file at `path` to its first `len` bytes, by a handle of its own:
+/// Windows lets none that was opened to append shorten its file.
+///
+/// # Errors
+/// When there is no such file or it cannot be written.
+pub fn shorten(path: &Path, len: u64) -> io::Result<()> {
+    OpenOptions::new().write(true).open(path)?.set_len(len)
+}
+
 /// Makes a folder private to its owner (a node's home).
 ///
 /// # Errors

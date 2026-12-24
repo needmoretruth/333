@@ -191,6 +191,10 @@ impl Scenes<'_> {
         self.x.nano(self.run, &["start"])?;
         let what = if all { "the node and the command killed" } else { "the node killed" };
         let (then, want) = if on { ("on", Want::Nothing) } else { ("still off", Want::Direct) };
+        if !on {
+            // How long it waits for its way first is not what this scene is about.
+            self.until_direct()?;
+        }
         self.told(&format!("turned on, {what} {ms} ms later ({then}), then started"), want, LONG);
         Ok(())
     }

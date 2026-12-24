@@ -4,7 +4,8 @@ param([Parameter(Mandatory)][string]$Work)
 $ErrorActionPreference = 'Stop'
 $old, $new, $bad = '0.333.98', '0.333.99', '0.333.100'
 $site = Join-Path $Work 'server\releases'
-$h = Join-Path $env:TEMP "n333-update-$PID"
+# The folder the installer looks after: it stops the node of this one and starts it again.
+$h = Join-Path $env:USERPROFILE '.333-nano'
 function Say($t) { Write-Output "-- $t" }
 function Latest($v) { Remove-Item -Recurse -Force "$site\latest" -ErrorAction SilentlyContinue; New-Item -ItemType Directory "$site\latest" | Out-Null; Copy-Item -Recurse "$site\download\v$v" "$site\latest\download" }
 function Run($file, [string[]]$words) {
@@ -17,6 +18,17 @@ function Run($file, [string[]]$words) {
 function Version { (Run "$app\333-nano.exe" @('version')).Said.Trim() -replace '333-nano ', '' }
 function Is($v) { $n = Version; if ($n -ne $v) { throw "333-nano is $n, not $v" } }
 function Until($v) { foreach ($i in 1..180) { try { if ((Version) -eq $v) { return } } catch {}; Start-Sleep 1 }; throw "$v did not come: $(Version)" }
+# The node as the app starts it: what it says goes to files, which the node goes on holding.
+function Start-Node {
+  $p = Start-Process -PassThru -NoNewWindow -FilePath "$app\333-nano.exe" -ArgumentList '--home', $h, 'start' -RedirectStandardOutput "$h.out" -RedirectStandardError "$h.err"
+  $null = $p.Handle
+  if (-not $p.WaitForExit(60000)) { throw 'start did not end' }
+  if ($p.ExitCode) { throw "start: $(Get-Content -Raw "$h.out") $(Get-Content -Raw "$h.err")" }
+}
+function Runs($when) {
+  foreach ($i in 1..60) { $r = Run "$app\333-nano.exe" @('--home', $h, 'status'); if (-not $r.Code) { Say "the node runs $when"; return }; Start-Sleep 1 }
+  throw "the node does not run $when : $($r.Said) $(Get-Content -Raw "$h\log" -ErrorAction SilentlyContinue)"
+}
 function Refused($want, [string[]]$words) {
   $now = Version; $r = Run "$app\333-install.exe" $words
   if (-not $r.Code -or $r.Said -notmatch "trouble $want") { throw "$words : $($r.Said)" }
@@ -36,6 +48,11 @@ $module = (Get-ChildItem "$app\modules\333-mod-update-*").FullName
 $r = Run "$app\333-nano.exe" @('--home', $h, 'module', 'add', $module); if ($r.Code) { throw $r.Said }
 Add-Content "$h\modules\sources" "official off`n" -NoNewline
 $before = Name; if (-not $before) { throw 'no name was made' }
+# This computer's node tells nobody of itself: it is here for minutes.
+Add-Content "$h\settings" "default-sources 0`nmainline-dht 0`nnearby 0`n" -NoNewline
+Start-Node; Runs 'after its first start'
+$r = Run "$app\333-nano.exe" @('--home', $h, 'stop'); if ($r.Code) { throw $r.Said }
+Start-Node; Runs 'started again, with a log from before'
 Latest $new
 foreach ($w in 'look', 'get') { $r = Run "$app\333-nano.exe" @('--home', $h, 'update', '--lines', $w); if ($r.Code) { throw $r.Said } }
 $d, $o = "$h\modules\update\app\$new", "$h\modules\update\app\$old"
@@ -46,10 +63,13 @@ Refused 'older' @('put', $o, '--home', $h, '--unseen')
 Say 'by itself, with no window open: the app starts the installer and ends'
 Run "$app\333-standard.exe" @('--home', $h, '--update-now') | Out-Null
 Until $new; Say "$old to $new"
+Runs "of $new"
 $link = Get-ChildItem -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter '333 Standard.lnk' | Select-Object -First 1
 if (-not $link) { throw 'the start menu lost its entry' }
 if (@(Get-ChildItem "$app\modules\333-mod-update-*").Count -ne 1) { throw 'the module of the version before stayed' }
 $r = Run "$h\modules\update\app\333-install.exe" @('back', $o, '--home', $h, '--unseen'); if ($r.Code) { throw $r.Said }
 Is $old; Say 'and back'
+Runs "of $old again"
+$r = Run "$app\333-nano.exe" @('--home', $h, 'stop'); if ($r.Code) { throw $r.Said }
 if (Compare-Object $before (Name)) { throw 'the name changed' }
 Write-Output 'PASSED: windows'

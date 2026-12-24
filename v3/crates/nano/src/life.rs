@@ -23,12 +23,18 @@ fn background(home: &Home) -> Result<String, String> {
     Ok(say("start.done", &[&pid.to_string(), &home.log().display().to_string()]))
 }
 
+/// The log at `path`, empty, for a node to write: appended to, so the node may
+/// empty it while it runs (`n333_run_std`'s logs).
+fn new_log(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    let log = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+    n333_modkit::os::shorten(path, 0)?;
+    Ok(log)
+}
+
 /// Starts `333-nano --home HOME WORDS...` in the background, its output in the
 /// home's log, and returns its process id once it answers its local API.
 pub(crate) fn spawn(home: &Home, words: &[&str]) -> Result<u32, String> {
-    // Appended to, so the node may empty it while it runs (`n333_run_std`'s logs).
-    let log = std::fs::OpenOptions::new().create(true).append(true).open(home.log()).and_then(|f| f.set_len(0).map(|()| f));
-    let log = log.map_err(|e| crate::io_error(&home.log(), &e))?;
+    let log = new_log(&home.log()).map_err(|e| crate::io_error(&home.log(), &e))?;
     let err = log.try_clone().map_err(|e| crate::io_error(&home.log(), &e))?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(exe);
@@ -169,4 +175,22 @@ pub(crate) fn update(home: &Home, rollback: bool) -> Result<String, String> {
         out.push_str(&say("update.restarted", &[]));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::new_log;
+    use std::io::Write;
+
+    #[test]
+    fn a_node_starts_with_an_empty_log_that_can_be_emptied_while_it_writes() {
+        let path = std::env::temp_dir().join(format!("n333-new-log-{}", std::process::id()));
+        std::fs::write(&path, "what the run before said").unwrap();
+        let mut log = new_log(&path).unwrap();
+        log.write_all(b"one ").unwrap();
+        n333_modkit::os::shorten(&path, 0).unwrap();
+        log.write_all(b"two").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "two");
+        std::fs::remove_file(&path).unwrap();
+    }
 }

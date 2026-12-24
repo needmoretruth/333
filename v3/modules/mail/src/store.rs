@@ -166,7 +166,7 @@ impl Store {
             let file = open(&path)?;
             let whole = s.read(class, &file, today)?;
             if whole < file.metadata()?.len() {
-                file.set_len(whole)?;
+                n333_modkit::os::shorten(&path, whole)?;
             }
             let live = s.bytes.get(&class).copied().unwrap_or(0);
             s.logs.insert(class, Log { path, file, len: whole, dead: whole.saturating_sub(live) });
@@ -264,7 +264,7 @@ impl Store {
                 l.len += GONE as u64;
                 l.dead += GONE as u64;
             } else {
-                let _ = l.file.set_len(l.len);
+                let _ = n333_modkit::os::shorten(&l.path, l.len);
             }
         }
     }
@@ -409,7 +409,7 @@ impl Store {
         record.extend_from_slice(bytes);
         if log.file.write_all(&record).is_err() {
             // A full disk: what was half written goes, and the item with it.
-            let _ = log.file.set_len(log.len);
+            let _ = n333_modkit::os::shorten(&log.path, log.len);
             return false;
         }
         e.at = log.len;
