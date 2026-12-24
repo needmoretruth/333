@@ -18,7 +18,7 @@ use crate::link::Order;
 use crate::plugins::{Ask, Doing, Trouble};
 use crate::ui::fonts::strong;
 use crate::ui::widgets::{self, banner, button, card, note, panel, para, section, wait_run};
-use egui::{Id, Label, RichText, Ui};
+use egui::{Id, Label, Pos2, Rect, RichText, Ui};
 use n333_plugin::names;
 use std::path::PathBuf;
 
@@ -140,9 +140,11 @@ fn trouble(ui: &mut Ui, cx: &Cx<'_>, w: &Trouble) {
 
 /// What went wrong last, until its user has read it.
 pub(super) fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let Some(w) = cx.snap.plugins.trouble.clone() else { return };
+    let id = Id::unique("plugins-trouble");
+    let Some(w) = cx.snap.plugins.trouble.clone() else { return unseen(ui, id) };
     let (lang, t) = (cx.lang, cx.t);
     ui.add_space(t.look.gap_card);
+    let top = ui.cursor().min;
     banner(ui, &t, |ui| {
         trouble(ui, cx, &w);
         ui.add_space(12.0);
@@ -150,6 +152,21 @@ pub(super) fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
             cx.orders.push(Order::Plugin(Ask::Leave));
         }
     });
+    bring(ui, id, top, &format!("{} {}", w.key, w.about));
+}
+
+/// Brings what was just drawn from `top` on into sight, once for each `what`: it came
+/// of something pressed elsewhere on a page longer than the window.
+fn bring(ui: &Ui, id: Id, top: Pos2, what: &str) {
+    if ui.data(|d| d.get_temp::<String>(id)).is_none_or(|seen| seen != what) {
+        ui.scroll_to_rect(Rect::from_min_max(top, ui.min_rect().right_bottom()).expand(12.0), None);
+        ui.data_mut(|d| d.insert_temp(id, what.to_string()));
+    }
+}
+
+/// What `id` said is gone: the next time it says it is news again.
+fn unseen(ui: &Ui, id: Id) {
+    ui.data_mut(|d| d.remove::<String>(id));
 }
 
 /// A file somebody handed over: dropped on the window or chosen.

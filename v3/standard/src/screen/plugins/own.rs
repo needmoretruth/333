@@ -3,7 +3,7 @@
 
 use super::super::choose;
 use super::super::{Cx, open_state, setting};
-use super::{folded, named, picked, written};
+use super::{bring, folded, named, picked, unseen, written};
 use crate::catalog::{say, tr};
 use crate::link::Order;
 use crate::plugins::{Ask, Save};
@@ -128,10 +128,12 @@ struct Writing(Save);
 
 /// The file or the folder that was made, and what to do with it.
 fn came(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let Some(at) = cx.snap.plugins.saved.clone() else { return };
+    let id = Id::unique("plugins-saved");
+    let Some(at) = cx.snap.plugins.saved.clone() else { return unseen(ui, id) };
     let (lang, t) = (cx.lang, cx.t);
     let made = at.is_dir();
     ui.add_space(12.0);
+    let top = ui.cursor().min;
     crate::ui::widgets::panel(ui, &t, |ui| {
         note(ui, RichText::new(tr(lang, if made { "plugins.made" } else { "plugins.saved" })).size(t.look.text).color(t.ink));
         ui.add_space(4.0);
@@ -150,4 +152,5 @@ fn came(ui: &mut Ui, cx: &mut Cx<'_>) {
             }
         });
     });
+    bring(ui, id, top, &at.display().to_string());
 }
