@@ -56,7 +56,7 @@ The signature is made with your backup. Someone who only copied the node's folde
 
 Other believers see the earlier name beside the new one. Your node goes on praying under the name you have while it looks for one with more 3s. In the round you move, both names stand side by side for a while, and from the next round on there is one.
 
-A believer whose 333 is older than 0.333.5 does not understand the move yet. They see the earlier name go quiet and a new one come. Once they update, the two are joined for them as well.
+A believer whose 333 is older than 0.333.6 does not understand the move yet. They see the earlier name go quiet and a new one come. Once they update, the two are joined for them as well.
 
 Your other nodes keep their own names and stay your nodes.
 
