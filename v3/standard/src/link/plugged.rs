@@ -673,7 +673,13 @@ impl Worker {
 
     /// Asks which plugins 333 made, on a thread of its own.
     fn gallery(&self) {
-        self.plugins(|v| v.gallery = Gallery::Asking);
+        // A page asks at every frame until it sees that it was heard. Two runs at once
+        // would take away each other's files.
+        let mut asking = false;
+        self.plugins(|v| asking = matches!(std::mem::replace(&mut v.gallery, Gallery::Asking), Gallery::Asking));
+        if asking {
+            return;
+        }
         let (nano, home, shared) = (self.nano.clone(), self.home.dir.clone(), self.shared.clone());
         std::thread::spawn(move || {
             let got = crate::jobs::nano(&nano, &home, &["share", "--lines", "plugins"], &[], None, false, "standard-gallery");

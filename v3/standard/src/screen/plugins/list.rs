@@ -33,18 +33,28 @@ fn about(cx: &Cx<'_>, m: &Module) -> String {
 
 /// What a setting with this value is to its user, as a sentence.
 pub(super) fn does(cx: &Cx<'_>, name: &str, value: &str) -> String {
+    does_as(cx, name, value, &valued(cx, name, value))
+}
+
+/// The same, the value called `shown`.
+fn does_as(cx: &Cx<'_>, name: &str, value: &str, shown: &str) -> String {
     match names::setting(name).map(|s| s.values) {
-        Some(Values::Number(..) | Values::Words([])) => say(cx.lang, &format!("plugins.does.{name}"), &[&valued(cx, name, value)]),
+        Some(Values::Number(..) | Values::Words([])) => say(cx.lang, &format!("plugins.does.{name}"), &[shown]),
         _ => named(cx, "does", &format!("{name}.{value}")).to_string(),
     }
 }
 
 /// One thing a plugin does: what its user will notice, and what it is called.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(super) struct Said {
     pub what: String,
     pub name: String,
+    /// The group its module is listed under.
+    group: String,
 }
+
+/// How many things are told of one by one before those of a group are told of as one.
+pub(super) const NAMED: usize = 12;
 
 /// What the modules that are on come to: what they add, change and take away.
 #[derive(Default)]
@@ -61,7 +71,7 @@ impl Sum {
         let mut s = Self::default();
         for u in units {
             if matches!(u.off, Some(Off::Unknown)) {
-                s.unknown.push(Said { what: title(cx, &u.module), name: String::new() });
+                s.unknown.push(Said { what: title(cx, &u.module), ..Said::default() });
             }
             if u.off.is_some() {
                 continue;
@@ -70,12 +80,13 @@ impl Sum {
             let own = u.module.about.get(cx.lang.code()).to_string();
             let put = |to: &mut Vec<Said>, what: String, name: String| {
                 if !to.iter().any(|s| s.what == what) {
-                    to.push(Said { what, name });
+                    to.push(Said { what, name, group: u.module.group.get(cx.lang.code()).into() });
                 }
             };
             match &u.module.what {
                 Kind::Settings(set) => set.iter().for_each(|(k, v)| {
-                    put(&mut s.sets, does(cx, k, v), format!("{}: {}", named(cx, "setting", k), valued(cx, k, v)));
+                    let shown = called(units, k, v).unwrap_or_else(|| valued(cx, k, v));
+                    put(&mut s.sets, does_as(cx, k, v, &shown), format!("{}: {shown}", named(cx, "setting", k)));
                 }),
                 Kind::Remove(f) => f.iter().for_each(|f| put(&mut s.takes, named(cx, "feature", f).to_string(), String::new())),
                 Kind::Look(_) => put(&mut s.sets, named(cx, "does", "look").to_string(), own),
@@ -106,8 +117,36 @@ impl Sum {
                 Kind::Keep(_) | Kind::Plugin { .. } | Kind::Unknown(_) => {}
             }
         }
+        grouped(cx, &mut s.adds);
         s
     }
+}
+
+/// What the plugin itself calls the language `value`, which the app does not have yet.
+fn called(units: &[Unit], setting: &str, value: &str) -> Option<String> {
+    let name = |u: &Unit| match &u.module.what {
+        Kind::Words { name, language, .. } if language == value && !name.is_empty() => Some(name.clone()),
+        _ => None,
+    };
+    units.iter().filter(|_| setting == "language").find_map(name)
+}
+
+/// Tells of the things of one group as one where there are too many to read.
+fn grouped(cx: &Cx<'_>, all: &mut Vec<Said>) {
+    if all.len() <= NAMED {
+        return;
+    }
+    let mut out: Vec<Said> = Vec::new();
+    for s in all.iter() {
+        let of = all.iter().filter(|o| !s.group.is_empty() && o.group == s.group).count();
+        if of < 3 {
+            out.push(s.clone());
+        } else if !out.iter().any(|o| o.group == s.group) {
+            let name = say(cx.lang, "plugins.group.of", &[&count(of as u64)]);
+            out.push(Said { what: s.group.clone(), name, group: s.group.clone() });
+        }
+    }
+    *all = out;
 }
 
 /// What a program may use, as a sentence.

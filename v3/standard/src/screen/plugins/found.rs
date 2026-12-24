@@ -5,7 +5,7 @@
 use super::super::Cx;
 use super::super::parts::picture;
 use super::folded;
-use super::list::{self, Sum};
+use super::list::{self, NAMED, Sum};
 use crate::catalog::{Lang, count, say, tr};
 use crate::link::{Order, renames};
 use crate::plugins::{Answers, Ask, Found, is_ours, pixels, short};
@@ -168,9 +168,6 @@ fn refused(ui: &mut Ui, cx: &mut Cx<'_>, why: Refused) {
         }
     });
 }
-
-/// How many things of a kind are told before it says how many more there are.
-const NAMED: usize = 12;
 
 /// What it adds, changes and takes away: what the user will notice first, and under
 /// it, small, what it is called.
