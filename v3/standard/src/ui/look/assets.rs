@@ -354,7 +354,14 @@ impl Lines {
         let ((left, right), (top, bottom)) = (span(|p| p.0), span(|p| p.1));
         let size = vec2(right - left, bottom - top);
         let good = (3..=600).contains(&line.len()) && size.is_finite() && (0.3..=1.4).contains(&(size.x / size.y)) && area(&line) >= 0.16 * size.x * size.y;
-        good.then(|| (line.into_iter().map(|(x, y, on)| (x - left, y - top, on)).collect(), size))
+        // A point halfway between two control points says nothing the two do not, and
+        // the places are spread by the points there are.
+        let at = |i: usize| line.get(i % line.len()).copied().unwrap_or_default();
+        let told = |i: usize| {
+            let (a, b, c) = (at(i + line.len() - 1), at(i), at(i + 1));
+            b.2 && !a.2 && !c.2 && (a.0 + c.0 - 2.0 * b.0).abs() < 1e-3 && (a.1 + c.1 - 2.0 * b.1).abs() < 1e-3
+        };
+        good.then(|| ((0..line.len()).filter(|i| !told(*i)).map(at).map(|(x, y, on)| (x - left, y - top, on)).collect(), size))
     }
 }
 

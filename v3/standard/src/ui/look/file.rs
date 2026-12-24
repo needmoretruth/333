@@ -802,6 +802,7 @@ mod tests {
         assert!(one("[dark]\ncard = \"red\"\n").contains("dark.card"));
         assert!(one("[light]\nshadow = [{ x = 900, colour = \"#000000\" }]\n").contains("light.shadow"));
         assert!(one("[three]\noutline = \"M0 0L10 0\"\n").contains("three.outline"));
+        assert_eq!(super::standard().look.three.outline.len(), 56, "the points the font itself holds");
         assert!(one("[words.en]\nlate = \"some\"\n").contains("1 pairs"));
         assert!(one("[picture]\nkind = \"pillars\"\npull = 1\n").contains("picture.pull"));
         assert!(one("[font]\ntext = [\"../../etc/passwd\"]\n").contains("outside the folder"));
