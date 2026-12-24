@@ -60,6 +60,29 @@ pub struct Entry {
     /// How many 3s the name is to start with: more than three takes a
     /// search (`--threes N`, spec/stable.md 4.4); 0 or 3 takes none.
     pub threes: u8,
+    /// Another network than the one the program was built to enter.
+    pub network: Option<Network>,
+}
+
+/// A network of the user's own: one that runs already, by its first name, or one
+/// that begins with this name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Network {
+    /// The name that began it (`--genesis ID`).
+    pub genesis: Option<String>,
+    /// The path of `333.txt`, which begins a new one (`begin FILE`).
+    pub begin: Option<String>,
+    /// The address of a node of it to ask first (`--seed IP:PORT`).
+    pub seed: Option<String>,
+    /// How long its round is, in seconds, where that is not 333 minutes.
+    pub seconds: Option<String>,
+}
+
+impl Network {
+    /// Its parts by the word [`SEARCH`] keeps each under.
+    const fn parts(&mut self) -> [(&'static str, &mut Option<String>); 4] {
+        [("genesis", &mut self.genesis), ("begin", &mut self.begin), ("seed", &mut self.seed), ("seconds", &mut self.seconds)]
+    }
 }
 
 /// The job that makes the identity: `enter`, or `join INVITE` (`restore` or
@@ -80,9 +103,14 @@ pub fn job(e: &Entry, tor_file: Option<&Path>) -> Option<Job> {
     if e.threes > 3 && !restore {
         words.extend(["--threes".to_string(), e.threes.to_string()]);
     }
-    match &e.invite {
-        Some(i) => words.extend([if restore { "restore" } else { "join" }.to_string(), i.trim().to_string()]),
-        None => words.push(if restore { "restore" } else { "enter" }.into()),
+    let network = e.network.clone().unwrap_or_default();
+    for (option, value) in [("--epoch-seconds", network.seconds), ("--genesis", network.genesis), ("--seed", network.seed)] {
+        words.extend(value.into_iter().flat_map(|v| [option.to_string(), v.trim().to_string()]));
+    }
+    match (&e.invite, network.begin.filter(|_| !restore)) {
+        (_, Some(file)) => words.extend(["begin".to_string(), file.trim().to_string()]),
+        (Some(i), None) => words.extend([if restore { "restore" } else { "join" }.to_string(), i.trim().to_string()]),
+        (None, None) => words.push(if restore { "restore" } else { "enter" }.into()),
     }
     // After whatever happened: the backup is in what `enter` said, and a module
     // that is not there refuses the setting without harm.
@@ -104,7 +132,7 @@ impl Entry {
     /// Entering the network connected as `pick`, with nothing else asked for.
     #[must_use]
     pub const fn by(pick: Pick) -> Self {
-        Self { pick, invite: None, backup: None, threes: 0 }
+        Self { pick, invite: None, backup: None, threes: 0, network: None }
     }
 
     /// Whether making the name takes a search: more than three 3s, and no backup.
@@ -133,6 +161,11 @@ impl Entry {
                 out.push_str(&format!("bridge {}\n", b.trim()));
             }
         }
+        for (key, value) in self.network.clone().unwrap_or_default().parts() {
+            if let Some(v) = value {
+                out.push_str(&format!("{key} {}\n", v.trim()));
+            }
+        }
         Some(out)
     }
 
@@ -141,6 +174,7 @@ impl Entry {
     #[must_use]
     pub fn from_kept(text: &str) -> Option<Self> {
         let (mut pick, mut threes, mut invite) = (None, 0, None);
+        let mut network = Network::default();
         for line in text.strip_suffix('\n')?.lines() {
             let (key, rest) = line.split_once(' ').unwrap_or((line, ""));
             match key {
@@ -154,10 +188,15 @@ impl Entry {
                         b.push(rest.trim().to_string());
                     }
                 }
-                _ => {}
+                _ => {
+                    if let Some((_, part)) = network.parts().into_iter().find(|p| p.0 == key) {
+                        *part = Some(rest.trim().to_string());
+                    }
+                }
             }
         }
-        Some(Self { threes, invite, ..Self::by(pick?) }).filter(Self::searches)
+        let network = Some(network).filter(|n| *n != Network::default());
+        Some(Self { threes, invite, network, ..Self::by(pick?) }).filter(Self::searches)
     }
 }
 
@@ -175,6 +214,21 @@ mod tests {
         assert_eq!(enter, Some(vec![vec!["--direct".to_string(), "enter".to_string()]]));
         let join = job(&Entry { invite: Some(" 333ab@1.2.3.4:3333 ".into()), ..Entry::by(Pick::Direct) }, Some(Path::new("/m/333-mod-arti")));
         assert_eq!(join.map(|j| words(&j)), Some(vec![["--direct", "join", "333ab@1.2.3.4:3333"].map(String::from).to_vec()]));
+    }
+
+    #[test]
+    fn a_network_of_ones_own_is_entered_by_its_first_name_or_begun() {
+        let by = |network| Entry { threes: 5, network: Some(network), ..Entry::by(Pick::Direct) };
+        let there = by(Network { genesis: Some("333ab".into()), seed: Some("10.0.0.2:3333 ".into()), ..Network::default() });
+        let said = job(&there, None).map(|j| words(&j).concat().join(" "));
+        assert_eq!(said.as_deref(), Some("--direct --threes 5 --genesis 333ab --seed 10.0.0.2:3333 enter"));
+        let new = by(Network { begin: Some("/a b/333.txt".into()), seconds: Some("60".into()), ..Network::default() });
+        let said = job(&new, None).map(|j| words(&j).concat().join(" "));
+        assert_eq!(said.as_deref(), Some("--direct --threes 5 --epoch-seconds 60 begin /a b/333.txt"));
+        for e in [there, new] {
+            let e = Entry { network: e.network.map(|n| Network { seed: n.seed.map(|s| s.trim().into()), ..n }), ..e };
+            assert_eq!(e.kept().as_deref().and_then(Entry::from_kept), Some(e));
+        }
     }
 
     #[test]
@@ -229,7 +283,13 @@ mod tests {
 
     #[test]
     fn the_choice_of_a_search_is_kept_and_read_back_without_a_backup() {
-        let e = Entry { pick: Pick::Tor(vec!["obfs4 1.2.3.4:443 AB cert=x".into()]), invite: Some("333ab@1.2.3.4:3333".into()), threes: 9, backup: None };
+        let e = Entry {
+            pick: Pick::Tor(vec!["obfs4 1.2.3.4:443 AB cert=x".into()]),
+            invite: Some("333ab@1.2.3.4:3333".into()),
+            threes: 9,
+            backup: None,
+            network: None,
+        };
         assert_eq!(e.kept().as_deref().and_then(Entry::from_kept), Some(e.clone()));
         assert_eq!(Entry { backup: Some(Secret("333backup1 aaaa".into())), ..e }.kept(), None, "a backup is never kept");
         assert_eq!(Entry::from_kept("threes 3\n"), None, "three 3s take no search");

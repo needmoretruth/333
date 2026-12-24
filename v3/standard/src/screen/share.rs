@@ -134,7 +134,7 @@ fn value<'a>(said: &'a str, key: &str) -> Option<&'a str> {
 
 /// A failed job's words: the module's `trouble CODE ABOUT` in the window's
 /// language, anything else as it was said.
-fn trouble(cx: &Cx<'_>, said: &str, own: bool) -> String {
+pub(super) fn trouble(cx: &Cx<'_>, said: &str, own: bool) -> String {
     let Some(rest) = value(said, "trouble") else { return said.lines().last().unwrap_or_default().to_string() };
     let (code, about) = rest.split_once(' ').unwrap_or((rest, ""));
     // The app here, about to be exported, is not as 333 released it.
@@ -142,6 +142,22 @@ fn trouble(cx: &Cx<'_>, said: &str, own: bool) -> String {
     let values: Vec<String> = if code == "room" { about.split(' ').filter_map(|n| n.parse().ok()).map(size).collect() } else { vec![about.to_string()] };
     let values: Vec<&str> = values.iter().map(String::as_str).collect();
     say(cx.lang, &super::by_way(cx, &format!("share.bad.{code}")), &values)
+}
+
+/// What `share check` and `share give` say, in the window's words.
+pub(super) fn plainly(cx: &Cx<'_>, said: &str) -> String {
+    let line = |l: &str| {
+        let (key, rest) = l.split_once(' ')?;
+        let of = |key: &str, about: &str| Some(say(cx.lang, key, &[about]));
+        match key {
+            "ok" => of("share.took", rest.split(' ').next().unwrap_or_default()),
+            "changed" | "planted" | "unproven" | "unlisted" => of(&format!("share.took.{key}"), rest),
+            "own" => of("share.took.own", rest.split(' ').next().unwrap_or_default()),
+            "gave" | "there" => Some(format!("{}\n{rest}", tr(cx.lang, if key == "gave" { "share.done" } else { "share.there" }))),
+            _ => None,
+        }
+    };
+    said.lines().filter_map(line).collect::<Vec<_>>().join("\n")
 }
 
 /// How far the running job `kind` has come: done and total bytes. The nano

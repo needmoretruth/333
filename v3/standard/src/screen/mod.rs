@@ -14,6 +14,7 @@ mod first;
 mod heads;
 pub mod home;
 pub(crate) mod letters;
+mod machine;
 pub mod manual;
 mod me;
 mod modules;
@@ -25,6 +26,7 @@ mod plugins;
 mod read;
 mod share;
 mod tag;
+mod tools;
 mod tor;
 pub mod update;
 mod vpn;
@@ -358,11 +360,13 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
     if pages::carried(cx) {
         pages::doors(ui, cx);
     }
+    machine::door(ui, cx);
     if cx.has("expert") {
         ui.add_space(t.look.gap_card);
         expert_switch(ui, cx);
     }
     if *cx.expert {
+        tools::door(ui, cx);
         expert::figures(ui, cx);
         expert::settings(ui, cx);
         parts::at(ui, cx, "expert");

@@ -16,9 +16,9 @@
 //! (spec/stable.md 4.3), and the window waits while it looks.
 
 use super::way::{self, Asked};
-use super::{Cx, backup, name};
+use super::{Cx, backup, choose, name};
 use crate::catalog::{Lang, ago, from_nano, say, tr};
-use crate::entry::{Entry, KIND, Pick, RESTORE};
+use crate::entry::{Entry, KIND, Network, Pick, RESTORE};
 use crate::jobs::{Done, Secret};
 use crate::link::{Node, Order};
 use crate::ui::fonts::strong;
@@ -446,10 +446,81 @@ fn others(ui: &mut Ui, cx: &Cx<'_>, making: bool, pick: Option<Pick>) -> Option<
     para(ui, &t, tr(lang, "first.invite.about"));
     // Restoring takes the invitation too, when one is pasted above.
     let invite = Some(text.trim().to_string()).filter(|i| !i.is_empty());
-    if let (Some(backup), Some(pick)) = (restore(ui, cx, making || pick.is_none()), pick) {
-        entry = Some(Entry { invite, backup: Some(backup), ..Entry::by(pick) });
+    let backup = restore(ui, cx, making || pick.is_none());
+    let network = network(ui, cx, making || pick.is_none());
+    if let Some(pick) = pick {
+        if let Some(backup) = backup {
+            entry = Some(Entry { invite, backup: Some(backup), ..Entry::by(pick) });
+        } else if network.is_some() {
+            entry = Some(Entry { network, ..Entry::by(pick) });
+        }
     }
     entry
+}
+
+/// A network of one's own, for the few who run one: entering it by its first name,
+/// or beginning it with 333's file. Folded away until asked for.
+fn network(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<Network> {
+    let (lang, t) = (cx.lang, cx.t);
+    let id = Id::unique("first-network");
+    ui.add_space(24.0);
+    let mut open = super::open_state(ui, id);
+    if widgets::edge_button(ui, &t, tr(lang, "first.network")).clicked() {
+        open = !open;
+        ui.data_mut(|d| d.insert_temp(id, open));
+    }
+    if !open {
+        return None;
+    }
+    ui.add_space(8.0);
+    para(ui, &t, tr(lang, "first.network.about"));
+    let mut texts: [String; 4] = ui.data(|d| d.get_temp(id.with("texts"))).unwrap_or_default();
+    let file_id = id.with("file");
+    let (enter, begin) = network_fields(ui, cx, busy, &mut texts, file_id);
+    let [genesis, seed, seconds, file] = &texts;
+    let whole = |text: &str| Some(text.trim().to_string()).filter(|t| !t.is_empty());
+    let asked = (enter || begin).then(|| Network {
+        genesis: whole(genesis).filter(|_| enter),
+        seed: whole(seed).filter(|_| enter),
+        begin: whole(file).filter(|_| begin),
+        seconds: whole(seconds),
+    });
+    ui.data_mut(|d| d.insert_temp(id.with("texts"), texts));
+    asked
+}
+
+/// The fields of [`network`]: its first name, a node's address, the length of a
+/// round and the file; whether to enter it, or to begin one.
+fn network_fields(ui: &mut Ui, cx: &Cx<'_>, busy: bool, texts: &mut [String; 4], file_id: Id) -> (bool, bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    let [genesis, seed, seconds, file] = texts;
+    if let Some(choose::Chosen::Path(p)) = choose::answer(ui, file_id) {
+        *file = p;
+    }
+    let named = |ui: &mut Ui, key: &str| {
+        ui.add_space(12.0);
+        widgets::note(ui, RichText::new(tr(lang, key)).size(t.look.meta).color(t.dim));
+        ui.add_space(4.0);
+    };
+    named(ui, "first.network.seconds");
+    field(ui, &t, seconds, "19980", ui.available_width(), 1);
+    section(ui, &t, tr(lang, "first.network.enter"));
+    named(ui, "first.network.genesis");
+    field(ui, &t, genesis, "333...", ui.available_width(), 1);
+    named(ui, "first.network.seed");
+    field(ui, &t, seed, "IP:PORT", ui.available_width(), 1);
+    ui.add_space(tokens::GAP);
+    let enter = button(ui, &t, tr(lang, "first.network.enter.go"), false, !busy && !genesis.trim().is_empty()).clicked();
+    section(ui, &t, tr(lang, "first.network.begin"));
+    para(ui, &t, tr(lang, "first.network.begin.about"));
+    ui.add_space(8.0);
+    let word = tr(lang, "tools.choose");
+    if row(ui, t.look.control, |ui| drop(field(ui, &t, file, "333.txt", ui.available_width(), 1)), |ui| button(ui, &t, word, false, true).clicked()) {
+        choose::ask(ui, file_id, word, true);
+    }
+    ui.add_space(tokens::GAP);
+    let begin = button(ui, &t, tr(lang, "first.network.begin.go"), false, !busy && !file.trim().is_empty()).clicked();
+    (enter, begin)
 }
 
 /// Why the job of kind `kind` failed, under the heading `title`, if it did.

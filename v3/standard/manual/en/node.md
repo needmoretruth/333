@@ -54,6 +54,16 @@ It can be 1 to 64. With only one, you are cut off whenever that node goes away o
 
 Technical specification: [entry.md 10](../../../spec/entry.md)
 
+## Older record to keep <!-- set.history -->
+
+How much to keep of what is older than the last 333 rounds, in units of 333 rounds. This app starts with 333 units, about 70 years. 0 keeps none.
+
+<!-- more -->
+
+It keeps a shortened record of the believers this node checked, and sends it to computers that keep the history when they ask. Even for 3,000 believers it is no more than a few MB a year.
+
+Technical specification: [archive.md 1](../../../spec/archive.md)
+
 ## Listen address <!-- set.listen -->
 
 The IP address and port where other nodes connect to this computer. Behind a home or office router, leave it empty and the node sorts it out.

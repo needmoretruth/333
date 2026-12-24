@@ -111,7 +111,7 @@ pub fn nano(nano: &Path, home: &Path, words: &[&str], env: &[(String, String)], 
 
 /// Whether what the nano prints for `words` can hold the backup.
 fn says_the_backup(words: &[&str]) -> bool {
-    words.iter().any(|w| matches!(*w, "enter" | "join" | "backup"))
+    words.iter().any(|w| matches!(*w, "enter" | "join" | "begin" | "backup"))
 }
 
 /// The name of the files in the home a job of `kind` writes its words to while

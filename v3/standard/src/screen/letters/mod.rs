@@ -56,6 +56,8 @@ enum For {
     Save(std::path::PathBuf),
     Call,
     Choice,
+    /// The letters into a file (`true`), or out of one.
+    Moved(bool),
 }
 
 /// A thing asked once more before it is done.
@@ -81,6 +83,8 @@ struct Desk {
     writing: bool,
     waits: Vec<(u64, For)>,
     trouble: Option<String>,
+    /// What came of the last export or import.
+    moved: Option<String>,
     /// Files saved: the letter they were in, by its number, and where they are.
     saved: HashMap<u64, std::path::PathBuf>,
     whole: HashSet<u64>,
@@ -201,6 +205,7 @@ fn answers(cx: &Cx<'_>, d: &mut Desk) {
             (Some(Ok(_)), For::File(name)) => drop(d.file.remove(&name)),
             (Some(Ok(_)), For::Post) => (d.post, d.writing) = (String::new(), false),
             (Some(Ok(_)), For::Call) => d.word = None,
+            (Some(Ok(said)), For::Moved(out)) => d.moved = Some(moved(cx, out, &said)),
             (Some(Ok(_)), For::Save(_) | For::Choice) => {}
             (Some(Err(why)), what) => {
                 if let For::Save(path) = &what {
@@ -210,6 +215,14 @@ fn answers(cx: &Cx<'_>, d: &mut Desk) {
             }
         }
     }
+}
+
+/// What came of writing the letters into a file (`out`), or reading them from one.
+fn moved(cx: &Cx<'_>, out: bool, said: &str) -> String {
+    let n: Vec<u64> = said.split_whitespace().filter_map(|w| w.parse().ok()).collect();
+    let n: Vec<String> = n.into_iter().map(crate::catalog::count).collect();
+    let n: Vec<&str> = n.iter().map(String::as_str).collect();
+    say(cx.lang, if out { "letters.export.done" } else { "letters.import.done" }, &n)
 }
 
 /// Why the module did not do it, as a person reads it.

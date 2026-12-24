@@ -342,14 +342,32 @@ fn wifi(ui: &mut Ui, cx: &Cx<'_>, named: bool) -> Option<Job> {
     ui.add_space(tokens::GAP);
     widgets::password(ui, &t, &mut pass, tr(lang, "board.password"), ui.available_width());
     ui.add_space(tokens::GAP);
+    let more_id = Id::unique("board-more");
+    let (mut k, mut time): (String, String) = ui.data(|d| d.get_temp(more_id)).unwrap_or_default();
+    if *cx.expert {
+        if !named {
+            field(ui, &t, &mut k, tr(lang, "board.watch"), ui.available_width(), 1);
+            ui.add_space(tokens::GAP);
+        }
+        field(ui, &t, &mut time, tr(lang, "board.time"), ui.available_width(), 1);
+        ui.add_space(tokens::GAP);
+    }
     let go = button(ui, &t, tr(lang, "board.wifi_go"), true, !ssid.trim().is_empty()).clicked();
-    let job = go.then(|| board_job(wifi_words(named), vec![("N333_WIFI_SSID".into(), ssid.trim().to_string()), ("N333_WIFI_PASSWORD".into(), pass.clone())]));
+    let mut words: Vec<&str> = wifi_words(named).to_vec();
+    if *cx.expert {
+        if !named && !k.trim().is_empty() {
+            words.extend(["--watch", k.trim()]);
+        }
+        words.extend(time.split_whitespace().flat_map(|server| ["--time", server]));
+    }
+    let job = go.then(|| board_job(&words, vec![("N333_WIFI_SSID".into(), ssid.trim().to_string()), ("N333_WIFI_PASSWORD".into(), pass.clone())]));
     if go {
         pass.clear();
     }
     ui.data_mut(|d| {
         d.insert_temp(ssid_id, ssid);
         d.insert_temp(pass_id, pass);
+        d.insert_temp(more_id, (k.clone(), time.clone()));
     });
     job
 }

@@ -106,6 +106,8 @@ pub struct Snapshot {
     pub names: Arc<crate::away::Names>,
     /// The plugins ([`crate::plugins`]).
     pub plugins: crate::plugins::View,
+    /// What 333 took of this computer when the window last asked ([`crate::machine`]).
+    pub machine: Option<Arc<crate::machine::Machine>>,
 }
 
 impl Snapshot {
@@ -179,6 +181,8 @@ pub enum Order {
     Enter(crate::entry::Entry),
     /// Change the version of the app, or how that is done ([`crate::update`]).
     Update(crate::update::Ask),
+    /// Measure what 333 takes of this computer, or make room ([`crate::machine`]).
+    Machine(crate::machine::Ask),
     /// The user has read what the last change of version came to.
     Read,
     /// Another name of this home, or the way from before a plugin.
@@ -414,6 +418,7 @@ impl Worker {
                 Ok(Order::Forget(kind)) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
                 Ok(Order::Enter(entry)) => self.enter(&entry),
                 Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
+                Ok(Order::Machine(ask)) => self.measure(ask),
                 Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
                 Ok(Order::Name(ask)) => self.name(&ask),
                 Ok(Order::Plugin(ask)) => self.plugin(ask),
@@ -430,6 +435,10 @@ impl Worker {
             self.plug();
             self.names();
         }
+    }
+
+    fn measure(&self, ask: crate::machine::Ask) {
+        crate::machine::start(ask, self.home.dir.clone(), self.nano.clone(), &self.shared, Arc::clone(&self.repaint));
     }
 
     /// Starts again the first run's name search a closed window stopped
