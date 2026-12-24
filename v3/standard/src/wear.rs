@@ -172,9 +172,12 @@ impl Wardrobe {
         let known = plugin.map(|(dir, making)| (true, dir, making)).or_else(|| self.mine.clone().map(|(on, dir)| (on, dir, false)));
         match known {
             Some((true, dir, making)) => {
+                let same = self.worn && self.dir.as_ref() == Some(&dir) && self.stamp == file::stamp(&dir);
                 (self.dir, self.on, self.followed) = (Some(dir), true, making);
                 (self.kept, self.tried) = (!self.plugins, false);
-                self.read();
+                if !same {
+                    self.read();
+                }
             }
             // The one that was tried can still be turned on.
             _ if self.tried => self.take_off(),
