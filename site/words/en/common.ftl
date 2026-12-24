@@ -8,6 +8,7 @@ nav-network = Network
 nav-status = Status
 nav-law = Law
 nav-scripture = Scripture
+nav-absolute = Absolute
 nav-about = About
 nav-start = Take the program
 foot-privacy = Privacy

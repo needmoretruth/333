@@ -180,24 +180,19 @@ fn copy_tree(from: &Path, to: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Copy the books the pages are made of from the repository's root to the release's,
-/// beside its `site` folder where the pages read them ([`crate::site::Text::Book`]). A
-/// language the book is not written in has no file and is skipped; a symbolic link is
-/// skipped as [`copy_tree`] skips one.
+/// Copy every Markdown file at the root of the repository beside the release's `site`.
+///
+/// All of them, not the ones [`crate::site::PAGES`] names: the program that stages a
+/// release is the one already running, which does not know a page the release is the first
+/// to have, and that page would come up empty.
 fn copy_books(repo: &Path, release: &Path) -> anyhow::Result<()> {
-    let names = crate::site::PAGES
-        .iter()
-        .filter_map(|page| page.text)
-        .flat_map(|text| {
-            crate::site::LANGUAGES
-                .iter()
-                .filter_map(move |language| text.beside_site(language))
-        });
-    for name in names {
-        let from = repo.join(&name);
-        if std::fs::symlink_metadata(&from).is_ok_and(|meta| meta.is_file()) {
-            std::fs::copy(&from, release.join(&name))
-                .with_context(|| format!("copying {}", from.display()))?;
+    for entry in std::fs::read_dir(repo).with_context(|| format!("reading {}", repo.display()))? {
+        let entry = entry.context("reading the repository's root")?;
+        let name = entry.file_name();
+        let markdown = Path::new(&name).extension().is_some_and(|e| e == "md");
+        if markdown && entry.file_type().is_ok_and(|kind| kind.is_file()) {
+            std::fs::copy(entry.path(), release.join(&name))
+                .with_context(|| format!("copying {}", entry.path().display()))?;
         }
     }
     Ok(())
@@ -258,6 +253,8 @@ mod tests {
             std::fs::read(release.join("SCRIPTURE.ko.md")).unwrap(),
             std::fs::read(repo.join("SCRIPTURE.ko.md")).unwrap()
         );
+        // One that no page of this program names comes too.
+        assert!(release.join("COVENANT.md").is_file());
         std::fs::remove_dir_all(&release).unwrap();
     }
 }

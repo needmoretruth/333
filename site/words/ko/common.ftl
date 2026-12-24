@@ -8,6 +8,7 @@ nav-network = 네트워크
 nav-status = 상태
 nav-law = 율법
 nav-scripture = 경전
+nav-absolute = 절대자
 nav-about = 소개
 nav-start = 프로그램 받기
 foot-privacy = 개인정보 처리방침

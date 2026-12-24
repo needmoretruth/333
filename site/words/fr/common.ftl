@@ -8,6 +8,7 @@ nav-network = Réseau
 nav-status = État
 nav-law = Loi
 nav-scripture = Écriture
+nav-absolute = Absolu
 nav-about = À propos
 nav-start = Prendre le programme
 foot-privacy = Confidentialité

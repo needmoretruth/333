@@ -8,6 +8,7 @@ nav-network = 網路
 nav-status = 狀態
 nav-law = 律法
 nav-scripture = 經典
+nav-absolute = 絕對者
 nav-about = 關於
 nav-start = 取得程式
 foot-privacy = 隱私

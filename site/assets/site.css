@@ -93,11 +93,11 @@ main > :last-child {
   height: 14px;
 }
 
-/* The header on one line: six page names, the feedback button, the language and the theme are
-   wider than a tablet in the longest languages (German needs 945 px). Under 992 px the names
+/* The header on one line: seven page names, the feedback button, the language and the theme are
+   wider than a tablet in the longest languages (German needs 1040 px). Under 1152 px the names
    stand as close as on a phone and the feedback button keeps its icon alone; the wide lockup
    waits for the width where it fits beside them. */
-@media (min-width: 48em) and (max-width: 61.99em) {
+@media (min-width: 48em) and (max-width: 71.99em) {
   .nmt-top .nmt-top-row {
     gap: var(--s-4);
   }
@@ -119,7 +119,15 @@ main > :last-child {
     display: none;
   }
 }
-@media (min-width: 64em) and (max-width: 71.99em) {
+@media (min-width: 48em) and (max-width: 51.99em) {
+  .nmt-top .nmt-top-row {
+    gap: var(--s-2);
+  }
+  .nmt-top .nmt-nav {
+    gap: 0;
+  }
+}
+@media (min-width: 64em) and (max-width: 81.99em) {
   .nmt-top .nmt-home {
     width: calc(var(--lockup-h) * 0.9 + 8px);
     overflow-x: clip;

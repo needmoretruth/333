@@ -8,6 +8,7 @@ nav-network = Red
 nav-status = Estado
 nav-law = Ley
 nav-scripture = Escritura
+nav-absolute = Absoluto
 nav-about = Qué es
 nav-start = Obtener el programa
 foot-privacy = Privacidad

@@ -8,6 +8,7 @@ nav-network = 网络
 nav-status = 状态
 nav-law = 律法
 nav-scripture = 经典
+nav-absolute = 绝对者
 nav-about = 关于
 nav-start = 获取程序
 foot-privacy = 隐私

@@ -128,6 +128,26 @@ fn plain(body: &[Event<'_>]) -> String {
         .collect()
 }
 
+/// `events` without a paragraph that only leads to the same text in another language: the
+/// list of languages at the foot of the page does that.
+pub(crate) fn without_language_link(events: Vec<Event<'_>>) -> Vec<Event<'_>> {
+    let mut out = Vec::with_capacity(events.len());
+    let mut events = events.into_iter();
+    while let Some(event) = events.next() {
+        if !matches!(event, Event::Start(Tag::Paragraph)) {
+            out.push(event);
+            continue;
+        }
+        let body = paragraph(&mut events);
+        if !is_language_link(&body) {
+            out.push(event);
+            out.extend(body);
+            out.push(Event::End(TagEnd::Paragraph));
+        }
+    }
+    out
+}
+
 /// Is the paragraph only a link to a Markdown file beside the book?
 fn is_language_link(body: &[Event<'_>]) -> bool {
     match body {
