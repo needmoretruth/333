@@ -1,0 +1,38 @@
+# Light: 333 with only what praying needs. A plugin that takes away.
+format = 1
+id = "light"
+name = { en = "Light 333", ko = "가벼운 333" }
+version = "0.333.3"
+about = { en = "Only what praying needs. The moving picture and the tools you may not use go away, so 333 takes less memory, power and data.", ko = "기도하는 데 필요한 것만 남깁니다. 움직이는 그림과 잘 안 쓰는 도구를 빼서 메모리와 전기와 데이터를 덜 씁니다." }
+
+[[module]]
+id = "still"
+kind = "remove"
+group = { en = "Take away", ko = "빼기" }
+name = { en = "The moving picture", ko = "움직이는 그림" }
+about = { en = "The first screen says the same in words.", ko = "첫 화면은 같은 내용을 글로 보여 줍니다." }
+features = ["picture"]
+
+[[module]]
+id = "tools"
+kind = "remove"
+group = { en = "Take away", ko = "빼기" }
+name = { en = "Tools", ko = "도구" }
+about = { en = "The archive, the ESP32 board, the meeting point and exporting the app.", ko = "아카이브, ESP32 보드, 랑데부 서버, 앱 내보내기를 뺍니다." }
+features = ["archive", "esp32", "meeting-point", "share"]
+
+[[module]]
+id = "scripture"
+kind = "remove"
+group = { en = "Take away", ko = "빼기" }
+name = { en = "The Scripture in the app", ko = "앱 안의 경전" }
+about = { en = "It is still at the333.dev.", ko = "the333.dev에서는 그대로 읽을 수 있습니다." }
+features = ["scripture"]
+
+[[module]]
+id = "less-data"
+kind = "settings"
+group = { en = "Data", ko = "데이터" }
+name = { en = "Less to send and keep", ko = "덜 주고받고 덜 기억하기" }
+about = { en = "Stays connected to 4 nodes instead of 8 and watches 333 names instead of 3,000.", ko = "노드 8개 대신 4개와 연결하고 이름 3,000개 대신 333개를 봅니다." }
+set = { neighbours = "4", watch = "333" }

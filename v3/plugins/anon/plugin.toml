@@ -1,0 +1,56 @@
+# Anon: 333 with nobody seeing where you are. A plugin like any other; the app
+# knows nothing of it.
+format = 1
+id = "anon"
+name = "Anon"
+version = "0.333.3"
+about = { en = "Other believers never see your IP address. 333 connects through Tor only, and tells no other device on your network that it is here.", ko = "다른 신자가 내 IP 주소를 볼 수 없습니다. 333이 Tor로만 연결하고, 같은 공유기를 쓰는 다른 기기에 333이 있다고 알리는 신호도 끕니다." }
+
+[[module]]
+id = "tor"
+kind = "settings"
+group = { en = "Connection", ko = "연결" }
+name = { en = "Connect through Tor", ko = "Tor로 연결" }
+about = { en = "Hides your IP address from other believers. The first connection takes a minute or two.", ko = "다른 신자에게 IP 주소를 감춥니다. 처음 연결에 1~2분 걸립니다." }
+set = { connection = "tor", kill-switch = "on" }
+
+[[module]]
+id = "encrypted-only"
+kind = "settings"
+group = { en = "Connection", ko = "연결" }
+name = { en = "Encrypted connections only", ko = "암호화된 연결만" }
+about = { en = "Turns away the few nodes that cannot encrypt.", ko = "암호화를 못 하는 일부 노드와는 연결하지 않습니다." }
+set = { encrypt = "only" }
+
+[[module]]
+id = "quiet-at-home"
+kind = "settings"
+group = { en = "Connection", ko = "연결" }
+name = { en = "Quiet on your own network", ko = "우리 집 네트워크에서 조용히" }
+about = { en = "No calls to other devices at home, and none to the BitTorrent DHT, even after you leave Tor.", ko = "같은 공유기의 기기와 BitTorrent DHT에 신호를 보내지 않습니다. 나중에 Tor를 꺼도 그대로입니다." }
+set = { nearby = "off", mainline-dht = "off" }
+
+[[module]]
+id = "seen"
+kind = "screen"
+group = { en = "Screens", ko = "화면" }
+name = { en = "What others see", ko = "남이 보는 나" }
+about = { en = "What other believers can know about you now, on one page.", ko = "다른 신자가 지금 나에 대해 알 수 있는 것을 한 화면에서 봅니다." }
+place = "page"
+program = "seen-program"
+
+[[module]]
+id = "seen-program"
+kind = "program"
+group = { en = "Screens", ko = "화면" }
+name = { en = "The page's program", ko = "화면을 만드는 프로그램" }
+about = { en = "Reads how the node connects and puts it into words.", ko = "노드가 어떻게 연결되어 있는지 읽어 말로 보여 줍니다." }
+file = "programs/seen.rhai"
+allow = ["facts"]
+
+[[module]]
+id = "staying-anonymous"
+kind = "manual"
+group = { en = "Manual", ko = "설명서" }
+name = { en = "Staying anonymous", ko = "익명으로 지내기" }
+file = { en = "manual/anonymous.en.md", ko = "manual/anonymous.ko.md" }
