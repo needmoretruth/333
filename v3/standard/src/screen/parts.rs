@@ -152,7 +152,7 @@ pub(super) fn one(ui: &mut Ui, cx: &mut Cx<'_>, s: &Screen) {
                 continue;
             }
             // Rows that follow one another share a card, as everywhere in the window.
-            ui.add_space(6.0);
+            ui.add_space(12.0);
             let t = cx.t;
             card(ui, &t, |ui| {
                 in_row(ui, cx, s, i, p);
@@ -249,7 +249,10 @@ fn alone(ui: &mut Ui, cx: &mut Cx<'_>, s: &Screen, i: usize, p: &Part) {
             picture(ui, cx, &crate::plugins::pixels(&s.dir, file), &alt, Some(width.unwrap_or(f32::INFINITY)));
             ui.add_space(10.0);
         }
-        Part::Drawing { id, height } => drawing(ui, cx, s, id, *height),
+        Part::Drawing { id, height } => {
+            drawing(ui, cx, s, id, *height);
+            ui.add_space(14.0);
+        }
         _ => {}
     }
 }
@@ -339,11 +342,17 @@ fn in_row(ui: &mut Ui, cx: &mut Cx<'_>, s: &Screen, i: usize, p: &Part) {
 /// Rows of columns, as wide as their words, that scroll sideways where they must.
 fn table(ui: &mut Ui, cx: &Cx<'_>, i: usize, head: &[Text], rows: &[Vec<Text>]) {
     let t = cx.t;
+    let gap = 28.0;
+    let columns = rows.first().map_or(head.len(), Vec::len).max(1);
     ui.add_space(6.0);
     card(ui, &t, |ui| {
         ui.add_space(12.0);
+        // Equal columns across the card while every word fits in its own.
+        let equal = (ui.available_width() + gap) / f32::from(u16::try_from(columns).unwrap_or(u16::MAX)) - gap;
+        let wide = |c: &Text| ui.painter().layout_no_wrap(said(cx, c), FontId::new(t.look.label, FontFamily::Proportional), t.ink).size().x;
+        let least = if head.iter().chain(rows.iter().flatten()).all(|c| wide(c) <= equal) { equal } else { 0.0 };
         egui::ScrollArea::horizontal().id_salt(("table", i)).show(ui, |ui| {
-            egui::Grid::new(("grid", i)).num_columns(rows.first().map_or(head.len(), Vec::len)).spacing(vec2(28.0, 12.0)).show(ui, |ui| {
+            egui::Grid::new(("grid", i)).num_columns(columns).min_col_width(least).spacing(vec2(gap, 12.0)).show(ui, |ui| {
                 for h in head {
                     ui.add(Label::new(RichText::new(said(cx, h)).family(strong()).size(t.look.meta).color(t.dim)).extend());
                 }

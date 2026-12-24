@@ -155,13 +155,9 @@ fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
 /// A file somebody handed over: dropped on the window or chosen.
 fn hand_over(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let (id, by_hand) = (Id::unique("plugins-file"), Id::unique("plugins-file-by-hand"));
-    match choose::answer(ui, id) {
-        Some(Chosen::Path(p)) => look(ui, cx, &p),
-        Some(Chosen::NoWindow) => {
-            ui.data_mut(|d| d.insert_temp(by_hand, String::new()));
-        }
-        _ => {}
+    let id = Id::unique("plugins-file");
+    if let Some(p) = picked(ui, id) {
+        look(ui, cx, &p);
     }
     let held = choose::held_over(ui);
     section(ui, &t, tr(lang, "plugins.file.title"));
@@ -183,16 +179,40 @@ fn hand_over(ui: &mut Ui, cx: &mut Cx<'_>) {
         if pressed {
             choose::ask(ui, id, press, true);
         }
-        // The system has no window to choose in: written by hand.
-        if let Some(mut path) = ui.data(|d| d.get_temp::<String>(by_hand)) {
-            ui.add_space(14.0);
-            let r = widgets::field(ui, &t, &mut path, tr(lang, "plugins.file.path"), ui.available_width(), 1);
-            if r.lost_focus() && !path.trim().is_empty() {
-                look(ui, cx, path.trim());
-            }
-            ui.data_mut(|d| d.insert_temp(by_hand, path));
+        if let Some(p) = written(ui, cx, id, "plugins.file.path") {
+            look(ui, cx, &p);
         }
     });
+}
+
+/// What was chosen in the system's window for `id`. Where the system has none, its
+/// path is written by hand from then on ([`written`]).
+fn picked(ui: &Ui, id: Id) -> Option<String> {
+    match choose::answer(ui, id)? {
+        Chosen::Path(p) => Some(p),
+        Chosen::NoWindow => {
+            ui.data_mut(|d| d.insert_temp(id.with("by hand"), String::new()));
+            None
+        }
+        Chosen::Nothing => None,
+    }
+}
+
+/// The place to write the path for `id` in, where the system has no window to choose
+/// it in; the path once it was written. `hint` is the key of what it is a path of.
+fn written(ui: &mut Ui, cx: &Cx<'_>, id: Id, hint: &str) -> Option<String> {
+    let by_hand = id.with("by hand");
+    let mut path = ui.data(|d| d.get_temp::<String>(by_hand))?;
+    ui.add_space(10.0);
+    let r = widgets::field(ui, &cx.t, &mut path, tr(cx.lang, hint), ui.available_width(), 1);
+    ui.add_space(14.0);
+    let done = (r.lost_focus() && !path.trim().is_empty()).then(|| path.trim().to_string());
+    if done.is_some() {
+        ui.data_mut(|d| d.remove::<String>(by_hand));
+    } else {
+        ui.data_mut(|d| d.insert_temp(by_hand, path));
+    }
+    done
 }
 
 /// `words` with a control `need` wide at their right, or under them where there is

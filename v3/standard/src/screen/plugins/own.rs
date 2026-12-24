@@ -1,9 +1,9 @@
 //! What the app comes with that can be switched off, making a plugin, and saving
 //! what is on now as one.
 
-use super::super::choose::{self, Chosen};
+use super::super::choose;
 use super::super::{Cx, open_state, setting};
-use super::{folded, named};
+use super::{folded, named, picked, written};
 use crate::catalog::{say, tr};
 use crate::link::Order;
 use crate::plugins::{Ask, Save};
@@ -49,22 +49,19 @@ pub(super) fn features(ui: &mut Ui, cx: &mut Cx<'_>) {
 pub(super) fn make(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let (sample, folder, save) = (Id::unique("plugin-sample"), Id::unique("plugin-folder"), Id::unique("plugin-save"));
-    if let Some(Chosen::Path(p)) = choose::answer(ui, sample) {
-        cx.orders.push(Order::Plugin(Ask::Sample(PathBuf::from(p))));
-    }
-    if let Some(Chosen::Path(p)) = choose::answer(ui, folder) {
-        cx.orders.push(Order::Plugin(Ask::Make(PathBuf::from(p))));
-    }
+    let (mut to, mut from) = (picked(ui, sample), picked(ui, folder));
     section(ui, &t, tr(lang, "plugins.make.title"));
     card(ui, &t, |ui| {
         let press = tr(lang, "plugins.make");
         if setting(ui, cx, press, tr(lang, "plugins.make.about"), |ui| button(ui, &t, tr(lang, "plugins.make.go"), false, true).clicked()) {
             choose::ask(ui, sample, press, false);
         }
+        to = to.take().or_else(|| written(ui, cx, sample, "share.path"));
         divider(ui, &t);
         if setting(ui, cx, tr(lang, "plugins.folder"), tr(lang, "plugins.folder.about"), |ui| button(ui, &t, tr(lang, "share.choose"), false, true).clicked()) {
             choose::ask(ui, folder, tr(lang, "plugins.folder"), false);
         }
+        from = from.take().or_else(|| written(ui, cx, folder, "share.path"));
         divider(ui, &t);
         let any = cx.snap.plugins.plan.plugins.iter().any(|p| p.entry.on) || !cx.snap.plugins.plan.own_away.is_empty();
         let open = open_state(ui, save);
@@ -78,6 +75,12 @@ pub(super) fn make(ui: &mut Ui, cx: &mut Cx<'_>) {
             saving(ui, cx, save);
         }
     });
+    if let Some(p) = to {
+        cx.orders.push(Order::Plugin(Ask::Sample(PathBuf::from(p))));
+    }
+    if let Some(p) = from {
+        cx.orders.push(Order::Plugin(Ask::Make(PathBuf::from(p))));
+    }
     came(ui, cx);
 }
 
@@ -100,12 +103,15 @@ fn saving(ui: &mut Ui, cx: &mut Cx<'_>, id: Id) {
     if setting(ui, cx, own, tr(lang, "plugins.save.own.about"), |ui| switch(ui, &t, id.with("own"), s.own, true, own).clicked()) {
         s.own = !s.own;
     }
-    let ready = !s.name.trim().is_empty();
-    if button(ui, &t, tr(lang, "plugins.save.where"), true, ready).clicked() {
+    if button(ui, &t, tr(lang, "plugins.save.where"), true, true).clicked() {
         choose::ask(ui, place, tr(lang, "plugins.save.where"), false);
     }
     ui.add_space(16.0);
-    if let Some(Chosen::Path(p)) = choose::answer(ui, place) {
+    if let Some(p) = picked(ui, place).or_else(|| written(ui, cx, place, "share.path")) {
+        // Without a name of its own it is called what the field shows.
+        if s.name.trim().is_empty() {
+            s.name = tr(lang, "plugins.save.name.hint").to_string();
+        }
         cx.orders.push(Order::Plugin(Ask::Save(Save { to: PathBuf::from(p), ..s })));
         ui.data_mut(|d| {
             d.insert_temp(id, false);

@@ -103,4 +103,8 @@ fn draw() {
 
 fn x(i) { 46.0 + (this.width - 92.0) * (i + 1).to_float() / 4.0 }
 
-fn y(k, n) { 128.0 + (k.to_float() - (n - 1).to_float() / 2.0) * 24.0 }
+// Few servers stand further from one another.
+fn y(k, n) {
+    let apart = if n < 6 { 44.0 } else { 24.0 };
+    128.0 + (k.to_float() - (n - 1).to_float() / 2.0) * apart
+}

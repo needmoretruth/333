@@ -49,6 +49,12 @@ pub(super) struct Plugged {
     opened: Option<Instant>,
 }
 
+/// The window `home` belongs to was closed by its user, however soon: that says nothing
+/// of its plugins.
+pub(crate) fn closed(home: &Path) {
+    let _ = std::fs::remove_file(Store::of(home).dir.join(OPENING));
+}
+
 impl Plugged {
     pub(super) fn new(home: &Path, programs: Option<Programs>) -> Self {
         let store = Store::of(home);
@@ -827,6 +833,9 @@ fn facts(s: &Snapshot, p: &Prefs) -> BTreeMap<String, String> {
     put("taken", n(st.map(|s| s.took_leaf.0)));
     put("name", st.and_then(|s| s.names.iter().find(|n| n.own)).map(|n| n.id.clone()).unwrap_or_default());
     put("round", st.map_or_else(|| s.epoch_by_clock(), |s| s.epoch).to_string());
+    let (now, net) = st.map_or_else(|| (s.epoch_by_clock(), u64::from(s.settings.net)), |s| (s.epoch, s.net));
+    put("next", now.saturating_add(1).saturating_mul(net).to_string());
+    put("round-seconds", net.to_string());
     put("connection", s.way.as_ref().map_or("held", |w| way_word(&w.way)).into());
     let touched = st.is_some_and(|s| matches!(s.touch(), crate::status::Touch::Dialled(_) | crate::status::Touch::Reached(_)));
     put("connected", if touched { "yes" } else { "no" }.into());

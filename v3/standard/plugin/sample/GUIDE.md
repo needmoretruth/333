@@ -10,8 +10,9 @@ the app says which. Prefer the simplest kind of module that does what was asked:
 `settings`, `remove`, `manual`, `words` `look` and a `screen` without a program need no
 code. Write every text the user reads in their language, and in English too when
 you can. Tell the user: "In 333 Standard open Settings, Plugins, and press
-'Choose a folder' beside 'Try a plugin from its folder'." If you cannot write
-files, print each file under its name so the user can save it.
+'Choose a folder' beside 'Try a plugin from its folder'." (in Korean: "333 스탠다드에서
+설정, 플러그인을 열고 「만드는 중인 폴더 열기」 옆의 「폴더 고르기」를 누르세요.") If you
+cannot write files, print each file under its name so the user can save it.
 
 ## The folder
 
@@ -168,7 +169,8 @@ words about the connection and the IP address stay the app's own.
 
 ## kind = "screen"
 
-A screen drawn with the app's own controls.
+A screen drawn with the app's own controls. The app writes its `name` above it: do not
+begin its parts with a `title` that says the same.
 
 {PLACES}
 
@@ -181,7 +183,6 @@ kind = "screen"
 name = "Shortcuts"
 place = "settings"
 parts = [
-  { part = "title", text = "Shortcuts" },
   { part = "text", text = "{believers} believers now." },
   { part = "value", label = "Round", value = "{round}" },
   { part = "switch", label = "Archive", about = "Keep every record.", setting = "module.archive" },
@@ -350,7 +351,6 @@ fn hear(event) {
             this.zone = parse_int(event.facts.zone);
             this.width = 0.0;
             say(#{ "do": "show", parts: [
-                #{ part: "title", text: "Clock" },
                 #{ part: "drawing", id: "face", height: 160 }
             ] });
             say(#{ "do": "tick", every: 1000 });

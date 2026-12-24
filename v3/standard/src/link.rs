@@ -24,6 +24,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+pub(crate) use plugged::closed;
 pub use plugged::{GET as GET_PLUGIN, renames};
 
 /// How often the status is read.

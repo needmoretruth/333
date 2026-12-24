@@ -127,6 +127,12 @@ impl Programs {
         let mut t = lock(&self.running);
         let wanted: Vec<&Runs> = plan.programs.iter().take(limits::PROGRAMS).collect();
         t.retain(|path, r| wanted.iter().any(|w| w.path == *path && **w == r.runs) && r.rev == rev(path));
+        // One that ended by itself is not left behind as a dead process.
+        for r in t.values_mut() {
+            if r.child.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None))) {
+                r.child = None;
+            }
+        }
         for w in wanted {
             if !t.contains_key(&w.path) {
                 let r = self.start(nano, home, w, rev(&w.path), facts);

@@ -180,12 +180,14 @@ pub const DOORS: [(&str, &str); 6] = [
 ];
 
 /// What the app knows that a screen or a program can show, by its name in `{ }`.
-pub const FACTS: [(&str, &str); 15] = [
+pub const FACTS: [(&str, &str); 17] = [
     ("believers", "how many believers there are, as a number"),
     ("praying", "how many nodes prayed in this round"),
     ("taken", "how many nodes took this node's prayer of this round"),
     ("name", "this node's name"),
     ("round", "the number of the round now"),
+    ("next", "when the next round begins and the node prays again, in seconds since 1970 as `now()` says them"),
+    ("round-seconds", "how many seconds a round lasts, such as `19980`"),
     ("connection", "how the node connects: `direct`, `tor`, `vpn` or `held` (nowhere until the user chooses)"),
     ("connected", "`yes` while other nodes answer, else `no`"),
     ("node", "`running`, `starting`, `stopped` or `failed`"),

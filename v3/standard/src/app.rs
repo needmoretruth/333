@@ -290,6 +290,7 @@ fn come_back(ctx: &egui::Context, ring: bool, again: Option<f64>) {
 impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.link.programs.end();
+        crate::link::closed(&self.home);
     }
 
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
