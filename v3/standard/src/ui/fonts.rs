@@ -120,9 +120,9 @@ mod tests {
         out
     }
 
-    /// The medium and semibold faces keep only the syllables of the window's
-    /// words (a smaller package), so a new Korean word needs `n333-pack fonts`
-    /// again: else it shows in the regular weight where the rest is heavier.
+    /// The medium and semibold faces keep only the syllables in common use (a smaller
+    /// package). A word with another needs `n333-pack fonts` again: else it shows in the
+    /// regular weight where the rest is heavier.
     #[test]
     fn the_korean_faces_draw_every_word_of_the_window() {
         let mut catalog = include_str!("../../catalog.txt").to_string();

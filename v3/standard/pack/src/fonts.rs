@@ -5,8 +5,7 @@
 //! into pages); Liberation Mono, the monospace the sites fall to on Linux,
 //! draws node names and addresses. The Latin faces are instances of the sites'
 //! variable file at weight 400, 500 and 600; the Hangul regular keeps every
-//! syllable, the medium and semibold only the syllables of the window's own
-//! words.
+//! syllable, the medium and semibold those in common use.
 //!
 //! Every face is cut, and a cut face carries no name table: the faces reserve
 //! their names under the OFL (Plex, Liberation), which a modified copy may not
@@ -59,36 +58,14 @@ fn cut(font: &[u8], wanted: impl Iterator<Item = char>) -> Result<Vec<u8>> {
     subset(&f.font_table_provider, &glyphs, &SubsetProfile::Custom(KEPT.to_vec()), CmapTarget::Unicode).map_err(|e| e.to_string())
 }
 
-/// The window's words.
-const CATALOG: &str = include_str!("../../catalog.txt");
-
-/// The words of the manual's Korean pages, whose headings are semibold too.
-const MANUAL: [&str; 17] = [
-    include_str!("../../manual/ko/archive.md"),
-    include_str!("../../manual/ko/backup.md"),
-    include_str!("../../manual/ko/believer.md"),
-    include_str!("../../manual/ko/connection.md"),
-    include_str!("../../manual/ko/duties.md"),
-    include_str!("../../manual/ko/encryption.md"),
-    include_str!("../../manual/ko/esp32.md"),
-    include_str!("../../manual/ko/finding.md"),
-    include_str!("../../manual/ko/meeting-point.md"),
-    include_str!("../../manual/ko/modules.md"),
-    include_str!("../../manual/ko/name.md"),
-    include_str!("../../manual/ko/node.md"),
-    include_str!("../../manual/ko/prayer.md"),
-    include_str!("../../manual/ko/running.md"),
-    include_str!("../../manual/ko/tags.md"),
-    include_str!("../../manual/ko/update.md"),
-    include_str!("../../manual/ko/what.md"),
-];
-
-/// The Hangul syllables of the window's own words. The medium and semibold faces
-/// draw only those (names, the state line, buttons); a syllable they lack falls
-/// back to the regular face, and the window's test of its fonts fails on any word of the
-/// catalogue the semibold cannot draw, so a new word means running this again.
-fn catalog_syllables() -> Vec<char> {
-    let mut s: Vec<char> = std::iter::once(CATALOG).chain(MANUAL).flat_map(str::chars).filter(|c| ('\u{AC00}'..='\u{D7A3}').contains(c)).collect();
+/// The Hangul syllables of the medium and semibold faces: the 2,350 of KS X 1001,
+/// which hold nearly every word people write, and the few others of the window's own
+/// words. The titles of plugins and of what they show are in these faces, so the
+/// window's words alone are not enough. A rarer syllable falls back to the regular face.
+fn heavy_syllables() -> Vec<char> {
+    let rows: Vec<u8> = (0xB0..=0xC8).flat_map(|row: u8| (0xA1..=0xFE).flat_map(move |at: u8| [row, at])).collect();
+    let (standard, _) = encoding_rs::EUC_KR.decode_without_bom_handling(&rows);
+    let mut s: Vec<char> = standard.chars().chain(include_str!("../../catalog.txt").chars()).filter(|c| ('\u{AC00}'..='\u{D7A3}').contains(c)).collect();
     s.sort_unstable();
     s.dedup();
     s
@@ -116,7 +93,7 @@ pub(crate) fn make(site: &Path, korean: &Path, mono: &Path, out: &Path) -> Resul
     let regular = read(&korean.join("IBMPlexSansKR-Regular.ttf"))?;
     put(&out.join("PlexKR-400.ttf"), &cut(&regular, ('\u{AC00}'..='\u{D7A3}').chain(marks.iter().copied()))?, 0o644)?;
     for (file, name) in [("IBMPlexSansKR-Medium.ttf", "PlexKR-500.ttf"), ("IBMPlexSansKR-SemiBold.ttf", "PlexKR-600.ttf")] {
-        put(&out.join(name), &cut(&read(&korean.join(file))?, catalog_syllables().into_iter().chain(marks.iter().copied()))?, 0o644)?;
+        put(&out.join(name), &cut(&read(&korean.join(file))?, heavy_syllables().into_iter().chain(marks.iter().copied()))?, 0o644)?;
     }
     Ok(())
 }
@@ -139,7 +116,7 @@ mod tests {
 
     #[test]
     fn the_catalogue_syllables_are_each_once() {
-        let s = catalog_syllables();
+        let s = heavy_syllables();
         assert!(s.contains(&'연') && s.contains(&'결') && !s.contains(&'a'));
         assert!(s.windows(2).all(|w| w.first() < w.get(1)));
     }
