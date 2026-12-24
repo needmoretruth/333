@@ -1,6 +1,7 @@
 //! The one window: the first screen (`home`), and behind it a page each for the
 //! name, the believers, the connection and the settings (`pages`).
 
+mod away;
 mod backup;
 mod board;
 mod choose;
@@ -80,6 +81,13 @@ impl Cx<'_> {
     pub fn has(&self, name: &str) -> bool {
         self.snap.plugins.has(name)
     }
+}
+
+/// The key of the sentence of a trouble: a host that was not reached through Tor is not
+/// a computer without internet.
+pub(crate) fn by_way(cx: &Cx<'_>, key: &str) -> String {
+    let tor = matches!(cx.snap.way.as_ref().map(|w| &w.way), Some(n333_modkit::Way::Tor(_) | n333_modkit::Way::Held(_)));
+    if tor && key.ends_with(".offline") { format!("{key}.tor") } else { key.to_string() }
 }
 
 /// Whether the explanation `id` is open; toggled by its "i".

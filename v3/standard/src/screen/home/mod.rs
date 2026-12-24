@@ -372,7 +372,7 @@ fn card(ui: &Ui, cx: &Cx<'_>, at: Pos2, pick: &Pick, r: &Record, pinned: bool) {
 }
 
 /// A name shortened in its middle.
-fn short(name: &str) -> String {
+pub(in crate::screen) fn short(name: &str) -> String {
     let c: Vec<char> = name.chars().collect();
     if c.len() <= 18 { name.into() } else { c.iter().take(12).chain(&['…']).chain(c.iter().skip(c.len() - 4)).collect() }
 }

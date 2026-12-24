@@ -14,7 +14,7 @@ What comes of a plugin somebody else made is your own responsibility. Take them 
 
 ## Turning one off
 
-What it changed goes back to how it was. Settings you changed yourself stay. If it moved your connection to Tor, 333 stays on Tor, because going back would show other believers your IP address. Change that yourself on the [Connection](connection.md) page.
+What it changed goes back to how it was. Settings you changed yourself stay. If it moved your connection to Tor, 333 stays on Tor, because going back would show other believers your IP address. The page of the plugins shows a button to go back. If you started with a new name, the name you had comes back with it. A name you do not use stays on this computer, and the [My name](name.md) page can bring it back at any time.
 
 When two plugins change the same thing, the one higher in the list decides.
 

@@ -138,7 +138,7 @@ pub fn hold_window(home: &Path) -> Option<std::fs::File> {
 }
 
 /// Whether a window is open on this home.
-fn window_open(home: &Path) -> bool {
+pub(crate) fn window_open(home: &Path) -> bool {
     std::fs::File::open(home.join(WINDOW)).is_ok_and(|f| f.try_lock().is_err())
 }
 

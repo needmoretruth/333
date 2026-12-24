@@ -141,7 +141,7 @@ fn trouble(cx: &Cx<'_>, said: &str, own: bool) -> String {
     let code = if own && code == "changed" { "own" } else { code };
     let values: Vec<String> = if code == "room" { about.split(' ').filter_map(|n| n.parse().ok()).map(size).collect() } else { vec![about.to_string()] };
     let values: Vec<&str> = values.iter().map(String::as_str).collect();
-    say(cx.lang, &format!("share.bad.{code}"), &values)
+    say(cx.lang, &super::by_way(cx, &format!("share.bad.{code}")), &values)
 }
 
 /// How far the running job `kind` has come: done and total bytes. The nano

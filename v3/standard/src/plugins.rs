@@ -31,9 +31,9 @@ pub enum Ask {
     /// Install what was looked into, with these answers.
     Put(Answers),
     /// Switch a plugin; with what its user said yes to for it.
-    On(String, bool, BTreeSet<String>),
+    On(String, bool, BTreeSet<String>, Name),
     /// Switch one module of a plugin, by its path in it.
-    Module(String, String, bool, BTreeSet<String>),
+    Module(String, String, bool, BTreeSet<String>, Name),
     /// Remove a plugin and what its programs kept.
     Remove(String),
     /// Put a plugin over the others.
@@ -56,6 +56,18 @@ pub enum Ask {
     Again(String),
 }
 
+/// The name a node goes on under once a plugin took it to Tor.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Name {
+    /// The one it has.
+    #[default]
+    Keep,
+    /// A new one.
+    New,
+    /// The one in this folder, put away before ([`crate::away`]).
+    Kept(String),
+}
+
 /// What the user answered before a plugin is installed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answers {
@@ -63,8 +75,8 @@ pub struct Answers {
     pub switched: BTreeMap<String, bool>,
     /// What they said yes to on its own.
     pub yes: BTreeSet<String>,
-    /// Whether the node goes on under a new name.
-    pub new_name: bool,
+    /// The name the node goes on under when this takes it to Tor.
+    pub name: Name,
 }
 
 /// What is on now, as one plugin.
@@ -111,15 +123,15 @@ impl Found {
     pub fn questions(&self, switched: &BTreeMap<String, bool>) -> BTreeSet<Question> {
         asks(&self.units(switched))
     }
+}
 
-    /// What it would make of the setting `name` with these switched.
-    #[must_use]
-    pub fn sets(&self, switched: &BTreeMap<String, bool>, name: &str) -> Option<String> {
-        self.units(switched).iter().filter(|u| u.off.is_none()).find_map(|u| match &u.module.what {
-            n333_plugin::manifest::Kind::Settings(s) => s.get(name).cloned(),
-            _ => None,
-        })
-    }
+/// What the modules make of the setting `name`.
+#[must_use]
+pub fn sets(units: &[Unit], name: &str) -> Option<String> {
+    units.iter().filter(|u| u.off.is_none()).find_map(|u| match &u.module.what {
+        n333_plugin::manifest::Kind::Settings(s) => s.get(name).cloned(),
+        _ => None,
+    })
 }
 
 /// What is being done.
@@ -133,6 +145,8 @@ pub enum Doing {
     Put,
     /// What is on is saved.
     Save,
+    /// The node goes on under another name.
+    Name,
 }
 
 /// What went wrong: the key of its sentence in the catalogue, and what it is about.

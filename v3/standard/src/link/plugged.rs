@@ -5,6 +5,7 @@
 //! leaves this computer directly in between.
 
 use super::{Node, Order, Snapshot, Worker};
+use crate::away::Going;
 use crate::catalog::Lang;
 use crate::entry::Pick;
 use crate::plugins::{self, Answers, Ask, Doing, Found, Gallery, Save, Trouble, View};
@@ -15,7 +16,7 @@ use n333_modkit::installed::Registry;
 use n333_modkit::{Way, circuits, os};
 use n333_plugin::layers::{Record, Values};
 use n333_plugin::names::{self, CONNECTION, KILL_SWITCH, LANGUAGE, THEME};
-use n333_plugin::store::{self, Bundle, Entry, List, Opened, Plan, Store, TAG_AFFILIATION, TAG_MESSAGE};
+use n333_plugin::store::{self, Bundle, Entry, List, Opened, Plan, Store, TAG_AFFILIATION, TAG_MESSAGE, Unit};
 use n333_plugin::talk::Circuit;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
@@ -72,6 +73,22 @@ impl Plugged {
             facts: BTreeMap::new(),
             opened: None,
         }
+    }
+
+    /// What the plugins that are on want of the setting `name`.
+    pub(super) fn wants(&self, name: &str) -> Option<String> {
+        self.plan.wants.iter().find(|w| w.name == name).map(|w| w.value.clone())
+    }
+
+    /// Whether its user changed `name` by hand while a plugin wanted it its way.
+    pub(super) fn by_hand(&self, name: &str) -> bool {
+        self.record.hand.contains(name)
+    }
+
+    /// Takes the setting `name` as one no plugin gave yet; what was there before it did.
+    pub(super) fn let_go(&mut self, name: &str) -> Option<String> {
+        self.record.hand.remove(name);
+        self.record.held.remove(name).map(|h| h.before)
     }
 }
 
@@ -186,7 +203,7 @@ impl Worker {
     }
 
     /// Gives every setting the value it should have now.
-    fn settle(&mut self) {
+    pub(super) fn settle(&mut self) {
         let before = self.plugged.record.clone();
         let programs: BTreeSet<&str> = self.plugged.plan.programs.iter().map(|r| r.path.as_str()).collect();
         self.plugged.record.said.retain(|path, _| programs.contains(path.as_str()));
@@ -447,14 +464,22 @@ impl Worker {
                 self.plugins(|v| (v.trouble, v.saved) = (None, None));
             }
             Ask::Put(answers) => self.put(&answers),
-            Ask::On(id, on, yes) => self.entry(&id, |e| {
-                e.on = on;
-                e.yes.extend(yes);
-            }),
-            Ask::Module(id, path, on, yes) => self.entry(&id, |e| {
-                e.switched.insert(path, on);
-                e.yes.extend(yes);
-            }),
+            Ask::On(id, on, yes, name) => {
+                let going = Going::of(&self.home.dir);
+                self.entry(&id, |e| {
+                    e.on = on;
+                    e.yes.extend(yes);
+                });
+                self.settle_as(&name, &going);
+            }
+            Ask::Module(id, path, on, yes, name) => {
+                let going = Going::of(&self.home.dir);
+                self.entry(&id, |e| {
+                    e.switched.insert(path, on);
+                    e.yes.extend(yes);
+                });
+                self.settle_as(&name, &going);
+            }
             Ask::Remove(id) => self.remove(&id),
             Ask::Top(id) => self.edit(|l| {
                 if let Some(at) = l.plugins.iter().position(|p| p.id == id) {
@@ -530,7 +555,7 @@ impl Worker {
         let Some(f) = self.plugins(|v| v.found.take()).filter(|f| f.refused.is_none()) else { return };
         self.plugins(|v| (v.doing, v.trouble) = (Some(Doing::Put), None));
         let id = f.opened.manifest.id.clone();
-        let direct = self.peek(|s| s.way.as_ref().is_some_and(|w| w.way == Way::Direct));
+        let going = Going::of(&self.home.dir);
         let kept = self.plugged.store.file(&id);
         let moved = f.file.as_ref().map_or(Ok(()), |from| {
             kept.parent().map_or(Ok(()), std::fs::create_dir_all)?;
@@ -551,61 +576,8 @@ impl Worker {
             }
             l.plugins.insert(at.unwrap_or(0), entry);
         });
-        let named = answers.new_name && direct && self.plugged.plan.wants.iter().any(|w| w.name == CONNECTION && w.value == "tor");
-        let ran = self.peek(|s| matches!(s.node, Node::Running | Node::Starting));
-        if named && ran {
-            // Stopped until the name is made, on the way it is to go.
-            self.stop();
-            self.with(|s| s.node = Node::Stopped);
-        }
-        self.settle();
-        if named && self.peek(|s| s.way.as_ref().is_some_and(|w| matches!(w.way, Way::Tor(_)))) {
-            self.new_name();
-        }
-        if named && ran {
-            self.start();
-        }
+        self.settle_as(&answers.name, &going);
         self.plugins(|v| v.doing = None);
-    }
-
-    /// Puts the name this home has away, with its backup and what tells it from
-    /// others, and makes another. The node does not run meanwhile. The old name
-    /// is back when no new one could be made.
-    fn new_name(&mut self) {
-        let home = self.home.dir.clone();
-        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let away = home.join("names").join(now.to_string());
-        let settings = self.home.settings();
-        let mut done = move_all(&home, &away).map_err(|e| e.to_string());
-        if let (Ok(()), Ok(s)) = (&done, &settings) {
-            // What the old name said of itself would tell that the two are one.
-            let mut s = s.clone();
-            (s.affiliation, s.message, s.listen, s.join) = (String::new(), String::new(), None, None);
-            let _ = self.home.save_settings(&s);
-            let said = crate::jobs::nano(&self.nano, &home, &["enter"], &[], None, false, "standard-job-enter");
-            done = match said {
-                // As the first run leaves it: the window shows the backup until it is read.
-                Ok(o) if o.status.success() => {
-                    let said = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                    self.with(|s| {
-                        s.jobs.retain(|j| j.kind != crate::entry::KIND);
-                        s.jobs.push(crate::jobs::Done { kind: crate::entry::KIND.into(), running: false, ok: true, said, run: 1 });
-                    });
-                    Ok(())
-                }
-                Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_string()),
-                Err(e) => Err(e.to_string()),
-            };
-        }
-        if let Err(why) = done {
-            let _ = move_all(&home, &away.join("unmade"));
-            let _ = move_all(&away, &home);
-            if let Ok(s) = settings {
-                let _ = self.home.save_settings(&s);
-            }
-            self.plugins(|v| v.trouble = Some(trouble("plugins.bad.name", why)));
-        }
-        self.refresh();
     }
 
     fn remove(&mut self, id: &str) {
@@ -716,7 +688,7 @@ impl Worker {
             s.plugins.doing = None;
             match found {
                 Ok(f) => {
-                    let ask = !f.questions(&BTreeMap::new()).is_empty() || renames(&s, &f, &BTreeMap::new());
+                    let ask = !f.questions(&BTreeMap::new()).is_empty() || renames(&s, &f.units(&BTreeMap::new()));
                     s.plugins.found = Some(f.into());
                     if !ask {
                         s.plugins.doing = Some(Doing::Put);
@@ -744,14 +716,14 @@ impl Worker {
 /// The job files the download writes how far it is into.
 pub const GET: &str = "standard-plugin";
 
-/// Whether installing `f` would take a node that connects directly to Tor, so
-/// that its user is asked about its name.
+/// Whether these modules would take a node that connects directly to Tor, so that its
+/// user is asked about its name.
 #[must_use]
-pub fn renames(s: &Snapshot, f: &Found, switched: &BTreeMap<String, bool>) -> bool {
+pub fn renames(s: &Snapshot, units: &[Unit]) -> bool {
     s.has_identity
         && s.way.as_ref().is_some_and(|w| w.way == Way::Direct)
         && !s.plugins.record.hand.contains(CONNECTION)
-        && f.sets(switched, CONNECTION).as_deref() == Some("tor")
+        && plugins::sets(units, CONNECTION).as_deref() == Some("tor")
 }
 
 fn f_once<'a>(f: impl FnOnce(&mut Entry)) -> impl FnMut(&'a mut Entry) {
@@ -761,23 +733,6 @@ fn f_once<'a>(f: impl FnOnce(&mut Entry)) -> impl FnMut(&'a mut Entry) {
             f(e);
         }
     }
-}
-
-/// What of a home belongs to its name: the name itself first, for without it the
-/// rest is no one's. The keys of its onion address are among it: the same address
-/// under two names says they are one.
-const OF_A_NAME: [&str; 6] = ["identities", "journal", "backup", "prayers", "modules/arti/state", "modules/tor"];
-
-/// Moves what belongs to a name from the home `from` to `to`.
-fn move_all(from: &Path, to: &Path) -> std::io::Result<()> {
-    for part in OF_A_NAME.iter().filter(|p| from.join(p).exists()) {
-        let at = to.join(part);
-        if let Some(d) = at.parent() {
-            std::fs::create_dir_all(d)?;
-        }
-        std::fs::rename(from.join(part), at)?;
-    }
-    Ok(())
 }
 
 /// What the module `share` said went wrong, by the sentences of the update.

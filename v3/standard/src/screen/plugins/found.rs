@@ -8,9 +8,9 @@ use super::folded;
 use super::list::{self, NAMED, Sum};
 use crate::catalog::{Lang, count, say, tr};
 use crate::link::{Order, renames};
-use crate::plugins::{Answers, Ask, Found, is_ours, pixels, short};
+use crate::plugins::{Answers, Ask, Found, Name, is_ours, pixels, short};
 use crate::ui::fonts::strong;
-use crate::ui::widgets::{ask, banner, button, card, choices, divider, note, option, para, section};
+use crate::ui::widgets::{ask, banner, button, card, choices, divider, note, para, section};
 use egui::{Id, Label, RichText, Ui};
 use n333_plugin::store::{Ask as Question, Refused, Unit};
 
@@ -19,8 +19,7 @@ const LONG: usize = 1200;
 
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found) {
     let id = Id::unique(("plugin-answers", &f.dir));
-    // Until they choose, the new name: the old one was seen with this address.
-    let start = || Answers { new_name: true, ..Answers::default() };
+    let start = || Answers { name: super::super::away::start(cx), ..Answers::default() };
     let mut a: Answers = ui.data(|d| d.get_temp(id)).unwrap_or_else(start);
     ui.add_space(8.0);
     let ours = is_ours(f.key.as_deref());
@@ -30,8 +29,8 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found) {
         return;
     }
     let press = tr(cx.lang, if f.old.is_some() { "plugins.update" } else { "plugins.get" });
-    let named = renames(cx.snap, f, &a.switched);
     let units = f.units(&a.switched);
+    let named = renames(cx.snap, &units);
     let sum = Sum::of(cx, &units);
     if ours {
         // What it says of itself and what only its user can answer. The rest is there
@@ -92,7 +91,7 @@ fn press_and_ask(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found, a: &mut Answers, (aske
         let open = f.questions(&a.switched).into_iter().find(|q| !a.yes.contains(&q.word()));
         match open {
             None => {
-                let answers = Answers { new_name: a.new_name && named, ..a.clone() };
+                let answers = Answers { name: if named { a.name.clone() } else { Name::Keep }, ..a.clone() };
                 cx.orders.push(Order::Plugin(Ask::Put(answers)));
                 ui.data_mut(|d| d.insert_temp(asked, false));
             }
@@ -231,17 +230,8 @@ fn allows(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
     para(ui, &t, tr(lang, "plugins.allows.never"));
 }
 
-/// Whether the node goes on under the name others saw with this computer's address.
+/// Which name the node goes on under on Tor.
 fn name(ui: &mut Ui, cx: &Cx<'_>, a: &mut Answers) {
-    let (lang, t) = (cx.lang, cx.t);
-    section(ui, &t, tr(lang, "plugins.name.title"));
-    para(ui, &t, tr(lang, "plugins.name.why"));
-    ui.add_space(12.0);
-    if option(ui, &t, tr(lang, "plugins.name.new"), tr(lang, "plugins.name.new.about"), a.new_name).clicked() {
-        a.new_name = true;
-    }
-    ui.add_space(8.0);
-    if option(ui, &t, tr(lang, "plugins.name.keep"), tr(lang, "plugins.name.keep.about"), !a.new_name).clicked() {
-        a.new_name = false;
-    }
+    section(ui, &cx.t, tr(cx.lang, "plugins.name.title"));
+    super::super::away::choose(ui, cx, &mut a.name);
 }
