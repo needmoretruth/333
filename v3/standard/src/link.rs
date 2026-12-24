@@ -7,6 +7,7 @@
 //! on|off`), apply settings (the node reads them at start, so it restarts). It
 //! also installs the modules the app arrived with (see [`bundled_dir`]).
 
+pub mod away;
 mod plugged;
 
 use crate::programs::Programs;
@@ -101,6 +102,8 @@ pub struct Snapshot {
     /// This node's prayers that other nodes took, oldest first
     /// (`n333_run_std::prayers`).
     pub prayers: Arc<Vec<Prayer>>,
+    /// The names this home has ([`crate::away`]).
+    pub names: Arc<crate::away::Names>,
     /// The plugins ([`crate::plugins`]).
     pub plugins: crate::plugins::View,
 }
@@ -178,6 +181,8 @@ pub enum Order {
     Update(crate::update::Ask),
     /// The user has read what the last change of version came to.
     Read,
+    /// Another name of this home, or the way from before a plugin.
+    Name(away::Ask),
     /// What the user asked of the plugins ([`crate::plugins`]).
     Plugin(crate::plugins::Ask),
     /// The program `.0` of a plugin gives the setting `.1` the value `.2`.
@@ -201,6 +206,11 @@ impl Link {
     #[must_use]
     pub fn start(home: PathBuf, nano: PathBuf, auto_start: bool, repaint: Box<dyn Fn() + Send + Sync>) -> Self {
         let home = Home::new(home);
+        // A change of the name that was cut short with the window, not one another
+        // window is making.
+        if !crate::update::window_open(&home.dir) {
+            let _ = crate::away::undo(&home.dir);
+        }
         // Known before the first frame: a window that is about to start its node
         // says so, and not for a blink that the node is off.
         let starts = auto_start && !home.dir.join(OFF).exists() && named(&home);
@@ -214,6 +224,7 @@ impl Link {
             orders: orders.clone(),
             home,
             nano,
+            names: Default::default(),
             started: starts.then(Instant::now),
             bundled_done: false,
             window: None,
@@ -247,6 +258,7 @@ pub(crate) fn settle(home: &Path, nano: &Path) {
         orders: channel().0,
         home: Home::new(home.to_path_buf()),
         nano: nano.to_path_buf(),
+        names: Default::default(),
         started: None,
         bundled_done: false,
         window: None,
@@ -322,6 +334,8 @@ fn note(home: &Path, file: &str, name: &str) {
 struct Worker {
     home: Home,
     nano: PathBuf,
+    /// What the names looked like when they were read ([`crate::away::stamp`]).
+    names: [Option<std::time::SystemTime>; 2],
     /// When the window last started the node, until it answers.
     started: Option<Instant>,
     /// Whether the bundled modules were looked at since the home had an identity.
@@ -349,6 +363,7 @@ impl Worker {
         Note::After.clear(&self.home.dir);
         self.with(|s| (s.can_tor, s.update.after) = (can_tor, after));
         self.refresh();
+        self.names();
         self.set_up();
         // Before the node starts: it goes the way they say from its first packet.
         self.plugins_open();
@@ -397,6 +412,7 @@ impl Worker {
                 Ok(Order::Enter(entry)) => self.enter(&entry),
                 Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
                 Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
+                Ok(Order::Name(ask)) => self.name(&ask),
                 Ok(Order::Plugin(ask)) => self.plugin(ask),
                 Ok(Order::NewCircuits) => self.new_circuits(),
                 Ok(Order::Said(path, name, value)) => self.plugin_said(&path, name, value),
@@ -409,6 +425,7 @@ impl Worker {
             self.apply_defaults();
             self.forget_search();
             self.plug();
+            self.names();
         }
     }
 

@@ -64,6 +64,7 @@ skrifa = "0.44"
 png = "0.18"
 
 [dev-dependencies]
+n333-crypto = { path = "../crates/crypto" }
 n333-rules = { path = "../crates/rules" }
 
 [lints]

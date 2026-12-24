@@ -210,12 +210,20 @@ fn change(ui: &mut Ui, cx: &mut Cx<'_>) {
     let pick = match asked {
         Asked::Now(p) => Some(p),
         Asked::Ready(p) if !same(cx, &p) => {
-            let label = match p {
+            let mut label = match p {
                 Pick::Direct => "way.go.direct",
                 Pick::Tor(_) => "way.go.tor",
                 Pick::Vpn(_) => "way.go.vpn",
             };
             ui.add_space(4.0);
+            if p == Pick::Direct
+                && let Some(back) = super::away::before_direct(ui, cx)
+            {
+                label = "names.direct.keep";
+                if back {
+                    set_open(ui, false);
+                }
+            }
             // Leaving Tor or the VPN is not what the screen asks for.
             let main = leaving(cx, Kind::Direct).is_none() || p != Pick::Direct;
             button(ui, &t, tr(lang, label), main, true).clicked().then_some(p)

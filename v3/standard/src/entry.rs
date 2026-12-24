@@ -12,6 +12,9 @@ use std::path::Path;
 /// The job kind of entering, so the first run finds its result.
 pub const KIND: &str = "enter";
 
+/// The kinds of the jobs whose words are of the name the home has: gone with it.
+pub const OF_THE_NAME: [&str; 4] = [KIND, RESTORE, "backup", "backup-keep"];
+
 /// The job kind of restoring an identity from its backup (`333-nano restore`).
 pub const RESTORE: &str = "restore";
 

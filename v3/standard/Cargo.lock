@@ -2493,6 +2493,7 @@ dependencies = [
  "eframe",
  "egui",
  "jiff",
+ "n333-crypto",
  "n333-engine",
  "n333-modkit",
  "n333-plugin",

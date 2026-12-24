@@ -255,6 +255,15 @@ pub fn way(home: &Path) -> io::Result<Way> {
     state(home).map(|s| s.way)
 }
 
+/// The VPN the home says it goes through, alone or under Tor, whether or not it can now.
+#[must_use]
+pub fn vpn_of(home: &Path) -> Option<String> {
+    match kept(home) {
+        Kept::Vpn(v) | Kept::Tor(_, Some(v)) => Some(v),
+        _ => None,
+    }
+}
+
 /// Whether the home says itself how it connects, rather than a new home nobody
 /// chose for, or one of an older release.
 #[must_use]
