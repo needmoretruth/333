@@ -73,7 +73,7 @@ fn build(home: &Home, from: &Stored, n: u32, threes: Option<u8>) -> Result<Vec<(
             let unnamed = Local::unnamed_node(from.seed.clone(), recovery, epoch, s.height, number(), roots, suite).ok_or_else(|| say("no_identity", &[]))?;
             let (nonce, found) = crate::name::find(&home.dir, &unnamed, epoch, threes.unwrap_or(0))?;
             if !found.is_empty() {
-                eprintln!("{}", found.trim());
+                n333_modkit::errln!("{}", found.trim());
             }
             unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))
         })

@@ -215,9 +215,9 @@ pub(crate) fn setup(
 ) -> io::Result<Identity> {
     let epoch = epoch_at(unix_now(), network.net);
     let (local, marks, secret) = make_identity(dir, epoch, switch)?;
-    println!("Made the board's name {}.", local.id.text());
+    n333_modkit::outln!("Made the board's name {}.", local.id.text());
     // A new identity starts on an empty board: nothing of an earlier one stays.
-    println!("Emptying the board...");
+    n333_modkit::outln!("Emptying the board...");
     cable.forget()?;
     // After the emptying, which takes an earlier Wi-Fi out with the rest.
     if let Some(w) = by_wifi {
@@ -237,7 +237,7 @@ pub(crate) fn setup(
 /// # Errors
 /// When signing fails or the board refuses one.
 pub(crate) fn put_records(cable: &mut Cable, local: &Local, genesis: &Identity, from: u64, count: u64) -> io::Result<()> {
-    println!("Signing {count} address records for rounds {from} to {}...", from + count.saturating_sub(1) * AHEAD);
+    n333_modkit::outln!("Signing {count} address records for rounds {from} to {}...", from + count.saturating_sub(1) * AHEAD);
     for r in records(local, genesis, from, count)? {
         say(cable.put("signed", &r)?);
     }
@@ -288,7 +288,7 @@ pub(crate) fn wifi(cable: &mut Cable, wifi: &Wifi) -> io::Result<()> {
 }
 
 pub(crate) fn say(what: String) {
-    println!("  board: {what}");
+    n333_modkit::outln!("  board: {what}");
 }
 
 /// The postcard bytes of a part of the settings.

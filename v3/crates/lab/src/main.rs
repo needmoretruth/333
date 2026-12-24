@@ -124,6 +124,7 @@
 //! Run with `--release`. Prints one `name value unit` line per measurement, so a
 //! release record can quote it and two machines can be compared line by line.
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![forbid(unsafe_code)]
 
 #[cfg(unix)]

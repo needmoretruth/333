@@ -7,6 +7,7 @@
 //! `<transport> <address> <arguments>`; the log is `fake-pt.log` beside the state
 //! folder tor or arti gives it.
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs)]
 
 use std::io::{Read, Write};

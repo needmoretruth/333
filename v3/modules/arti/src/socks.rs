@@ -202,7 +202,7 @@ async fn serve_one(client: Arc<TorClient<PreferredRuntime>>, ways: Arc<Ways>, mu
             done
         }
         Err(e) => {
-            eprintln!("SOCKS {}:{}: {e}", ask.host, ask.port);
+            n333_modkit::errln!("SOCKS {}:{}: {e}", ask.host, ask.port);
             reply(&mut s, 4).await
         }
     }

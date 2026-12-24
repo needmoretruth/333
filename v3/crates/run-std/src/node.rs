@@ -384,7 +384,7 @@ impl Running {
             .platform_mut()
             .split()
             .map_or_else(String::new, |(on, wait)| format!(", on a processor {} ms, waiting for one {} ms", on.as_millis(), wait.as_millis()));
-        println!("{} {line}, the longest step {step} {} ms{split}", unix_now(), took.as_millis());
+        n333_modkit::outln!("{} {line}, the longest step {step} {} ms{split}", unix_now(), took.as_millis());
     }
 
     /// Handles what woke the loop (`None`: the clock); true when the node
@@ -623,7 +623,7 @@ impl Running {
             _ => Via::Down,
         };
         if via != self.via {
-            println!(
+            n333_modkit::outln!(
                 "{} transport {name} {}",
                 unix_now(),
                 if via != Via::Down {
@@ -667,10 +667,10 @@ impl Running {
             Command::Log(e) => {
                 if let n333_engine::Event::Epoch { epoch, .. } = e {
                     for line in [self.wire.take_line(), self.off.began(epoch)].into_iter().flatten() {
-                        println!("{} {line}", unix_now());
+                        n333_modkit::outln!("{} {line}", unix_now());
                     }
                 }
-                println!("{} {e}", unix_now());
+                n333_modkit::outln!("{} {e}", unix_now());
             }
         }
     }

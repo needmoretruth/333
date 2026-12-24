@@ -86,7 +86,7 @@ fn main() -> ExitCode {
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("n333-pack: {e}");
+            n333_modkit::errln!("n333-pack: {e}");
             ExitCode::FAILURE
         }
     }

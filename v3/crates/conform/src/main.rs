@@ -13,6 +13,7 @@
 //! `write-tags` those of tags and their lists (`spec/stable.md` 11),
 //! `write-bridge` those of bridges, suites and crossings (`spec/stable.md` 12).
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![forbid(unsafe_code)]
 
 mod archive;

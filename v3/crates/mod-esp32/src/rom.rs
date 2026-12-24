@@ -142,7 +142,7 @@ impl Rom {
         packet.extend_from_slice(&check.to_le_bytes());
         packet.extend_from_slice(data);
         if std::env::var_os("N333_ESP32_DEBUG").is_some() {
-            eprintln!("rom: command {op:#x}, {} bytes", data.len());
+            n333_modkit::errln!("rom: command {op:#x}, {} bytes", data.len());
         }
         self.port.write_all(&slip(&packet))?;
         let until = Instant::now() + wait;

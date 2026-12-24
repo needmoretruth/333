@@ -3,6 +3,7 @@
 //! established node and at a node invited after them, and is an honest newcomer
 //! still counted in the epoch it joins?
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs)]
 
 mod sim;

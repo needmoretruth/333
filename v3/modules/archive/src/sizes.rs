@@ -93,13 +93,13 @@ fn sizes_per_identity_per_year() {
     )
     .unwrap();
     let year = |w: u64| per(w) * windows_a_year;
-    println!("SIZE half {:.2} B/identity/year ({:.2} GB/year at 1e8)", year(half), year(half) * 1e8 / 1e9);
-    println!("SIZE on-bits {:.2} B/identity/year ({:.2} GB/year at 1e8)", year(on), year(on) * 1e8 / 1e9);
-    println!("SIZE identities {:.2} B/identity once ({:.2} GB at 1e8)", per(ids), per(ids) * 1e8 / 1e9);
-    println!("SIZE documents {:.2} B/identity once ({:.2} GB at 1e8)", per(docs), per(docs) * 1e8 / 1e9);
-    println!("SIZE values {:.2} B/identity, not growing ({:.2} GB at 1e8)", per(values), per(values) * 1e8 / 1e9);
+    n333_modkit::outln!("SIZE half {:.2} B/identity/year ({:.2} GB/year at 1e8)", year(half), year(half) * 1e8 / 1e9);
+    n333_modkit::outln!("SIZE on-bits {:.2} B/identity/year ({:.2} GB/year at 1e8)", year(on), year(on) * 1e8 / 1e9);
+    n333_modkit::outln!("SIZE identities {:.2} B/identity once ({:.2} GB at 1e8)", per(ids), per(ids) * 1e8 / 1e9);
+    n333_modkit::outln!("SIZE documents {:.2} B/identity once ({:.2} GB at 1e8)", per(docs), per(docs) * 1e8 / 1e9);
+    n333_modkit::outln!("SIZE values {:.2} B/identity, not growing ({:.2} GB at 1e8)", per(values), per(values) * 1e8 / 1e9);
     // Chain: a head an epoch with its sample proof, a signature every fourth.
-    println!("SIZE chain about {:.1} MB/year, the same at any population", EPOCHS_A_YEAR * (100.0 + 29_792.0 / 4.0) / 1e6);
+    n333_modkit::outln!("SIZE chain about {:.1} MB/year, the same at any population", EPOCHS_A_YEAR * (100.0 + 29_792.0 / 4.0) / 1e6);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(year(half) < year(on));
 }

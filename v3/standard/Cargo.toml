@@ -81,6 +81,9 @@ unwrap_used = "warn"
 expect_used = "warn"
 indexing_slicing = "warn"
 too_many_lines = "warn"
+# A program answers with modkit's outln!, which a reader that went away does not end.
+print_stdout = "warn"
+print_stderr = "warn"
 
 [profile.dev]
 debug = "line-tables-only"

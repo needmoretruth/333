@@ -92,7 +92,7 @@ async fn send(link: &mut Link, s: &State) -> io::Result<()> {
 
 /// Says why the module cannot run, then waits to be stopped (a restart would not help).
 async fn refuse(link: &mut Link, why: &str) -> io::Result<()> {
-    eprintln!("{why}");
+    n333_modkit::errln!("{why}");
     link.state(&[("ready", "0"), ("problem", why)]).await?;
     while !matches!(link.order().await, Order::Stop) {}
     Ok(())
@@ -115,7 +115,7 @@ async fn start(setup: &Message) -> Result<(Arc<TorClient<tor_rtcompat::Preferred
     let booting = Arc::clone(&client);
     tokio::spawn(async move {
         if let Err(e) = booting.bootstrap().await {
-            eprintln!("arti could not connect yet: {e}");
+            n333_modkit::errln!("arti could not connect yet: {e}");
         }
     });
     Ok((client, State { socks: socks.to_string(), onion, ..State::default() }, service))
@@ -159,7 +159,7 @@ fn main() -> ExitCode {
     match rt.block_on(as_module()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e} (333-mod-arti is started by 333-nano: 333-nano module add arti)");
+            n333_modkit::errln!("{e} (333-mod-arti is started by 333-nano: 333-nano module add arti)");
             ExitCode::FAILURE
         }
     }

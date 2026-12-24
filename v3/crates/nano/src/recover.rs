@@ -41,7 +41,7 @@ pub(crate) fn shown(b: &Backup) -> String {
 /// writes the line (333 Standard) reads only the answer.
 pub(crate) fn ask_line(prompt: &str) -> Result<String, String> {
     if std::io::stdin().is_terminal() {
-        eprint!("{prompt} ");
+        n333_modkit::err!("{prompt} ");
         let _ = std::io::stderr().flush();
     }
     let mut line = String::new();

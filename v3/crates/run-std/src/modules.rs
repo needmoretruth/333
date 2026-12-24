@@ -159,7 +159,7 @@ impl Modules {
                 let run = self.runs;
                 let spawned = self.spawn(&name, run);
                 if let Err(e) = &spawned {
-                    println!("{} module {name} cannot start: {e}", crate::node::unix_now());
+                    n333_modkit::outln!("{} module {name} cannot start: {e}", crate::node::unix_now());
                 }
                 if let Some(s) = self.slots.get_mut(&name) {
                     s.failed = spawned.err().map(|e| format!("cannot start: {e}"));

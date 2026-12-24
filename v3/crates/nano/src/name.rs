@@ -99,7 +99,7 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Re
     let rate = naming::rate(threads);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "names a second, shown")]
     let shown_rate = group(rate.round() as u64);
-    eprintln!("{}", say("name.looking", &[&want.to_string(), &threads.to_string(), &shown_rate, &span(naming::expected_seconds(want, rate))]));
+    n333_modkit::errln!("{}", say("name.looking", &[&want.to_string(), &threads.to_string(), &shown_rate, &span(naming::expected_seconds(want, rate))]));
     let _ = std::fs::remove_file(stop_file(home));
     let stop = Arc::new(AtomicBool::new(false));
     let gone = watch_input(&stop);
@@ -113,7 +113,7 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Re
             stop.store(true, Ordering::Relaxed);
         }
         if terminal {
-            eprint!("\r{}", say("name.progress", &[&n.threes.to_string(), &group(tried)]));
+            n333_modkit::err!("\r{}", say("name.progress", &[&n.threes.to_string(), &group(tried)]));
             let _ = std::io::stderr().flush();
         }
     };
@@ -121,7 +121,7 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Re
     let _ = std::fs::write(&file, format!("want {want}\nthrees 3\ntried 0\nrate {}\nthreads {threads}\n", rate.round()));
     let found = naming::search(unnamed, created, want, None, How::all(), &stop, &mut report);
     if terminal {
-        eprintln!();
+        n333_modkit::errln!();
     }
     let _ = std::fs::remove_file(&file);
     let _ = std::fs::remove_file(stop_file(home));

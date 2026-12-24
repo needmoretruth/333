@@ -47,11 +47,11 @@ fn main() -> ExitCode {
     };
     match done {
         Ok(said) => {
-            println!("{said}");
+            n333_modkit::outln!("{said}");
             ExitCode::SUCCESS
         }
         Err(why) => {
-            eprintln!("{why}");
+            n333_modkit::errln!("{why}");
             ExitCode::FAILURE
         }
     }

@@ -32,6 +32,44 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
 
+/// `println!` for a program's answers: a reader that went away (`333-nano status | head -3`)
+/// ends nothing. `println!` panics then, and a release aborts and leaves a core dump.
+#[macro_export]
+macro_rules! outln {
+    ($($what:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stdout(), $($what)*);
+    }};
+}
+
+/// `print!` in the way of [`outln!`].
+#[macro_export]
+macro_rules! out {
+    ($($what:tt)*) => {{
+        use ::std::io::Write as _;
+        let mut o = ::std::io::stdout();
+        let _ = ::std::write!(o, $($what)*).and_then(|()| o.flush());
+    }};
+}
+
+/// `eprintln!` in the way of [`outln!`].
+#[macro_export]
+macro_rules! errln {
+    ($($what:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::writeln!(::std::io::stderr(), $($what)*);
+    }};
+}
+
+/// `eprint!` in the way of [`outln!`].
+#[macro_export]
+macro_rules! err {
+    ($($what:tt)*) => {{
+        use ::std::io::Write as _;
+        let _ = ::std::write!(::std::io::stderr(), $($what)*);
+    }};
+}
+
 pub mod app;
 pub mod bridge;
 pub mod circuits;

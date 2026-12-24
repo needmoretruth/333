@@ -287,7 +287,7 @@ pub(crate) fn for_window(from: &Path, to: &Path) -> ExitCode {
         Ok(f) => serde_json::json!({ "id": f.manifest.id, "key": f.key }),
         Err(why) => serde_json::json!({ "why": why }),
     };
-    println!("{said}");
+    n333_modkit::outln!("{said}");
     ExitCode::SUCCESS
 }
 

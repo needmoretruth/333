@@ -218,7 +218,7 @@ pub(crate) async fn open_door(addr: String, key: Option<[u8; 32]>, me: Identity,
         let _ = ctx.to_node.send(Input::Door(Event::Shut(addr)));
         return;
     };
-    println!("{} door open at {addr}, seen from {seen}", unix_now());
+    n333_modkit::outln!("{} door open at {addr}, seen from {seen}", unix_now());
     let _ = ctx.to_node.send(Input::Door(Event::Open(addr.clone())));
     let mut stop = stop;
     let (mut minute, mut dials) = (Instant::now(), 0u32);
@@ -237,7 +237,7 @@ pub(crate) async fn open_door(addr: String, key: Option<[u8; 32]>, me: Identity,
             tokio::spawn(answer(local, remote, ctx.clone()));
         }
     }
-    println!("{} door at {addr} closed", unix_now());
+    n333_modkit::outln!("{} door at {addr} closed", unix_now());
     let _ = ctx.to_node.send(Input::Door(Event::Shut(addr)));
 }
 
@@ -246,10 +246,10 @@ async fn answer(local: SocketAddr, remote: SocketAddr, ctx: Ctx) {
     let t = Instant::now();
     match punch::meet(local, remote).await {
         Ok(s) => {
-            println!("{} punch from {remote}: met in {} ms", unix_now(), t.elapsed().as_millis());
+            n333_modkit::outln!("{} punch from {remote}: met in {} ms", unix_now(), t.elapsed().as_millis());
             net::accepted(s, ctx.sealing, ctx.to_node, ctx.doors);
         }
-        Err(_) => println!("{} punch from {remote}: no meeting after {} ms", unix_now(), t.elapsed().as_millis()),
+        Err(_) => n333_modkit::outln!("{} punch from {remote}: no meeting after {} ms", unix_now(), t.elapsed().as_millis()),
     }
 }
 

@@ -152,7 +152,7 @@ fn before(home: &Path, port: &Path, on_purpose: bool) -> Result<(), String> {
         keeps_newer(&build)?;
     }
     if let Some(Err(e)) = cable.ask("status").ok().map(|s| parts::Parts::said(&s).keep(&keep(home))) {
-        eprintln!("{e}");
+        n333_modkit::errln!("{e}");
     }
     // The panel keeps its last picture while the chip is in its loader.
     let _ = cable.send(&n333_zero::cable::Line::Do("writing".into()));
@@ -172,7 +172,7 @@ fn keeps_newer(build: &str) -> Result<(), String> {
 /// Writes `image` at `offset` and waits for the new firmware's Hello.
 fn write(claim: &Claim, port: &Path, file: &Path, offset: u32) -> Result<(String, Option<String>), String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
-    println!("Writing {} ({} KB) at {offset:#x}...", file.display(), bytes.len() / 1024);
+    n333_modkit::outln!("Writing {} ({} KB) at {offset:#x}...", file.display(), bytes.len() / 1024);
     let start = std::time::Instant::now();
     let mut shown = 0;
     let mut told = |n: usize| {
@@ -181,7 +181,7 @@ fn write(claim: &Claim, port: &Path, file: &Path, offset: u32) -> Result<(String
         claim.percent(done);
         if done / 10 > shown {
             shown = done / 10;
-            println!("  {}%", shown * 10);
+            n333_modkit::outln!("  {}%", shown * 10);
         }
     };
     claim.percent(0);
@@ -194,14 +194,14 @@ fn write(claim: &Claim, port: &Path, file: &Path, offset: u32) -> Result<(String
                 _ => format!("The firmware was not written whole: {}. Keep the board plugged in and write it again.", e.to_string().trim_end_matches('.')),
             });
         }
-        println!("  {e}: trying again");
+        n333_modkit::outln!("  {e}: trying again");
         tried += 1;
         std::thread::sleep(Duration::from_secs(1));
     }
-    println!("Written and checked in {} s. Restarting the board...", start.elapsed().as_secs());
+    n333_modkit::outln!("Written and checked in {} s. Restarting the board...", start.elapsed().as_secs());
     let (_, build, id) = reach(port)?;
     claim.percent(100);
-    println!("The board runs build {build}, name {}.", id.as_deref().unwrap_or("none yet (run setup)"));
+    n333_modkit::outln!("The board runs build {build}, name {}.", id.as_deref().unwrap_or("none yet (run setup)"));
     Ok((build, id))
 }
 
@@ -262,7 +262,7 @@ fn run(a: &Args) -> Result<String, String> {
             let mut cable = Cable::open(port).map_err(e)?;
             loop {
                 if let Some(line) = cable.line(std::time::Instant::now() + Duration::from_secs(1)).map_err(e)? {
-                    println!("{line}");
+                    n333_modkit::outln!("{line}");
                 }
             }
         }
@@ -372,14 +372,14 @@ fn set_up(a: &Args) -> Result<String, String> {
     if let Some(s) = switch
         && let Some(to) = cross::cross(&mut cable, &keep(&a.home), &id, &network, s).map_err(e)?
     {
-        println!("The board goes on as {} from round {}.", to.text(), s.epoch);
+        n333_modkit::outln!("The board goes on as {} from round {}.", to.text(), s.epoch);
     }
     // Emptying the board kept the language pack but not the choice of it.
     if let Some(code) = parts::language(&keep(&a.home)) {
-        println!("  board: {}", parts::put_language(&mut cable, Some(&code)).map_err(e)?);
+        n333_modkit::outln!("  board: {}", parts::put_language(&mut cable, Some(&code)).map_err(e)?);
     }
     restart(cable, port, via == Via::Wifi)?;
-    println!(
+    n333_modkit::outln!(
         "It joins the network of {} and reaches first: {}.",
         Identity(network.genesis).text(),
         network.contacts.iter().map(|c| c.addr.as_str()).collect::<Vec<_>>().join(", ")
@@ -417,7 +417,7 @@ fn module(a: &Args, claim: &Claim, on: bool, part: &str) -> Result<String, Strin
         return Err("The board has no screen yet. Add the screen first.".into());
     }
     let said = parts::put_language(&mut cable, on.then_some(part)).map_err(e)?;
-    println!("  board: {said}");
+    n333_modkit::outln!("  board: {said}");
     parts::note(&dir, part, on).map_err(e)?;
     Ok(if on { "The screen is in Korean." } else { "The screen is in English." }.into())
 }
@@ -449,7 +449,7 @@ fn main() -> ExitCode {
         return match rt.map(|rt| rt.block_on(watch::run())) {
             Ok(Ok(())) => ExitCode::SUCCESS,
             Ok(Err(e)) | Err(e) => {
-                eprintln!("{e}");
+                n333_modkit::errln!("{e}");
                 ExitCode::FAILURE
             }
         };
@@ -457,12 +457,12 @@ fn main() -> ExitCode {
     match run(&a) {
         Ok(s) => {
             if !s.is_empty() {
-                println!("{s}");
+                n333_modkit::outln!("{s}");
             }
             ExitCode::SUCCESS
         }
         Err(s) => {
-            eprintln!("{s}");
+            n333_modkit::errln!("{s}");
             ExitCode::FAILURE
         }
     }

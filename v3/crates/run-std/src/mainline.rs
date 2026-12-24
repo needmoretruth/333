@@ -71,7 +71,9 @@ mod tests {
         let ack = encode(&Message { tid, body: Body::Response(Response { id, nodes: vec![], values: vec![], token: None }) }).len();
         let per_search = ROUNDS * ALPHA * (ask + answer + 2 * HEADERS) + NEAREST * (announce + ack + 2 * HEADERS);
         let per_hour = per_search as u64 * 3600 / crate::entry::ANNOUNCE_EVERY;
-        println!("mainline: query {ask} B, answer {answer} B, announce {announce} B, ack {ack} B; at most {per_search} B a search, {per_hour} B an hour");
+        n333_modkit::outln!(
+            "mainline: query {ask} B, answer {answer} B, announce {announce} B, ack {ack} B; at most {per_search} B a search, {per_hour} B an hour"
+        );
         assert!(per_hour < 100_000, "{per_hour}");
     }
 }

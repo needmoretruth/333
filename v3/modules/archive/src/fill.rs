@@ -67,18 +67,18 @@ impl Runner {
                         self.archive.merge(&id, &f);
                     }
                     Err(Failure::Refused(REFUSED_NO_WINDOW)) => {}
-                    Err(Failure::Refused(code)) => eprintln!("history {} refused window {w} ({})", short(&s.id), refusal(code)),
+                    Err(Failure::Refused(code)) => n333_modkit::errln!("history {} refused window {w} ({})", short(&s.id), refusal(code)),
                     Err(_) => {
-                        eprintln!("history {} did not answer for window {w}; asking others", short(&s.id));
+                        n333_modkit::errln!("history {} did not answer for window {w}; asking others", short(&s.id));
                         self.left_out.insert(s.addr.clone(), st.epoch + 3 * self.opts.every.max(1));
                     }
                 }
             }
             if answered == 0 {
-                eprintln!("could not fill epochs {} to {} yet; asking again next round", (w * WINDOW).max(from), until - 1);
+                n333_modkit::errln!("could not fill epochs {} to {} yet; asking again next round", (w * WINDOW).max(from), until - 1);
                 return (w * WINDOW).saturating_sub(1);
             }
-            eprintln!("history: window {w} from {answered} nodes");
+            n333_modkit::errln!("history: window {w} from {answered} nodes");
         }
         u64::MAX
     }

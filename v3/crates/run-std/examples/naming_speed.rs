@@ -6,6 +6,8 @@
 //! `cargo run --release -p n333-run-std --example naming_speed -- [--threads N] 6 9`
 //! (`--threads 1` with no counts: a short measure on a machine in use).
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
+
 use n333_crypto::{Backup, Suite};
 use n333_engine::Local;
 use n333_run_std::naming::{self, How};

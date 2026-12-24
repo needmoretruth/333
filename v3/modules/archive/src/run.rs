@@ -117,7 +117,7 @@ impl Runner {
         if st.epoch >= self.next_round {
             self.next_round = st.epoch + self.opts.every.max(1);
             if let Err(e) = self.round(st).await {
-                eprintln!("{}: {e}", self.unfilled(st.epoch));
+                n333_modkit::errln!("{}: {e}", self.unfilled(st.epoch));
             }
         }
         // After the round, so an upload carries the snapshot the round just
@@ -177,9 +177,13 @@ impl Runner {
                     answered += 1;
                     self.archive.merge(&id, &f);
                 }
-                Err(Failure::Refused(code)) => eprintln!("server {} refused ({})", short(&s.id), refusal(code)),
+                Err(Failure::Refused(code)) => n333_modkit::errln!("server {} refused ({})", short(&s.id), refusal(code)),
                 Err(e) => {
-                    eprintln!("server {} {}; asking others", short(&s.id), if e == Failure::Silent { "did not answer" } else { "broke the protocol" });
+                    n333_modkit::errln!(
+                        "server {} {}; asking others",
+                        short(&s.id),
+                        if e == Failure::Silent { "did not answer" } else { "broke the protocol" }
+                    );
                     self.left_out.insert(s.addr.clone(), st.epoch + SILENT_ROUNDS * self.opts.every.max(1));
                 }
             }
@@ -206,7 +210,7 @@ impl Runner {
         // the user should know the record has a hole there.
         let new = self.archive.heads.get(before..).unwrap_or_default();
         let blank = new.iter().filter(|h| h.column == crate::seal::column_hash(h.epoch, h.ids, None).0).count();
-        eprintln!(
+        n333_modkit::errln!(
             "archive {mode}: {} identities, {answered} servers, complete from epoch {first} through epoch {sealed}; {} epochs sealed now, {blank} with nobody present",
             self.archive.ids.len(),
             new.len()
@@ -229,9 +233,9 @@ impl Runner {
         match publish(&self.opts.dir, &self.opts.node, &m, u32::try_from(covers).unwrap_or(u32::MAX)) {
             Ok(()) => {
                 self.publish_at = epoch + hold(bytes);
-                eprintln!("snapshot offered to other archives: {} files, {}, complete through epoch {}", m.files.len(), mb(bytes), m.epoch);
+                n333_modkit::errln!("snapshot offered to other archives: {} files, {}, complete through epoch {}", m.files.len(), mb(bytes), m.epoch);
             }
-            Err(e) => eprintln!("could not offer the snapshot: {e}"),
+            Err(e) => n333_modkit::errln!("could not offer the snapshot: {e}"),
         }
     }
 
@@ -243,10 +247,10 @@ impl Runner {
         let outcome = upload(b, &self.opts.dir, epoch, self.uploaded, Duration::from_secs(5));
         match &outcome {
             Outcome::Waiting { .. } => return,
-            Outcome::Uploaded { files, bytes, total } => eprintln!("upload: {files} files, {}; the bucket holds {}", mb(*bytes), mb(*total)),
-            Outcome::Held { epoch } => eprintln!("upload: the bucket already holds the snapshot of epoch {epoch}"),
-            Outcome::Refused { total } => eprintln!("upload refused: the bucket would hold {:.2} GB, more than 20 GB", *total as f64 / 1e9),
-            Outcome::Failed(e) => eprintln!("upload failed: {e}"),
+            Outcome::Uploaded { files, bytes, total } => n333_modkit::errln!("upload: {files} files, {}; the bucket holds {}", mb(*bytes), mb(*total)),
+            Outcome::Held { epoch } => n333_modkit::errln!("upload: the bucket already holds the snapshot of epoch {epoch}"),
+            Outcome::Refused { total } => n333_modkit::errln!("upload refused: the bucket would hold {:.2} GB, more than 20 GB", *total as f64 / 1e9),
+            Outcome::Failed(e) => n333_modkit::errln!("upload failed: {e}"),
         }
         self.uploaded = Some(epoch);
         let _ = std::fs::write(self.opts.dir.join("uploaded"), format!("{epoch}\n"));
@@ -303,7 +307,7 @@ async fn take_snapshot(from: &str, opts: &Opts, bucket: Option<&Bucket>, epoch: 
     let by = src.get(MANIFEST).ok().and_then(|b| peek_manifest(&b)).as_ref().and_then(archiver_of);
     let keys = node::keys(&opts.node, by.into_iter().chain(opts.trust)).await;
     let (a, m) = import(src, &opts.dir, opts.trust.as_ref(), &keys).map_err(|e| format!("snapshot refused: {e}"))?;
-    eprintln!("snapshot taken from {from}: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
+    n333_modkit::errln!("snapshot taken from {from}: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
     Ok(a)
 }
 

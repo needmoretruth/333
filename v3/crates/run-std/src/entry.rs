@@ -246,7 +246,7 @@ impl Sources {
 fn listen_beacons(tx: UnboundedSender<Input>) {
     tokio::spawn(async move {
         let Ok(sock) = crate::egress::udp(SocketAddr::from((Ipv4Addr::UNSPECIFIED, BEACON_PORT))) else {
-            println!("{} beacon port {BEACON_PORT} is taken; same-network beacons are not heard", unix_now());
+            n333_modkit::outln!("{} beacon port {BEACON_PORT} is taken; same-network beacons are not heard", unix_now());
             return;
         };
         let mut buf = [0u8; 512];

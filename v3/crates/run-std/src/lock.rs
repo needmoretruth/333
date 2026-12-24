@@ -77,18 +77,18 @@ impl Lock {
         match now {
             None => {
                 egress::set(Egress::Shut);
-                println!("{} vpn {name} off: nothing leaves", crate::node::unix_now());
+                n333_modkit::outln!("{} vpn {name} off: nothing leaves", crate::node::unix_now());
                 Change { lost: true, up: false }
             }
             Some(t) => {
                 egress::set(Egress::Vpn(t));
                 let at = [t.v4.map(std::net::IpAddr::V4), t.v6.map(std::net::IpAddr::V6)].into_iter().flatten().map(|a| a.to_string()).collect::<Vec<_>>();
-                println!("{} vpn {name} on at {}: connections go through it alone", crate::node::unix_now(), at.join(" "));
+                n333_modkit::outln!("{} vpn {name} on at {}: connections go through it alone", crate::node::unix_now(), at.join(" "));
                 if let Some(port) = self.port {
                     let any = SocketAddr::from(([0, 0, 0, 0], port));
                     match crate::net::listen_held(any, self.tx.clone(), self.sealing.clone(), self.doors.clone()) {
                         Ok((_, h)) => self.listener = Some(h),
-                        Err(e) => println!("{} vpn {name}: cannot listen on port {port}: {e}", crate::node::unix_now()),
+                        Err(e) => n333_modkit::outln!("{} vpn {name}: cannot listen on port {port}: {e}", crate::node::unix_now()),
                     }
                 }
                 Change { lost: was.is_some(), up: true }

@@ -258,11 +258,11 @@ fn main() -> ExitCode {
     };
     match result {
         Ok(text) => {
-            println!("{text}");
+            n333_modkit::outln!("{text}");
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!("{e}");
+            n333_modkit::errln!("{e}");
             ExitCode::FAILURE
         }
     }

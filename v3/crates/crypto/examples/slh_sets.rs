@@ -2,6 +2,7 @@
 //! parameter sets of SLH-DSA on this machine, to choose the one the protocol
 //! freezes (see `src/scheme.rs`). Run with `cargo run --release --example slh_sets`.
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![allow(clippy::unwrap_used, missing_docs)]
 
 use slh_dsa::{ParameterSet, Sha2_128f, Sha2_128s, Sha2_192f, Sha2_192s, Sha2_256f, Sha2_256s, SigningKey};

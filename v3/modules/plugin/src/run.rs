@@ -146,7 +146,7 @@ struct Host {
 /// `333-plugin run`.
 pub(crate) fn run(words: &[&str]) -> ExitCode {
     let Some(asked) = asked(words) else {
-        eprintln!("333-plugin run: bad arguments");
+        n333_modkit::errln!("333-plugin run: bad arguments");
         return ExitCode::from(2);
     };
     hold_memory(u64::from(asked.memory));
@@ -168,7 +168,7 @@ pub(crate) fn run(words: &[&str]) -> ExitCode {
 
 /// Says why the program ended, on the error output, where the window reads it.
 fn end(why: &str) -> ExitCode {
-    eprintln!("{}", why.trim());
+    n333_modkit::errln!("{}", why.trim());
     ExitCode::FAILURE
 }
 
@@ -191,7 +191,7 @@ fn watch(busy: Arc<AtomicU64>, start: Instant) {
             let since = busy.load(Ordering::Relaxed);
             let now = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
             if since > 0 && now.saturating_sub(since) > u64::try_from(LONGEST.as_millis()).unwrap_or(u64::MAX) {
-                eprintln!("it took more than {} s over one event", LONGEST.as_secs());
+                n333_modkit::errln!("it took more than {} s over one event", LONGEST.as_secs());
                 std::process::exit(3);
             }
         }

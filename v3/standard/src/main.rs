@@ -134,7 +134,7 @@ fn check_look(lang: Lang) -> Option<ExitCode> {
         && word == "--check-look"
     {
         let (lines, fine) = wear::checked(std::path::Path::new(&dir), lang);
-        println!("{}", lines.join("\n"));
+        n333_modkit::outln!("{}", lines.join("\n"));
         return Some(if fine { ExitCode::SUCCESS } else { ExitCode::FAILURE });
     }
     None
@@ -160,7 +160,7 @@ fn begin(ctx: &egui::Context, a: Args, prefs: Prefs) -> app::App {
 fn main() -> ExitCode {
     // Asked by the program that installs, to see that this one runs here.
     if std::env::args().skip(1).eq(["--version"]) {
-        println!("333-standard {}", update::VERSION);
+        n333_modkit::outln!("333-standard {}", update::VERSION);
         return ExitCode::SUCCESS;
     }
     let lang = Lang::of_desktop();
@@ -170,8 +170,8 @@ fn main() -> ExitCode {
     let a = match args() {
         Ok(a) => a,
         Err(word) => {
-            eprintln!("{}", say(lang, "cli.bad", &[&word]));
-            eprintln!("{}", tr(lang, "cli.usage"));
+            n333_modkit::errln!("{}", say(lang, "cli.bad", &[&word]));
+            n333_modkit::errln!("{}", tr(lang, "cli.usage"));
             return ExitCode::from(2);
         }
     };
@@ -193,7 +193,7 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             let text = say(lang, "error.command", &["333-standard", &e.to_string()]);
-            eprintln!("{text}");
+            n333_modkit::errln!("{text}");
             show_error(title, &text);
             ExitCode::FAILURE
         }

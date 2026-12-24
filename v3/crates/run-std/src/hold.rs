@@ -83,9 +83,9 @@ impl Hold {
         if let Way::Held(t) = &hold.state.way {
             let why = t.as_ref().map_or_else(|| "how this node connected cannot be read".to_string(), |t| format!("Tor ({t}) is off"));
             if hold.state.kill_switch {
-                println!("{} {why}: nothing leaves until its user chooses a way (333-nano status)", crate::node::unix_now());
+                n333_modkit::outln!("{} {why}: nothing leaves until its user chooses a way (333-nano status)", crate::node::unix_now());
             } else {
-                println!("{} {why}, and its kill switch too", crate::node::unix_now());
+                n333_modkit::outln!("{} {why}, and its kill switch too", crate::node::unix_now());
             }
         }
         Ok(hold)

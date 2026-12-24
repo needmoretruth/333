@@ -105,7 +105,7 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
         return Err(format!("the list does not read back as {HEADER}"));
     }
     put(&out.join(TEXT_NAME), text.as_bytes(), 0o644)?;
-    println!("{}: {} files, {} bytes", out.display(), list.files.len(), list.size());
+    n333_modkit::outln!("{}: {} files, {} bytes", out.display(), list.files.len(), list.size());
     Ok(())
 }
 

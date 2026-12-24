@@ -149,7 +149,7 @@ async fn work(o: Opts) -> Result<(), String> {
     if o.from.as_deref() == Some("network") && !o.dir.join(format::CHAIN).is_file() {
         std::fs::create_dir_all(&o.dir).map_err(|e| format!("{}: {e}", o.dir.display()))?;
         let (a, m) = take::over_333(&o).await?;
-        eprintln!("snapshot taken over 333: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
+        n333_modkit::errln!("snapshot taken over 333: {} identities, {} files checked, complete through epoch {}", a.ids.len(), m.files.len(), m.epoch);
         st = node_status(&o.node).await;
     }
     let node = o.node.clone();
@@ -195,7 +195,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e}");
+            n333_modkit::errln!("{e}");
             ExitCode::FAILURE
         }
     }

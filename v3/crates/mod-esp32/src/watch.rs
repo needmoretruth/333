@@ -146,13 +146,13 @@ fn crossed(cable: &mut Cable, dir: &Path, id: &str) -> bool {
     let home = dir.parent().and_then(Path::parent);
     match home.and_then(|h| crate::cross::when_named(cable, h, id)) {
         Some(Ok(said)) => {
-            eprintln!("{} {said}", crate::setup::unix_now());
+            n333_modkit::errln!("{} {said}", crate::setup::unix_now());
             let _ = cable.send(&n333_zero::cable::Line::Do("restart".into()));
             std::thread::sleep(Duration::from_secs(2));
             true
         }
         Some(Err(said)) => {
-            eprintln!("{} {said}", crate::setup::unix_now());
+            n333_modkit::errln!("{} {said}", crate::setup::unix_now());
             false
         }
         None => false,
@@ -164,12 +164,12 @@ fn crossed(cable: &mut Cable, dir: &Path, id: &str) -> bool {
 fn carry(cable: Cable, dir: &Path, say: &dyn Fn(String)) {
     let has = |parts: crate::parts::Parts| {
         if let Err(e) = parts.keep(dir) {
-            eprintln!("{} {e}", crate::setup::unix_now());
+            n333_modkit::errln!("{} {e}", crate::setup::unix_now());
         }
         say(parts.word());
     };
     if let Err(e) = bridge::run(cable, Duration::ZERO, &has) {
-        eprintln!("{} the bridge ended: {e}", crate::setup::unix_now());
+        n333_modkit::errln!("{} the bridge ended: {e}", crate::setup::unix_now());
     }
 }
 

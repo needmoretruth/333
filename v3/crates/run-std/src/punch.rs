@@ -129,7 +129,7 @@ pub(crate) async fn through(door: &str, target: Identity, seal: Seal, sealing: &
     let mut open = crate::net::Open::from(seal::dial_on(stream, door, Seal::Unknown, sealing).await?);
     open.send(&frame(&Punch::Ask(target))).await.ok()?;
     let Some(Punch::Dial(there)) = read_punch(&mut open.source, ANSWER).await else {
-        println!("{} punch {} through {door}: no door there", crate::node::unix_now(), short(&target));
+        n333_modkit::outln!("{} punch {} through {door}: no door there", crate::node::unix_now(), short(&target));
         return None;
     };
     let remote: SocketAddr = there.parse().ok()?;
@@ -138,10 +138,10 @@ pub(crate) async fn through(door: &str, target: Identity, seal: Seal, sealing: &
     drop(open);
     let ms = started.elapsed().as_millis();
     let Ok(s) = met else {
-        println!("{} punch {} through {door}: no meeting after {ms} ms", crate::node::unix_now(), short(&target));
+        n333_modkit::outln!("{} punch {} through {door}: no meeting after {ms} ms", crate::node::unix_now(), short(&target));
         return None;
     };
-    println!("{} punch {} through {door}: met at {there} in {ms} ms", crate::node::unix_now(), short(&target));
+    n333_modkit::outln!("{} punch {} through {door}: met at {there} in {ms} ms", crate::node::unix_now(), short(&target));
     seal::dial_on(s, &there, seal, sealing).await
 }
 

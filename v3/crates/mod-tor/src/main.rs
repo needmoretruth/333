@@ -78,7 +78,7 @@ fn start(c: &Config, tor: &Path, lines: tokio::sync::mpsc::UnboundedSender<Strin
     let out = child.stdout.take().ok_or("tor has no output")?;
     std::thread::spawn(move || {
         for line in BufReader::new(out).lines().map_while(Result::ok) {
-            eprintln!("{line}");
+            n333_modkit::errln!("{line}");
             if lines.send(line).is_err() {
                 return;
             }
@@ -121,7 +121,7 @@ async fn send(link: &mut Link, s: &State) -> io::Result<()> {
 
 /// Says why the module cannot run, then waits to be stopped (a restart would not help).
 async fn refuse(link: &mut Link, why: &str) -> io::Result<()> {
-    eprintln!("{why}");
+    n333_modkit::errln!("{why}");
     link.state(&[("ready", "0"), ("problem", why)]).await?;
     while !matches!(link.order().await, Order::Stop) {}
     Ok(())
@@ -188,7 +188,7 @@ fn main() -> ExitCode {
     match rt.block_on(as_module()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e} (333-mod-tor is started by 333-nano: 333-nano module add tor)");
+            n333_modkit::errln!("{e} (333-mod-tor is started by 333-nano: 333-nano module add tor)");
             ExitCode::FAILURE
         }
     }

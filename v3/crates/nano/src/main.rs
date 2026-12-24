@@ -434,12 +434,12 @@ fn main() -> ExitCode {
     match parse().and_then(|a| command(&a)) {
         Ok(text) if text.is_empty() => ExitCode::SUCCESS,
         Ok(text) => {
-            println!("{text}");
+            n333_modkit::outln!("{text}");
             ExitCode::SUCCESS
         }
         Err(text) => {
             if !text.is_empty() {
-                eprintln!("{text}");
+                n333_modkit::errln!("{text}");
             }
             ExitCode::FAILURE
         }
