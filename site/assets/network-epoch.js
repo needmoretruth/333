@@ -2,7 +2,7 @@
 // the epoch on the main network, the minutes gone in ink, the minute now in the seal's colour
 // and taller, those to come in a hairline grey; every 33rd minute a little longer, so the
 // epoch's length reads like a ruler. The words "ends in ..." stand under the minute now.
-// Drawn again only when the minute, the size or the colours change.
+// Drawn again only when the minute, the words, the size or the colours change.
 
 const canvas = document.querySelector(".comb");
 const label = document.querySelector(".epoch-run .now");
@@ -18,7 +18,8 @@ export function draw(net, c) {
   const left = Math.max(0, net.epoch_ends - Date.now()) / 1000;
   const gone = Math.max(0, Math.min(minutes - 1, Math.floor(minutes * (1 - left / net.net))));
   const box = canvas.getBoundingClientRect();
-  const key = [minutes, gone, box.width, box.height, c.ink, c.seal].join();
+  const words = label ? label.offsetWidth : 0;
+  const key = [minutes, gone, box.width, box.height, c.ink, c.seal, words].join();
   if (key === last || box.width === 0) return;
   last = key;
   const ratio = Math.min(devicePixelRatio || 1, 2);
@@ -43,8 +44,6 @@ export function draw(net, c) {
   const x = Math.round(gone * step + step / 2);
   ctx.fillStyle = c.seal;
   ctx.fillRect(x - 1, 0, 3, base);
-  if (label) {
-    const half = label.offsetWidth / 2;
-    label.style.left = `${Math.max(half, Math.min(box.width - half, x)) + canvas.offsetLeft}px`;
-  }
+  // Under the minute now, and never past an end of the ruler.
+  if (label) label.style.left = `${Math.max(0, Math.min(box.width - words, x - words / 2)) + canvas.offsetLeft}px`;
 }
