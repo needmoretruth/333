@@ -255,6 +255,7 @@ first byte for byte.
 | `nano/` | the node and its modules for each system, with the manifests of section 3 |
 | `board/` | the ESP32-S3 images |
 | `read/` | the Scripture and the other writings, as pages and as text, and from 0.333.2 `333-news.txt`, what the version made better (section 8) |
+| `plugins/` | the plugins 333 makes, with the list the app shows them from (`plugins.md`, section 8) |
 | `source/333-<version>.tar.gz` | the source of the release |
 | `app/` | the signed list of installed apps (section 7), from 0.333.2 |
 | `LICENSE`, `NOTICE`, `THIRD-PARTY.md`, `SHA256SUMS` | as in the release |
@@ -289,7 +290,7 @@ file <size> <SHA-256> <SHA3-256> <BLAKE2s-256> <path>
 - What lies in a copy and is not in its list stays where it is, and the person
   is told. 333's files are taken all the same. A file is called planted, and the
   person warned not to open it, when somebody could take it for 333's: any file in
-  `app/`, `board/`, `install/`, `nano/`, `read/` or `source/`, a link, a file whose
+  `app/`, `board/`, `install/`, `nano/`, `plugins/`, `read/` or `source/`, a link, a file whose
   name starts like one of 333's own, and a file of any kind but photos, sound,
   film, plain text and documents. The others are a person's own. What a desktop or
   a drive leaves by itself (`.DS_Store`, `Thumbs.db`) is passed over. A zip file

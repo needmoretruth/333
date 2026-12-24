@@ -6,7 +6,7 @@
 //! and not named like them, are a person's own.
 
 /// The folders of a copy. Nobody else's file belongs in one.
-const FOLDERS: [&str; 6] = ["app", "board", "install", "nano", "read", "source"];
+const FOLDERS: [&str; 7] = ["app", "board", "install", "nano", "plugins", "read", "source"];
 
 /// How the files of a copy that a person reads or trusts are named, as
 /// [`plain`] writes them. Another file named so poses as one of them.
