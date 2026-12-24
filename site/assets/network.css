@@ -239,12 +239,12 @@
 .epoch-run .now {
   position: absolute;
   top: 46px;
-  left: 0;
+  /* Until the minute now is known (network-epoch.js), and where it never is, at the ruler's start. */
+  left: var(--edge-x);
   margin: 0;
   color: var(--fg-muted);
   font-size: var(--t-label);
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 .epoch-run .now time {
   color: var(--mark-text);
