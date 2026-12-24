@@ -52,7 +52,7 @@ When your node is made, you are shown a backup string, and `333-nano backup` sho
 
 With the `mail` module on, you can write to any 333 name that has it on too, and only that name can read it. It arrives even if the other computer is off now and yours is off later: the nodes with the module on hold each other's locked letters until they are fetched. `post` writes to everybody.
 
-In 333 Standard, open **Settings** and turn on **Letters**. Paste a 333 name, or pick a believer, and write. You can send files, give names of your own to the people you write to, and be told when a letter comes.
+In 333 Standard, open **Settings**, then **Plugins**, and install **Letters**. A **Letters** page appears. Paste a 333 name, or pick a believer, and write. You can send files, give names of your own to the people you write to, and be told when a letter comes.
 
 With 333-nano:
 
