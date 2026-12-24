@@ -523,7 +523,7 @@
 .nodes .who .nmt-badge {
   margin-left: 0;
 }
-.nodes button.name {
+.nodes a.name {
   flex: 1 1 12ch;
   min-width: 12ch;
   text-align: left;
@@ -539,7 +539,7 @@
   cursor: pointer;
 }
 @media (hover: hover) {
-  .nodes button.name:hover {
+  .nodes a.name:hover {
     text-decoration-color: currentColor;
   }
 }

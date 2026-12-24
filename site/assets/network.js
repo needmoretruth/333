@@ -539,9 +539,11 @@ function renderCard() {
   });
 }
 
+/** The node a press chose: the press may be on a part of its name. */
+const picked = (e) => byId.get(e.target.closest?.("[data-pick]")?.dataset.pick);
 card.addEventListener("click", (e) => {
-  const id = e.target.getAttribute && e.target.getAttribute("data-pick");
-  if (id && byId.has(id)) select(byId.get(id), true);
+  const n = picked(e);
+  if (n) select(n, true);
 });
 
 // The table ---------------------------------------------------------------------------------
@@ -559,7 +561,7 @@ function renderTable() {
     const d = n.data;
     const tags = [n.site ? say("js-network-tag-site") : "", d.group ? say("js-network-tag-group") : "", n.id === mine ? say("js-network-tag-yours") : ""].filter(Boolean);
     return `<tr data-id="${esc(n.id)}"${n.id === mine ? ' class="mine"' : ""}>`
-      + `<td><span class="who"><button class="name name-fit" type="button" data-pick="${esc(n.id)}">${nameLine(n.id)}</button>${tags.length ? `<span class="nmt-badge">${esc(tags.join(", "))}</span>` : ""}</span></td>`
+      + `<td><span class="who"><a class="name name-fit" href="?node=${esc(n.id)}#node" data-pick="${esc(n.id)}">${nameLine(n.id)}</a>${tags.length ? `<span class="nmt-badge">${esc(tags.join(", "))}</span>` : ""}</span></td>`
       + `<td>${stateLine(n)}</td>`
       + cell("created", typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: number(d.created) })) : "—")
       + cell("prayed", prayed(d))
@@ -569,9 +571,11 @@ function renderTable() {
 }
 
 document.querySelector(".nodes").addEventListener("click", (e) => {
-  const id = e.target.getAttribute && e.target.getAttribute("data-pick");
-  if (id && byId.has(id)) {
-    select(byId.get(id), true);
+  // A link, so a press before this script is here opens the page with the node chosen.
+  const n = e.ctrlKey || e.metaKey || e.shiftKey ? null : picked(e);
+  if (n) {
+    e.preventDefault();
+    select(n, true);
     // On a phone the card stands under the graph, and opening it already went there.
     if (getComputedStyle(card).position !== "relative") frame.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "start" });
   }
@@ -591,7 +595,7 @@ function apply(next) {
     const wanted = new URLSearchParams(location.search).get("node");
     const pick = (wanted && nodes.find((n) => n.id.startsWith(wanted.toLowerCase()))) || (mine && byId.get(mine)) || null;
     fit();
-    if (pick) select(pick, false, true);
+    if (pick) select(pick, false, !(wanted && location.hash === "#node"));
   }
   renderCard();
   renderTable();

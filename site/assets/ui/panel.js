@@ -50,7 +50,10 @@ export function openPanel(p             , from                     )       {
   if (from) openers.set(p, from);
   fitPanel(p);
   if (was) used(p, "open");
-  if (getComputedStyle(p).position === "relative") p.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  if (getComputedStyle(p).position === "relative") {
+    const room = innerHeight - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+    p.scrollIntoView({ block: p.offsetHeight > room ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
 }
 
 export function closePanel(p             )       {
