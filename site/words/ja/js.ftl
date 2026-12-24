@@ -23,7 +23,10 @@ js-network-state-believer = 信者
 js-network-state-new = まだ信者ではない
 # Under a node in the graph, once its owner has marked it.
 js-network-yours-label = { $name }（あなたのノード）
-js-network-find-bad = ノードの名前は3331で始まります。最初の6文字以上を入力してください。
+js-network-find-start = ノードの名前はすべて333で始まります。
+js-network-find-letter = 名前に使われるのは0〜9の数字とa〜fの文字だけです。
+js-network-find-short = 名前の最初の6文字以上を入力してください。
+js-network-find-long = 名前は64文字ですが、{ $count }文字入力されています。
 js-network-find-none = このサイトのノードが見守るノードに、その名前はありません。
 js-network-find-many = そう始まるノードが{ $count }個あります。名前をもっと入力してください。
 js-network-find-marked = この端末で、あなたのノードとして印を付けました。

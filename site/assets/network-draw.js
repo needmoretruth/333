@@ -11,10 +11,13 @@ const FAR = 330;
 /** How far out the newest nodes settle: wider with more nodes, so each keeps its room. */
 export const reach = (count) => Math.max(FAR, 13 * Math.sqrt(count));
 const SHORT = 12;
+const AFTER = 6;
 /** The shared code face (the tokens' --font-mono), which node names are drawn in. */
 const MONO = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";
 
-export const short = (id) => id.slice(0, SHORT);
+// The 3s a name starts with: three in every name, more in one somebody searched for.
+export const threes = (id) => /^3*/.exec(id)[0].length;
+export const short = (id) => id.slice(0, Math.max(SHORT, threes(id) + AFTER));
 
 export function radiusOf(n) {
   if (n.oldest) return 8;

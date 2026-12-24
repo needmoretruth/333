@@ -456,16 +456,16 @@ mod tests {
         // Tor, one through another node's door.
         let observation = serde_json::json!({
             "format": 2, "as_of": n333_core::epoch::unix_now_millis(), "epoch": 100, "net": 20,
-            "running": true, "invitation": "3331a@the333.dev:3333",
+            "running": true, "invitation": "333a@the333.dev:3333",
             "counts": { "believers": 3, "praying": 2, "exact": true, "held": 4 },
             "nodes": [
-                { "id": "3331aaaaaaaaaaaaa", "created": 40, "site": true, "present": 59, "absent": 1,
+                { "id": "333aaaaaaaaaaaaa", "created": 40, "site": true, "present": 59, "absent": 1,
                   "believer": true, "praying": true, "reach": "direct", "country": "CA", "holders": [] },
-                { "id": "3331bbbbbbbbbbbbb", "created": 70, "present": 30, "absent": 0,
+                { "id": "333bbbbbbbbbbbbb", "created": 70, "present": 30, "absent": 0,
                   "believer": true, "praying": false, "reach": "direct", "country": "CA", "holders": [] },
-                { "id": "3331ccccccccccccc", "created": 90, "believer": true, "praying": true,
+                { "id": "333ccccccccccccc", "created": 90, "believer": true, "praying": true,
                   "reach": "tor", "holders": [] },
-                { "id": "3331ddddddddddddd", "created": 99, "reach": "door", "holders": [] },
+                { "id": "333ddddddddddddd", "created": 99, "reach": "door", "holders": [] },
             ],
             "places": [{ "lon": -76, "lat": 45, "n": 2 }],
             "countries": [{ "c": "CA", "n": 2 }],
@@ -496,8 +496,8 @@ mod tests {
         );
         let tor = network.split(r#"<g class="places tor">"#).nth(1).unwrap();
         assert!(tor.starts_with(r#"<circle class="ring""#), "{tor}");
-        assert!(network.contains(r#"<span class="who"><button class="name name-fit" type="button" data-pick="3331aaaaaaaaaaaaa">3331aaaaaaaaaaaaa</button><span class="nmt-badge">this site</span></span>"#));
-        assert!(network.contains("<code>333-nano join 3331a@the333.dev:3333</code>"));
+        assert!(network.contains(r#"<span class="who"><button class="name name-fit" type="button" data-pick="333aaaaaaaaaaaaa">333aaaaaaaaaaaaa</button><span class="nmt-badge">this site</span></span>"#));
+        assert!(network.contains("<code>333-nano join 333a@the333.dev:3333</code>"));
         assert!(!network.contains("id=\"tags\""), "no tags, no section");
         assert!(!network.contains("{{"), "every token is filled");
         for (old, new) in [("/map", "/network#map"), ("/ko/map", "/ko/network#map")] {

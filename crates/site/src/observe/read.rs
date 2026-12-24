@@ -100,7 +100,7 @@ pub(crate) struct Identity {
     pub(crate) rotated: Option<u64>,
     /// Its key's mark: nodes with the same are one identity's.
     pub(crate) owner: String,
-    /// How many hex digits `3` its name's hash starts with (spec/stable.md
+    /// How many 3s its name starts with (spec/stable.md
     /// 4.4), when the node says (from 0.12).
     pub(crate) threes: Option<u64>,
 }
@@ -262,15 +262,15 @@ mod tests {
     #[test]
     fn status_nodes_and_tags_read_and_unknown_lines_are_skipped() {
         let s = status(
-            "now 1000\nepoch 50\nnet 20\ngenesis 3331abc\nwatched 3\nlimit 3000\nestimate 3\nheld 3\nexact 1\n\
+            "now 1000\nepoch 50\nnet 20\ngenesis 333abc\nwatched 3\nlimit 3000\nestimate 3\nheld 3\nexact 1\n\
              counts 1\nbelievers 2\npraying 3\nsomething new\n\
-             identity 3331abc local=1 seen=9 present=8 absent=1 standing=1 now=1 reachable=1 duplicity=0 rotated=- owner=00000000000000aa\n\
-             identity 3331def local=0 seen=2 present=1 absent=1 standing=0 now=1 reachable=0 duplicity=0 rotated=40 owner=00000000000000aa new=5\n\
+             identity 333abc local=1 seen=9 present=8 absent=1 standing=1 now=1 reachable=1 duplicity=0 rotated=- owner=00000000000000aa\n\
+             identity 333def local=0 seen=2 present=1 absent=1 standing=0 now=1 reachable=0 duplicity=0 rotated=40 owner=00000000000000aa new=5\n\
              retired 0\n",
         );
         assert_eq!(
             (s.epoch, s.net, s.genesis.as_deref()),
-            (Some(50), Some(20), Some("3331abc"))
+            (Some(50), Some(20), Some("333abc"))
         );
         assert_eq!(
             (s.counts.believers, s.counts.praying, s.counts.exact),
@@ -281,11 +281,11 @@ mod tests {
         assert!(s.identities[0].standing && !s.identities[1].standing);
 
         let n = nodes(
-            "net 20\nnode 3331abc created=40 key=00 address=192.0.2.7:3333 door=0 holders=3331def,3331ghi\nnode 3331def created=48 key=01 address=- door=0 holders=-\n",
+            "net 20\nnode 333abc created=40 key=00 address=192.0.2.7:3333 door=0 holders=333def,333ghi\nnode 333def created=48 key=01 address=- door=0 holders=-\n",
         );
-        assert_eq!(n["3331abc"].holders, ["3331def", "3331ghi"]);
-        assert_eq!(n["3331def"].address, None);
-        assert_eq!(n["3331def"].created, Some(48));
+        assert_eq!(n["333abc"].holders, ["333def", "333ghi"]);
+        assert_eq!(n["333def"].address, None);
+        assert_eq!(n["333def"].created, Some(48));
 
         assert_eq!(tags("error unknown request\n"), None);
         let t = tags("tag affiliation=- message=-\ntags counted=40 tagged=12 estimate=4000 places=1 words=1\n\

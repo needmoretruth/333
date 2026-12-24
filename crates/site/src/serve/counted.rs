@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn onion_spots_stay_in_the_corner_apart_and_the_same() {
-        let names: Vec<String> = (0..10).map(|i| format!("3331{i}")).collect();
+        let names: Vec<String> = (0..10).map(|i| format!("333{i}")).collect();
         let spots = onion_spots(&names);
         assert_eq!(spots, onion_spots(&names));
         let [left, top, wide, high] = TOR_CORNER;

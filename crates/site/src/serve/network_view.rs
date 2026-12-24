@@ -153,13 +153,6 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
     let id = html_escaped(text("id"));
     let state = state_of(node);
     let mut marks = Vec::new();
-    // A name whose hash starts with six 3s or more carries a mark, as network.js says it.
-    if let Some(threes) = number("threes")
-        .and_then(|t| usize::try_from(t).ok())
-        .filter(|t| (6..=64).contains(t))
-    {
-        marks.push("3".repeat(threes));
-    }
     if node.get("site").and_then(Value::as_bool) == Some(true) {
         marks.push(words.word("js-network-tag-site"));
     }
@@ -199,6 +192,7 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
             )
             .unwrap_or_default(),
     );
+    let name = name_line(&id);
     // Each cell carries its column's name, which a phone shows above the value.
     let label = |column: &str| html_escaped(&words.word(&format!("js-network-col-{column}")));
     let country = node.get("country").and_then(Value::as_str).map_or_else(
@@ -209,7 +203,7 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
         },
     );
     format!(
-        "<tr data-id=\"{id}\"><td><span class=\"who\"><button class=\"name name-fit\" type=\"button\" data-pick=\"{id}\">{id}</button>{marks}</span></td>\
+        "<tr data-id=\"{id}\"><td><span class=\"who\"><button class=\"name name-fit\" type=\"button\" data-pick=\"{id}\">{name}</button>{marks}</span></td>\
          <td><span class=\"state\"><i class=\"k {state}\"></i>{}</span></td><td data-l=\"{}\">{created}</td>\
          <td data-l=\"{}\">{prayed}</td><td data-l=\"{}\">{}</td><td data-l=\"{}\">{country}</td></tr>",
         html_escaped(&words.word(state_key(state))),
@@ -219,6 +213,22 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
         html_escaped(&words.word(reach_key(text("reach")))),
         label("country"),
     )
+}
+
+/// A name with the 3s it starts with standing out from six on, as network.js writes it.
+fn name_line(id: &str) -> String {
+    let rest = id.trim_start_matches('3');
+    let threes = &id[..id.len() - rest.len()];
+    if threes.len() < 6 {
+        return id.to_owned();
+    }
+    format!("<b>{threes}</b>{rest}")
+}
+
+#[test]
+fn a_name_with_many_threes_shows_them() {
+    assert_eq!(name_line("33333ab3"), "33333ab3");
+    assert_eq!(name_line("333333ab3"), "<b>333333</b>ab3");
 }
 
 /// When the chart begins: its day, and its hour too where the chart spans under two
