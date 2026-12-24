@@ -1,0 +1,28 @@
+[package]
+name = "n333-mod-mail"
+description = "333-mod-mail: letters between 333 names, carried locked by the nodes that turned it on, and open letters to everybody (spec/messages.md)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-mod-mail"
+path = "src/main.rs"
+
+[dependencies]
+n333-modkit.workspace = true
+n333-crypto = { path = "../../crates/crypto" }
+n333-wire = { path = "../../crates/wire" }
+n333-letter = { path = "../../crates/letter" }
+n333-run-std = { path = "../../crates/run-std" }
+tokio.workspace = true
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+getrandom = "0.3"
+zeroize = "1"
+# Only for the operating system's generator behind clatter's `Rng`.
+clatter = { version = "=2.3.0", default-features = false, features = ["getrandom"] }
+
+[lints]
+workspace = true
