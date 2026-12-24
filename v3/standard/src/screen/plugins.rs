@@ -230,7 +230,7 @@ fn hand_over(ui: &mut Ui, cx: &mut Cx<'_>) {
 
 /// What was chosen in the system's window for `id`. Where the system has none, its
 /// path is written by hand from then on ([`written`]).
-fn picked(ui: &Ui, id: Id) -> Option<String> {
+pub(super) fn picked(ui: &Ui, id: Id) -> Option<String> {
     match choose::answer(ui, id)? {
         Chosen::Path(p) => Some(p),
         Chosen::NoWindow => {
@@ -243,7 +243,7 @@ fn picked(ui: &Ui, id: Id) -> Option<String> {
 
 /// The place to write the path for `id` in, where the system has no window to choose
 /// it in; the path once it was written. `hint` is the key of what it is a path of.
-fn written(ui: &mut Ui, cx: &Cx<'_>, id: Id, hint: &str) -> Option<String> {
+pub(super) fn written(ui: &mut Ui, cx: &Cx<'_>, id: Id, hint: &str) -> Option<String> {
     let by_hand = id.with("by hand");
     let mut path = ui.data(|d| d.get_temp::<String>(by_hand))?;
     ui.add_space(10.0);

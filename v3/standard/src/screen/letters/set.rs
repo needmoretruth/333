@@ -1,7 +1,7 @@
 //! The choices of the letters: whose are shown, what is told to who wrote one, how much
 //! of other people's this computer holds and carries, and who is blocked.
 
-use super::super::{Cx, choose as files, setting};
+use super::super::{Cx, choose as files, plugins, setting};
 use super::{Desk, For, called, trouble};
 use crate::catalog::{bytes, say, tr};
 use crate::letters::View;
@@ -128,7 +128,7 @@ fn elsewhere(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, on: bool) {
     if setting(ui, cx, tr(lang, "letters.export"), tr(lang, "letters.export.about"), |ui| widgets::button(ui, &t, word, false, on && !busy).clicked()) {
         files::ask(ui, out_id, word, false);
     }
-    if let Some(files::Chosen::Path(folder)) = files::answer(ui, out_id) {
+    if let Some(folder) = plugins::picked(ui, out_id).or_else(|| plugins::written(ui, cx, out_id, "share.by_hand")) {
         let to = free(std::path::Path::new(&folder));
         d.waits.push((cx.letters.tell(&format!("export {}", to.display())), For::Moved(true)));
     }
@@ -136,7 +136,7 @@ fn elsewhere(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, on: bool) {
     if setting(ui, cx, tr(lang, "letters.import"), tr(lang, "letters.import.about"), |ui| widgets::button(ui, &t, word, false, on && !busy).clicked()) {
         files::ask(ui, in_id, word, true);
     }
-    if let Some(files::Chosen::Path(file)) = files::answer(ui, in_id) {
+    if let Some(file) = plugins::picked(ui, in_id).or_else(|| plugins::written(ui, cx, in_id, "share.by_hand")) {
         d.waits.push((cx.letters.tell(&format!("import {file}")), For::Moved(false)));
     }
     if let Some(said) = &d.moved {
