@@ -46,18 +46,8 @@ pub fn text() -> String {
             out
         })
     };
-    let look = include_str!("../../../spec/look.md");
-    let look = look.split_once("## 3. The file\n").map_or("", |(_, l)| l).split_once("## 5.").map_or("", |(l, _)| l);
-    // One level further in, without the numbers of the document it is from.
-    let look: Vec<String> = look
-        .lines()
-        .map(|l| match l.strip_prefix("### ").or_else(|| l.strip_prefix("## ")) {
-            Some(head) => format!("### {}", head.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' ')),
-            None => l.to_string(),
-        })
-        .collect();
     let numbers = [
-        ("{LOOK}", look.join("\n")),
+        ("{LOOK}", look()),
         ("{FORMAT}", FORMAT.to_string()),
         ("{FONT}", (limits::FONT >> 20).to_string()),
         ("{MODULES}", limits::MODULES.to_string()),
@@ -77,6 +67,18 @@ pub fn text() -> String {
         ("{FACTS}", rows("Fact", FACTS.to_vec())),
     ];
     numbers.iter().fold(include_str!("../sample/GUIDE.md").to_string(), |t, (mark, said)| t.replace(mark, said.trim_end()))
+}
+
+/// The part of `v3/spec/look.md` a plugin's look is written by, one level
+/// further in and without the numbers of the document it is from.
+fn look() -> String {
+    let spec = include_str!("../../../spec/look.md");
+    let part = spec.split_once("## 3. The file\n").map_or("", |(_, l)| l).split_once("## 5.").map_or("", |(l, _)| l);
+    let lines = part.lines().map(|l| match l.strip_prefix("### ").or_else(|| l.strip_prefix("## ")) {
+        Some(head) => format!("### {}", head.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' ')),
+        None => l.to_string(),
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 /// Writes the sample plugin and the guide into the new folder `to`, with the
