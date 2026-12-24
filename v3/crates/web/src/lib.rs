@@ -5,7 +5,7 @@
 //! This file is the page's side: what `wasm-bindgen` turns into JavaScript.
 //! The page draws randomness (`crypto.getRandomValues`), moves bytes and keeps
 //! the tab's storage; everything that decides is in the crates below.
-//! `tools/web.sh` builds it into the site (`site/assets/web/`).
+//! `build.sh` beside this folder builds it into the site (`site/assets/web/`).
 
 #![cfg_attr(not(test), no_std)]
 
