@@ -50,6 +50,8 @@ pub const LINUX_DIR: &str = "/usr/lib/333";
 pub const LINUX_STORE: &str = "/var/lib/333-standard";
 /// The file a package says its kind in, beside the modules it installs.
 pub const PACKAGE: &str = "package";
+/// Where pacman notes what is installed, a folder for each package.
+pub const PACMAN: &str = "/var/lib/pacman/local";
 
 /// How an app was installed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,11 +87,36 @@ impl Kind {
         [Self::Rpm, Self::Deb, Self::Arch].into_iter().find(|k| k.word() == word.trim())
     }
 
+    /// The package installed in `dir` ([`LINUX_DIR`]), by what it says of itself.
+    /// pacman writes the files of a package one by one, so a computer that goes off
+    /// meanwhile can lack that word; what pacman noted in `pacman` tells it then.
+    /// `None` for a package of somebody else.
+    #[must_use]
+    pub fn installed(dir: &Path, pacman: &Path) -> Option<Self> {
+        let said = std::fs::read_to_string(dir.join(PACKAGE)).unwrap_or_default();
+        Self::of_package(&said).or_else(|| {
+            let ours = |(entry, whole): (PathBuf, bool)| {
+                let files = std::fs::read_to_string(entry.join("files")).unwrap_or_default();
+                !whole || files.lines().any(|l| l.strip_prefix("usr/lib/333/") == Some(PACKAGE))
+            };
+            noted_by_pacman(pacman).into_iter().any(ours).then_some(Self::Arch)
+        })
+    }
+
     /// The installer's name on a release, when there is one for `target`.
     #[must_use]
     pub fn file(self, target: &str) -> Option<&'static str> {
         INSTALLERS.iter().find(|(k, t, _)| *k == self && *t == target).map(|(_, _, n)| *n)
     }
+}
+
+/// What pacman noted of 333 Standard in `pacman`, and whether each entry is whole: it
+/// makes the folder before it writes the package's files, and what is in it after.
+#[must_use]
+pub fn noted_by_pacman(pacman: &Path) -> Vec<(PathBuf, bool)> {
+    let ours = |p: &Path| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("333-standard-"));
+    let all = std::fs::read_dir(pacman).into_iter().flatten().flatten().map(|e| e.path());
+    all.filter(|p| ours(p)).map(|p| (p.clone(), ["desc", "files"].iter().all(|f| p.join(f).is_file()))).collect()
 }
 
 /// Who can bring the app to a newer version.
@@ -110,11 +137,11 @@ impl Here {
     /// The app that `nano` is part of; `None` for a node alone.
     #[must_use]
     pub fn of(nano: &Path) -> Option<Self> {
-        App::of(nano).map(|a| Self::of_app(&a, Path::new("/run/ostree-booted").exists()))
+        App::of(nano).map(|a| Self::of_app(&a, Path::new("/run/ostree-booted").exists(), Path::new(PACMAN)))
     }
 
     /// `whole`: whether the system is one image that packages are not added to.
-    fn of_app(app: &App, whole: bool) -> Self {
+    fn of_app(app: &App, whole: bool, pacman: &Path) -> Self {
         let target = crate::target_here();
         let there = |k: Kind| if k.file(&target).is_some() { Self::Kind(k) } else { Self::Handed };
         if app.is_mac() {
@@ -126,8 +153,7 @@ impl Here {
             let set_up = cfg!(windows) && app.root.join("unins000.exe").is_file();
             return if set_up { there(Kind::Windows) } else { Self::Handed };
         }
-        let said = std::fs::read_to_string(app.root.join("lib/333").join(PACKAGE)).unwrap_or_default();
-        match Kind::of_package(&said) {
+        match Kind::installed(&app.root.join("lib/333"), pacman) {
             Some(k) if !whole => there(k),
             _ => Self::System,
         }
@@ -570,12 +596,21 @@ mod tests {
         }
         std::fs::write(lib.join("modules").join(crate::manifest::TEXT_NAME), "").unwrap();
         let app = App::of(&bin.join("333-nano")).unwrap();
-        assert_eq!(Here::of_app(&app, false), Here::System, "a package that says nothing is somebody else's");
+        let noted = d.join("pacman");
+        let entry = noted.join("333-standard-0.333.3-1");
+        assert_eq!(Here::of_app(&app, false, &noted), Here::System, "a package that says nothing is somebody else's");
+        std::fs::create_dir_all(&entry).unwrap();
+        assert_eq!(Kind::installed(&lib, &noted), Some(Kind::Arch), "pacman was cut off before it wrote that word");
+        std::fs::write(entry.join("desc"), "").unwrap();
+        std::fs::write(entry.join("files"), "%FILES%\nusr/bin/333-nano\n").unwrap();
+        assert_eq!(Kind::installed(&lib, &noted), None, "somebody else's, whole");
+        std::fs::write(entry.join("files"), "%FILES%\nusr/lib/333/package\n").unwrap();
+        assert_eq!(Kind::installed(&lib, &noted), Some(Kind::Arch), "333's, and the word is lost");
         std::fs::write(lib.join(PACKAGE), "deb\n").unwrap();
         let wanted = if crate::target_here() == TARGET { Here::Kind(Kind::Deb) } else { Here::Handed };
-        assert_eq!(Here::of_app(&app, false), wanted);
-        assert_eq!(Here::of_app(&app, true), Here::System, "an image-based system takes no package");
-        assert_eq!(Here::of_app(&App::of_folder(&d, TARGET), false), Here::Handed);
+        assert_eq!(Here::of_app(&app, false, &noted), wanted);
+        assert_eq!(Here::of_app(&app, true, &noted), Here::System, "an image-based system takes no package");
+        assert_eq!(Here::of_app(&App::of_folder(&d, TARGET), false, &noted), Here::Handed);
         assert_eq!(Here::of(Path::new("/nowhere/333-nano")), None);
         let _ = std::fs::remove_dir_all(&d);
     }

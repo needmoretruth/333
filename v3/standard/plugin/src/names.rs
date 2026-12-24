@@ -155,6 +155,7 @@ pub const FEATURES: [Feature; 12] = [
     feature("tags", None, "Showing an affiliation and a message beside the name; the node says none while this is away."),
     feature("manual", None, "The manual of the app. Pages plugins bring go with it."),
     feature("picture", None, "The moving picture of the first screen; the figures stay."),
+    feature("maker", None, "Who made the app, with a link, at the end of the settings."),
 ];
 
 /// The feature called `name`.

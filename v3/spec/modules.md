@@ -234,7 +234,9 @@ While a Tor module is installed:
   fallback.
 - `333-mod-arti` writes which Tor servers its connections go through into its data
   folder, for its owner to read: `circuits`, a line `onion <address> ...` or
-  `exit <address> ...` for each, the server nearest this machine first. A file
+  `exit <address> ...` for each, the server nearest this machine first. A node
+  connects for seconds at a time, so the ways its last connections took, at most 24,
+  follow with `past ` before them. A file
   `new-circuits` put beside it is taken away within a second, and every connection
   is ended: the node makes them again, each on a new circuit. Both are gone when the
   module ends. The `tor` program that `333-mod-tor` runs keeps its circuits to itself.
@@ -412,7 +414,9 @@ again through that handle. Changing the downloaded file afterwards changes nothi
 On Linux the package manager installs it, so the system goes on knowing what it has,
 and it is asked for nothing on the network. Each package says its kind in
 `/usr/lib/333/package`. A 333 Standard without that file came from the system's own
-packages: the window says a newer version is out and leaves it to them. An app handed
+packages: the window says a newer version is out and leaves it to them. pacman writes
+files one by one, so after a cut that file can be missing; an entry for 333 Standard in
+`/var/lib/pacman/local` that is not whole, or that names the file, says the kind then. An app handed
 on as files (section 7) is told to download an installer. polkit's window is asked for
 two programs: `/usr/lib/333/update`, which can only install a newer version 333
 signed, and `/usr/lib/333/333-install`, which goes back or changes the choice below.

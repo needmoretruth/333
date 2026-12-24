@@ -72,7 +72,7 @@ grep -qE "v$new/.*(rpm|deb|zst) [1-9]" $at/asked || die "it began again: $(cat $
 D=$(dirname "$(find $H -name 333-copy.txt -path "*$new*")") O=$(dirname "$(find $H -name 333-copy.txt -path "*$old*")")
 file=$(basename "$f")
 
-say "only root, and only what 333 signed"
+say "only root, and only what the release key signed"
 if sun $update "$D" "$O" 2>/tmp/e; then die "a user installed it"; fi; grep -q "trouble not-root" /tmp/e || die "$(cat /tmp/e)"
 cp -R "$D" /tmp/evil; printf 'x' | dd of="/tmp/evil/$file" bs=1 seek=5000 conv=notrunc status=none
 refused changed $update /tmp/evil
@@ -113,6 +113,13 @@ for wait in $(seq 0.2 0.2 4); do
   is $new
 done
 is $new; say "$old to $new"
+if [ $kind = arch ]; then
+  say "cut off after pacman made its entry and before the package's own word was written"
+  /usr/lib/333/333-install back; is $old
+  rm /usr/lib/333/package; mkdir /var/lib/pacman/local/333-standard-$new-1; rm -r /var/lib/pacman/local/333-standard-$old-*
+  $update "$D" "$O" >/tmp/cut 2>&1 || die "it cannot be finished: $(cat /tmp/cut)"
+  is $new; [ -s /usr/lib/333/package ] || die "the word is still missing"
+fi
 [ -z "$(find /usr/bin /usr/lib/333 -name '*;*')" ] || die "half-written files stayed: $(find /usr/bin /usr/lib/333 -name '*;*')"
 [ "$before" = "$(name)" ] || die "the name changed"
 

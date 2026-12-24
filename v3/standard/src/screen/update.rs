@@ -263,6 +263,11 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>, stage: &Stage) {
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
 }
 
+/// [`bad`], as the node goes now.
+fn spoken(cx: &Cx<'_>, code: &str) -> String {
+    super::by_way(cx, &bad(code))
+}
+
 /// The key of the sentence for the trouble `code`.
 fn bad(code: &str) -> String {
     let code = match code {
@@ -284,7 +289,7 @@ fn failed(ui: &mut Ui, cx: &mut Cx<'_>, code: &str, about: &str) {
     };
     let words = |ui: &mut Ui, wide: bool| {
         ui.add_space(if wide { 6.0 } else { 2.0 });
-        para(ui, &t, &say(lang, &bad(code), &[about]));
+        para(ui, &t, &say(lang, &spoken(cx, code), &[about]));
         if code == "no-agent" {
             ui.add_space(8.0);
             ui.add(Label::new(RichText::new(about).monospace().size(t.look.meta).color(t.ink)).wrap());
@@ -328,7 +333,7 @@ fn standing(cx: &Cx<'_>) -> String {
 /// Why the last look got no answer.
 fn unanswered(cx: &Cx<'_>) -> String {
     let (code, about) = cx.snap.update.state.trouble.clone().unwrap_or_default();
-    say(cx.lang, &bad(&code), &[&about])
+    say(cx.lang, &spoken(cx, &code), &[&about])
 }
 
 /// Whether this 333 can bring the newer version itself.

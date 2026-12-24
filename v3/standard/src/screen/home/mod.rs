@@ -33,7 +33,7 @@ use paint::{Brush, PRAYERS};
 use record::Record;
 use seats::{FEW, Seats};
 use stage::{Press, Words};
-pub(super) use stage::{Stage, last_touch};
+pub(super) use stage::{Stage, last_touch, tor_failed};
 pub(super) use stand::threshold;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};

@@ -65,7 +65,7 @@ const USAGE: &str = "usage: 333-nano share COMMAND
   check FILE|FOLDER      Check it against 333's release keys, with no internet.
   numbers                Show the SHA-256 of each installer, for somebody to compare theirs with.
   give FOLDER [--zip]    Put the whole kept copy into FOLDER, as a folder or as one zip file.
-  plugins                Show the plugins 333 made for 333 Standard.
+  plugins                Show the plugins needmoretruth made for 333 Standard.
   plugin ID              Download one of them, checked.
   look                   Ask which 333 is the newest, and nothing more.
   read [NAME] [ko]       Read the Scripture or another writing of 333. NAME list shows them.

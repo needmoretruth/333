@@ -408,11 +408,7 @@ impl Words {
             Stage::TorFinding => new(words("home.tor", "home.tor_finding.under")),
             Stage::TorAgain | Stage::Soon => return Self::broken_off(cx, stage),
             Stage::TorSlow => Self { presses: vec![Press::Ways("home.bridge")], ..words("home.tor_slow", "home.tor_slow.under") },
-            Stage::TorFailed(folder) => {
-                let under =
-                    if *folder { say(lang, "home.tor_folder.under", &[&cx.home.display().to_string()]) } else { tr(lang, "home.tor_failed.under").into() };
-                Self { lines: vec![under], presses: vec![again(), ways()], ..words("home.tor_failed", "") }
-            }
+            Stage::TorFailed(folder) => Self { lines: vec![tor_failed(cx, *folder)], presses: vec![again(), ways()], ..words("home.tor_failed", "") },
             Stage::Lost => {
                 let s = cx.snap.status.as_ref();
                 let since = s.and_then(|s| Some(s.now.saturating_sub(s.contact_age.into_iter().chain(s.reached_age).min()?)));
@@ -430,6 +426,12 @@ impl Words {
             Stage::Empty => words("home.empty", "home.empty.under"),
         })
     }
+}
+
+/// What there is to say of a Tor that cannot start: its folder, when others can change
+/// it (`folder`), or that nothing is sent without it.
+pub(in crate::screen) fn tor_failed(cx: &Cx<'_>, folder: bool) -> String {
+    if folder { say(cx.lang, "home.tor_folder.under", &[&cx.home.display().to_string()]) } else { tr(cx.lang, "home.tor_failed.under").into() }
 }
 
 #[cfg(test)]

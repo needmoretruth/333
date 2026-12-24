@@ -85,6 +85,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     para(ui, &t, tr(lang, "plugins.about"));
     doing(ui, cx);
     went_wrong(ui, cx);
+    let back = Id::unique("plugins-back");
+    match super::away::back(ui, cx) {
+        Some(top) => bring(ui, back, top, "back"),
+        None => unseen(ui, back),
+    }
     if !cx.snap.plugins.plan.plugins.is_empty() {
         section(ui, &t, tr(lang, "plugins.installed"));
     }
@@ -108,16 +113,27 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>) {
     let key = match &cx.snap.plugins.doing {
         Some(Doing::Look) => "plugins.doing.look",
         Some(Doing::Save) => "plugins.doing.save",
+        Some(Doing::Name) => "names.doing",
         Some(Doing::Put) if !to_tor => "plugins.doing.put",
         // On the card of the plugin itself.
         Some(Doing::Get(_)) => return,
         _ if to_tor => "plugins.doing.tor",
         _ => return,
     };
+    // One that cannot start is not waited for.
+    let failed = match super::home::stage_of(ui, cx, cx.snap.status.as_ref()) {
+        super::home::Stage::TorFailed(folder) if key == "plugins.doing.tor" => Some(super::home::tor_failed(cx, folder)),
+        _ => None,
+    };
+    let title = if failed.is_some() { "home.tor_failed" } else { key };
     ui.add_space(t.look.gap_card);
     panel(ui, &t, |ui| {
-        ui.add(Label::new(RichText::new(tr(lang, key)).family(strong()).size(t.look.section).color(t.ink)).wrap().selectable(false));
+        ui.add(Label::new(RichText::new(tr(lang, title)).family(strong()).size(t.look.section).color(t.ink)).wrap().selectable(false));
         ui.add_space(12.0);
+        if let Some(why) = failed {
+            para(ui, &t, &why);
+            return;
+        }
         wait_run(ui, &t);
         if key == "plugins.doing.tor" {
             ui.add_space(10.0);
@@ -129,10 +145,12 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>) {
 /// The sentence of `trouble`, and under it what it is about, for a maker.
 fn trouble(ui: &mut Ui, cx: &Cx<'_>, w: &Trouble) {
     let (lang, t) = (cx.lang, cx.t);
-    let whole = say(lang, w.key, &[&w.about]);
+    let key = super::by_way(cx, w.key);
+    let whole = say(lang, &key, &[&w.about]);
     note(ui, RichText::new(&whole).size(t.look.text).color(t.ink));
     // Where the sentence has no place for it: a maker needs it word for word.
-    if !w.about.is_empty() && !tr(lang, w.key).contains("{}") {
+    let download = ["held", "download", "offline"].iter().any(|k| w.key.strip_prefix("plugins.bad.") == Some(k));
+    if !w.about.is_empty() && !download && !tr(lang, &key).contains("{}") {
         ui.add_space(4.0);
         ui.add(Label::new(RichText::new(&w.about).size(t.look.meta).color(t.dim)).wrap());
     }
@@ -153,6 +171,13 @@ pub(super) fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
     });
     bring(ui, id, top, &format!("{} {}", w.key, w.about));
+}
+
+/// That the name could not be changed, where it was asked for.
+pub(super) fn name_trouble(ui: &mut Ui, cx: &mut Cx<'_>) {
+    if cx.snap.plugins.trouble.as_ref().is_some_and(|w| w.key == "plugins.bad.name") {
+        went_wrong(ui, cx);
+    }
 }
 
 /// Brings what was just drawn from `top` on into sight, once for each `what`: it came

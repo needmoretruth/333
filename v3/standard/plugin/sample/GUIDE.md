@@ -278,7 +278,7 @@ One event at a time, as JSON:
 {"event":"tick","now":1798070400}
 {"event":"fetched","id":"news","status":200,"text":"...","error":""}
 {"event":"file","name":"notes.txt","text":"..."}
-{"event":"circuits","circuits":[{"onion":true,"hops":["192.0.2.1","192.0.2.2","192.0.2.3"]}]}
+{"event":"circuits","circuits":[{"onion":true,"hops":["192.0.2.1","192.0.2.2","192.0.2.3"],"open":true}]}
 {"event":"refused","what":"fetch","why":"..."}
 {"event":"stop"}
 ```
@@ -288,7 +288,8 @@ One event at a time, as JSON:
 - `size` comes when a `drawing` is shown and when its size changes: draw then.
 - `file` has `null` for `text` when there is no such file.
 - `circuits` comes after `start` and when they change, one entry for each connection, with
-  the address of each Tor server from this computer on. The list is empty while the node
+  the address of each Tor server from this computer on. 333 connects for seconds at a time:
+  `open` is `false` for the ways the last connections took. The list is empty while the node
   does not use Tor. `onion` is `true` when the other end is hidden by Tor too: its own half
   of the way is not known.
 - `fetched` has status 0 and an `error` when nothing came. `waiting` means the node

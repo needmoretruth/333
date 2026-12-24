@@ -177,7 +177,9 @@ fn connect(u: &Url, via: Via, who: &str, public: Option<&dyn Fn(std::net::IpAddr
             let mut fine = addrs.iter().filter(|a| public.is_none_or(|is| is(a.ip())));
             fine.find_map(|a| TcpStream::connect_timeout(a, STALL).ok()).ok_or(format!("{at}: {UNREACHED}"))?
         }
-        Via::Socks(p) => socks(p, &u.host, u.port, who).map_err(|e| format!("{at}: {e}"))?,
+        // However the proxy says so: Tor that is not ready yet, a host it did not
+        // reach, or no proxy there at all.
+        Via::Socks(p) => socks(p, &u.host, u.port, who).map_err(|e| format!("{at}: {UNREACHED} ({e})"))?,
     };
     tcp.set_read_timeout(Some(STALL)).map_err(|e| e.to_string())?;
     tcp.set_write_timeout(Some(STALL)).map_err(|e| e.to_string())?;
@@ -429,6 +431,28 @@ mod tests {
         let mut r = BufReader::new(&big[..]);
         let head = read_head(&mut r).unwrap();
         assert!(body(r, &head, &mut Vec::new(), 10).unwrap_err().contains("larger"));
+    }
+
+    /// A host Tor did not reach is one that was not reached, not a download that stopped.
+    #[test]
+    fn a_proxy_that_reaches_nothing_reads_as_no_connection() {
+        let scratch = std::env::temp_dir().join(format!("333-fetch-socks-{}", std::process::id()));
+        let answers: [&'static [u8]; 3] = [&[5, 2, 1, 0, 5, 4, 0, 1], &[5, 2], &[5, 255]];
+        for answer in answers {
+            let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let at = l.local_addr().unwrap();
+            let proxy = std::thread::spawn(move || {
+                let (mut s, _) = l.accept().unwrap();
+                s.write_all(answer).unwrap();
+                s.shutdown(std::net::Shutdown::Write).unwrap();
+                let _ = s.read_to_end(&mut Vec::new());
+            });
+            let e = read("https://github.com/x", Via::Socks(at), 10, &scratch).unwrap_err();
+            assert!(e.contains(UNREACHED), "{e}");
+            proxy.join().unwrap();
+            // Nothing listens there any more.
+            assert!(read("https://github.com/x", Via::Socks(at), 10, &scratch).unwrap_err().contains(UNREACHED));
+        }
     }
 
     /// The release's manifest from GitHub, which redirects to its file server

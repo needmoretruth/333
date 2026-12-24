@@ -64,7 +64,7 @@ not say who holds the key, and the app does not call it verified. So:
 - A file with no signature can be installed. The app says that nobody can tell who made
   it.
 - 333's own key is the first key of its releases (`modkit::OFFICIAL_KEY`). Only a file
-  it signed is shown as made by 333, and only there does the app leave out its warning
+  it signed is shown as made by needmoretruth, and only there does the app leave out its warning
   that what follows is the user's own responsibility.
 
 ## 3. Whose value a setting has (default)
@@ -83,7 +83,8 @@ the plugin is on (`spec/look.md`).
 
 Two values stay when the plugin that gave them goes, because taking them back would show
 others the user's address with no word from the user: the connection through Tor, and
-the kill switch on.
+the kill switch on. The app says that Tor stays, on the spot, with one button back to the
+name and the connection from before (section 6).
 
 ## 4. What a plugin takes away (default)
 
@@ -96,7 +97,7 @@ A plugin can never take away or change:
 
 - the line that says how the node is connected and whether others see the user's IP
   address, and what stops leaving when Tor or the VPN is gone. Another plugin's words do
-  not reach these lines, in any language, unless 333 signed it;
+  not reach these lines, in any language, unless needmoretruth signed it;
 - the page where plugins are turned on and off;
 - the backup of the user's name, and the key of the name itself, which no module of any
   kind reads.
@@ -129,7 +130,7 @@ and checked in that process each time:
 | `near:HOST:PORT` | plain requests to that address on this computer or in the home |
 | `settings` | giving settings a value, one below the user's own choice; the three of section 4 never |
 | `notice` | the desktop's notices |
-| `circuits` | the addresses of the Tor servers each connection goes through (`modules.md`, section 5), and leaving them for new ones |
+| `circuits` | the addresses of the Tor servers each connection goes through, and those the last ones went through (`open` false; `modules.md`, section 5), and leaving them for new ones |
 | `messages` | messages between believers, where the node has them |
 
 A program always has one folder of its own, of at most the size it names (64 MB when it
@@ -167,9 +168,35 @@ The connection never goes direct for a moment on the way. The way is written fir
 (`<home>/way`), as when its user changes it by hand, and the node reads it before it opens
 anything.
 
-**A new name.** When a plugin moves a node from a direct connection to Tor, the app asks
-once whether to begin with a new name, because others have already seen the old name
-beside the user's IP address. The old name is kept as a backup.
+**A new name.** When a plugin moves a node from a direct connection to Tor, installed or
+switched on again, the app asks which name to go on under, because others have already
+seen the present one beside the user's IP address. Picked for the user are, in this order:
+the name the node last used on Tor, so that switching a plugin off and on does not make a
+believer begin again; a new name.
+
+**Names put away.** The name the node does not run is in `<home>/names/<when>/`, laid out
+as a home of its own: the identity, its journal, its prayers, its backup, the keys and the
+address of its onion service, its settings (affiliation, message, the addresses it is
+reached by) and how it connected (`way`). None of these stays in the home when another
+name comes, or others could tell that the two are one. The settings of the computer, the
+modules and the contacts file are not of a name and stay.
+
+A name and the way it goes are changed together, while the node is off:
+
+- to a name that went through Tor: first the way, then the name;
+- to a name that connected directly or through a VPN: first the name, then the way.
+
+So a name others saw only through Tor is never in the home while the way is a direct one.
+What is begun is written down first (`names/moving`): `out DIR` while the present name
+leaves, `in DIR FROM` while the other comes. The identity leaves first and comes last, so
+the home never holds half a name with an identity. A change that fails, or that was cut
+short and is found when the window opens, is taken back: the name before it runs again,
+and the other is where it was. A change that cannot be taken back leaves the node off.
+
+`names/before` holds the name that connected directly when a plugin moved the node to Tor.
+While Tor is on, no plugin wants it and that name is still here, the page of the plugins
+offers the way back. It is deleted once the node connects directly or the user stays. The
+names themselves stay, listed with the user's own name, where each can be used again.
 
 **The window that does not open.** The app writes down that it is opening with plugins.
 Twice in a row without getting to 8 seconds, it opens the third time with every plugin

@@ -1,4 +1,4 @@
-//! The plugins 333 made for 333 Standard. A release carries them beside the
+//! The plugins needmoretruth made for 333 Standard. A release carries them beside the
 //! installers, named by its signed list like every other file: `333-plugins.txt`
 //! with a line for each (what it is, as JSON), and `ID.333plugin` and `ID.png`.
 //! They come the way everything here comes: from a copy that is kept, or over

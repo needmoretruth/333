@@ -120,7 +120,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             super::tag::rows(ui, cx);
         }
         super::backup::door(ui, cx);
+        super::away::rows(ui, cx);
     });
+    super::plugins::name_trouble(ui, cx);
 }
 
 #[cfg(test)]
