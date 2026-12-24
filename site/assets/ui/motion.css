@@ -23,6 +23,7 @@
 }
 .ui-press:active {
   transform: scale(var(--press-down));
+  opacity: var(--press-still);
 }
 .ui-press:disabled,
 .ui-press[aria-disabled="true"] {
@@ -159,7 +160,9 @@ html[data-vt="theme"]::view-transition-new(root) {
   color: var(--fg-muted);
   visibility: hidden;
 }
+
 .nmt-wait[data-run] {
+  visibility: visible;
   animation: nmt-wait-in var(--dur) var(--ease-smooth) 1s both;
 }
 .nmt-wait[data-done] {

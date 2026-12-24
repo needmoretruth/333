@@ -93,6 +93,46 @@ main > :last-child {
   height: 14px;
 }
 
+/* The header on one line: six page names, the feedback button, the language and the theme are
+   wider than a tablet in the longest languages (German needs 945 px). Under 992 px the names
+   stand as close as on a phone and the feedback button keeps its icon alone; the wide lockup
+   waits for the width where it fits beside them. */
+@media (min-width: 48em) and (max-width: 61.99em) {
+  .nmt-top .nmt-top-row {
+    gap: var(--s-4);
+  }
+  .nmt-top .nmt-nav {
+    gap: var(--s-1);
+  }
+  .nmt-top .nmt-nav-link {
+    padding-inline: var(--s-1);
+  }
+  .nmt-top .nmt-nav-link[aria-current="page"]::after {
+    left: var(--s-1);
+    right: var(--s-1);
+  }
+  .nmt-top .nmt-opinion-open {
+    width: var(--h-md);
+    padding: 0;
+  }
+  .nmt-top .nmt-opinion-open > span {
+    display: none;
+  }
+}
+@media (min-width: 64em) and (max-width: 71.99em) {
+  .nmt-top .nmt-home {
+    width: calc(var(--lockup-h) * 0.9 + 8px);
+    overflow-x: clip;
+    justify-content: flex-start;
+  }
+  .nmt-top .nmt-home .nmt-lockup {
+    flex-shrink: 0;
+  }
+  .nmt-top .nmt-home .nmt-lockup > path {
+    visibility: hidden;
+  }
+}
+
 /* The page offered in the visitor's own language, under the header. */
 .offer {
   padding-top: var(--s-3);

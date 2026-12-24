@@ -31,6 +31,11 @@
     overflow-wrap: anywhere;
     overflow-x: clip;
   }
+  
+  th,
+  td {
+    overflow-wrap: break-word;
+  }
 
   ::selection {
     background: var(--n-face-tint);
@@ -69,6 +74,26 @@
   [role="button"]:not(:disabled),
   a[href] {
     cursor: pointer;
+  }
+
+  
+  :root {
+    --press-fade: 0.6;
+    --press-still: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --press-still: var(--press-fade);
+    }
+  }
+  :root[data-reduce-motion="on"] {
+    --press-still: var(--press-fade);
+  }
+  :where(button, a[href], summary, label:has(> input), [role="button"], [role="tab"], [role="menuitem"]):active:where(
+      :not(:disabled, [aria-disabled="true"], [aria-busy="true"], :has(:is(button, a[href], input, select, textarea):active))
+    ) {
+    opacity: var(--press-fade);
+    transition-duration: 0s;
   }
 
   pre,

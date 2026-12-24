@@ -281,6 +281,13 @@ fn render(state: &State, asked: &Asked<'_>, path: &Path, page: &str) -> String {
             head::links(&state.words, language, page, &state.site)
         }),
     );
-    chrome::fill(&mut filled, &state.site, &state.words, &words, indexed);
+    chrome::fill(
+        &mut filled,
+        &state.site,
+        &state.version,
+        &state.words,
+        &words,
+        indexed,
+    );
     template::render(page, &filled, &words)
 }

@@ -33,7 +33,18 @@
 }
 
 html:has(.nmt-top) {
-  scroll-padding-top: calc(var(--hdr) + 8px);
+  --bar: var(--hdr);
+  scroll-padding-top: calc(var(--bar) + 8px);
+}
+@media (max-width: 47.99em) {
+  html:has(.nmt-top .nmt-nav-link) {
+    --bar: calc(var(--hdr) + 32px);
+  }
+}
+@media (max-width: 47.99em) and (pointer: coarse), (max-width: 639px) {
+  html:has(.nmt-top .nmt-nav-link) {
+    --bar: calc(var(--hdr) + 40px);
+  }
 }
 .nmt-top {
   position: sticky;
@@ -486,6 +497,7 @@ button.nmt-cell {
   background: var(--n-face-press) border-box, var(--n-face-flat);
   box-shadow: var(--n-face-lift-press);
   transform: scale(0.97);
+  opacity: 1;
 }
 @media (pointer: coarse) {
   .nmt-account-in {

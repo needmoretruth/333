@@ -14,7 +14,7 @@ use std::path::Path;
 
 use super::template::{Values, html_escaped};
 use crate::site::{ENGLISH, Language, ORIGIN, PAGES, Page};
-use crate::words::{Speaker, Words};
+use crate::words::{Arg, Speaker, Words};
 
 /// Where `ui build` writes the shared fragments, under the site directory.
 const FRAGMENTS: &str = "assets/ui/chrome";
@@ -39,6 +39,49 @@ const FOOT_WORDS: [(&str, &str); 4] = [
     (">Source code<", "foot-source"),
     (">Recording settings<", "foot-consent"),
 ];
+
+/// The words of the feedback sheet, each with the message that says it. The shared design
+/// writes the sheet in English and Korean only, so the button hands it these in the
+/// language being read (`data-words`).
+const OPINION_WORDS: [(&str, &str); 31] = [
+    ("open", "opinion-open"),
+    ("title", "opinion-title"),
+    ("label", "opinion-label"),
+    ("placeholder", "opinion-placeholder"),
+    ("attached", "opinion-attached"),
+    ("shotAlt", "opinion-shot-alt"),
+    ("marks", "opinion-marks"),
+    ("circle", "opinion-circle"),
+    ("arrow", "opinion-arrow"),
+    ("paint", "opinion-paint"),
+    ("text", "opinion-text"),
+    ("textPlaceholder", "opinion-text-placeholder"),
+    ("undo", "opinion-undo"),
+    ("zoomIn", "opinion-zoom-in"),
+    ("zoomOut", "opinion-zoom-out"),
+    ("remove", "opinion-remove"),
+    ("restore", "opinion-restore"),
+    ("taking", "opinion-taking"),
+    ("covered", "opinion-covered"),
+    ("shotFailed", "opinion-shot-failed"),
+    ("send", "opinion-send"),
+    ("sending", "opinion-sending"),
+    ("done", "opinion-done"),
+    ("number", "opinion-number"),
+    ("doneBody", "opinion-done-body"),
+    ("follow", "opinion-follow"),
+    ("empty", "opinion-empty"),
+    ("tooLong", "opinion-too-long"),
+    ("failed", "opinion-failed"),
+    ("offline", "opinion-offline"),
+    ("close", "opinion-close"),
+];
+
+/// What the shared feedback button says in English, and where its attributes for the sheet
+/// begin. The test below fails when the shared design changes one.
+const OPINION_TITLE: &str = "Send feedback";
+const OPINION_OPEN: &str = ">Feedback<";
+const OPINION_START: &str = r#"data-nmt-opinion="" "#;
 
 /// Where the shared footer's own band goes: above its row of links.
 const FOOT_LEAD: &str = "<!--nmt:foot-lead-->";
@@ -76,16 +119,25 @@ fn fragment(site: &Path, language: &Language, name: &str) -> String {
 pub(crate) fn fill(
     filled: &mut Values,
     site: &Path,
+    version: &str,
     words: &Words,
     here: &Speaker<'_>,
     page: Option<&Page>,
 ) {
-    filled.html("top", top(site, words, here, page));
+    // The feedback says which version of the site it was written on.
+    let versioned = format!(
+        r#"{OPINION_START}data-version="{}" "#,
+        html_escaped(version)
+    );
+    filled.html(
+        "top",
+        top(site, words, here, page).replacen(OPINION_START, &versioned, 1),
+    );
     filled.html("foot", foot(site, here, page));
 }
 
 /// The header: the shared start (lockup, 333's logo and name), the pages, the language
-/// menu and the theme switch.
+/// menu and the theme switch, with the feedback button before them.
 fn top(site: &Path, words: &Words, here: &Speaker<'_>, page: Option<&Page>) -> String {
     let language = here.language;
     let home = PAGES.first().unwrap_or(&crate::site::NOT_FOUND);
@@ -122,6 +174,7 @@ fn top(site: &Path, words: &Words, here: &Speaker<'_>, page: Option<&Page>) -> S
         );
     }
     out.push_str(r#"</nav><div class="nmt-tools">"#);
+    out.push_str(&opinion(site, here));
     out.push_str(&languages(words, here, page));
     let _ = write!(
         out,
@@ -132,6 +185,37 @@ fn top(site: &Path, words: &Words, here: &Speaker<'_>, page: Option<&Page>) -> S
         label = html_escaped(&here.word("theme-switch")),
     );
     out
+}
+
+/// The feedback button, as the shared design draws it, with its name and its sheet's words
+/// in the language being read. `assets/ui/opinion-start.js` opens the sheet.
+fn opinion(site: &Path, here: &Speaker<'_>) -> String {
+    let button = fragment(site, &ENGLISH, "opinion.html");
+    let words: serde_json::Map<String, serde_json::Value> = OPINION_WORDS
+        .iter()
+        .filter_map(|(name, key)| {
+            // The sheet writes the message's number itself, where `{n}` stands.
+            let said = here.say(key, &[("n", Arg::Text("{n}".to_owned()))])?;
+            Some(((*name).to_owned(), said.into()))
+        })
+        .collect();
+    let title = html_escaped(&here.word("opinion-title"));
+    button
+        .trim()
+        .replace(OPINION_TITLE, &title)
+        .replacen(
+            OPINION_OPEN,
+            &format!(">{}<", html_escaped(&here.word("opinion-open"))),
+            1,
+        )
+        .replacen(
+            OPINION_START,
+            &format!(
+                r#"{OPINION_START}data-words="{}" "#,
+                html_escaped(&serde_json::Value::Object(words).to_string())
+            ),
+            1,
+        )
 }
 
 /// The header and the footer for a page this site does not serve (a 333 worker's own page
@@ -294,6 +378,67 @@ mod tests {
                 start.contains(&format!(r#"class="nmt-product" href="{home}""#)),
                 "{tag}: the shared start does not link 333's home"
             );
+        }
+    }
+
+    /// Every language's button is the shared one with its own name, and hands the sheet
+    /// its words.
+    #[test]
+    fn the_feedback_button_speaks_every_language() {
+        let words = Words::repository();
+        for language in words.published() {
+            let here = words.speaker(language);
+            let button = opinion(&site(), &here);
+            let title = html_escaped(&here.word("opinion-title"));
+            for part in [
+                format!(r#"aria-label="{title}" title="{title}""#),
+                format!("<span>{}</span>", html_escaped(&here.word("opinion-open"))),
+                r#"data-product="three""#.to_owned(),
+                format!("&quot;title&quot;:&quot;{title}&quot;"),
+                "{n}".to_owned(),
+            ] {
+                assert!(button.contains(&part), "{}: no {part}", language.tag);
+            }
+        }
+    }
+
+    /// The sheet's own words are the ones handed over: none it says is missing here, and
+    /// English and Korean say what the shared design says.
+    #[test]
+    fn the_feedback_sheet_is_handed_every_word_it_says() {
+        let sheet = std::fs::read_to_string(site().join("assets/ui/opinion.js"))
+            .expect("ui build wrote the sheet");
+        let (_, json) = sheet
+            .split_once("const WORDS = ")
+            .expect("the sheet carries its words");
+        let shared: serde_json::Value = serde_json::Deserializer::from_str(json)
+            .into_iter()
+            .next()
+            .expect("its words")
+            .expect("as JSON");
+        let words = Words::repository();
+        for language in words
+            .published()
+            .iter()
+            .filter(|l| ["en", "ko"].contains(&l.tag))
+        {
+            let here = words.speaker(language);
+            let mut said = shared[language.tag]["opinion"].clone();
+            said["close"] = shared[language.tag]["action"]["close"].clone();
+            for (name, word) in said.as_object().expect("words by name") {
+                // Said only by a game, which tells the sheet where its player is.
+                if name == "attachedPlay" {
+                    continue;
+                }
+                let (_, key) = OPINION_WORDS
+                    .iter()
+                    .find(|(known, _)| known == name)
+                    .unwrap_or_else(|| panic!("the sheet says {name}, which no message says"));
+                if name != "attached" {
+                    let ours = here.say(key, &[("n", Arg::Text("{n}".to_owned()))]);
+                    assert_eq!(ours.as_deref(), word.as_str(), "{} {key}", language.tag);
+                }
+            }
         }
     }
 }
