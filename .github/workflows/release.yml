@@ -45,9 +45,11 @@ jobs:
         run: |
           set -euo pipefail
           want="${GITHUB_REF_NAME#v}"
-          for f in v3/Cargo.toml v3/modules/Cargo.toml v3/standard/Cargo.toml v3/standard/pack/Cargo.toml v3/standard/install/Cargo.toml v3/standard/plugin/Cargo.toml v3/firmware/Cargo.toml; do
+          for f in $(git ls-files 'v3/*Cargo.toml' | grep -v '^v3/forks/'); do
             have="$(sed -n -E '/^\[(workspace\.)?package\]/,/^\[/{s/^version = "(.*)"/\1/p}' "$f")"
+            [ -n "$have" ] || continue # a crate with its workspace's version
             [ "$have" = "$want" ] || { echo "$f says $have, the tag says $want"; exit 1; }
+            echo "$f: $have"
           done
           grep -q '^pub const OFFICIAL_KEY: Option<&str> = Some(' v3/crates/modkit/src/lib.rs || { echo "no official key"; exit 1; }
           grep -q '^pub const OFFICIAL_KEYS: Option<&str> = Some(' v3/crates/modkit/src/keyset.rs || { echo "no official key set"; exit 1; }

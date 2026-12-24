@@ -51,14 +51,14 @@ PY
   ;;
 build)
   "$python" - "$src/v3" "$version" <<'PY'
-import pathlib, re, sys
+import os, pathlib, re, sys
 at, version = pathlib.Path(sys.argv[1]), sys.argv[2]
 now = re.search(r'^version = "([^"]+)"', (at / "Cargo.toml").read_text(encoding="utf-8"), re.M)[1]
-for d in (".", "modules", "standard", "standard/pack", "standard/install"):
-    for name in ("Cargo.toml", "Cargo.lock"):
-        f = at / d / name
-        if f.exists():
-            f.write_text(f.read_text(encoding="utf-8").replace(f'version = "{now}"', f'version = "{version}"'), encoding="utf-8")
+for d, dirs, names in os.walk(at):
+    dirs[:] = [n for n in dirs if n != "target"]
+    for name in {"Cargo.toml", "Cargo.lock"} & set(names):
+        f = pathlib.Path(d, name)
+        f.write_text(f.read_text(encoding="utf-8").replace(f'version = "{now}"', f'version = "{version}"'), encoding="utf-8")
 PY
   build v3 -p n333-nano
   build v3/modules -p n333-mod-update -p n333-plugin-run
