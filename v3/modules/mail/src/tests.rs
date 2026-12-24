@@ -96,8 +96,9 @@ fn letter(from: &Home, to: &Home, text: &str) -> Vec<u8> {
     lock(&keys, &c.own.secret().unwrap(), &inside, day(now()), 0).unwrap().0
 }
 
+/// How many names `h` can write to: it holds their cards, and the keys that come after.
 fn cards(h: &Home) -> usize {
-    h.app.core().store.held(Class::Card).0
+    h.app.core().store.names.values().filter(|n| n.keys.is_some()).count()
 }
 
 fn came(h: &Home, text: &str) -> usize {
