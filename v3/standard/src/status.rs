@@ -152,6 +152,8 @@ pub struct Name {
     pub seen: u64,
     /// See [`Name::seen`].
     pub present: u64,
+    /// The names it had before, the last one first (spec/stable.md 12.9).
+    pub was: Vec<String>,
 }
 
 /// One entry of a tag ranking as the node lists it.
@@ -184,8 +186,9 @@ impl Status {
         self.own_standing |= own && believer;
         let id = rest.split(' ').next().unwrap_or_default().to_string();
         let threes = field(rest, "threes").and_then(|t| t.parse().ok()).unwrap_or(0);
+        let was = field(rest, "was").filter(|w| *w != "-").map(|w| w.split(',').map(String::from).collect()).unwrap_or_default();
         let seen = field(rest, "seen").and_then(|n| n.parse().ok()).unwrap_or(0);
-        Arc::make_mut(&mut self.names).push(Name { id, threes, own, believer, praying: is("praying"), took: is("took"), seen, present });
+        Arc::make_mut(&mut self.names).push(Name { id, threes, own, believer, praying: is("praying"), took: is("took"), seen, present, was });
     }
 
     /// Reads an answer (without its `api 1` line). Unknown lines are skipped, so a
@@ -257,9 +260,41 @@ impl Status {
             }
         }
         s.round = s.round.filter(|_| !kill_switch);
+        s.one_name_each();
         let [si, so, pi, po] = sealed_plain;
         (s.sealed, s.plain) = (si + so, pi + po);
         s
+    }
+
+    /// Puts this node's own names in the order its home has them, `own`: the first is
+    /// the one the window calls its user by.
+    pub fn in_order(&mut self, own: &[String]) {
+        let at = |n: &Name| own.iter().position(|o| *o == n.id).unwrap_or(own.len());
+        if own.len() > 1 && !self.names.iter().filter(|n| n.own).map(at).is_sorted() {
+            Arc::make_mut(&mut self.names).sort_by_key(|n| if n.own { at(n) } else { own.len() });
+        }
+    }
+
+    /// In the round a name moves its old name still stands beside the new one,
+    /// which takes over its record as the round ends: one believer, shown once,
+    /// with what the old name did.
+    fn one_name_each(&mut self) {
+        let left: std::collections::HashMap<String, usize> =
+            self.names.iter().enumerate().flat_map(|(i, n)| n.was.iter().map(move |w| (w.clone(), i))).collect();
+        if !self.names.iter().any(|n| left.contains_key(&n.id)) {
+            return;
+        }
+        let names = Arc::make_mut(&mut self.names);
+        let old: Vec<(usize, Name)> = names.iter().filter_map(|n| Some((*left.get(&n.id)?, n.clone()))).collect();
+        for (i, o) in old {
+            if let Some(n) = names.get_mut(i) {
+                n.believer |= o.believer;
+                n.praying |= o.praying;
+                n.took |= o.took;
+                (n.seen, n.present) = (n.seen.max(o.seen), n.present.max(o.present));
+            }
+        }
+        names.retain(|n| !left.contains_key(&n.id));
     }
 
     /// Reads what a module line of the answer adds to a module listed before it.

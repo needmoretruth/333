@@ -4,7 +4,8 @@
 //! what other nodes then see and none picked beforehand, and one button enters the
 //! network through the built-in genesis; or an invitation joins it
 //! ([`crate::entry`]). The user may also pick a name with more 3s, which takes longer
-//! ([`super::name`]). Tor where it is blocked opens the warning first, and its
+//! ([`super::name`]), or bring the file that makes this computer one more node of a
+//! name they have ([`super::nodes`]). Tor where it is blocked opens the warning first, and its
 //! buttons enter. Then the node starts
 //! (`333-nano start`, as the program's own words say, so it runs after
 //! restarts), and the backup shows ([`super::backup`]).
@@ -260,7 +261,7 @@ pub(super) fn foot(ui: &mut Ui, cx: &Cx<'_>) {
 
 fn bar(ui: &mut Ui, cx: &Cx<'_>, foot: Foot) {
     let (lang, t) = (cx.lang, cx.t);
-    if running(cx, KIND) && name::searching(ui, cx) {
+    if running(cx, KIND) && name::searching(ui, cx, false) {
         return;
     }
     if !running(cx, KIND) && ended(cx, KIND).is_some_and(|d| !d.ok) {
@@ -399,7 +400,12 @@ fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool, title: &str) -> Option<Entry> {
     } else if let Some(e) = others(ui, cx, making, picked(&asked)) {
         entry = Some(e);
     }
-    entry.map(|e| Entry { threes, ..e })
+    let entry = entry.map(|e| Entry { threes: if e.backup.is_some() { 0 } else { threes }, ..e });
+    // A backup looks for no 3s, however many are picked above.
+    if entry.as_ref().is_some_and(|e| e.backup.is_some()) {
+        return entry;
+    }
+    name::agreed(ui, cx, Id::unique("first-agreed"), threes, entry)
 }
 
 /// While a restore looks for the name: which one, and that it goes on.
@@ -444,12 +450,42 @@ fn others(ui: &mut Ui, cx: &Cx<'_>, making: bool, pick: Option<Pick>) -> Option<
     }
     ui.data_mut(|d| d.insert_temp(id, text.clone()));
     para(ui, &t, tr(lang, "first.invite.about"));
-    // Restoring takes the invitation too, when one is pasted above.
+    // Restoring and a node file take the invitation too, when one is pasted above.
     let invite = Some(text.trim().to_string()).filter(|i| !i.is_empty());
+    if let (Some(file), Some(pick)) = (node_file(ui, cx, making || pick.is_none()), pick.clone()) {
+        entry = Some(Entry { invite: invite.clone(), node: Some(file), ..Entry::by(pick) });
+    }
     if let (Some(backup), Some(pick)) = (restore(ui, cx, making || pick.is_none()), pick) {
         entry = Some(Entry { invite, backup: Some(backup), ..Entry::by(pick) });
     }
     entry
+}
+
+/// One more node of a name the user has on another computer (`super::nodes`): the
+/// file made there, once it is chosen and the button pressed.
+fn node_file(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<String> {
+    let (lang, t, id) = (cx.lang, cx.t, Id::unique("first-node-file"));
+    section(ui, &t, tr(lang, "first.node"));
+    para(ui, &t, tr(lang, "first.node.about"));
+    ui.add_space(12.0);
+    let kept = id.with("path");
+    if let Some(path) = super::plugins::picked(ui, id).or_else(|| super::plugins::written(ui, cx, id, "share.path.given")) {
+        ui.data_mut(|d| d.insert_temp(kept, path));
+    }
+    let path = ui.data(|d| d.get_temp::<String>(kept));
+    if let Some(p) = &path {
+        widgets::note(ui, RichText::new(p).family(egui::FontFamily::Monospace).size(t.look.meta).color(t.ink));
+        ui.add_space(10.0);
+    }
+    let mut go = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, tokens::GAP);
+        if button(ui, &t, tr(lang, "share.choose.file"), false, !busy).clicked() {
+            super::choose::ask(ui, id, tr(lang, "first.node"), true);
+        }
+        go = path.is_some() && button(ui, &t, tr(lang, "first.join"), false, !busy).clicked();
+    });
+    path.filter(|_| go)
 }
 
 /// Why the job of kind `kind` failed, under the heading `title`, if it did.
@@ -494,7 +530,10 @@ fn started_id() -> Id {
 /// Once the home has a name: starts the node once after a restore, and lets go
 /// of what this step was told, to ask again should the folder go meanwhile.
 pub(super) fn restored(ui: &Ui, cx: &mut Cx<'_>) {
-    if ended(cx, RESTORE).is_some_and(|d| d.ok) && !super::open_state(ui, started_id()) {
+    // A node of a name from another computer comes with no backup to show, whose card
+    // starts the node of a new one.
+    let entered = ended(cx, KIND).is_some_and(|d| d.ok) && !backup::fresh(cx) && !super::open_state(ui, backup::started_id());
+    if (entered || ended(cx, RESTORE).is_some_and(|d| d.ok)) && !super::open_state(ui, started_id()) {
         ui.data_mut(|d| d.insert_temp(started_id(), true));
         cx.orders.push(Order::Start);
     }

@@ -314,6 +314,12 @@ fn facts(cx: &Cx<'_>, pick: &Pick, r: &Record) -> Option<(String, Vec<String>)> 
             let n = s.names.iter().find(|n| id.as_ref().map_or(n.own, |id| n.id == *id))?;
             let mut lines = Vec::new();
             if id.is_some() {
+                if n.own {
+                    lines.push(tr(lang, "nodes.mine").to_string());
+                }
+                if let Some(was) = super::me::was(cx, n) {
+                    lines.push(was);
+                }
                 lines.push(tr(lang, if n.praying { "home.has_prayed" } else { "home.not_yet" }).to_string());
                 if n.took {
                     lines.push(tr(lang, "home.took_mine").to_string());

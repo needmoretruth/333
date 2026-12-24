@@ -283,17 +283,21 @@ impl Graph {
         let mut take = |slot: usize| taken.get_mut(slot).is_some_and(|t| !std::mem::replace(t, true));
         take(0);
         // Out of touch it knows of nobody's prayer, so nobody is drawn.
-        let believers = shown.names.iter().filter(|n| shown.connected && !n.own && (n.believer || n.praying || n.took));
+        // This node is the first of its own names; its other nodes are believers as any are.
+        let me = shown.names.iter().position(|n| n.own);
+        let believers =
+            shown.names.iter().enumerate().filter(|(i, n)| shown.connected && Some(*i) != me && (n.own || n.believer || n.praying || n.took)).map(|(_, n)| n);
         self.few = believers.clone().count() <= WORDED;
         let mut new = Vec::new();
         for n in believers {
-            match old.remove(&n.id) {
+            // One that moved to a new name is the light it was.
+            match old.remove(&n.id).or_else(|| n.was.iter().find_map(|w| old.remove(w))) {
                 Some(mut c) if take(c.slot) => {
-                    c.gone = false;
+                    (c.gone, c.id) = (false, n.id.clone());
                     self.others.push(c);
                 }
                 // A figure with fewer seats has no such turn any more.
-                Some(c) => new.push(c),
+                Some(c) => new.push(Light { id: n.id.clone(), ..c }),
                 None => new.push(Light { id: n.id.clone(), slot: usize::MAX, ..Light::default() }),
             }
         }

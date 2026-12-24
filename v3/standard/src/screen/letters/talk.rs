@@ -106,6 +106,9 @@ fn top(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &str) {
     if given && all {
         widgets::note(ui, RichText::new(name).family(FontFamily::Monospace).size(12.0).color(t.dim));
     }
+    if let Some(old) = view.was(name).next().filter(|_| all) {
+        widgets::note(ui, RichText::new(crate::catalog::say(lang, "name.was", &[&super::super::home::short(old)])).size(12.0).color(t.dim));
+    }
     let acts = |ui: &mut Ui| {
         if quiet_button(ui, &t, tr(lang, if given { "letters.call.again" } else { "letters.call" })).clicked() {
             d.word = if d.word.is_some() { None } else { Some(view.called(name).unwrap_or_default().into()) };

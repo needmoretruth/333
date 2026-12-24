@@ -21,6 +21,7 @@ use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, para, quiet_button};
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Align, Color32, FontFamily, FontId, Id, Key, Layout, Modifiers, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
+pub(super) use files::{folder, free};
 use n333_wire::NameFault;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -501,6 +502,11 @@ fn entry(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, k: &Talk, inset: f
 /// What stands beside the list.
 fn opened(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, view: &View) {
     match d.open.clone() {
+        // One that moved to a new name is written to under that one.
+        Open::Talk(name) if view.now(&name) != name => {
+            d.open = Open::Talk(view.now(&name).to_string());
+            ui.ctx().request_repaint();
+        }
         Open::Talk(name) => talk::show(ui, cx, d, view, &name),
         Open::New => whom(ui, cx, d, view),
         Open::Set => {

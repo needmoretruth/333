@@ -13,7 +13,7 @@ Anyone who has the code can use your name. Don't show it to others.
 ## Getting your name back
 
 1. Install 333 Standard on the new computer and open it.
-2. Press "I have an invitation or a backup".
+2. Press "I have an invitation, a backup or a node file".
 3. Type the code under "Get your name back". Spaces and capitals don't matter.
 
 Finding your name's records in the network can take a few minutes. The computer gets a new key for the name. The backup code you wrote down stays the same and still works. If 333 still runs under that name on the old computer, it stops there.

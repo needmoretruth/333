@@ -83,7 +83,12 @@ impl Names {
         let all = std::fs::read_dir(&dir).into_iter().flatten().flatten().filter_map(|e| away(&dir, e.file_name().to_str()?));
         let mut away: Vec<Away> = all.collect();
         away.sort_by(|a, b| (b.since, &b.dir).cmp(&(a.since, &a.dir)));
-        let before = std::fs::read_to_string(dir.join(BEFORE)).ok().map(|t| t.trim().to_string());
+        let mut before = std::fs::read_to_string(dir.join(BEFORE)).ok().map(|t| t.trim().to_string());
+        // The name that went directly goes by another now: the way back is that one's.
+        if let Some(now) = before.as_ref().and_then(|id| moved(home, id)) {
+            note_before(home, &now);
+            before = Some(now);
+        }
         Self { own: ids(home), away, before }
     }
 
@@ -114,6 +119,12 @@ fn private(dir: &Path) -> io::Result<()> {
 
 fn ids(home: &Path) -> Vec<String> {
     Home::new(home.to_path_buf()).identities().unwrap_or_default().iter().map(|(_, i)| i.identity().text()).collect()
+}
+
+/// The name of `home` that `id` moved to, if one did (spec/stable.md 12.9).
+fn moved(home: &Path, id: &str) -> Option<String> {
+    let all = Home::new(home.to_path_buf()).identities().ok()?;
+    all.iter().find(|(_, i)| i.ancestor().is_some_and(|a| a.text() == id)).map(|(_, i)| i.identity().text())
 }
 
 fn away(dir: &Path, name: &str) -> Option<Away> {

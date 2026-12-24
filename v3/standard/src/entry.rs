@@ -45,7 +45,7 @@ pub enum Pick {
 
 /// What the user chose on the first run.
 ///
-/// Kept in [`SEARCH`] as lines `threes N`, `direct`, `tor` or `vpn NAME`, `invite TEXT` and
+/// Kept in [`SEARCH`] as lines `threes N`, `direct`, `tor` or `vpn NAME`, `invite TEXT`, `node FILE` and
 /// `bridge LINE` while its search runs; never with a backup, which takes no search.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -57,6 +57,9 @@ pub struct Entry {
     /// The backup the user typed to run an identity whose node folder was
     /// lost again (`333-nano restore`), instead of making a new one.
     pub backup: Option<Secret>,
+    /// A file `333-nano node copy` wrote on another computer: this one runs one more
+    /// node of that name (spec/stable.md 4.2) instead of making a name.
+    pub node: Option<String>,
     /// How many 3s the name is to start with: more than three takes a
     /// search (`--threes N`, spec/stable.md 4.4); 0 or 3 takes none.
     pub threes: u8,
@@ -79,6 +82,9 @@ pub fn job(e: &Entry, tor_file: Option<&Path>) -> Option<Job> {
     let restore = e.backup.is_some();
     if e.threes > 3 && !restore {
         words.extend(["--threes".to_string(), e.threes.to_string()]);
+    }
+    if let Some(file) = e.node.as_ref().filter(|_| !restore) {
+        words.extend(["--node".to_string(), file.clone()]);
     }
     match &e.invite {
         Some(i) => words.extend([if restore { "restore" } else { "join" }.to_string(), i.trim().to_string()]),
@@ -104,7 +110,7 @@ impl Entry {
     /// Entering the network connected as `pick`, with nothing else asked for.
     #[must_use]
     pub const fn by(pick: Pick) -> Self {
-        Self { pick, invite: None, backup: None, threes: 0 }
+        Self { pick, invite: None, backup: None, node: None, threes: 0 }
     }
 
     /// Whether making the name takes a search: more than three 3s, and no backup.
@@ -128,6 +134,9 @@ impl Entry {
         if let Some(i) = &self.invite {
             out.push_str(&format!("invite {}\n", i.trim()));
         }
+        if let Some(file) = &self.node {
+            out.push_str(&format!("node {file}\n"));
+        }
         if let Pick::Tor(bridges) = &self.pick {
             for b in bridges {
                 out.push_str(&format!("bridge {}\n", b.trim()));
@@ -140,7 +149,7 @@ impl Entry {
     /// connects: a file cut short, or one of a release that wrote no `direct`, does not.
     #[must_use]
     pub fn from_kept(text: &str) -> Option<Self> {
-        let (mut pick, mut threes, mut invite) = (None, 0, None);
+        let (mut pick, mut threes, mut invite, mut node) = (None, 0, None, None);
         for line in text.strip_suffix('\n')?.lines() {
             let (key, rest) = line.split_once(' ').unwrap_or((line, ""));
             match key {
@@ -149,6 +158,7 @@ impl Entry {
                 "tor" => pick = Some(Pick::Tor(Vec::new())),
                 "vpn" => pick = Some(Pick::Vpn(rest.to_string())),
                 "invite" => invite = Some(rest.trim().to_string()).filter(|i| !i.is_empty()),
+                "node" => node = Some(rest.to_string()),
                 "bridge" => {
                     if let Some(Pick::Tor(b)) = &mut pick {
                         b.push(rest.trim().to_string());
@@ -157,7 +167,7 @@ impl Entry {
                 _ => {}
             }
         }
-        Some(Self { threes, invite, ..Self::by(pick?) }).filter(Self::searches)
+        Some(Self { threes, invite, node, ..Self::by(pick?) }).filter(Self::searches)
     }
 }
 
@@ -212,6 +222,13 @@ mod tests {
     }
 
     #[test]
+    fn a_node_file_makes_one_more_node_of_its_name() {
+        let e = Entry { node: Some("/a b/333.333node".into()), ..Entry::by(Pick::Direct) };
+        let j = job(&e, None).map(|j| words(&j));
+        assert_eq!(j, Some(vec![["--direct", "--node", "/a b/333.333node", "enter"].map(String::from).to_vec()]));
+    }
+
+    #[test]
     fn a_name_with_more_threes_is_asked_for_by_its_count() {
         let j = job(&Entry { threes: 6, ..Entry::by(Pick::Direct) }, None).map(|j| words(&j));
         assert_eq!(j, Some(vec![["--direct", "--threes", "6", "enter"].map(String::from).to_vec()]));
@@ -229,7 +246,13 @@ mod tests {
 
     #[test]
     fn the_choice_of_a_search_is_kept_and_read_back_without_a_backup() {
-        let e = Entry { pick: Pick::Tor(vec!["obfs4 1.2.3.4:443 AB cert=x".into()]), invite: Some("333ab@1.2.3.4:3333".into()), threes: 9, backup: None };
+        let e = Entry {
+            pick: Pick::Tor(vec!["obfs4 1.2.3.4:443 AB cert=x".into()]),
+            invite: Some("333ab@1.2.3.4:3333".into()),
+            threes: 9,
+            backup: None,
+            node: Some("/a b/333.333node".into()),
+        };
         assert_eq!(e.kept().as_deref().and_then(Entry::from_kept), Some(e.clone()));
         assert_eq!(Entry { backup: Some(Secret("333backup1 aaaa".into())), ..e }.kept(), None, "a backup is never kept");
         assert_eq!(Entry::from_kept("threes 3\n"), None, "three 3s take no search");

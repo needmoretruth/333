@@ -162,6 +162,8 @@ pub struct View {
     pub posts: Vec<Arc<Post>>,
     /// What the user decided of names.
     pub names: HashMap<String, Named>,
+    /// The name each name that moved goes by next.
+    pub moved: HashMap<String, String>,
     /// The names that can be written to now: their keys are here.
     pub readers: HashSet<String>,
     /// The module's own figures.
@@ -169,9 +171,21 @@ pub struct View {
 }
 
 impl View {
-    /// The letters with `name`.
+    /// The name `name` goes by now.
+    #[must_use]
+    pub fn now<'a>(&'a self, name: &'a str) -> &'a str {
+        now(&self.moved, name)
+    }
+
+    /// The names `name` had before, in no order.
+    pub fn was<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
+        self.moved.keys().map(String::as_str).filter(move |old| self.now(old) == name)
+    }
+
+    /// The letters with `name`, whatever names it had.
     #[must_use]
     pub fn talk(&self, name: &str) -> Option<&Talk> {
+        let name = self.now(name);
         self.talks.iter().find(|t| t.name == name)
     }
 
@@ -185,13 +199,13 @@ impl View {
     /// What the user calls `name`.
     #[must_use]
     pub fn called(&self, name: &str) -> Option<&str> {
-        self.names.get(name)?.word.as_deref()
+        self.names.get(self.now(name))?.word.as_deref()
     }
 
     /// Whether `name` is blocked.
     #[must_use]
     pub fn blocked(&self, name: &str) -> bool {
-        self.names.get(name).is_some_and(|n| n.blocked)
+        self.names.get(self.now(name)).is_some_and(|n| n.blocked)
     }
 
     /// Whether this node can write yet: its own card is out.
@@ -199,6 +213,16 @@ impl View {
     pub fn ready(&self) -> bool {
         self.on && self.figures.word("ready") == "1"
     }
+}
+
+/// The name `name` goes by now, after its moves.
+fn now<'a>(moved: &'a HashMap<String, String>, name: &'a str) -> &'a str {
+    let mut at = name;
+    for _ in 0..=moved.len() {
+        let Some(next) = moved.get(at) else { break };
+        at = next;
+    }
+    at
 }
 
 /// The text a line of the API spells.
@@ -273,6 +297,7 @@ struct Read {
     letters: BTreeMap<u64, Arc<Letter>>,
     posts: BTreeMap<u64, Arc<Post>>,
     names: HashMap<String, Named>,
+    moved: HashMap<String, String>,
     readers: HashSet<String>,
     figures: Figures,
 }
@@ -299,8 +324,10 @@ impl Read {
         }
         let Some(said) = ask("names") else { return false };
         let names: HashMap<String, Named> = said.lines().filter_map(named).collect();
-        let others = names != self.names;
-        self.names = names;
+        let moved: HashMap<String, String> =
+            said.lines().filter_map(|l| l.strip_prefix("moved ")?.split_once(' ')).map(|(old, new)| (old.into(), new.into())).collect();
+        let others = names != self.names || moved != self.moved;
+        (self.names, self.moved) = (names, moved);
         others
     }
 
@@ -335,15 +362,16 @@ impl Read {
 
     fn view(&self) -> View {
         let mut by: HashMap<&str, Talk> = HashMap::new();
-        let blocked = |name: &str| self.names.get(name).is_some_and(|n| n.blocked);
+        let known = |name: &str| self.names.get(now(&self.moved, name));
+        let blocked = |name: &str| known(name).is_some_and(|n| n.blocked);
         for l in self.letters.values().filter(|l| !blocked(&l.name)) {
-            let t = by.entry(&l.name).or_default();
+            let t = by.entry(now(&self.moved, &l.name)).or_default();
             t.unread += usize::from(!l.out && matches!(l.state, State::Unread | State::Unchecked));
             t.letters.push(Arc::clone(l));
         }
         let mut talks: Vec<Talk> = by
             .into_iter()
-            .map(|(name, t)| Talk { name: name.into(), stranger: !self.names.get(name).is_some_and(|n| n.accepted) && t.letters.iter().all(|l| !l.out), ..t })
+            .map(|(name, t)| Talk { name: name.into(), stranger: !known(name).is_some_and(|n| n.accepted) && t.letters.iter().all(|l| !l.out), ..t })
             .collect();
         talks.sort_by_key(|t| std::cmp::Reverse(t.letters.last().map(|l| l.n)));
         View {
@@ -351,6 +379,7 @@ impl Read {
             talks,
             posts: self.posts.values().rev().filter(|p| !blocked(&p.name)).map(Arc::clone).collect(),
             names: self.names.clone(),
+            moved: self.moved.clone(),
             readers: self.readers.clone(),
             figures: self.figures.clone(),
         }
@@ -590,6 +619,20 @@ mod tests {
         assert!(v.talk(B).is_none());
         r.names.insert(B.into(), Named { blocked: true, ..Named::default() });
         assert!(r.view().posts.is_empty());
+    }
+
+    #[test]
+    fn the_letters_of_a_name_that_moved_are_one_talk() {
+        let mut r = Read::default();
+        for l in [format!("letter 1 01 out {A} believer arrived 100 text a"), format!("letter 2 02 in {B} believer unread 101 text b")] {
+            assert!(!r.event(&l));
+        }
+        r.names.insert(B.into(), Named { accepted: true, word: Some("엄마".into()), ..Named::default() });
+        r.moved.insert(A.into(), B.into());
+        let v = r.view();
+        assert_eq!(v.talks.iter().map(|t| (t.name.as_str(), t.letters.len(), t.stranger)).collect::<Vec<_>>(), [(B, 2, false)]);
+        assert_eq!((v.called(A), v.now(A), v.was(B).collect::<Vec<_>>()), (Some("엄마"), B, vec![A]));
+        assert!(v.talk(A).is_some_and(|t| t.name == B));
     }
 
     #[test]

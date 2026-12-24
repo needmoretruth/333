@@ -4,7 +4,7 @@
 //! ([`super::update`]), and from the name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, chrome, explained, heads, letters, manual, me, names, parts, plugins, read, share, tag, update, way};
+use super::{Cx, backup, chrome, explained, heads, letters, manual, me, moving, names, nodes, parts, plugins, read, share, tag, update, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::logo;
@@ -35,6 +35,10 @@ pub(super) enum Page {
     Read,
     /// The name's backup.
     Backup,
+    /// The nodes of the name, here and on other computers.
+    Nodes,
+    /// Going on under a new name.
+    Move,
     /// The version, and newer ones.
     Update,
     /// The plugins.
@@ -108,16 +112,14 @@ pub(super) fn is_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
 pub(super) fn section_of(ui: &Ui, cx: &Cx<'_>) -> Page {
     match current(ui, cx) {
         Page::Share | Page::Read | Page::Update => Page::Settings,
-        Page::Backup => Page::Name,
+        Page::Backup | Page::Nodes | Page::Move => Page::Name,
         page => page,
     }
 }
 
 /// Goes to `page` from wherever the user is, the manual too.
 pub(super) fn go(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
-    if current(ui, cx) == Page::Backup {
-        backup::close(ui, cx);
-    }
+    left(ui, cx, current(ui, cx));
     manual::leave(ui.ctx());
     open(ui, page);
 }
@@ -128,13 +130,20 @@ pub(super) fn aside(ctx: &egui::Context) -> bool {
     whole.x >= 820.0 && whole.y >= 600.0
 }
 
+/// Lets go of what `page` holds of the backup as the user leaves it.
+fn left(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
+    match page {
+        Page::Backup => backup::close(ui, cx),
+        Page::Move => moving::close(ui),
+        _ => {}
+    }
+}
+
 /// Goes to what `page` is under.
 fn back(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
-    if page == Page::Backup {
-        backup::close(ui, cx);
-    }
+    left(ui, cx, page);
     let back = match page {
-        Page::Backup => Page::Name,
+        Page::Backup | Page::Nodes | Page::Move => Page::Name,
         Page::Share | Page::Read | Page::Update | Page::Plugins => Page::Settings,
         _ => Page::Main,
     };
@@ -147,7 +156,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let line = !chrome::has_header(cx);
     // The ways that are always there lead back from a page of their own.
     let over = page == Page::Letters && letters::deep(ui);
-    let deep = over || matches!(page, Page::Share | Page::Read | Page::Backup | Page::Update | Page::Plugins);
+    let deep = over || matches!(page, Page::Share | Page::Read | Page::Backup | Page::Nodes | Page::Move | Page::Update | Page::Plugins);
     ui.add_space(if line && !deep { 20.0 } else { 12.0 });
     // The writings have a page of their own under the list: back leads there first.
     if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui) || over && letters::close(ui)) {
@@ -173,6 +182,8 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         Page::Share => share::show(ui, cx),
         Page::Backup => backup::show(ui, cx),
+        Page::Nodes => nodes::show(ui, cx),
+        Page::Move => moving::show(ui, cx),
         Page::Update => update::show(ui, cx),
         Page::Read => read::show(ui, cx),
         Page::Plugins => plugins::show(ui, cx),
@@ -295,7 +306,7 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
         !reading
             && (page == open_page
                 || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins) && page == Page::Settings
-                || open_page == Page::Backup && page == Page::Name)
+                || matches!(open_page, Page::Backup | Page::Nodes | Page::Move) && page == Page::Name)
     };
     let mut to = None;
     if !folded.is_empty() {
@@ -341,6 +352,8 @@ pub fn open_at(ctx: &egui::Context, word: &str) {
         "connection" => Page::Way,
         "believers" => Page::Believers,
         "name" => Page::Name,
+        "nodes" => Page::Nodes,
+        "move" => Page::Move,
         "letters" => Page::Letters,
         "update" => Page::Update,
         _ => return,
@@ -352,7 +365,7 @@ pub fn open_at(ctx: &egui::Context, word: &str) {
 const LISTED: usize = 333;
 
 /// One name of the list; whether a letter to it was asked for.
-fn known_name(ui: &mut Ui, cx: &Cx<'_>, n: &crate::status::Name) -> bool {
+fn known_name(ui: &mut Ui, cx: &Cx<'_>, n: &crate::status::Name, first: bool) -> bool {
     let (lang, t) = (cx.lang, cx.t);
     let mut write = false;
     widgets::row(
@@ -360,7 +373,7 @@ fn known_name(ui: &mut Ui, cx: &Cx<'_>, n: &crate::status::Name) -> bool {
         t.look.control,
         |ui| {
             if n.own {
-                widgets::line(ui, RichText::new(tr(lang, "home.me")).family(strong()).size(t.look.meta).color(t.seal_ink));
+                widgets::line(ui, RichText::new(tr(lang, if first { "home.me" } else { "nodes.mine" })).family(strong()).size(t.look.meta).color(t.seal_ink));
                 ui.add_space(6.0);
             }
             if let Some(word) = cx.letters.view().called(&n.id) {
@@ -375,6 +388,11 @@ fn known_name(ui: &mut Ui, cx: &Cx<'_>, n: &crate::status::Name) -> bool {
             write = letters::on(cx) && !n.own && widgets::quiet_button(ui, &t, tr(lang, "letters.write")).clicked();
         },
     );
+    if let Some(was) = me::was(cx, n) {
+        ui.add_space(-6.0);
+        widgets::line(ui, RichText::new(was).size(t.look.meta).color(t.dim));
+        ui.add_space(10.0);
+    }
     write
 }
 
@@ -401,7 +419,8 @@ fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
     widgets::para(ui, &t, &about);
     tag::sample(ui, cx);
     names::show(ui, cx);
-    known.sort_by(|a, b| b.own.cmp(&a.own).then_with(|| a.id.cmp(&b.id)));
+    // This node's own first, in the order it has them.
+    known.sort_by(|a, b| b.own.cmp(&a.own).then_with(|| if a.own { std::cmp::Ordering::Equal } else { a.id.cmp(&b.id) }));
     let mut to = None;
     section(ui, &t, tr(lang, "home.names"));
     card(ui, &t, |ui| {
@@ -409,7 +428,7 @@ fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
             if i > 0 {
                 divider(ui, &t);
             }
-            if known_name(ui, cx, n) {
+            if known_name(ui, cx, n, i == 0) {
                 to = Some(n.id.clone());
             }
         }

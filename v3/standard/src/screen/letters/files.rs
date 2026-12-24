@@ -28,7 +28,7 @@ pub(super) fn safe(name: &str) -> String {
 }
 
 /// Where a file called `name` goes in `folder`: beside one that is there already.
-pub(super) fn free(folder: &Path, name: &str) -> PathBuf {
+pub(in crate::screen) fn free(folder: &Path, name: &str) -> PathBuf {
     let name = safe(name);
     let (stem, end) = name.rsplit_once('.').map_or((name.as_str(), String::new()), |(s, e)| (s, format!(".{e}")));
     let numbered = (2..1000).map(|i| format!("{stem} ({i}){end}"));
@@ -36,7 +36,7 @@ pub(super) fn free(folder: &Path, name: &str) -> PathBuf {
 }
 
 /// The folder files are put in.
-pub(super) fn folder() -> Option<PathBuf> {
+pub(in crate::screen) fn folder() -> Option<PathBuf> {
     n333_modkit::os::user_folder("XDG_DOWNLOAD_DIR", "Downloads").or_else(n333_modkit::os::user_home)
 }
 
