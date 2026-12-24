@@ -68,9 +68,11 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, o: &Offer) {
             // where there is no card.
             let round = t.look.card.radius();
             let x = if t.look.hold == Hold::Card && round != CornerRadius::ZERO { f32::from(t.look.card_x) } else { 0.0 };
-            let wide = ui.available_width() + 2.0 * x;
-            let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), wide * SHAPE), Sense::hover());
-            let rect = Rect::from_min_size(rect.min - vec2(x, 0.0), vec2(wide, wide * SHAPE)).shrink(1.0);
+            // A card's rows begin a little under its edge.
+            let y = if x > 0.0 { 4.0 } else { 0.0 };
+            let whole = vec2(ui.available_width() + 2.0 * x, (ui.available_width() + 2.0 * x) * SHAPE);
+            let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), whole.y - y), Sense::hover());
+            let rect = Rect::from_min_size(rect.min - vec2(x, y), whole).shrink(1.0);
             let round = CornerRadius { sw: 0, se: 0, ..round };
             cover(ui, cx, rect, px, round);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, o.name.get(lang.code())));

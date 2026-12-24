@@ -655,7 +655,7 @@ impl Worker {
             if !key.is_file() {
                 plugins::tool(&self.nano, &["key".as_ref(), key.as_os_str()])?;
             }
-            let to = free_name(&save.to, &id);
+            let to = free_name(&save.to, &file_of(&save.name).unwrap_or(id));
             plugins::tool(&self.nano, &["pack".as_ref(), dir.as_os_str(), to.as_os_str(), key.as_os_str()])?;
             Ok(to)
         })();
@@ -876,6 +876,20 @@ fn id_of(name: &str) -> String {
     out
 }
 
+/// The name of a file made of a name a person wrote: as it is, without what one of
+/// the systems does not take in a file's name. None when nothing is left.
+fn file_of(name: &str) -> Option<String> {
+    let taken = |c: char| if c.is_control() || r#"/\:*?"<>|"#.contains(c) { ' ' } else { c };
+    let words: String = name.chars().map(taken).take(60).collect();
+    let out = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    let out = out.trim_matches(['.', ' ', '-']).to_string();
+    // Windows has devices by these names, whatever follows the point.
+    let first = out.split('.').next().unwrap_or_default().to_ascii_lowercase();
+    let device = ["con", "prn", "aux", "nul"].contains(&first.as_str())
+        || first.strip_prefix("com").or_else(|| first.strip_prefix("lpt")).is_some_and(|n| n.chars().count() == 1 && n != "0");
+    (!out.is_empty() && !device).then_some(out)
+}
+
 /// A version that grows with time: the day and the minute it was saved.
 fn version_now() -> String {
     let s = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -905,6 +919,14 @@ mod tests {
         for n in ["My quiet 333!", "가볍게", "---", "é", &"x".repeat(300)] {
             assert!(n333_plugin::manifest::is_id(&id_of(n), true), "{n}: {}", id_of(n));
         }
+    }
+
+    #[test]
+    fn a_saved_file_has_the_name_its_maker_wrote() {
+        let is = |n: &str| file_of(n).unwrap_or_default();
+        assert_eq!((is(" 나의 333 "), is("a/b: c?"), is("../key")), ("나의 333".into(), "a b c".into(), "key".into()));
+        assert_eq!((is("..."), is("CON"), is("com1.x"), is("Company")), (String::new(), String::new(), String::new(), "Company".into()));
+        assert!(is(&"가".repeat(300)).len() < 200);
     }
 
     #[test]
