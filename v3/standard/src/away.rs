@@ -287,7 +287,7 @@ mod tests {
     fn fill(h: &Path, seed: u8) -> String {
         let (local, _) = Local::create(Seed::from_bytes([seed; 32]), 100, 4).unwrap();
         Home::new(h.to_path_buf()).save_identity(local.seed(), &local.inception, local.roots()).unwrap();
-        for part in ["journal/values", "backup", "modules/arti/onion", "modules/arti/state/keys"] {
+        for part in ["journal/values", "backup", "modules/arti/onion", "modules/arti/state/keys", "modules/mail/peers"] {
             let at = h.join(part);
             fs::create_dir_all(at.parent().unwrap()).unwrap();
             fs::write(at, seed.to_string()).unwrap();
