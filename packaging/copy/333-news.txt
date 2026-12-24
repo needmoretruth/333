@@ -2,7 +2,7 @@
 version 0.333.4
 en Your name is shown as its hash, with every 3 you found in it
 en With the Letters plugin you can write to any 333 name, even while their computer is off
-en Anon now shows Freedom beside your name
+en On Windows 333 starts again: since 0.33.3 it could not
 ko 이름이 해시 그대로 보입니다. 직접 찾은 3도 모두 보입니다
 ko 편지 플러그인을 설치하면 333 이름으로 편지를 주고받습니다. 상대 컴퓨터가 꺼져 있어도 도착합니다
-ko Anon을 쓰면 이름 옆에 「자유」가 보입니다
+ko 윈도우에서 333이 다시 켜집니다. 0.33.3부터 켜지지 않았습니다
