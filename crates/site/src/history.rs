@@ -212,7 +212,7 @@ mod tests {
     fn an_observation_gives_numbers_only_and_only_once_its_epoch_has_ended() {
         let previous = serde_json::json!({
             "format": 2, "as_of": 5_000, "epoch": 41, "running": true,
-            "invitation": "3331abc@192.0.2.7:3333",
+            "invitation": "333abc@192.0.2.7:3333",
             "counts": { "believers": 2, "praying": 3 },
             "nodes": [{ "id": "a" }, { "id": "b" }, { "id": "c" }],
         });

@@ -27,12 +27,12 @@ mod tests {
     #[test]
     fn a_value_is_shown_as_it_is() {
         let path = r"C:\Users\nick\333-backups";
-        let said = say("backup.damaged", &["3331x", path]);
+        let said = say("backup.damaged", &["333ab", path]);
         assert!(said.contains(path), "{said}");
     }
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 205] = [
+    const KEYS: [&str; 208] = [
         "backup.ask",
         "backup.ask_or_name",
         "backup.bad",
@@ -89,12 +89,14 @@ mod tests {
         "status.ahead_ready",
         "time.days",
         "time.years",
+        "name.bad_length",
+        "name.bad_letter",
+        "name.bad_start",
         "name.bad_threes",
         "name.looking",
         "name.progress",
         "name.found",
         "name.stopped",
-        "status.threes",
         "begin.bad_file",
         "status.tag_own",
         "status.tags",
@@ -120,6 +122,7 @@ mod tests {
         "error",
         "invite.none",
         "join.bad_invite",
+        "join.bad_pin",
         "join.done",
         "meet.moved",
         "module.already",

@@ -278,7 +278,7 @@ fn run(a: &Args) -> Result<String, String> {
 /// Signs and puts in more address records for the board named.
 fn more_records(a: &Args, port: &Path) -> Result<String, String> {
     let (e, rest) = (|e: std::io::Error| e.to_string(), &a.rest);
-    let id = rest.get(1).and_then(|i| Identity::parse(i)).ok_or("records needs the board's name")?;
+    let id = rest.get(1).and_then(|i| Identity::typed(i).ok()).ok_or("records needs the board's name")?;
     let count = rest.get(2).and_then(|c| c.parse().ok()).unwrap_or(RECORDS);
     let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
     let local = setup::kept_identity(&keep(&a.home), &id).map_err(e)?;
@@ -311,7 +311,7 @@ fn move_to_wifi(a: &Args, port: &Path) -> Result<String, String> {
 /// node names.
 fn cross_board(a: &Args, port: &Path) -> Result<String, String> {
     let e = |e: std::io::Error| e.to_string();
-    let id = a.rest.get(1).and_then(|i| Identity::parse(i)).ok_or("cross needs the board's name")?;
+    let id = a.rest.get(1).and_then(|i| Identity::typed(i).ok()).ok_or("cross needs the board's name")?;
     let switch = cross::named(&a.home).ok_or("the node names no switch")?;
     let network = setup::network_of(&a.home, 0, Via::Cable).map_err(e)?;
     let mut cable = cable(port)?;

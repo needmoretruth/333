@@ -23,7 +23,10 @@ js-network-state-believer = Croyant
 js-network-state-new = Pas encore croyant
 # Under a node in the graph, once its owner has marked it.
 js-network-yours-label = { $name } (le vôtre)
-js-network-find-bad = Le nom d’un nœud commence par 3331. Tapez au moins ses 6 premiers caractères.
+js-network-find-start = Le nom de chaque nœud commence par 333.
+js-network-find-letter = Un nom ne contient que les chiffres de 0 à 9 et les lettres de a à f.
+js-network-find-short = Tapez au moins les 6 premiers caractères du nom.
+js-network-find-long = Un nom compte 64 caractères, et il y en a { $count } ici.
 js-network-find-none = Le nœud de ce site ne veille sur aucun nœud de ce nom.
 js-network-find-many = { $count } nœuds commencent ainsi. Tapez davantage du nom.
 js-network-find-marked = Marqué comme le vôtre sur cet appareil.

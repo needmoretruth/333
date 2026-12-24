@@ -10,7 +10,7 @@ mod talk;
 
 use super::Cx;
 use super::pages::{self, Page};
-use crate::catalog::{count, say, tr};
+use crate::catalog::{count, name_fault, say, tr};
 use crate::clock;
 use crate::letters::{Inside, MODULE, Talk, View};
 use crate::link::{Node, Order};
@@ -21,6 +21,7 @@ use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, para, quiet_button};
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Align, Color32, FontFamily, FontId, Id, Key, Layout, Modifiers, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
+use n333_wire::NameFault;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -528,26 +529,37 @@ fn whom(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
     if std::mem::take(&mut d.focus) {
         r.request_focus();
     }
-    let put: String = d.to.chars().filter(|c| !c.is_whitespace()).collect();
-    let meant = n333_wire::Identity::parse(&put)
-        .map(|_| put.clone())
-        .or_else(|| view.names.iter().find(|(_, n)| n.word.as_deref() == Some(d.to.trim())).map(|(id, _)| id.clone()));
+    let put = d.to.chars().filter(|c| !c.is_whitespace()).count();
+    let typed = n333_wire::Identity::typed(&d.to);
+    let meant = typed.map(|i| i.text()).ok().or_else(|| view.names.iter().find(|(_, n)| n.word.as_deref() == Some(d.to.trim())).map(|(id, _)| id.clone()));
     ui.add_space(tokens::GAP);
     match &meant {
         Some(name) if own(cx, name) => para(ui, &t, tr(lang, "letters.whom.me")),
         Some(name) => {
             let entered = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
-            if button(ui, &t, tr(lang, "letters.whom.go"), true, true).clicked() || entered || r.changed() && put.len() > 60 {
+            if button(ui, &t, tr(lang, "letters.whom.go"), true, true).clicked() || entered || r.changed() && put == n333_wire::TEXT_LEN {
                 let name = name.clone();
                 d.to.clear();
                 d.open(Open::Talk(name));
                 return;
             }
         }
-        None if put.starts_with("333") && put.len() >= 20 => para(ui, &t, tr(lang, "letters.whom.wrong")),
-        None => para(ui, &t, tr(lang, "letters.whom.about")),
+        None => match typed {
+            Err(e) if wrong(e, put, r.has_focus()) => para(ui, &t, &name_fault(lang, e)),
+            _ => para(ui, &t, tr(lang, "letters.whom.about")),
+        },
     }
     who(ui, cx, d, view);
+}
+
+/// Whether what is wrong with a name put in, `put` characters of it, is worth
+/// saying yet: not while it is still being typed, or may be one's own word for somebody.
+fn wrong(e: NameFault, put: usize, typing: bool) -> bool {
+    match e {
+        NameFault::Letter(_) => true,
+        NameFault::Start => put > 32,
+        NameFault::Length(n) => n > n333_wire::TEXT_LEN || !typing || n >= 20,
+    }
 }
 
 /// Those who can read letters now, the ones with a word of one's own first.

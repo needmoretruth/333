@@ -6,7 +6,7 @@
 //! its own records. With [`crate::Config::apart`] the engine hands out each
 //! piece ([`Engine::next_job`]): a crossing made ahead (`crate::making`), or
 //! an address, where or batch record to sign (with the batch's chain to
-//! build), and takes what comes back ([`Engine::job_done`]) as it would have
+//! build), or a chain whose checkpoints are lost, and takes what comes back ([`Engine::job_done`]) as it would have
 //! taken it made in place. Without it (simulations, a board) the same job runs
 //! in place at once, so both paths make the same records.
 
@@ -24,6 +24,7 @@ use alloc::vec::Vec;
 use n333_crypto::bridge::Roots;
 use n333_crypto::{Seed, Suite};
 use n333_msg::{Address, Batch, Item, Where, bound};
+use n333_presence::Value;
 use n333_wire::{Identity, Inception, Kind, Signed, encode};
 
 /// The record a [`Signing`] signs.
@@ -35,6 +36,9 @@ pub(crate) enum What {
     Where(Where),
     /// The batch record of batch `batch` under rule `rule`, its chain built first.
     Batch { rule: u16, batch: u32 },
+    /// No record: the chain of batch `batch` made again, whose anchor the
+    /// network holds already.
+    Chain { batch: u32, anchor: Value },
 }
 
 impl What {
@@ -43,7 +47,7 @@ impl What {
         match self {
             Self::Address(_) => Kind::Address,
             Self::Where(_) => Kind::Where,
-            Self::Batch { .. } => Kind::Batch,
+            Self::Batch { .. } | Self::Chain { .. } => Kind::Batch,
         }
     }
 }
@@ -90,6 +94,16 @@ pub enum Done {
         /// A batch's number and the checkpoints of its chain, to store.
         marks: Option<(u32, Vec<u8>)>,
     },
+    /// The chain of a local identity's batch made again from its seed.
+    Chain {
+        /// The identity.
+        id: Identity,
+        /// The batch.
+        batch: u32,
+        /// Its checkpoints (`None`: the seed does not make the chain the
+        /// network holds the anchor of, so nothing of it is said).
+        marks: Option<Vec<u8>>,
+    },
 }
 
 impl Job {
@@ -124,6 +138,10 @@ fn record_of(local: &Local, dom: &[u8], what: What, key_sign: KeySign<'_>) -> Do
             Some((anchor, marks)) => (encode(&Batch { rule, identity: id, batch, anchor }), Some((batch, marks.to_bytes()))),
             None => return Done::Signed { id, kind, record: None, marks: None },
         },
+        What::Chain { batch, anchor } => {
+            let marks = local.build_batch(batch).filter(|(made, _)| *made == anchor).map(|(_, marks)| marks.to_bytes());
+            return Done::Chain { id, batch, marks };
+        }
     };
     let record = key_sign(local.key(), dom, &body).map(|(scheme, signature)| encode(&Signed { body, scheme, signature }));
     Done::Signed { id, kind, record, marks }
@@ -157,7 +175,46 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 self.apart.busy.remove(&(id, kind.number()));
                 self.take_signed(id, kind, record, marks);
             }
+            Done::Chain { id, batch, marks } => {
+                self.apart.busy.remove(&(id, Kind::Batch.number()));
+                self.take_chain(&id, batch, marks);
+                self.own_tags();
+                self.plan_pushes();
+            }
         }
+    }
+
+    /// Makes local identity `local`'s chain of batch `batch` again from its
+    /// seed: its checkpoints are gone from storage or do not read. They are
+    /// only a shortcut to values the seed gives, so a node without them must
+    /// never fall silent. Taken only when it ends in the anchor the network
+    /// holds, so no value of another chain is ever revealed. Apart with
+    /// [`crate::Config::apart`], else in place (a second on a PC, ten on a
+    /// board), and the leaf of the epoch goes out after it.
+    pub(crate) fn remake_chain(&mut self, local: usize, batch: u32) {
+        let (Some(anchor), Some(l)) = (self.own_anchor(local, batch), self.locals.get(local)) else {
+            return;
+        };
+        let (id, what) = (l.id, What::Chain { batch, anchor });
+        if self.cfg.apart {
+            if self.apart.busy.insert((id, what.kind().number())) {
+                let (seed, inception, suite, roots) = (l.seed().clone(), l.inception, l.suite(), l.roots().cloned());
+                self.apart.queue.push_back(Signing { seed, inception, suite, roots, dom: Vec::new(), what });
+            }
+            return;
+        }
+        if let Done::Chain { marks, .. } = record_of(l, &[], what, &mut |_, _, _| None) {
+            self.take_chain(&id, batch, marks);
+        }
+    }
+
+    /// Stores a chain made again and reveals the leaf that waited for it.
+    fn take_chain(&mut self, id: &Identity, batch: u32, marks: Option<Vec<u8>>) {
+        if let Some(marks) = &marks {
+            self.journal.put(&Local::chain_key(id, batch), marks);
+            self.reveal(id);
+        }
+        self.log(Event::Chain { batch, made: marks.is_some() });
     }
 
     /// Whether record `kind` of `id` is being signed apart.
@@ -182,7 +239,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let dom = match &what {
             What::Address(_) => bound(n333_crypto::domain::REC_ADDR, &network),
             What::Where(_) => bound(n333_crypto::domain::REC_WHERE, &network),
-            What::Batch { .. } => bound(n333_crypto::domain::REC_BATCH, &network),
+            What::Batch { .. } | What::Chain { .. } => bound(n333_crypto::domain::REC_BATCH, &network),
         };
         if self.cfg.apart {
             if !self.apart.busy.insert((l.id, what.kind().number())) {

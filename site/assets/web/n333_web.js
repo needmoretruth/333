@@ -736,7 +736,7 @@ function __wbg_get_imports() {
         __wbg___wbindgen_throw_41e9ee4f547fc59a: function(arg0, arg1) {
             throw new Error(getStringFromWasm0(arg0, arg1));
         },
-        __wbg_getRandomValues_37a731cfeae622d1: function(arg0, arg1) {
+        __wbg_getRandomValues_56ca14a1c1c8114d: function(arg0, arg1) {
             crypto.getRandomValues(getArrayU8FromWasm0(arg0, arg1));
         },
         __wbindgen_object_drop_ref: function(arg0) {

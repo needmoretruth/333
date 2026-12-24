@@ -105,17 +105,52 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// The local identities' leaves of the current epoch: stored and counted (a node
-    /// running an identity counts it).
+    /// running an identity counts it). One whose checkpoints are lost or broken is
+    /// revealed once they are made again ([`Self::remake_chain`]).
     pub(crate) fn own_leaves(&mut self) {
         let epoch = self.epoch;
         let live: Vec<usize> = (0..self.locals.len()).filter(|l| self.live(*l)).collect();
         for local in live {
-            let (Some(id), Some(value)) = (self.locals.get(local).map(|l| l.id), self.own_value(local, epoch)) else {
+            let (Some(id), Some(at)) = (self.locals.get(local).map(|l| l.id), self.locals.get(local).and_then(|l| l.inception.leaf_at(epoch))) else {
                 continue;
             };
-            self.keep(&id, epoch, value);
+            match self.own_value(local, epoch).filter(|v| self.is_own(local, epoch, v)) {
+                Some(value) => drop(self.keep(&id, epoch, value)),
+                None => self.remake_chain(local, at.batch),
+            }
         }
         self.own_tags();
+    }
+
+    /// Reveals the leaf of the current epoch of local identity `id`, whose chain
+    /// was made again.
+    pub(crate) fn reveal(&mut self, id: &Identity) {
+        let epoch = self.epoch;
+        if let Some(value) = self.local_index(id).filter(|l| self.live(*l)).and_then(|l| self.own_value(l, epoch)) {
+            self.keep(id, epoch, value);
+        }
+    }
+
+    /// Whether `value`, read from storage, is local identity `local`'s of
+    /// `epoch`: checked as another node will check it, so that a broken file is
+    /// seen here and not in every other node's refusal.
+    fn is_own(&self, local: usize, epoch: u64, value: &Value) -> bool {
+        let Some(l) = self.locals.get(local) else { return false };
+        let Some((_, e)) = self.watch.find(&l.id) else { return true };
+        let Some(at) = l.inception.leaf_at(epoch) else { return false };
+        let held = e.held().and_then(|(he, hv)| Some((l.inception.leaf_at(he)?, hv))).filter(|(h, _)| h.batch == at.batch);
+        let Some((base, from)) = held.map(|(h, v)| (v, position(h.index))).or_else(|| Some((self.own_anchor(local, at.batch)?, 0))) else {
+            return true;
+        };
+        let (tweak, p) = (Tweak::in_suite(l.suite(), l.public(), at.batch), position(at.index));
+        if p >= from { tweak.walk(*value, p, from) == base } else { tweak.walk(base, from, p) == *value }
+    }
+
+    /// The anchor the network holds for batch `batch` of local identity `local`.
+    pub(crate) fn own_anchor(&self, local: usize, batch: u32) -> Option<Value> {
+        let l = self.locals.get(local)?;
+        let (_, first, anchor, _) = self.chain_start(&l.id, &l.inception, self.epoch).ok()?;
+        if batch == first { Some(anchor) } else { self.batches.get(&(l.id, batch)).map(|b| b.0) }
     }
 
     /// Pushes the local identities' leaves of the current epoch, each made when

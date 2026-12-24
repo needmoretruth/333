@@ -11,7 +11,7 @@ const paint = await import(`./network-draw.js${version}`);
 const look = await import(`./look.js${version}`);
 const layout = await import(`./network-layout.js${version}`);
 const epoch = await import(`./network-epoch.js${version}`);
-const { NEAR, short, radiusOf, scaled: scaledIn, toScreen: toScreenIn } = paint;
+const { NEAR, short, threes, radiusOf, scaled: scaledIn, toScreen: toScreenIn } = paint;
 
 const d3 = window.d3;
 const canvas = document.querySelector(".sky-canvas");
@@ -429,8 +429,12 @@ range.addEventListener("input", () => setZoom(Number(range.value) / 100));
 document.querySelector(".find").addEventListener("submit", (e) => {
   e.preventDefault();
   const typed = e.target.elements.node.value.replace(/\s+/g, "").toLowerCase();
-  if (!/^[0-9a-z]{6,}$/.test(typed)) {
-    said.textContent = say("js-network-find-bad");
+  const wrong = !typed.startsWith("333") ? say("js-network-find-start")
+    : /[^0-9a-f]/.test(typed) ? say("js-network-find-letter")
+    : typed.length < 6 ? say("js-network-find-short")
+    : typed.length > 64 ? say("js-network-find-long", { count: typed.length }) : "";
+  if (wrong) {
+    said.textContent = wrong;
     return;
   }
   const found = nodes.filter((n) => n.id.toLowerCase().startsWith(typed));
@@ -484,7 +488,6 @@ function renderCard() {
   if (n.oldest) roles.push(say("js-network-role-oldest"));
   if (n.site) roles.push(say("js-network-role-site"));
   if (n.id === mine) roles.push(say("js-network-role-yours"));
-  if (mark(d)) roles.push(mark(d));
   const rows = [
     [say("js-network-col-state"), stateLine(n)],
     [say("js-network-col-created"), typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: number(d.created) })) : "—"],
@@ -500,7 +503,7 @@ function renderCard() {
     <button class="nmt-icon-btn close" data-size="sm" type="button" data-close aria-label="${esc(say("js-network-close"))}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#x"></use></svg></button>
     <h3 class="name-fit" title="${esc(n.id)}">${esc(n.id)}</h3>
     <p class="role">${esc(roles.join(", ") || say("js-network-role-none"))}</p>
-    <p class="full">${esc(n.id)}</p>
+    <p class="full">${nameLine(n.id)}</p>
     <dl>${rows.map(([k, v, is = ""]) => `<dt class="${is}">${esc(k)}</dt><dd class="${is}">${v}</dd>`).join("")}</dl>
     <div class="actions">
       <button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-copy-name>${esc(say("js-network-copy-name"))}</button>
@@ -565,18 +568,17 @@ card.addEventListener("keydown", (e) => {
 // A cell carries its column's name, which a phone shows above the value.
 const cell = (column, inner) => `<td data-l="${esc(say(`js-network-col-${column}`))}">${inner}</td>`;
 
-// A name whose hash starts with six 3s or more carries a mark (spec/stable.md
-// 4.4): those digits, for the name's own text starts with three whatever their
-// count. It gives no power.
-const mark = (d) => (d.threes >= 6 ? "3".repeat(Math.min(d.threes, 64)) : "");
+// A name that starts with six 3s or more shows them stronger (spec/stable.md 4.4): they
+// took a search to find, and give no power.
+const nameLine = (id) => (threes(id) >= 6 ? `<b>${"3".repeat(threes(id))}</b>${esc(id.slice(threes(id)))}` : esc(id));
 
 function renderTable() {
   const body = document.querySelector(".nodes tbody");
   body.innerHTML = nodes.map((n) => {
     const d = n.data;
-    const tags = [mark(d), n.site ? say("js-network-tag-site") : "", d.group ? say("js-network-tag-group") : "", n.id === mine ? say("js-network-tag-yours") : ""].filter(Boolean);
+    const tags = [n.site ? say("js-network-tag-site") : "", d.group ? say("js-network-tag-group") : "", n.id === mine ? say("js-network-tag-yours") : ""].filter(Boolean);
     return `<tr data-id="${esc(n.id)}"${n.id === mine ? ' class="mine"' : ""}>`
-      + `<td><span class="who"><button class="name name-fit" type="button" data-pick="${esc(n.id)}">${esc(n.id)}</button>${tags.length ? `<span class="nmt-badge">${esc(tags.join(", "))}</span>` : ""}</span></td>`
+      + `<td><span class="who"><button class="name name-fit" type="button" data-pick="${esc(n.id)}">${nameLine(n.id)}</button>${tags.length ? `<span class="nmt-badge">${esc(tags.join(", "))}</span>` : ""}</span></td>`
       + `<td>${stateLine(n)}</td>`
       + cell("created", typeof d.created === "number" ? esc(say("js-network-epoch", { epoch: number(d.created) })) : "—")
       + cell("prayed", prayed(d))

@@ -147,5 +147,5 @@ pub(crate) async fn through(door: &str, target: Identity, seal: Seal, sealing: &
 
 /// The first characters of an identity's text, for the log.
 fn short(id: &Identity) -> String {
-    id.text().chars().take(12).collect()
+    n333_wire::name_start(&id.text()).into()
 }

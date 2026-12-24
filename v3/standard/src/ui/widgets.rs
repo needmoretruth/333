@@ -666,7 +666,7 @@ pub fn ask(ui: &Ui, t: &Tokens, id: Id, title: &str, body: &str, go: &str, keep:
 }
 
 /// Text in one line, cut with an ellipsis when it does not fit.
-pub fn line(ui: &mut Ui, text: RichText) -> Response {
+pub fn line(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> Response {
     ui.add(Label::new(text).truncate().selectable(false))
 }
 

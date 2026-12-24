@@ -12,7 +12,7 @@ use std::string::String;
 use std::vec::Vec;
 use std::{format, vec};
 
-const ID: &str = "3331xvulpnmqgfu0zy9hkqwqauf9vt08fzks64939j8lvudcjlr9qdws79uh5k";
+const ID: &str = "333333a07c4b1e95d2f86a0c3b7e418fd59260ab1c7e83f4d06b952ea8c1f73d";
 
 /// The states, by name.
 fn states() -> Vec<(&'static str, Info<'static>)> {

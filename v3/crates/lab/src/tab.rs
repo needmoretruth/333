@@ -172,7 +172,7 @@ fn move_to_nano(run: &mut Run, w: &[usize], name: &str, invite: &str, base: &[&s
 }
 
 fn short(id: &str) -> &str {
-    id.get(..12).unwrap_or(id)
+    n333_wire::name_start(id)
 }
 
 fn presents(run: &Run, watchers: &[usize], id: &str) -> Vec<u32> {

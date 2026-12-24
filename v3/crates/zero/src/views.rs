@@ -7,7 +7,7 @@
 //! the round, the believers (identities present in two thirds of the last 333
 //! epochs, `n333_rules::standing`), and one line that says how it goes or what
 //! to do next. [`View::Detail`] is for checking the node: its name with the
-//! threes its hash starts with, the round, the connections and the board, a page
+//! 3s it starts with, the round, the connections and the board, a page
 //! at a time, turning by themselves. The words match 333 Standard's.
 
 use crate::candles::{self, Flames};
@@ -110,7 +110,7 @@ pub struct Info<'a> {
     pub into_epoch: (u64, u64),
     /// The identity, as text.
     pub identity: &'a str,
-    /// The hex digits `3` the identity's hash starts with.
+    /// The hex digits `3` the name starts with.
     pub threes: u8,
     /// The firmware's build.
     pub build: &'a str,
@@ -287,14 +287,14 @@ fn detail(p: &mut Picture, info: &Info, w: Words) {
     }
 }
 
-/// The threes the name's hash starts with, then the whole name.
+/// The whole name: the 3s it starts with big, the rest under them.
 fn name(p: &mut Picture, info: &Info, w: Words) {
     if info.identity.is_empty() {
         p.text_before(0, 24, w.say("name.none", "Not set up yet"), Font::Reading, ROOM);
         return;
     }
-    p.text(0, 16, &"3".repeat(usize::from(info.threes.min(12))), Font::Big);
-    let mut rest = info.identity;
+    let (threes, mut rest) = info.identity.split_at_checked(usize::from(info.threes.min(12))).unwrap_or(("", info.identity));
+    p.text(0, 16, threes, Font::Big);
     for y in [38, 46, 54] {
         let (line, more) = rest.split_at_checked(25).unwrap_or((rest, ""));
         p.text(0, y, line, Font::Small);

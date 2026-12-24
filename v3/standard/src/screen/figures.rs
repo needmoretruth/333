@@ -214,7 +214,7 @@ fn record(ui: &Ui, cx: &Cx<'_>, rect: Rect) {
     let (lang, t) = (cx.lang, cx.t);
     let p = ui.painter();
     // Names of the shape real ones have, and when each was on: (from, to, the rounds missed).
-    let rows: [(&str, u8, u8, &[u8]); 4] = [("3331qk7…", 0, 24, &[5]), ("3331w9d…", 3, 24, &[11, 12]), ("3331zt4…", 0, 14, &[]), ("3331m2x…", 9, 24, &[16])];
+    let rows: [(&str, u8, u8, &[u8]); 4] = [("333c07e…", 0, 24, &[5]), ("3339d2a…", 3, 24, &[11, 12]), ("333e81b…", 0, 14, &[]), ("333a4f6…", 9, 24, &[16])];
     let from = rect.left() + 88.0;
     let step = (rect.right() - 16.0 - from) / 24.0;
     let size = step - 2.5;
@@ -258,6 +258,6 @@ fn backup(ui: &mut Ui, cx: &Cx<'_>, rect: Rect) {
     p.galley(card.center() - g.size() / 2.0, g, t.ink);
     for (at, words) in [(a, "fig.broken"), (z, "fig.new")] {
         write(&p, pos2(at.x, y + 26.0), Align2::CENTER_TOP, tr(lang, words), t.look.meta, medium(), t.ink);
-        write(&p, pos2(at.x, y + 48.0), Align2::CENTER_TOP, "3331qk7…", 12.0, FontFamily::Monospace, t.dim);
+        write(&p, pos2(at.x, y + 48.0), Align2::CENTER_TOP, "333c07e…", 12.0, FontFamily::Monospace, t.dim);
     }
 }

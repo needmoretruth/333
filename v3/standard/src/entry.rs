@@ -57,7 +57,7 @@ pub struct Entry {
     /// The backup the user typed to run an identity whose node folder was
     /// lost again (`333-nano restore`), instead of making a new one.
     pub backup: Option<Secret>,
-    /// How many 3s the name's hash is to start with: more than three takes a
+    /// How many 3s the name is to start with: more than three takes a
     /// search (`--threes N`, spec/stable.md 4.4); 0 or 3 takes none.
     pub threes: u8,
 }
@@ -173,8 +173,8 @@ mod tests {
     fn direct_enters_or_joins_with_nothing_added() {
         let enter = job(&Entry::by(Pick::Direct), None).map(|j| words(&j));
         assert_eq!(enter, Some(vec![vec!["--direct".to_string(), "enter".to_string()]]));
-        let join = job(&Entry { invite: Some(" 3331ab@1.2.3.4:3333 ".into()), ..Entry::by(Pick::Direct) }, Some(Path::new("/m/333-mod-arti")));
-        assert_eq!(join.map(|j| words(&j)), Some(vec![["--direct", "join", "3331ab@1.2.3.4:3333"].map(String::from).to_vec()]));
+        let join = job(&Entry { invite: Some(" 333ab@1.2.3.4:3333 ".into()), ..Entry::by(Pick::Direct) }, Some(Path::new("/m/333-mod-arti")));
+        assert_eq!(join.map(|j| words(&j)), Some(vec![["--direct", "join", "333ab@1.2.3.4:3333"].map(String::from).to_vec()]));
     }
 
     #[test]
@@ -202,9 +202,9 @@ mod tests {
     #[test]
     fn a_backup_restores_with_the_backup_as_input_only() {
         let backup = Secret("333backup1 aaaa bbbb".into());
-        let e = Entry { backup: Some(backup.clone()), invite: Some("3331ab@1.2.3.4:3333".into()), ..Entry::by(Pick::Direct) };
+        let e = Entry { backup: Some(backup.clone()), invite: Some("333ab@1.2.3.4:3333".into()), ..Entry::by(Pick::Direct) };
         let j = job(&e, None);
-        assert_eq!(j.as_ref().map(words), Some(vec![["--direct", "restore", "3331ab@1.2.3.4:3333"].map(String::from).to_vec()]));
+        assert_eq!(j.as_ref().map(words), Some(vec![["--direct", "restore", "333ab@1.2.3.4:3333"].map(String::from).to_vec()]));
         assert_eq!(j.as_ref().map(|j| (j.kind.as_str(), j.input.clone())), Some((RESTORE, Some(backup))));
         assert!(!format!("{j:?}").contains("aaaa"), "the backup never shows in what is printed");
         let alone = job(&Entry { backup: Some(Secret("x".into())), ..Entry::by(Pick::Direct) }, None);
@@ -229,14 +229,14 @@ mod tests {
 
     #[test]
     fn the_choice_of_a_search_is_kept_and_read_back_without_a_backup() {
-        let e = Entry { pick: Pick::Tor(vec!["obfs4 1.2.3.4:443 AB cert=x".into()]), invite: Some("3331ab@1.2.3.4:3333".into()), threes: 9, backup: None };
+        let e = Entry { pick: Pick::Tor(vec!["obfs4 1.2.3.4:443 AB cert=x".into()]), invite: Some("333ab@1.2.3.4:3333".into()), threes: 9, backup: None };
         assert_eq!(e.kept().as_deref().and_then(Entry::from_kept), Some(e.clone()));
         assert_eq!(Entry { backup: Some(Secret("333backup1 aaaa".into())), ..e }.kept(), None, "a backup is never kept");
         assert_eq!(Entry::from_kept("threes 3\n"), None, "three 3s take no search");
         assert_eq!(Entry::from_kept("threes x\n"), None);
         let direct = Entry { threes: 9, ..Entry::by(Pick::Direct) };
         assert_eq!(direct.kept().as_deref().and_then(Entry::from_kept), Some(direct));
-        for cut in ["threes 9\n", "threes 9\nto", "threes 9\ndirect", "threes 9\ninvite 3331ab@1.2.3.4:3333\n"] {
+        for cut in ["threes 9\n", "threes 9\nto", "threes 9\ndirect", "threes 9\ninvite 333ab@1.2.3.4:3333\n"] {
             assert_eq!(Entry::from_kept(cut), None, "{cut:?} does not say how to connect");
         }
     }

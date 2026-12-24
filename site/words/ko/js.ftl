@@ -23,7 +23,10 @@ js-network-state-believer = 신자
 js-network-state-new = 아직 신자 아님
 # Under a node in the graph, once its owner has marked it.
 js-network-yours-label = { $name } (내 노드)
-js-network-find-bad = 노드 이름은 3331로 시작합니다. 앞 6자 이상을 입력하세요.
+js-network-find-start = 노드 이름은 모두 333으로 시작합니다.
+js-network-find-letter = 이름에는 숫자와 a부터 f까지만 들어갑니다.
+js-network-find-short = 이름의 앞 6자 이상을 입력하세요.
+js-network-find-long = 이름은 64자인데 { $count }자를 입력했습니다.
 js-network-find-none = 이 사이트의 노드가 지켜보는 노드 중에는 그 이름이 없습니다.
 js-network-find-many = 그렇게 시작하는 노드가 { $count }개입니다. 이름을 더 입력하세요.
 js-network-find-marked = 이 기기에서 내 노드로 표시했습니다.

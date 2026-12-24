@@ -23,7 +23,10 @@ js-network-state-believer = Kredanto
 js-network-state-new = Ankoraŭ ne kredanto
 # Under a node in the graph, once its owner has marked it.
 js-network-yours-label = { $name } (via)
-js-network-find-bad = La nomo de nodo komenciĝas per 3331. Tajpu almenaŭ ĝiajn unuajn 6 signojn.
+js-network-find-start = La nomo de ĉiu nodo komenciĝas per 333.
+js-network-find-letter = Nomo enhavas nur la ciferojn 0 ĝis 9 kaj la literojn a ĝis f.
+js-network-find-short = Tajpu almenaŭ la unuajn 6 signojn de la nomo.
+js-network-find-long = Nomo havas 64 signojn, kaj ĉi tie estas { $count }.
 js-network-find-none = La nodo de ĉi tiu retejo ne gardas nodon kun tiu nomo.
 js-network-find-many = { $count } nodoj komenciĝas tiel. Tajpu pli de la nomo.
 js-network-find-marked = Markita kiel via sur ĉi tiu aparato.

@@ -28,7 +28,7 @@ Measurements come from four places: the founder's node on the v1 network, isolat
 
 **10. Proof of presence.** In place of a signed answer to a verifier, a node sends one prayer each round, a value taken from a hash tree. The first design made one tree to last 20,000 years. It became trees of 664 years each, every tree committing to the next one in advance, so a name has no end. (Entry 29 replaced the trees.)
 
-**11. How a name is written.** Hexadecimal became bech32m, which has a checksum that catches typing mistakes.
+**11. How a name is written.** Hexadecimal became bech32m, which has a checksum that catches typing mistakes. After 0.333.3 it went back to hexadecimal: a name in bech32m began `3331xv` whatever its hash was, so a name found with nine 3s did not show them, and the name and the hash looked like two different things. A program now says when a typed name has the wrong length, a character no name has, or a start other than 333.
 
 **12. Who decides who is a believer.** In v1, three verifiers drawn each round signed statements, and those statements decided presence. Someone with many names could take those seats and hold back their statements. Reports of absence were the same kind of seat, and an early v3 draft had added two more: a minimum standing to be a verifier, and switching rules on by counting who was ready. All of them were removed. Each node judges only by the prayers it received itself, and no record lets anyone say that someone else was absent. The number of names a node watches is fixed (3,000 on a PC, 300 on an ESP32); above that the node estimates from a sample.
 

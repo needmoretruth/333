@@ -75,7 +75,7 @@ pub fn read_contacts(text: &str) -> Vec<(SocketAddr, Option<Identity>)> {
         .filter_map(|l| {
             let l = l.split('#').next()?.trim();
             match l.split_once('@') {
-                Some((id, addr)) => Some((addr.parse().ok()?, Some(Identity::parse(id)?))),
+                Some((id, addr)) => Some((addr.parse().ok()?, Some(Identity::typed(id).ok()?))),
                 None => Some((l.parse().ok()?, None)),
             }
         })

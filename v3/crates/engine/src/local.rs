@@ -394,7 +394,8 @@ impl Local {
         &self.seed
     }
 
-    /// The storage key of one batch's checkpoints.
+    /// The storage key of one batch's checkpoints. A node that finds nothing
+    /// under it makes them again from the seed (`Engine::remake_chain`).
     #[must_use]
     pub fn chain_key(id: &Identity, batch: u32) -> alloc::string::String {
         alloc::format!("chain-{id}-{batch}")

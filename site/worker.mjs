@@ -50,8 +50,8 @@ async function main() {
   const engine = await import(`data:text/javascript;base64,${Buffer.from(glue).toString("base64")}`);
   engine.initSync({ module: wasm });
   const kit = engine.makeKit(Number(said.net), said.genesis, contacts, Date.now(), epochs);
-  // Every name starts 3331xv; the eight characters after tell workers apart.
-  const name = `n333-${kit.identity.slice(6, 14)}`;
+  // The eight characters after a name's 3s tell workers apart.
+  const name = `n333-${kit.identity.replace(/^3+/, "").slice(0, 8)}`;
   await mkdir(out, { recursive: true });
   await writeFile(join(out, "kit.json"), kit.json);
   await writeFile(join(out, "kit.bin"), kit.bin);

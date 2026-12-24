@@ -26,7 +26,7 @@ use n333_modkit::kept::Place;
 use n333_rules::epoch_at;
 use n333_run_std::node::PINNED_GENESIS;
 use n333_run_std::{Encrypt, Home, OsPlatform, Settings, open, run, unix_now};
-use n333_wire::Identity;
+use n333_wire::{Identity, NameFault, PIN_LEN, typed_pin};
 use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -93,7 +93,7 @@ fn parse() -> Result<Args, String> {
             "--home" => a.home = Some(Home::new(it.next().map(|h| std::path::absolute(&h).unwrap_or_else(|_| PathBuf::from(h))).ok_or_else(usage)?)),
             "--listen" => a.listen = Some(it.next().ok_or_else(usage)?),
             "--epoch-seconds" => a.net = Some(it.next().and_then(|n| n.parse().ok()).ok_or_else(usage)?),
-            "--genesis" => c.genesis = Some(it.next().ok_or_else(usage)?),
+            "--genesis" => c.genesis = Some(Identity::typed(&it.next().ok_or_else(usage)?).map_err(name_fault)?.text()),
             "--neighbours" => c.neighbours = Some(it.next().and_then(|n| n.parse().ok()).ok_or_else(usage)?),
             "--history" => c.history = Some(it.next().and_then(|n| n.parse().ok()).ok_or_else(usage)?),
             "--no-nearby" => c.no_nearby = true,
@@ -222,10 +222,25 @@ fn runtime() -> Result<tokio::runtime::Runtime, String> {
     tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build().map_err(|e| e.to_string())
 }
 
-/// Refuses an invitation that is not `PIN@ADDRESS`.
-fn check_invite(invite: &str) -> Result<(), String> {
-    let ok = invite.split_once('@').is_some_and(|(pin, addr)| pin.starts_with("3331") && dialable(addr));
-    ok.then_some(()).ok_or_else(|| say("join.bad_invite", &[]))
+/// An invitation as it is saved: `PIN@ADDRESS`, whatever spaces and capitals it
+/// was typed with.
+fn invitation(typed: &str) -> Result<String, String> {
+    let invite: String = typed.split_whitespace().collect();
+    let (pin, addr) = invite.split_once('@').filter(|(_, a)| dialable(a)).ok_or_else(|| say("join.bad_invite", &[]))?;
+    let pin = typed_pin(pin).map_err(|e| match e {
+        NameFault::Length(n) => say("join.bad_pin", &[&n.to_string(), &PIN_LEN.to_string()]),
+        e => name_fault(e),
+    })?;
+    Ok(format!("{pin}@{addr}"))
+}
+
+/// What is wrong with a name the user typed.
+fn name_fault(e: NameFault) -> String {
+    match e {
+        NameFault::Start => say("name.bad_start", &[]),
+        NameFault::Letter(c) => say("name.bad_letter", &[&c.to_string()]),
+        NameFault::Length(n) => say("name.bad_length", &[&n.to_string()]),
+    }
 }
 
 /// Makes a new identity that enters the network of a known genesis without an
@@ -352,7 +367,7 @@ fn restoring(args: &Args, rest: &[&str]) -> Result<String, String> {
             }
             join
         }
-        [invite] => check_invite(invite).map(|()| Some((*invite).to_string()))?,
+        [invite] => Some(invitation(invite)?),
         _ => return Err(say("usage", &[])),
     };
     restore::restore(&args.home(), prepare(args, join, true)?, args.backup)
@@ -383,9 +398,9 @@ fn command(args: &Args) -> Result<String, String> {
         ["begin"] => begin(args, "333.txt"),
         ["begin", file] => begin(args, file),
         ["join", invite] => {
-            check_invite(invite)?;
+            let invite = invitation(invite)?;
             let earlier = earlier(args);
-            new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added + &earlier)
+            new_identity(args, Some(invite), None).map(|(id, added)| say("join.done", &[&id]) + &added + &earlier)
         }
         ["module", rest @ ..] => manage::command(&args.home(), rest),
         ["affiliation", rest @ ..] => tag::command(&args.home(), tag::Which::Affiliation, rest),

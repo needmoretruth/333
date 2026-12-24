@@ -23,7 +23,10 @@ js-network-state-believer = 信徒
 js-network-state-new = 尚未成為信徒
 # Under a node in the graph, once its owner has marked it.
 js-network-yours-label = { $name }（你的）
-js-network-find-bad = 節點的名字以 3331 開頭。請至少輸入前 6 個字元。
+js-network-find-start = 每個節點的名字都以 333 開頭。
+js-network-find-letter = 名字裡只有數字 0 到 9 和字母 a 到 f。
+js-network-find-short = 請至少輸入名字的前 6 個字元。
+js-network-find-long = 名字有 64 個字元，你輸入了 { $count } 個。
 js-network-find-none = 本站節點守望的節點中沒有這個名字。
 js-network-find-many = 有 { $count } 個節點以此開頭。請多輸入一些名字。
 js-network-find-marked = 已在此裝置上標記為你的。

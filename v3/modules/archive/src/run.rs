@@ -70,7 +70,7 @@ pub(crate) struct Runner {
 }
 
 pub(crate) fn short(id: &Identity) -> String {
-    id.text().chars().take(12).collect()
+    n333_wire::name_start(&id.text()).into()
 }
 
 pub(crate) fn mb(bytes: u64) -> String {

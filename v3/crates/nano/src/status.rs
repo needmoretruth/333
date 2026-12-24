@@ -290,12 +290,6 @@ fn table(lines: &str, out: &mut String) {
         if let Some(e) = Some(field(l, "rotated")).filter(|e| !e.is_empty() && *e != "-") {
             tail.push(say("status.rotated", &[e]));
         }
-        // A name whose hash starts with six threes or more carries a mark
-        // (spec/stable.md 4.4): the digits themselves, for the name's own text
-        // starts with three whatever their count.
-        if let Some(threes) = field(l, "threes").parse::<usize>().ok().filter(|t| t / usize::from(n333_wire::MARK_STEP) >= 2) {
-            tail.push(say("status.threes", &[&"3".repeat(threes)]));
-        }
         let owner = field(l, "owner");
         if owner != "-" && name(owner) != id {
             tail.push(say("status.same", &[name(owner)]));
@@ -312,7 +306,7 @@ mod tests {
 
     #[test]
     fn an_identity_line_becomes_a_row() {
-        let lines = "now 1\nepoch 9\nnet 20\ngenesis 3331g\nactive 3\nwatched 4\nlimit 3000\nfile 1\njoining 0\nexact 1\ncounts 1\nbelievers 4\npraying 2\nidentity 3331abc local=1 seen=4 present=5 absent=0 standing=1 now=1 reachable=1 duplicity=0\n";
+        let lines = "now 1\nepoch 9\nnet 20\ngenesis 333g\nactive 3\nwatched 4\nlimit 3000\nfile 1\njoining 0\nexact 1\ncounts 1\nbelievers 4\npraying 2\nidentity 333abc local=1 seen=4 present=5 absent=0 standing=1 now=1 reachable=1 duplicity=0\n";
         let t = show(lines);
         assert!(t.starts_with("Not connected"), "{t}");
         assert!(
@@ -414,16 +408,16 @@ mod tests {
     #[test]
     fn the_nodes_of_one_identity_stand_together() {
         let lines = "watched 4\nlimit 3000\nexact 0\nheld 4\ncounts 1\nbelievers 812\npraying 790\n\
-            identity 3331aa local=1 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0a\n\
-            identity 3331bb local=0 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0b\n\
-            identity 3331cc local=1 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0a\n";
+            identity 333aa local=1 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0a\n\
+            identity 333bb local=0 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0b\n\
+            identity 333cc local=1 seen=4 present=4 absent=0 standing=1 now=1 reachable=1 duplicity=0 owner=0a\n";
         let t = show(lines);
         assert!(t.contains("Believers in the network: 812. Praying now: 790.\nEstimated from the 4 nearest nodes"), "{t}");
         assert!(t.contains("Nodes of your name in this program: 2."), "{t}");
-        let rows: Vec<&str> = t.lines().filter(|l| l.starts_with("3331")).collect();
+        let rows: Vec<&str> = t.lines().filter(|l| l.starts_with("333")).collect();
         assert_eq!(rows.len(), 3, "{t}");
-        assert!(rows[0].starts_with("3331aa") && rows[1].starts_with("3331cc") && rows[2].starts_with("3331bb"), "{t}");
-        assert!(rows[1].ends_with("you, same name as 3331aa"), "{t}");
+        assert!(rows[0].starts_with("333aa") && rows[1].starts_with("333cc") && rows[2].starts_with("333bb"), "{t}");
+        assert!(rows[1].ends_with("you, same name as 333aa"), "{t}");
         assert!(!rows[0].contains("same name") && !rows[2].contains("same name"), "{t}");
     }
 

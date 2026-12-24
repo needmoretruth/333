@@ -23,7 +23,10 @@ js-network-state-believer = Gläubiger
 js-network-state-new = Noch kein Gläubiger
 # Under a node in the graph, once its owner has marked it.
 js-network-yours-label = { $name } (deiner)
-js-network-find-bad = Der Name eines Knotens beginnt mit 3331. Tippe mindestens die ersten 6 Zeichen.
+js-network-find-start = Jeder Name eines Knotens beginnt mit 333.
+js-network-find-letter = Ein Name besteht nur aus den Ziffern 0 bis 9 und den Buchstaben a bis f.
+js-network-find-short = Tippe mindestens die ersten 6 Zeichen des Namens.
+js-network-find-long = Ein Name hat 64 Zeichen, hier sind es { $count }.
 js-network-find-none = Der Knoten dieser Seite beobachtet keinen Knoten mit diesem Namen.
 js-network-find-many = { $count } Knoten beginnen so. Tippe mehr vom Namen.
 js-network-find-marked = Auf diesem Gerät als deiner markiert.

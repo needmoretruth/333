@@ -60,7 +60,7 @@ fn shown(t: Option<f64>) -> String {
 }
 
 fn short(id: &str) -> &str {
-    id.get(..12).unwrap_or(id)
+    n333_wire::name_start(id)
 }
 
 /// Seconds until `check` holds, if within [`LIMIT`].

@@ -362,7 +362,7 @@ mod tests {
 
     fn status(people: usize) -> Status {
         let name = |i: usize| Name {
-            id: format!("3331xvulpnmqgfu0zy9hkqwqauf9vt{i:03}"),
+            id: format!("333a07c4b1e95d2f86a0c3b7e418fd59260ab1c7e83f4d06b952ea8c1f7{i:05x}"),
             own: i == 0,
             believer: true,
             praying: i % 3 != 2,
@@ -539,7 +539,7 @@ mod tests {
             })
         };
         let talk = |name: &str, stranger, n| Talk { name: name.into(), letters: (0..n).map(|i| letter(name, i)).collect(), unread: 3, stranger };
-        let others = (0..30).map(|i| talk(&format!("3331xvulpnmqgfu0zy9hkqwqauf9vtz{i:03}"), i % 4 == 0, 6 + i % 3));
+        let others = (0..30).map(|i| talk(&format!("333a07c4b1e95d2f86a0c3b7e418fd59260ab1c7e83f4d06b952ea8c1f8{i:05x}"), i % 4 == 0, 6 + i % 3));
         let post = |i: usize| {
             Arc::new(Post {
                 n: i as u64,
@@ -554,7 +554,7 @@ mod tests {
             on: true,
             talks: [talk(known, false, 56), talk(stranger, true, 16)].into_iter().chain(others).collect(),
             posts: (0..40).map(post).collect(),
-            names: [(known.to_string(), Named { accepted: true, blocked: false, word: Some("W".repeat(32)) }), ("3331blocked".into(), blocked)].into(),
+            names: [(known.to_string(), Named { accepted: true, blocked: false, word: Some("W".repeat(32)) }), ("333b10c4ed".into(), blocked)].into(),
             readers: [known.to_string()].into(),
             figures: crate::letters::Figures::default(),
         }
@@ -567,7 +567,7 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         ctx.set_fonts(crate::ui::fonts::own());
-        let people = ["3331xvulpnmqgfu0zy9hkqwqauf9vtaaa", "3331xvulpnmqgfu0zy9hkqwqauf9vtbbb"];
+        let people = ["333a07c4b1e95d2f86a0c3b7e418fd59260ab1c7e83f4d06b952ea8c1f700aaa", "333a07c4b1e95d2f86a0c3b7e418fd59260ab1c7e83f4d06b952ea8c1f700bbb"];
         let full = crate::letters::Letters::of(letters(people));
         let empty = crate::letters::Letters::of(crate::letters::View { on: true, ..Default::default() });
         let snap = Snapshot { installed: vec![("mail".into(), "0.333.4".into())], ..states().swap_remove(0).0 };

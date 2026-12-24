@@ -565,8 +565,7 @@
 .nodes tr.mine td {
   background: var(--tint);
 }
-/* A name shows from its start (3331…) as much as its column holds, its marks as a badge right after it, so the
-   mark reads as the name's (333 release review, 12-13). The cell takes a share of the table, not the whole name. */
+/* A name shows from its start (333…) as much as its column holds, its badge right after it. The cell takes a share of the table, not the whole name. */
 @media (min-width: 601px) {
   .nodes td:first-child {
     width: 34%;

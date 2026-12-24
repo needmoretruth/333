@@ -23,7 +23,7 @@ use n333_engine::Sought;
 use n333_modkit::kept::{self, Place};
 use n333_modkit::os;
 use n333_run_std::{Home, open};
-use n333_wire::{Identity, Inception, parse_backup};
+use n333_wire::{Identity, Inception, NameFault, parse_backup};
 use std::path::{Path, PathBuf};
 
 /// The end of the file name of a retired name's backup, which `restore` cannot
@@ -81,10 +81,11 @@ fn stem(path: &Path) -> &str {
 }
 
 /// The name whose backup the file at `path` is: what the file is called, or
-/// what it says when its owner called it something else.
-fn name_of(path: &Path) -> Option<String> {
+/// what it says when its owner called it something else. A backup whose name is
+/// nowhere to read is called what its file is, so that it is offered too.
+fn name_of(path: &Path) -> String {
     let name = |w: &str| Identity::parse(w).map(|i| i.text());
-    name(stem(path)).or_else(|| text_of(path)?.split_whitespace().find_map(|w| name(w.trim_end_matches('.'))))
+    name(stem(path)).or_else(|| text_of(path)?.split_whitespace().find_map(|w| name(w.trim_end_matches('.')))).unwrap_or_else(|| stem(path).into())
 }
 
 fn fits(b: &Backup, inc: &Inception) -> bool {
@@ -192,7 +193,8 @@ impl<'a> Keeper<'a> {
     pub(crate) fn names(&self) -> Vec<(String, PathBuf, Backup)> {
         let mut names: Vec<(String, PathBuf, Backup)> = Vec::new();
         for (p, b) in self.files().into_iter().filter(|(p, _)| !stem(p).ends_with(RETIRED)) {
-            if let Some(name) = name_of(&p).filter(|n| names.iter().all(|(m, _, c)| m != n && !same(c, &b))) {
+            let name = name_of(&p);
+            if names.iter().all(|(m, _, c)| *m != name && !same(c, &b)) {
                 names.push((name, p, b));
             }
         }
@@ -200,11 +202,15 @@ impl<'a> Keeper<'a> {
         names
     }
 
-    /// The files called after a name that hold no backup that can be read.
+    /// The files called after a name, or begun as a backup, that hold no backup
+    /// that can be read.
     fn damaged(&self) -> Vec<(String, PathBuf)> {
         let Some(all) = self.dir.as_ref().ok().and_then(|d| std::fs::read_dir(d).ok()) else { return Vec::new() };
         let files = all.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "txt") && saved(p).is_none());
-        let mut found: Vec<_> = files.filter_map(|p| Some((Identity::parse(stem(&p))?.text(), p))).collect();
+        let mut found: Vec<_> = files
+            .filter(|p| Identity::parse(stem(p)).is_some() || text_of(p).is_some_and(|t| t.contains("333backup1")))
+            .map(|p| (stem(&p).to_string(), p))
+            .collect();
         found.sort();
         found
     }
@@ -223,14 +229,17 @@ impl<'a> Keeper<'a> {
         let names = self.names();
         let list: Vec<&str> = names.iter().map(|(n, ..)| n.as_str()).collect();
         let typed = ask_line(&if list.is_empty() { say("backup.ask", &[]) } else { say("backup.ask_or_name", &[&list.join("\n  ")]) })?;
-        if let Some((_, at, b)) = names.into_iter().find(|(n, ..)| n == typed.trim()) {
+        if let Some((_, at, b)) = names.into_iter().find(|(n, ..)| n == typed.trim() || Identity::typed(&typed).is_ok_and(|t| t.text() == *n)) {
             // From here on this home's: kept elsewhere, it leaves this file.
             self.record(Place::Computer, &at.to_string_lossy())?;
             return Ok(b);
         }
-        read(&typed).ok_or_else(|| match Identity::parse(typed.trim()) {
-            Some(name) => say("backup.not_saved", &[&name.text()]),
-            None => say("backup.bad", &[]),
+        // A backup starts with 333 too, and has its own letters behind that.
+        let backup = typed.split_whitespace().collect::<String>().to_lowercase().starts_with("333b");
+        read(&typed).ok_or_else(|| match Identity::typed(&typed) {
+            Ok(name) => say("backup.not_saved", &[&name.text()]),
+            Err(e @ (NameFault::Letter(_) | NameFault::Length(_))) if !backup => crate::name_fault(e),
+            Err(_) => say("backup.bad", &[]),
         })
     }
 
@@ -397,11 +406,27 @@ mod tests {
         // Called something else by its owner, it is still that name's.
         fs::rename(&at, c.dir().join("mine.txt")).unwrap();
         assert_eq!(k.command(&["list"]).unwrap(), c.id());
+        // A file that names it in no way that reads is offered as it is called.
+        fs::write(c.dir().join("mine.txt"), shown(&c.b)).unwrap();
+        assert_eq!(k.command(&["list"]).unwrap(), "mine");
         // Broken, it is said to be, and not offered.
         fs::remove_file(c.dir().join("mine.txt")).unwrap();
         fs::write(&at, "333backup1 qqqq").unwrap();
         let said = k.command(&["list"]).unwrap();
-        assert!(k.names().is_empty() && !said.starts_with("3331") && said.contains(&c.id()) && said.contains(&at.display().to_string()), "{said}");
+        assert!(k.names().is_empty() && said.starts_with("The saved") && said.contains(&c.id()) && said.contains(&at.display().to_string()), "{said}");
+    }
+
+    #[test]
+    fn a_backup_filed_under_another_name_is_found_and_filed_under_its_own_when_asked() {
+        let c = Computer::new(78);
+        let k = c.keeper();
+        k.keep(&c.b, &c.id(), None).unwrap();
+        let (at, other) = (c.dir().join(format!("{}.txt", c.id())), c.dir().join("another name.txt"));
+        fs::write(&other, shown(&c.b)).unwrap();
+        fs::remove_file(&at).unwrap();
+        assert!(k.command(&[]).unwrap().contains(&other.display().to_string()));
+        assert!(k.command(&["keep", "computer"]).unwrap().contains(&at.display().to_string()));
+        assert!(same(&saved(&at).unwrap(), &c.b) && !other.exists());
     }
 
     #[test]

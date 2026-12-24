@@ -103,9 +103,9 @@ impl Board {
     }
 }
 
-/// An identity cut to its first characters, as the window shows names.
+/// A name cut to its first characters.
 fn short(id: &str) -> String {
-    id.chars().take(12).collect()
+    n333_wire::name_start(id).into()
 }
 
 /// What the module says, in the window's words: the line that says how the
@@ -398,10 +398,10 @@ mod tests {
             ("taken COM3", Board::Taken("COM3".into()), false),
             ("silent /dev/ttyACM0", Board::Silent, true),
             ("new /dev/ttyACM0 0.333.0 ?", Board::New("0.333.0".into(), None), true),
-            ("on /dev/ttyACM0 0.333.0 3331x screen,ko", Board::On("0.333.0".into(), "3331x".into(), both), true),
-            ("on /dev/ttyACM0 0.333.0 3331x -", Board::On("0.333.0".into(), "3331x".into(), Some(Parts::default())), true),
+            ("on /dev/ttyACM0 0.333.0 333ab screen,ko", Board::On("0.333.0".into(), "333ab".into(), both), true),
+            ("on /dev/ttyACM0 0.333.0 333ab -", Board::On("0.333.0".into(), "333ab".into(), Some(Parts::default())), true),
             // A module older than the window says no parts.
-            ("on /dev/ttyACM0 0.333.0 3331x", Board::On("0.333.0".into(), "3331x".into(), None), true),
+            ("on /dev/ttyACM0 0.333.0 333ab", Board::On("0.333.0".into(), "333ab".into(), None), true),
             ("busy screen 40", Board::Busy("screen".into(), Some(40)), true),
             ("busy setup -", Board::Busy("setup".into(), None), true),
         ] {

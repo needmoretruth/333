@@ -1,47 +1,43 @@
-//! The window's first card: who this node is. Its name's 3s large, then the name,
-//! then the affiliation, number and message it shows the others (`super::tag`),
-//! and the way to its backup.
-//!
-//! A name's 3s are the hex digits its hash starts with (spec/stable.md 4.4);
-//! its text begins `3331` whatever their count. So the digits themselves are
-//! drawn, with the hash going on behind them: a count beside the text read as
-//! a mistake, for the text shows three.
+//! The window's first card: who this node is. Its name whole, the 3s it starts
+//! with in the ecosystem's orange, then the affiliation, number and message it
+//! shows the others (`super::tag`), and the way to its backup.
 
 use super::Cx;
 use crate::catalog::{count, say, tr};
 use crate::status::Name;
-use crate::ui::fonts;
 use crate::ui::widgets::{self, divider, info, para};
-use egui::text::{LayoutJob, TextFormat, TextWrapping};
-use egui::{FontFamily, FontId, Id, Label, RichText, Ui};
-use n333_wire::Identity;
-use std::fmt::Write as _;
+use egui::text::{LayoutJob, TextFormat};
+use egui::{Color32, FontFamily, FontId, Id, Label, RichText, Ui};
 
-/// The hash of `n` as hex after its 3s, `letters` of it.
-fn rest_of_hash(n: &Name, letters: usize) -> String {
-    let hex = Identity::parse(&n.id).map_or_else(String::new, |i| {
-        i.0.iter().fold(String::new(), |mut s, b| {
-            let _ = write!(s, "{b:02x}");
-            s
-        })
-    });
-    hex.chars().skip(usize::from(n.threes)).take(letters).collect()
-}
-
-/// The 3s of a name, as many as its hash starts with.
+/// So many 3s, as the digits themselves.
 pub(super) fn threes(n: u8) -> String {
     "3".repeat(usize::from(n))
 }
 
-/// The 3s of `n` in the ecosystem's orange at `size`, the hash going on faint.
-fn hash_line(ui: &mut Ui, cx: &Cx<'_>, n: &Name, size: f32) {
-    let t = cx.t;
+/// A name as text: the 3s it starts with in the ecosystem's orange, the rest in `rest`.
+pub(super) fn written(id: &str, font: &FontId, orange: Color32, rest: Color32) -> LayoutJob {
+    let (front, behind) = id.split_at(id.bytes().take_while(|b| *b == b'3').count());
     let mut job = LayoutJob::default();
-    let format = |color| TextFormat { font_id: FontId::new(size, fonts::figure()), color, ..TextFormat::default() };
-    job.append(&threes(n.threes), 0.0, format(t.seal_ink));
-    job.append(&rest_of_hash(n, 24), 2.0, format(t.edge_strong));
-    job.wrap = TextWrapping { max_width: ui.available_width(), max_rows: 1, break_anywhere: true, overflow_character: None };
-    ui.add(Label::new(job).selectable(false));
+    for (part, color) in [(front, orange), (behind, rest)] {
+        job.append(part, 0.0, TextFormat { font_id: font.clone(), color, ..TextFormat::default() });
+    }
+    job
+}
+
+/// The rows a whole name takes where it is shown large.
+const ROWS: f32 = 2.0;
+
+/// A whole name over two rows, as large as the width allows up to a figure's size.
+fn whole(ui: &mut Ui, cx: &Cx<'_>, id: &str) {
+    let t = cx.t;
+    let font = |size| FontId::new(size, FontFamily::Monospace);
+    let digit = ui.fonts_mut(|f| f.glyph_width(&font(t.look.figure), '3')) / t.look.figure;
+    #[expect(clippy::cast_precision_loss, reason = "64 digits")]
+    let across = (id.len() as f32 / ROWS).ceil();
+    // A hair less than the room, so that rounding never pushes the last digit over the edge.
+    let size = (ui.available_width() / (across * digit) - 0.1).clamp(t.look.meta, t.look.figure);
+    let (upper, lower) = id.split_at_checked(id.len().div_ceil(2)).unwrap_or((id, ""));
+    ui.add(Label::new(written(&format!("{upper}\n{lower}"), &font(size), t.seal_ink, t.ink)).selectable(false));
 }
 
 fn about_id() -> Id {
@@ -83,20 +79,19 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name, first: bool) {
     } else {
         ui.add_space(14.0);
     }
-    hash_line(ui, cx, n, t.look.figure);
+    whole(ui, cx, &n.id);
+    ui.add_space(4.0);
     widgets::row(
         ui,
         t.look.control_sm,
         |ui| {
-            widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(t.look.meta).color(t.ink));
+            if n.threes > n333_wire::MARK_STEP {
+                let tries = count(16_u64.saturating_pow(u32::from(n.threes)));
+                widgets::note(ui, RichText::new(say(lang, "name.rare", &[&tries])).size(t.look.meta).color(t.dim));
+            }
         },
         |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
     );
-    if n.threes > n333_wire::MARK_STEP {
-        ui.add_space(4.0);
-        let tries = count(16_u64.saturating_pow(u32::from(n.threes)));
-        widgets::note(ui, RichText::new(say(lang, "name.rare", &[&tries])).size(t.look.meta).color(t.dim));
-    }
     if first {
         answer(ui, cx);
     }
@@ -126,18 +121,16 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 }
 
 #[cfg(test)]
+#[allow(clippy::indexing_slicing)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_digits_shown_are_the_hash_itself() {
-        let id = "3331xvulpnmqgfu0zy9hkqwqauf9vt08fzks64939j8lvudcjlr9qdws79uh5k";
-        let threes_of = Identity::parse(id).map_or(0, |i| i.threes());
-        let n = Name { id: id.into(), threes: threes_of, own: true, ..Name::default() };
-        assert!(threes_of >= 3);
-        let rest = rest_of_hash(&n, 24);
-        assert_eq!(rest.len(), 24);
-        assert!(!rest.starts_with('3'), "every 3 is drawn as one of the name's: {rest}");
-        assert_eq!(threes(6), "333333");
+    fn a_name_is_written_whole_with_its_threes_apart() {
+        let id = "333333333a07c4b1e95d2f86a0c3b7e418fd59260ab1c7e83f4d06b952ea8c1f";
+        let job = written(id, &FontId::monospace(12.0), Color32::RED, Color32::BLACK);
+        assert_eq!(job.text, id);
+        let parts: Vec<_> = job.sections.iter().map(|s| (&job.text[s.byte_range.start.0..s.byte_range.end.0], s.format.color)).collect();
+        assert_eq!(parts, [("333333333", Color32::RED), (&id[9..], Color32::BLACK)]);
     }
 }
