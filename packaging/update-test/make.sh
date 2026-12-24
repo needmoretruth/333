@@ -61,10 +61,10 @@ for d in (".", "modules", "standard", "standard/pack", "standard/install"):
             f.write_text(f.read_text(encoding="utf-8").replace(f'version = "{now}"', f'version = "{version}"'), encoding="utf-8")
 PY
   build v3 -p n333-nano
-  build v3/modules -p n333-mod-update
+  build v3/modules -p n333-mod-update -p n333-plugin-run
   build v3/standard -p n333-standard -p n333-install
   v=$work/$version; rm -rf "$v"; mkdir -p "$v/bin" "$v/modules"
-  cp "$src/v3/target/release/333-nano$exe" "$src/v3/standard/target/release/333-standard$exe" "$src/v3/standard/target/release/333-install$exe" "$v/bin/"
+  cp "$src/v3/target/release/333-nano$exe" "$src/v3/standard/target/release/333-standard$exe" "$src/v3/standard/target/release/333-install$exe" "$src/v3/modules/target/release/333-plugin$exe" "$v/bin/"
   cp "$src/v3/modules/target/release/333-mod-update$exe" "$v/modules/333-mod-update-$version-$target"
   "$sign" manifest "$work/seed" "$v/modules" >/dev/null
   ;;

@@ -9,7 +9,6 @@ use super::me::threes;
 use super::{Cx, section_explained};
 use crate::catalog::{say, tr};
 use crate::status::Name;
-use crate::ui::tokens;
 use crate::ui::widgets::{self, card, divider};
 use egui::{RichText, Ui};
 use n333_wire::MARK_STEP;
@@ -26,13 +25,14 @@ const fn step(threes: u8) -> u8 {
 /// much of it as fits.
 fn name_row(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
     let t = cx.t;
+    let tall = widgets::tall(ui, 32.0, t.look.text, crate::ui::fonts::figure());
     widgets::row(
         ui,
-        32.0,
+        tall,
         |ui| {
-            widgets::line(ui, RichText::new(threes(n.threes)).family(crate::ui::fonts::figure()).size(tokens::TEXT).color(t.seal_ink));
+            widgets::line(ui, RichText::new(threes(n.threes)).family(crate::ui::fonts::figure()).size(t.look.text).color(t.seal_ink));
             ui.add_space(4.0);
-            widgets::line(ui, RichText::new(&n.id).family(egui::FontFamily::Monospace).size(tokens::META).color(t.dim));
+            widgets::line(ui, RichText::new(&n.id).family(egui::FontFamily::Monospace).size(t.look.meta).color(t.dim));
         },
         |ui| widgets::copy(ui, &t, &n.id, (tr(cx.lang, "copy"), tr(cx.lang, "copied"))),
     );
@@ -54,7 +54,7 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>) {
         if let Some((want, best, done)) = ahead {
             ui.add_space(8.0);
             let text = if done { say(lang, "names.ahead.ready", &[&threes(best)]) } else { say(lang, "names.ahead.looking", &[&threes(want), &threes(best)]) };
-            ui.add(egui::Label::new(RichText::new(text).size(tokens::META).color(t.dim)).wrap().selectable(false));
+            ui.add(egui::Label::new(RichText::new(text).size(t.look.meta).color(t.dim)).wrap().selectable(false));
             ui.add_space(8.0);
         }
         if !marked.is_empty() {

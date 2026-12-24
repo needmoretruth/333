@@ -1,0 +1,83 @@
+# Anon: 333 with nobody seeing where you are. A plugin like any other; the app
+# knows nothing of it.
+format = 1
+id = "anon"
+name = "Anon"
+version = "0.333.3"
+about = { en = "Other believers cannot see your IP address. A new page shows what they do see, and 333 gets a new look. Connecting takes a little longer.", ko = "다른 신자에게 내 IP 주소가 보이지 않습니다. 남에게 내가 어떻게 보이는지 확인하는 화면이 생깁니다. 333의 모습도 새로 바뀝니다. 연결은 조금 느려집니다." }
+picture = { en = "pictures/first.en.png", ko = "pictures/first.ko.png" }
+
+[[module]]
+id = "tor"
+kind = "settings"
+group = { en = "Connection", ko = "연결" }
+name = { en = "Connect through Tor", ko = "Tor로 연결" }
+about = { en = "Hides your IP address from other believers. The first connection takes a minute or two.", ko = "다른 신자에게 IP 주소를 감춥니다. 처음 연결에 1~2분 걸립니다." }
+set = { connection = "tor", kill-switch = "on" }
+
+[[module]]
+id = "encrypted-only"
+kind = "settings"
+group = { en = "Connection", ko = "연결" }
+name = { en = "Encrypted connections only", ko = "암호화된 연결만" }
+about = { en = "Turns away the few nodes that cannot encrypt.", ko = "암호화를 못 하는 일부 노드와는 연결하지 않습니다." }
+set = { encrypt = "only" }
+
+[[module]]
+id = "quiet-at-home"
+kind = "settings"
+group = { en = "Connection", ko = "연결" }
+name = { en = "Quiet on your own network", ko = "우리 집 네트워크에서 조용히" }
+about = { en = "No calls to other devices at home, and none to the BitTorrent DHT, even after you leave Tor.", ko = "같은 공유기의 기기와 BitTorrent DHT에 신호를 보내지 않습니다. 나중에 Tor를 꺼도 그대로입니다." }
+set = { nearby = "off", mainline-dht = "off" }
+
+[[module]]
+id = "look"
+kind = "look"
+group = { en = "Screens", ko = "화면" }
+name = { en = "The look of Anon", ko = "Anon의 모습" }
+about = { en = "Cold light and dark, one orange line, and believers standing as pillars you can walk around.", ko = "차가운 빛깔에 주황 선 하나, 기둥으로 서 있는 신자들. 그림을 끌면 둘러볼 수 있습니다." }
+folder = "look"
+
+[[module]]
+id = "seen"
+kind = "screen"
+group = { en = "Screens", ko = "화면" }
+name = { en = "What others see", ko = "남이 보는 나" }
+about = { en = "What other believers can know about you now, on one page.", ko = "다른 신자가 지금 나에 대해 알 수 있는 것을 한 화면에서 봅니다." }
+place = "page"
+program = "seen-program"
+
+[[module]]
+id = "seen-program"
+kind = "program"
+group = { en = "Screens", ko = "화면" }
+name = { en = "The page's program", ko = "화면을 만드는 프로그램" }
+about = { en = "Reads how the node connects and puts it into words.", ko = "노드가 어떻게 연결되어 있는지 읽어 말로 보여 줍니다." }
+file = "programs/seen.rhai"
+allow = ["facts"]
+
+[[module]]
+id = "circuits"
+kind = "screen"
+group = { en = "Screens", ko = "화면" }
+name = { en = "Tor circuits", ko = "Tor 회로" }
+about = { en = "The Tor servers your connections go through, and a button to change them.", ko = "내 연결이 지나는 Tor 서버를 보고, 누르면 다른 서버로 바꿉니다." }
+place = "page"
+program = "circuits-program"
+
+[[module]]
+id = "circuits-program"
+kind = "program"
+group = { en = "Screens", ko = "화면" }
+name = { en = "The circuits' program", ko = "회로를 그리는 프로그램" }
+about = { en = "Reads the circuits and asks Tor for new ones.", ko = "회로를 읽고 Tor에 새 회로를 부탁합니다." }
+file = "programs/circuits.rhai"
+allow = ["facts", "circuits"]
+
+[[module]]
+id = "staying-anonymous"
+kind = "manual"
+group = { en = "Manual", ko = "설명서" }
+name = { en = "Staying anonymous", ko = "익명으로 지내기" }
+file = { en = "manual/anonymous.en.md", ko = "manual/anonymous.ko.md" }

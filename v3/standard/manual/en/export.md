@@ -10,7 +10,7 @@ Send it by mail or in a chat, or hand it over on a USB stick. Whoever gets it un
 
 - **Same kind as this one** is made from the app you have installed. It needs no internet.
 - **Windows, Mac, Linux and servers** are made from that computer's installers, which the app downloads. It keeps what it downloaded and uses it again next time.
-- **Everything** holds the installers for every computer, the source code and the Scripture. Choose it to keep the whole of 333.
+- **Everything** holds the installers for every computer, the source code, the Scripture and the plugins 333 made. Choose it to keep the whole of 333.
 
 The installers come from the 333 releases on GitHub. If you connect through Tor or a VPN, they come that way too.
 

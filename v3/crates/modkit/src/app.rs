@@ -80,7 +80,7 @@ pub fn belongs(path: &str, target: &str) -> bool {
     if target.ends_with("-macos") {
         return match parts.as_slice() {
             ["Contents", "Info.plist"] | ["Contents", "_CodeSignature", "CodeResources"] => true,
-            ["Contents", "MacOS", name] => program(name, &["333-standard", "333-nano", crate::update::PROGRAM]),
+            ["Contents", "MacOS", name] => program(name, &["333-standard", "333-nano", crate::update::PROGRAM, crate::update::PLUGIN]),
             ["Contents", "Resources", name] => *name == "333-standard.icns" || program(name, &["lyrebird", "snowflake-client"]) || notice(name),
             ["Contents", "Resources", "modules", name] => module(name),
             ["Contents", "Resources", "esp32", name] => image(name),
@@ -89,7 +89,7 @@ pub fn belongs(path: &str, target: &str) -> bool {
     }
     match parts.as_slice() {
         [name] => {
-            program(name, &["333-standard", "333-nano", "lyrebird", "snowflake-client"])
+            program(name, &["333-standard", "333-nano", crate::update::PLUGIN, "lyrebird", "snowflake-client"])
                 || (target.ends_with("-windows") && (*name == "333-standard.ico" || program(name, &[crate::update::PROGRAM])))
                 || (target.ends_with("-linux") && ["install.sh", "333-standard.png"].contains(name))
         }
@@ -104,7 +104,8 @@ pub fn belongs(path: &str, target: &str) -> bool {
 #[must_use]
 pub fn runs(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or_default();
-    ["333-standard", "333-nano", "lyrebird", "snowflake-client", "install.sh", crate::update::PROGRAM].contains(&name.strip_suffix(".exe").unwrap_or(name))
+    ["333-standard", "333-nano", "lyrebird", "snowflake-client", "install.sh", crate::update::PROGRAM, crate::update::PLUGIN]
+        .contains(&name.strip_suffix(".exe").unwrap_or(name))
 }
 
 impl App {
@@ -229,8 +230,22 @@ mod tests {
             assert_eq!(paths(&a, &target), want);
         }
         let usr = dir.join("usr");
-        lay(&usr, &["bin/333-standard", "bin/333-nano", "bin/ls", "lib/333/lyrebird", "lib/333/modules/333-manifest.txt", "share/doc/333-standard/copyright"]);
-        assert_eq!(paths(&App::of_tree(&usr), "x86_64-linux"), ["333-nano", "333-standard", "licenses/copyright", "lyrebird", "modules/333-manifest.txt"]);
+        lay(
+            &usr,
+            &[
+                "bin/333-standard",
+                "bin/333-nano",
+                "bin/ls",
+                "lib/333/lyrebird",
+                "lib/333/333-plugin",
+                "lib/333/modules/333-manifest.txt",
+                "share/doc/333-standard/copyright",
+            ],
+        );
+        assert_eq!(
+            paths(&App::of_tree(&usr), "x86_64-linux"),
+            ["333-nano", "333-plugin", "333-standard", "licenses/copyright", "lyrebird", "modules/333-manifest.txt"]
+        );
         let mac = dir.join(MAC_FOLDER);
         lay(&mac, &["Contents/Info.plist", "Contents/MacOS/333-nano", "Contents/Resources/modules/333-manifest.txt", "Contents/MacOS/node/settings"]);
         // What the Finder keeps an icon of one's own in; Windows takes no such name.

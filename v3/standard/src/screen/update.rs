@@ -85,12 +85,13 @@ fn says(cx: &Cx<'_>) -> Option<Says> {
 pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>, ground: Color32) {
     // The settings and the version's page say a newer version themselves, with its button.
     let told = matches!(pages::open_now(ui.ctx()), Page::Settings | Page::Update);
-    if says(cx).is_none_or(|s| told && matches!(s, Says::New(_))) {
+    if !cx.has("update") || says(cx).is_none_or(|s| told && matches!(s, Says::New(_))) {
         return;
     }
     let side = super::side(ui.available_width());
     let (surface, edge) = (cx.t.surface, cx.t.edge);
-    let round = CornerRadius { nw: tokens::RADIUS_CARD, ne: tokens::RADIUS_CARD, sw: 0, se: 0 };
+    let round = cx.t.look.card.radius().nw;
+    let round = CornerRadius { nw: round, ne: round, sw: 0, se: 0 };
     // The line runs along the top and its corners alone: the window's own edge is
     // over the others.
     let frame = Frame::new()
@@ -116,8 +117,8 @@ const LOW: f32 = 620.0;
 /// that has no room. What was pressed, as [`widgets::choices`].
 fn laid(ui: &mut Ui, t: &Tokens, head: &str, body: impl FnOnce(&mut Ui, bool), main: Option<&str>, other: &str) -> Option<bool> {
     let whole = ui.available_width();
-    let need = main.map_or(0.0, |m| widgets::button_width(ui, m) + tokens::GAP) + widgets::button_width(ui, other);
-    let head = WidgetText::from(RichText::new(head).family(strong()).size(tokens::SECTION).color(t.ink));
+    let need = main.map_or(0.0, |m| widgets::button_width(ui, t, m) + tokens::GAP) + widgets::button_width(ui, t, other);
+    let head = WidgetText::from(RichText::new(head).family(strong()).size(t.look.section).color(t.ink));
     let long = head.clone().into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size().x;
     let wide = whole >= ROW;
     let beside = wide || long + 16.0 + need <= whole;
@@ -128,7 +129,7 @@ fn laid(ui: &mut Ui, t: &Tokens, head: &str, body: impl FnOnce(&mut Ui, bool), m
         // they had in the frame before.
         let id = Id::unique("update-words");
         let last = ui.data(|d| d.get_temp::<f32>(id));
-        ui.add_space((tokens::CONTROL - last.unwrap_or(tokens::CONTROL)).max(0.0) / 2.0);
+        ui.add_space((t.look.control - last.unwrap_or(t.look.control)).max(0.0) / 2.0);
         let words = |ui: &mut Ui| {
             title(ui);
             body(ui, true);
@@ -139,7 +140,7 @@ fn laid(ui: &mut Ui, t: &Tokens, head: &str, body: impl FnOnce(&mut Ui, bool), m
             ui.ctx().request_repaint();
         }
     } else {
-        ui.allocate_ui_with_layout(vec2(whole, if beside { tokens::CONTROL } else { 0.0 }), Layout::left_to_right(Align::Center), title);
+        ui.allocate_ui_with_layout(vec2(whole, if beside { t.look.control } else { 0.0 }), Layout::left_to_right(Align::Center), title);
         body(ui, false);
         if !beside {
             ui.add_space(16.0);
@@ -148,8 +149,8 @@ fn laid(ui: &mut Ui, t: &Tokens, head: &str, body: impl FnOnce(&mut Ui, bool), m
     if !beside {
         return widgets::choices(ui, t, main, other);
     }
-    let end = if wide { ui.cursor().top().max(from.y + tokens::CONTROL) } else { from.y + tokens::CONTROL };
-    let place = Rect::from_min_max(pos2(from.x + whole - need - 1.0, (from.y + end - tokens::CONTROL) / 2.0), pos2(from.x + whole, end));
+    let end = if wide { ui.cursor().top().max(from.y + t.look.control) } else { from.y + t.look.control };
+    let place = Rect::from_min_max(pos2(from.x + whole - need - 1.0, (from.y + end - t.look.control) / 2.0), pos2(from.x + whole, end));
     ui.scope_builder(UiBuilder::new().max_rect(place), |ui| widgets::choices(ui, t, main, other)).inner
 }
 
@@ -158,11 +159,11 @@ fn laid(ui: &mut Ui, t: &Tokens, head: &str, body: impl FnOnce(&mut Ui, bool), m
 fn better(ui: &mut Ui, cx: &Cx<'_>, version: &str, wide: bool) {
     let lines = news(&cx.snap.update.state, version, cx.lang);
     let one = |ui: &mut Ui, l: &str| {
-        let words = WidgetText::from(RichText::new(l).size(tokens::LABEL).color(cx.t.dim));
+        let words = WidgetText::from(RichText::new(l).size(cx.t.look.label).color(cx.t.dim));
         let galley = words.into_galley(ui, Some(egui::TextWrapMode::Wrap), ui.max_rect().width() - 16.0, egui::TextStyle::Body);
         let (r, at) = ui.allocate_exact_size(galley.size() + vec2(16.0, 0.0), Sense::hover());
-        let first = galley.rows.first().map_or(tokens::LABEL, |r| r.height());
-        ui.painter().circle_filled(r.min + vec2(3.0, first / 2.0), 3.0, cx.t.facets[2]);
+        let first = galley.rows.first().map_or(cx.t.look.label, |r| r.height());
+        cx.t.look.dot(ui.painter(), r.min + vec2(3.0, first / 2.0), 3.0, cx.t.facets[2]);
         ui.painter().galley(r.min + vec2(16.0, 0.0), galley, cx.t.dim);
         at.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, l));
     };
@@ -244,7 +245,7 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>, stage: &Stage) {
         Stage::Allow => ("update.allowing", None),
         _ => ("update.opening", None),
     };
-    ui.add(Label::new(RichText::new(tr(lang, key)).family(strong()).size(tokens::SECTION).color(t.ink)).wrap().selectable(false));
+    ui.add(Label::new(RichText::new(tr(lang, key)).family(strong()).size(t.look.section).color(t.ink)).wrap().selectable(false));
     ui.add_space(12.0);
     match at {
         Some((done, total)) if total > 0 => {
@@ -286,7 +287,7 @@ fn failed(ui: &mut Ui, cx: &mut Cx<'_>, code: &str, about: &str) {
         para(ui, &t, &say(lang, &bad(code), &[about]));
         if code == "no-agent" {
             ui.add_space(8.0);
-            ui.add(Label::new(RichText::new(about).monospace().size(tokens::META).color(t.ink)).wrap());
+            ui.add(Label::new(RichText::new(about).monospace().size(t.look.meta).color(t.ink)).wrap());
             ui.add_space(6.0);
             copy(ui, &t, about, (tr(lang, "update.copy"), tr(lang, "update.copied")));
         }
@@ -342,7 +343,7 @@ pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
         return;
     }
     let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(tokens::GAP_CARD);
+    ui.add_space(t.look.gap_card);
     let about = standing(cx);
     let name = say(lang, "update.version", &[VERSION]);
     let (offered, busy) = (offered(cx), cx.snap.update.busy());
@@ -363,7 +364,7 @@ pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
 /// The page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add(Label::new(RichText::new(say(lang, "update.version", &[VERSION])).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
+    ui.add(Label::new(RichText::new(say(lang, "update.version", &[VERSION])).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
     ui.add_space(8.0);
     para(ui, &t, &standing(cx));
     if let Some(version) = found(cx) {

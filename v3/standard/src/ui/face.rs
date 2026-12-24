@@ -8,7 +8,7 @@
 //! edge and an orange shadow under it. The planes are flat polygons: the rounded
 //! box is a convex polygon, each plane is that polygon cut by a straight line.
 
-use super::tokens::{self, Layer, Tokens};
+use super::tokens::{self, Casts, Layer, Tokens};
 use egui::epaint::{Mesh, Shadow, Vertex, WHITE_UV};
 use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, pos2, vec2};
 
@@ -165,8 +165,8 @@ pub fn light_on(p: &Painter, rect: Rect, radius: f32, layers: &[Layer]) {
 pub fn lifted_face(p: &Painter, rect: Rect, radius: f32, t: &Tokens, look: Look) {
     let lift = match look {
         Look::Off => &[][..],
-        Look::Press => tokens::shadow(t.dark, "n-face-lift-press"),
-        Look::Rest | Look::Hover => tokens::shadow(t.dark, "n-face-lift"),
+        Look::Press => tokens::shadow(t, Casts::Pressed),
+        Look::Rest | Look::Hover => tokens::shadow(t, Casts::Button),
     };
     p.extend(shadow_shapes(rect, radius, lift));
     face(p, rect, radius, t, look);
@@ -178,19 +178,20 @@ pub fn lifted_face(p: &Painter, rect: Rect, radius: f32, t: &Tokens, look: Look)
 /// screen. `top` is the page's top left, `width` its width.
 pub fn page_light(p: &Painter, top: Pos2, width: f32, t: &Tokens) {
     let height = 860.0_f32.min(p.clip_rect().height() * 1.1);
+    let [core, wide] = tokens::page_light(t);
     let washes = [
         // ellipse 34% 52% at 2% 0%, the deep facet, gone at 72 %.
-        (pos2(top.x + 0.02 * width, top.y), vec2(0.34 * width, 0.52 * height) * 0.72, t.facets[3], tokens::share(t.dark, "glow-core")),
+        (pos2(top.x + 0.02 * width, top.y), vec2(0.34 * width, 0.52 * height) * 0.72, t.facets[3], core),
         // ellipse 62% 78% at 0% 0%, the light facet, gone at 70 %.
-        (top, vec2(0.62 * width, 0.78 * height) * 0.70, t.facets[1], tokens::share(t.dark, "glow-wide")),
+        (top, vec2(0.62 * width, 0.78 * height) * 0.70, t.facets[1], wide),
     ];
     for (centre, radii, colour, share) in washes {
         if share <= 0.0 {
             continue;
         }
-        let core = colour.gamma_multiply(share);
+        let centre_colour = colour.gamma_multiply(share);
         let mut mesh = Mesh::default();
-        mesh.vertices.push(Vertex { pos: centre, uv: WHITE_UV, color: core });
+        mesh.vertices.push(Vertex { pos: centre, uv: WHITE_UV, color: centre_colour });
         let steps = 48_u32;
         for n in 0..=steps {
             let a = std::f32::consts::TAU * n as f32 / steps as f32;
@@ -205,6 +206,7 @@ pub fn page_light(p: &Painter, top: Pos2, width: f32, t: &Tokens) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::look::standard;
     use super::*;
 
     #[test]
@@ -220,7 +222,7 @@ mod tests {
 
     #[test]
     fn the_face_is_three_planes_and_never_one_flat_orange() {
-        for t in [tokens::light(), tokens::dark()] {
+        for t in [standard().tokens(false), standard().tokens(true)] {
             for look in [Look::Rest, Look::Hover, Look::Press, Look::Off] {
                 let [a, b, c] = planes(&t, look);
                 assert!(a != b && b != c, "{look:?}");

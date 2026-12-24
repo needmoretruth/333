@@ -184,7 +184,7 @@ fn refuses(said: &str) -> bool {
 fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
     if let Some(j) = find(cx, kind).filter(|j| !j.running && !j.ok) {
         ui.add_space(10.0);
-        ui.add(Label::new(RichText::new(trouble(cx, &j.said, kind == EXPORT)).size(tokens::LABEL).color(cx.t.bad)).wrap());
+        ui.add(Label::new(RichText::new(trouble(cx, &j.said, kind == EXPORT)).size(cx.t.look.label).color(cx.t.bad)).wrap());
     }
 }
 
@@ -212,7 +212,7 @@ fn look(ui: &Ui, cx: &mut Cx<'_>) -> Option<Here> {
 /// The page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add(Label::new(RichText::new(tr(lang, "share.title")).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
+    ui.add(Label::new(RichText::new(tr(lang, "share.title")).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
     ui.add_space(8.0);
     para(ui, &t, tr(lang, "share.lede"));
     let Some(here) = look(ui, cx) else {

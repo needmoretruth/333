@@ -8,7 +8,7 @@ use super::{Cx, explained, setting};
 use crate::catalog::{Lang, bytes, count, say, tr};
 use crate::clock;
 use crate::link::Order;
-use crate::ui::tokens::{self, Tokens};
+use crate::ui::tokens::Tokens;
 use crate::ui::widgets::{self, button, card, divider, field, section, switch, tag};
 use egui::{Id, RichText, Ui, vec2};
 
@@ -22,7 +22,7 @@ fn wrong_line(ui: &mut Ui, lang: Lang, t: &Tokens, wrong: &[Wrong], which: Wrong
         Wrong::Neighbours => say(lang, "set.bad_number", &[&NEIGHBOURS_RANGE.0.to_string(), &NEIGHBOURS_RANGE.1.to_string()]),
         _ => tr(lang, "set.bad_address").to_string(),
     };
-    widgets::note(ui, RichText::new(text).size(tokens::META).color(t.bad));
+    widgets::note(ui, RichText::new(text).size(t.look.meta).color(t.bad));
     ui.add_space(8.0);
 }
 
@@ -100,7 +100,7 @@ pub(super) fn figures(ui: &mut Ui, cx: &Cx<'_>) {
                 divider(ui, &t);
             }
             setting(ui, cx, tr(lang, key), "", |ui| {
-                ui.add(egui::Label::new(RichText::new(value).size(tokens::TEXT).color(t.dim)).selectable(false));
+                ui.add(egui::Label::new(RichText::new(value).size(t.look.text).color(t.dim)).selectable(false));
             });
         }
         if let Some(p) = s.epoch_progress() {
@@ -120,7 +120,7 @@ fn node_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
     card(ui, &t, |ui| {
         for (key, value) in [("set.epoch", epoch), ("set.watching", watching), ("set.connections", connections)] {
             explained(ui, cx, key, tr(lang, key), about_of(lang, key), |ui| {
-                ui.add(egui::Label::new(RichText::new(value).size(tokens::TEXT).color(t.dim)).selectable(false));
+                ui.add(egui::Label::new(RichText::new(value).size(t.look.text).color(t.dim)).selectable(false));
             });
             divider(ui, &t);
         }
@@ -185,7 +185,7 @@ fn duties_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft) {
         divider(ui, &t);
         toggle(ui, cx, "set.lookups", &mut d.lookups, true);
         ui.add_space(4.0);
-        widgets::note(ui, RichText::new(tr(lang, "set.duties.note")).size(tokens::META).color(t.dim));
+        widgets::note(ui, RichText::new(tr(lang, "set.duties.note")).size(t.look.meta).color(t.dim));
         ui.add_space(12.0);
     });
 }
@@ -201,7 +201,7 @@ fn serving_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft) {
             divider(ui, &t);
             setting(ui, cx, tr(lang, key), "", |ui| {
                 tag(ui, &t, tr(lang, "set.fixed"), t.dim);
-                ui.add(egui::Label::new(RichText::new(value).size(tokens::META).color(t.dim)).selectable(false));
+                ui.add(egui::Label::new(RichText::new(value).size(t.look.meta).color(t.dim)).selectable(false));
             });
         }
     });
@@ -224,7 +224,7 @@ pub(super) fn apply_bar(ui: &mut Ui, cx: &mut Cx<'_>) {
             ui,
             52.0,
             |ui| {
-                widgets::note(ui, RichText::new(tr(lang, "set.apply.note")).size(tokens::META).color(t.dim));
+                widgets::note(ui, RichText::new(tr(lang, "set.apply.note")).size(t.look.meta).color(t.dim));
             },
             |ui| {
                 apply = button(ui, &t, tr(lang, "set.apply"), true, ready.is_some()).clicked();

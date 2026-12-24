@@ -433,6 +433,14 @@ pub fn news(state: &State, version: &str, lang: Lang) -> Vec<String> {
     Some(of(lang.code())).filter(|n| !n.is_empty()).unwrap_or_else(|| of("en"))
 }
 
+/// Shows the notice of a plugin's program, under the plugin's name, on a thread of
+/// its own: it waits for a press.
+pub(crate) fn notice_of(home: &Path, whose: &n333_plugin::manifest::Text, title: &str, text: &str) {
+    let lang = Prefs::load(&Prefs::path(home)).lang;
+    let (home, title, text) = (home.to_path_buf(), format!("{}: {title}", whose.get(lang.code())), text.to_string());
+    std::thread::spawn(move || notice(&home, &title, &text));
+}
+
 /// Shows a notice of the system and opens the window when it is pressed; whether
 /// it could be shown.
 fn notice(home: &Path, title: &str, body: &str) -> bool {

@@ -8,6 +8,10 @@
 //! `333-nano module set arti bridge "LINE"`, carried by the user's own
 //! `lyrebird` and `snowflake-client`, as with `333-mod-tor`.
 //!
+//! It writes which Tor servers each connection goes through into its folder, for a
+//! window that shows them, and leaves them all for new ones when it is asked there
+//! (`n333_modkit::circuits`).
+//!
 //! Settings: `bridge LINE` (any number), `lyrebird PATH`, `snowflake PATH`.
 
 #![forbid(unsafe_code)]
@@ -101,7 +105,8 @@ async fn start(setup: &Message) -> Result<(Arc<TorClient<tor_rtcompat::Preferred
     let client = TorClient::builder().config(cfg).create_unbootstrapped().map_err(|e| e.to_string())?;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(|e| e.to_string())?;
     let socks = listener.local_addr().map_err(|e| e.to_string())?;
-    tokio::spawn(socks::serve(listener, Arc::clone(&client)));
+    let dir = setup.get("home").map_or_else(|| PathBuf::from("."), PathBuf::from);
+    tokio::spawn(socks::serve(listener, Arc::clone(&client), dir));
     let forward = setup.get("forward").and_then(|f| f.split_once(' ')).and_then(|(_, to)| to.parse::<SocketAddr>().ok());
     let (service, onion) = match forward {
         Some(to) => onion::launch(&client, to).map(|(s, a)| (Some(s), Some(a)))?,
@@ -125,6 +130,7 @@ async fn as_module() -> io::Result<()> {
         Ok(started) => started,
         Err(e) => return refuse(&mut link, &e).await,
     };
+    let dir = setup.get("home").map_or_else(|| PathBuf::from("."), PathBuf::from);
     let mut events = client.bootstrap_events();
     send(&mut link, &s).await?;
     loop {
@@ -137,7 +143,10 @@ async fn as_module() -> io::Result<()> {
             }
             order = link.order() => match order {
                 Order::Ask => send(&mut link, &s).await?,
-                Order::Stop => return Ok(()),
+                Order::Stop => {
+                    socks::forget(&dir);
+                    return Ok(());
+                }
             },
         }
     }

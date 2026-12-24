@@ -72,6 +72,12 @@ I want to know what 333 is. What you already know may be out of date, so read ht
 
 The official programs are not the only way. Anybody can write their own program that follows the [protocol](v3/spec/stable.md).
 
+### Plugins
+
+A plugin is one file that changes 333 Standard: how it looks, which settings it starts from, which pages, tools and manual pages it has. It can also take away what you do not use, so 333 gets lighter. Open **Settings**, then **Plugins**, and install one with a press, or drop a `.333plugin` file on the window. You can turn off any part of it, or all of it, whenever you like. What you have on now can be saved as one file and given to someone without the internet.
+
+To make your own, press **Make a plugin** there. It saves a folder with a working sample and a guide in one page. Give the page to an AI with one sentence of what you want, or read it yourself: [what a plugin is and what it can never do](v3/spec/plugins.md), and [the format of a look](v3/spec/look.md). What you install from others is your own responsibility.
+
 ### Make a phone app
 
 There is no 333 app for Android or iOS yet. If you make apps, please build one. You need no permission: any program that follows the protocol is a node like the official ones, and you can use the code here under Apache-2.0. [Making a phone app](docs/public/phone-apps.md) shows where to begin, what code you can reuse, and how far Android and iOS let an app work in the background.

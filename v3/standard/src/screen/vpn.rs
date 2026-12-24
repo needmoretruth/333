@@ -4,7 +4,6 @@
 
 use super::Cx;
 use crate::catalog::tr;
-use crate::ui::tokens;
 use crate::ui::widgets::{self, choice};
 use egui::{Id, RichText, ScrollArea, Ui};
 use n333_run_std::vpn::{Seen, interfaces};
@@ -71,7 +70,7 @@ pub(super) fn list(ui: &mut Ui, cx: &Cx<'_>, picked: &str) -> Option<Picked> {
     ui.add_space(4.0);
     if !list.iter().any(|s| s.looks_vpn() && s.tunnel().is_some()) {
         // A notice, as the shared banner: none of these can be the VPN now.
-        widgets::banner(ui, &t, |ui| ui.add(egui::Label::new(RichText::new(tr(lang, "vpn.none")).size(tokens::LABEL).color(t.ink)).wrap()));
+        widgets::banner(ui, &t, |ui| ui.add(egui::Label::new(RichText::new(tr(lang, "vpn.none")).size(t.look.label).color(t.ink)).wrap()));
         ui.add_space(8.0);
     }
     let all_id = Id::unique("vpn-all");
@@ -82,7 +81,7 @@ pub(super) fn list(ui: &mut Ui, cx: &Cx<'_>, picked: &str) -> Option<Picked> {
     // a scroll area left to measure them itself grows a frame or more late.
     let missing = !picked.is_empty() && !list.iter().any(|s| s.name == picked);
     let rows = usize::from(missing) + list.iter().filter(shown).count();
-    let tall = (rows as f32 * (tokens::CONTROL_SM + ui.spacing().item_spacing.y)).min(LIST_MOST);
+    let tall = (rows as f32 * (t.look.control_sm + ui.spacing().item_spacing.y)).min(LIST_MOST);
     let mut now = None;
     ScrollArea::vertical().max_height(LIST_MOST).min_scrolled_height(tall).id_salt("vpn-list").show(ui, |ui| {
         // The VPN picked and off now stays in the list, at the top.

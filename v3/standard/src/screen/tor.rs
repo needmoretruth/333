@@ -157,7 +157,7 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
     let (lang, t) = (cx.lang, cx.t);
     let country = tr(lang, &format!("country.{}", l.code));
     // The banner's title is the strong text colour; the icon carries the tone.
-    widgets::note(ui, RichText::new(tr(lang, "tor.warn.title")).family(crate::ui::fonts::strong()).size(tokens::TEXT).color(t.ink));
+    widgets::note(ui, RichText::new(tr(lang, "tor.warn.title")).family(crate::ui::fonts::strong()).size(t.look.text).color(t.ink));
     ui.add_space(4.0);
     para(ui, &t, &say(lang, "tor.warn.body", &[country]));
     // What it means opens under the words, as a link: a third button beside the
@@ -180,13 +180,13 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
         for text in lines {
             ui.add_space(tokens::GAP);
             // Selectable, so the address and the sources can be copied.
-            ui.add(egui::Label::new(RichText::new(text).size(tokens::META).color(t.dim)).wrap().selectable(true));
+            ui.add(egui::Label::new(RichText::new(text).size(t.look.meta).color(t.dim)).wrap().selectable(true));
         }
         ui.add_space(tokens::GAP);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = tokens::GAP * 2.0;
             for (key, url) in [("tor.link.tor", TOR_SOURCE), ("tor.link.ooni", OONI_SOURCE)] {
-                ui.hyperlink_to(RichText::new(tr(lang, key)).size(tokens::META).color(t.seal_ink).underline(), url).on_hover_text(url);
+                ui.hyperlink_to(RichText::new(tr(lang, key)).size(t.look.meta).color(t.seal_ink).underline(), url).on_hover_text(url);
             }
         });
         ui.add_space(tokens::GAP);
@@ -194,7 +194,7 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
             super::manual::open_key(ui.ctx(), lang, "way.tor");
         }
         ui.add_space(tokens::GAP);
-        ui.add(egui::Label::new(RichText::new(say(lang, "tor.more.mail", &[MAIL])).size(tokens::META).color(t.dim)).wrap().selectable(true));
+        ui.add(egui::Label::new(RichText::new(say(lang, "tor.more.mail", &[MAIL])).size(t.look.meta).color(t.dim)).wrap().selectable(true));
     }
     ui.add_space(tokens::GAP * 1.5);
     let mut step = Step::Stay;
@@ -208,7 +208,7 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
 fn bridge(ui: &mut Ui, cx: &Cx<'_>, name: &str, l: Option<&Listed>, save: &str) -> Step {
     let (lang, t) = (cx.lang, cx.t);
     let mut text: String = ui.data(|d| d.get_temp(text_id(name))).unwrap_or_default();
-    widgets::line(ui, RichText::new(tr(lang, "tor.bridge.title")).size(tokens::TEXT).color(t.ink).strong());
+    widgets::line(ui, RichText::new(tr(lang, "tor.bridge.title")).size(t.look.text).color(t.ink).strong());
     ui.add_space(4.0);
     para(ui, &t, &l.map_or_else(|| tr(lang, "tor.bridge.anywhere").to_string(), |l| say(lang, "tor.bridge.about", &[&l.bridges.join(", ")])));
     ui.add_space(tokens::GAP);

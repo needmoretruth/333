@@ -111,8 +111,8 @@ fn beside_id() -> Id {
 /// How far from the left the page's column starts in `available`: in the middle,
 /// or a little to the left while an explanation stands beside it that would not
 /// fit otherwise.
-pub(super) fn column(ui: &Ui, available: f32, width: f32) -> f32 {
-    let middle = ((available - width) / 2.0).max(0.0);
+pub(super) fn column(ui: &Ui, available: f32, width: f32, from_left: bool) -> f32 {
+    let middle = if from_left { 0.0 } else { ((available - width) / 2.0).max(0.0) };
     let room = beside(available, width);
     ui.data_mut(|d| d.insert_temp(beside_id(), room));
     let open = room && opened(ui.ctx()).is_some();
@@ -127,14 +127,12 @@ pub(super) fn under(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
         return;
     }
     let Some(o) = opened(ui.ctx()).filter(|o| o.key == key) else { return };
-    let frame = Frame::new()
-        .fill(cx.t.ground)
-        .stroke(Stroke::new(1.0, cx.t.edge))
-        .corner_radius(CornerRadius::same(tokens::RADIUS_CONTROL))
-        .inner_margin(Margin::same(16));
-    let shown = frame.show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        short(ui, cx, key);
+    let t = cx.t;
+    let shown = ui.scope(|ui| {
+        widgets::boxed(ui, &t, t.look.knob, [t.ground, t.edge], Margin::same(16), false, |ui| {
+            ui.set_width(ui.available_width());
+            short(ui, cx, key);
+        });
     });
     if o.fresh {
         // Pressed low in the window it opens past the fold: as much as fits comes up.
@@ -166,7 +164,7 @@ pub(super) fn side(ui: &mut Ui, cx: &Cx<'_>, right: f32) {
     let mut child = ui.new_child(UiBuilder::new().id_salt("manual-side").max_rect(place));
     widgets::panel(&mut child, &t, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        ui.add(Label::new(RichText::new(tr(cx.lang, &o.key)).family(strong()).size(tokens::SECTION).color(t.ink)).wrap().selectable(false));
+        ui.add(Label::new(RichText::new(tr(cx.lang, &o.key)).family(strong()).size(t.look.section).color(t.ink)).wrap().selectable(false));
         ui.add_space(12.0);
         short(ui, cx, &o.key);
     });
@@ -180,7 +178,8 @@ pub(super) fn side(ui: &mut Ui, cx: &Cx<'_>, right: f32) {
 /// The short explanation of the row `key`, and the way into the manual.
 fn short(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
     let Some((page, section)) = manual::find(cx.lang, key) else { return };
-    let Some(s) = manual::pages(cx.lang).get(page).and_then(|p| p.sections.get(section)) else { return };
+    let all = manual::pages(cx.lang);
+    let Some(s) = all.get(page).and_then(|p| p.sections.get(section)) else { return };
     ui.spacing_mut().item_spacing.y = 0.0;
     let to = blocks(ui, cx, &s.brief, SMALL);
     ui.add_space(6.0);
@@ -231,7 +230,7 @@ pub fn reading(ctx: &Context) -> bool {
 /// The way into the manual from the header.
 pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    if reading(ui.ctx()) {
+    if reading(ui.ctx()) || !cx.has("manual") {
         return;
     }
     if quiet_button(ui, &t, tr(lang, "manual.title")).clicked() {
@@ -273,17 +272,21 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
     let Some(r) = ctx.data(|d| d.get_temp::<Reader>(reader_id())) else { return };
     let Some(at) = r.been.last().copied() else { return };
     let edge = f32::from(tokens::PAGE);
-    let room = ui.available_width() - 2.0 * edge;
-    if room >= BOTH {
+    // Beside the ways down the left it begins where every page does.
+    let begin = super::chrome::beside(ui, cx).then(|| f32::from(super::side(ctx.content_rect().width())));
+    let room = ui.available_width() - begin.unwrap_or(edge) - edge;
+    if room >= if begin.is_some() { BOTH - 20.0 } else { BOTH } {
         let whole = (CONTENTS + 56.0 + LINE).min(room);
-        let left = ui.max_rect().left() + (ui.available_width() - whole) / 2.0;
+        let left = ui.max_rect().left() + begin.unwrap_or((ui.available_width() - whole) / 2.0);
         let (top, bottom) = (ui.max_rect().top(), ui.max_rect().bottom());
         // The header stands where it does on every other page.
         let side = f32::from(super::side(ui.available_width()));
         let span = Rect::from_min_max(pos2(ui.max_rect().left() + side, top), pos2(ui.max_rect().right() - side, bottom));
         let mut head = ui.new_child(UiBuilder::new().id_salt("manual-head").max_rect(span));
         head.spacing_mut().item_spacing.y = 0.0;
-        header(&mut head, cx);
+        if super::chrome::has_header(cx) {
+            header(&mut head, cx);
+        }
         let under = head.min_rect().bottom();
         let list = Rect::from_min_max(pos2(left - 12.0, under), pos2(left + CONTENTS, bottom));
         let text = Rect::from_min_max(pos2(left + CONTENTS + 56.0, under), pos2(left + whole, bottom));
@@ -298,7 +301,9 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
         let sides = Frame::new().inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 0, bottom: 0 });
         ui.spacing_mut().item_spacing.y = 0.0;
         sides.show(ui, |ui| {
-            header(ui, cx);
+            if super::chrome::has_header(cx) {
+                header(ui, cx);
+            }
             out(ui, cx, &r, at, false);
         });
         scroll(ui, ("page", at.visit), |ui| {
@@ -322,7 +327,7 @@ fn out(ui: &mut Ui, cx: &Cx<'_>, r: &Reader, at: At, listed: bool) {
     ui.add_space(12.0);
     widgets::row(
         ui,
-        tokens::CONTROL,
+        t.look.control,
         |ui| {
             if edge_button(ui, &t, tr(lang, "page.back")).clicked() {
                 back(ui.ctx(), false);
@@ -350,7 +355,7 @@ fn page(ui: &mut Ui, cx: &Cx<'_>, at: At, listed: bool) {
         Some(p) => text(ui, cx, p, at),
         None => contents(ui, cx, at, true),
     }
-    ui.add_space(tokens::GAP_CARD * 2.0);
+    ui.add_space(cx.t.look.gap_card * 2.0);
 }
 
 /// The page's sections, and the pages before and after it.
@@ -361,7 +366,7 @@ fn text(ui: &mut Ui, cx: &Cx<'_>, n: usize, at: At) {
     ui.set_max_width(ui.available_width().min(LINE));
     let mut to = None;
     for (i, s) in p.sections.iter().enumerate() {
-        let size = if i == 0 { tokens::PAGE_TITLE } else { tokens::HERO };
+        let size = if i == 0 { t.look.page_title } else { t.look.hero };
         ui.add_space(if i == 0 { 4.0 } else { 44.0 });
         let head = ui.add(Label::new(RichText::new(&s.title).family(strong()).size(size).color(t.ink)).wrap());
         if i == at.section && at.seek > 0 {
@@ -401,7 +406,7 @@ fn sought(ctx: &Context) {
 fn contents(ui: &mut Ui, cx: &Cx<'_>, at: At, whole: bool) {
     let (lang, t) = (cx.lang, cx.t);
     ui.add_space(if whole { 4.0 } else { 24.0 });
-    let size = if whole { tokens::PAGE_TITLE } else { tokens::HERO };
+    let size = if whole { t.look.page_title } else { t.look.hero };
     ui.add(Label::new(RichText::new(tr(lang, "manual.title")).family(strong()).size(size).color(t.ink)).selectable(false));
     ui.add_space(14.0);
     let mut query = ui.data(|d| d.get_temp::<Reader>(reader_id())).unwrap_or_default().query;
@@ -417,9 +422,9 @@ fn contents(ui: &mut Ui, cx: &Cx<'_>, at: At, whole: bool) {
     let mut part = "";
     for (i, p) in all.iter().enumerate() {
         if p.part != part {
-            part = p.part;
+            part = &p.part;
             ui.add_space(24.0);
-            ui.add(Label::new(RichText::new(tr(lang, part)).size(tokens::META).color(t.faint)).selectable(false));
+            ui.add(Label::new(RichText::new(p.part_in(lang)).size(t.look.meta).color(t.faint)).selectable(false));
             ui.add_space(6.0);
         }
         let here = !whole && at.page.unwrap_or(0) == i;
@@ -435,7 +440,7 @@ fn contents(ui: &mut Ui, cx: &Cx<'_>, at: At, whole: bool) {
 /// The open page's sections under its line in the contents.
 fn inside(ui: &mut Ui, t: &Tokens, p: &Page, page: usize) {
     for (i, s) in p.sections.iter().enumerate().skip(1) {
-        let g = ui.painter().layout(s.title.clone(), FontId::new(tokens::LABEL, FontFamily::Proportional), t.dim, ui.available_width() - 28.0);
+        let g = ui.painter().layout(s.title.clone(), FontId::new(t.look.label, FontFamily::Proportional), t.dim, ui.available_width() - 28.0);
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y + 14.0), Sense::click());
         let ink = if r.hovered() || r.has_focus() { t.seal_ink } else { t.dim };
         ui.painter().galley_with_override_text_color(pos2(rect.left() + 16.0, rect.center().y - g.size().y / 2.0), g, ink);
@@ -449,15 +454,15 @@ fn inside(ui: &mut Ui, t: &Tokens, p: &Page, page: usize) {
 
 /// A line of the contents. Pressed: `true`.
 fn entry(ui: &mut Ui, t: &Tokens, name: &str, here: bool, whole: bool) -> bool {
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), if whole { tokens::CONTROL + 4.0 } else { 38.0 }), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), if whole { t.look.control + 4.0 } else { 38.0 }), Sense::click());
     let out = rect.expand2(vec2(12.0, 0.0));
     if here || r.hovered() {
-        ui.painter().rect_filled(out, CornerRadius::same(tokens::RADIUS_SM), t.raised);
+        t.look.small.fill(ui.painter(), out, t.raised);
     }
     if r.has_focus() {
-        ui.painter().rect_stroke(out, CornerRadius::same(tokens::RADIUS_SM), Stroke::new(2.0, t.ring), egui::StrokeKind::Inside);
+        t.look.small.line(ui.painter(), out, Stroke::new(2.0, t.ring), egui::StrokeKind::Inside);
     }
-    let font = FontId::new(tokens::TEXT, if here { strong() } else { FontFamily::Proportional });
+    let font = FontId::new(t.look.text, if here { strong() } else { FontFamily::Proportional });
     let g = ui.painter().layout_no_wrap(name.into(), font, t.ink);
     ui.painter().galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, t.ink);
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Link, true, here, name));
@@ -468,13 +473,14 @@ fn entry(ui: &mut Ui, t: &Tokens, name: &str, here: bool, whole: bool) -> bool {
 fn found(ui: &mut Ui, cx: &Cx<'_>, query: &str, whole: bool) {
     let (lang, t) = (cx.lang, cx.t);
     let hits = manual::search(lang, query);
+    let all = manual::pages(lang);
     if hits.is_empty() {
-        widgets::note(ui, RichText::new(tr(lang, "manual.none")).size(tokens::LABEL).color(t.dim));
+        widgets::note(ui, RichText::new(tr(lang, "manual.none")).size(t.look.label).color(t.dim));
         return;
     }
     let lines = |ui: &mut Ui| {
         for (i, h) in hits.iter().enumerate() {
-            let Some((p, s)) = manual::pages(lang).get(h.page).and_then(|p| Some((p, p.sections.get(h.section)?))) else { continue };
+            let Some((p, s)) = all.get(h.page).and_then(|p| Some((p, p.sections.get(h.section)?))) else { continue };
             if whole && i > 0 {
                 divider(ui, &t);
             }
@@ -492,18 +498,18 @@ fn hit(ui: &mut Ui, t: &Tokens, p: &Page, s: &Section, around: &[String; 3]) -> 
     job.wrap.max_width = ui.available_width();
     let form = |size: f32, family: FontFamily, color| TextFormat { line_height: Some(size + 7.0), ..TextFormat::simple(FontId::new(size, family), color) };
     let head = if s.title == p.title() { s.title.clone() } else { format!("{} > {}", p.title(), s.title) };
-    job.append(&head, 0.0, form(tokens::LABEL + 1.0, medium(), t.ink));
+    job.append(&head, 0.0, form(t.look.label + 1.0, medium(), t.ink));
     let [before, it, after] = around;
     if !it.is_empty() {
-        job.append("\n", 0.0, form(tokens::META, FontFamily::Proportional, t.dim));
-        job.append(before, 0.0, form(tokens::META, FontFamily::Proportional, t.dim));
-        job.append(it, 0.0, form(tokens::META, strong(), t.seal_ink));
-        job.append(after, 0.0, form(tokens::META, FontFamily::Proportional, t.dim));
+        job.append("\n", 0.0, form(t.look.meta, FontFamily::Proportional, t.dim));
+        job.append(before, 0.0, form(t.look.meta, FontFamily::Proportional, t.dim));
+        job.append(it, 0.0, form(t.look.meta, strong(), t.seal_ink));
+        job.append(after, 0.0, form(t.look.meta, FontFamily::Proportional, t.dim));
     }
     let g = ui.painter().layout_job(job);
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), g.size().y + 22.0), Sense::click());
     if r.hovered() || r.has_focus() {
-        ui.painter().rect_filled(rect.expand2(vec2(12.0, 0.0)), CornerRadius::same(tokens::RADIUS_SM), t.raised);
+        t.look.small.fill(ui.painter(), rect.expand2(vec2(12.0, 0.0)), t.raised);
     }
     ui.painter().galley(pos2(rect.left(), rect.top() + 11.0), g, t.ink);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &head));
@@ -516,7 +522,7 @@ fn blocks(ui: &mut Ui, cx: &Cx<'_>, all: &[Block], size: (f32, f32)) -> Option<S
     let mut to = None;
     for (i, b) in all.iter().enumerate() {
         match b {
-            Block::Text(s) => to = rich(ui, &t, s, size, t.ink).or(to),
+            Block::Text(s) => to = rich(ui, &t, s, size, t.look.body(&t)).or(to),
             Block::Item(n, s) => {
                 to = ui
                     .horizontal_top(|ui| {
@@ -527,14 +533,19 @@ fn blocks(ui: &mut Ui, cx: &Cx<'_>, all: &[Block], size: (f32, f32)) -> Option<S
                                 let g = ui.painter().layout_no_wrap(n.clone(), FontId::new(size.0 - 1.0, medium()), t.dim);
                                 ui.painter().galley(pos2(r.left(), r.center().y - g.size().y / 2.0), g, t.dim);
                             }
-                            None => drop(ui.painter().circle_filled(pos2(r.left() + 5.0, r.center().y), 2.0, t.faint)),
+                            None => t.look.dot(ui.painter(), pos2(r.left() + 5.0, r.center().y), 2.0, t.faint),
                         }
-                        ui.vertical(|ui| rich(ui, &t, s, size, t.ink)).inner
+                        ui.vertical(|ui| rich(ui, &t, s, size, t.look.body(&t))).inner
                     })
                     .inner
                     .or(to);
             }
             Block::Table(rows) => to = table(ui, &t, rows).or(to),
+            Block::Picture(pixels, alt) => {
+                ui.add_space(6.0);
+                super::parts::picture(ui, cx, pixels, alt, None);
+                ui.add_space(6.0);
+            }
             Block::Figure(name, alt) => {
                 ui.add_space(6.0);
                 figures::draw(ui, cx, name, alt);
@@ -551,7 +562,7 @@ fn blocks(ui: &mut Ui, cx: &Cx<'_>, all: &[Block], size: (f32, f32)) -> Option<S
 /// Two columns with a hairline between the rows.
 fn table(ui: &mut Ui, t: &Tokens, rows: &[[Vec<Span>; 2]]) -> Option<String> {
     let mut to = None;
-    let (whole, size) = (ui.available_width(), (tokens::TEXT - 1.0, 24.0));
+    let (whole, size) = (ui.available_width(), (t.look.text - 1.0, 24.0));
     for [a, b] in rows.iter().filter(|[a, _]| !a.is_empty()) {
         divider(ui, t);
         ui.add_space(9.0);
@@ -587,7 +598,13 @@ fn rich(ui: &mut Ui, t: &Tokens, spans: &[Span], (size, leading): (f32, f32), in
         };
         let form = TextFormat {
             font_id: FontId::new(if s.code { size - 1.5 } else { size }, family),
-            color: if s.link.is_some() { t.seal_ink } else { ink },
+            color: if s.link.is_some() {
+                t.seal_ink
+            } else if s.bold {
+                t.ink
+            } else {
+                ink
+            },
             line_height: Some(leading),
             valign: Align::Center,
             ..TextFormat::default()

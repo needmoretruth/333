@@ -41,6 +41,9 @@ pub const NEWS_LINES: usize = 3;
 
 /// The program that installs, beside the app's own.
 pub const PROGRAM: &str = "333-install";
+/// The program of the app that opens plugins and runs what they bring, apart from
+/// the window.
+pub const PLUGIN: &str = "333-plugin";
 /// The folder of the program that installs, on Linux.
 pub const LINUX_DIR: &str = "/usr/lib/333";
 /// Where it keeps what was installed, on Linux: written by root alone.

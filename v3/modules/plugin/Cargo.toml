@@ -1,0 +1,44 @@
+[package]
+name = "n333-plugin-run"
+description = "333-plugin: opens a plugin's file, checks it, makes one, and runs its programs shut in, apart from the window."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-plugin"
+path = "src/main.rs"
+
+[dependencies]
+n333-plugin = { path = "../../standard/plugin" }
+n333-modkit.workspace = true
+n333-crypto = { path = "../../crates/crypto" }
+n333-fetch = { path = "../fetch" }
+# The plugin's file. Its own `extract` is never used: every entry is read by
+# src/open.rs, which decides where it goes. MIT.
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+# Programs in WebAssembly: an interpreter in Rust alone that makes no machine code,
+# with a limit on work and memory. It builds with this repository's Rust, and has
+# no advisory in RustSec's list. MIT or Apache-2.0.
+wasmi = "2.0.6"
+# Programs as a script, for who has no compiler: Rust alone, with limits on
+# work, depth and size. MIT or Apache-2.0.
+rhai = { version = "1.27", default-features = false, features = ["std", "serde"] }
+serde_json = "1"
+# Pictures, turned into plain pixels here so the window reads no picture format of a
+# stranger. MIT or Apache-2.0.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Reads a font through once before the window does (its egui reads fonts with the
+# same crate). MIT or Apache-2.0.
+skrifa = "0.44"
+getrandom = { version = "0.4", features = ["std"] }
+
+# The most memory this process may take. Apache-2.0 or MIT.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1", features = ["process"] }
+
+[lints]
+workspace = true

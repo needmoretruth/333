@@ -34,6 +34,7 @@
 
 pub mod app;
 pub mod bridge;
+pub mod circuits;
 pub mod copy;
 pub mod frame;
 pub mod installed;

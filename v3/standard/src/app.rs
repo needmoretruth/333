@@ -1,26 +1,38 @@
 //! The window: reads the link's snapshot each frame, draws the screen, hands
 //! the user's orders to the link, and keeps the window's own choices.
 
+use crate::catalog::Lang;
 use crate::link::{Link, Snapshot};
 use crate::prefs::Prefs;
 use crate::screen::draft::Draft;
 use crate::screen::{self, Cx};
 use crate::ui::fonts;
+use crate::ui::look::{Look, standard};
 use crate::ui::theme::{apply, tokens_for};
 use crate::ui::tokens::{self, Tokens};
-use egui::{CentralPanel, Frame, Margin, Panel, ScrollArea, Ui};
+use crate::wear::{Next, Start, Wardrobe};
+use egui::{CentralPanel, Color32, Frame, Margin, Panel, Rect, ScrollArea, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use std::path::PathBuf;
 use std::time::Duration;
 
 /// The window's state between frames.
 pub struct App {
     link: Link,
+    look: &'static Look,
+    /// The look the next frame is drawn in: its fonts are there from then on.
+    next: Option<&'static Look>,
+    wardrobe: Wardrobe,
+    /// The pictures behind the pages, in the light theme and in the dark one.
+    backs: [Option<TextureHandle>; 2],
     prefs: Prefs,
     prefs_path: PathBuf,
     home: PathBuf,
     tokens: Tokens,
     applied: Option<bool>,
-    fonts_set: bool,
+    /// The fonts plugins bring for letters no look has, and those of the look they stand behind.
+    added: Vec<PathBuf>,
+    fonts: egui::FontDefinitions,
+    begun: bool,
     /// The expert fields, and the saved settings they started from.
     draft: Draft,
     draft_base: Draft,
@@ -32,33 +44,96 @@ pub struct App {
     guess: Option<crate::country::Guess>,
     /// Whether the window has drawn itself.
     opened: bool,
+    /// The change of the window's own choices for a plugin last read.
+    window: u64,
 }
 
 impl App {
-    /// A window on `link` for the node at `home`.
+    /// A window on `link` for the node at `home`, opening in the look `start` says.
     #[must_use]
-    pub fn new(link: Link, home: PathBuf, prefs: Prefs) -> Self {
+    pub fn new(link: Link, home: PathBuf, prefs: Prefs, start: Start) -> Self {
+        let look = standard();
+        let wardrobe = Wardrobe::new(&home, prefs.look.clone(), start).over(prefs.over.clone());
         let empty = Draft::of(&n333_run_std::Settings::default(), "");
         crate::motion::ask();
         Self {
             link,
+            look,
+            next: None,
+            wardrobe,
+            backs: [None, None],
             prefs,
             prefs_path: Prefs::path(&home),
             home,
-            tokens: tokens::light(),
+            tokens: look.tokens(false),
             applied: None,
-            fonts_set: false,
+            added: Vec::new(),
+            fonts: egui::FontDefinitions::empty(),
+            begun: false,
             draft: empty.clone(),
             draft_base: empty,
             ring: (None, f64::MIN),
             scene: screen::home::Scene::default(),
             guess: crate::country::guess(),
             opened: false,
+            window: 0,
+        }
+    }
+
+    /// Wears the look of the plugin that brings one, as long as it is on.
+    fn wear_plugins(&mut self) {
+        let snap = self.link.snapshot();
+        let plan = &snap.plugins.plan;
+        let look = plan.look.as_ref().map(|(path, folder)| {
+            let id = path.split('/').next().unwrap_or_default();
+            let making = plan.plugins.iter().any(|p| p.entry.id == id && p.entry.making.is_some());
+            (folder.clone(), making)
+        });
+        self.wardrobe.bring(look);
+    }
+
+    /// Changes to the look the wardrobe has ready. New fonts are there from the next
+    /// frame on, so this one is still drawn in the old look.
+    fn change_look(&mut self, ctx: &egui::Context) {
+        if let Some(look) = self.next.take() {
+            (self.look, self.applied) = (look, None);
+        }
+        let added = crate::plugins::fonts(&self.link.snapshot().plugins.plan);
+        let more = added != self.added;
+        self.added = added;
+        let Some(Next { look, fonts, backs }) = self.wardrobe.take() else {
+            if more {
+                ctx.set_fonts(fonts::behind(self.fonts.clone(), &self.added));
+                ctx.request_repaint();
+            }
+            return;
+        };
+        ctx.set_fonts(fonts::behind(fonts.clone(), &self.added));
+        self.fonts = fonts;
+        let how = if look.backdrop.is_some_and(|b| b.tile) { TextureOptions::LINEAR_REPEAT } else { TextureOptions::LINEAR };
+        self.backs = backs.map(|image| Some(ctx.load_texture("behind", image?, how)));
+        self.next = Some(look);
+        ctx.request_repaint();
+    }
+
+    /// Asks for the next frame: at once while something moves or a look waits, else in
+    /// `again` seconds or when a line that follows the clock is due.
+    fn wake(&self, ctx: &egui::Context, moving: bool, again: Option<f64>) {
+        if moving || self.wardrobe.ready() {
+            ctx.request_repaint();
+        } else {
+            // The link asks for a frame when something changed; this one is for
+            // the lines that follow the clock alone.
+            ctx.request_repaint_after(Duration::from_secs(if screen::follows_clock(ctx) { 1 } else { 20 }));
+        }
+        if let Some(seconds) = again {
+            ctx.request_repaint_after(Duration::from_secs_f64(seconds));
         }
     }
 
     fn theme(&mut self, ctx: &egui::Context) {
-        self.tokens = tokens_for(ctx, self.prefs.theme);
+        self.tokens = tokens_for(ctx, self.look, self.prefs.theme);
+        self.link.programs.drawn_dark(self.tokens.dark);
         if self.applied != Some(self.tokens.dark) {
             self.applied = Some(self.tokens.dark);
             apply(ctx, &self.tokens);
@@ -73,6 +148,21 @@ impl App {
                 self.draft = saved.clone();
             }
             self.draft_base = saved;
+        }
+    }
+
+    /// Reads the window's own choices again when a plugin changed them. A language
+    /// whose plugin went is drawn as the desktop asks.
+    fn follow_plugins(&mut self, snap: &Snapshot) {
+        if snap.plugins.window != self.window {
+            self.window = snap.plugins.window;
+            self.prefs = Prefs::load(&self.prefs_path);
+        }
+        if !Lang::all().iter().any(|l| l.0 == self.prefs.lang) {
+            self.prefs.lang = Lang::of_desktop();
+        }
+        if !snap.plugins.has("expert") {
+            self.prefs.expert = false;
         }
     }
 
@@ -100,7 +190,18 @@ impl App {
         for o in orders {
             self.link.send(o);
         }
+        let look = self.wardrobe.saved();
         let mut changed = (expert, mine) != (self.prefs.expert, self.prefs.mine);
+        // A look worn for this time alone leaves the saved one as it is.
+        if look.is_some() && look != self.prefs.look {
+            self.prefs.look = look;
+            changed = true;
+        }
+        let over = self.wardrobe.saved_over();
+        if over != self.prefs.over {
+            self.prefs.over = over;
+            changed = true;
+        }
         (self.prefs.expert, self.prefs.mine) = (expert, mine);
         if let Some(l) = new_lang {
             self.prefs.lang = l;
@@ -132,21 +233,51 @@ impl App {
     }
 }
 
+/// The look's picture over the ground of the page: once across it, or side by side.
+fn behind(ui: &Ui, t: &Tokens, back: &TextureHandle) {
+    let Some(how) = t.look.backdrop else { return };
+    let [paper, night] = how.strength;
+    let tint = Color32::WHITE.gamma_multiply(if t.dark { night } else { paper });
+    let (room, size) = (ui.max_rect(), back.size_vec2());
+    let uv = if how.tile {
+        // Drawn at two pixels a point, as sharp as most screens.
+        Rect::from_min_size(pos2(0.0, 0.0), room.size() / (size / 2.0))
+    } else {
+        // All of the room, and what is over cut off at both ends.
+        let k = (room.width() / size.x).max(room.height() / size.y);
+        Rect::from_center_size(pos2(0.5, 0.5), vec2(room.width() / (size.x * k), room.height() / (size.y * k)))
+    };
+    ui.painter().image(back.id(), room, uv, tint);
+}
+
 /// The window of the first screen, a page, or the manual over them.
-fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
+fn window(ui: &mut Ui, cx: &mut Cx<'_>, back: Option<&TextureHandle>) {
     let t = cx.t;
     let side = screen::side(ui.available_width());
     let page = Margin { left: side, right: side, top: 0, bottom: 0 };
     // The picture stands in the dark, its own light in the middle.
     let reading = screen::manual::reading(ui.ctx());
     let picture = !reading && screen::on_picture(ui, cx);
-    if screen::has_foot(ui, cx) && !reading {
+    let aside = screen::around(ui, cx);
+    let foot = screen::has_foot(ui, cx) && !reading;
+    if foot {
         let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
         Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, cx));
     }
     let ground = if picture { screen::home::ground(&t) } else { t.ground };
     screen::update::panel(ui, cx, ground);
     CentralPanel::default().frame(Frame::new().fill(ground)).show(ui, |ui| {
+        let corner = ui.max_rect().min;
+        if let Some(back) = back.filter(|_| ground == t.ground) {
+            behind(ui, &t, back);
+        }
+        if aside > 0.0 {
+            screen::aside(ui, cx, corner);
+        }
+        // The picture goes on behind the ways beside it; a page begins after them.
+        let from = if picture && screen::picture_behind(&t) { 0.0 } else { aside };
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect().with_min_x(corner.x + from)));
+        let ui = &mut ui;
         // The manual has a scroll of its own, so the page behind it stays where it was.
         if reading {
             screen::manual::window(ui, cx);
@@ -154,7 +285,7 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             // The mark's light at the top left, scrolling away with the page as on the sites.
-            if !picture {
+            if !picture && tokens::page_light(&t).iter().any(|k| *k > 0.0) {
                 crate::ui::face::page_light(ui.painter(), ui.max_rect().min, ui.max_rect().width(), &t);
             }
             Frame::new().inner_margin(page).show(ui, |ui| screen::draw(ui, cx));
@@ -163,19 +294,29 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
 }
 
 impl eframe::App for App {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.link.programs.end();
+        crate::link::closed(&self.home);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        // New fonts apply from the next frame, and the first frame has none to draw with.
-        if !self.fonts_set {
-            self.fonts_set = true;
-            ctx.set_fonts(fonts::definitions());
-            ctx.request_repaint();
+        self.wear_plugins();
+        self.change_look(&ctx);
+        // The first frame has no font to draw with.
+        if !self.begun {
+            self.begun = true;
             return;
         }
+        let now = ctx.input(|i| i.time);
+        let again = self.wardrobe.pass(now);
+        self.wardrobe.key(&ctx);
         self.theme(&ctx);
+        self.wardrobe.bar(ui, self.prefs.lang, self.tokens.dark, now);
         let t = self.tokens;
         let snap = self.link.snapshot();
         self.follow(&snap);
+        self.follow_plugins(&snap);
         let ring = self.ring(ctx.input(|i| i.time), &snap);
         let (mut expert, mut mine) = (self.prefs.expert, self.prefs.mine);
         let mut cx = Cx {
@@ -191,18 +332,170 @@ impl eframe::App for App {
             home: &self.home,
             orders: Vec::new(),
             ring,
+            worn: self.wardrobe.known(),
+            ask: None,
             guess: self.guess.as_ref(),
+            programs: &self.link.programs,
         };
-        window(ui, &mut cx);
+        let [paper, night] = &self.backs;
+        window(ui, &mut cx, if t.dark { night } else { paper }.as_ref());
         let (orders, new_lang, new_theme) = (std::mem::take(&mut cx.orders), cx.new_lang, cx.new_theme);
+        if let Some(ask) = cx.ask.take() {
+            self.wardrobe.ask(ask);
+            ctx.request_repaint();
+        }
         self.hand_on(orders, (expert, mine), new_lang, new_theme);
         self.change_over(&ctx, &snap);
-        if ring.is_some() {
-            ctx.request_repaint();
-        } else {
-            // The link asks for a frame when something changed; this one is for
-            // the lines that follow the clock alone.
-            ctx.request_repaint_after(Duration::from_secs(if screen::follows_clock(&ctx) { 1 } else { 20 }));
+        self.wake(&ctx, ring.is_some(), again);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::{Lang, tr};
+    use crate::link::Node;
+    use crate::status::{Name, Status};
+    use crate::ui::look::file;
+    use std::sync::Arc;
+
+    fn status(people: usize) -> Status {
+        let name = |i: usize| Name {
+            id: format!("3331xvulpnmqgfu0zy9hkqwqauf9vt{i:03}"),
+            own: i == 0,
+            believer: true,
+            praying: i % 3 != 2,
+            took: i == 1,
+            present: 7 * i as u64,
+            ..Name::default()
+        };
+        Status {
+            now: 1_800_000_000,
+            epoch: 90_090,
+            net: 19_980,
+            contact_age: Some(5),
+            exact: true,
+            took_leaf: (2, 2),
+            names: Arc::new((0..people).map(name).collect()),
+            ..Status::default()
+        }
+    }
+
+    /// What the node says, and the words the first screen must have then.
+    fn states() -> Vec<(Snapshot, Option<&'static str>)> {
+        let base = Snapshot { node: Node::Running, has_identity: true, ..Snapshot::default() };
+        let of = |s: Status| Snapshot { status: Some(s), ..base.clone() };
+        vec![
+            (of(status(9)), None),
+            (of(Status { transport: Some(("arti".into(), false)), held: Some("arti".into()), ..status(80) }), Some("home.tor_off")),
+            (of(Status { vpn: Some(("wg0".into(), false)), ..status(3) }), Some("home.vpn_off")),
+            (Snapshot { node: Node::Stopped, ..base.clone() }, Some("home.off")),
+            (Snapshot::default(), None),
+        ]
+    }
+
+    /// Every pair of kinds is met: the frame's three in full, the rest turning at their own pace.
+    fn looks() -> Vec<String> {
+        let mut out = Vec::new();
+        let pick = |of: &[&str], i: usize| of.get(i % of.len()).copied().unwrap_or_default().to_string();
+        for i in 0..36 {
+            let kind = pick(&["lights", "pillars"], i / 6);
+            let own = if kind == "lights" {
+                format!("waits = \"{}\"\nshape = \"{}\"\n", pick(&["around", "in-place"], i / 2), pick(&["round", "square"], i / 3))
+            } else {
+                String::new()
+            };
+            out.push(format!(
+                "format = 1\n[size]\nsentence = [48, 44]\ntitle = 44\nheader = 88\n[frame]\nmenu = \"{}\"\nconnection = \"{}\"\nrows = \"{}\"\nheads = \"{}\"\nmarks = \"{}\"\naccent = \"{}\"\nemphasis = \"{}\"\nsentences = \"{}\"\n[corner]\nstyle = \"{}\"\n[picture]\nkind = \"{kind}\"\n{own}",
+                pick(&["top", "side", "bottom"], i),
+                pick(&["words", "line"], i / 3),
+                pick(&["card", "rail", "plain"], i / 2 + i / 9),
+                pick(&["card", "large", "drawing"], i / 4 + i / 3),
+                pick(&["round", "square"], i / 5),
+                pick(&["planes", "flat"], i / 7),
+                pick(&["weight", "ink"], i / 4),
+                pick(&["full", "short"], i / 2),
+                pick(&["round", "cut"], i / 3),
+            ));
+        }
+        out
+    }
+
+    /// Draws `page` a few times; the last frame's nodes for a reader of the screen: what
+    /// each says, whether it is pressed, and where it is.
+    fn drawn(ctx: &egui::Context, look: &'static Look, snap: &Snapshot, lang: Lang, dark: bool, size: [f32; 2]) -> Vec<(String, bool, Rect)> {
+        let programs = crate::programs::Programs::new(std::sync::mpsc::channel().0, Arc::new(|| {}));
+        let (mut expert, mut mine, mut scene) = (false, dark, screen::home::Scene::default());
+        let mut draft = Draft::of(&n333_run_std::Settings::default(), "");
+        let t = look.tokens(dark);
+        apply(ctx, &t);
+        let mut out = Vec::new();
+        for frame in 0..3_u8 {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size.into())),
+                time: Some(f64::from(frame)),
+                ..egui::RawInput::default()
+            };
+            let full = ctx.run_ui(input, |ui| {
+                let mut cx = Cx {
+                    lang,
+                    t,
+                    snap,
+                    expert: &mut expert,
+                    mine: &mut mine,
+                    scene: &mut scene,
+                    new_lang: None,
+                    new_theme: None,
+                    draft: &mut draft,
+                    home: std::path::Path::new("/nowhere"),
+                    orders: Vec::new(),
+                    ring: None,
+                    worn: Some(("one".into(), true)),
+                    ask: None,
+                    guess: None,
+                    programs: &programs,
+                };
+                window(ui, &mut cx, None);
+            });
+            out = full
+                .platform_output
+                .accesskit_update
+                .iter()
+                .flat_map(|u| u.nodes.iter())
+                .filter_map(|(_, n)| {
+                    let b = n.bounds()?;
+                    #[allow(clippy::cast_possible_truncation, reason = "points of a window")]
+                    let place = Rect::from_min_max(pos2(b.x0 as f32, b.y0 as f32), pos2(b.x1 as f32, b.y1 as f32));
+                    let words = n.label().or_else(|| n.value()).unwrap_or_default().to_string();
+                    Some((words, n.supports_action(egui::accesskit::Action::Click), place))
+                })
+                .collect();
+            full.drop_without_applying_deltas();
+        }
+        out
+    }
+
+    #[test]
+    fn every_kind_goes_with_every_other() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        ctx.set_fonts(crate::ui::fonts::own());
+        for (i, text) in looks().iter().enumerate() {
+            let look: &'static Look = Box::leak(Box::new(file::of_text(text)));
+            for (j, size) in [[1100.0, 820.0], [410.0, 700.0], [320.0, 568.0], [760.0, 480.0]].into_iter().enumerate() {
+                for (k, (snap, words)) in states().iter().enumerate().filter(|(k, _)| (i + j + k) % 5 == 0) {
+                    let (lang, dark) = (if (i + k) % 2 == 0 { Lang::En } else { Lang::Ko }, (i / 2 + j) % 2 == 0);
+                    let nodes = drawn(&ctx, look, snap, lang, dark, size);
+                    let at = format!("{size:?} state {k} in\n{text}");
+                    if let Some(key) = words {
+                        assert!(nodes.iter().any(|(w, ..)| w.contains(tr(lang, key))), "{key} is not said: {at}");
+                    }
+                    for (word, pressed, rect) in &nodes {
+                        let there = !pressed || rect.width() < 1.0 || (rect.left() > -1.0 && rect.right() < size[0] + 1.0);
+                        assert!(there, "\"{word}\" is cut off at {rect:?}: {at}");
+                    }
+                }
+            }
         }
     }
 }

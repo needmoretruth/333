@@ -12,6 +12,8 @@ publish = false
 # Fonts: reads WOFF2, makes a static instance of a variable font, subsets (Apache-2.0).
 allsorts = { version = "0.17", default-features = false, features = ["flate2_rust"] }
 
+# The syllables KS X 1001 holds, by decoding its rows (MIT OR Apache-2.0 AND BSD-3-Clause).
+encoding_rs = "0.8.44"
 # The list of a whole copy, as the module that hands it on reads it.
 n333-modkit = { path = "../../crates/modkit" }
 # The writings as pages (MIT).

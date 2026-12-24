@@ -7,6 +7,9 @@
 //! on|off`), apply settings (the node reads them at start, so it restarts). It
 //! also installs the modules the app arrived with (see [`bundled_dir`]).
 
+mod plugged;
+
+use crate::programs::Programs;
 use crate::status::Status;
 use n333_modkit::kept::{self, Place};
 use n333_modkit::manifest::{self, Manifest};
@@ -20,6 +23,9 @@ use std::process::Output;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+pub(crate) use plugged::closed;
+pub use plugged::{GET as GET_PLUGIN, renames};
 
 /// How often the status is read.
 const EVERY: Duration = Duration::from_secs(1);
@@ -95,6 +101,8 @@ pub struct Snapshot {
     /// This node's prayers that other nodes took, oldest first
     /// (`n333_run_std::prayers`).
     pub prayers: Arc<Vec<Prayer>>,
+    /// The plugins ([`crate::plugins`]).
+    pub plugins: crate::plugins::View,
 }
 
 impl Snapshot {
@@ -170,18 +178,28 @@ pub enum Order {
     Update(crate::update::Ask),
     /// The user has read what the last change of version came to.
     Read,
+    /// What the user asked of the plugins ([`crate::plugins`]).
+    Plugin(crate::plugins::Ask),
+    /// The program `.0` of a plugin gives the setting `.1` the value `.2`.
+    Said(String, String, String),
+    /// A program asks for new Tor circuits.
+    NewCircuits,
+    /// The program `.0` of a plugin shows a notice of the system: its heading and words.
+    Notice(n333_plugin::manifest::Text, String, String),
 }
 
 /// The handle the window holds.
 pub struct Link {
     shared: Arc<Mutex<Snapshot>>,
     orders: Sender<Order>,
+    /// The programs of the plugins.
+    pub programs: Programs,
 }
 
 impl Link {
     /// Starts the thread. `repaint` is called whenever the snapshot changed.
     #[must_use]
-    pub fn start(home: PathBuf, nano: PathBuf, auto_start: bool, repaint: Box<dyn Fn() + Send>) -> Self {
+    pub fn start(home: PathBuf, nano: PathBuf, auto_start: bool, repaint: Box<dyn Fn() + Send + Sync>) -> Self {
         let home = Home::new(home);
         // Known before the first frame: a window that is about to start its node
         // says so, and not for a blink that the node is off.
@@ -189,7 +207,11 @@ impl Link {
         let node = if starts { Node::Starting } else { Node::default() };
         let shared = Arc::new(Mutex::new(Snapshot { node, has_identity: named(&home), ..Snapshot::default() }));
         let (orders, rx) = channel();
+        let repaint: Arc<dyn Fn() + Send + Sync> = Arc::from(repaint);
+        let programs = Programs::new(orders.clone(), Arc::clone(&repaint));
         let mut worker = Worker {
+            plugged: plugged::Plugged::new(&home.dir, Some(programs.clone())),
+            orders: orders.clone(),
             home,
             nano,
             started: starts.then(Instant::now),
@@ -201,7 +223,7 @@ impl Link {
             shown: Snapshot::default(),
         };
         std::thread::spawn(move || worker.run(&rx, starts));
-        Self { shared, orders }
+        Self { shared, orders, programs }
     }
 
     /// A copy of what the thread knows now.
@@ -221,13 +243,15 @@ impl Link {
 pub(crate) fn settle(home: &Path, nano: &Path) {
     let shared = Arc::new(Mutex::new(Snapshot::default()));
     let mut w = Worker {
+        plugged: plugged::Plugged::new(home, None),
+        orders: channel().0,
         home: Home::new(home.to_path_buf()),
         nano: nano.to_path_buf(),
         started: None,
         bundled_done: false,
         window: None,
         shared,
-        repaint: Box::new(|| ()),
+        repaint: Arc::new(|| ()),
         prayers: (None, Arc::default()),
         shown: Snapshot::default(),
     };
@@ -305,7 +329,11 @@ struct Worker {
     /// Held while this window is open ([`crate::update::hold_window`]).
     window: Option<std::fs::File>,
     shared: Arc<Mutex<Snapshot>>,
-    repaint: Box<dyn Fn() + Send>,
+    repaint: Arc<dyn Fn() + Send + Sync>,
+    /// Where the window's orders come from: a thread's answer can be one.
+    orders: Sender<Order>,
+    /// The plugins ([`plugged`]).
+    plugged: plugged::Plugged,
     /// The prayers' file as last read: when it was changed and what it said.
     prayers: (Option<(std::time::SystemTime, u64)>, Arc<Vec<Prayer>>),
     /// What the screen showed after the last look ([`Snapshot::shows_as`]).
@@ -322,6 +350,8 @@ impl Worker {
         self.with(|s| (s.can_tor, s.update.after) = (can_tor, after));
         self.refresh();
         self.set_up();
+        // Before the node starts: it goes the way they say from its first packet.
+        self.plugins_open();
         if starts && self.peek(|s| s.node != Node::Running) {
             self.start();
         }
@@ -367,6 +397,10 @@ impl Worker {
                 Ok(Order::Enter(entry)) => self.enter(&entry),
                 Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
                 Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
+                Ok(Order::Plugin(ask)) => self.plugin(ask),
+                Ok(Order::NewCircuits) => self.new_circuits(),
+                Ok(Order::Said(path, name, value)) => self.plugin_said(&path, name, value),
+                Ok(Order::Notice(whose, title, text)) => crate::update::notice_of(&self.home.dir, &whose, &title, &text),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -374,6 +408,7 @@ impl Worker {
             self.install_bundled();
             self.apply_defaults();
             self.forget_search();
+            self.plug();
         }
     }
 
