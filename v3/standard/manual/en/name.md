@@ -36,7 +36,7 @@ Add one here with a button. For another computer, make a node file, bring it the
 
 <!-- more -->
 
-Nodes on one computer share the program and its connections, so one more takes little. They also stop together when the computer is off. Nodes on several computers go on when one of them is off.
+Nodes on one computer share the program and its connections, so one more takes little. They also stop together when the computer is off. Nodes on several computers go on when one of them is off. The page lists those on other computers too.
 
 The first node carries your name and cannot be removed. Any other can. It then stops praying, and other believers see it as a node that was switched off. Its files stay in the folder `removed-nodes` in the node's folder.
 

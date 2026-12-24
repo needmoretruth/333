@@ -62,6 +62,7 @@ pub(super) fn close(ui: &Ui) {
 /// One of the two names, under what it is.
 fn one(ui: &mut Ui, cx: &Cx<'_>, key: &str, id: &str) {
     let (lang, t) = (cx.lang, cx.t);
+    ui.add_space(8.0);
     row(
         ui,
         t.look.row,
@@ -75,6 +76,7 @@ fn one(ui: &mut Ui, cx: &Cx<'_>, key: &str, id: &str) {
         },
         |ui| widgets::copy(ui, &t, id, (tr(lang, "copy"), tr(lang, "copied"))),
     );
+    ui.add_space(8.0);
 }
 
 /// The page.
@@ -120,9 +122,7 @@ fn backup(ui: &mut Ui, cx: &Cx<'_>, text: &mut String) {
 fn pick(ui: &mut Ui, cx: &mut Cx<'_>, own: String) {
     let (lang, t) = (cx.lang, cx.t);
     card(ui, &t, |ui| {
-        ui.add_space(6.0);
         one(ui, cx, "move.now", &own);
-        ui.add_space(6.0);
     });
     section(ui, &t, tr(lang, "move.next"));
     let here = matches!(cx.snap.backup, Some(Place::Computer | Place::Folder));
@@ -182,7 +182,7 @@ fn moved(ui: &mut Ui, cx: &mut Cx<'_>, old: &str, new: &str) {
         one(ui, cx, "move.next", new);
         divider(ui, &t);
         one(ui, cx, "move.old", old);
-        ui.add_space(12.0);
+        ui.add_space(8.0);
         let done = button(ui, &t, tr(lang, "backup.done"), true, true).clicked();
         ui.add_space(16.0);
         done

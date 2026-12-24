@@ -107,6 +107,15 @@ fn invite_id() -> Id {
     Id::unique("first-invite-text")
 }
 
+fn restore_id() -> Id {
+    Id::unique("first-restore-text")
+}
+
+/// The node file chosen.
+fn node_id() -> Id {
+    Id::unique("first-node-path")
+}
+
 /// Set to bring the backup's field, or why a restore failed, into view.
 fn seek_id() -> Id {
     Id::unique("first-seek")
@@ -369,6 +378,18 @@ fn go_on(ui: &mut Ui, cx: &Cx<'_>, name: &str) -> Option<Entry> {
     Some(Entry { invite, backup: Some(Secret(name.to_string())), ..Entry::by(pick) })
 }
 
+/// What the button at the foot begins: a new name, or what was chosen above it. Someone
+/// who pasted an invitation, chose a node file or typed a backup means that, whichever
+/// button they press.
+fn given(ui: &Ui, pick: Pick) -> Entry {
+    let text = |id: Id| ui.data(|d| d.get_temp::<String>(id)).map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    let backup = text(restore_id()).filter(|b| b.contains("333backup1"));
+    if backup.is_some() {
+        ui.data_mut(|d| d.remove::<String>(restore_id()));
+    }
+    Entry { invite: text(invite_id()), node: text(node_id()).filter(|_| backup.is_none()), backup: backup.map(Secret), ..Entry::by(pick) }
+}
+
 /// Making a new name: the way to connect, the name, and the button (or the
 /// buttons of Tor's own panel), the name under `title`; an invitation and a backup under it.
 fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool, title: &str) -> Option<Entry> {
@@ -385,7 +406,7 @@ fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool, title: &str) -> Option<Entry> {
     } else {
         let pick = picked(&asked);
         if go(ui, Foot { key: "first.enter", ready: pick.is_some(), hint: way::untouched(ui) }) {
-            entry = pick.clone().map(Entry::by);
+            entry = pick.map(|p| given(ui, p));
         }
     }
     // The task of the moment first: making a name. Joining by an invitation and
@@ -468,7 +489,7 @@ fn node_file(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<String> {
     section(ui, &t, tr(lang, "first.node"));
     para(ui, &t, tr(lang, "first.node.about"));
     ui.add_space(12.0);
-    let kept = id.with("path");
+    let kept = node_id();
     if let Some(path) = super::plugins::picked(ui, id).or_else(|| super::plugins::written(ui, cx, id, "share.path.given")) {
         ui.data_mut(|d| d.insert_temp(kept, path));
     }
@@ -504,7 +525,7 @@ fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str, title: &str) {
 fn restore(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<Secret> {
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "first.restore"));
-    let id = Id::unique("first-restore-text");
+    let id = restore_id();
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
     let typed = text.contains("333backup1");
     let go = row(
