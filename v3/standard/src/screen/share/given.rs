@@ -7,7 +7,6 @@ use super::{EXPORT, GET, Here, TAKE, find, job, refuses, runs, trouble, value, w
 use crate::catalog::{say, tr};
 use crate::jobs::Done;
 use crate::ui::fonts::strong;
-use crate::ui::tokens;
 use crate::ui::widgets::{button, edge_button, field, note, panel, para, section};
 use egui::{Id, Label, RichText, Ui};
 
@@ -71,7 +70,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
             (_, true) => "share.given.about",
             _ => "share.given.choose",
         };
-        note(ui, RichText::new(tr(lang, about)).size(tokens::TEXT).color(t.ink));
+        note(ui, RichText::new(tr(lang, about)).size(t.look.text).color(t.ink));
         ui.add_space(4.0);
         para(ui, &t, tr(lang, "share.take.about"));
         ui.add_space(16.0);
@@ -86,8 +85,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
         ui.min_rect()
     });
     if choose::held_over(ui) {
-        let round = egui::CornerRadius::same(tokens::RADIUS_CARD);
-        ui.painter().rect_stroke(shown.expand(f32::from(tokens::CARD_X)), round, egui::Stroke::new(2.0, t.seal), egui::StrokeKind::Inside);
+        t.look.card.line(ui.painter(), shown.expand(f32::from(t.look.card_x)), egui::Stroke::new(2.0, t.seal), egui::StrokeKind::Inside);
     }
     ui.data_mut(|d| d.insert_temp(by_hand_id, by_hand));
 }
@@ -95,7 +93,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
 /// A copy found on a drive, and the button that takes it.
 fn on_a_drive(ui: &mut Ui, cx: &mut Cx<'_>, version: &str, path: &str) {
     let (lang, t) = (cx.lang, cx.t);
-    note(ui, RichText::new(say(lang, "share.found", &[version])).size(tokens::TEXT).color(t.ink));
+    note(ui, RichText::new(say(lang, "share.found", &[version])).size(t.look.text).color(t.ink));
     ui.add_space(4.0);
     para(ui, &t, path);
     ui.add_space(12.0);
@@ -123,7 +121,7 @@ fn pick(ui: &mut Ui, cx: &Cx<'_>, ask_id: Id) {
 fn came(ui: &mut Ui, cx: &Cx<'_>, j: &Done) {
     let (lang, t) = (cx.lang, cx.t);
     let head = |ui: &mut Ui, text: &str, colour| {
-        ui.add(Label::new(RichText::new(text).family(strong()).size(tokens::SECTION).color(colour)).wrap());
+        ui.add(Label::new(RichText::new(text).family(strong()).size(t.look.section).color(colour)).wrap());
     };
     if !j.ok {
         if refuses(&j.said) {
@@ -134,7 +132,7 @@ fn came(ui: &mut Ui, cx: &Cx<'_>, j: &Done) {
         }
         // Not checked is not wrong.
         let open = value(&j.said, "trouble").is_some_and(|r| r.starts_with("unproven") || r.starts_with("no-list"));
-        ui.add(Label::new(RichText::new(trouble(cx, &j.said, false)).size(tokens::LABEL).color(if open { t.ink } else { t.bad })).wrap());
+        ui.add(Label::new(RichText::new(trouble(cx, &j.said, false)).size(t.look.label).color(if open { t.ink } else { t.bad })).wrap());
         return;
     }
     let version = |key: &str| value(&j.said, key).map(|v| v.split(' ').next().unwrap_or_default().to_string());
@@ -151,7 +149,7 @@ fn came(ui: &mut Ui, cx: &Cx<'_>, j: &Done) {
         if !what.is_empty() {
             ui.add_space(8.0);
             let colour = if key.starts_with("un") { t.dim } else { t.bad };
-            ui.add(Label::new(RichText::new(say(lang, &format!("share.took.{key}"), &[&what])).size(tokens::LABEL).color(colour)).wrap());
+            ui.add(Label::new(RichText::new(say(lang, &format!("share.took.{key}"), &[&what])).size(t.look.label).color(colour)).wrap());
         }
     }
     if let Some(n) = version("own") {

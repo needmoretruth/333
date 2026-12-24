@@ -14,6 +14,9 @@ use std::process::Command;
 /// What this version made better, as the app tells its user before the update.
 const NEWS: &str = "packaging/copy/333-news.txt";
 
+/// The list of the plugins 333 made (`333-plugin release`).
+const PLUGINS: &str = "333-plugins.txt";
+
 /// The writings: the page's name, where its text lies in the source, its title
 /// and language.
 const WRITINGS: [(&str, &str, &str, &str); 13] = [
@@ -78,6 +81,7 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
     for f in starting(release, "333-app.")? {
         install(&f, &out.join("app").join(f.file_name().unwrap_or_default()), 0o644)?;
     }
+    plugins(release, &out)?;
     source(repo, rev, version, &out)?;
     let shown = |path: &str| output(Command::new("git").arg("-C").arg(repo).args(["show", &format!("{rev}:{path}")]));
     for (page, path, title, lang) in WRITINGS {
@@ -101,7 +105,25 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
         return Err(format!("the list does not read back as {HEADER}"));
     }
     put(&out.join(TEXT_NAME), text.as_bytes(), 0o644)?;
-    println!("{}: {} files, {} bytes", out.display(), list.files.len(), list.size());
+    n333_modkit::outln!("{}: {} files, {} bytes", out.display(), list.files.len(), list.size());
+    Ok(())
+}
+
+/// The plugins 333 made, with the list the app reads and their pictures.
+fn plugins(release: &Path, out: &Path) -> Result {
+    let list = release.join(PLUGINS);
+    if !list.is_file() {
+        return Ok(());
+    }
+    install(&list, &out.join("plugins").join(PLUGINS), 0o644)?;
+    let names: Vec<String> = std::fs::read_dir(release).map_err(at(release))?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    for id in names.iter().filter_map(|n| n.strip_suffix(".333plugin")) {
+        // `ID.png`, and `ID.ko.png` of another language.
+        let its = |n: &&String| n.strip_prefix(id).is_some_and(|rest| rest == ".333plugin" || rest.starts_with('.') && rest.ends_with(".png"));
+        for n in names.iter().filter(its) {
+            install(&release.join(n), &out.join("plugins").join(n), 0o644)?;
+        }
+    }
     Ok(())
 }
 

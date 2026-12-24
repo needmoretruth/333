@@ -175,10 +175,10 @@ fn plugged(ui: &Ui) -> bool {
 /// The two lines of `words`, the first in the text's size.
 fn said(ui: &mut Ui, cx: &Cx<'_>, (head, under): &(String, String)) {
     let t = cx.t;
-    widgets::note(ui, RichText::new(head).size(tokens::TEXT).color(t.ink));
+    widgets::note(ui, RichText::new(head).size(t.look.text).color(t.ink));
     if !under.is_empty() {
         ui.add_space(2.0);
-        widgets::note(ui, RichText::new(under).size(tokens::META).color(t.dim));
+        widgets::note(ui, RichText::new(under).size(t.look.meta).color(t.dim));
     }
 }
 
@@ -198,7 +198,7 @@ fn ended(ui: &mut Ui, cx: &Cx<'_>, job: &Done, board: &Board) {
     }
     ui.add_space(tokens::GAP);
     let colour = if job.ok { t.ink } else { t.bad };
-    ui.add(egui::Label::new(RichText::new(text).size(tokens::META).color(colour)).wrap().selectable(true));
+    ui.add(egui::Label::new(RichText::new(text).size(t.look.meta).color(colour)).wrap().selectable(true));
 }
 
 /// What to say while nothing looks for a board, "" for nothing: the module is
@@ -224,7 +224,7 @@ fn progress(ui: &mut Ui, cx: &Cx<'_>, percent: Option<u8>) {
 pub(super) fn panel(ui: &mut Ui, cx: &mut Cx<'_>, on: bool) {
     if let Some(key) = idle(ui, cx, on) {
         if !key.is_empty() {
-            widgets::note(ui, RichText::new(tr(cx.lang, key)).size(tokens::META).color(cx.t.dim));
+            widgets::note(ui, RichText::new(tr(cx.lang, key)).size(cx.t.look.meta).color(cx.t.dim));
             ui.add_space(tokens::GAP + 4.0);
         }
         return;
@@ -336,7 +336,7 @@ fn wifi(ui: &mut Ui, cx: &Cx<'_>, named: bool) -> Option<Job> {
     let mut ssid: String = ui.data(|d| d.get_temp(ssid_id)).unwrap_or_default();
     let mut pass: String = ui.data(|d| d.get_temp(pass_id)).unwrap_or_default();
     ui.add_space(tokens::GAP + 4.0);
-    widgets::note(ui, RichText::new(tr(lang, "board.wifi.about")).size(tokens::META).color(t.dim));
+    widgets::note(ui, RichText::new(tr(lang, "board.wifi.about")).size(t.look.meta).color(t.dim));
     ui.add_space(tokens::GAP);
     field(ui, &t, &mut ssid, tr(lang, "board.ssid"), ui.available_width(), 1);
     ui.add_space(tokens::GAP);

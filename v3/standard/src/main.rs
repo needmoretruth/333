@@ -12,7 +12,9 @@
 //! ```text
 //! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang en|ko]
 //!              [--theme system|dark|light] [--expert on|off] [--size WxH]
-//!              [--manual PAGE]
+//!              [--manual PAGE] [--page PAGE] [--look DIR|standard] [--wear DIR]
+//!              [FILE.333plugin]
+//! 333-standard --check-look DIR   (says what is wrong in a look: v3/spec/look.md)
 //! 333-standard --version
 //! 333-standard [--home DIR] --tell | --update-now | --settle   (no window: see
 //!              n333_standard::update)
@@ -25,6 +27,7 @@
 use n333_standard::catalog::{Lang, say, tr};
 use n333_standard::prefs::Prefs;
 use n333_standard::ui::theme::Theme;
+use n333_standard::wear::{self, Start};
 use n333_standard::{app, link, update};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -49,6 +52,10 @@ struct Args {
     /// What to do instead of opening a window.
     unseen: Option<fn(&std::path::Path, &std::path::Path)>,
     manual: Option<String>,
+    page: Option<String>,
+    /// A plugin's file to look into.
+    plugin: Option<PathBuf>,
+    look: Start,
 }
 
 /// The `333-nano` beside this program, else the one on the PATH.
@@ -64,7 +71,20 @@ fn size(word: &str) -> Option<[f32; 2]> {
 
 fn args() -> Result<Args, String> {
     let home = n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"));
-    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None, unseen: None, manual: None };
+    let mut a = Args {
+        home,
+        nano: nano_beside(),
+        start: true,
+        lang: None,
+        theme: None,
+        expert: None,
+        size: None,
+        unseen: None,
+        manual: None,
+        page: None,
+        plugin: None,
+        look: Start::Saved,
+    };
     let mut it = std::env::args().skip(1);
     while let Some(w) = it.next() {
         let mut value = || it.next().ok_or_else(|| w.clone());
@@ -76,10 +96,17 @@ fn args() -> Result<Args, String> {
             "--theme" => a.theme = Some(Theme::of_word(&value()?).ok_or_else(|| w.clone())?),
             "--expert" => a.expert = Some(value()? == "on"),
             "--size" => a.size = Some(size(&value()?).ok_or_else(|| w.clone())?),
+            "--look" => {
+                let word = value()?;
+                a.look = if word == "standard" { Start::Own } else { Start::Once(PathBuf::from(word)) };
+            }
+            "--wear" => a.look = Start::Try(PathBuf::from(value()?)),
             "--tell" => a.unseen = Some(update::tell),
             "--update-now" => a.unseen = Some(update::unseen),
             "--settle" => a.unseen = Some(update::settle),
             "--manual" => a.manual = Some(value()?),
+            "--page" => a.page = Some(value()?),
+            _ if !w.starts_with('-') && w.ends_with(&format!(".{}", n333_plugin::ENDING)) => a.plugin = Some(PathBuf::from(w)),
             _ => return Err(w),
         }
     }
@@ -100,18 +127,51 @@ fn viewport(title: &str, size: Option<[f32; 2]>) -> egui::ViewportBuilder {
         .with_icon(icon())
 }
 
+/// `--check-look DIR`: says what is wrong in a look and opens no window.
+fn check_look(lang: Lang) -> Option<ExitCode> {
+    let mut words = std::env::args_os().skip(1);
+    if let (Some(word), Some(dir), None) = (words.next(), words.next(), words.next())
+        && word == "--check-look"
+    {
+        let (lines, fine) = wear::checked(std::path::Path::new(&dir), lang);
+        n333_modkit::outln!("{}", lines.join("\n"));
+        return Some(if fine { ExitCode::SUCCESS } else { ExitCode::FAILURE });
+    }
+    None
+}
+
+/// The app, on the page and with the plugin it was asked to open with.
+fn begin(ctx: &egui::Context, a: Args, prefs: Prefs) -> app::App {
+    if let Some(page) = a.manual {
+        n333_standard::screen::manual::open_at(ctx, &page);
+    }
+    if let Some(page) = a.page {
+        n333_standard::screen::pages::open_at(ctx, &page);
+    }
+    let again = ctx.clone();
+    let link = link::Link::start(a.home.clone(), a.nano, a.start, Box::new(move || again.request_repaint()));
+    if let Some(file) = a.plugin {
+        n333_standard::screen::pages::open_at(ctx, "plugins");
+        link.send(link::Order::Plugin(n333_standard::plugins::Ask::Look(file)));
+    }
+    app::App::new(link, a.home, prefs, a.look)
+}
+
 fn main() -> ExitCode {
     // Asked by the program that installs, to see that this one runs here.
     if std::env::args().skip(1).eq(["--version"]) {
-        println!("333-standard {}", update::VERSION);
+        n333_modkit::outln!("333-standard {}", update::VERSION);
         return ExitCode::SUCCESS;
     }
     let lang = Lang::of_desktop();
+    if let Some(code) = check_look(lang) {
+        return code;
+    }
     let a = match args() {
         Ok(a) => a,
         Err(word) => {
-            eprintln!("{}", say(lang, "cli.bad", &[&word]));
-            eprintln!("{}", tr(lang, "cli.usage"));
+            n333_modkit::errln!("{}", say(lang, "cli.bad", &[&word]));
+            n333_modkit::errln!("{}", tr(lang, "cli.usage"));
             return ExitCode::from(2);
         }
     };
@@ -119,30 +179,21 @@ fn main() -> ExitCode {
         f(&a.nano, &a.home);
         return ExitCode::SUCCESS;
     }
+    // Before the choices are read: one can be a language a plugin adds.
+    let plan = n333_plugin::store::Plan::read(&n333_plugin::store::Store::of(&a.home));
+    n333_standard::plugins::show_words(&plan);
     let mut prefs = Prefs::load(&Prefs::path(&a.home));
     prefs.lang = a.lang.unwrap_or(prefs.lang);
     prefs.theme = a.theme.unwrap_or(prefs.theme);
     prefs.expert = a.expert.unwrap_or(prefs.expert);
     let title = tr(prefs.lang, "app.title");
     let options = eframe::NativeOptions { viewport: viewport(title, a.size), ..Default::default() };
-    let (home, nano, start) = (a.home, a.nano, a.start);
-    let ran = eframe::run_native(
-        title,
-        options,
-        Box::new(move |cc| {
-            if let Some(page) = a.manual {
-                n333_standard::screen::manual::open_at(&cc.egui_ctx, &page);
-            }
-            let ctx = cc.egui_ctx.clone();
-            let link = link::Link::start(home.clone(), nano, start, Box::new(move || ctx.request_repaint()));
-            Ok(Box::new(app::App::new(link, home, prefs)))
-        }),
-    );
+    let ran = eframe::run_native(title, options, Box::new(move |cc| Ok(Box::new(begin(&cc.egui_ctx, a, prefs)))));
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             let text = say(lang, "error.command", &["333-standard", &e.to_string()]);
-            eprintln!("{text}");
+            n333_modkit::errln!("{text}");
             show_error(title, &text);
             ExitCode::FAILURE
         }

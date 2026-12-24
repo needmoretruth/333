@@ -15,6 +15,8 @@
 //!
 //! This crate is a tool. Nothing that ships depends on it.
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
+
 mod extras;
 mod graph;
 mod licences;

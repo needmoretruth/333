@@ -23,6 +23,7 @@ mod get;
 mod guide;
 mod hand;
 mod places;
+mod plugins;
 mod say;
 mod take;
 #[cfg(test)]
@@ -64,6 +65,8 @@ const USAGE: &str = "usage: 333-nano share COMMAND
   check FILE|FOLDER      Check it against 333's release keys, with no internet.
   numbers                Show the SHA-256 of each installer, for somebody to compare theirs with.
   give FOLDER [--zip]    Put the whole kept copy into FOLDER, as a folder or as one zip file.
+  plugins                Show the plugins 333 made for 333 Standard.
+  plugin ID              Download one of them, checked.
   look                   Ask which 333 is the newest, and nothing more.
   read [NAME] [ko]       Read the Scripture or another writing of 333. NAME list shows them.
   forget                 Delete what this computer keeps to hand on.";
@@ -451,6 +454,8 @@ impl Share {
     fn command(&self, words: &[&str]) -> Result<(), Trouble> {
         match words {
             [] => self.status(),
+            ["plugins"] => plugins::list(self)?,
+            ["plugin", id] => plugins::get(self, id)?,
             // Beside whatever else runs: it only puts new lists in place, whole.
             ["look"] => {
                 self.measure();
@@ -549,7 +554,7 @@ async fn state(link: &mut Link, notice: &str) -> io::Result<()> {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(keys) = OFFICIAL_KEYS.and_then(KeySet::parse) else {
-        eprintln!("this build carries no release keys");
+        n333_modkit::errln!("this build carries no release keys");
         return ExitCode::FAILURE;
     };
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -559,7 +564,7 @@ fn main() -> ExitCode {
             let ran = tokio::runtime::Builder::new_current_thread().enable_io().enable_time().build().and_then(|rt| rt.block_on(as_module(keys)));
             return ran.map_or_else(
                 |e| {
-                    eprintln!("{e}\n{USAGE}");
+                    n333_modkit::errln!("{e}\n{USAGE}");
                     ExitCode::FAILURE
                 },
                 |()| ExitCode::SUCCESS,
@@ -576,7 +581,7 @@ fn main() -> ExitCode {
     match share.command(rest.get(usize::from(lines)..).unwrap_or_default()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{}", if lines { e.line() } else { e.to_string() });
+            n333_modkit::errln!("{}", if lines { e.line() } else { e.to_string() });
             ExitCode::FAILURE
         }
     }

@@ -77,6 +77,30 @@ impl Url {
         Self::parse(location)
     }
 
+    /// The name or address it is on.
+    #[must_use]
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
+    /// Its port.
+    #[must_use]
+    pub const fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// `HOST:PORT`, in small letters.
+    #[must_use]
+    pub fn at(&self) -> String {
+        format!("{}:{}", self.authority(), self.port).to_ascii_lowercase()
+    }
+
+    /// Whether it is read over TLS.
+    #[must_use]
+    pub const fn is_tls(&self) -> bool {
+        self.tls
+    }
+
     fn authority(&self) -> String {
         if self.host.contains(':') { format!("[{}]", self.host) } else { self.host.clone() }
     }
@@ -104,8 +128,8 @@ fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
 }
 
 /// A connection through a SOCKS5 proxy to `host:port`, the name resolved by the
-/// proxy. The user name `update` keeps these on circuits of their own.
-fn socks(proxy: SocketAddr, host: &str, port: u16) -> io::Result<TcpStream> {
+/// proxy. The user name `who` keeps what is asked under it on circuits of its own.
+fn socks(proxy: SocketAddr, host: &str, port: u16, who: &str) -> io::Result<TcpStream> {
     let mut s = TcpStream::connect_timeout(&proxy, STALL)?;
     s.set_read_timeout(Some(STALL))?;
     s.write_all(&[5, 1, 2])?;
@@ -114,7 +138,10 @@ fn socks(proxy: SocketAddr, host: &str, port: u16) -> io::Result<TcpStream> {
     if two != [5, 2] {
         return Err(io::Error::other("the SOCKS proxy refused user name authentication"));
     }
-    s.write_all(&[1, 6, b'u', b'p', b'd', b'a', b't', b'e', 1, b'x'])?;
+    let mut user = vec![1, u8::try_from(who.len()).map_err(|_| io::Error::other("user name too long"))?];
+    user.extend_from_slice(who.as_bytes());
+    user.extend_from_slice(&[1, b'x']);
+    s.write_all(&user)?;
     s.read_exact(&mut two)?;
     let name = u8::try_from(host.len()).map_err(|_| io::Error::other("host name too long"))?;
     let mut req = vec![5, 1, 0, 3, name];
@@ -140,14 +167,17 @@ fn socks(proxy: SocketAddr, host: &str, port: u16) -> io::Result<TcpStream> {
     Ok(s)
 }
 
-fn connect(u: &Url, via: Via) -> Result<Box<dyn Stream>, String> {
+/// Connects to `u`; `public`: only to an address of the internet at large, as the
+/// name says now (a name may lead to this computer or this home).
+fn connect(u: &Url, via: Via, who: &str, public: Option<&dyn Fn(std::net::IpAddr) -> bool>) -> Result<Box<dyn Stream>, String> {
     let at = format!("{}:{}", u.host, u.port);
     let tcp = match via {
         Via::Direct => {
             let addrs: Vec<SocketAddr> = (u.host.as_str(), u.port).to_socket_addrs().map_err(|e| format!("{at}: {UNREACHED} ({e})"))?.collect();
-            addrs.iter().find_map(|a| TcpStream::connect_timeout(a, STALL).ok()).ok_or(format!("{at}: {UNREACHED}"))?
+            let mut fine = addrs.iter().filter(|a| public.is_none_or(|is| is(a.ip())));
+            fine.find_map(|a| TcpStream::connect_timeout(a, STALL).ok()).ok_or(format!("{at}: {UNREACHED}"))?
         }
-        Via::Socks(p) => socks(p, &u.host, u.port).map_err(|e| format!("{at}: {e}"))?,
+        Via::Socks(p) => socks(p, &u.host, u.port, who).map_err(|e| format!("{at}: {e}"))?,
     };
     tcp.set_read_timeout(Some(STALL)).map_err(|e| e.to_string())?;
     tcp.set_write_timeout(Some(STALL)).map_err(|e| e.to_string())?;
@@ -254,7 +284,7 @@ fn body(r: impl BufRead, head: &Head, out: &mut impl Write, max: u64) -> Result<
 pub fn fetch_into(url: &str, from: u64, via: Via, file: &mut File, max: u64) -> Result<(), String> {
     let mut u = Url::parse(url).ok_or_else(|| format!("{url}: not an http(s) URL"))?;
     for _ in 0..=MAX_REDIRECTS {
-        let mut s = connect(&u, via)?;
+        let mut s = connect(&u, via, "update", None)?;
         let range = if from > 0 { format!("Range: bytes={from}-\r\n") } else { String::new() };
         let req = format!(
             "GET {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: 333-mod-update\r\nAccept-Encoding: identity\r\nConnection: close\r\n{range}\r\n",
@@ -282,6 +312,79 @@ pub fn fetch_into(url: &str, from: u64, via: Via, file: &mut File, max: u64) -> 
         }
     }
     Err(format!("{url}: too many redirects"))
+}
+
+/// One question to a server and what goes with it.
+#[derive(Clone, Copy)]
+pub struct Request<'a> {
+    /// What is sent; without it the request only asks.
+    pub body: Option<&'a str>,
+    /// What kind of thing that is (`application/json` when left out).
+    pub kind: Option<&'a str>,
+    /// More lines of the head. Those this client writes itself are left out.
+    pub headers: &'a [(String, String)],
+    /// Who asks: the name in the head and on the proxy.
+    pub who: &'a str,
+    /// Which addresses a name may lead to when it is resolved here; any when `None`.
+    pub to: Option<&'a dyn Fn(std::net::IpAddr) -> bool>,
+}
+
+/// The head of a request, up to its empty line.
+fn head_of(u: &Url, r: &Request<'_>) -> Result<String, String> {
+    let mut out = format!(
+        "{} {} HTTP/1.1\r\nHost: {}\r\nUser-Agent: {}\r\nAccept-Encoding: identity\r\nConnection: close\r\n",
+        if r.body.is_some() { "POST" } else { "GET" },
+        u.path,
+        if u.port == if u.tls { 443 } else { 80 } { u.authority() } else { format!("{}:{}", u.authority(), u.port) },
+        r.who
+    );
+    let own = ["host", "user-agent", "accept-encoding", "connection", "content-length", "transfer-encoding", "content-type", "upgrade", "te", "expect"];
+    for (k, v) in r.headers {
+        let fine = !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !v.contains(['\r', '\n', '\0']);
+        if !fine {
+            return Err(format!("{k:?}: not a line of a head"));
+        }
+        if !own.contains(&k.to_ascii_lowercase().as_str()) {
+            out.push_str(&format!("{k}: {v}\r\n"));
+        }
+    }
+    if let Some(b) = r.body {
+        let kind = r.kind.unwrap_or("application/json");
+        if kind.contains(['\r', '\n', '\0']) {
+            return Err("not a kind of thing".into());
+        }
+        out.push_str(&format!("Content-Type: {kind}\r\nContent-Length: {}\r\n", b.len()));
+    }
+    out.push_str("\r\n");
+    Ok(out)
+}
+
+/// Asks `url` and reads the answer whole, at most `max` bytes, whatever its number.
+/// A redirect is followed only where `may` says so, and never with the body.
+///
+/// # Errors
+/// No connection, a head that cannot be sent, a redirect that may not be followed,
+/// or too many bytes.
+pub fn exchange(url: &Url, r: &Request<'_>, via: Via, max: u64, may: &dyn Fn(&Url) -> bool) -> Result<(u16, Vec<u8>), String> {
+    let mut u = url.clone();
+    let mut r = *r;
+    for _ in 0..=MAX_REDIRECTS {
+        let mut s = connect(&u, via, r.who, r.to)?;
+        let at = u.at();
+        let sent = s.write_all(head_of(&u, &r)?.as_bytes()).and_then(|()| s.write_all(r.body.unwrap_or_default().as_bytes()));
+        sent.map_err(|e| format!("{at}: {e}"))?;
+        let mut from = BufReader::new(s);
+        let head = read_head(&mut from).map_err(|e| format!("{at}: {e}"))?;
+        if let Some(to) = head.get("location").filter(|_| matches!(head.status, 301 | 302 | 303 | 307 | 308)) {
+            u = u.join(to).filter(may).ok_or_else(|| format!("{at}: it leads to {to}, which may not be read"))?;
+            (r.body, r.kind) = (None, None);
+            continue;
+        }
+        let mut out = Vec::new();
+        body(from, &head, &mut out, max).map_err(|e| format!("{at}: {e}"))?;
+        return Ok((head.status, out));
+    }
+    Err(format!("{}: too many redirects", url.at()))
 }
 
 /// Reads `url` whole into memory, at most `max` bytes.

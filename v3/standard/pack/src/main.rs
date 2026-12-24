@@ -50,7 +50,10 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
       the window's fonts, the NMT ecosystem's: IBM Plex Sans from the site's
       font folder SITE (site/assets/fonts), the Hangul faces from the folder
       KOREAN holding the whole IBM Plex Sans KR (Regular, Medium, SemiBold), and
-      the monospace from MONO (LiberationMono-Regular.ttf)";
+      the monospace from MONO (LiberationMono-Regular.ttf)
+  cut-font FONT LETTERS OUT
+      a font for the folder of a look (spec/look.md): the letters of FONT the window
+      shows, LETTERS being latin or hangul, as OUT";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -76,13 +79,14 @@ fn main() -> ExitCode {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
             whole::whole(p(release), p(repo), rev, version, now, p(out))
         }
+        ["cut-font", font, letters @ ("latin" | "hangul"), out] => fonts::cut_one(p(font), letters == &"latin", p(out)),
         ["fonts", site, korean, mono, out] => fonts::make(p(site), p(korean), p(mono), p(out)),
         _ => Err(USAGE.to_string()),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("n333-pack: {e}");
+            n333_modkit::errln!("n333-pack: {e}");
             ExitCode::FAILURE
         }
     }

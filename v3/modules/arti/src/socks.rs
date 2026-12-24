@@ -5,11 +5,17 @@
 //! onion services.
 
 use arti_client::{IsolationToken, StreamPrefs, TorClient};
-use std::collections::HashMap;
+use n333_modkit::circuits::{self, Circuit};
+use std::collections::{BTreeMap, HashMap};
 use std::io;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
+use tor_linkspec::HasAddrs;
+use tor_proto::client::stream::{ClientStreamCtrl, DataStream};
 use tor_rtcompat::PreferredRuntime;
 
 /// The most user names remembered; beyond it the memory starts over (later
@@ -112,28 +118,111 @@ async fn reply<S: AsyncWrite + Unpin>(s: &mut S, rep: u8) -> io::Result<()> {
     s.write_all(&[5, rep, 0, 1, 0, 0, 0, 0, 0, 0]).await
 }
 
-async fn serve_one(client: Arc<TorClient<PreferredRuntime>>, names: Arc<Names>, mut s: TcpStream) -> io::Result<()> {
+/// Which Tor servers each connection goes through now, and the word to leave them.
+struct Ways {
+    names: Names,
+    /// By the order they came in.
+    live: Mutex<(u64, BTreeMap<u64, Circuit>)>,
+    /// How often new circuits were asked for: a connection made before the last time
+    /// ends, and the node makes it again.
+    asked: watch::Sender<u64>,
+}
+
+impl Ways {
+    fn new() -> Self {
+        Self { names: Names::default(), live: Mutex::default(), asked: watch::Sender::new(0) }
+    }
+
+    fn put(&self, c: Circuit) -> u64 {
+        let mut l = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        l.0 += 1;
+        let at = l.0;
+        l.1.insert(at, c);
+        at
+    }
+
+    fn take(&self, at: u64) {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner).1.remove(&at);
+    }
+
+    fn now(&self) -> Vec<Circuit> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner).1.values().cloned().collect()
+    }
+
+    /// Every connection leaves its circuit, and no name gets one it had back.
+    fn renew(&self) {
+        if let Ok(mut names) = self.names.0.lock() {
+            names.clear();
+        }
+        self.asked.send_modify(|n| *n += 1);
+    }
+
+    /// Keeps the file of the circuits as they are, and hears who asks for new ones.
+    async fn tell(self: Arc<Self>, dir: PathBuf) {
+        let mut said = None;
+        loop {
+            if std::fs::remove_file(dir.join(circuits::RENEW)).is_ok() {
+                self.renew();
+            }
+            let now = self.now();
+            if said.as_ref() != Some(&now) && circuits::write(&dir, &now).is_ok() {
+                said = Some(now);
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+    }
+}
+
+/// The Tor servers `s` goes through. The far half of the way to an onion service is
+/// chosen by the service, and not known here.
+fn way_of(s: &DataStream, onion: bool) -> Option<Circuit> {
+    let tunnel = s.client_stream_ctrl()?.tunnel()?;
+    let path = tunnel.all_paths().into_iter().next()?;
+    let hops: Vec<String> = path.iter().filter_map(|h| h.as_chan_target()?.addrs().next().map(|a| a.ip().to_string())).collect();
+    (!hops.is_empty()).then_some(Circuit { onion, hops })
+}
+
+async fn serve_one(client: Arc<TorClient<PreferredRuntime>>, ways: Arc<Ways>, mut s: TcpStream) -> io::Result<()> {
     let ask = handshake(&mut s).await?;
+    let mut asked = ways.asked.subscribe();
     let mut prefs = StreamPrefs::new();
-    prefs.set_isolation(names.token(ask.user));
+    prefs.set_isolation(ways.names.token(ask.user));
     prefs.connect_to_onion_services(arti_client::config::BoolOrAuto::Explicit(true));
     match client.connect_with_prefs((ask.host.as_str(), ask.port), &prefs).await {
         Ok(mut tor) => {
             reply(&mut s, 0).await?;
-            tokio::io::copy_bidirectional(&mut s, &mut tor).await.map(drop)
+            let at = way_of(&tor, ask.host.ends_with(".onion")).map(|c| ways.put(c));
+            let done = tokio::select! {
+                done = tokio::io::copy_bidirectional(&mut s, &mut tor) => done.map(drop),
+                _ = asked.changed() => Ok(()),
+            };
+            if let Some(at) = at {
+                ways.take(at);
+            }
+            done
         }
         Err(e) => {
-            eprintln!("SOCKS {}:{}: {e}", ask.host, ask.port);
+            n333_modkit::errln!("SOCKS {}:{}: {e}", ask.host, ask.port);
             reply(&mut s, 4).await
         }
     }
 }
 
-/// Serves the SOCKS port until the listener fails.
-pub(crate) async fn serve(listener: TcpListener, client: Arc<TorClient<PreferredRuntime>>) {
-    let names = Arc::new(Names::default());
+/// Serves the SOCKS port until the listener fails, and tells of its circuits in `dir`.
+pub(crate) async fn serve(listener: TcpListener, client: Arc<TorClient<PreferredRuntime>>, dir: PathBuf) {
+    let ways = Arc::new(Ways::new());
+    forget(&dir);
+    tokio::spawn(Arc::clone(&ways).tell(dir));
     while let Ok((s, _)) = listener.accept().await {
-        tokio::spawn(serve_one(Arc::clone(&client), Arc::clone(&names), s));
+        tokio::spawn(serve_one(Arc::clone(&client), Arc::clone(&ways), s));
+    }
+}
+
+/// Takes away what an earlier run left in `dir`: its circuits are gone, and nobody
+/// asks this run for new ones yet.
+pub(crate) fn forget(dir: &Path) {
+    for f in [circuits::FILE, circuits::RENEW] {
+        let _ = std::fs::remove_file(dir.join(f));
     }
 }
 
@@ -141,6 +230,27 @@ pub(crate) async fn serve(listener: TcpListener, client: Arc<TorClient<Preferred
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn circuits_are_told_and_left_when_asked() {
+        let dir = std::env::temp_dir().join(format!("n333-arti-ways-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ways = Arc::new(Ways::new());
+        let one = Circuit { onion: true, hops: vec!["192.0.2.1".into(), "192.0.2.2".into()] };
+        let at = ways.put(one.clone());
+        let (before, mut asked) = (ways.names.token(Some(b"x".to_vec())), ways.asked.subscribe());
+        circuits::renew(&dir).unwrap();
+        let telling = tokio::spawn(Arc::clone(&ways).tell(dir.clone()));
+        tokio::time::timeout(Duration::from_secs(5), asked.changed()).await.unwrap().unwrap();
+        assert_ne!(ways.names.token(Some(b"x".to_vec())), before, "an old name gets new circuits");
+        assert_eq!((circuits::read(&dir), dir.join(circuits::RENEW).exists()), (vec![one], false));
+        ways.take(at);
+        tokio::time::sleep(Duration::from_millis(1300)).await;
+        assert_eq!(circuits::read(&dir), []);
+        telling.abort();
+        forget(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[tokio::test(flavor = "current_thread")]
     async fn a_named_connect_to_an_onion_reads_whole() {

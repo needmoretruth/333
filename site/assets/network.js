@@ -503,8 +503,10 @@ function renderCard() {
       <button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-copy-name>${esc(say("js-network-copy-name"))}</button>
       ${n.id === mine ? "" : `<button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-mine>${esc(say("js-network-mine"))}</button>`}
     </div>`;
-  card.querySelector("[data-copy-name]").addEventListener("click", async (e) => {
-    e.target.textContent = (await copyText(n.id)) ? say("js-copied") : say("js-network-select-name");
+  const button = card.querySelector("[data-copy-name]");
+  button.addEventListener("click", async () => {
+    const copied = await copyText(n.id);
+    button.textContent = copied ? say("js-copied") : say("js-network-select-name");
   });
   const markMine = card.querySelector("[data-mine]");
   if (markMine) markMine.addEventListener("click", () => {

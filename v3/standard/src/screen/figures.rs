@@ -10,8 +10,9 @@ use super::Cx;
 use crate::catalog::tr;
 use crate::ui::fonts::{medium, strong};
 use crate::ui::logo;
-use crate::ui::tokens::{self, Tokens};
-use egui::{Align2, Color32, CornerRadius, FontFamily, FontId, Id, Painter, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder};
+use crate::ui::look::Corner;
+use crate::ui::tokens::Tokens;
+use egui::{Align2, Color32, FontFamily, FontId, Id, Painter, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder};
 use egui::{pos2, vec2};
 
 /// The names a page may use (`figure:NAME`).
@@ -40,7 +41,7 @@ pub(super) fn draw(ui: &mut Ui, cx: &Cx<'_>, name: &str, alt: &str) {
         return;
     }
     // Its own ground, a shade off what is around it in both places it stands.
-    ui.painter().rect(rect, CornerRadius::same(tokens::RADIUS_CONTROL), cx.t.surface, Stroke::new(1.0, cx.t.edge), StrokeKind::Inside);
+    boxed(ui.painter(), cx.t.look.knob, rect, cx.t.surface, Stroke::new(1.0, cx.t.edge));
     match name {
         "ways" => ways(ui, cx, rect, &r),
         "prayer" => prayer(ui, cx, rect, &r),
@@ -51,6 +52,22 @@ pub(super) fn draw(ui: &mut Ui, cx: &Cx<'_>, name: &str, alt: &str) {
 }
 
 /// How far the movement is, 0 to 1 over a round; 1 once it rests.
+/// The corners of a small part of a figure, `radius` round in the shared design.
+const fn corner(t: &Tokens, radius: u8) -> Corner {
+    if t.look.round { Corner::Round(radius) } else { t.look.nick(radius) }
+}
+
+/// A part of a figure: filled, with a line inside its edge.
+fn boxed(p: &Painter, corner: Corner, rect: Rect, fill: Color32, line: Stroke) {
+    match corner {
+        Corner::Round(_) => drop(p.rect(rect, corner.radius(), fill, line, StrokeKind::Inside)),
+        Corner::Cut(..) => {
+            corner.fill(p, rect, fill);
+            corner.line(p, rect, line, StrokeKind::Inside);
+        }
+    }
+}
+
 fn beat(ui: &Ui, r: &Response) -> f32 {
     let now = ui.input(|i| i.time);
     let id = Id::unique(("figure-since", r.id));
@@ -84,11 +101,11 @@ fn stop(ui: &mut Ui, t: &Tokens, at: Pos2, icon: &str, ink: Color32) {
 /// A computer: its screen and its foot, `on` with a light on it.
 fn computer(p: &Painter, t: &Tokens, at: Pos2, on: Option<Color32>) {
     let screen = Rect::from_center_size(at - vec2(0.0, 3.0), vec2(38.0, 26.0));
-    p.rect(screen, CornerRadius::same(5), t.surface, Stroke::new(1.8, t.ink), StrokeKind::Inside);
+    boxed(p, corner(t, 5), screen, t.surface, Stroke::new(1.8, t.ink));
     p.line_segment([at + vec2(-9.0, 15.0), at + vec2(9.0, 15.0)], Stroke::new(1.8, t.ink));
     p.line_segment([at + vec2(0.0, 10.0), at + vec2(0.0, 15.0)], Stroke::new(1.8, t.ink));
     if let Some(c) = on {
-        p.circle_filled(screen.center(), 4.5, c);
+        t.look.dot(p, screen.center(), 4.5, c);
     }
 }
 
@@ -114,11 +131,11 @@ fn ways(ui: &mut Ui, cx: &Cx<'_>, rect: Rect, r: &Response) {
         if i > 0 {
             ui.painter().hline(rect.x_range(), top, Stroke::new(1.0, t.edge));
         }
-        write(ui.painter(), pos2(rect.left() + 16.0, top + 12.0), Align2::LEFT_TOP, tr(lang, name), tokens::LABEL, strong(), t.ink);
+        write(ui.painter(), pos2(rect.left() + 16.0, top + 12.0), Align2::LEFT_TOP, tr(lang, name), t.look.label, strong(), t.ink);
         let y = top + 62.0;
         ui.painter().hline(left..=right, y, Stroke::new(2.0, t.edge_strong));
         if go < 1.0 {
-            ui.painter().circle_filled(pos2(left + (right - left) * go, y), 5.0, t.ink);
+            t.look.dot(ui.painter(), pos2(left + (right - left) * go, y), 5.0, t.ink);
         }
         node(ui.painter(), &t, pos2(left, y), true);
         node(ui.painter(), &t, pos2(right, y), false);
@@ -129,7 +146,7 @@ fn ways(ui: &mut Ui, cx: &Cx<'_>, rect: Rect, r: &Response) {
         }
         for (x, words, ink) in [(left, "fig.me", t.ink), (middle, through, t.dim), (right, "fig.peer", t.ink)] {
             if !words.is_empty() {
-                write(ui.painter(), pos2(x, y + 26.0), Align2::CENTER_TOP, tr(lang, words), tokens::META, medium(), ink);
+                write(ui.painter(), pos2(x, y + 26.0), Align2::CENTER_TOP, tr(lang, words), t.look.meta, medium(), ink);
             }
         }
     }
@@ -141,10 +158,10 @@ fn squares(p: &Painter, t: &Tokens, at: Pos2, size: f32, full: &[bool], last: f3
     let mut x = at.x;
     for (i, on) in full.iter().enumerate() {
         let r = Rect::from_min_size(pos2(x, at.y - size / 2.0), vec2(size, size));
-        p.rect(r, CornerRadius::same(3), t.raised, Stroke::new(1.0, t.edge), StrokeKind::Inside);
+        boxed(p, corner(t, 3), r, t.raised, Stroke::new(1.0, t.edge));
         if *on {
             let share = if i + 1 == full.len() { last } else { 1.0 };
-            p.rect_filled(r, CornerRadius::same(3), t.seal.gamma_multiply(share));
+            corner(t, 3).fill(p, r, t.seal.gamma_multiply(share));
         }
         x += size + 4.0;
     }
@@ -166,16 +183,16 @@ fn prayer(ui: &mut Ui, cx: &Cx<'_>, rect: Rect, r: &Response) {
         let to = pos2(other, rect.top() + 60.0 + 58.0 * i as f32);
         p.line_segment([me, to], Stroke::new(1.5, t.edge_strong));
         if fly < 1.0 {
-            p.circle_filled(me + (to - me) * fly, 5.0, t.seal);
+            t.look.dot(p, me + (to - me) * fly, 5.0, t.seal);
         }
         node(p, &t, to, false);
         squares(p, &t, pos2(to.x + 32.0, to.y), size, full, down);
     }
     node(p, &t, me, true);
-    write(p, pos2(other - 19.0, rect.top() + 14.0), Align2::LEFT_TOP, tr(lang, "fig.peers"), tokens::META, medium(), t.ink);
-    write(p, me + vec2(0.0, 26.0), Align2::CENTER_TOP, tr(lang, "fig.me"), tokens::META, medium(), t.ink);
+    write(p, pos2(other - 19.0, rect.top() + 14.0), Align2::LEFT_TOP, tr(lang, "fig.peers"), t.look.meta, medium(), t.ink);
+    write(p, me + vec2(0.0, 26.0), Align2::CENTER_TOP, tr(lang, "fig.me"), t.look.meta, medium(), t.ink);
     p.hline(rect.x_range(), rect.bottom() - 34.0, Stroke::new(1.0, t.edge));
-    write(p, pos2(rect.left() + 16.0, rect.bottom() - 17.0), Align2::LEFT_CENTER, tr(lang, "fig.square"), tokens::META, FontFamily::Proportional, t.dim);
+    write(p, pos2(rect.left() + 16.0, rect.bottom() - 17.0), Align2::LEFT_CENTER, tr(lang, "fig.square"), t.look.meta, FontFamily::Proportional, t.dim);
 }
 
 /// The last 333 rounds as a bar, and the two thirds that make a believer.
@@ -183,13 +200,13 @@ fn standing(ui: &Ui, cx: &Cx<'_>, rect: Rect) {
     let (lang, t) = (cx.lang, cx.t);
     let p = ui.painter();
     let bar = Rect::from_min_max(pos2(rect.left() + 16.0, rect.top() + 44.0), pos2(rect.right() - 16.0, rect.top() + 62.0));
-    p.rect_filled(bar, CornerRadius::same(6), t.raised_strong);
-    p.rect_filled(bar.with_max_x(bar.left() + bar.width() * 0.8), CornerRadius::same(6), t.seal);
+    corner(&t, 6).fill(p, bar, t.raised_strong);
+    corner(&t, 6).fill(p, bar.with_max_x(bar.left() + bar.width() * 0.8), t.seal);
     let mark = bar.left() + bar.width() * 2.0 / 3.0;
     p.vline(mark, bar.top() - 8.0..=bar.bottom() + 8.0, Stroke::new(2.0, t.ink));
-    write(p, pos2(mark, bar.top() - 12.0), Align2::CENTER_BOTTOM, tr(lang, "fig.two_thirds"), tokens::META, medium(), t.ink);
-    write(p, pos2(bar.left(), bar.bottom() + 12.0), Align2::LEFT_TOP, tr(lang, "fig.prayed"), tokens::META, FontFamily::Proportional, t.dim);
-    write(p, pos2(bar.right(), bar.bottom() + 12.0), Align2::RIGHT_TOP, tr(lang, "fig.window"), tokens::META, FontFamily::Proportional, t.dim);
+    write(p, pos2(mark, bar.top() - 12.0), Align2::CENTER_BOTTOM, tr(lang, "fig.two_thirds"), t.look.meta, medium(), t.ink);
+    write(p, pos2(bar.left(), bar.bottom() + 12.0), Align2::LEFT_TOP, tr(lang, "fig.prayed"), t.look.meta, FontFamily::Proportional, t.dim);
+    write(p, pos2(bar.right(), bar.bottom() + 12.0), Align2::RIGHT_TOP, tr(lang, "fig.window"), t.look.meta, FontFamily::Proportional, t.dim);
 }
 
 /// The record: a row a name, a square a round.
@@ -208,15 +225,15 @@ fn record(ui: &Ui, cx: &Cx<'_>, rect: Rect) {
         for k in 0..24_u8 {
             let r = Rect::from_min_size(pos2(from + step * f32::from(k), y - 8.0), vec2(size, 16.0));
             let on = k >= *a && k < *z && !missed.contains(&k);
-            p.rect_filled(r, CornerRadius::same(2), if on { t.seal } else { t.raised_strong });
+            corner(&t, 2).fill(p, r, if on { t.seal } else { t.raised_strong });
         }
     }
     let low = rect.top() + 130.0;
-    write(p, pos2(from, low), Align2::LEFT_TOP, tr(lang, "fig.old"), tokens::META, FontFamily::Proportional, t.dim);
-    write(p, pos2(rect.right() - 16.0, low), Align2::RIGHT_TOP, tr(lang, "fig.recent"), tokens::META, FontFamily::Proportional, t.dim);
-    write(p, pos2(rect.left() + 16.0, low), Align2::LEFT_TOP, tr(lang, "fig.name"), tokens::META, FontFamily::Proportional, t.dim);
+    write(p, pos2(from, low), Align2::LEFT_TOP, tr(lang, "fig.old"), t.look.meta, FontFamily::Proportional, t.dim);
+    write(p, pos2(rect.right() - 16.0, low), Align2::RIGHT_TOP, tr(lang, "fig.recent"), t.look.meta, FontFamily::Proportional, t.dim);
+    write(p, pos2(rect.left() + 16.0, low), Align2::LEFT_TOP, tr(lang, "fig.name"), t.look.meta, FontFamily::Proportional, t.dim);
     p.hline(rect.x_range(), rect.bottom() - 34.0, Stroke::new(1.0, t.edge));
-    write(p, pos2(rect.left() + 16.0, rect.bottom() - 17.0), Align2::LEFT_CENTER, tr(lang, "fig.record"), tokens::META, FontFamily::Proportional, t.dim);
+    write(p, pos2(rect.left() + 16.0, rect.bottom() - 17.0), Align2::LEFT_CENTER, tr(lang, "fig.record"), t.look.meta, FontFamily::Proportional, t.dim);
 }
 
 /// The name on a computer that broke, the code, the same name on a new one.
@@ -237,10 +254,10 @@ fn backup(ui: &mut Ui, cx: &Cx<'_>, rect: Rect) {
     // The code as something held in the hand, between the two.
     let g = p.layout_no_wrap("333backup1 …".into(), FontId::new(12.0, FontFamily::Monospace), t.ink);
     let card = Rect::from_center_size(pos2(rect.center().x, y), g.size() + vec2(20.0, 16.0));
-    p.rect(card, CornerRadius::same(tokens::RADIUS_SM), t.surface, Stroke::new(1.5, t.seal), StrokeKind::Inside);
+    boxed(&p, t.look.small, card, t.surface, Stroke::new(1.5, t.seal));
     p.galley(card.center() - g.size() / 2.0, g, t.ink);
     for (at, words) in [(a, "fig.broken"), (z, "fig.new")] {
-        write(&p, pos2(at.x, y + 26.0), Align2::CENTER_TOP, tr(lang, words), tokens::META, medium(), t.ink);
+        write(&p, pos2(at.x, y + 26.0), Align2::CENTER_TOP, tr(lang, words), t.look.meta, medium(), t.ink);
         write(&p, pos2(at.x, y + 48.0), Align2::CENTER_TOP, "3331qk7…", 12.0, FontFamily::Monospace, t.dim);
     }
 }

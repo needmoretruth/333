@@ -147,7 +147,7 @@ impl Fallback {
             Road::Vpn(_) => "kill switch off and Tor gone: connections go through the VPN alone",
             Road::Direct(_) => "kill switch off and its way gone: this node connects directly, and others see this machine's address",
         };
-        println!("{} {says}", crate::node::unix_now());
+        n333_modkit::outln!("{} {says}", crate::node::unix_now());
         true
     }
 

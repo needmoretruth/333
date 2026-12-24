@@ -147,16 +147,16 @@ fn carry(cable: &mut Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<
                     has(Parts::said(&std::mem::take(&mut said)));
                 }
                 if !every.is_zero() {
-                    eprintln!("{} status {key} {value}", unix_now());
+                    n333_modkit::errln!("{} status {key} {value}", unix_now());
                 }
                 said.push((key, value));
             }
             Some(Line::Hello { build, identity }) => {
-                eprintln!("{} board: build {build}, identity {}", unix_now(), identity.as_deref().unwrap_or("-"));
+                n333_modkit::errln!("{} board: build {build}, identity {}", unix_now(), identity.as_deref().unwrap_or("-"));
                 writer.send(&Line::Time(unix_now()))?;
             }
             Some(_) => {}
-            None => eprintln!("{} board: {text}", unix_now()),
+            None => n333_modkit::errln!("{} board: {text}", unix_now()),
         }
     }
 }

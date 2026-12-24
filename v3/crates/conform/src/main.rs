@@ -14,6 +14,7 @@
 //! `write-bridge` those of bridges, suites and crossings (`spec/stable.md` 12),
 //! `write-messages` those of messages (`spec/messages.md`).
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![forbid(unsafe_code)]
 
 mod archive;

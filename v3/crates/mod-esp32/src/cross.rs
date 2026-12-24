@@ -37,7 +37,7 @@ fn keep_mark(unnamed: &n333_engine::Unnamed, created: u64, want: u8) -> Option<u
     use n333_run_std::naming;
     let rate = naming::rate(naming::threads());
     let secs = naming::expected_seconds(want, rate);
-    println!("Looking for the board's new name with {want} threes, as its name has: about {secs:.0} seconds on average.");
+    n333_modkit::outln!("Looking for the board's new name with {want} threes, as its name has: about {secs:.0} seconds on average.");
     let stop = std::sync::atomic::AtomicBool::new(false);
     naming::search(unnamed, created, want, None, naming::How::all(), &stop, &mut |_| {}).map(|n| n.nonce)
 }
@@ -59,7 +59,7 @@ pub(crate) fn cross(cable: &mut Cable, dir: &Path, id: &Identity, network: &Netw
     let mut kit = Kit { switch: switch.epoch, suite: switch.suite.number(), steps: Vec::new() };
     let mut from = *id;
     for (step, next, marks) in made {
-        println!("Made the crossing to {} from round {}.", next.id.text(), step.epoch);
+        n333_modkit::outln!("Made the crossing to {} from round {}.", next.id.text(), step.epoch);
         setup::keep_crossed(dir, &from, &next)?;
         from = next.id;
         setup::say(cable.put(&Local::chain_key(&next.id, 0), &marks)?);

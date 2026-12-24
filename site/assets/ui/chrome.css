@@ -33,7 +33,18 @@
 }
 
 html:has(.nmt-top) {
-  scroll-padding-top: calc(var(--hdr) + 8px);
+  --bar: var(--hdr);
+  scroll-padding-top: calc(var(--bar) + 8px);
+}
+@media (max-width: 47.99em) {
+  html:has(.nmt-top .nmt-nav-link) {
+    --bar: calc(var(--hdr) + 32px);
+  }
+}
+@media (max-width: 47.99em) and (pointer: coarse), (max-width: 639px) {
+  html:has(.nmt-top .nmt-nav-link) {
+    --bar: calc(var(--hdr) + 40px);
+  }
 }
 .nmt-top {
   position: sticky;
@@ -70,10 +81,12 @@ html:has(.nmt-top) {
     --lockup-h: 2rem;
   }
 }
+
 .nmt-top-row {
+  --top-gap: 6px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--top-gap);
   height: var(--hdr);
 }
 .nmt-home {
@@ -218,7 +231,7 @@ html:has(.nmt-top) {
 @media (min-width: 640px) {
   
   .nmt-home:has(+ .nmt-product) {
-    margin-right: -14px;
+    margin-right: calc(18px - var(--top-gap));
   }
 }
 
@@ -350,7 +363,7 @@ button.nmt-cell {
 }
 @media (min-width: 640px) {
   .nmt-top-row {
-    gap: 32px;
+    --top-gap: 32px;
   }
   .nmt-nav {
     margin-left: -10px;
@@ -486,6 +499,7 @@ button.nmt-cell {
   background: var(--n-face-press) border-box, var(--n-face-flat);
   box-shadow: var(--n-face-lift-press);
   transform: scale(0.97);
+  opacity: 1;
 }
 @media (pointer: coarse) {
   .nmt-account-in {

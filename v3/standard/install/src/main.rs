@@ -143,7 +143,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     if a.as_slice() == ["--version"] {
-        println!("333-install {VERSION}");
+        n333_modkit::outln!("333-install {VERSION}");
         return ExitCode::SUCCESS;
     }
     #[cfg(target_os = "linux")]
@@ -156,15 +156,15 @@ fn main() -> ExitCode {
     let done: Option<Result<String, Trouble>> = None;
     match done {
         Some(Ok(said)) => {
-            println!("{said}");
+            n333_modkit::outln!("{said}");
             ExitCode::SUCCESS
         }
         Some(Err(e)) => {
-            eprintln!("{e}\n{}", e.line());
+            n333_modkit::errln!("{e}\n{}", e.line());
             ExitCode::FAILURE
         }
         None => {
-            eprintln!("usage: 333-install put NEW [OLD] | back | auto on|off (333 Standard runs it: see spec/modules.md, section 8)");
+            n333_modkit::errln!("usage: 333-install put NEW [OLD] | back | auto on|off (333 Standard runs it: see spec/modules.md, section 8)");
             ExitCode::from(2)
         }
     }

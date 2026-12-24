@@ -11,6 +11,7 @@
 //! `unshare -rn cargo test -p n333-mod-tor --test netns` (or run the built test
 //! binary under `unshare -rn`).
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs)]
 
 use n333_modkit::Message;

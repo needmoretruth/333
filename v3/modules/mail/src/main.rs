@@ -87,12 +87,12 @@ async fn tend(app: Arc<App>) {
         if turn.is_multiple_of(if quick { 5 } else { LOOK_KEYS })
             && let Err(e) = send::own(&app).await
         {
-            eprintln!("{e}");
+            n333_modkit::errln!("{e}");
         }
         if turn.is_multiple_of(3600)
             && let Err(e) = app.core().expire()
         {
-            eprintln!("{e}");
+            n333_modkit::errln!("{e}");
         }
         if app.core().store.show_due(crate::core::now()) {
             app.grew();
@@ -161,7 +161,7 @@ fn main() -> ExitCode {
         Some((home, rest)) if home == "--home" => match rest.split_first() {
             Some((home, words)) => {
                 let dir = n333_modkit::Registry::of_home(Path::new(home)).data(MODULE);
-                rt.block_on(cmd::run(&control_path(&dir), words)).map(|out| print!("{out}"))
+                rt.block_on(cmd::run(&control_path(&dir), words)).map(|out| n333_modkit::out!("{out}"))
             }
             None => Err("--home DIR".into()),
         },
@@ -172,7 +172,7 @@ fn main() -> ExitCode {
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e}");
+            n333_modkit::errln!("{e}");
             ExitCode::FAILURE
         }
     }

@@ -130,12 +130,12 @@ pub(super) fn searching(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     let (lang, t) = (cx.lang, cx.t);
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
     let line = say(lang, "name.looking", &[&super::me::threes(s.want), &takes(cx, s.want, speed(ui, &s))]);
-    ui.add(Label::new(RichText::new(line).size(tokens::TEXT).color(t.ink)).wrap().selectable(false));
+    ui.add(Label::new(RichText::new(line).size(t.look.text).color(t.ink)).wrap().selectable(false));
     ui.add_space(8.0);
     wait_bar(ui, &t, share(&s));
     ui.add_space(8.0);
     let tried = if s.tried == 0 { tr(lang, "name.starting").to_string() } else { say(lang, "name.tried", &[&count(s.tried), &super::me::threes(s.threes)]) };
-    ui.add(Label::new(RichText::new(tried).size(tokens::META).color(t.dim)).wrap().selectable(false));
+    ui.add(Label::new(RichText::new(tried).size(t.look.meta).color(t.dim)).wrap().selectable(false));
     ui.add_space(14.0);
     let stopping = cx.home.join("naming.stop").exists();
     if button(ui, &t, tr(lang, if stopping { "name.stopping" } else { "name.stop" }), false, !stopping).clicked() {

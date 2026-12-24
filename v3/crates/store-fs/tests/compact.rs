@@ -2,6 +2,7 @@
 //! keep their positions while it is open, the file shrinks, and a process killed
 //! in the middle of a compaction leaves a log that opens whole.
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, missing_docs)]
 
 use n333_engine::{Journal, Log};

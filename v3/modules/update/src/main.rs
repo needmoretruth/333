@@ -111,7 +111,7 @@ async fn look(c: &Config) -> Vec<(String, String)> {
         .await
         .unwrap_or_else(|e| (Vec::new(), vec![e.to_string()]));
     for e in &errors {
-        eprintln!("{e}");
+        n333_modkit::errln!("{e}");
     }
     for f in &found {
         notice(f.notice());
@@ -181,11 +181,11 @@ fn main() -> ExitCode {
         let lines = rest.first() == Some(&"--lines");
         return match command(Path::new(home), lines, rest.get(usize::from(lines)..).unwrap_or_default()) {
             Ok(said) => {
-                println!("{said}");
+                n333_modkit::outln!("{said}");
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("{}", if lines { e.line() } else { e.to_string() });
+                n333_modkit::errln!("{}", if lines { e.line() } else { e.to_string() });
                 ExitCode::FAILURE
             }
         };
@@ -196,7 +196,7 @@ fn main() -> ExitCode {
     match rt.block_on(as_module()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e} (333-mod-update is started by 333-nano: 333-nano module add update)\n{USAGE}");
+            n333_modkit::errln!("{e} (333-mod-update is started by 333-nano: 333-nano module add update)\n{USAGE}");
             ExitCode::FAILURE
         }
     }

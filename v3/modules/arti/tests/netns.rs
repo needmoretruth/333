@@ -10,6 +10,7 @@
 //! names the stand-in; anywhere else it returns at once:
 //! `N333_FAKE_PT=<main target>/debug/examples/fake_pt unshare -rn <this test binary>`.
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs)]
 
 use n333_modkit::Message;

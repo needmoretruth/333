@@ -6,22 +6,15 @@
 //!
 //! Lengths are in heights of the figure, from its middle.
 
-use super::seats::{RATIO, Seats};
+use super::seats::Seats;
 use crate::status::Name;
+use crate::ui::look::Motion;
 use egui::{Vec2, vec2};
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Up to this many others have their words beside them.
 pub(super) const WORDED: usize = 8;
-/// How long this node's prayer goes along a thread, and how long the next one waits to leave.
-const FLIGHT: f32 = 1.15;
-const AFTER: f32 = 0.14;
-/// How long an arrival glows after.
-const ARRIVAL: f32 = 0.9;
-/// The spring to a light's place, and what stills it.
-const SPRING: f32 = 46.0;
-const STILL: f32 = 7.4;
 /// Seconds until a light that was let go or called holds to its place in full.
 const GRIP: f32 = 1.25;
 /// How far a light that is pulled takes its neighbours along.
@@ -57,26 +50,39 @@ pub(super) struct Light {
     sent: Option<f32>,
     /// Whether the node names it no more: it goes out where it is.
     gone: bool,
+    /// How many of the last 333 rounds it prayed in.
+    present: u64,
+    /// How high its pillar stands, for the highest there is, and how fast it rises.
+    pub(super) high: f32,
+    rise: f32,
+    /// How far the way of this node's prayer to it shows.
+    pub(super) trail: f32,
+}
+
+/// How high the pillar of one that prayed in `present` of the last 333 rounds
+/// stands, for the highest there is; the first one is seen already.
+pub(in crate::screen) fn height(present: u64) -> f32 {
+    0.16 + 0.84 * f32::from(u16::try_from(present.min(333)).unwrap_or(333)) / 333.0
 }
 
 impl Light {
     /// What the node said of it takes effect, and it comes on or goes out, `dt`
     /// seconds further; whether that goes on.
-    fn turns(&mut self, dt: f32) -> bool {
+    fn turns(&mut self, dt: f32, m: &Motion) -> bool {
         let mut flies = false;
         self.wait -= dt;
         if self.wait <= 0.0 && self.seated != self.prayed {
             (self.seated, self.grip) = (self.prayed, 0.0);
             if self.prayed {
                 self.flash = 1.0;
-            } else {
+            } else if !m.stands {
                 // Let go: it drifts out from the middle before it finds its way.
                 self.speed += self.at.normalized() * 0.25 + vec2(chance(self.slot, 21) - 0.5, chance(self.slot, 22) - 0.7) * 0.7;
             }
         }
         if let Some(s) = &mut self.sent {
             *s += dt;
-            flies = *s < FLIGHT + ARRIVAL;
+            flies = *s < m.flight + m.arrival;
         }
         self.grip = (self.grip + dt / GRIP).min(1.0);
         self.flash = (self.flash - dt / 1.9).max(0.0);
@@ -86,13 +92,30 @@ impl Light {
     }
 
     /// How far this node's prayer is on its way to it, once it set out.
-    pub(super) fn flown(&self) -> Option<f32> {
-        self.sent.filter(|s| *s > 0.0).map(|s| (s / FLIGHT).min(1.0))
+    pub(super) fn flown(&self, m: &Motion) -> Option<f32> {
+        self.sent.filter(|s| *s > 0.0).map(|s| (s / m.flight).min(1.0))
     }
 
     /// How far the glow of the arrival is, while there is one.
-    pub(super) fn arrival(&self) -> Option<f32> {
-        self.sent.map(|s| (s - FLIGHT) / ARRIVAL).filter(|a| (0.0..1.0).contains(a))
+    pub(super) fn arrival(&self, m: &Motion) -> Option<f32> {
+        self.sent.map(|s| (s - m.flight) / m.arrival).filter(|a| (0.0..1.0).contains(a))
+    }
+
+    /// Where its pillar ends up now.
+    fn goal(&self) -> f32 {
+        if self.seated && !self.gone { height(self.present) } else { 0.0 }
+    }
+
+    /// Its pillar rises, a little over its height and back, or sinks into the
+    /// ground, `dt` seconds further; whether that goes on.
+    fn lifts(&mut self, dt: f32, m: &Motion) -> bool {
+        let far = self.goal() - self.high;
+        let (pull, still) = if far > 0.0 { (m.spring, m.still) } else { (15.0, 7.6) };
+        self.rise += (far * pull - self.rise * still) * dt;
+        self.high = (self.high + self.rise * dt).max(0.0);
+        let shows = f32::from(u8::from(self.sent.is_some_and(|s| s > 0.0)));
+        self.trail += (shows - self.trail) * (dt * 5.0).min(1.0);
+        far.abs() > 0.002 || self.rise.abs() > 0.01 || (shows - self.trail).abs() > 0.01
     }
 
     /// Whether the node names it no more.
@@ -113,8 +136,8 @@ impl Light {
 
     /// Whether the prayer reached it.
     #[cfg(test)]
-    fn reached(&self) -> bool {
-        self.sent.is_some_and(|s| s >= FLIGHT)
+    fn reached(&self, m: &Motion) -> bool {
+        self.sent.is_some_and(|s| s >= m.flight)
     }
 }
 
@@ -137,6 +160,8 @@ pub(super) struct Graph {
     /// This node.
     pub(super) me: Light,
     pub(super) others: Vec<Light>,
+    /// How they move, as the look says.
+    pub(super) motion: Motion,
     /// The figure they stand in.
     pub(super) seats: Arc<Seats>,
     /// The seats in the order they are given out: the first ones far from each other.
@@ -207,18 +232,21 @@ impl Graph {
     /// under it, where the words are.
     fn around(&self, c: &Light) -> Vec2 {
         let slot = c.slot;
+        if self.motion.stands {
+            return self.seat(slot);
+        }
         let few = self.few;
         let sway = (self.wandered * (0.16 + 0.12 * chance(slot, 3)) + 6.3 * chance(slot, 4)).sin();
         // From the lower left over the top to the lower right.
         let turn = (152.0 + 236.0 * c.part).to_radians() + sway * if few { 0.05 } else { 0.16 };
-        let least = vec2(RATIO / 2.0 + 0.13, 0.64);
+        let least = vec2(self.seats.ratio / 2.0 + 0.13, 0.64);
         let most = (self.room - vec2(0.05, 0.05)).max(least);
         let out = if few { 0.35 } else { chance(slot, 5) };
         let reach = least + (most - least) * out;
         if self.room.x < least.x + 0.3 {
             // No room beside the figure: all wait over it.
             let high = if few { f32::from(u8::from(slot.is_multiple_of(2))) * 0.6 } else { out };
-            return vec2((c.part * 2.0 - 1.0) * RATIO * 0.46 + sway * 0.04, -(least.y + (most.y - least.y) * high));
+            return vec2((c.part * 2.0 - 1.0) * self.seats.ratio * 0.46 + sway * 0.04, -(least.y + (most.y - least.y) * high));
         }
         // Beside the figure as well as over it: a circle squared a little.
         let (s, c) = turn.sin_cos();
@@ -291,6 +319,8 @@ impl Graph {
     fn tell(&mut self, shown: &Shown<'_>) {
         let told: HashMap<&str, &Name> = shown.names.iter().map(|n| (n.id.as_str(), n)).collect();
         let mut leaves = 0.12;
+        let m = self.motion;
+        let middle = self.seat(0);
         let count = self.others.iter().filter(|c| !c.gone).count();
         for (i, c) in self.others.iter_mut().enumerate() {
             let Some(n) = told.get(c.id.as_str()) else { continue };
@@ -299,12 +329,19 @@ impl Graph {
                 c.prayed = prayed;
                 // A few come one after another, a crowd in a wave.
                 let spread = if count <= WORDED { 0.5 } else { 1.0 };
-                c.wait = if self.begun && !shown.still { chance(i, 11) * spread } else { 0.0 };
+                let wait = match (m.stands, prayed) {
+                    (false, _) => chance(i, 11) * spread,
+                    (true, true) => chance(i, 11) * spread * 1.6,
+                    // The round ends from this node outward.
+                    (true, false) => (c.at - middle).length() * 0.55,
+                };
+                c.wait = if self.begun && !shown.still { wait } else { 0.0 };
             }
+            c.present = n.present;
             let took = shown.connected && n.took;
             if took && !c.took {
-                c.sent = Some(if self.begun && !shown.still { -leaves } else { FLIGHT + ARRIVAL });
-                leaves = (leaves + AFTER).min(2.5);
+                c.sent = Some(if self.begun && !shown.still { -leaves } else { m.flight + m.arrival });
+                leaves = (leaves + m.after).min(2.5);
             } else if !took {
                 c.sent = None;
             }
@@ -323,6 +360,13 @@ impl Graph {
         let new_round = self.names.as_ref().is_some_and(|(_, e, _)| *e != shown.epoch);
         self.names = Some((shown.names.clone(), shown.epoch, shown.connected));
         self.me.id = shown.names.iter().find(|n| n.own).map(|n| n.id.clone()).unwrap_or_default();
+        // Its own pillar stands once its prayer went out.
+        let prays = shown.connected && shown.names.iter().any(|n| n.took || n.own && n.praying);
+        self.me.present = shown.names.iter().find(|n| n.own).map_or(0, |n| n.present);
+        if prays && !self.me.seated {
+            self.me.flash = 1.0;
+        }
+        self.me.seated = prays;
         self.place(shown);
         self.spread();
         self.tell(shown);
@@ -337,9 +381,10 @@ impl Graph {
 
     /// The node does not answer: this node's light goes on or out, the others go out.
     pub(super) fn quiet(&mut self, names: &Arc<Vec<Name>>, on: bool, still: bool) {
-        self.me.prayed = on;
+        (self.me.prayed, self.me.seated) = (on, false);
         if still {
             self.me.light = f32::from(u8::from(on));
+            self.me.high = 0.0;
             self.others.clear();
         }
         if self.me.id.is_empty() {
@@ -370,10 +415,12 @@ impl Graph {
         let places: Vec<Vec2> = self.others.iter().map(|c| if c.prayed { self.seat(c.slot) } else { self.around(c) }).collect();
         for (c, place) in self.others.iter_mut().zip(places) {
             (c.seated, c.wait, c.light, c.flash, c.grip) = (c.prayed, 0.0, f32::from(u8::from(c.prayed)), 0.0, 1.0);
+            (c.high, c.rise, c.trail) = (c.goal(), 0.0, f32::from(u8::from(c.sent.is_some())));
             if !held {
                 (c.at, c.speed) = (place, Vec2::ZERO);
             }
         }
+        (self.me.high, self.me.rise, self.me.flash) = (self.me.goal(), 0.0, 0.0);
         if !held {
             (self.me.at, self.me.speed) = (self.seat(0), Vec2::ZERO);
         }
@@ -381,10 +428,10 @@ impl Graph {
 
     /// Sends this node's prayer again: the same ones, shown once more.
     pub(super) fn again(&mut self) {
-        let mut leaves = 0.05;
+        let (m, mut leaves) = (self.motion, 0.05);
         for c in self.others.iter_mut().filter(|c| c.took) {
             c.sent = Some(-leaves);
-            leaves = (leaves + AFTER).min(2.5);
+            leaves = (leaves + m.after).min(2.5);
         }
     }
 
@@ -429,13 +476,13 @@ impl Graph {
             self.left -= STEP;
             moving = self.pull(STEP);
         }
-        self.others.retain(|c| !c.gone || c.light > 0.02);
+        self.others.retain(|c| !c.gone || c.light > 0.02 || c.high > 0.01);
         moving || self.held.is_some()
     }
 
     /// Whether some still wander around the figure.
     pub(super) fn wanders(&self) -> bool {
-        self.wander > 0.0 && self.others.iter().any(|c| !c.seated)
+        !self.motion.stands && self.wander > 0.0 && self.others.iter().any(|c| !c.seated)
     }
 
     /// How far the held light is from its place, and where that is.
@@ -458,6 +505,15 @@ impl Graph {
         let on = f32::from(u8::from(self.me.prayed));
         self.me.light += (on - self.me.light) * (dt * 5.0).min(1.0);
         let mut moving = (on - self.me.light).abs() > 0.01;
+        let m = self.motion;
+        if m.stands {
+            self.me.flash = (self.me.flash - dt / 1.9).max(0.0);
+            moving |= self.me.lifts(dt, &m) || self.me.flash > 0.0;
+            for c in &mut self.others {
+                moving |= c.turns(dt, &m) | c.lifts(dt, &m);
+            }
+            return moving;
+        }
         let seat = self.seat(0);
         let (pulled, from) = self.pulled();
         // A long pull takes along no more than a short one.
@@ -465,7 +521,7 @@ impl Graph {
         let feels = |home: Vec2| pulled * (-(home - from).length_sq() / (2.0 * TUG * TUG)).exp();
         let mut others = std::mem::take(&mut self.others);
         for c in &mut others {
-            moving |= c.turns(dt);
+            moving |= c.turns(dt, &m);
             let home = if c.gone {
                 c.at
             } else if c.seated {
@@ -480,8 +536,8 @@ impl Graph {
                 }
                 continue;
             }
-            let pull = SPRING * c.grip * c.grip * if c.seated { 1.0 } else { 0.3 };
-            let still = STILL * (0.35 + 0.65 * c.grip);
+            let pull = m.spring * c.grip * c.grip * if c.seated { 1.0 } else { 0.3 };
+            let still = m.still * (0.35 + 0.65 * c.grip);
             c.speed += ((home + feels(home) - c.at) * pull - c.speed * still) * dt;
             c.at += c.speed * dt;
             moving |= c.seated && (c.speed.length_sq() > 2e-6 || (home - c.at).length_sq() > 2e-6);
@@ -491,9 +547,14 @@ impl Graph {
             (self.me.at, self.me.speed) = (*to, Vec2::ZERO);
             return true;
         }
-        self.me.speed += ((seat + feels(seat) - self.me.at) * SPRING - self.me.speed * STILL) * dt;
+        self.me.speed += ((seat + feels(seat) - self.me.at) * m.spring - self.me.speed * m.still) * dt;
         self.me.at += self.me.speed * dt;
         moving | (self.me.speed.length_sq() > 2e-6 || (seat - self.me.at).length_sq() > 2e-6)
+    }
+
+    /// How many pillars are still to be seen: whoever is named no more sinks first.
+    pub(super) fn standing(&self) -> usize {
+        self.others.iter().filter(|c| !c.gone || c.high > 0.02).count()
     }
 
     /// How many others the node knows, and how many of them have prayed.
@@ -506,6 +567,7 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::look::{Look, file, standard};
 
     fn names(n: usize, praying: usize) -> Arc<Vec<Name>> {
         Arc::new(
@@ -516,8 +578,12 @@ mod tests {
     }
 
     fn graph() -> Graph {
-        let mut g = Graph { room: vec2(1.9, 0.9), ..Graph::default() };
-        g.sit(Arc::new(Seats::new(333)));
+        graph_of(standard())
+    }
+
+    fn graph_of(look: &Look) -> Graph {
+        let mut g = Graph { room: vec2(1.9, 0.9), motion: look.motion(), ..Graph::default() };
+        g.sit(Arc::new(Seats::new(&look.three, 333)));
         g
     }
 
@@ -534,16 +600,6 @@ mod tests {
     }
 
     #[test]
-    fn a_quick_screen_sees_a_movement_to_its_end() {
-        let mut g = graph();
-        g.take(&shown(&names(4, 3), 7));
-        g.take(&shown(&names(4, 0), 8));
-        assert!((0..240).all(|_| g.step(1.0 / 240.0, false)), "asks for the next frame all the while");
-        assert!(!run(&mut g, 40.0), "and rests after it");
-        assert!(!g.step(0.05, false));
-    }
-
-    #[test]
     fn a_round_lets_the_lights_go_and_each_prayer_brings_one_back() {
         let mut g = graph();
         g.take(&shown(&names(4, 3), 7));
@@ -551,12 +607,12 @@ mod tests {
         let sat: Vec<Vec2> = g.others.iter().map(|c| c.at).collect();
         g.take(&shown(&names(4, 0), 8));
         run(&mut g, 6.0);
-        assert!(g.others.iter().all(|c| c.light < 0.01 && (c.at.x.abs() > RATIO / 2.0 || c.at.y < -0.5)), "all wait around the figure");
+        assert!(g.others.iter().all(|c| c.light < 0.01 && (c.at.x.abs() > g.seats.ratio / 2.0 || c.at.y < -0.5)), "all wait around the figure");
         g.take(&shown(&names(4, 1), 8));
         run(&mut g, 7.0);
         assert_eq!(g.counts(), (3, 1));
         assert!(
-            g.others.first().is_some_and(|c| c.reached() && c.light > 0.95 && sat.first().is_some_and(|s| (c.at - *s).length() < 0.01)),
+            g.others.first().is_some_and(|c| c.reached(&g.motion) && c.light > 0.95 && sat.first().is_some_and(|s| (c.at - *s).length() < 0.01)),
             "in the place it had"
         );
         g.take(&shown(&names(4, 3), 8));
@@ -584,6 +640,18 @@ mod tests {
     }
 
     #[test]
+    fn a_quick_screen_sees_a_movement_to_its_end() {
+        for look in [standard(), &file::of_text("format = 1\n[picture]\nkind = \"pillars\"\n")] {
+            let mut g = graph_of(look);
+            g.take(&shown(&names(4, 3), 7));
+            g.take(&shown(&names(4, 0), 8));
+            assert!((0..240).all(|_| g.step(1.0 / 240.0, false)), "asks for the next frame all the while");
+            assert!(!run(&mut g, 40.0), "and rests after it");
+            assert!(!g.step(0.05, false));
+        }
+    }
+
+    #[test]
     fn a_crowd_has_a_seat_each_and_keeps_it() {
         let mut g = graph();
         g.take(&shown(&names(300, 299), 7));
@@ -594,5 +662,28 @@ mod tests {
         assert_eq!((slots.len(), slots.first()), (299, Some(&1)));
         g.take(&shown(&names(310, 299), 7));
         assert!(g.others.iter().all(|c| before.get(&c.id).is_none_or(|s| *s == c.slot)));
+    }
+
+    #[test]
+    fn a_pillar_stays_where_it_stands_and_rises_as_high_as_it_prayed() {
+        let mut g = graph_of(&file::of_text("format = 1\n[picture]\nkind = \"pillars\"\n"));
+        let names = |praying: usize| {
+            let mut n = (*names(4, praying)).clone();
+            for (n, present) in n.iter_mut().zip([333, 0, 111, 222]) {
+                (n.present, n.took, n.praying) = (present, praying > 0 && !n.own, n.praying && praying > 0);
+            }
+            Arc::new(n)
+        };
+        g.take(&shown(&names(3), 7));
+        let sat: Vec<Vec2> = g.others.iter().map(|c| c.at).collect();
+        let highs: Vec<f32> = g.others.iter().map(|c| c.high).collect();
+        assert_eq!((g.me.high, highs.clone()), (1.0, vec![height(0), height(111), height(222)]), "a window that opens later shows what is");
+        g.take(&shown(&names(0), 8));
+        assert!(!run(&mut g, 6.0), "at rest in the ground");
+        let left: Vec<f32> = g.others.iter().chain([&g.me]).map(|c| c.high).collect();
+        assert!(left.iter().all(|high| *high < 0.01), "{left:?}");
+        g.take(&shown(&names(3), 8));
+        assert!(!run(&mut g, 9.0), "at rest once all prayed");
+        assert!(g.others.iter().zip(sat).zip(highs).all(|((c, at), high)| c.at == at && (c.high - high).abs() < 0.01 && c.trail > 0.98));
     }
 }

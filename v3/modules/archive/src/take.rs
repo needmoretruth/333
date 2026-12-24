@@ -202,22 +202,22 @@ pub(crate) async fn over_333(o: &Opts) -> Result<(Archive, Manifest), String> {
         // The archive trusted first, then the one that reaches back furthest.
         servers.sort_by_key(|s| (Some(s.id) != o.trust, std::cmp::Reverse(s.epochs)));
         if servers.is_empty() {
-            eprintln!("no archive offers a snapshot yet; asking again next epoch");
+            n333_modkit::errln!("no archive offers a snapshot yet; asking again next epoch");
         }
         for s in &servers {
             match take_from(s, st.via, me, &signer, &staging, o.trust.as_ref(), &o.node).await {
                 Ok(_) => match import_taken(o, &staging).await {
                     Ok(taken) => return Ok(taken),
                     Err(e) => {
-                        eprintln!("snapshot of {} refused: {e}", short(&s.id));
+                        n333_modkit::errln!("snapshot of {} refused: {e}", short(&s.id));
                         refused.insert(s.id);
                     }
                 },
-                Err(Stop::Failed(Failure::Refused(code))) => eprintln!("server {} refused ({})", short(&s.id), refusal(code)),
-                Err(Stop::Failed(_)) => eprintln!("server {} did not answer; asking others", short(&s.id)),
-                Err(Stop::Changed) => eprintln!("server {} offers a newer snapshot; taking that", short(&s.id)),
+                Err(Stop::Failed(Failure::Refused(code))) => n333_modkit::errln!("server {} refused ({})", short(&s.id), refusal(code)),
+                Err(Stop::Failed(_)) => n333_modkit::errln!("server {} did not answer; asking others", short(&s.id)),
+                Err(Stop::Changed) => n333_modkit::errln!("server {} offers a newer snapshot; taking that", short(&s.id)),
                 Err(Stop::Untrusted(e)) => {
-                    eprintln!("snapshot of {} refused: {e}", short(&s.id));
+                    n333_modkit::errln!("snapshot of {} refused: {e}", short(&s.id));
                     refused.insert(s.id);
                     let _ = std::fs::remove_dir_all(&staging);
                 }
@@ -225,7 +225,7 @@ pub(crate) async fn over_333(o: &Opts) -> Result<(Archive, Manifest), String> {
         }
         let (have, total) = progress(&staging);
         if total > 0 {
-            eprintln!("taking the snapshot: {} of {}", mb(have), mb(total));
+            n333_modkit::errln!("taking the snapshot: {} of {}", mb(have), mb(total));
         }
     }
 }

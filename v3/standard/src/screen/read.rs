@@ -7,7 +7,7 @@ use super::pages::to_top;
 use super::share::job;
 use crate::catalog::{Lang, tr};
 use crate::ui::fonts::strong;
-use crate::ui::tokens::{self, Tokens};
+use crate::ui::tokens::Tokens;
 use crate::ui::widgets::{card, divider, edge_button, para, section};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, FontFamily, FontId, Id, Label, RichText, Sense, Ui, pos2, vec2};
@@ -189,19 +189,19 @@ fn text(ui: &Ui, cx: &mut Cx<'_>, word: &'static str) -> Option<Arc<Vec<Part>>> 
 
 /// A line of the list that opens a writing.
 fn entry(ui: &mut Ui, t: &Tokens, name: &str, second: &str) -> bool {
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), tokens::ROW), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), t.look.row), Sense::click());
     let p = ui.painter();
     let ink = if r.hovered() || r.has_focus() { t.seal_ink } else { t.ink };
-    let g = p.layout_no_wrap(name.into(), FontId::new(tokens::TEXT, FontFamily::Proportional), ink);
+    let g = p.layout_no_wrap(name.into(), FontId::new(t.look.text, FontFamily::Proportional), ink);
     p.galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, ink);
-    let g = p.layout_no_wrap(second.into(), FontId::new(tokens::META, FontFamily::Proportional), t.dim);
+    let g = p.layout_no_wrap(second.into(), FontId::new(t.look.meta, FontFamily::Proportional), t.dim);
     p.galley(pos2(rect.right() - g.size().x, rect.center().y - g.size().y / 2.0), g, t.dim);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
     r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
 fn title(ui: &mut Ui, t: &Tokens, text: &str) {
-    ui.add(Label::new(RichText::new(text).family(strong()).size(tokens::HERO).color(t.ink)).wrap());
+    ui.add(Label::new(RichText::new(text).family(strong()).size(t.look.hero).color(t.ink)).wrap());
 }
 
 /// The page: the list, or the writing opened from it.
@@ -289,7 +289,7 @@ fn part(ui: &mut Ui, t: &Tokens, p: &Part, titled: bool) {
     let body = |s: &str, size: f32| RichText::new(s).size(size).line_height(Some(LEADING)).color(t.ink);
     if titled && !p.title.is_empty() {
         ui.add_space(20.0);
-        ui.add(Label::new(RichText::new(&p.title).family(strong()).size(tokens::SECTION + 2.0).color(t.ink)).wrap());
+        ui.add(Label::new(RichText::new(&p.title).family(strong()).size(t.look.section + 2.0).color(t.ink)).wrap());
         ui.add_space(10.0);
     }
     for b in &p.blocks {
@@ -298,7 +298,7 @@ fn part(ui: &mut Ui, t: &Tokens, p: &Part, titled: bool) {
             Block::Heading(1, _) | Block::Rule => continue,
             Block::Heading(_, s) => {
                 ui.add_space(14.0);
-                ui.add(Label::new(RichText::new(s).size(tokens::TEXT).color(t.faint)).wrap());
+                ui.add(Label::new(RichText::new(s).size(t.look.text).color(t.faint)).wrap());
             }
             Block::Text(s) => drop(ui.add(Label::new(body(s, BODY)).wrap())),
             Block::Verse(n, s) => {
@@ -317,15 +317,15 @@ fn part(ui: &mut Ui, t: &Tokens, p: &Part, titled: bool) {
             Block::Item(s) => {
                 ui.horizontal_top(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(14.0, LEADING), Sense::hover());
-                    ui.painter().circle_filled(pos2(r.left() + 4.0, r.center().y), 2.0, t.faint);
+                    t.look.dot(ui.painter(), pos2(r.left() + 4.0, r.center().y), 2.0, t.faint);
                     ui.vertical(|ui| ui.add(Label::new(body(s, BODY)).wrap()));
                 });
             }
             Block::Quote(s) => drop(ui.add(Label::new(body(s, BODY).color(t.dim)).wrap())),
             Block::Code(s) => {
-                egui::Frame::new().fill(t.raised).corner_radius(tokens::RADIUS_CONTROL).inner_margin(12).show(ui, |ui| {
+                crate::ui::widgets::boxed(ui, t, t.look.knob, [t.raised, egui::Color32::TRANSPARENT], egui::Margin::same(11), false, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.add(Label::new(RichText::new(s).monospace().size(tokens::META).color(t.ink)).wrap());
+                    ui.add(Label::new(RichText::new(s).monospace().size(t.look.meta).color(t.ink)).wrap());
                 });
             }
         }

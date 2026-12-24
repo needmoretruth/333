@@ -51,7 +51,7 @@ async fn answer(mut s: TcpStream, from: SocketAddr, board: Arc<Mutex<Board>>) ->
         let mut b = board.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(r) = &m.visit {
             let kept = b.visit(&m.genesis, from.ip(), r, &mut |k, d, body, scheme, sig| n333_crypto::verify(k, d, body, scheme, sig).is_ok());
-            eprintln!("{} visit {}", unix_now(), if kept.is_ok() { "kept" } else { "refused" });
+            n333_modkit::errln!("{} visit {}", unix_now(), if kept.is_ok() { "kept" } else { "refused" });
         }
         Met { records: b.answer(&m.genesis) }
     };
@@ -94,7 +94,7 @@ async fn as_module() -> io::Result<()> {
             return Ok(());
         }
     };
-    eprintln!("{} meeting point on {listen}; it learns the address of every visitor", unix_now());
+    n333_modkit::errln!("{} meeting point on {listen}; it learns the address of every visitor", unix_now());
     let shown = listen.to_string();
     let state = [("ready", "1"), ("listening", shown.as_str())];
     link.state(&state).await?;
@@ -115,7 +115,7 @@ fn main() -> ExitCode {
         ["--listen", addr] => match addr.parse::<SocketAddr>() {
             Ok(a) => rt.block_on(async move {
                 let l = TcpListener::bind(a).await?;
-                println!("{} meeting point on {a}; it learns the address of every visitor", unix_now());
+                n333_modkit::outln!("{} meeting point on {a}; it learns the address of every visitor", unix_now());
                 serve(l).await
             }),
             Err(_) => Err(io::Error::other("--listen takes IP:PORT")),
@@ -126,7 +126,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{e}");
+            n333_modkit::errln!("{e}");
             ExitCode::FAILURE
         }
     }

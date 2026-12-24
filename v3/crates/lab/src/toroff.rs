@@ -224,6 +224,11 @@ pub(crate) struct Watched {
 }
 
 impl Watched {
+    /// `host`, whose home is there already.
+    pub(crate) fn of(host: &'static str, run: &Run) -> Self {
+        Self { host, home: run.dir.join(host), kept: run.dir.join(format!("{host}.kept")), tor: String::new(), wrong: 0 }
+    }
+
     pub(crate) fn nano(&self, run: &Run, words: &[&str]) -> io::Result<()> {
         run.nano(Some(self.host), &self.home, words).map(drop)
     }

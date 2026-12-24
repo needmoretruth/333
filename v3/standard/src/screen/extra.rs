@@ -86,7 +86,7 @@ pub(super) fn install(ui: &mut Ui, cx: &mut Cx<'_>) {
             t.quiet
         };
         ui.add_space(tokens::GAP);
-        ui.add(egui::Label::new(RichText::new(text).size(tokens::META).color(colour)).wrap().selectable(true));
+        ui.add(egui::Label::new(RichText::new(text).size(t.look.meta).color(colour)).wrap().selectable(true));
     }
     if open {
         ui.add_space(tokens::GAP + 4.0);

@@ -44,6 +44,7 @@ Type: files; Name: "{app}\modules\*"
 Source: "{#Source}\333-standard.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\333-nano.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\333-install.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\333-plugin.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\esp32\*"; DestDir: "{app}\esp32"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#Source}\modules\*"; DestDir: "{app}\modules"; Flags: ignoreversion
 Source: "{#Source}\lyrebird.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist

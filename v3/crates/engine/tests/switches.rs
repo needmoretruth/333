@@ -1,6 +1,7 @@
 //! The expert switches: a node that pushes nothing, passes on nothing and answers
 //! no lookups is still recognised while its leaves arrive (spec/stable.md 8).
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, missing_docs)]
 
 mod sim;

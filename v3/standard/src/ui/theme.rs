@@ -1,8 +1,9 @@
 //! Which theme applies, and the toolkit's defaults set to it.
 
 use super::fonts::{medium, strong};
+use super::look::Look;
 use super::tokens::{self, Tokens};
-use egui::{Color32, Context, CornerRadius, FontFamily, FontId, Stroke, TextStyle};
+use egui::{Color32, Context, FontFamily, FontId, Stroke, TextStyle};
 
 /// The theme the user chose, or the desktop's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,18 +27,28 @@ impl Theme {
             _ => None,
         }
     }
+
+    /// The word [`Self::of_word`] reads.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Dark => "dark",
+            Self::Light => "light",
+        }
+    }
 }
 
 /// The colours for `theme` now: the desktop's choice when it says one, else
 /// light, as the NMT sites.
 #[must_use]
-pub fn tokens_for(ctx: &Context, theme: Theme) -> Tokens {
+pub fn tokens_for(ctx: &Context, look: &'static Look, theme: Theme) -> Tokens {
     let dark = match theme {
         Theme::Dark => true,
         Theme::Light => false,
         Theme::System => ctx.system_theme().is_some_and(|t| t == egui::Theme::Dark),
     };
-    if dark { tokens::dark() } else { tokens::light() }
+    look.tokens(dark)
 }
 
 /// Sets the toolkit's text sizes, spacing and colours.
@@ -45,16 +56,16 @@ pub fn apply(ctx: &Context, t: &Tokens) {
     ctx.global_style_mut(|style| {
         use TextStyle::{Body, Button, Heading, Monospace, Small};
         style.text_styles = [
-            (Small, FontId::new(tokens::META, FontFamily::Proportional)),
-            (Body, FontId::new(tokens::TEXT, FontFamily::Proportional)),
-            (Button, FontId::new(tokens::TEXT, medium())),
-            (Heading, FontId::new(tokens::HERO, strong())),
-            (Monospace, FontId::new(tokens::META, FontFamily::Monospace)),
+            (Small, FontId::new(t.look.meta, FontFamily::Proportional)),
+            (Body, FontId::new(t.look.text, FontFamily::Proportional)),
+            (Button, FontId::new(t.look.text, medium())),
+            (Heading, FontId::new(t.look.hero, strong())),
+            (Monospace, FontId::new(t.look.meta, FontFamily::Monospace)),
         ]
         .into();
         style.spacing.item_spacing = egui::vec2(tokens::GAP, tokens::GAP);
-        style.spacing.button_padding = egui::vec2(f32::from(tokens::CARD_X), 10.0);
-        style.spacing.interact_size.y = tokens::CONTROL;
+        style.spacing.button_padding = egui::vec2(f32::from(t.look.card_x), 10.0);
+        style.spacing.interact_size.y = t.look.control;
         style.spacing.scroll.floating = true;
         style.spacing.scroll.bar_width = 6.0;
         style.animation_time = tokens::DUR;
@@ -63,8 +74,8 @@ pub fn apply(ctx: &Context, t: &Tokens) {
         v.panel_fill = t.ground;
         v.window_fill = t.surface;
         v.window_stroke = Stroke::new(1.0, t.edge);
-        v.window_corner_radius = CornerRadius::same(tokens::RADIUS_CONTROL);
-        v.menu_corner_radius = CornerRadius::same(tokens::RADIUS_CONTROL);
+        v.window_corner_radius = t.look.knob.radius();
+        v.menu_corner_radius = t.look.knob.radius();
         v.window_shadow = egui::epaint::Shadow::NONE;
         v.popup_shadow = egui::epaint::Shadow::NONE;
         // Fields: the shared input's grey fill on the page.
@@ -85,7 +96,7 @@ pub fn apply(ctx: &Context, t: &Tokens) {
 /// The controls egui draws itself (scroll bars, text fields): the shared
 /// field's grey fill, its control edge, and the ring while in use.
 fn controls(v: &mut egui::Visuals, t: &Tokens) {
-    let round = CornerRadius::same(tokens::RADIUS_CONTROL);
+    let round = t.look.knob.radius();
     let sets = [
         (&mut v.widgets.noninteractive, Color32::TRANSPARENT, t.edge),
         (&mut v.widgets.inactive, t.raised, t.control),

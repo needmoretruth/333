@@ -15,6 +15,9 @@ pub(crate) enum What {
     Linux,
     /// The node for a server, with its modules.
     Nano,
+    /// The plugins 333 made, which the app installs by itself: no choice of a
+    /// person who hands 333 on.
+    Plugins,
     /// The whole copy.
     All,
 }
@@ -33,6 +36,7 @@ impl What {
             Self::Mac => "mac",
             Self::Linux => "linux",
             Self::Nano => "nano",
+            Self::Plugins => "plugins",
             Self::All => "all",
         }
     }
@@ -49,6 +53,7 @@ impl What {
             Self::Mac => "333 Standard for a Mac, Apple silicon and Intel",
             Self::Linux => "333 Standard for Ubuntu, Debian, Fedora and Arch",
             Self::Nano => "333-nano and its modules for a Linux server, x86-64 and ARM",
+            Self::Plugins => "the plugins 333 made",
             Self::All => "everything: every installer, the source code and the writings",
         }
     }
@@ -67,6 +72,7 @@ impl What {
                         n.starts_with("333-manifest") || ((n.starts_with("333-nano-") || n.starts_with(PROGRAM_PREFIX)) && n.ends_with("-linux"))
                     })
             }
+            Self::Plugins => path.starts_with("plugins/"),
             Self::All => true,
         }
     }

@@ -114,7 +114,11 @@ impl Reach {
 
     /// The router's answer: the address others dial now, or none.
     pub(crate) fn mapped(&mut self, engine: &mut Node, addr: Option<String>) {
-        println!("{} router {}", crate::node::unix_now(), addr.as_deref().map_or_else(|| "opened no port".to_string(), |a| format!("sends {a} here")));
+        n333_modkit::outln!(
+            "{} router {}",
+            crate::node::unix_now(),
+            addr.as_deref().map_or_else(|| "opened no port".to_string(), |a| format!("sends {a} here"))
+        );
         self.asked = true;
         self.mapped = addr.clone();
         engine.set_listen(addr);

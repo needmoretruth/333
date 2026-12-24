@@ -100,7 +100,7 @@ pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {
             Some(Place::Folder) => ("backup.kept.folder", t.ink),
             Some(Place::Nowhere) | None => ("backup.kept.none", t.bad),
         };
-        widgets::note(ui, RichText::new(tr(lang, words)).size(tokens::LABEL).color(ink));
+        widgets::note(ui, RichText::new(tr(lang, words)).size(t.look.label).color(ink));
         ui.add_space(12.0);
         chosen = widgets::choices(ui, &t, Some(tr(lang, "backup.done")), tr(lang, "backup.change"));
         ui.add_space(16.0);
@@ -122,9 +122,9 @@ pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
     widgets::divider(ui, &t);
     let pressed = row(
         ui,
-        tokens::ROW,
+        t.look.row,
         |ui| {
-            named(ui, cx, /* i */ "backup.title", RichText::new(tr(lang, "backup.title")).size(tokens::TEXT));
+            named(ui, cx, /* i */ "backup.title", RichText::new(tr(lang, "backup.title")).size(t.look.text));
         },
         |ui| widgets::quiet_button(ui, &t, tr(lang, "backup.open")).clicked(),
     );
@@ -147,8 +147,10 @@ pub(super) fn close(ui: &Ui, cx: &mut Cx<'_>) {
 /// have it, a field that takes the one the user wrote down.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let title = RichText::new(tr(lang, "backup.title")).family(strong()).size(tokens::HERO).color(t.ink);
-    row(ui, 30.0, |ui| named(ui, cx, "backup.title", title), |_| ());
+    let title = RichText::new(tr(lang, "backup.title")).family(strong()).size(t.look.hero).color(t.ink);
+    // A look with larger names needs more than the window's own row.
+    let tall = widgets::tall(ui, 30.0, t.look.hero, strong());
+    row(ui, tall, |ui| named(ui, cx, "backup.title", title), |_| ());
     ui.add_space(16.0);
     manual::under(ui, cx, "backup.title");
     let here = matches!(cx.snap.backup, Some(Place::Computer | Place::Folder));
@@ -176,7 +178,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         // Off this computer now, but still in front of the user.
         if !here {
             ui.add_space(12.0);
-            widgets::note(ui, RichText::new(tr(lang, "backup.last")).size(tokens::LABEL).color(t.ink));
+            widgets::note(ui, RichText::new(tr(lang, "backup.last")).size(t.look.label).color(t.ink));
         }
         ui.add_space(16.0);
     });
@@ -214,14 +216,14 @@ fn file(ui: &mut Ui, cx: &Cx<'_>) {
         ui.add_space(6.0);
         row(
             ui,
-            tokens::CONTROL,
+            t.look.control,
             |ui| {
-                widgets::line(ui, RichText::new(tr(lang, "backup.file")).size(tokens::TEXT));
+                widgets::line(ui, RichText::new(tr(lang, "backup.file")).size(t.look.text));
             },
             |ui| widgets::copy(ui, &t, &at, (tr(lang, "copy"), tr(lang, "copied"))),
         );
         // Broken where a line is full: a path has no words to keep whole.
-        let mut job = LayoutJob::simple(at.clone(), FontId::monospace(tokens::META), t.dim, ui.available_width());
+        let mut job = LayoutJob::simple(at.clone(), FontId::monospace(t.look.meta), t.dim, ui.available_width());
         job.wrap.break_anywhere = true;
         ui.add(Label::new(job));
         ui.add_space(16.0);
@@ -233,7 +235,7 @@ fn file(ui: &mut Ui, cx: &Cx<'_>) {
 fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
     if let Some(d) = ended(cx, kind).filter(|d| !d.ok) {
         ui.add_space(8.0);
-        ui.add(Label::new(RichText::new(from_nano(cx.lang, &d.said)).size(tokens::META).color(cx.t.bad)).wrap());
+        ui.add(Label::new(RichText::new(from_nano(cx.lang, &d.said)).size(cx.t.look.meta).color(cx.t.bad)).wrap());
     }
 }
 
@@ -260,7 +262,7 @@ fn missing(ui: &mut Ui, cx: &mut Cx<'_>, here: bool) {
         }
         go = row(
             ui,
-            tokens::CONTROL,
+            t.look.control,
             |ui| {
                 field(ui, &t, &mut text, "333backup1 ...", ui.available_width(), 1);
             },

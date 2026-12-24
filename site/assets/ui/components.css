@@ -219,6 +219,7 @@
     background: var(--_sheen-press) border-box, var(--_hover);
     box-shadow: var(--_lift-press);
     transform: scale(0.97);
+    opacity: var(--press-still);
     transition-duration: var(--dur-fast);
   }
   .nmt-btn[data-variant="secondary"] {
@@ -327,11 +328,13 @@
     --_sheen: var(--n-face-off);
   }
   
-  .nmt-btn[aria-busy="true"] {
+  .nmt-btn[aria-busy="true"],
+  a[aria-busy="true"] > .nmt-btn {
     color: transparent;
     cursor: progress;
   }
-  .nmt-btn[aria-busy="true"]::after {
+  .nmt-btn[aria-busy="true"]::after,
+  a[aria-busy="true"] > .nmt-btn::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -375,8 +378,8 @@
       transform var(--spring-dur) var(--spring);
   }
   .nmt-icon-btn svg {
-    width: 20px;
-    height: 20px;
+    width: 1.25rem;
+    height: 1.25rem;
   }
   .nmt-icon-btn[data-size="sm"] {
     width: var(--h-sm);
@@ -384,8 +387,8 @@
     border-radius: var(--r-sm);
   }
   .nmt-icon-btn[data-size="sm"] svg {
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
   }
   @media (hover: hover) {
     .nmt-icon-btn:hover:not(:disabled) {
@@ -396,6 +399,7 @@
   .nmt-icon-btn:active:not(:disabled) {
     transform: scale(0.92);
     background: var(--fill-strong);
+    opacity: 1;
   }
   .nmt-icon-btn[aria-pressed="true"],
   .nmt-icon-btn[aria-expanded="true"] {
@@ -478,8 +482,8 @@
     color: var(--n-red-ink);
   }
   .nmt-error svg {
-    width: 16px;
-    height: 16px;
+    width: 1rem;
+    height: 1rem;
     flex: none;
     margin-top: 0.15em;
   }
@@ -591,8 +595,8 @@
     position: absolute;
     top: 50%;
     right: var(--s-4);
-    width: 18px;
-    height: 18px;
+    width: 1.125rem;
+    height: 1.125rem;
     translate: 0 -50%;
     background: var(--fg-muted);
     mask: var(--nmt-chevron-down) center / contain no-repeat;
@@ -1134,6 +1138,7 @@
   a.nmt-card:active,
   button.nmt-card:active {
     transform: scale(0.99);
+    opacity: var(--press-still);
   }
   .nmt-card > h2,
   .nmt-card > h3,
@@ -1300,6 +1305,7 @@
   button.nmt-row:active,
   label.nmt-row:active {
     background: var(--fill-strong);
+    opacity: 1;
   }
   .nmt-row > svg:first-child {
     width: 22px;
@@ -2832,7 +2838,7 @@
     font-weight: 600;
     letter-spacing: -0.02em;
     line-height: var(--lh-tight);
-    scroll-margin-top: calc(var(--hdr) + 16px);
+    scroll-margin-top: var(--s-2);
   }
   .nmt-prose > * + h3 {
     margin-top: 1.8em;
@@ -2843,7 +2849,7 @@
     font-weight: 600;
     letter-spacing: -0.01em;
     line-height: 1.3;
-    scroll-margin-top: calc(var(--hdr) + 16px);
+    scroll-margin-top: var(--s-2);
   }
   .nmt-prose > * + h4 {
     margin-top: 1.5em;
@@ -4348,7 +4354,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-1);
     padding: var(--s-3) 0 0;
-    scroll-margin-top: calc(var(--hdr) + var(--s-6));
+    scroll-margin-top: var(--s-4);
   }
   .nmt-comment:has(> .nmt-avatar) {
     grid-template-columns: 32px minmax(0, 1fr);
@@ -4528,6 +4534,7 @@
   }
   .nmt-set > details > summary:active {
     background: var(--fill-strong);
+    opacity: 1;
   }
   .nmt-set > details > summary:focus-visible {
     outline: 2px solid var(--ring);
@@ -5077,8 +5084,17 @@
     gap: var(--s-2);
   }
   @media (max-width: 639px) {
+    
     .nmt-place {
-      grid-template-columns: auto minmax(0, 1fr) auto;
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .nmt-place > div:not(.nmt-place-act) {
+      flex: 1 1 min-content;
+      min-width: 0;
+    }
+    .nmt-place :is(h1, h2, p) {
+      overflow-wrap: break-word;
     }
     .nmt-place > .nmt-tile {
       width: 56px;
@@ -5179,6 +5195,7 @@
   }
   .nmt-chip:active {
     transform: scale(0.97);
+    opacity: var(--press-still);
   }
   
   .nmt-chip[aria-current],
@@ -5238,6 +5255,7 @@
   }
   .nmt-vote > button:active {
     transform: scale(0.88);
+    opacity: var(--press-still);
   }
   .nmt-vote-score {
     min-width: 2ch;
@@ -5342,6 +5360,7 @@
   }
   .nmt-act:active {
     transform: scale(0.96);
+    opacity: var(--press-still);
   }
   .nmt-act[aria-pressed="true"],
   .nmt-act[data-on] {

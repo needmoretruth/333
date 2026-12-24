@@ -1,0 +1,26 @@
+# A plugin for 333. Change it and save: the window shows it at once.
+format = 1
+id = "my-333-plugin"
+name = { en = "My 333", ko = "나의 333" }
+version = "1.0.0"
+about = { en = "A page with a counter, and a page for the manual.", ko = "누를 때마다 숫자가 올라가는 화면과 설명서 한 쪽을 더합니다." }
+
+[[module]]
+id = "counter"
+kind = "program"
+name = { en = "Counter", ko = "숫자 올리기" }
+file = "programs/counter.rhai"
+allow = ["facts"]
+
+[[module]]
+id = "page"
+kind = "screen"
+name = { en = "My page", ko = "내 화면" }
+place = "page"
+program = "counter"
+
+[[module]]
+id = "read-me"
+kind = "manual"
+name = { en = "About my plugin", ko = "내 플러그인 설명" }
+file = { en = "manual/en.md", ko = "manual/ko.md" }

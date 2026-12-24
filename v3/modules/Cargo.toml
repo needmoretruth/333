@@ -9,6 +9,9 @@
 #                   resumed downloads, rollback.
 #   333-mod-mail    letters between names; its signatures (ML-DSA, Ed25519) and
 #                   its work (Argon2id) stay out of the node.
+#   333-plugin      opens the plugins of 333 Standard and runs their programs, shut
+#                   in: archives, pictures, WebAssembly and scripts are read here,
+#                   in a process of their own, never in the window.
 #   333-mod-share   a whole copy of 333 to hand on by folder: it downloads one
 #                   with the updater's HTTPS (fetch/), and carries the Scripture.
 #
@@ -17,7 +20,7 @@
 
 [workspace]
 resolver = "3"
-members = ["archive", "arti", "fetch", "mail", "share", "update"]
+members = ["archive", "arti", "fetch", "mail", "plugin", "share", "update"]
 
 [workspace.package]
 version = "0.333.2"
@@ -43,6 +46,9 @@ unwrap_used = "warn"
 expect_used = "warn"
 indexing_slicing = "warn"
 too_many_lines = "warn"
+# A program answers with modkit's outln!, which a reader that went away does not end.
+print_stdout = "warn"
+print_stderr = "warn"
 
 # Debug info: line tables for our own crates, none for dependencies. Backtraces
 # still name the file and line; full debug info multiplies the size of every test

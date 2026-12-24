@@ -23,6 +23,7 @@
 }
 .ui-press:active {
   transform: scale(var(--press-down));
+  opacity: var(--press-still);
 }
 .ui-press:disabled,
 .ui-press[aria-disabled="true"] {

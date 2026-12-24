@@ -5,6 +5,7 @@
 //! with 1 if any rule is broken. Written in Rust with the standard library only, so
 //! the check itself adds nothing to trust.
 
+#![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![forbid(unsafe_code)]
 
 mod deny;
