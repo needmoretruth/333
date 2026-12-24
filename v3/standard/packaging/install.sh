@@ -26,7 +26,7 @@ if [ "$here" != "$(CDPATH='' cd -- "$to" 2>/dev/null && pwd -P || :)" ]; then
   # Whole under another name first: cut short, the app there stays as it was.
   rm -rf -- "$to.new"
   mkdir -- "$to.new"
-  for p in 333-standard 333-nano lyrebird snowflake-client install.sh 333-standard.png modules esp32 licenses; do
+  for p in 333-standard 333-nano 333-plugin lyrebird snowflake-client install.sh 333-standard.png modules esp32 licenses; do
     if [ -e "$here/$p" ]; then cp -R -- "$here/$p" "$to.new/"; fi
   done
   # The signed list that came with it, for whoever gets the app from here.
@@ -38,7 +38,7 @@ if [ "$here" != "$(CDPATH='' cd -- "$to" 2>/dev/null && pwd -P || :)" ]; then
   mv -- "$to.new" "$to"
   rm -rf -- "$to.old"
 fi
-for p in 333-standard 333-nano lyrebird snowflake-client; do
+for p in 333-standard 333-nano 333-plugin lyrebird snowflake-client; do
   if [ -f "$to/$p" ]; then chmod 755 "$to/$p"; fi
 done
 

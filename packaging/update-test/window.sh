@@ -43,9 +43,10 @@ sleep 4; shot 1-found
 # The main button stands at the window's foot, at its right end.
 box "export DISPLAY=:9; eval \$(xdotool getwindowgeometry --shell $(window)); xdotool mousemove \$((X + WIDTH - 60)) \$((Y + HEIGHT - 42)) click 1"
 sleep 0.5; shot 2-pressed
-for _ in $(seq 60); do box 'pgrep -f polkit-agent-helper >/dev/null' && break; sleep 0.5; done
+# By the window itself: a word looked for with `pgrep -f` is also in the line that looks.
+for _ in $(seq 120); do box 'DISPLAY=:9 xdotool search --name "^Authenticate$" >/dev/null' && break; sleep 0.5; done
 sleep 1; shot 3-password
 box 'DISPLAY=:9 xdotool type 333; DISPLAY=:9 xdotool key Return'
 for _ in $(seq 120); do box 'rpm -q 333-standard | grep -q 0.333.99 && [ -e /home/sun/.333-nano/modules/update/app/opened ]' && break; sleep 0.5; done
 sleep 1; shot 4-new
-box 'rpm -q 333-standard; cd /home/sun/.333-nano && find identities* backup* -type f -exec sha256sum {} + | sort | cmp - /tmp/name && pgrep -a 333-standard' && echo "PASSED: the window"
+box 'rpm -q 333-standard; rpm -q 333-standard | grep -q 0.333.99 && cd /home/sun/.333-nano && find identities* backup* -type f -exec sha256sum {} + | sort | cmp - /tmp/name && pgrep -a 333-standard' && echo "PASSED: the window"
