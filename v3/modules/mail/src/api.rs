@@ -123,7 +123,7 @@ fn letter_line(c: &Core, n: u64) -> Option<String> {
         hex::encode(&k.letter),
         if k.out { "out" } else { "in" },
         k.name.text(),
-        c.view.word(&k.name),
+        c.view.word(&c.settings.now(&k.name)),
         state(c, &k),
         k.at,
         k.kind,
@@ -138,7 +138,15 @@ fn post_line(c: &mut Core, item: &ItemId) -> Option<(String, String)> {
     if c.settings.known(p.name()) == Known::Blocked || !c.is_shown(p.name()) {
         return None;
     }
-    let line = format!("post {n} {} {} {} {} {} {}\n", hex::encode(item), p.name().text(), c.view.word(p.name()), p.at(), p.kind(), one_line(p.text()));
+    let line = format!(
+        "post {n} {} {} {} {} {} {}\n",
+        hex::encode(item),
+        p.name().text(),
+        c.view.word(&c.settings.now(p.name())),
+        p.at(),
+        p.kind(),
+        one_line(p.text())
+    );
     Some((p.kind().to_string(), line))
 }
 
