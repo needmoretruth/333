@@ -11,6 +11,9 @@ pub const NEWS_MAX: usize = 1000;
 /// The most ids one `Want` asks for (FROZEN v1).
 pub const WANT_MAX: usize = 64;
 
+/// The most names one `Near` tells, and one connection (FROZEN v1).
+pub const NEAR_MAX: usize = 16;
+
 /// One item a node holds, as its list says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct New {
@@ -86,6 +89,23 @@ pub enum Say {
     },
     /// Nothing; the connection is alive.
     Ping,
+    /// Nodes that carry, which I reached myself: said by the node that was dialled.
+    Near {
+        /// Their names.
+        names: Vec<Identity>,
+    },
+    /// Where is this one of those you told me?
+    Where {
+        /// Its name.
+        name: Identity,
+    },
+    /// The answer to `Where`.
+    Here {
+        /// Its name.
+        name: Identity,
+        /// Its newest address record as its node signed it; nothing when not held.
+        record: Vec<u8>,
+    },
 }
 
 impl Say {
@@ -102,6 +122,7 @@ impl Say {
         let in_bounds = match &say {
             Self::News { items, .. } => items.len() <= NEWS_MAX && items.iter().all(|i| Class::of(i.class).is_some()),
             Self::Want { ids } => ids.len() <= WANT_MAX,
+            Self::Near { names } => names.len() <= NEAR_MAX,
             _ => true,
         };
         (version == VERSION && in_bounds).then_some(say)
@@ -124,6 +145,9 @@ mod tests {
             Say::Took { id: [2; 16], kept: true },
             Say::Ask { name: Identity([3; 32]) },
             Say::Ping,
+            Say::Near { names: alloc::vec![Identity([3; 32])] },
+            Say::Where { name: Identity([3; 32]) },
+            Say::Here { name: Identity([3; 32]), record: alloc::vec![1, 2] },
         ];
         for (n, s) in says.iter().enumerate() {
             let body = s.body();
@@ -131,6 +155,7 @@ mod tests {
             assert_eq!(Say::read(&body).as_ref(), Some(s));
         }
         assert_eq!(Say::read(&Say::Want { ids: alloc::vec![[0; 16]; WANT_MAX + 1] }.body()), None);
+        assert_eq!(Say::read(&Say::Near { names: alloc::vec![Identity([3; 32]); NEAR_MAX + 1] }.body()), None);
         assert_eq!(Say::read(&[2, 8]), None, "another version");
     }
 }

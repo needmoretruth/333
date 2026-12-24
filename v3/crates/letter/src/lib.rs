@@ -28,7 +28,7 @@ pub use item::{Class, ItemId, NONCE_LEN, id, place, set_nonce, work_of};
 pub use lock::{Inside, LOCKED_OVER, Letter, PARTS_MAX, SIZES, Slot, is_kind, lock, room};
 pub use n333_seal::Rng;
 pub use post::{POST_TEXT, Post};
-pub use say::{NEWS_MAX, New, Say, WANT_MAX};
+pub use say::{NEAR_MAX, NEWS_MAX, New, Say, WANT_MAX};
 pub use work::Worker;
 
 /// The version of every item this crate makes and reads (FROZEN: 1).

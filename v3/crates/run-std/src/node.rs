@@ -69,7 +69,8 @@ pub(crate) enum Input {
     Failed(ConnId),
     Control(String, oneshot::Sender<String>),
     /// A connection to this node, for the module that carries letters (`crate::carry`).
-    Carry(Identity, oneshot::Sender<Option<crate::carry::Lent>>),
+    /// With an address record the module was told, when the node may hold none.
+    Carry(Identity, Option<Vec<u8>>, oneshot::Sender<Option<crate::carry::Lent>>),
     Entry(crate::entry::Arrival),
     Module(FromModule),
     /// A job done on its own thread (`crate::offloop`).
@@ -517,8 +518,12 @@ impl Running {
 
     /// What dialling `id` for the module `mail` goes by. Its own way only: letters
     /// of a node that keeps to Tor or a VPN never go round it, kill switch or not.
-    fn lend(&self, id: &Identity) -> Option<crate::carry::Lent> {
-        self.modules.carry.lend(self.engine.way_to(id), self.own_way())
+    fn lend(&mut self, id: &Identity, record: Option<Vec<u8>>) -> Option<crate::carry::Lent> {
+        let way = match record {
+            Some(r) => self.engine.way_by(id, &r),
+            None => self.engine.way_to(id),
+        };
+        self.modules.carry.lend(way, self.own_way())
     }
 
     /// Takes a connection another node opened.
@@ -573,7 +578,7 @@ impl Running {
                     self.module_state(&name, &state);
                 }
             }
-            Input::Carry(id, reply) => drop(reply.send(self.lend(&id))),
+            Input::Carry(id, record, reply) => drop(reply.send(self.lend(&id, record))),
             Input::Control(what, reply) => {
                 let (answer, stop) = self.control(&what);
                 let _ = reply.send(answer);
@@ -583,8 +588,16 @@ impl Running {
         false
     }
 
+    fn record(&mut self, id: &Identity, record: Option<Vec<u8>>) -> String {
+        let said = match record {
+            Some(r) => self.engine.way_by(id, &r).map(|_| "ok".to_string()),
+            None => self.engine.address_record(id).map(|r| n333_wire::hex::encode(&r)),
+        };
+        format!("record {}\n", said.unwrap_or("-".into()))
+    }
+
     /// Answers a local API request.
-    fn control(&self, what: &str) -> (String, bool) {
+    fn control(&mut self, what: &str) -> (String, bool) {
         match what {
             "status" => {
                 let mut out = crate::status::status_lines(&self.engine);
@@ -625,6 +638,9 @@ impl Running {
             w if let Some(id) = w.strip_prefix("moved ").and_then(n333_wire::Identity::parse) => {
                 (format!("moved {}\n", self.engine.name_now(&id).map_or("-".into(), |n| n.text())), false)
             }
+            // `record IDENTITY`: the record it is dialled by; with a record, whether
+            // it could be dialled by that one (letters, spec/messages.md 7.5).
+            w if let Some((id, record)) = w.strip_prefix("record ").and_then(crate::carry::whom) => (self.record(&id, record), false),
             // `seek VALUES`: the newest documents this node watches that a
             // backup committed to (`n333_engine::Sought`), each with the
             // generation its key is at: what `333-nano restore` runs again.

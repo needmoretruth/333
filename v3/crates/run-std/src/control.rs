@@ -89,11 +89,11 @@ async fn answer<S: AsyncRead + AsyncWrite + Unpin>(stream: S, to_node: Unbounded
         return;
     }
     // A connection for the module `mail`: it stays open and carries frames.
-    if let Some(id) = line.trim().strip_prefix("carry ").map(n333_wire::Identity::parse) {
+    if let Some(id) = line.trim().strip_prefix("carry ").map(crate::carry::whom) {
         let lent = match id {
-            Some(id) => {
+            Some((id, record)) => {
                 let (tx, rx) = oneshot::channel();
-                let _ = to_node.send(Input::Carry(id, tx));
+                let _ = to_node.send(Input::Carry(id, record, tx));
                 rx.await.ok().flatten()
             }
             None => None,

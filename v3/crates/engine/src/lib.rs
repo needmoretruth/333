@@ -62,6 +62,7 @@ mod share;
 mod status;
 mod tag;
 mod take;
+mod told;
 mod took;
 mod unnamed;
 

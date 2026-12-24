@@ -192,3 +192,41 @@ fn a_node_that_follows_an_invitation_drops_a_man_in_the_middle() {
         }
     }
 }
+
+/// A node dials one it does not watch by the address record another node gave it,
+/// and by nothing else: not by one of another identity, one that was changed, or one
+/// of a node it does not get through to. Nobody is watched for it.
+#[test]
+fn a_record_another_node_told_is_dialled_by_and_nothing_else() {
+    let mut net = Net::new(NET, 5);
+    let a = net.add_with(Some("a:1"), |c| c.key = key(1));
+    net.genesis(a);
+    net.run(1);
+    let (other, third) = (net.stranger(1), net.stranger(2));
+    let told = |local: &n333_engine::Local, addr: &str, key: Option<[u8; 32]>| {
+        let mut body: Address = open_signed(&net.address_record(local, net.id(a), Some(addr.into()))).unwrap().body;
+        body.key = key;
+        let dom = n333_msg::bound(n333_crypto::domain::REC_ADDR, &net.id(a));
+        n333_wire::encode(&n333_msg::seal(&body, |b| (1, sim::fake_sign(&local.inception.key, &dom, b))))
+    };
+    let good = told(&other, "o:1", key(2));
+    let mut changed = good.clone();
+    let last = changed.len() - 1;
+    changed[last] ^= 1;
+    let none = [
+        (third.id, good.clone()),
+        (other.id, changed),
+        (other.id, Vec::new()),
+        (other.id, told(&other, "o:1", None)),
+        (other.id, told(&other, "o.onion:1", key(2))),
+        (other.id, told(&other, "a:1", key(2))),
+        (net.id(a), told(&other, "o:1", key(2))),
+    ];
+    let node = net.node_mut(a);
+    assert_eq!((node.way_to(&other.id), node.address_record(&other.id)), (None, None));
+    assert_eq!(node.way_by(&other.id, &good), Some(("o:1".into(), Seal::Key([2; 32]), None)));
+    for (n, (id, record)) in none.iter().enumerate() {
+        assert_eq!(node.way_by(id, record), None, "{n}");
+    }
+    assert_eq!((node.way_to(&other.id), node.watch().len()), (None, 1), "told of, not watched");
+}

@@ -158,6 +158,9 @@ fn say(b: &Block) -> Out {
         "took" => Say::Took { id: sixteen("id")?, kept: need(b, "kept")? == "1" },
         "ask" => Say::Ask { name: Identity(b32(b, "name")?) },
         "ping" => Say::Ping,
+        "near" => Say::Near { names: vec![Identity(b32(b, "name")?)] },
+        "where" => Say::Where { name: Identity(b32(b, "name")?) },
+        "here" => Say::Here { name: Identity(b32(b, "name")?), record: bytes(b, "record")? },
         other => return Err(format!("no message {other}")),
     };
     let body = say.body();
@@ -181,6 +184,9 @@ fn says() -> Vec<Block> {
         say(&[("say", "took"), ("id", &sixteen), ("kept", "1")]),
         say(&[("say", "ask"), ("name", &hex(&[0x33; 32]))]),
         say(&[("say", "ping")]),
+        say(&[("say", "near"), ("name", &hex(&[0x33; 32]))]),
+        say(&[("say", "where"), ("name", &hex(&[0x33; 32]))]),
+        say(&[("say", "here"), ("name", &hex(&[0x33; 32])), ("record", "010203")]),
     ]
 }
 

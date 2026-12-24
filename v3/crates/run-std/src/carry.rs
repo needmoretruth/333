@@ -2,9 +2,9 @@
 //!
 //! The module opens no network socket. A connection another node opened with a
 //! Carry frame instead of a Hello is handed to it, frame by frame, over its own
-//! socket; to reach a node it asks the local API for `carry IDENTITY`, and the
-//! node dials as it dials everybody (its address record's address and key, its
-//! door, the way the user chose). So whatever keeps the node to Tor or a VPN
+//! socket; to reach a node it asks the local API for `carry IDENTITY`, with that
+//! node's address record when another node told it, and the node dials as it dials
+//! everybody (its address record's address and key, its door, the way the user chose). So whatever keeps the node to Tor or a VPN
 //! keeps the letters to it, and they end with the node's own connections when
 //! that way changes.
 
@@ -44,6 +44,15 @@ const OURS: u64 = 2;
 #[must_use]
 pub fn inbox(module_dir: &Path) -> PathBuf {
     module_dir.join("in")
+}
+
+/// Whom a request names: an identity, and its address record when one follows it
+/// in hex.
+pub(crate) fn whom(words: &str) -> Option<(Identity, Option<Vec<u8>>)> {
+    match words.split_once(' ') {
+        Some((id, record)) => Some((Identity::parse(id)?, Some(n333_wire::hex::decode(record).filter(|r| r.len() <= CARRY_MAX)?))),
+        None => Some((Identity::parse(words)?, None)),
+    }
 }
 
 /// How many carried connections are open, by the number of the address they came from.
