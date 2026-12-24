@@ -62,6 +62,7 @@ async fn dial(app: &App, to: &Identity) -> Option<BufReader<Client>> {
 /// Dials `to` and talks; what came of it. A node that does not answer, or does not
 /// carry, is left alone for a while.
 async fn visit(app: &Arc<App>, to: Identity, role: Role) -> Option<Ended> {
+    let began = Instant::now();
     let ended = match dial(app, &to).await {
         Some(s) => Some(talk(app, s, role).await),
         None => None,
@@ -69,16 +70,12 @@ async fn visit(app: &Arc<App>, to: Identity, role: Role) -> Option<Ended> {
     let (known, away) = {
         let c = app.core();
         let own = c.view.reachable.contains(&to) || c.peers.met(&to);
-        (
-            c.carries(&to),
-            if !own {
-                NOWHERE
-            } else if c.links.is_empty() {
-                ALONE
-            } else {
-                AWAY
-            },
-        )
+        let away = match c.links.is_empty() {
+            _ if !own => NOWHERE,
+            true => ALONE,
+            false => AWAY,
+        };
+        (c.carries(&to), away)
     };
     let rest = match ended {
         None => app.missed(to, 3, away),
@@ -88,11 +85,18 @@ async fn visit(app: &Arc<App>, to: Identity, role: Role) -> Option<Ended> {
         Some(_) if known => app.scaled(60),
         Some(_) => {
             // Of a large network where nobody known carries, not everybody is asked at once.
-            tokio::time::sleep(Duration::from_millis(50 * app.wait)).await;
+            if app.core().view.reachable.len() > crate::FEW {
+                tokio::time::sleep(Duration::from_millis(50 * app.wait)).await;
+            }
             app.missed(to, 1, CARRIES_NOT)
         }
     };
-    app.core().down.insert(to, now() + rest);
+    let mut c = app.core();
+    // It may have been the one that dialled this node while this went on.
+    let again = c.missed.contains_key(&to) && c.stir.last.is_some_and(|at| at > began);
+    let rest = if again { 0 } else { rest };
+    c.down.insert(to, now() + rest);
+    drop(c);
     ended
 }
 
@@ -111,7 +115,7 @@ pub(crate) async fn links(app: Arc<App>) {
         let used: HashSet<Identity> = held.values().filter_map(|(_, by)| *by).collect();
         let next = if held.len() < LINKS { app.core().next(For::Link, old, |id| held.contains_key(id), &used) } else { None };
         let Some(Next { to, by }) = next else {
-            tokio::time::sleep(Duration::from_secs(app.wait.clamp(1, 3))).await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
             continue;
         };
         let old = old && by.is_none() && app.core().peers.met(&to);

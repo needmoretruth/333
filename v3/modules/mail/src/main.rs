@@ -97,6 +97,7 @@ async fn tend(app: Arc<App>) {
         if app.core().store.show_due(crate::core::now()) {
             app.grew();
         }
+        app.stirred();
         turn += 1;
         tokio::time::sleep(LOOK).await;
     }

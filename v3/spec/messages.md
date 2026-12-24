@@ -279,19 +279,23 @@ capability 11, among those this node already watches: no new table. A record say
 an epoch late, so a node that answered with an `Open` once is taken for one that
 carries whatever its record says, and is remembered in the file `peers`, 64 at most,
 until it was not reached for a week. After these come, for one connection, the nodes
-it was told of (section 7.5), and then any node that states an address. One that does
-not carry closes the connection and is left alone for 15 seconds, and twice as long
-each time, up to an epoch, by which its record says what it does; such nodes are
-tried one every few seconds. One that carries and closes at once has no room now or is
-starting, and is asked again a minute later. One that is not reached is left alone for
-30 seconds, and later for a third of the time since it first did not answer, so that
-one that was off for a while is found again within a third of that while: up to a
-quarter of an hour, or to four hours when this node was only told of it and never
-reached it. While it is connected with nobody it is likely the one that is off the
-network, and waits a minute at most. The module holds 3 connections, one to the node
-it has known longest and two to nodes drawn at random, which it draws anew about every
-hour, and after 10 to 30 minutes when it was only told of them. Everything goes both
-ways over a connection, so a node nobody can dial carries too.
+it was told of (section 7.5), and then any node that states an address. One that
+does not carry closes the connection and is left alone for 15 seconds, and twice as
+long each time, up to an epoch, by which its record says what it does; such nodes
+are tried one every few seconds where more than 64 are known. One that carries and
+closes at once has no room now or is starting, and is asked again a minute later.
+One that is not reached is left alone for 30 seconds, and later for a third of the
+time since it first did not answer, so that one that was off for a while is found
+again within a third of that while: up to a quarter of an hour, or to four hours
+when this node was only told of it and never reached it. While it is connected with
+nobody it is likely the one that is off the network, and waits a minute at most. A
+node that knows fewer than 8 that carry tries all of these again when another dials
+it and carries: that one may be among them, and only one it reaches is told to
+others. It does so after a second at the soonest, and after twice as long each time
+it reached nobody new by it, up to five minutes. The module holds 3 connections, one
+to the node it has known longest and two to nodes drawn at random, which it draws
+anew about every hour, and after 10 to 30 minutes when it was only told of them.
+Everything goes both ways over a connection, so a node nobody can dial carries too.
 
 **7.3 Asking for a name.** A node that is sent keys or a post under a card it lacks
 asks the sender for it (`Ask`), and looks at them again when it has come.

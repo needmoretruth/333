@@ -118,6 +118,9 @@ fn module_memory(home: &Path) -> Option<u64> {
 fn first(run: &mut Run, [a, b, c]: [usize; 3], wrong: &mut usize) -> io::Result<()> {
     let cards = |run: &Run, i: usize| number(&ask(run, i, "status"), "cards", 0);
     wait("the cards of three names reach a", 90, wrong, || cards(run, a) >= 3 && ask(run, a, "status").contains("ready 1"));
+    // Seconds in which those that carry hear of each other: one that goes off before
+    // knows its inviter and nobody else.
+    pause(10);
     run.halt(c)?;
     let to_c = run.id(c);
     run.nano(Some("a"), &run.home(a), &["mail", "call", &to_c, "carol"])?;

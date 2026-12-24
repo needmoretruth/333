@@ -68,6 +68,7 @@ pub(crate) struct Core {
     pub down: HashMap<Identity, u64>,
     /// Since when a node was not reached, however often it was dialled.
     pub missed: HashMap<Identity, Instant>,
+    pub stir: Stir,
     pub peers: Peers,
     /// The open connections: whom this node dialled, and the least work kept there.
     pub links: BTreeMap<u64, (Option<Identity>, u8)>,
@@ -76,6 +77,16 @@ pub(crate) struct Core {
     pub sent: u64,
     pub taken: u64,
     purse: Purse,
+}
+
+/// Trying nodes left alone again because another dialled this one.
+#[derive(Debug, Default)]
+pub(crate) struct Stir {
+    /// Another did since it was last done.
+    pub wanted: bool,
+    pub last: Option<Instant>,
+    /// How often it was done since one was reached for the first time.
+    pub times: u32,
 }
 
 /// What the order of dropping goes by, beside the store it orders.
@@ -146,6 +157,11 @@ pub(crate) enum Hold {
     For(u64),
 }
 
+/// The most seconds between two times that nodes left alone are tried again because
+/// another dialled this one, and how many are known to carry where that ends.
+const STIR: u64 = 300;
+const STIR_BELOW: usize = 8;
+
 impl App {
     pub(crate) fn open(node: PathBuf, dir: PathBuf, wait: u64) -> io::Result<Arc<Self>> {
         std::fs::create_dir_all(&dir)?;
@@ -165,6 +181,7 @@ impl App {
             given: HashMap::new(),
             down: HashMap::new(),
             missed: HashMap::new(),
+            stir: Stir::default(),
             peers: Peers::load(&dir),
             links: BTreeMap::new(),
             answers: BTreeMap::new(),
@@ -242,6 +259,31 @@ impl App {
         (since / part).clamp(self.scaled(first), self.scaled(most))
     }
 
+    /// A node this one does not know has dialled it and carries. Where few are known
+    /// to, it may be one that was off or did not carry when this one tried, and only
+    /// one that is reached is told to others: so those are tried again soon.
+    pub(crate) fn stir(&self) {
+        self.core().stir.wanted = true;
+        self.stirred();
+    }
+
+    /// Tries them again when it is time.
+    pub(crate) fn stirred(&self) {
+        let mut c = self.core();
+        let c = &mut *c;
+        // Whoever does it for nothing makes this node dial ever more rarely.
+        let rest = (1u64 << c.stir.times.min(16)).min(STIR);
+        if !c.stir.wanted || c.stir.last.is_some_and(|at| at.elapsed().as_secs() < rest) {
+            return;
+        }
+        c.stir.wanted = false;
+        if c.carrying() < STIR_BELOW {
+            c.stir.last = Some(Instant::now());
+            c.stir.times = c.stir.times.saturating_add(1);
+            c.down.retain(|id, _| !c.missed.contains_key(id));
+        }
+    }
+
     /// `seconds` as they are with the usual `wait`; the lab makes them shorter.
     pub(crate) const fn scaled(&self, seconds: u64) -> u64 {
         let s = seconds * self.wait / crate::WAIT;
@@ -255,6 +297,9 @@ impl App {
         c.down.remove(&to);
         let new = !c.peers.met(&to);
         c.peers.meet(to);
+        if new {
+            c.stir.times = 0;
+        }
         drop(c);
         if new {
             self.met.send_modify(|n| *n += 1);

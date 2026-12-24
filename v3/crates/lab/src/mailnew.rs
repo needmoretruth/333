@@ -70,6 +70,9 @@ pub(crate) fn fresh(run: &mut Run, file: &Path, gift: &Gift<'_>, wrong: &mut usi
     wait("a new network: the cards of three names reach k", 60, wrong, || cards(k) >= 3 && ask(run, k, "status").contains("ready 1"));
     ask(run, k, &format!("send {} hello", run.id(l)));
     wait("a new network: a first letter comes", 60, wrong, || came(run, l, "hello") == 1);
+    // Those that carry hear of each other in a few seconds. One that goes off before
+    // knows its inviter and nobody else, and nobody but that one knows it.
+    pause(10);
     println!("MAIL a new network: it was {} s old then", began.elapsed().as_secs());
     past(run, [k, l], "you were off", wrong)?;
     past(run, [k, m], "you too", wrong)?;

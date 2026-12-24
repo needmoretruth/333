@@ -323,4 +323,26 @@ mod tests {
         drop(c);
         let _ = std::fs::remove_dir_all(app.dir.parent().unwrap());
     }
+
+    #[test]
+    fn one_that_was_off_is_dialled_again_within_a_part_of_that_and_when_another_dials_this_node() {
+        let app = app("stir", &[1, 2]);
+        assert_eq!(app.missed(id(1), 3, (30, 900)), 30);
+        let ago = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(600)).unwrap();
+        app.core().missed.insert(id(1), ago);
+        assert_eq!(app.missed(id(1), 3, (30, 900)), 200);
+        assert_eq!(app.missed(id(1), 3, (30, 60)), 60);
+        // 2 said what no honest node says: it stays alone.
+        app.core().down.extend([(id(1), u64::MAX), (id(2), u64::MAX)]);
+        app.stir();
+        assert_eq!(app.core().down.keys().copied().collect::<Vec<_>>(), [id(2)]);
+        // Whoever dials again and again makes this node dial no more often.
+        app.core().down.insert(id(1), u64::MAX);
+        app.stir();
+        assert_eq!(app.core().down.len(), 2);
+        assert_eq!(app.core().stir.times, 1);
+        app.reached(id(1));
+        assert_eq!(app.core().stir.times, 0);
+        let _ = std::fs::remove_dir_all(app.dir.parent().unwrap());
+    }
 }

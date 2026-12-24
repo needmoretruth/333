@@ -295,6 +295,8 @@ async fn read_side(
     ended.carries = true;
     if let Some(id) = dialled {
         app.reached(id);
+    } else {
+        app.stir();
     }
     shared.queue().theirs = theirs;
     let number = below(u64::MAX);
