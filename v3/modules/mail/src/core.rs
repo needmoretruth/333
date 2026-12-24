@@ -23,7 +23,13 @@ pub(crate) const RECEIPT: &str = "receipt";
 
 /// The work of all this node sends, letters and answers alike, so that they look
 /// the same: a second or two of one core.
-const USUAL: u8 = 11;
+pub(crate) const USUAL: u8 = 11;
+
+/// How many letters of strangers wait before the next one costs its writer more.
+const CROWD: usize = 8;
+
+/// The most the user's keys ask of strangers by themselves: some two minutes of one core.
+const ASKS_MOST: u8 = 17;
 
 /// The work of each part of a long message, a file most often.
 pub(crate) const LONG: u8 = 8;
@@ -355,7 +361,7 @@ impl App {
 
     /// Whether an item is what it says: its work, and what opens of a letter.
     #[allow(clippy::type_complexity)]
-    fn check(&self, class: Class, bytes: &[u8], key: Now) -> Result<(u8, Option<(Inside, [u8; 32])>), Taken> {
+    fn check(&self, class: Class, bytes: &[u8], key: Now) -> Result<(u8, Option<(Inside, [u8; 32], bool)>), Taken> {
         let time = now();
         let card_of = |name: &Identity, card: &ItemId| {
             let mut c = self.core();
@@ -387,7 +393,9 @@ impl App {
                     return Err(Taken::Refused);
                 }
                 let work = work_of(&mut self.checker.lock().unwrap_or_else(PoisonError::into_inner), class, bytes);
-                Ok((work, self.core().own.open(bytes)))
+                // From a name the user does not know it is taken only with the work the keys it
+                // is locked to asked for.
+                Ok((work, self.core().own.open(bytes).map(|(inside, shown, asked)| (inside, shown, work >= asked))))
             }
             Class::Post => {
                 let post = Post::read(bytes).ok_or(Taken::Bad)?;
@@ -403,13 +411,13 @@ impl App {
         }
     }
 
-    fn keep(&self, class: Class, bytes: &[u8], work: u8, opened: Option<(Inside, [u8; 32])>, hold: Hold) -> Taken {
+    fn keep(&self, class: Class, bytes: &[u8], work: u8, opened: Option<(Inside, [u8; 32], bool)>, hold: Hold) -> Taken {
         let time = now();
         let mut guard = self.core();
         let c = &mut *guard;
-        if let Some((inside, shown)) = &opened {
+        if let Some((inside, shown, earned)) = &opened {
             // The box first: a letter kept only among those carried would not be opened again.
-            match c.deliver(inside, *shown, work, time, self.wait) {
+            match c.deliver(inside, *shown, *earned, time, self.wait) {
                 Ok(e) => e.into_iter().for_each(|e| self.tell(e)),
                 // No room on the disk: it is asked for again.
                 Err(_) => return Taken::Refused,
@@ -484,6 +492,20 @@ impl Core {
         over.max(asked).clamp(USUAL, crate::settings::WORK_MOST)
     }
 
+    /// The work the user's keys ask of a name they do not know. It is what every node of
+    /// this program does anyway, and one bit more, twice the work, each time the letters
+    /// that wait to be accepted double from [`CROWD`] on: a flood pays for itself, and
+    /// who writes once feels nothing. 0 asks nothing.
+    pub(crate) fn asks(&self) -> u8 {
+        asked(self.settings.work, self.letters.all.values().filter(|k| !k.gone && self.is_new(k)).count())
+    }
+
+    /// The work a letter to `name` needs, whose keys ask for `asked`: none of its own when
+    /// that name wrote here, for writing accepts.
+    pub(crate) fn owes(&self, name: &Identity, asked: u8) -> u8 {
+        if self.letters.all.values().any(|k| !k.out && k.name == *name) { 0 } else { asked }
+    }
+
     /// Whether letters of `name` are shown as those of one the user knows. Names of
     /// one identity stand together.
     pub(crate) fn known(&self, name: &Identity) -> Known {
@@ -502,9 +524,9 @@ impl Core {
     }
 
     /// Takes what a letter for the user said.
-    fn deliver(&mut self, i: &Inside, shown: [u8; 32], work: u8, time: u64, wait: u64) -> io::Result<Vec<Event>> {
+    fn deliver(&mut self, i: &Inside, shown: [u8; 32], earned: bool, time: u64, wait: u64) -> io::Result<Vec<Event>> {
         let known = self.known(&i.from);
-        if !self.own.is(&i.to) || known == Known::Blocked || (known == Known::Not && work < self.settings.work) {
+        if !self.own.is(&i.to) || known == Known::Blocked || (known == Known::Not && !earned) {
             return Ok(Vec::new());
         }
         let theirs = self.store.names.get(&i.from).is_some_and(|h| h.seal == shown || h.before == Some(shown));
@@ -624,9 +646,30 @@ pub(crate) fn cut(kind: &str) -> usize {
     n333_letter::room(SIZES.last().copied().unwrap_or(0), kind)
 }
 
+/// What is asked of strangers while `waiting` letters of theirs wait ([`Core::asks`]).
+fn asked(least: u8, waiting: usize) -> u8 {
+    if least == 0 {
+        return 0;
+    }
+    let more = u8::try_from((1 + waiting / CROWD).ilog2()).unwrap_or(u8::MAX);
+    least.saturating_add(more).min(ASKS_MOST.max(least))
+}
+
 /// Locks `inside` to `keys` and earns its work: the item, and its work.
 pub(crate) fn lock(keys: &Keys, sender: &n333_letter::CardSecret, inside: &Inside, today: u32, bits: u8) -> Option<(Vec<u8>, u8)> {
     let mut bytes = n333_letter::lock(&mut Os::default(), keys, sender, inside, today, n333_letter::Slot::default())?;
     let work = earn(Class::Letter, &mut bytes, bits);
     Some((bytes, work))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{USUAL, asked};
+
+    #[test]
+    fn a_flood_of_first_letters_pays_for_itself() {
+        let at = |waiting| asked(USUAL, waiting);
+        assert_eq!([0, 7, 8, 23, 24, 56, 120, 248, 504, 100_000].map(at), [11, 11, 12, 12, 13, 14, 15, 16, 17, 17]);
+        assert_eq!((asked(0, 504), asked(20, 504), asked(16, 24)), (0, 20, 17), "what its user set is the least");
+    }
 }

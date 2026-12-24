@@ -34,7 +34,7 @@ done
 "$root/v3/target/release/n333-sign" verify "$work/release"
 # The lists the packages workflow made of each system's app, as one signed list.
 "$root/v3/target/release/n333-sign" app "$seed" "$work/release"
-"$root/v3/modules/target/release/333-plugin" release "$seed" "$work/plugins" "$root/plugins/anon" "$root/plugins/light"
+"$root/v3/modules/target/release/333-plugin" release "$seed" "$work/plugins" "$root/plugins/anon" "$root/plugins/letters" "$root/plugins/light"
 cp "$work"/plugins/* "$work/release/"
 "$root/v3/standard/target/release/n333-pack" copy "$work/release" "$root" "$tag" "$version" "$work/333-$version"
 "$root/v3/target/release/n333-sign" copy "$seed" "$work/333-$version"

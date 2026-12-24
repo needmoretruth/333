@@ -390,9 +390,14 @@ Nobody is kept from writing. Each reader chooses what to see:
   together take at most an eighth of `room`; the oldest go first.
 - **Block** a name: its letters and posts are dropped on this computer, silently.
 - **Believers only**: letters and posts from others are not shown.
-- **Work**: the least work a first letter needs, 0 by default. The Keys state it, so
-  an honest sender's node does it without being told; one with less is dropped by
-  the reader.
+- **Work**: the least work a first letter needs, 11 bits by default, which is what this
+  program does for everything it sends (section 6). The Keys of each day ask one bit
+  more, twice the work, for every doubling of the letters that wait to be accepted, from
+  8 on: 12 bits at 8, 13 at 24, 14 at 56, 17 bits at the most, some two minutes of one
+  core. So who sends many pays for them, and who writes once does not notice. An honest
+  sender's node does it without being told; a letter with less than the Keys it is
+  locked to asked for is dropped by the reader. A name that wrote here before asks
+  nothing more: writing accepts. 0 asks nothing, however many come.
 
 Beside each name stands `believer`, `not a believer`, or `unknown` for a name this
 node does not watch, from the node's own count (`stable.md` section 8) at that
@@ -487,6 +492,8 @@ one who wrote them, and invited the reader, is off (`n333-lab mail`).
 ## 11. What others can learn
 
 - **What is written:** nobody but the two. Posts are read by all.
+- **That strangers write to a name in numbers:** its Keys ask for more work then
+  (section 9), which says how many of their letters wait, to the nearest doubling.
 - **A node that carries** sees the size, the day and when a letter reached it. It
   does not see from whom or to whom.
 - **The first node a letter is handed to** sees the address of the machine that

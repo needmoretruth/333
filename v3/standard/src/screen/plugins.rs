@@ -32,6 +32,7 @@ pub(super) fn valued(cx: &Cx<'_>, name: &str, value: &str) -> String {
     match names::setting(name).map(|s| s.values) {
         Some(names::Values::Switch) => tr(cx.lang, if value == "on" { "plugins.on" } else { "plugins.off" }).to_string(),
         Some(names::Values::Number(..)) => value.parse().map_or_else(|_| value.to_string(), crate::catalog::count),
+        _ if name == names::MESSAGE => super::tag::message(cx.lang, value),
         Some(names::Values::Words([])) => {
             crate::catalog::Lang::all().into_iter().find(|l| l.0.code() == value).map_or_else(|| value.to_string(), |l| l.1.to_string())
         }

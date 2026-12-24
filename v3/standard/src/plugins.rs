@@ -255,7 +255,9 @@ pub fn show_words(plan: &Plan) {
         .collect();
     crate::catalog::lay_over(&sheets);
     let pages = plan.pages.iter().map(|p| crate::manual::Added { path: p.path.clone(), plugin: p.plugin.clone(), dir: p.dir.clone(), file: p.file.clone() });
-    crate::manual::put(pages.collect(), !plan.has("manual"));
+    // One the app shows only with a plugin is not told of before.
+    let without = n333_plugin::names::FEATURES.iter().filter(|f| f.apart && !plan.has(f.name)).map(|f| f.name);
+    crate::manual::put(pages.collect(), !plan.has("manual"), without.collect());
 }
 
 /// The fonts the plugins bring with their words, each once.

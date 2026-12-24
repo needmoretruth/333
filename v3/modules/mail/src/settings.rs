@@ -45,7 +45,7 @@ pub(crate) const RIGHTS: [&str; 4] = ["own", "read", "send", "names"];
 pub(crate) struct Settings {
     /// Only believers' letters and posts are shown.
     pub believers: bool,
-    /// The least work a first letter needs.
+    /// The least work a first letter needs; 0 asks nothing, however many come.
     pub work: u8,
     pub receipts: bool,
     /// What the notice of a new letter says, by a word of [`TELL`].
@@ -66,7 +66,7 @@ const MB: u64 = 1_000_000;
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { believers: false, work: 0, receipts: true, tell: "ask", room: 256 * MB, traffic: 2000 * MB, names: BTreeMap::new(), plugins: BTreeMap::new() }
+        Self { believers: false, work: crate::core::USUAL, receipts: true, tell: "ask", room: 256 * MB, traffic: 2000 * MB, names: BTreeMap::new(), plugins: BTreeMap::new() }
     }
 }
 

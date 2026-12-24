@@ -120,7 +120,7 @@ pub(crate) async fn own(app: &Arc<App>) -> Result<(), String> {
             out.push((Class::Card, bytes));
         }
         let gone = c.store.names.get(&name).is_none_or(|h| h.keys.is_none());
-        let asks = c.settings.work;
+        let asks = c.asks();
         if let Some(keys) = c.own.keys(today, asks, gone).map_err(|e| e.to_string())? {
             c.put(Class::Keys, &keys, 0, 5 * app.wait);
             out.push((Class::Keys, keys));
@@ -254,15 +254,16 @@ fn goes(app: &Arc<App>, n: u64, reader: Identity, held: usize) -> bool {
 async fn copy(app: &Arc<App>, n: u64, reader: Identity, keys: Keys) -> Option<Things> {
     let app = app.clone();
     let done = tokio::task::spawn_blocking(move || {
-        let (kept, sender, from, bits) = {
+        let (kept, sender, from, asked, bits) = {
             let c = app.core();
-            (c.letters.whole(n)?, c.own.secret()?, c.own.name()?, c.work(keys.work()))
+            let asked = c.owes(&reader, keys.work());
+            (c.letters.whole(n)?, c.own.secret()?, c.own.name()?, asked, c.work(asked))
         };
         let today = day(now());
         let room = cut(&kept.kind).max(1);
         let pieces: Vec<&[u8]> = if kept.text.is_empty() { vec![&[]] } else { kept.text.chunks(room).collect() };
         let parts = u16::try_from(pieces.len()).ok()?;
-        let bits = if parts > 4 { keys.work().max(LONG) } else { bits };
+        let bits = if parts > 4 { asked.max(LONG) } else { bits };
         let (mut things, mut items) = (Vec::new(), Vec::new());
         for (part, text) in (0..parts).zip(pieces) {
             let inside = Inside { from, to: reader, letter: kept.letter, at: kept.at, kind: kept.kind.clone(), part, parts, text: text.to_vec() };
@@ -306,8 +307,9 @@ async fn answers(app: &Arc<App>, busy: &Busy) {
                 tokio::task::spawn_blocking(move || {
                     let (sender, from, bits) = {
                         let c = app.core();
-                        // The name it was written to is the one that says it came.
-                        (c.own.secret()?, c.own.name()?, c.work(keys.work()))
+                        // The name it was written to is the one that says it came, and who
+                        // wrote to it knows that name: nothing is asked of it.
+                        (c.own.secret()?, c.own.name()?, c.work(0))
                     };
                     let inside = Inside { from, to, letter: random(), at: now(), kind: RECEIPT.into(), part: 0, parts: 1, text: encode(&letters) };
                     lock(&keys, &sender, &inside, day(now()), bits)

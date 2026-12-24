@@ -27,7 +27,7 @@ switched off. A text is one string, or one for each language.
 |---|---|
 | `settings` | gives settings of the app a value |
 | `remove` | takes features of the app away |
-| `keep` | keeps features that another plugin would take away |
+| `keep` | keeps features that another plugin would take away, and brings those the app has but does not show by itself |
 | `manual` | a page in the app's manual |
 | `words` | words of the app said another way, or a language, with its font |
 | `screen` | a screen of the app's own parts, or one a program draws |

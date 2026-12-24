@@ -218,14 +218,17 @@ pub struct Added {
 struct Made {
     added: Vec<Added>,
     away: bool,
+    /// The pages of features that are away.
+    without: Vec<&'static str>,
     read: Vec<(Lang, Arc<Vec<Page>>)>,
 }
 
 static MADE: Mutex<Option<Made>> = Mutex::new(None);
 
-/// Puts the pages of plugins behind the manual's own; `away` leaves no manual.
-pub fn put(added: Vec<Added>, away: bool) {
-    *MADE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Made { added, away, read: Vec::new() });
+/// Puts the pages of plugins behind the manual's own, those of `without` left out;
+/// `away` leaves no manual.
+pub fn put(added: Vec<Added>, away: bool, without: Vec<&'static str>) {
+    *MADE.lock().unwrap_or_else(PoisonError::into_inner) = Some(Made { added, away, without, read: Vec::new() });
 }
 
 /// The manual in `lang` with the pages plugins bring.
@@ -237,6 +240,7 @@ pub fn pages(lang: Lang) -> Arc<Vec<Page>> {
         return Arc::clone(p);
     }
     let mut all = if made.away { Vec::new() } else { own_pages(lang).to_vec() };
+    all.retain(|p| !made.without.iter().any(|w| *w == &*p.id));
     if !made.away {
         all.extend(made.added.iter().filter_map(|a| read_added(lang, a)));
     }

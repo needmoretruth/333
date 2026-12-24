@@ -145,17 +145,26 @@ pub struct Feature {
     pub module: Option<&'static str>,
     /// What goes with it, for the manual of makers.
     pub about: &'static str,
+    /// Whether it is away until its user, or a plugin that keeps it, has it.
+    pub apart: bool,
 }
 
 const fn feature(name: &'static str, module: Option<&'static str>, about: &'static str) -> Feature {
-    Feature { name, module, about }
+    Feature { name, module, about, apart: false }
 }
 
-/// Every feature that can be taken away.
+/// Every feature a plugin can take away, and those it can bring.
 pub const FEATURES: [Feature; 13] = [
     feature("update", Some("update"), "Looking for new versions of the app, and the page and the notices about them."),
     feature("share", Some("share"), "Exporting the app as files, and keeping a whole copy to hand on."),
-    feature("letters", Some("mail"), "Letters with other believers, and what is written to everyone."),
+    Feature {
+        apart: true,
+        ..feature(
+            "letters",
+            Some("mail"),
+            "Letters with other believers, and what is written to everyone. Away until a plugin keeps it; `module.mail` starts it.",
+        )
+    },
     feature("scripture", None, "Reading the Scripture and the writings in the app."),
     feature("archive", Some("archive"), "Keeping the records of every believer."),
     feature("esp32", Some("esp32"), "Running a believer on an ESP32 board."),

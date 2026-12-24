@@ -1,0 +1,22 @@
+# Letters: 333 names write to each other. The app has it; this brings it out.
+format = 1
+id = "letters"
+name = { en = "Letters", ko = "편지" }
+version = "0.333.4"
+about = { en = "Write to any 333 name. It arrives even when their computer was off, and only the two of you can read it.", ko = "333 이름만 알면 편지를 쓸 수 있습니다. 상대 컴퓨터가 꺼져 있어도 닿고, 두 사람만 읽습니다." }
+picture = { en = "pictures/first.en.png", ko = "pictures/first.ko.png" }
+
+[[module]]
+id = "page"
+kind = "keep"
+name = { en = "The letters", ko = "편지 화면" }
+about = { en = "A page to write and read letters, and what is written to everyone.", ko = "편지를 쓰고 읽는 화면입니다. 모두에게 쓴 글도 여기서 봅니다." }
+features = ["letters"]
+
+[[module]]
+id = "carry"
+kind = "settings"
+name = { en = "Send, receive and carry", ko = "보내고 받고 맡아 두기" }
+about = { en = "Your node holds other people's locked letters until they come for them, as theirs hold yours. It uses at most 256 MB of disk, and 2 GB of data a day.", ko = "내 노드가 남의 잠긴 편지를 찾아갈 때까지 맡아 둡니다. 남들도 내 편지를 맡아 줍니다. 디스크는 256 MB, 통신은 하루 2 GB까지만 씁니다." }
+needs = ["page"]
+set = { "module.mail" = "on" }

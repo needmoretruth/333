@@ -33,6 +33,8 @@ struct Day {
     secret: Vec<u8>,
     /// The last day it is kept: 0 while it is the newest.
     until: u32,
+    /// The work it asked of strangers.
+    asked: u8,
 }
 
 impl Drop for Day {
@@ -139,7 +141,7 @@ impl Own {
         for d in slot.days.iter_mut().filter(|d| d.until == 0) {
             d.until = today + LETTER_DAYS + 1;
         }
-        slot.days.push(Day { day: today, secret: day.to_bytes().to_vec(), until: 0 });
+        slot.days.push(Day { day: today, secret: day.to_bytes().to_vec(), until: 0, asked: work });
         self.save()?;
         Ok(Some(keys.bytes()))
     }
@@ -168,11 +170,15 @@ impl Own {
         if changed { self.save() } else { Ok(()) }
     }
 
-    /// Opens a letter with any of the keys, the newest first.
-    pub(crate) fn open(&self, bytes: &[u8]) -> Option<(Inside, [u8; 32])> {
+    /// Opens a letter with any of the keys, the newest first: what it says, who shows to
+    /// have locked it, and the work those keys asked of strangers.
+    pub(crate) fn open(&self, bytes: &[u8]) -> Option<(Inside, [u8; 32], u8)> {
         let letter = Letter::read(bytes)?;
         // One sent before a day's keys were made is not locked to them.
         let days = self.slots.iter().rev().flat_map(|s| s.days.iter().rev()).filter(|d| d.day <= letter.day.saturating_add(1));
-        days.filter_map(|d| DaySecret::from_bytes(&d.secret)).find_map(|d| letter.open::<Os>(&d))
+        days.filter_map(|d| Some((DaySecret::from_bytes(&d.secret)?, d.asked))).find_map(|(d, asked)| {
+            let (inside, shown) = letter.open::<Os>(&d)?;
+            Some((inside, shown, asked))
+        })
     }
 }

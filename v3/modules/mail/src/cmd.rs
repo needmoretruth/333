@@ -18,7 +18,7 @@ const USAGE: &str = "usage: 333-nano mail                      new letters, and 
        333-nano mail delete N
        333-nano mail set show all|believers       whose letters you see
        333-nano mail set receipts on|off          tell writers that their letters came
-       333-nano mail set work N                   seconds of work asked of strangers: 0 to 20, each doubles it
+       333-nano mail set work N                   the least work asked of strangers: 0 to 20, each step doubles it (11, about a second, is usual)
        333-nano mail set room|traffic MB          disk for what you carry; megabytes a day
        333-nano mail export|import FILE           carry letters on a stick";
 

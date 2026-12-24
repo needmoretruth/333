@@ -105,7 +105,8 @@ features = ["picture", "share"]
 {FEATURES}
 
 `kind = "keep"` with the same `features` does the opposite: they stay although a plugin
-under this one in the list, or inside it, takes them away.
+under this one in the list, or inside it, takes them away. It also brings `letters`, which
+the app has and shows only when a plugin keeps it.
 
 What says how the app connects and whether the IP address is visible, and the
 page of the plugins, cannot be taken away.

@@ -390,7 +390,7 @@ mod tests {
                 names::FACTS.iter().map(|(n, _)| (*n, "3")).chain([("connection", way), ("language", lang), ("connected", "yes"), ("zone", "32400")]).collect();
             serde_json::json!({ "event": "facts", "facts": f }).to_string()
         };
-        for name in ["anon", "light"] {
+        for name in ["anon", "letters", "light"] {
             let dir = at(name);
             let found = open(&all.join(name), &dir.join("x")).unwrap();
             assert_eq!(found.manifest.unknown(), []);

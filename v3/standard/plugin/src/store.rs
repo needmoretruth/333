@@ -440,6 +440,11 @@ impl Plan {
             }
             plan.plugins.push(Shown { entry, opened, units });
         }
+        for f in names::FEATURES.iter().filter(|f| f.apart) {
+            if !plan.kept.contains(f.name) {
+                plan.away.entry(f.name.to_string()).or_default();
+            }
+        }
         plan
     }
 

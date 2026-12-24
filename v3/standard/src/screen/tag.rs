@@ -25,6 +25,12 @@ fn lists() -> &'static (List, List) {
     LISTS.get_or_init(|| (places(), words()))
 }
 
+/// What the message `code` is called; the code itself where the list lacks it.
+pub(super) fn message(lang: Lang, code: &str) -> String {
+    let w = &lists().1;
+    parse_word(code, w).ok().map_or_else(|| code.to_string(), |id| word_name(id, w, lang_of(lang)))
+}
+
 /// Which list is open under its row.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Open {
