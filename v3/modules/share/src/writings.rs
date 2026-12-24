@@ -21,7 +21,12 @@ const WRITINGS: [Writing; 8] = [
         en: include_str!("../../../../SCRIPTURE.md"),
         ko: Some(include_str!("../../../../SCRIPTURE.ko.md")),
     },
-    Writing { word: "absolute", title: "333 is the absolute", en: include_str!("../../../../ABSOLUTE.md"), ko: Some(include_str!("../../../../ABSOLUTE.ko.md")) },
+    Writing {
+        word: "absolute",
+        title: "333 is the absolute",
+        en: include_str!("../../../../ABSOLUTE.md"),
+        ko: Some(include_str!("../../../../ABSOLUTE.ko.md")),
+    },
     Writing { word: "readme", title: "What 333 is", en: include_str!("../../../../README.md"), ko: Some(include_str!("../../../../README.ko.md")) },
     Writing { word: "law", title: "The Law", en: include_str!("../../../../LAW.md"), ko: None },
     Writing { word: "recommendations", title: "The Recommendations", en: include_str!("../../../../RECOMMENDATIONS.md"), ko: None },
