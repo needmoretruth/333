@@ -1,13 +1,16 @@
-//! The one window: the node's name and tags on top, its state, how it connects and the modules under it, and behind
-//! the expert switch the node's settings. Switches and state only; each
-//! explanation opens from its "i".
+//! The one window: the first screen (`home`), and behind it a page each for the
+//! name, the believers, the connection and the settings (`pages`).
 
+mod backup;
 mod board;
 mod choose;
 pub mod draft;
 mod expert;
 mod extra;
+mod figures;
 mod first;
+pub mod home;
+pub mod manual;
 mod me;
 mod modules;
 mod name;
@@ -15,18 +18,19 @@ mod names;
 mod pages;
 mod read;
 mod share;
-mod status;
 mod tag;
 mod tor;
+pub mod update;
 mod vpn;
 mod way;
 
 use crate::catalog::{Lang, tr};
 use crate::link::{Order, Snapshot};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, card, info, para, row, segments, theme_switch};
+use crate::ui::widgets::{self, card, para, row, segments, theme_switch};
 use draft::Draft;
 use egui::{Align, Id, Layout, RichText, Ui};
+pub use figures::FIGURES;
 
 /// What a frame of the screen draws from and hands back.
 pub struct Cx<'a> {
@@ -38,6 +42,10 @@ pub struct Cx<'a> {
     pub snap: &'a Snapshot,
     /// Whether expert mode is on.
     pub expert: &'a mut bool,
+    /// Whether the first screen shows this node's own prayers.
+    pub mine: &'a mut bool,
+    /// What the first screen keeps between frames.
+    pub scene: &'a mut home::Scene,
     /// The language the user picked this frame.
     pub new_lang: Option<Lang>,
     /// The theme the user switched to this frame.
@@ -59,62 +67,146 @@ fn open_state(ui: &Ui, id: Id) -> bool {
     ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false)
 }
 
-/// A card row with a name, its "i", and a control at the right; the explanation
-/// opens under it. Returns what `control` returns.
-pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
-    let id = Id::unique(("about", key));
-    let mut open = open_state(ui, id);
+/// The least width, in points, a row's sentence is set in beside its control;
+/// with less it goes under the control, across the card.
+pub(crate) const BESIDE: f32 = 240.0;
+
+/// A card row with a name and a control at the right, and under the name `about`,
+/// the sentence that says what it is and what the control changes, if any.
+/// Returns what `control` returns.
+pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
+    explained(ui, cx, "", name, about, control)
+}
+
+/// [`setting`], with an "i" beside the name that opens what the manual says of
+/// the row `key` (its catalogue key; no "i" where the manual has nothing).
+fn explained<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
+    explained_from(ui, cx, BESIDE, key, name, about, control)
+}
+
+/// [`explained`] whose sentence is set beside its control from `least` points on:
+/// more than `BESIDE` keeps it like a row next to it with wider controls.
+fn explained_from<R>(ui: &mut Ui, cx: &Cx<'_>, least: f32, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
     let t = cx.t;
+    let left = ui.cursor().left();
+    // Where the control begins, which leaves the sentence the room before it.
+    let mut edge = left + ui.available_width();
     let out = row(
         ui,
         tokens::ROW,
         |ui| {
-            widgets::line(ui, RichText::new(name).size(tokens::TEXT));
-            if !about.is_empty() && info(ui, &t, id.with("i"), open, tr(cx.lang, "info")).clicked() {
-                open = !open;
-            }
+            named(ui, cx, key, RichText::new(name).size(tokens::TEXT));
         },
-        control,
+        |ui| {
+            let out = control(ui);
+            if ui.min_rect().width() > 0.0 {
+                edge = ui.min_rect().left() - tokens::GAP * 1.5;
+            }
+            out
+        },
     );
-    if open && !about.is_empty() {
-        para(ui, &t, about);
-        ui.add_space(10.0);
+    if !about.is_empty() {
+        let beside = edge - left;
+        // The name stands in the middle of the row: the sentence follows it as the
+        // next line, or starts under the control.
+        let (width, up) =
+            if beside >= least { (beside, tokens::ROW / 2.0 - 13.0) } else { (ui.available_width(), (tokens::ROW - tokens::CONTROL) / 2.0 - 4.0) };
+        ui.add_space(-up);
+        ui.scope(|ui| {
+            ui.set_max_width(width);
+            para(ui, &t, about);
+        });
+        ui.add_space(14.0);
     }
-    ui.data_mut(|d| d.insert_temp(id, open));
+    manual::under(ui, cx, key);
     out
 }
 
-/// The header: the sites' lockup (the N, 333's candles and name), the theme
-/// switch and the language switch, over a hairline, as the site's header.
-fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let t = cx.t;
-    let lang = cx.lang;
-    let choices: Vec<(Lang, &str)> = Lang::ALL.iter().map(|l| (*l, tr(lang, if *l == Lang::En { "lang.en" } else { "lang.ko" }))).collect();
-    row(
-        ui,
-        tokens::HEADER,
-        |ui| {
-            crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"));
-        },
-        |ui| {
-            if let Some(l) = segments(ui, &t, Id::unique("lang"), &choices, lang) {
-                cx.new_lang = Some(l);
-            }
-            ui.add_space(4.0);
-            if theme_switch(ui, &t, tr(lang, "theme")).clicked() {
-                cx.new_theme = Some(if t.dark { crate::ui::theme::Theme::Light } else { crate::ui::theme::Theme::Dark });
-            }
-        },
-    );
-    widgets::divider(ui, &t);
+/// A row's name and the "i" of `key` after it; a long name is cut before it.
+fn named(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: RichText) {
+    let mark = if crate::manual::find(cx.lang, key).is_some() { 20.0 + tokens::GAP } else { 0.0 };
+    ui.scope(|ui| {
+        ui.set_max_width((ui.available_width() - mark).max(0.0));
+        widgets::line(ui, name);
+    });
+    manual::mark(ui, cx, key);
 }
 
-/// The expert switch, in a card of its own under the modules.
+/// A section's name over its card with the "i" of `key`, and what it opens.
+fn section_explained(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
+    ui.add_space(tokens::GAP_CARD);
+    let name = RichText::new(tr(cx.lang, key)).family(crate::ui::fonts::strong()).size(tokens::SECTION).color(cx.t.ink);
+    row(ui, 26.0, |ui| named(ui, cx, key, name), |_| ());
+    ui.add_space(12.0);
+    manual::under(ui, cx, key);
+}
+
+/// The empty room at each side of a window this wide.
+#[must_use]
+pub const fn side(width: f32) -> i8 {
+    if width >= 700.0 { tokens::PAGE * 2 } else { tokens::PAGE }
+}
+
+/// Whether the picture of the first screen fills the window.
+pub fn on_picture(ui: &mut Ui, cx: &Cx<'_>) -> bool {
+    !first::wanted(cx) && !backup::fresh(cx) && pages::is_home(ui, cx)
+}
+
+/// The language and the theme.
+fn look(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let choices: Vec<(Lang, &str)> = Lang::ALL.iter().map(|l| (*l, tr(lang, if *l == Lang::En { "lang.en" } else { "lang.ko" }))).collect();
+    if let Some(l) = segments(ui, &t, Id::unique("lang"), &choices, lang) {
+        cx.new_lang = Some(l);
+    }
+    ui.add_space(4.0);
+    if theme_switch(ui, &t, tr(lang, "theme")).clicked() {
+        cx.new_theme = Some(if t.dark { crate::ui::theme::Theme::Light } else { crate::ui::theme::Theme::Dark });
+    }
+}
+
+/// The header: the sites' lockup (the N, 333's candles and name) and the ways to
+/// the pages; before there is a name, the language, the theme and the manual.
+fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t, first) = (cx.lang, cx.t, first::wanted(cx));
+    let right = |ui: &mut Ui| {
+        if first {
+            look(ui, cx);
+            manual::door(ui, cx);
+        } else {
+            pages::menu(ui, cx);
+        }
+    };
+    row(ui, tokens::HEADER, |ui| drop(crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"))), right);
+}
+
+/// The settings page: the look, the modules, handing 333 on, and the expert
+/// switch with the node's figures and settings behind it.
+fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let t = cx.t;
+    card(ui, &t, |ui| {
+        let name = tr(cx.lang, "home.look");
+        row(ui, tokens::ROW, |ui| drop(widgets::line(ui, RichText::new(name).size(tokens::TEXT))), |ui| look(ui, cx));
+    });
+    update::door(ui, cx);
+    modules::list(ui, cx);
+    if pages::carried(cx) {
+        pages::doors(ui, cx);
+    }
+    ui.add_space(tokens::GAP_CARD);
+    expert_switch(ui, cx);
+    if *cx.expert {
+        expert::figures(ui, cx);
+        expert::settings(ui, cx);
+    }
+}
+
+/// The expert switch, in a card of its own.
 fn expert_switch(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     let on = *cx.expert;
     let (name, about) = (tr(cx.lang, "expert"), tr(cx.lang, "expert.about"));
-    let clicked = card(ui, &t, |ui| setting(ui, cx, "expert", name, about, |ui| widgets::switch(ui, &t, Id::unique("expert"), on, true, name).clicked()));
+    let clicked = card(ui, &t, |ui| setting(ui, cx, name, about, |ui| widgets::switch(ui, &t, Id::unique("expert"), on, true, name).clicked()));
     if clicked {
         *cx.expert = !on;
     }
@@ -125,8 +217,15 @@ fn expert_switch(ui: &mut Ui, cx: &mut Cx<'_>) {
 pub fn state_code(snap: &Snapshot) -> u8 {
     use crate::link::Node;
     use crate::status::Touch;
-    if snap.node == Node::Running && snap.status.as_ref().is_some_and(|s| s.held.is_some()) {
-        return 7;
+    if let (Node::Running, Some(s)) = (&snap.node, &snap.status) {
+        match s.round {
+            Some(crate::status::Round::Direct) => return 8,
+            None if s.held.is_some() => return 7,
+            // Nothing leaves until its way is back, whoever answered a moment ago.
+            Some(crate::status::Round::Soon) => return 4,
+            None if matches!(s.transport, Some((_, false))) || matches!(s.vpn, Some((_, false))) => return 4,
+            _ => {}
+        }
     }
     match (&snap.node, snap.status.as_ref().map(crate::status::Status::touch)) {
         (Node::Running, Some(Touch::Dialled(_) | Touch::Reached(_))) => 1,
@@ -138,49 +237,71 @@ pub fn state_code(snap: &Snapshot) -> u8 {
     }
 }
 
-/// Whether the foot bar shows: expert settings edited and not yet applied.
+/// Whether the page open now shows something that changes every second.
 #[must_use]
-pub fn has_foot(cx: &Cx<'_>) -> bool {
-    *cx.expert && expert::edited(cx)
+pub fn follows_clock(ctx: &egui::Context) -> bool {
+    pages::open_now(ctx) != pages::Page::Main
 }
 
-/// The foot bar: Undo and Apply.
+/// Whether the foot bar shows: the button of the first step, or expert settings
+/// edited and not yet applied.
+#[must_use]
+pub fn has_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
+    first::has_foot(ui, cx) || (*cx.expert && expert::edited(cx))
+}
+
+/// The foot bar: going on with the first step, or Undo and Apply.
 pub fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
-    expert::apply_bar(ui, cx);
+    if first::has_foot(ui, cx) {
+        first::foot(ui, cx);
+    } else {
+        expert::apply_bar(ui, cx);
+    }
 }
 
 /// Draws the whole window into `ui`.
 pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let width = ui.available_width().min(tokens::PAGE_WIDTH);
-    let side = ((ui.available_width() - width) / 2.0).max(0.0);
-    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+    let whole = ui.available_width();
+    // Rows of text and switches keep to a width that reads; the first screen and the header take the window's.
+    let mut right = 0.0;
+    let mut column = |ui: &mut Ui, most: f32, add: &mut dyn FnMut(&mut Ui)| {
+        let width = whole.min(most);
+        // What the manual says of a row stands beside a page of rows.
+        let side = if most.is_finite() { manual::column(ui, whole, width) } else { 0.0 };
+        right = ui.max_rect().left() + side + width;
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
             ui.add_space(side);
             ui.vertical(|ui| {
                 ui.set_width(width);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                header(ui, cx);
-                // A home without an identity makes one here first.
-                if first::wanted(cx) {
-                    first::show(ui, cx);
-                } else if !pages::show(ui, cx) {
-                    first::backup(ui, cx);
-                    first::restored(ui, cx);
-                    me::show(ui, cx);
-                    status::card(ui, cx);
-                    way::show(ui, cx);
-                    modules::list(ui, cx);
-                    tag::sample(ui, cx);
-                    names::show(ui, cx);
-                    pages::doors(ui, cx);
-                    ui.add_space(tokens::GAP_CARD);
-                    expert_switch(ui, cx);
-                    if *cx.expert {
-                        expert::settings(ui, cx);
-                    }
-                }
-                ui.add_space(tokens::GAP_CARD + 8.0);
+                ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, 0.0);
+                add(ui);
             });
         });
+    };
+    ui.with_layout(Layout::top_down(Align::Min), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        // A home without an identity makes one here first.
+        let first = first::wanted(cx);
+        column(ui, f32::INFINITY, &mut |ui| header(ui, cx));
+        // The backup of a name just made comes before everything else.
+        let made = !first && backup::fresh(cx);
+        if on_picture(ui, cx) {
+            first::restored(ui, cx);
+            home::show(ui, cx);
+            return;
+        }
+        column(ui, tokens::PAGE_WIDTH, &mut |ui| {
+            if first {
+                first::show(ui, cx);
+            } else if made {
+                backup::made(ui, cx);
+            } else {
+                first::restored(ui, cx);
+                pages::show(ui, cx);
+            }
+        });
+        ui.add_space(tokens::GAP_CARD + 8.0);
     });
+    manual::side(ui, cx, right);
 }

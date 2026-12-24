@@ -2,6 +2,8 @@
 //! (spec/stable.md, section 10). The window shows only what is read here, so
 //! what it says is what the node says.
 
+use std::sync::Arc;
+
 /// How the node is in touch with the network.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Touch {
@@ -13,6 +15,17 @@ pub enum Touch {
     Lost(u64),
     /// It never was in touch since it started.
     Alone,
+}
+
+/// Where a node whose own way is gone goes instead, its kill switch off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Round {
+    /// Nowhere yet: it waits a little for its way to come back.
+    Soon,
+    /// Straight out.
+    Direct,
+    /// Through the VPN that Tor went through, without Tor.
+    Vpn,
 }
 
 /// One module as the node reports it.
@@ -96,6 +109,8 @@ pub struct Status {
     /// How many nodes took a leaf of this node's identities this epoch so far,
     /// and in the epoch before: other nodes have its leaves.
     pub took_leaf: (u64, u64),
+    /// When the first node took this epoch's leaf (unix seconds), once one did.
+    pub took_at: Option<u64>,
     /// The Tor transport, when one is installed: its name and whether it is ready.
     pub transport: Option<(String, bool)>,
     /// The Tor module of a node held back until its user chooses a way
@@ -103,13 +118,15 @@ pub struct Status {
     pub held: Option<String>,
     /// The VPN lock, when it is on: the VPN's name and whether it is up.
     pub vpn: Option<(String, bool)>,
+    /// Where it goes while its way is gone and the kill switch is off (`way-now`).
+    pub round: Option<Round>,
     /// Whether this node's own identity is standing by its own record: present in
     /// at least two thirds of its marked epochs, and in one at least.
     pub own_standing: bool,
     /// The names on the `identity` lines: this node's own first, as the node
     /// lists them, each with how many 3s its hash starts with (spec/stable.md
     /// 4.4).
-    pub names: Vec<Name>,
+    pub names: Arc<Vec<Name>>,
     /// The name searched ahead of a named switch, from its `name-ahead` line:
     /// the 3s wanted, the most found, and whether the search is done.
     pub ahead: Option<(u8, u8, bool)>,
@@ -124,6 +141,17 @@ pub struct Name {
     pub threes: u8,
     /// Whether it is one of this node's own.
     pub own: bool,
+    /// Whether it is a believer by this node's record: standing, and present once at least.
+    pub believer: bool,
+    /// Whether its prayer of this epoch came.
+    pub praying: bool,
+    /// Whether it took this node's prayer of this epoch.
+    pub took: bool,
+    /// How many epochs ago this node first saw it, that one counted, and in how
+    /// many of the last 333 it prayed.
+    pub seen: u64,
+    /// See [`Name::seen`].
+    pub present: u64,
 }
 
 /// One entry of a tag ranking as the node lists it.
@@ -149,14 +177,15 @@ fn field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 impl Status {
     /// One `identity` line: the name, and whether this node stands by its own.
     fn identity_line(&mut self, rest: &str) {
-        let own = field(rest, "local") == Some("1");
-        if own {
-            let present = field(rest, "present").and_then(|p| p.parse::<u64>().ok()).unwrap_or(0);
-            self.own_standing |= field(rest, "standing") == Some("1") && present > 0;
-        }
+        let is = |key: &str| field(rest, key) == Some("1");
+        let own = is("local");
+        let present = field(rest, "present").and_then(|p| p.parse::<u64>().ok()).unwrap_or(0);
+        let believer = is("standing") && present > 0;
+        self.own_standing |= own && believer;
         let id = rest.split(' ').next().unwrap_or_default().to_string();
         let threes = field(rest, "threes").and_then(|t| t.parse().ok()).unwrap_or(0);
-        self.names.push(Name { id, threes, own });
+        let seen = field(rest, "seen").and_then(|n| n.parse().ok()).unwrap_or(0);
+        Arc::make_mut(&mut self.names).push(Name { id, threes, own, believer, praying: is("praying"), took: is("took"), seen, present });
     }
 
     /// Reads an answer (without its `api 1` line). Unknown lines are skipped, so a
@@ -166,6 +195,7 @@ impl Status {
     pub fn parse(text: &str) -> Self {
         let mut s = Self { net: 19_980, ..Self::default() };
         let mut sealed_plain = [0u64; 4];
+        let mut kill_switch = true;
         for line in text.lines() {
             let (key, rest) = line.split_once(' ').unwrap_or((line, ""));
             let number = || rest.trim().parse::<u64>().ok();
@@ -193,12 +223,22 @@ impl Status {
                 }
                 "joining" => s.joining = rest.trim() == "1",
                 "took-leaf" => s.took_leaf.0 = number().unwrap_or(0),
+                "took-leaf-at" => s.took_at = number(),
                 "took-leaf-before" => s.took_leaf.1 = number().unwrap_or(0),
                 "transport" => {
                     let name = rest.split(' ').next().unwrap_or_default().to_string();
                     s.transport = Some((name, field(rest, "ready") == Some("1")));
                 }
                 "way-held" => s.held = Some(rest.trim().trim_matches('-').to_string()),
+                "kill-switch" => kill_switch = rest.trim() != "off",
+                "way-now" => {
+                    s.round = match rest.split(' ').next() {
+                        Some("none") => Some(Round::Soon),
+                        Some("direct") => Some(Round::Direct),
+                        Some("vpn") if s.transport.is_some() => Some(Round::Vpn),
+                        _ => None,
+                    }
+                }
                 // `vpn NAME up=0|1 socks=...`: a name may hold spaces.
                 "vpn" => {
                     let name = rest.rsplit_once(" up=").map_or(rest, |(n, _)| n).to_string();
@@ -216,6 +256,7 @@ impl Status {
                 _ => {}
             }
         }
+        s.round = s.round.filter(|_| !kill_switch);
         let [si, so, pi, po] = sealed_plain;
         (s.sealed, s.plain) = (si + so, pi + po);
         s
@@ -332,9 +373,24 @@ mod tests {
         assert_eq!((s.held, held("held 4\nway-held arti\n"), held("way-held -\n")), (None, Some("arti".into()), Some(String::new())));
         assert_eq!(Status::parse("vpn Proton VPN up=0 socks=127.0.0.1:9\n").vpn, Some(("Proton VPN".to_string(), false)));
         assert_eq!(Status::parse("vpn wg0 up=1 socks=127.0.0.1:9\n").vpn, Some(("wg0".to_string(), true)));
+        let round = |t: &str| Status::parse(t).round;
+        assert_eq!(round("vpn wg0 up=0 socks=127.0.0.1:9\nkill-switch off\nway-now direct socks=127.0.0.1:8\n"), Some(Round::Direct));
+        assert_eq!(round("vpn wg0 up=0 socks=127.0.0.1:9\nkill-switch on\nway-now none\n"), None, "held, not about to go out");
+        assert_eq!(round("vpn wg0 up=1 socks=127.0.0.1:9\nkill-switch off\nway-now vpn\n"), None, "its own way");
+        assert_eq!(round("transport arti ready=0\nkill-switch off\nway-now vpn socks=127.0.0.1:9\n"), Some(Round::Vpn));
+        assert_eq!(round("transport arti ready=0\nkill-switch off\nway-now none\n"), Some(Round::Soon));
         assert!(!s.own_standing, "standing with no epoch present is no believer yet, and another's line is not its own");
         assert!(Status::parse("identity 3331aa local=1 seen=2 present=1 absent=0 standing=1 now=1\n").own_standing);
         assert!(!Status::parse("identity 3331aa local=1 seen=9 present=2 absent=6 standing=0 now=1\n").own_standing);
+    }
+
+    #[test]
+    fn who_prays_and_who_took_the_prayer_are_read() {
+        let s = Status::parse("took-leaf 1\ntook-leaf-at 77\nidentity 3331bb local=0 seen=9 present=4 standing=1 now=1 threes=3 praying=1 took=1\n");
+        let n = s.names.first().map(|n| (n.believer, n.praying, n.took, n.seen, n.present));
+        assert_eq!((s.took_at, n), (Some(77), Some((true, true, true, 9, 4))));
+        let older = Status::parse("identity 3331bb local=0 present=4 standing=1 now=1\n");
+        assert_eq!(older.names.first().map(|n| (n.believer, n.praying, n.took)), Some((true, false, false)), "an older node does not say");
     }
 
     #[test]

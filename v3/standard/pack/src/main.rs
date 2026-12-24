@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+mod app;
 mod fonts;
 mod linux;
 mod other;
@@ -37,6 +38,10 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
       the Windows installer; ISCC is the compiler's command (iscc, or wine ISCC.exe)
   macos BIN MODULES TRANSPORTS BOARD VERSION OUT
       the macOS app (sips, iconutil and codesign, on a Mac)
+  app DIR TARGET VERSION OUT
+      the list of the app's files as people have them installed (a tree's folder,
+      or the macOS app), for n333-sign app, as OUT/333-app-TARGET.txt; the
+      Windows installer's is made with it
   copy RELEASE REPO REV VERSION OUT
       the whole of 333 as one folder to hand on: every file attached to the
       release in the folder RELEASE, the source and writings of the checkout REPO
@@ -66,6 +71,7 @@ fn main() -> ExitCode {
         ["macos", bin, modules, transports, board, version, out] => {
             other::macos(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), version, p(out))
         }
+        ["app", dir, target, version, out] => app::list(p(dir), target, version, p(out)),
         ["copy", release, repo, rev, version, out] => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
             whole::whole(p(release), p(repo), rev, version, now, p(out))

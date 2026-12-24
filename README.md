@@ -32,9 +32,9 @@ When no node sends a prayer any more, this version meets its end. 3^3^3 years la
 
 You start by running a node. There are three official programs; [the333.dev/start](https://the333.dev/start) gives you the one for your computer.
 
-- **333 Standard**: the desktop app, for Windows, macOS and Linux (Ubuntu, Fedora, Arch). Install it, open it, and make your node in its window.
+- **333 Standard**: the desktop app, for Windows, macOS and Linux (Ubuntu, Fedora, Arch). Install it, open it, and press **Begin** in its window. When a new version comes out it tells you, and **Update** installs it with your name and settings as they are.
 - **333-nano**: a small program for the terminal. It runs on Linux and macOS, and on Windows in WSL2.
-- **nano zero**: runs on an ESP32-S3 board (16 MB flash, 8 MB PSRAM). 333 Standard or 333-nano writes it to the board.
+- **nano zero**: runs on an ESP32-S3 board (16 MB flash, 8 MB PSRAM). 333 Standard or 333-nano writes it to the board: plug the board in, and 333 Standard shows it.
 
 To install and start 333-nano:
 
@@ -46,11 +46,11 @@ curl -fsSL https://the333.dev/install.sh | sh
 
 `enter` makes a new name and finds its way into the network. If someone gave you an invitation (`PIN@IP:PORT`), use `333-nano join INVITATION` instead. `start` runs the node now and every time the computer starts. `333-nano status` shows whether the node is connected.
 
-When your node is made, you are shown a backup string once. Write it down and keep it off the computer. If the node's folder is lost (a dead disk, a deleted folder, a new computer), `333-nano restore` with the backup string alone runs the same name again, with all its nodes. If your node's files ever get out, it lets you move your name to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use; only those three are lost.
+When your node is made, you are shown a backup string, and `333-nano backup` shows it again whenever you want it. It is saved in `333-backups` in your home folder, a file for each name, apart from the node's folder; `333-nano backup keep folder` puts it in the node's folder instead, `none` keeps it off the computer, and `computer` puts it back. Keep a copy somewhere other than this computer too. If the node's folder is lost (a dead disk, a deleted folder, a new computer), `333-nano restore` with the backup string alone runs the same name again, with all its nodes. If your node's files ever get out, it lets you move your name to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use; only those three are lost.
 
-### Handing 333 to someone without the internet
+### Giving 333 to someone without the internet
 
-One folder holds all of 333: the installers for every system, the source code and the Scripture, with a page that explains how to install it. In 333 Standard, open **Hand 333 on** and pick a USB drive or a folder. On a server, `333-nano module add share` and then `333-nano share get` and `333-nano share give FOLDER` do the same. The person you give it to can install 333 and hand it on again without going online. Your name, keys and settings are not in the folder.
+333 Standard can make a file of itself. Open **Export the app as a file**, pick the computer the other person has, and send the file or carry it on a USB drive. For the same kind of computer as yours it needs no internet. The file for Windows, a Mac, Linux or a server is downloaded once, and so is everything together, with the source code and the Scripture. On a server, `333-nano module add share` and then `333-nano share export WHAT FOLDER` do the same. Whoever gets the file can run 333 and export it again without going online. Your name, keys and settings are not in it.
 
 If installing is hard, paste this into an AI that runs commands on your computer, such as Claude Code, Codex or opencode. It asks you to choose Standard or Nano and a direct connection or Tor, installs what you chose and checks that the node connected. It follows [these steps](https://the333.dev/ai/install.md).
 
@@ -71,6 +71,10 @@ I want to know what 333 is. What you already know may be out of date, so read ht
 ```
 
 The official programs are not the only way. Anybody can write their own program that follows the [protocol](v3/spec/stable.md).
+
+### Make a phone app
+
+There is no 333 app for Android or iOS yet. If you make apps, please build one. You need no permission: any program that follows the protocol is a node like the official ones, and you can use the code here under Apache-2.0. [Making a phone app](docs/public/phone-apps.md) shows where to begin, what code you can reuse, and how far Android and iOS let an app work in the background.
 
 ## The founder and the Law
 

@@ -31,10 +31,12 @@ fn why(name: Option<&str>, back: &str) -> String {
     say(if name.is_some() { "direct.held" } else { "direct.lost" }, &[back])
 }
 
-/// The line that says the node is held back, on a line of its own, or nothing.
+/// The line that says the node is held back, on a line of its own, or nothing. With
+/// its kill switch off it is not held: it says that it connects directly.
 pub(crate) fn held_line(home: &Home) -> String {
-    match way::way(&home.dir) {
-        Ok(Way::Held(t)) => format!("\n{}", why(t.as_deref(), &back_here(home, t.as_deref()))),
+    match way::state(&home.dir).map(|s| (s.way, s.kill_switch)) {
+        Ok((Way::Held(t), false)) => format!("\n{}", say("status.direct_held", &[&back_here(home, t.as_deref())])),
+        Ok((Way::Held(t), true)) => format!("\n{}", why(t.as_deref(), &back_here(home, t.as_deref()))),
         Ok(_) => String::new(),
         Err(e) => format!("\n{}", io_error(&home.dir.join("modules"), &e)),
     }
@@ -43,15 +45,24 @@ pub(crate) fn held_line(home: &Home) -> String {
 /// Refuses what needs the network while the node is held back.
 pub(crate) fn not_held(home: &Home) -> Result<(), String> {
     let line = held_line(home);
-    if line.is_empty() { Ok(()) } else { Err(line.trim_start().to_string()) }
+    if line.is_empty() || way::state(&home.dir).is_ok_and(|s| !s.kill_switch) { Ok(()) } else { Err(line.trim_start().to_string()) }
 }
 
 /// The same line from a `status` answer, when it says the node is held back.
 pub(crate) fn in_status(lines: &str) -> Option<String> {
+    let back = tor_back(lines)?;
+    if lines.lines().any(|l| l == "kill-switch off") {
+        return None;
+    }
+    Some(why(Some("arti").filter(|_| !lines.lines().any(|l| l == "way-held -")), &back))
+}
+
+/// The command that brings Tor back, when a `status` answer says that none is on.
+pub(crate) fn tor_back(lines: &str) -> Option<String> {
     let name = Some(lines.lines().find_map(|l| l.strip_prefix("way-held "))?).filter(|n| *n != "-");
     let there = |n: &str| lines.lines().any(|l| l.starts_with(&format!("module {n} ")));
     let first = TRANSPORTS.into_iter().filter(|n| there(n)).max_by_key(|n| Some(*n) == name);
-    Some(why(name, &back(first.or(name).unwrap_or("arti"), first.is_some())))
+    Some(back(first.or(name).unwrap_or("arti"), first.is_some()))
 }
 
 /// Before a Tor module is switched off or removed: a node running through one
@@ -237,5 +248,6 @@ mod tests {
         assert!(in_status("way-held tor\n").unwrap().contains("module add tor"));
         assert!(in_status("way-held -\n").unwrap().contains("cannot be read"));
         assert!(in_status("transport arti ready=0\n").is_none());
+        assert!(in_status("way-held arti\nkill-switch off\nway-now none\n").is_none(), "the kill switch off");
     }
 }

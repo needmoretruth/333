@@ -6,19 +6,13 @@
 
 use crate::util::{Result, at, fresh, install, output, put, starting};
 use n333_modkit::copy::{File, HEADER, List, TEXT_NAME, valid_path};
+use n333_modkit::update::{INSTALLERS, NEWS_NAME, news};
 use pulldown_cmark::{CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
 use std::path::Path;
 use std::process::Command;
 
-/// The installers of 333 Standard, by their names on a release.
-const INSTALLERS: [&str; 6] = [
-    "333-Standard-windows-x86_64-setup.exe",
-    "333-Standard-macos-aarch64.dmg",
-    "333-Standard-macos-x86_64.dmg",
-    "333-standard_amd64.deb",
-    "333-standard-x86_64.rpm",
-    "333-standard-x86_64.pkg.tar.zst",
-];
+/// What this version made better, as the app tells its user before the update.
+const NEWS: &str = "packaging/copy/333-news.txt";
 
 /// The writings: the page's name, where its text lies in the source, its title
 /// and language.
@@ -47,6 +41,13 @@ const MARK: [&str; 3] = [include_str!("../../assets/n.svg"), include_str!("../..
 const LATIN: &[u8] = include_bytes!("../../../../site/assets/fonts/plex/ibm-plex-sans-latin-wght-normal.woff2");
 const REPO: &str = "https://github.com/needmoretruth/333/blob/main/";
 
+/// The news `text` of `version`, once it is of that version and in both languages.
+fn said_of(version: &str, text: &str) -> Result<String> {
+    let text = format!("{text}\n");
+    let whole = news(&text, version).is_some_and(|n| ["en", "ko"].iter().all(|lang| n.iter().any(|(l, _)| l == lang)));
+    if whole { Ok(text) } else { Err(format!("{NEWS}: does not say in English and Korean what {version} made better")) }
+}
+
 /// Lays the copy of release `version` out in `out`: its files from the folder
 /// `release` (every file attached to the release), its source and writings from
 /// the checkout `repo` at `rev`, and its list, made at `issued`.
@@ -55,7 +56,7 @@ const REPO: &str = "https://github.com/needmoretruth/333/blob/main/";
 /// When a file of the release is missing or git fails.
 pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issued: u64, out: &Path) -> Result {
     let out = fresh(out)?;
-    for i in INSTALLERS {
+    for (_, _, i) in INSTALLERS {
         install(&release.join(i), &out.join("install").join(i), 0o644)?;
     }
     let mut programs = 0;
@@ -73,6 +74,10 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
     for f in starting(release, "zero-")? {
         install(&f, &out.join("board").join(f.file_name().unwrap_or_default()), 0o644)?;
     }
+    // What tells the files of an app handed on as it was installed.
+    for f in starting(release, "333-app.")? {
+        install(&f, &out.join("app").join(f.file_name().unwrap_or_default()), 0o644)?;
+    }
     source(repo, rev, version, &out)?;
     let shown = |path: &str| output(Command::new("git").arg("-C").arg(repo).args(["show", &format!("{rev}:{path}")]));
     for (page, path, title, lang) in WRITINGS {
@@ -81,6 +86,7 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
         let text = if page.starts_with("README") { in_the_folder(&text, lang)? } else { text };
         put(&out.join("read").join(format!("{page}.html")), writing(&text, title, lang).as_bytes(), 0o644)?;
     }
+    put(&out.join("read").join(NEWS_NAME), said_of(version, &shown(NEWS)?)?.as_bytes(), 0o644)?;
     for (name, path) in [("LICENSE", "LICENSE"), ("NOTICE", "NOTICE"), ("THIRD-PARTY.md", "v3/THIRD-PARTY.md")] {
         put(&out.join(name), format!("{}\n", shown(path)?).as_bytes(), 0o644)?;
     }

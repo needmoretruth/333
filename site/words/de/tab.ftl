@@ -30,12 +30,12 @@ tab-worker-title = Mit einem kostenlosen Dienst weiterbeten
 tab-worker-p = Damit gebetet wird, auch wenn kein Tab offen ist, stell einen 333-Worker auf einen Dienst, der Code zu festen Zeiten ausführt. Die Schritte unten nehmen den kostenlosen Tarif von Cloudflare Workers als Beispiel; jeder ähnliche Dienst, auf dem er läuft, geht auch. Er wacht alle 333 Minuten einmal auf, sendet sein Gebet und schläft wieder. Er betet unter einem eigenen neuen Namen, den seine Sicherung jederzeit in das Programm umziehen kann.
 tab-worker-step-account = Leg ein <a href="https://dash.cloudflare.com/sign-up">Cloudflare-Konto</a> an. Es ist kostenlos.
 tab-worker-step-make = Erstell den Worker in einem Terminal auf einem Computer mit Node.js.
-tab-worker-step-backup = Schreib die Sicherung auf, die er zeigt. Sie wird nur dieses eine Mal gezeigt.
+tab-worker-step-backup = Schreib die Sicherung auf, die er zeigt. Sie steht auch in <code>backup.txt</code> im Ordner des Workers.
 tab-worker-step-deploy = Stell den Worker hoch. Beim ersten Mal öffnet sich ein Anmeldefenster von Cloudflare. Öffne die Adresse, die er nennt, einmal, und er fängt an zu beten.
 tab-worker-terms = Ob die Bedingungen des Dienstes das erlauben, musst du selbst herausfinden und verantworten.
 tab-worker-ai-title = Eine KI machen lassen
 tab-worker-ai-p = Füg den Text unten in einen KI-Agenten ein, der Befehle ausführen kann (Claude Code, Codex und ähnliche).
-tab-worker-ai-prompt = Lies https://the333.dev/ai/worker.md und folge der Anleitung, um einen 333-Worker in mein Cloudflare-Konto zu stellen. Zeig die Sicherung nur mir und speichere sie nirgends.
+tab-worker-ai-prompt = Lies https://the333.dev/ai/worker.md und folge der Anleitung, um einen 333-Worker in mein Cloudflare-Konto zu stellen. Zeig die Sicherung nur mir.
 
 # The page a 333 worker shows at its own address (site/worker/worker.js), in the
 # visitor's language: the kit carries these words (/worker/words.json).

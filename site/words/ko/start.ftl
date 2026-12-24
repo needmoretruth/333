@@ -18,7 +18,7 @@ start-nano-title = 333-nano
 start-nano-p = 노드만 들어 있는 프로그램이라 터미널이나 서버, 작은 컴퓨터에서 쓰기 좋습니다. Linux나 Mac의 터미널에서 아래 명령을 실행하세요.
 start-nano-installer = 설치 스크립트는 이 컴퓨터에 맞는 파일을 받아서 릴리스의 <code>SHA256SUMS</code>로 확인한 다음 <code>~/.local/bin/333-nano</code>에 넣습니다. 아무것도 실행하지 않고 비밀번호도 묻지 않습니다. 길지 않으니 <a href="/install.sh">먼저 읽어 보세요</a>.
 start-nano-then = 그다음 노드를 만들고 켜세요.
-start-nano-after = <code>enter</code>를 실행하면 노드가 만들어지고 알아서 네트워크를 찾아 들어갑니다. 이때 백업 문자열이 딱 한 번 나오니 꼭 적어 두세요. <code>start</code>는 노드를 지금 켜고 컴퓨터를 켤 때마다 다시 켭니다. 연결 상태는 <code>333-nano status</code>, 끄기는 <code>333-nano stop</code>, 전체 명령은 <code>333-nano help</code>로 볼 수 있습니다.
+start-nano-after = <code>enter</code>를 실행하면 노드가 만들어지고 알아서 네트워크를 찾아 들어갑니다. 이때 백업 문자열이 나옵니다. 컴퓨터를 잃어도 이것만 있으면 내 이름을 되살릴 수 있으니 다른 곳에도 적어 두세요. <code>333-nano backup</code>으로 언제든 다시 볼 수 있습니다. <code>start</code>는 노드를 지금 켜고 컴퓨터를 켤 때마다 다시 켭니다. 연결 상태는 <code>333-nano status</code>, 끄기는 <code>333-nano stop</code>, 전체 명령은 <code>333-nano help</code>로 볼 수 있습니다.
 start-nano-invite = 초대를 받았다면 <code>enter</code> 대신 받은 초대로 들어가세요. 이 사이트의 노드가 보내는 초대도 있습니다.
 start-nano-windows = Windows에서는 WSL2에서 333-nano를 실행하세요. 333-nano가 함께 들어 있는 333 Standard를 받아도 됩니다.
 start-zero-title = nano zero
@@ -53,6 +53,7 @@ start-next-arch = 터미널에서 아래 명령을 실행하세요.
 start-next-linux = 파일을 열어 설치하거나 터미널에서 아래 명령을 실행하세요.
 start-next-any = 파일을 열어 설치하세요.
 start-next-why = 333은 개발자 인증서로 서명하지 않아서 처음 열 때 Windows와 macOS가 경고를 띄웁니다.
+start-next-already = 이미 333 Standard를 쓰고 있다면 창을 닫고 그대로 덮어 설치하세요. 이름과 설정은 남습니다. 그다음부터는 새 버전이 나오면 앱이 알려 줍니다.
 start-next-stuck = 잘 안 되면 <a href="#ai">AI에게 물어보세요</a>. 하나씩 알려 줍니다.
 start-files-title = 컴퓨터별 파일
 start-ai-chat-title = 채팅 AI로

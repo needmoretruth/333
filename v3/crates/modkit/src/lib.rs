@@ -17,6 +17,7 @@
 //!   input and output), frames of `key value` lines.
 //! - [`manifest`] and [`key`]: the list of files a module source offers, signed by
 //!   the source's key, which every downloaded file is checked against.
+//! - [`app`]: the files an installed 333 Standard is made of.
 //! - [`copy`]: the signed list of a whole copy of 333, handed on by folder.
 //! - [`installed`]: what this home has installed, from which source.
 //! - [`link`]: the module's side of the link.
@@ -24,22 +25,26 @@
 //!   modules.
 //! - [`way`]: how the node of a home may reach the network: through Tor,
 //!   through a VPN, directly, or not at all until its user chooses.
+//! - [`update`]: bringing an installed 333 Standard to a newer version.
 //! - [`os`]: what differs between Unix and Windows (the local API's address,
 //!   private files, program names).
 
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic))]
 
+pub mod app;
 pub mod bridge;
 pub mod copy;
 pub mod frame;
 pub mod installed;
+pub mod kept;
 pub mod key;
 pub mod keyset;
 pub mod link;
 pub mod manifest;
 pub mod os;
 pub mod ports;
+pub mod update;
 pub mod way;
 
 pub use frame::Message;
@@ -52,6 +57,12 @@ pub use way::{Way, way};
 /// FROZEN: the prefix of every module program's name; the node runs
 /// `333-mod-<name>` and nothing else.
 pub const PROGRAM_PREFIX: &str = "333-mod-";
+
+/// The variable a module run as a command finds the node's own program in, and
+/// the one with its version: 333-mod-share hands that very program on.
+pub const NANO: &str = "N333_NANO";
+/// See [`NANO`].
+pub const NANO_VERSION: &str = "N333_NANO_VERSION";
 
 /// The modules that carry the node's connections (Tor mode, design 11.2). A node
 /// with one of them installed connects only through it, from its first start.

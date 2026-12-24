@@ -100,7 +100,7 @@ pub(super) fn under(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str) -> Under {
         let fresh = if place(cx).is_some() {
             Some(Panel::Warning)
         } else {
-            widgets::quiet_button(ui, &cx.t, tr(cx.lang, "tor.warn.bridge")).clicked().then_some(Panel::Bridge)
+            widgets::quiet_button(ui, &cx.t, tr(cx.lang, "tor.bridge.open")).clicked().then_some(Panel::Bridge)
         };
         let Some(p) = fresh else { return Under::Closed };
         let lines = n333_modkit::TRANSPORTS.iter().map(|n| bridges_set(cx, n)).find(|l| !l.is_empty()).unwrap_or_default();
@@ -189,6 +189,10 @@ fn warning(ui: &mut Ui, cx: &Cx<'_>, l: &Listed, more: bool) -> Step {
                 ui.hyperlink_to(RichText::new(tr(lang, key)).size(tokens::META).color(t.seal_ink).underline(), url).on_hover_text(url);
             }
         });
+        ui.add_space(tokens::GAP);
+        if widgets::word_link(ui, &t, tr(lang, "tor.more.manual")).clicked() {
+            super::manual::open_key(ui.ctx(), lang, "way.tor");
+        }
         ui.add_space(tokens::GAP);
         ui.add(egui::Label::new(RichText::new(say(lang, "tor.more.mail", &[MAIL])).size(tokens::META).color(t.dim)).wrap().selectable(true));
     }

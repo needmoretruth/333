@@ -42,6 +42,7 @@ Default layout in the node's home:
 | `modules/off` | `off <name>` per module the user switched off (`333-nano module off NAME`): it stays installed with its data and settings, the node does not start it, and a Tor module switched off does not carry the node, which then does not connect at all until its user chooses (section 4, "The way of a home") |
 | `modules/previous/` | the version the last update of each module (and of `333-nano`) replaced, laid out as `modules/` |
 | `way` (in the home itself, outside `modules/`) | how the node connects, one line per change, the last whole one in force: `tor <module> <unix ms>` with the VPN Tor itself goes through after it if any, `vpn <unix ms> <interface> [<address>]`, `direct <unix ms>`, or `unknown <unix ms>` where a held node could not read how it had connected (section 4, "The way of a home") |
+| `kill-switch` (beside `way`) | whether the kill switch is off, in one line: `off <unix ms> <the last line of way>`, or `on <unix ms>`; anything else, and no file, is on (section 4, "The kill switch") |
 | `modules/share/copy.zip` | the whole copy of 333 the module `share` keeps to hand on (section 6) |
 | `modules/staged/` | checked files `333-mod-update` brought; installed only by a user's command |
 
@@ -127,6 +128,8 @@ before 0.12 read it.
 
 - Nothing changes by itself. Every add, update, reinstall and removal is a
   command the user typed; a node never updates a module or itself on its own.
+  333 Standard is brought to a newer version as a whole (section 8): when its user
+  presses the button, or while its window is closed when they chose that.
 - A module updates only from the key it was installed with, and only to a
   higher version. Reinstall fetches the same version again; a source that no
   longer has it is refused rather than moved to another version.
@@ -153,6 +156,37 @@ before 0.12 read it.
   (`vpn-proxy` in their Setup). `333-nano status` and 333 Standard say why and what
   ends it. A home that ran through Tor is held also while a VPN is there: its name
   would be tied to the VPN's address.
+- **The kill switch.** That a node whose Tor or VPN is gone is held is its kill
+  switch: on in every home, and its user's to turn off for the way the home goes
+  now (`333-nano kill-switch off`; through Tor `off` only says what others can see
+  then, and `off yes` does it; 333 Standard asks in its window). Off, the node goes
+  on directly while its Tor or VPN is gone, and back to it once it is there. It is
+  off only while the file `kill-switch` is one whole line that repeats the last line
+  of `way` byte for byte: a file missing, cut short or broken, a `way` that is
+  missing or changed, and another way chosen all mean on, also in a node that is
+  going directly at that moment, which reads both files at every tick (500 ms). A
+  release that knows no kill switch does not read the file and holds.
+- The node waits before it goes directly, so a short break does not show the
+  address: 10 seconds for a VPN, 20 for a Tor module that was ready in this run, 180
+  for one that is starting, none where no Tor module is on. Meanwhile its own sockets
+  stay shut as in a held node, so it asks no router, sends no beacon, searches no
+  BitTorrent DHT and takes no connection from outside. What goes out goes through
+  one SOCKS5 port of the node on loopback, which its own dials and the programs
+  beside it use as they use Tor's (`way-now` in `status`, `stable.md` 10). Names are
+  asked of the resolvers of the VPN lock, not of the machine's, and an onion address
+  of nobody. Tor through a VPN goes through that VPN alone while only Tor is gone.
+- Turning the kill switch on shuts that port, ends every connection, dial and
+  question in it, and then answers `reloaded`: from then on nothing leaves. The same
+  happens within a tick when either file is lost.
+- What the operating system sends by itself is not the node's to stop. When a VPN is
+  back, a late packet of a connection that ended with it can come in through the
+  tunnel, and the system may refuse it with one TCP RST on the machine's ordinary
+  road, from the tunnel's inner address: no data of 333 and not the machine's address,
+  but it names the node it answers.
+- One rule says how a program beside the node reaches outside
+  (`n333_modkit::way::out`): directly only in a home whose way is direct; else through
+  the proxy of its Tor module or VPN; else, with the kill switch off, through the port
+  the running node names; else not at all.
 - A home without the file (made by 0.333.0 or before) is read once and the file
   written: a Tor module that is on, or the VPN lock, is its way. It is held, and
   its user asked once, where Tor was ever set up in it (`modules/tor/` or
@@ -180,7 +214,10 @@ before 0.12 read it.
   downloads newer files into `modules/staged/` (resuming a part an earlier try
   left) and states a `notice` naming the command that installs them. It never
   installs: the manager takes a staged file only when the user asks for that
-  version, and checks it again.
+  version, and checks it again. Beside a node that is part of an installed 333
+  Standard it looks for a newer 333 Standard instead of the node and modules of the
+  official source, which come with the app; modules of other sources it looks for as
+  before.
 
 ## 5. Tor mode (default; design 11.2)
 
@@ -211,8 +248,9 @@ first byte for byte.
 | `install/` | 333 Standard for each system |
 | `nano/` | the node and its modules for each system, with the manifests of section 3 |
 | `board/` | the ESP32-S3 images |
-| `read/` | the Scripture and the other writings, as pages and as text |
+| `read/` | the Scripture and the other writings, as pages and as text, and from 0.333.2 `333-news.txt`, what the version made better (section 8) |
 | `source/333-<version>.tar.gz` | the source of the release |
+| `app/` | the signed list of installed apps (section 7), from 0.333.2 |
 | `LICENSE`, `NOTICE`, `THIRD-PARTY.md`, `SHA256SUMS` | as in the release |
 | `333-copy.txt`, `333-copy.sig` | the list and its signature |
 
@@ -236,26 +274,167 @@ file <size> <SHA-256> <SHA3-256> <BLAKE2s-256> <path>
   and checked as `333-manifest-2.sig` is. The first line keeps a list and a
   manifest apart: neither reads as the other.
 - A program checks the signature first, then every file against all three
-  digests. It refuses a copy with a file missing or changed, and never carries a
-  file the list does not name.
-- It refuses a copy with something in it that a person could run or take for
-  333's: whoever is handed a folder opens the installer that catches their eye.
-  Any file the list does not name in `board/`, `install/`, `nano/`, `read/` or
-  `source/` is refused, anywhere in the folder a link, a file whose name starts
-  like one of 333's own, and a file of any kind but photos, sound, film, plain
-  text and documents. Those may lie beside 333's files: they are somebody's own.
-  What a desktop or a drive leaves by itself (`.DS_Store`, `Thumbs.db`) is passed
-  over. The same holds for a zip file, which is also refused when two files in it
-  have one name.
+  digests. A file with other bytes than the list says is never kept or handed on,
+  and neither is a file the list does not name.
+- Some of a copy is a copy too: the signed list whole, some of the files it names,
+  and a `START-HERE` of its own. Handed on for one kind of computer it is named
+  `333-<version>-windows`, `-mac`, `-linux` or `-nano`. A reader before 0.333.2
+  takes only a whole copy.
+- What lies in a copy and is not in its list stays where it is, and the person
+  is told. 333's files are taken all the same. A file is called planted, and the
+  person warned not to open it, when somebody could take it for 333's: any file in
+  `app/`, `board/`, `install/`, `nano/`, `read/` or `source/`, a link, a file whose
+  name starts like one of 333's own, and a file of any kind but photos, sound,
+  film, plain text and documents. The others are a person's own. What a desktop or
+  a drive leaves by itself (`.DS_Store`, `Thumbs.db`) is passed over. A zip file
+  that holds two files of one name is refused, since two programs can unpack it
+  differently.
 - The checking keys come from the program that checks. A person who has no 333
-  yet compares the SHA-256 of their installer with the number a running 333
-  shows (`333-nano share numbers`); a number inside the folder proves nothing,
-  since whoever changes a file can change the number beside it.
+  yet compares the SHA-256 of their installer with `SHA256SUMS` on the release's
+  page, or with the number the 333 of somebody else shows (`333-nano share
+  numbers`). A number from whoever handed the file over proves nothing: who
+  changes a file can change the number beside it.
 
-The module `share` (default) keeps one copy in the node's home, as the zip file:
-from the internet (`share get`, the list first, then the file, resumed where it
-stopped), or from a copy somebody handed over (`share take PATH`). `share give
-FOLDER [--zip]` writes it into a new folder or file and never replaces what is
-there; it checks what it wrote and takes away an unfinished copy. `share check
-PATH` checks a copy, `share read` prints the writings, `share forget` deletes the
-kept copy. Switched on, it looks for a newer copy once a day.
+## 7. An installed app handed on (protocol)
+
+A computer with 333 Standard and no internet holds all another of its kind needs:
+the app itself. It is handed on as the folder or zip file
+`333-<version>-app-<linux|mac|windows>-<arch>`, holding `START-HERE.html`,
+`START-HERE.ko.html`, `LICENSE`, `NOTICE` and the app: in the folder `app/`, laid out
+as the Windows installer lays it out on every system but the Mac, where it is
+`333 Standard.app`. It runs from there. On Linux `sh app/install.sh` puts it in the
+person's own folder and in their list of apps, without a password. A node alone is
+handed on as `333-<version>-nano-linux-<arch>`: `333-nano` and its released modules.
+
+What goes in is chosen by name, never by leaving things out: the programs, the
+modules of the signed manifest, the board images, the notices. A file of any other
+name in the app's folder is not read, and nothing of the node's home is. The same
+app makes the same bytes on every computer, and an app that was handed on makes
+them again.
+
+`333-app.txt` and `333-app.sig`, attached to the release, list the files of the
+installed app of every system. The form is that of `333-copy.txt` with `333-app 1`
+as the first line and the target first in every path
+(`x86_64-linux/333-standard`, `aarch64-macos/Contents/MacOS/333-nano`), signed by
+the key set of section 3. The packages workflow makes `333-app-<target>.txt` for each
+system from what it packs; `n333-sign app` checks the node and the modules in them
+against the signed manifest and signs them as one.
+
+- The list cannot be inside the app: on a Mac it would change the seal it has to
+  describe. A program that has the internet when somebody opens its export page
+  downloads it, keeps it, and puts it beside every app it hands on.
+- A reader checks an app against the list that came with it, one it keeps, or one it
+  downloads. With none of them it says the app is not checked yet and does not
+  keep it; it does the same for a release older than 0.333.2, which has no such list.
+- Before an app is handed on, its node and modules are checked against the signed
+  manifest it carries, and all of it against the list when that is known. Changed
+  files are not handed on.
+
+The module `share` (default) does all of this. `share export WHAT FOLDER [--folder]`
+writes one file (or a folder), and WHAT is `same` (this computer's own app, no
+internet needed), `windows`, `mac`, `linux`, `nano` or `all`; what is not here is
+downloaded first, and only that. It never replaces what is there, and takes away an
+unfinished file. `share get [WHAT]` downloads for later, resumed where it stopped.
+`share take PATH` checks what somebody handed over and keeps what is genuine; `share
+check PATH` only checks. `share numbers` shows the SHA-256 of each installer,
+`share read` prints the writings, `share give FOLDER [--zip]` writes the whole kept
+copy, `share forget` deletes what is kept. Downloads go the way the node goes: with
+Tor or a VPN chosen and off, nothing leaves. The window asks which release is the
+newest when its export page is opened, at most once a day. Switched on, the module
+looks for a newer copy once a day and downloads it.
+
+## 8. A newer 333 Standard (default)
+
+An installed 333 Standard is brought to a newer version by its system's own
+installer file, from inside its window. What decides whether a file may be installed
+is the signed list of the whole copy (section 6), `333-copy.txt` with
+`333-copy.sig`: it names every installer of a release with its size and three digests
+under the three signatures of the key set. The files are attached to each release;
+nothing else is asked of a server.
+
+**Looking.** The module `update` fetches the list from
+`releases/latest/download/` (and from mirrors the user lists), on its own schedule and
+when the window asks (`333-nano update --lines look`). It takes a list only with all
+three signatures, and passes over one issued before the newest it has seen. When its
+version is higher it fetches `333-news.txt` too:
+
+```
+333-news 1
+version <version>
+en <what is better; a line each, of which the window shows three>
+ko <the same in Korean>
+```
+
+The words are shown only when the signed list names this very file. What was found
+lies in `modules/update/app/` in the home (`state`), where the window reads it. With the window
+closed the system shows one notice for each version. Switching the module `update`
+off ends the looking and the notices.
+
+**Downloading.** `333-nano update --lines get` fetches the installer for this system
+into `modules/update/app/<version>/`, resumed where it stopped, and beside it the one of the
+version that runs, to go back to. A file with other bytes than the list says is
+deleted. All of this goes the way the node goes: with Tor or a VPN chosen and off,
+nothing leaves.
+
+**Installing.** `333-install`, a program inside the app, installs and does nothing
+else. It takes no word for what it is handed: it reads the list, the signatures and
+the installer itself, with the keys built into it, and refuses
+
+- a list without all three signatures, or a file that differs from its line in size
+  or any digest;
+- a file the list names for another system or another kind of package;
+- a version that is not higher than the installed one, and a list older than the
+  newest it has installed from. The installed version itself goes in again only where
+  a computer that went off left it half in: programs of two versions, or a package
+  manager that lists two or none.
+
+What it checked is what is installed. It reads the file once into memory, checks
+those bytes, writes them to a new file only it can write to, and hands the system that
+one: on Linux in `/var/lib/333-standard`, a folder of root; on a Mac in a new folder
+closed to others; on Windows a file it holds open so that nobody can change it, checked
+again through that handle. Changing the downloaded file afterwards changes nothing.
+
+| system | how it is installed | who allows it |
+|---|---|---|
+| Fedora, RHEL, openSUSE | `rpm -U FILE` | polkit's window |
+| Debian, Ubuntu | `apt-get install FILE` with no source | polkit's window |
+| Arch | `pacman -U FILE` with no repository | polkit's window |
+| macOS | the app in the disk image changes places with the installed one in one step (`renamex_np`) | macOS's window, only where the folder is not the user's |
+| Windows | the installer, for this user alone | nobody |
+
+On Linux the package manager installs it, so the system goes on knowing what it has,
+and it is asked for nothing on the network. Each package says its kind in
+`/usr/lib/333/package`. A 333 Standard without that file came from the system's own
+packages: the window says a newer version is out and leaves it to them. An app handed
+on as files (section 7) is told to download an installer. polkit's window is asked for
+two programs: `/usr/lib/333/update`, which can only install a newer version 333
+signed, and `/usr/lib/333/333-install`, which goes back or changes the choice below.
+
+**After it.** `333-install` runs the new programs; when they do not say their version
+it puts the installer before back. The new window writes that it is open, and only
+then does the old one close. When it does not open within a minute, Windows goes back
+by itself and the other systems offer it. The node starts again as the new version. The
+home is not touched by any of this: a name, its keys, its backup and the settings are
+in no installer and in no place an installer writes to, so a power cut on the way costs
+at most the change of version, which the next try finishes. rpm and dpkg put the files in
+place at once, so the programs run after any cut. pacman takes the old files away and
+writes the new ones one by one, and a cut in that moment can leave the app without its
+programs, the name and the settings untouched. Then, as root, with the installer that was
+downloaded or a new one:
+
+```sh
+rm -f /var/lib/pacman/db.lck
+rm -rf /var/lib/pacman/local/333-standard-*
+pacman -U --overwrite 'usr/*' 333-standard-x86_64.pkg.tar.zst
+```
+
+**Going back.** The installer of the version before is kept, and its signature checked
+again when it is used. A version gone back from or put off is not offered again; the
+next one is. The modules go back with the app (`module rollback`).
+
+**By itself.** `module set update auto yes` (a switch in the window, off to begin with)
+installs a newer version while the window is closed, and tells the user afterwards. On
+Linux switching it on asks for the password once and writes a polkit rule that lets
+this user alone run `/usr/lib/333/update` without one; switching it off, or removing
+the package, takes the rule away. An update that fails this way is told of and not
+tried again by itself.

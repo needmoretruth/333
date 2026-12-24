@@ -12,8 +12,9 @@ pub struct Known {
     pub name: &'static str,
     /// On when first seen.
     pub default_on: bool,
-    /// Listed only in expert mode: the Tor module that needs a `tor` program
-    /// installed. The built-in one (arti) is a choice of the Connection card.
+    /// Listed only in expert mode, or while it is on: the Tor module that needs a
+    /// `tor` program installed (the built-in one, arti, is a choice of the Connection
+    /// card), and the meeting point, which is for who runs a server.
     pub expert: bool,
     /// A setting the module cannot run without, given when it is first seen:
     /// the archive keeps half records unless the user picks full.
@@ -34,7 +35,7 @@ pub const KNOWN: [Known; 7] = [
     known("update", true, false),
     known("arti", false, false),
     Known { first_setting: Some(("mode", "half")), ..known("archive", false, false) },
-    known("meet", false, false),
+    known("meet", false, true),
     known("esp32", false, false),
     known("share", false, false),
     known("tor", false, true),

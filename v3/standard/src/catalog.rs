@@ -73,7 +73,7 @@ pub fn tr(lang: Lang, key: &str) -> &'static str {
 }
 
 /// The space a line does not break at.
-const NO_BREAK: char = '\u{a0}';
+pub(crate) const NO_BREAK: char = '\u{a0}';
 
 /// The text of `key` with each `{}` replaced by the next of `values`. A figure
 /// stays on one line with the word it belongs to: the word after it when one
@@ -82,7 +82,12 @@ const NO_BREAK: char = '\u{a0}';
 /// it made a chunk that left half a line empty before it.
 #[must_use]
 pub fn say(lang: Lang, key: &str, values: &[&str]) -> String {
-    let mut parts = tr(lang, key).split("{}");
+    fill(tr(lang, key), values)
+}
+
+/// [`say`], of the text itself.
+fn fill(text: &str, values: &[&str]) -> String {
+    let mut parts = text.split("{}");
     let mut out = parts.next().unwrap_or("").to_string();
     for (i, part) in parts.enumerate() {
         let value = values.get(i).copied().unwrap_or("");
@@ -111,12 +116,15 @@ pub fn say(lang: Lang, key: &str, values: &[&str]) -> String {
 #[must_use]
 pub fn from_nano(lang: Lang, said: &str) -> String {
     let prompt = tr(Lang::En, "nano.backup.ask");
-    let known: Vec<&str> = table().keys().filter(|(l, k)| *l == "en" && k.starts_with("nano.") && *k != "nano.backup.ask").map(|(_, k)| *k).collect();
+    // A sentence of several lines is known line by line; a line that is one blank
+    // is a sentence of its own.
+    let keys = table().keys().filter(|(l, k)| *l == "en" && k.starts_with("nano.") && *k != "nano.backup.ask");
+    let known: Vec<(&str, &str)> = keys.flat_map(|(_, k)| tr(Lang::En, k).split("\\n").zip(tr(lang, k).split("\\n"))).filter(|(en, _)| *en != "{}").collect();
     let line = |line: &str| {
         let line = line.trim_start_matches(prompt).trim_start();
         // Of two sentences that fit, the one that leaves less in its blanks.
-        let fits = known.iter().filter_map(|k| blanks(tr(Lang::En, k), line).map(|v| (k, v)));
-        fits.min_by_key(|(_, v)| v.iter().map(|x| x.len()).sum::<usize>()).map_or_else(|| line.to_string(), |(k, v)| say(lang, k, &v))
+        let fits = known.iter().filter_map(|(en, own)| blanks(en, line).map(|v| (own, v)));
+        fits.min_by_key(|(_, v)| v.iter().map(|x| x.len()).sum::<usize>()).map_or_else(|| line.to_string(), |(own, v)| fill(own, &v))
     };
     said.lines().map(line).collect::<Vec<_>>().join("\n")
 }
@@ -155,6 +163,7 @@ pub fn ago(lang: Lang, s: u64) -> String {
     match s {
         0..120 => say(lang, "time.s", &[&s.to_string()]),
         120..7200 => say(lang, "time.m", &[&(s / 60).to_string()]),
+        7200..172_800 if s % 3600 < 60 => say(lang, "time.hours", &[&(s / 3600).to_string()]),
         7200..172_800 => say(lang, "time.h", &[&(s / 3600).to_string(), &(s % 3600 / 60).to_string()]),
         172_800..63_115_200 => say(lang, "time.d", &[&(s / 86_400).to_string()]),
         _ => say(lang, "time.y", &[&count(s / 31_557_600)]),
@@ -200,6 +209,19 @@ pub fn bytes(n: u64) -> String {
     format!("{value:.1}{}", UNITS.get(unit).unwrap_or(&"PB"))
 }
 
+/// Every text of the window in `lang` (the manual's test of what it quotes).
+#[cfg(test)]
+pub(crate) fn texts(lang: Lang) -> Vec<&'static str> {
+    table().iter().filter(|((l, _), _)| *l == lang.code()).map(|(_, text)| *text).collect()
+}
+
+/// Whether Korean `text` has what marks a machine's: see the test below.
+#[cfg(test)]
+pub(crate) fn machine_korean(text: &str) -> bool {
+    const ENDINGS: [&str; 16] = ["지만", "고", "며", "는데", "은데", "ㄴ데", "면서", "어서", "아서", "니까", "으나", "거나", "든지", "도록", "과", "와"];
+    ENDINGS.iter().any(|e| text.contains(&format!("{e},"))) || text.contains(['\u{2014}', '\u{2013}', '\u{b7}', '\u{30fb}']) || text.contains(" - ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,7 +244,12 @@ mod tests {
         let said = "Type your backup: That is not a backup. Check it and type it again.";
         assert_eq!(from_nano(Lang::Ko, said), tr(Lang::Ko, "nano.backup.bad"));
         assert_eq!(from_nano(Lang::En, said), "That is not a backup. Check it and type it again.");
-        assert_eq!(from_nano(Lang::Ko, "That backup is not for 3331abc."), "3331abc의 백업이 아닙니다.");
+        assert_eq!(from_nano(Lang::Ko, "That backup is for another name. This node's name:\n3331abc"), "다른 이름의 백업입니다. 이 노드의 이름:\n3331abc");
+        let taken = "It could not be saved. Nothing changed.\nThis file already holds another backup:\n/home/a/333-backups/3331abc.txt";
+        assert_eq!(
+            from_nano(Lang::Ko, taken),
+            "저장하지 못했습니다. 바뀐 것은 없습니다.\n이 파일에 이미 다른 백업이 있습니다.\n/home/a/333-backups/3331abc.txt"
+        );
         assert_eq!(from_nano(Lang::Ko, "Something else"), "Something else");
     }
 
@@ -319,10 +346,7 @@ mod tests {
     /// and dashes or middle dots. The plain sentence has none of them.
     #[test]
     fn korean_lines_read_as_people_write() {
-        const ENDINGS: [&str; 16] = ["지만", "고", "며", "는데", "은데", "ㄴ데", "면서", "어서", "아서", "니까", "으나", "거나", "든지", "도록", "과", "와"];
-        let machine = |text: &str| {
-            ENDINGS.iter().any(|e| text.contains(&format!("{e},"))) || text.contains(['\u{2014}', '\u{2013}', '\u{b7}', '\u{30fb}']) || text.contains(" - ")
-        };
+        let machine = machine_korean;
         assert!(machine("환영하지만, 지금") && machine("막혀 있고, 쓰는") && machine("노드 \u{2014} 연결") && machine("A \u{b7} B"));
         assert!(!machine("암호화 {}, 평문 {}") && !machine("333-nano begin, join, enter"));
         let wrong: Vec<String> = keys(Lang::Ko).into_iter().filter(|k| machine(tr(Lang::Ko, k))).map(|k| format!("{k}: {}", tr(Lang::Ko, k))).collect();
@@ -346,9 +370,9 @@ mod tests {
     #[test]
     fn a_value_keeps_to_its_word() {
         let n = NO_BREAK;
-        assert_eq!(say(Lang::En, "stat.encrypt.count", &["1,420", "0"]), format!("1,420{n}encrypted, 0{n}plain"));
-        assert_eq!(say(Lang::Ko, "stat.encrypt.count", &["1,420", "0"]), format!("암호화{n}1,420, 평문{n}0"));
-        assert_eq!(say(Lang::En, "stat.next", &[&ago(Lang::En, 12)]), format!("Next round in{n}12{n}s"));
+        assert_eq!(say(Lang::En, "set.connections.value", &["1,420", "0"]), format!("1,420{n}encrypted, 0{n}not"));
+        assert_eq!(say(Lang::Ko, "set.connections.value", &["1,420", "0"]), format!("암호화됨{n}1,420, 안 됨{n}0"));
+        assert_eq!(say(Lang::Ko, "home.together", &["12"]), format!("신자{n}12명이 함께 기도했습니다"));
         // A word is no figure: the country breaks as the words around it.
         assert_eq!(say(Lang::Ko, "tor.warn.body", &["중국"]).matches(n).count(), 0);
     }

@@ -12,6 +12,10 @@
 //! ```text
 //! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang en|ko]
 //!              [--theme system|dark|light] [--expert on|off] [--size WxH]
+//!              [--manual PAGE]
+//! 333-standard --version
+//! 333-standard [--home DIR] --tell | --update-now | --settle   (no window: see
+//!              n333_standard::update)
 //! ```
 
 #![forbid(unsafe_code)]
@@ -21,15 +25,13 @@
 use n333_standard::catalog::{Lang, say, tr};
 use n333_standard::prefs::Prefs;
 use n333_standard::ui::theme::Theme;
-use n333_standard::{app, link};
+use n333_standard::{app, link, update};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-/// The window's size when it opens, until it fits its height to the basic
-/// screen, and the least it can be made: 410 wide holds the status card's
-/// three columns with "next count in 59 s" and "present last epoch" on one
-/// line each at 13 px, in a column of 110.
-const WINDOW: [f32; 2] = [440.0, 620.0];
+/// The window's size when it opens (less on a smaller screen), and the least it
+/// can be made: the first screen in one column.
+const WINDOW: [f32; 2] = [1100.0, 820.0];
 const WINDOW_MIN: [f32; 2] = [410.0, 480.0];
 /// The window icon: the site's favicon (three candles) at 128 pixels, raw RGBA,
 /// kept as `magick packaging/icons/333-standard-128.png -depth 8 rgba:assets/icon-128.rgba`.
@@ -44,6 +46,9 @@ struct Args {
     theme: Option<Theme>,
     expert: Option<bool>,
     size: Option<[f32; 2]>,
+    /// What to do instead of opening a window.
+    unseen: Option<fn(&std::path::Path, &std::path::Path)>,
+    manual: Option<String>,
 }
 
 /// The `333-nano` beside this program, else the one on the PATH.
@@ -59,7 +64,7 @@ fn size(word: &str) -> Option<[f32; 2]> {
 
 fn args() -> Result<Args, String> {
     let home = n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"));
-    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None };
+    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None, unseen: None, manual: None };
     let mut it = std::env::args().skip(1);
     while let Some(w) = it.next() {
         let mut value = || it.next().ok_or_else(|| w.clone());
@@ -71,6 +76,10 @@ fn args() -> Result<Args, String> {
             "--theme" => a.theme = Some(Theme::of_word(&value()?).ok_or_else(|| w.clone())?),
             "--expert" => a.expert = Some(value()? == "on"),
             "--size" => a.size = Some(size(&value()?).ok_or_else(|| w.clone())?),
+            "--tell" => a.unseen = Some(update::tell),
+            "--update-now" => a.unseen = Some(update::unseen),
+            "--settle" => a.unseen = Some(update::settle),
+            "--manual" => a.manual = Some(value()?),
             _ => return Err(w),
         }
     }
@@ -81,7 +90,22 @@ fn icon() -> egui::IconData {
     egui::IconData { rgba: ICON.to_vec(), width: 128, height: 128 }
 }
 
+/// The window as it opens.
+fn viewport(title: &str, size: Option<[f32; 2]>) -> egui::ViewportBuilder {
+    egui::ViewportBuilder::default()
+        .with_app_id("333-standard")
+        .with_title(title)
+        .with_inner_size(size.unwrap_or(WINDOW))
+        .with_min_inner_size(WINDOW_MIN)
+        .with_icon(icon())
+}
+
 fn main() -> ExitCode {
+    // Asked by the program that installs, to see that this one runs here.
+    if std::env::args().skip(1).eq(["--version"]) {
+        println!("333-standard {}", update::VERSION);
+        return ExitCode::SUCCESS;
+    }
     let lang = Lang::of_desktop();
     let a = match args() {
         Ok(a) => a,
@@ -91,26 +115,27 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(f) = a.unseen {
+        f(&a.nano, &a.home);
+        return ExitCode::SUCCESS;
+    }
     let mut prefs = Prefs::load(&Prefs::path(&a.home));
     prefs.lang = a.lang.unwrap_or(prefs.lang);
     prefs.theme = a.theme.unwrap_or(prefs.theme);
     prefs.expert = a.expert.unwrap_or(prefs.expert);
     let title = tr(prefs.lang, "app.title");
-    let viewport = egui::ViewportBuilder::default()
-        .with_app_id("333-standard")
-        .with_title(title)
-        .with_inner_size(a.size.unwrap_or(WINDOW))
-        .with_min_inner_size(WINDOW_MIN)
-        .with_icon(icon());
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
-    let (home, nano, start, fit) = (a.home, a.nano, a.start, a.size.is_none());
+    let options = eframe::NativeOptions { viewport: viewport(title, a.size), ..Default::default() };
+    let (home, nano, start) = (a.home, a.nano, a.start);
     let ran = eframe::run_native(
         title,
         options,
         Box::new(move |cc| {
+            if let Some(page) = a.manual {
+                n333_standard::screen::manual::open_at(&cc.egui_ctx, &page);
+            }
             let ctx = cc.egui_ctx.clone();
             let link = link::Link::start(home.clone(), nano, start, Box::new(move || ctx.request_repaint()));
-            Ok(Box::new(app::App::new(link, home, prefs, fit)))
+            Ok(Box::new(app::App::new(link, home, prefs)))
         }),
     );
     match ran {

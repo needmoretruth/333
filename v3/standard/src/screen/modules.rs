@@ -1,14 +1,14 @@
 //! The modules card: each module the node carries, with a switch that starts or
 //! stops its process, and what the node says of it; under the archive its mode,
-//! under the ESP32 module the board; at the end, adding an experimental module.
+//! under the ESP32 module the board; at the end, in expert mode, adding a module by hand.
 //! A module the node does not carry is not listed: the window promises nothing
 //! that is not there.
 
-use super::{Cx, board, extra, setting, tor, way};
+use super::{Cx, board, explained, extra, pages, tor, way};
 use crate::catalog::{say, tr};
 use crate::link::{Node, Order};
-use crate::modules::{self, KNOWN};
-use crate::ui::tokens::{self, Tokens};
+use crate::modules::{self, KNOWN, Known};
+use crate::ui::tokens;
 use crate::ui::widgets::{self, card, divider, section, switch};
 use egui::{Color32, Id, RichText, Ui};
 
@@ -63,14 +63,15 @@ pub(super) fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
     }
 }
 
-fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, t: &Tokens, name: &str) {
-    let lang = cx.lang;
+/// The row of module `name`: what it is, its switch and state, and what it asks.
+pub(super) fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
+    let (lang, t) = (cx.lang, &cx.t.clone());
     let name_key = format!("mod.{name}");
     let about_key = format!("mod.{name}.about");
     let known = modules::of(name).is_some();
     let (shown, about) = if known { (tr(lang, &name_key), tr(lang, &about_key)) } else { (name, "") };
     let (on, word, colour) = state(cx, name);
-    let clicked = setting(ui, cx, &name_key, shown, about, |ui| {
+    let clicked = explained(ui, cx, &name_key, shown, about, |ui| {
         let r = switch(ui, t, Id::unique(("module", name)), on, true, shown);
         ui.add(egui::Label::new(RichText::new(&word).size(tokens::META).color(colour)).selectable(false));
         r.clicked()
@@ -87,19 +88,24 @@ fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, t: &Tokens, name: &str) {
     }
     tor::panel(ui, cx, name);
     match name {
-        "archive" => extra::archive_mode(ui, cx),
+        "archive" if on => extra::archive_mode(ui, cx),
         "esp32" => board::panel(ui, cx, on),
         _ => {}
     }
 }
 
 /// The names to list: the carried modules the window has words for in its
-/// order (the expert ones in expert mode only), then those the user added. The Tor
-/// the app carries is a way to connect, not a module to switch ([`super::way`]).
+/// order, then those the user added. Outside expert mode an expert one is listed
+/// only while it is on. The board's is always listed: a board the system does not
+/// find is when its row is needed most. The Tor the app carries is a way to connect, not a module to switch
+/// ([`super::way`]), the one that keeps the installers has its switch on their
+/// page ([`super::share`]), the one that looks for newer versions on the version's
+/// ([`super::update`]).
 fn listed(cx: &Cx<'_>) -> Vec<String> {
     let carried = |n: &str| cx.snap.installed.iter().any(|(i, _)| i == n);
-    let mut names: Vec<String> =
-        KNOWN.iter().filter(|k| k.name != crate::entry::TOR && carried(k.name) && (*cx.expert || !k.expert)).map(|k| k.name.to_string()).collect();
+    let wanted = |k: &Known| *cx.expert || state(cx, k.name).0 || !k.expert;
+    let elsewhere = [crate::entry::TOR, pages::MODULE, crate::update::MODULE];
+    let mut names: Vec<String> = KNOWN.iter().filter(|k| !elsewhere.contains(&k.name) && carried(k.name) && wanted(k)).map(|k| k.name.to_string()).collect();
     names.extend(cx.snap.installed.iter().filter(|(n, _)| modules::of(n).is_none()).map(|(n, _)| n.clone()));
     names
 }
@@ -107,8 +113,11 @@ fn listed(cx: &Cx<'_>) -> Vec<String> {
 /// The modules card.
 pub(super) fn list(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
-    section(ui, &t, tr(cx.lang, "section.modules"));
     let names = listed(cx);
+    if names.is_empty() && !*cx.expert {
+        return;
+    }
+    section(ui, &t, tr(cx.lang, "section.modules"));
     card(ui, &t, |ui| {
         if names.is_empty() {
             widgets::row(
@@ -124,9 +133,11 @@ pub(super) fn list(ui: &mut Ui, cx: &mut Cx<'_>) {
             if i > 0 {
                 divider(ui, &t);
             }
-            module_row(ui, cx, &t, name);
+            module_row(ui, cx, name);
         }
-        divider(ui, &t);
-        extra::install(ui, cx);
+        if *cx.expert {
+            divider(ui, &t);
+            extra::install(ui, cx);
+        }
     });
 }

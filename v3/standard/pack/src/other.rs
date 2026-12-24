@@ -201,7 +201,7 @@ fn for_compiler(path: &Path, wine: bool) -> Result<String> {
 pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, board: Option<&Path>, version: &str, out: &Path, iscc: &[&str]) -> Result {
     let w = work("windows")?;
     let source = w.join("source");
-    for p in ["333-standard", "333-nano"] {
+    for p in ["333-standard", "333-nano", n333_modkit::update::PROGRAM] {
         install(&bin.join(format!("{p}.exe")), &source.join(format!("{p}.exe")), 0o755)?;
     }
     board_images(board, &source.join("esp32"))?;
@@ -225,6 +225,9 @@ pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, boa
     put(&icon, files::ICO, 0o644)?;
     put(&iss, files::ISS.as_bytes(), 0o644)?;
     std::fs::create_dir_all(out).map_err(at(out))?;
+    // The installer lays them out just so, the icon at the top.
+    put(&source.join("333-standard.ico"), files::ICO, 0o644)?;
+    crate::app::list(&source, "x86_64-windows", version, out)?;
     let wine = iscc.first() == Some(&"wine");
     let (program, words) = iscc.split_first().ok_or("no compiler")?;
     let built = run(Command::new(program)
@@ -251,7 +254,7 @@ pub(crate) fn macos(bin: &Path, modules: &Path, transports: Option<&Path>, board
     std::fs::create_dir_all(out).map_err(at(out))?;
     let app = fresh(&out.join("333 Standard.app"))?;
     let (programs, resources) = (app.join("Contents/MacOS"), app.join("Contents/Resources"));
-    for p in ["333-standard", "333-nano"] {
+    for p in ["333-standard", "333-nano", n333_modkit::update::PROGRAM] {
         install(&bin.join(p), &programs.join(p), 0o755)?;
     }
     board_images(board, &resources.join("esp32"))?;

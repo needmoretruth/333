@@ -1,0 +1,6 @@
+# Fedora with what 333 Standard needs, and a desk to press its button at (window.sh).
+FROM registry.fedoraproject.org/fedora:latest
+RUN dnf -y -q install python3 procps-ng polkit systemd dbus-daemon sudo \
+      libEGL libGL libwayland-client libwayland-cursor libwayland-egl libX11 libX11-xcb libXcursor libXi libXrender \
+      libxkbcommon libxkbcommon-x11 mesa-dri-drivers \
+      xorg-x11-server-Xvfb openbox xdotool ImageMagick mate-polkit dunst && dnf clean all

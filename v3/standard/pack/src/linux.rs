@@ -7,6 +7,11 @@
 //!   module among them (`333-nano esp32 ...` once the window installed it);
 //! - `usr/lib/333/esp32/`: the board firmware images that module writes;
 //! - `usr/lib/333/lyrebird`, `snowflake-client`: the Tor bridge programs;
+//! - `usr/lib/333/install.sh`: puts the app among a person's apps where it was
+//!   handed over as files, with no package (`n333_modkit::app`);
+//! - `usr/lib/333/333-install` and `update`, with their polkit actions: bring an
+//!   installed app to a newer version, from its own window (`n333-install`). Each
+//!   package says its kind for it in `usr/lib/333/package`;
 //! - `usr/lib/udev/rules.d/70-333-boards.rules`: lets the person at the
 //!   computer reach a board;
 //! - `usr/share/applications/`, `icons/`: the desktop menu entry and its icon.
@@ -20,6 +25,9 @@ const ABOUT: &str = "333 Standard, a 333 node with its window
  Runs a 333 node and its official modules (update, archive, meet, Tor, ESP32
  boards), shows whether it is in touch, and starts it again after every restart.";
 
+/// Run by dpkg: what 333-install keeps goes with the package; a node's home stays.
+const POSTRM: &str = "#!/bin/sh\nset -e\nif [ \"$1\" = remove ] || [ \"$1\" = purge ]; then\n  rm -rf /var/lib/333-standard\n  rm -f /etc/polkit-1/rules.d/49-333-standard-*.rules /etc/polkit-1/localauthority/50-local.d/49-333-standard-*.pkla\nfi\n";
+
 /// Lays out the files every Linux package installs under `out/usr`.
 ///
 /// # Errors
@@ -30,8 +38,13 @@ pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, board:
     for p in ["333-standard", "333-nano"] {
         install(&bin.join(p), &usr.join("bin").join(p), 0o755)?;
     }
+    install(&bin.join(n333_modkit::update::PROGRAM), &usr.join("lib/333").join(n333_modkit::update::PROGRAM), 0o755)?;
+    put(&usr.join("lib/333/update"), files::UPDATE_SH.as_bytes(), 0o755)?;
+    put(&usr.join("share/polkit-1/actions/dev.the333.standard.policy"), files::POLICY.as_bytes(), 0o644)?;
     crate::other::board_images(board, &usr.join("lib/333/esp32"))?;
     put(&usr.join("lib/udev/rules.d/70-333-boards.rules"), files::BOARD_RULES.as_bytes(), 0o644)?;
+    // Run as `sh install.sh`: rpmbuild rewrites the first line of a program.
+    put(&usr.join("lib/333/install.sh"), files::INSTALL_SH.as_bytes(), 0o644)?;
     for m in starting(modules, "333-")? {
         if let Some(name) = m.file_name() {
             install(&m, &usr.join("lib/333/modules").join(name), 0o644)?;
@@ -86,11 +99,13 @@ pub(crate) fn deb(tree: &Path, version: &str, file: &Path) -> Result {
     let w = work("deb")?;
     let package = w.join("package");
     copy_tree(tree, &package)?;
+    put(&package.join("usr/lib/333").join(n333_modkit::update::PACKAGE), b"deb\n", 0o644)?;
+    put(&package.join("DEBIAN/postrm"), POSTRM.as_bytes(), 0o755)?;
     let usr_bin = package.join("usr/bin");
     let glibc = glibc(&[&usr_bin.join("333-standard"), &usr_bin.join("333-nano")])?;
     let loaded: Vec<&str> = files::DEB_LOADED.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let control = format!(
-        "Package: 333-standard\nVersion: {version}\nArchitecture: amd64\nMaintainer: 333 <333@needmoretruth.com>\nInstalled-Size: {}\nDepends: libc6 (>= {glibc}), libgcc-s1, {}\nSection: net\nPriority: optional\nHomepage: https://github.com/needmoretruth/333\nDescription: {ABOUT}\n",
+        "Package: 333-standard\nVersion: {version}\nArchitecture: amd64\nMaintainer: 333 <333@needmoretruth.com>\nInstalled-Size: {}\nDepends: libc6 (>= {glibc}), libgcc-s1, {}\nRecommends: pkexec | policykit-1\nSection: net\nPriority: optional\nHomepage: https://github.com/needmoretruth/333\nDescription: {ABOUT}\n",
         size(&package.join("usr")).div_ceil(1024),
         loaded.join(", ")
     );
@@ -140,6 +155,7 @@ pub(crate) fn rpm(tree: &Path, version: &str, out: &Path) -> Result {
 pub(crate) fn arch(tree: &Path, version: &str, out: &Path) -> Result {
     let w = work("arch")?;
     put(&w.join("PKGBUILD"), files::PKGBUILD.as_bytes(), 0o644)?;
+    put(&w.join("333-standard.install"), files::ARCH_INSTALL.as_bytes(), 0o644)?;
     std::fs::create_dir_all(out).map_err(at(out))?;
     let built = run(Command::new("makepkg")
         .args(["-f", "--nodeps"])

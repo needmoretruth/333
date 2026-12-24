@@ -15,7 +15,8 @@ use crate::catalog::say;
 use crate::life::ask;
 use fetch::Route;
 use n333_modkit::manifest::{Entry, newer, sha256};
-use n333_modkit::{Installed, Registry, SourceKey, TRANSPORTS, Way, target_here, valid_name, way};
+use n333_modkit::way::{self, Out, Way};
+use n333_modkit::{Installed, Registry, SourceKey, TRANSPORTS, target_here, valid_name};
 use n333_run_std::Home;
 use source::Source;
 use std::path::{Path, PathBuf};
@@ -36,33 +37,19 @@ pub(crate) fn tell(home: &Home) -> Option<String> {
 /// How downloads leave: through Tor once a transport is on (and only then),
 /// else under the VPN lock through the node's VPN proxy (only while the node runs
 /// and the VPN is on), directly in a home that connects so, and not at all while
-/// the home is held back (`n333_modkit::way`).
+/// the home is held back; with the kill switch off and that way gone, through the
+/// running node (`n333_modkit::way::out`).
 fn route(home: &Home) -> Result<Route, String> {
-    let state = n333_modkit::way::state(&home.dir).map_err(|e| e.to_string())?;
-    let t = match state.way {
-        Way::Tor(t) => t,
-        Way::Direct => return Ok(Route::Direct),
-        Way::Held(_) => return Err(say("module.held", &[])),
-        Way::Vpn => return through_vpn(home, state.vpn.as_deref().unwrap_or_default()),
+    let state = match way::out(&home.dir, || ask(home, "status").unwrap_or_default()).map_err(|e| e.to_string())? {
+        Out::Direct => return Ok(Route::Direct),
+        Out::Proxy(p) => return Ok(Route::Socks(p)),
+        Out::Wait(s) => s,
     };
-    let status = ask(home, "status").unwrap_or_default();
-    let line = status.lines().find_map(|l| l.strip_prefix(&format!("transport {t} "))).unwrap_or_default();
-    let socks = line.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|s| s.parse().ok());
-    match socks {
-        Some(p) if line.contains("ready=1") => Ok(Route::Socks(p)),
-        _ => Err(say("module.tor_wait", &[&t])),
-    }
-}
-
-/// The node's VPN proxy, while the VPN is on.
-fn through_vpn(home: &Home, vpn: &str) -> Result<Route, String> {
-    let status = ask(home, "status").unwrap_or_default();
-    let line = status.lines().find(|l| l.starts_with("vpn ")).unwrap_or_default();
-    let socks = line.split(' ').find_map(|w| w.strip_prefix("socks=")).and_then(|s| s.parse().ok());
-    match socks {
-        Some(p) if line.contains(" up=1") => Ok(Route::Socks(p)),
-        _ => Err(say("module.vpn_wait", &[vpn])),
-    }
+    Err(match state.way {
+        Way::Tor(t) => say("module.tor_wait", &[&t]),
+        Way::Vpn => say("module.vpn_wait", &[state.vpn.as_deref().unwrap_or_default()]),
+        Way::Held(_) | Way::Direct => say("module.held", &[]),
+    })
 }
 
 /// Writes a checked program into place: a new file, then a rename, so a crash
@@ -166,10 +153,19 @@ fn fetch_module(home: &Home, name: &str, how: How) -> Result<String, String> {
         // A module updates only from the key it was installed with.
         (Some(m), _) => Some(m.key),
     };
-    if have.is_none() && TRANSPORTS.contains(&name) && matches!(way(&home.dir), Ok(Way::Held(_))) {
+    if have.is_none()
+        && TRANSPORTS.contains(&name)
+        && let Ok(now) = way::state(&home.dir)
+        && matches!(now.way, Way::Held(_))
+    {
         // Tor's own program cannot come through Tor: the copy kept when it was
         // removed comes back without a download.
-        return if kept(&reg, name)?.is_some() { rollback(home, name) } else { Err(say("module.held_tor", &[])) };
+        if kept(&reg, name)?.is_some() {
+            return rollback(home, name);
+        }
+        if now.kill_switch {
+            return Err(say("module.held_tor", &[]));
+        }
     }
     let route = route(home)?;
     let (src, entry) = find(&reg, &format!("{}{name}", n333_modkit::PROGRAM_PREFIX), key, route)?;

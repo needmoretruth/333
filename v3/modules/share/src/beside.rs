@@ -1,11 +1,12 @@
-//! What lies in a copy beside 333's own files. A person may put a photo or a
+//! What lies in a copy beside 333's own files. None of it is ever taken or handed
+//! on; it is only named, so nobody takes it for 333's. A person may put a photo or a
 //! note into the folder they carry, and that is theirs. A program somebody
 //! slipped in is not: whoever is handed the folder opens the installer that
 //! catches their eye. So only files that cannot run, lying apart from 333's own
 //! and not named like them, are a person's own.
 
 /// The folders of a copy. Nobody else's file belongs in one.
-const FOLDERS: [&str; 5] = ["board", "install", "nano", "read", "source"];
+const FOLDERS: [&str; 6] = ["app", "board", "install", "nano", "read", "source"];
 
 /// How the files of a copy that a person reads or trusts are named, as
 /// [`plain`] writes them. Another file named so poses as one of them.
@@ -27,11 +28,8 @@ pub(crate) struct Others {
 }
 
 impl Others {
-    /// Files `path`, a plain file or not (`file`), whose first bytes `head` reads.
-    pub(crate) fn add(&mut self, path: String, file: bool, head: impl FnOnce() -> Vec<u8>) {
-        if file && of_a_desktop(&path, head) {
-            return;
-        }
+    /// Files `path`, a plain file or not (`file`).
+    pub(crate) fn add(&mut self, path: String, file: bool) {
         if file && own(&path) { &mut self.own } else { &mut self.planted }.push(path);
     }
 }
@@ -41,19 +39,23 @@ fn plain(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 
+/// Whether the file `name` is named like one of 333's.
+pub(crate) fn poses(name: &str) -> bool {
+    NAMES.iter().any(|k| plain(name).starts_with(k))
+}
+
 /// Whether the file at `path` can only be a person's own.
 fn own(path: &str) -> bool {
     let first = path.split(['/', '\\']).next().unwrap_or_default();
     let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
     // Letters that turn the writing around hide what a name ends with.
     let honest = !path.chars().any(|c| c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'));
-    let poses = |n: &str| NAMES.iter().any(|k| plain(n).starts_with(k));
     let kind = name.rsplit_once('.').map(|(_, k)| k.to_lowercase()).unwrap_or_default();
     honest && !FOLDERS.contains(&first.trim_end().to_lowercase().as_str()) && !poses(first) && !poses(name) && HARMLESS.contains(&kind.as_str())
 }
 
 /// Whether a desktop left the file at `path` in a folder it showed.
-fn of_a_desktop(path: &str, head: impl FnOnce() -> Vec<u8>) -> bool {
+pub(crate) fn of_a_desktop(path: &str, head: impl FnOnce() -> Vec<u8>) -> bool {
     let name = path.rsplit('/').next().unwrap_or_default();
     // The Mac keeps what a drive has no room for in a second file, `._` before
     // its name; one that is not such a file is only named like it.

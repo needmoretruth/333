@@ -1,74 +1,62 @@
-//! A copy of 333 as it lies somewhere (a folder, or one zip file), and writing
-//! another one out of it.
+//! A copy of 333 as it lies somewhere (a folder, or one zip file), whole or some
+//! of it, and writing another one out of it.
 //!
 //! Only the files the signed list names are ever read, checked or written, each
 //! checked against its three digests on the way. So whatever else lies in a folder
 //! somebody was given, and whatever this computer holds, stays where it is, and
 //! the tenth copy is the first one.
 
-use crate::beside::{self, Others};
-use crate::say::{Out, Trouble, at};
+use crate::bag::Bag;
+use crate::beside::Others;
+use crate::guide;
+use crate::say::{Out, Trouble};
+use crate::what::{What, is_program};
+use crate::write::{Given, How, Sheaf, free_name};
 use n333_modkit::copy::{File as Entry, List, MAX_SIG, MAX_TEXT, SIG_NAME, TEXT_NAME};
 use n333_modkit::keyset::KeySet;
-use std::collections::BTreeSet;
-use std::fs::{File, OpenOptions};
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-/// Where the bytes of a copy are.
-enum Place {
-    Folder(PathBuf),
-    /// The archive and the folder its files lie in, with its `/`.
-    Zip(Box<ZipArchive<File>>, String),
-}
+/// Files of a copy this program carries itself, so a part of a copy has them
+/// too: the licence every copy of the programs goes with.
+const CARRIED: [(&str, &[u8]); 2] = [("LICENSE", LICENSE), ("NOTICE", NOTICE)];
+pub(crate) const LICENSE: &[u8] = include_bytes!("../../../../LICENSE");
+pub(crate) const NOTICE: &[u8] = include_bytes!("../../../../NOTICE");
 
-/// A copy whose list the release keys signed. Its files are not checked yet.
+/// A copy whose list the release keys signed. Its files are not checked yet, and
+/// some may not be there.
 pub(crate) struct Copy {
     pub(crate) list: List,
     /// The list and its signatures, byte for byte.
     text: Vec<u8>,
     sig: Vec<u8>,
-    place: Place,
+    /// Where its files are, each with the folder they lie in, with its `/`.
+    places: Vec<(Bag, String)>,
 }
 
-/// Reads at most `max` bytes.
-fn read_up_to(r: impl Read, max: u64) -> io::Result<Vec<u8>> {
-    let mut out = Vec::new();
-    r.take(max.saturating_add(1)).read_to_end(&mut out)?;
-    if u64::try_from(out.len()).is_ok_and(|n| n <= max) { Ok(out) } else { Err(io::Error::other("larger than it may be")) }
+/// What a copy turned out to hold.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Found {
+    /// Files as they were released.
+    pub(crate) good: Vec<Entry>,
+    /// Files with a released name and other bytes.
+    pub(crate) changed: Vec<String>,
+    pub(crate) missing: Vec<String>,
+    /// What lies among them and is not 333's.
+    pub(crate) others: Others,
 }
 
-fn from_zip(z: &mut ZipArchive<File>, name: &str, max: u64) -> io::Result<Vec<u8>> {
-    match z.by_name(name) {
-        Ok(f) => read_up_to(f, max),
-        Err(zip::result::ZipError::FileNotFound) => Err(io::ErrorKind::NotFound.into()),
-        Err(e) => Err(io::Error::other(e)),
+impl Found {
+    /// Whether every file of the copy is there as released.
+    pub(crate) const fn whole(&self) -> bool {
+        self.changed.is_empty() && self.missing.is_empty()
     }
-}
 
-/// The first bytes of a file.
-fn head_of(r: impl Read) -> io::Result<Vec<u8>> {
-    let mut out = Vec::new();
-    r.take(4).read_to_end(&mut out)?;
-    Ok(out)
-}
-
-/// How many files the end of the zip file `f` says it holds. The reader keeps
-/// one file of each name, while another program may unpack the other one.
-fn said_to_hold(f: &mut File) -> io::Result<usize> {
-    const END: &[u8] = b"PK\x05\x06";
-    let size = f.metadata()?.len();
-    f.seek(SeekFrom::Start(size.saturating_sub(22 + 65_535)))?;
-    let mut tail = Vec::new();
-    f.read_to_end(&mut tail)?;
-    f.rewind()?;
-    let at = tail.windows(END.len()).rposition(|w| w == END).ok_or(io::ErrorKind::InvalidData)?;
-    match tail.get(at + 10..at + 12) {
-        Some(&[a, b]) => Ok(usize::from(u16::from_le_bytes([a, b]))),
-        _ => Err(io::ErrorKind::InvalidData.into()),
+    /// Whether it holds anything to install or run.
+    pub(crate) fn of_use(&self) -> bool {
+        self.good.iter().any(|f| is_program(&f.path))
     }
 }
 
@@ -90,61 +78,131 @@ fn folder(path: &Path) -> Option<PathBuf> {
     inside.pop()
 }
 
+/// Whether `path` is one of the pages that lead whoever is handed a copy.
+fn is_guide(path: &str) -> bool {
+    path.starts_with("START-HERE")
+}
+
 impl Copy {
+    /// The list `text` alone, with no file of it.
+    pub(crate) fn of_list(text: Vec<u8>, sig: Vec<u8>, keys: &KeySet) -> Option<Self> {
+        Some(Self { list: List::signed(&text, &sig, keys)?, text, sig, places: Vec::new() })
+    }
+
     /// The copy at `path`: a folder that is one or holds one, or a zip file.
     ///
     /// # Errors
     /// When there is none, or `keys` did not sign its list.
     pub(crate) fn open(path: &Path, keys: &KeySet) -> Result<Self, Trouble> {
         let none = || Trouble::NotACopy(path.to_path_buf());
-        let (text, sig, place) = if path.is_dir() {
-            let dir = folder(path).ok_or_else(none)?;
-            let read = |name: &str, max| File::open(dir.join(name)).and_then(|f| read_up_to(f, max)).map_err(|_| none());
-            (read(TEXT_NAME, MAX_TEXT)?, read(SIG_NAME, MAX_SIG)?, Place::Folder(dir))
+        let (mut bag, dir) = if path.is_dir() {
+            (Bag::Folder(folder(path).ok_or_else(none)?), String::new())
         } else {
-            let mut file = File::open(path).map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { none() } else { at(path)(e) })?;
-            let said = said_to_hold(&mut file).map_err(|_| none())?;
-            let mut z = ZipArchive::new(file).map_err(|_| none())?;
-            if z.len() != said {
-                return Err(none());
-            }
+            let mut bag = Bag::open(path)?;
+            let Bag::Zip(z) = &mut bag else { return Err(none()) };
             let holds = |n: &str| n.strip_suffix(TEXT_NAME).is_some_and(|d| d.is_empty() || d.matches('/').count() == 1);
             let name = z.file_names().flatten().find(|n| holds(n)).map(std::borrow::Cow::into_owned);
             let dir = name.as_deref().and_then(|n| n.strip_suffix(TEXT_NAME)).ok_or_else(none)?.to_string();
-            let mut read = |name: &str, max| from_zip(&mut z, &format!("{dir}{name}"), max).map_err(|_| none());
-            (read(TEXT_NAME, MAX_TEXT)?, read(SIG_NAME, MAX_SIG)?, Place::Zip(Box::new(z), dir))
+            (bag, dir)
         };
-        let list = List::signed(&text, &sig, keys).ok_or_else(|| Trouble::Unsigned(path.to_path_buf()))?;
-        Ok(Self { list, text, sig, place })
+        let mut read = |name: &str, max| bag.read(&format!("{dir}{name}"), max).map_err(|_| none());
+        let (text, sig) = (read(TEXT_NAME, MAX_TEXT)?, read(SIG_NAME, MAX_SIG)?);
+        let mut copy = Self::of_list(text, sig, keys).ok_or_else(|| Trouble::Unsigned(path.to_path_buf()))?;
+        copy.places.push((bag, dir));
+        Ok(copy)
+    }
+
+    /// The copy whose list is `{dir}333-copy.txt` in what lies at `path`.
+    ///
+    /// # Errors
+    /// As [`Self::open`].
+    pub(crate) fn open_in(path: &Path, dir: &str, keys: &KeySet) -> Result<Self, Trouble> {
+        let mut bag = Bag::open(path)?;
+        let mut read = |name: &str, max| bag.read(&format!("{dir}{name}"), max).map_err(|_| Trouble::Unsigned(path.to_path_buf()));
+        let (text, sig) = (read(TEXT_NAME, MAX_TEXT)?, read(SIG_NAME, MAX_SIG)?);
+        let mut copy = Self::of_list(text, sig, keys).ok_or_else(|| Trouble::Unsigned(path.to_path_buf()))?;
+        copy.places.push((bag, dir.to_string()));
+        Ok(copy)
+    }
+
+    /// Whether `other` is a copy of the same release, by its list.
+    pub(crate) fn same_list(&self, other: &Self) -> bool {
+        self.text == other.text
+    }
+
+    /// Reads files from where `other`, a copy of the same release, has them too.
+    pub(crate) fn join(&mut self, other: Self) {
+        self.places.extend(other.places);
+    }
+
+    /// Reads the files `at` (their place in the copy, their place in the bag) from
+    /// what lies at `path`, before anywhere else.
+    pub(crate) fn lay(&mut self, path: &Path, at: BTreeMap<String, String>) {
+        if let Ok(b) = Bag::open(path) {
+            self.places.insert(0, (Bag::Laid(Box::new(b), at), String::new()));
+        }
+    }
+
+    /// The list and its signatures as they were signed.
+    pub(crate) fn signed(&self) -> [(&'static str, &[u8]); 2] {
+        [(TEXT_NAME, &self.text), (SIG_NAME, &self.sig)]
     }
 
     /// The bytes of `f`, which are the released ones.
-    fn read(&mut self, f: &Entry) -> Result<Vec<u8>, Trouble> {
-        let got = match &mut self.place {
-            Place::Folder(dir) => File::open(dir.join(&f.path)).and_then(|r| read_up_to(r, f.size)),
-            Place::Zip(z, dir) => from_zip(z, &format!("{dir}{}", f.path), f.size),
-        };
-        match got {
-            Ok(b) if f.matches(&b) => Ok(b),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Err(Trouble::Missing(f.path.clone())),
-            _ => Err(Trouble::Changed(f.path.clone())),
+    pub(crate) fn read(&mut self, f: &Entry) -> Result<Vec<u8>, Trouble> {
+        let mut there = false;
+        for (bag, dir) in &mut self.places {
+            match bag.read(&format!("{dir}{}", f.path), f.size) {
+                Ok(b) if f.matches(&b) => return Ok(b),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                _ => there = true,
+            }
+        }
+        match CARRIED.iter().find(|(n, b)| *n == f.path && f.matches(b)) {
+            Some((_, b)) => Ok(b.to_vec()),
+            None if there => Err(Trouble::Changed(f.path.clone())),
+            None => Err(Trouble::Missing(f.path.clone())),
         }
     }
 
-    /// Checks every file, and that nothing was slipped in among them.
-    ///
-    /// # Errors
-    /// The first file that is missing, not the released one, or not 333's.
-    pub(crate) fn check(&mut self, out: Out) -> Result<(), Trouble> {
-        self.unmixed()?;
+    /// Whether `f` is here, by its size alone.
+    pub(crate) fn has(&mut self, f: &Entry) -> bool {
+        CARRIED.iter().any(|(n, b)| *n == f.path && f.matches(b))
+            || self.places.iter_mut().any(|(bag, dir)| bag.size(&format!("{dir}{}", f.path)) == Some(f.size))
+    }
+
+    /// Its files that `what` is made of.
+    pub(crate) fn files_of(&self, what: What) -> Vec<Entry> {
+        self.list.files.iter().filter(|f| what.holds(&f.path)).cloned().collect()
+    }
+
+    /// How many bytes `what` holds, and how many of them are not here.
+    pub(crate) fn sizes(&mut self, what: What) -> (u64, u64) {
+        let files = self.files_of(what);
+        let sum = |of: &[&Entry]| of.iter().map(|f| f.size).sum();
+        let lack: Vec<&Entry> = files.iter().filter(|f| !self.has(f)).collect();
+        (sum(&files.iter().collect::<Vec<_>>()), sum(&lack))
+    }
+
+    /// Reads every file there and says what each is.
+    pub(crate) fn look(&mut self, out: Out) -> Found {
         let (files, total) = (self.list.files.clone(), self.list.size());
+        let mut found = Found { others: self.others(), ..Found::default() };
         let mut done = 0;
-        for f in &files {
-            self.read(f)?;
+        for f in files {
             done += f.size;
+            match self.read(&f) {
+                Ok(_) => found.good.push(f),
+                Err(Trouble::Missing(p)) => found.missing.push(p),
+                Err(_) => found.changed.push(f.path),
+            }
             out.at(done, total);
         }
-        Ok(())
+        // A part of a copy has a guide of its own, which is no released file.
+        if !found.missing.is_empty() {
+            found.changed.retain(|p| !is_guide(p));
+        }
+        found
     }
 
     /// What lies in it beside 333's own files (what desktops and drives leave by
@@ -152,36 +210,12 @@ impl Copy {
     pub(crate) fn others(&mut self) -> Others {
         let known: BTreeSet<&str> = self.list.files.iter().map(|f| f.path.as_str()).chain([TEXT_NAME, SIG_NAME]).collect();
         let mut out = Others::default();
-        match &mut self.place {
-            Place::Folder(root) => {
-                let mut todo = vec![(root.clone(), String::new())];
-                while let Some((dir, at)) = todo.pop() {
-                    for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-                        let name = e.file_name().to_string_lossy().into_owned();
-                        let path = format!("{at}{name}");
-                        // Of the entry itself: a link is never followed.
-                        let kind = e.file_type().ok();
-                        if kind.is_some_and(|t| t.is_dir()) {
-                            if !(at.is_empty() && beside::of_the_drive(&name)) {
-                                todo.push((e.path(), format!("{path}/")));
-                            }
-                        } else if !known.contains(path.as_str()) {
-                            let head = || File::open(e.path()).and_then(head_of).unwrap_or_default();
-                            out.add(path, kind.is_some_and(|t| t.is_file()), head);
-                        }
-                    }
-                }
-            }
-            Place::Zip(z, root) => {
-                let names: Vec<String> = z.file_names().flatten().map(std::borrow::Cow::into_owned).filter(|n| !n.ends_with('/')).collect();
-                for name in names {
-                    // What lies outside the copy's folder is unpacked beside it.
-                    let path = name.strip_prefix(root.as_str()).unwrap_or(&name).to_string();
-                    if name.starts_with(root.as_str()) && known.contains(path.as_str()) {
-                        continue;
-                    }
-                    let head = || z.by_name(&name).map_err(io::Error::other).and_then(head_of).unwrap_or_default();
-                    out.add(path, true, head);
+        for (bag, dir) in &mut self.places {
+            for n in bag.names() {
+                // What lies outside the copy's folder is unpacked beside it.
+                let inside = n.path.strip_prefix(dir.as_str());
+                if !inside.is_some_and(|p| n.plain && known.contains(p)) {
+                    out.add(inside.unwrap_or(&n.path).to_string(), n.plain);
                 }
             }
         }
@@ -190,241 +224,86 @@ impl Copy {
         out
     }
 
-    /// Refuses a copy with something in it that a person could take for 333's.
-    ///
-    /// # Errors
-    /// The first such file.
-    pub(crate) fn unmixed(&mut self) -> Result<(), Trouble> {
-        self.others().planted.into_iter().next().map_or(Ok(()), |p| Err(Trouble::Extra(p)))
-    }
-
     /// When its files say they were made: the list's time, on every computer.
     fn time(&self) -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_secs(self.list.issued)
     }
 
-    /// Writes it as a folder in `into` and returns where. A name already taken
-    /// is left alone: the same copy there is enough, anything else gets a
-    /// neighbour with a number.
+    /// What `what` of it is called.
+    pub(crate) fn name(&self, what: What) -> String {
+        if what == What::All { self.list.folder() } else { format!("{}-{}", self.list.folder(), what.word()) }
+    }
+
+    /// Writes `what` of it into `into`, as a folder or as one zip file, and
+    /// returns where. A name already taken is left alone: the same there is
+    /// enough, anything else gets a neighbour with a number.
     ///
     /// # Errors
     /// When a file is not the released one, or cannot be written; what was
     /// written so far is taken away again.
-    pub(crate) fn write_folder(&mut self, into: &Path, keys: &KeySet, out: Out) -> Result<Given, Trouble> {
-        let name = self.list.folder();
-        let target = match free_name(into, &name, "", |p| self.is_at(p, keys)) {
-            Free::There(p) => return Ok(Given::There(p)),
-            Free::At(p) => p,
-        };
-        let mut part = Part::folder(into, &format!("{name}-unfinished"))?;
-        let (files, total, time) = (self.list.files.clone(), self.list.size(), self.time());
-        let mut done = 0;
-        for f in &files {
-            let bytes = self.read(f)?;
-            part.write(&f.path, &bytes, time)?;
-            done += f.size;
-            out.at(done, total);
+    pub(crate) fn write(&mut self, what: What, into: &Path, zip: bool, keys: &KeySet, out: Out) -> Result<Given, Trouble> {
+        let name = self.name(what);
+        let given = free_name(into, &name, zip, |p| self.is_at(p, what, keys));
+        if let Given::Made(target) = &given {
+            let mut sheaf = Sheaf::new(into, &name, zip, self.time())?;
+            self.fill(&mut sheaf, what, zip, out)?;
+            sheaf.finish(target)?;
         }
-        // The list last: a folder cut short is not a copy by any reader's eye.
-        part.write(SIG_NAME, &self.sig, time)?;
-        part.write(TEXT_NAME, &self.text, time)?;
-        part.finish(&target)?;
-        Ok(Given::Made(target))
+        Ok(given)
     }
 
-    /// Writes it as one zip file in `into`, as [`Self::write_folder`] does.
+    /// Writes the whole copy into the zip file `path`, replacing what is there:
+    /// the copy this computer keeps.
     ///
     /// # Errors
-    /// As [`Self::write_folder`].
-    pub(crate) fn write_zip(&mut self, into: &Path, keys: &KeySet, out: Out) -> Result<Given, Trouble> {
-        let name = self.list.folder();
-        let target = match free_name(into, &name, ".zip", |p| self.is_at(p, keys)) {
-            Free::There(p) => return Ok(Given::There(p)),
-            Free::At(p) => p,
-        };
-        let mut part = Part::file(into, &format!("{name}-unfinished.zip"))?;
-        self.zip_into(&mut part, out)?;
-        part.finish(&target)?;
-        Ok(Given::Made(target))
-    }
-
-    /// Writes the zip into `path`, replacing what is there: the copy this
-    /// computer keeps.
-    ///
-    /// # Errors
-    /// As [`Self::write_folder`].
+    /// As [`Self::write`].
     pub(crate) fn keep_at(&mut self, path: &Path, out: Out) -> Result<(), Trouble> {
-        let dir = path.parent().unwrap_or(Path::new("."));
-        let mut part = Part::file(dir, "unfinished.zip")?;
-        self.zip_into(&mut part, out)?;
-        part.finish(path)
+        let mut sheaf = Sheaf::file(path.parent().unwrap_or(Path::new(".")), "unfinished.zip", &self.list.folder(), self.time())?;
+        self.fill(&mut sheaf, What::All, true, out)?;
+        sheaf.finish(path)
     }
 
-    fn zip_into(&mut self, part: &mut Part, out: Out) -> Result<(), Trouble> {
-        let root = part.root.clone();
-        let file = OpenOptions::new().write(true).open(&root).map_err(at(&root))?;
-        let mut z = ZipWriter::new(io::BufWriter::new(file));
-        let broken = |e: zip::result::ZipError| Trouble::Files(format!("{}: {e}", root.display()));
-        let dir = self.list.folder();
-        let (files, total) = (self.list.files.clone(), self.list.size());
+    fn fill(&mut self, sheaf: &mut Sheaf, what: What, list_first: bool, out: Out) -> Result<(), Trouble> {
+        let mut files = self.files_of(what);
+        if what != What::All {
+            files.extend(self.list.files.iter().filter(|f| CARRIED.iter().any(|(n, b)| *n == f.path && f.matches(b))).cloned());
+        }
+        let total = files.iter().map(|f| f.size).sum();
+        // In a zip file the list comes first: a reader finds what the file is
+        // without reading it all. In a folder it comes last: one cut short is not
+        // a copy by any reader's eye.
+        if list_first {
+            for (n, b) in self.signed() {
+                sheaf.put(n, b, How::default())?;
+            }
+        }
+        if what != What::All {
+            for (n, page) in guide::pages(&self.list.version, guide::Page::Part(what)) {
+                sheaf.put(n, page.as_bytes(), How::default())?;
+            }
+        }
         let mut done = 0;
-        // The list first: a reader finds what the file is without reading it all.
-        let mut put = |path: &str, bytes: &[u8]| -> Result<(), Trouble> {
-            // No time: the format's first day, the same whoever writes it.
-            let how = SimpleFileOptions::default().compression_method(CompressionMethod::Stored).unix_permissions(mode(path));
-            z.start_file(format!("{dir}/{path}"), how).map_err(broken)?;
-            z.write_all(bytes).map_err(at(&root))
-        };
-        put(TEXT_NAME, &self.text)?;
-        put(SIG_NAME, &self.sig)?;
         for f in &files {
             let bytes = self.read(f)?;
-            put(&f.path, &bytes)?;
+            sheaf.put(&f.path, &bytes, How { runs: runs(&f.path), deflate: false })?;
             done += f.size;
             out.at(done, total);
         }
-        let file = z.finish().map_err(broken)?.into_inner().map_err(|e| at(&root)(e.into_error()))?;
-        file.set_modified(self.time()).and_then(|()| file.sync_all()).map_err(at(&root))
-    }
-
-    /// Whether `path` is this very copy, whole.
-    fn is_at(&self, path: &Path, keys: &KeySet) -> bool {
-        Self::open(path, keys).is_ok_and(|mut c| c.text == self.text && c.unmixed().is_ok() && c.check_quietly())
-    }
-
-    fn check_quietly(&mut self) -> bool {
-        let files = self.list.files.clone();
-        files.iter().all(|f| self.read(f).is_ok())
-    }
-}
-
-/// What giving a copy came to.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Given {
-    /// Written now, here.
-    Made(PathBuf),
-    /// The same copy, whole, was there already.
-    There(PathBuf),
-}
-
-enum Free {
-    At(PathBuf),
-    There(PathBuf),
-}
-
-/// The first of `name`, `name-2`, `name-3`... in `into` that nothing has, or the
-/// one that `same` says is this copy already.
-fn free_name(into: &Path, name: &str, suffix: &str, same: impl Fn(&Path) -> bool) -> Free {
-    let mut n = 1u32;
-    loop {
-        let p = into.join(if n == 1 { format!("{name}{suffix}") } else { format!("{name}-{n}{suffix}") });
-        if std::fs::symlink_metadata(&p).is_err() {
-            return Free::At(p);
+        if !list_first {
+            for (n, b) in self.signed().into_iter().rev() {
+                sheaf.put(n, b, How::default())?;
+            }
         }
-        if same(&p) {
-            return Free::There(p);
-        }
-        n += 1;
+        Ok(())
+    }
+
+    /// Whether `path` is `what` of this very copy, whole.
+    fn is_at(&self, path: &Path, what: What, keys: &KeySet) -> bool {
+        Self::open(path, keys).is_ok_and(|mut c| c.same_list(self) && c.others().planted.is_empty() && self.files_of(what).iter().all(|f| c.read(f).is_ok()))
     }
 }
 
 /// Whether a person may run the file at `path` of a copy as it lies there.
 fn runs(path: &str) -> bool {
-    path.strip_prefix("nano/").is_some_and(|n| n.starts_with("333-nano-") || n.starts_with(n333_modkit::PROGRAM_PREFIX))
-}
-
-fn mode(path: &str) -> u32 {
-    if runs(path) { 0o755 } else { 0o644 }
-}
-
-/// What is being written, under a name of its own until it is whole. Dropped
-/// before that, it takes away the files it made and nothing else.
-struct Part {
-    root: PathBuf,
-    files: Vec<PathBuf>,
-    dirs: Vec<PathBuf>,
-    done: bool,
-}
-
-impl Part {
-    /// A new folder `name` in `into`, or `name-2`... when that is taken.
-    fn folder(into: &Path, name: &str) -> Result<Self, Trouble> {
-        let root = Self::first_free(into, name, |p| std::fs::create_dir(p))?;
-        Ok(Self { dirs: vec![root.clone()], root, files: Vec::new(), done: false })
-    }
-
-    fn file(into: &Path, name: &str) -> Result<Self, Trouble> {
-        let root = Self::first_free(into, name, |p| OpenOptions::new().write(true).create_new(true).open(p).map(drop))?;
-        Ok(Self { files: vec![root.clone()], root, dirs: Vec::new(), done: false })
-    }
-
-    fn first_free(into: &Path, name: &str, make: impl Fn(&Path) -> io::Result<()>) -> Result<PathBuf, Trouble> {
-        let mut n = 1u32;
-        loop {
-            let p = into.join(if n == 1 { name.to_string() } else { format!("{n}-{name}") });
-            match make(&p) {
-                Ok(()) => return Ok(p),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists && n < 1000 => n += 1,
-                Err(e) => return Err(at(&p)(e)),
-            }
-        }
-    }
-
-    /// Writes `bytes` at `path` in the folder, onto the drive, and reads them
-    /// back.
-    fn write(&mut self, path: &str, bytes: &[u8], time: SystemTime) -> Result<(), Trouble> {
-        let mut dir = self.root.clone();
-        let mut parts = path.split('/').peekable();
-        while let Some(p) = parts.next() {
-            if parts.peek().is_none() {
-                break;
-            }
-            dir.push(p);
-            if !self.dirs.contains(&dir) {
-                std::fs::create_dir(&dir).map_err(at(&dir))?;
-                self.dirs.push(dir.clone());
-            }
-        }
-        let to = self.root.join(path);
-        let mut f = OpenOptions::new().write(true).create_new(true).open(&to).map_err(at(&to))?;
-        self.files.push(to.clone());
-        f.write_all(bytes).map_err(at(&to))?;
-        // A drive without modes or with coarse times still holds the same bytes.
-        if runs(path) {
-            let _ = n333_modkit::os::make_executable(&to);
-        }
-        let _ = f.set_modified(time);
-        f.sync_all().map_err(at(&to))?;
-        drop(f);
-        if std::fs::read(&to).map_err(at(&to))? == bytes {
-            Ok(())
-        } else {
-            Err(Trouble::Files(format!("{}: the drive did not keep what was written", to.display())))
-        }
-    }
-
-    /// Gives it the name it was made for.
-    fn finish(mut self, target: &Path) -> Result<(), Trouble> {
-        std::fs::rename(&self.root, target).map_err(at(target))?;
-        self.done = true;
-        // The new name on the drive too, before anyone pulls it out.
-        #[cfg(unix)]
-        if let Some(d) = target.parent().and_then(|p| File::open(p).ok()) {
-            let _ = d.sync_all();
-        }
-        Ok(())
-    }
-}
-
-impl Drop for Part {
-    fn drop(&mut self) {
-        if !self.done {
-            for f in &self.files {
-                let _ = std::fs::remove_file(f);
-            }
-            for d in self.dirs.iter().rev() {
-                let _ = std::fs::remove_dir(d);
-            }
-        }
-    }
+    path.starts_with("nano/") && is_program(path)
 }

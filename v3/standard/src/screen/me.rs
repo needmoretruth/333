@@ -1,5 +1,6 @@
 //! The window's first card: who this node is. Its name's 3s large, then the name,
-//! then the affiliation, number and message it shows the others (`super::tag`).
+//! then the affiliation, number and message it shows the others (`super::tag`),
+//! and the way to its backup.
 //!
 //! A name's 3s are the hex digits its hash starts with (spec/stable.md 4.4);
 //! its text begins `3331` whatever their count. So the digits themselves are
@@ -65,8 +66,14 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name, first: bool) {
         ui.add_space(14.0);
     }
     hash_line(ui, cx, n, tokens::FIGURE);
-    ui.add_space(4.0);
-    widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(tokens::META).color(t.ink));
+    widgets::row(
+        ui,
+        tokens::CONTROL_SM,
+        |ui| {
+            widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(tokens::META).color(t.ink));
+        },
+        |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
+    );
     if n.threes > n333_wire::MARK_STEP {
         ui.add_space(4.0);
         let tries = count(16_u64.saturating_pow(u32::from(n.threes)));
@@ -94,6 +101,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             divider(ui, &t);
         }
         super::tag::rows(ui, cx);
+        super::backup::door(ui, cx);
     });
 }
 
@@ -105,7 +113,7 @@ mod tests {
     fn the_digits_shown_are_the_hash_itself() {
         let id = "3331xvulpnmqgfu0zy9hkqwqauf9vt08fzks64939j8lvudcjlr9qdws79uh5k";
         let threes_of = Identity::parse(id).map_or(0, |i| i.threes());
-        let n = Name { id: id.into(), threes: threes_of, own: true };
+        let n = Name { id: id.into(), threes: threes_of, own: true, ..Name::default() };
         assert!(threes_of >= 3);
         let rest = rest_of_hash(&n, 24);
         assert_eq!(rest.len(), 24);

@@ -18,7 +18,7 @@ start-nano-title = 333-nano
 start-nano-p = ノードだけのプログラムです。ターミナル、サーバー、小さなマシン向けです。LinuxかMacなら、ターミナルで:
 start-nano-installer = インストーラーは動いているマシンに合うファイルを選び、リリースの<code>SHA256SUMS</code>と照合して<code>~/.local/bin/333-nano</code>に置きます。何も起動せず、パスワードも求めません。短いので<a href="/install.sh">先に読んでください</a>。
 start-nano-then = 次に、ノードを作って起動します:
-start-nano-after = <code>enter</code>はノードを作り、自分でネットワークを見つけて入ります。<span class="w">このとき</span>バックアップ文字列が一度だけ表示されるので、書き留めてください。<code>start</code>はノードを今すぐ動かし、コンピューターを起動するたびにまた動かします。<code>333-nano status</code>で接続しているかを見て、<code>333-nano stop</code>で止め、<code>333-nano help</code>ですべてのコマンドを見られます。
+start-nano-after = <code>enter</code>はノードを作り、自分でネットワークを見つけて入ります。<span class="w">このとき</span>バックアップ文字列が表示されます。コンピューターをなくしても、これがあれば名前を取り戻せるので、別の場所にも書き留めてください。<code>333-nano backup</code>でいつでも見直せます。<code>start</code>はノードを今すぐ動かし、コンピューターを起動するたびにまた動かします。<code>333-nano status</code>で接続しているかを見て、<code>333-nano stop</code>で止め、<code>333-nano help</code>ですべてのコマンドを見られます。
 start-nano-invite = 招待を受け取ったなら、<code>enter</code>の代わりにそれを使います。このサイトのノードの招待:
 start-nano-windows = Windowsでは、WSL2で333-nanoを動かすか、333-nanoが入っている333 Standardを使ってください。
 start-zero-title = nano zero
@@ -53,6 +53,7 @@ start-next-arch = ターミナルで次のコマンドを実行します。
 start-next-linux = ファイルを開いてインストールするか、ターミナルでそのコマンドを実行します。
 start-next-any = ファイルを開いてインストールします。
 start-next-why = 333は開発者証明書で署名していないため、WindowsとmacOSは初めて開くときに警告します。
+start-next-already = すでに333 Standardを使っている場合は、ウィンドウを閉じて、そのまま上書きインストールしてください。名前と設定は残ります。その後は、新しいバージョンが出るとアプリが知らせます。
 start-next-stuck = 困ったら<a href="#ai">AIに聞いてください</a>。一歩ずつ案内してくれます。
 start-files-title = すべてのコンピューター
 start-ai-chat-title = チャットで

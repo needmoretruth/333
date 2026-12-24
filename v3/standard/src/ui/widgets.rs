@@ -35,7 +35,8 @@ pub fn switch(ui: &mut Ui, t: &Tokens, id: Id, on: bool, enabled: bool, label: &
     let round = CornerRadius::same(14);
     let share = if enabled { 1.0 } else { 0.45 };
     let p = ui.painter();
-    let off_track = if response.hovered() && enabled { t.raised_strong.gamma_multiply(1.4) } else { t.raised_strong };
+    // Towards the ink, so the white knob stays seen on it in both themes.
+    let off_track = if response.hovered() && enabled { t.raised_strong.lerp_to_gamma(t.ink, 0.12) } else { t.raised_strong };
     // Off a grey track; on the N's face edged with its deep facet, fading in as the knob slides.
     p.rect_filled(rect, round, faded(off_track, share));
     if how_far > 0.0 {
@@ -60,7 +61,8 @@ fn lerp_colour(a: Color32, b: Color32, t: f32) -> Color32 {
 /// The small round "i" that opens and closes an explanation.
 pub fn info(ui: &mut Ui, t: &Tokens, id: Id, open: bool, name: &str) -> Response {
     let (rect, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
-    let response = ui.interact(rect.expand(6.0), id, Sense::click());
+    // As large as a finger wants, past the round it shows.
+    let response = ui.interact(rect.expand(12.0), id, Sense::click());
     let c = rect.center();
     let colour = if open || response.hovered() { t.ink } else { t.faint };
     if open || response.hovered() {
@@ -192,6 +194,46 @@ pub fn quiet_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// How wide [`menu_word`] draws `text`.
+pub fn menu_width(ui: &Ui, text: &str, pad: f32) -> f32 {
+    ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::LABEL, medium()), Color32::PLACEHOLDER).size().x + 2.0 * pad
+}
+
+/// A word of the header that leads to a page, brighter while its page is open.
+pub fn menu_word(ui: &mut Ui, t: &Tokens, text: &str, here: bool, pad: f32) -> Response {
+    let g = ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::LABEL, medium()), Color32::PLACEHOLDER);
+    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * pad, tokens::CONTROL), Sense::click());
+    let ink = if here || response.hovered() { t.ink } else { t.dim };
+    ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
+    if here {
+        let y = rect.center().y + 13.0;
+        ui.painter().line_segment([pos2(rect.left() + pad, y), pos2(rect.right() - pad, y)], Stroke::new(1.5, t.seal));
+    }
+    focus_ring(ui, rect, &response, t, tokens::RADIUS_SM);
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, here, text));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A quiet button that copies `what`, and says so for two seconds. `words`: the
+/// button's, then the ones that say it is done.
+pub fn copy(ui: &mut Ui, t: &Tokens, what: &str, words: (&str, &str)) {
+    copy_by(ui, what, words, |ui, text| quiet_button(ui, t, text));
+}
+
+/// [`copy`], with the button `draw` draws.
+pub fn copy_by(ui: &mut Ui, what: &str, words: (&str, &str), draw: impl FnOnce(&mut Ui, &str) -> Response) {
+    let id = Id::unique(("copied", what));
+    let now = ui.input(|i| i.time);
+    let left = ui.data(|d| d.get_temp::<f64>(id)).map_or(0.0, |at| at + 2.0 - now);
+    if left > 0.0 {
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+    }
+    if draw(ui, if left > 0.0 { words.1 } else { words.0 }).clicked() {
+        ui.ctx().copy_text(what.into());
+        ui.data_mut(|d| d.insert_temp(id, now));
+    }
+}
+
 /// A quiet button whose words start at the edge of the text around it: its
 /// padding stands out into the margin, where only the pointer shows it.
 pub fn edge_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
@@ -257,13 +299,23 @@ pub fn choice(ui: &mut Ui, t: &Tokens, name: &str, second: &str, picked: bool) -
 /// means. Picked, the mark is filled in the ecosystem's orange and the box takes
 /// the picked edge. Clicked picks it.
 pub fn option(ui: &mut Ui, t: &Tokens, name: &str, about: &str, picked: bool) -> Response {
+    option_beside(ui, t, name, about, "", picked)
+}
+
+/// [`option`] with a few words at the right of the name (a size, the room
+/// left). Without an `about` it is one line high.
+pub fn option_beside(ui: &mut Ui, t: &Tokens, name: &str, about: &str, beside: &str, picked: bool) -> Response {
     let (pad, dot, gap) = (16.0, 22.0, 12.0);
     let width = ui.available_width();
     let wrap = (width - 2.0 * pad - dot - gap).max(40.0);
-    let name_g = ui.painter().layout(name.into(), FontId::new(tokens::TEXT, medium()), t.ink, wrap);
-    let about_g = ui.painter().layout(about.into(), FontId::new(tokens::LABEL, FontFamily::Proportional), t.dim, wrap);
+    let small = FontId::new(tokens::LABEL, FontFamily::Proportional);
+    let beside_g = ui.painter().layout(beside.into(), small.clone(), t.dim, wrap / 2.0);
+    let name_wrap = if beside.is_empty() { wrap } else { wrap - beside_g.size().x - gap };
+    let name_g = ui.painter().layout(name.into(), FontId::new(tokens::TEXT, medium()), t.ink, name_wrap);
+    let about_g = ui.painter().layout(about.into(), small, t.dim, wrap);
     let name_h = name_g.size().y;
-    let (rect, response) = ui.allocate_exact_size(vec2(width, pad + name_h + 4.0 + about_g.size().y + pad), Sense::click());
+    let about_h = if about.is_empty() { 0.0 } else { 4.0 + about_g.size().y };
+    let (rect, response) = ui.allocate_exact_size(vec2(width, pad + name_h + about_h + pad), Sense::click());
     let p = ui.painter();
     let round = CornerRadius::same(tokens::RADIUS_CONTROL);
     p.rect_filled(rect, round, if response.hovered() && !picked { t.raised } else { t.surface });
@@ -283,8 +335,11 @@ pub fn option(ui: &mut Ui, t: &Tokens, name: &str, about: &str, picked: bool) ->
     let x = rect.left() + pad + dot + gap;
     p.galley(pos2(x, rect.top() + pad), name_g, t.ink);
     p.galley(pos2(x, rect.top() + pad + name_h + 4.0), about_g, t.dim);
+    let size = beside_g.size();
+    p.galley(pos2(rect.right() - pad - size.x, rect.top() + pad + (name_h - size.y) / 2.0), beside_g, t.dim);
     focus_ring(ui, rect, &response, t, tokens::RADIUS_CONTROL);
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, picked, name));
+    let said = if beside.is_empty() { name.to_string() } else { format!("{name}, {beside}") };
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, picked, &said));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -431,7 +486,7 @@ pub fn section(ui: &mut Ui, t: &Tokens, text: &str) {
 }
 
 /// How wide [`button`] draws `text`.
-fn button_width(ui: &Ui, text: &str) -> f32 {
+pub fn button_width(ui: &Ui, text: &str) -> f32 {
     let g = ui.painter().layout_no_wrap(text.into(), FontId::new(tokens::TEXT, medium()), Color32::PLACEHOLDER);
     g.size().x + 2.0 * f32::from(tokens::CARD_X)
 }
@@ -462,6 +517,34 @@ pub fn choices(ui: &mut Ui, t: &Tokens, main: Option<&str>, other: &str) -> Opti
 pub fn word_link(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     ui.add(Label::new(RichText::new(text).size(tokens::META).color(t.seal_ink).underline()).sense(Sense::click()))
         .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// A window over the page that asks one thing, as the shared dialog: `go` does it,
+/// `keep`, Escape and a press beside it leave everything as it is. What was
+/// answered (`true`: go), or `None` while it is open.
+pub fn ask(ui: &Ui, t: &Tokens, id: Id, title: &str, body: &str, go: &str, keep: &str) -> Option<bool> {
+    let frame = Frame::new()
+        .fill(t.surface)
+        .stroke(Stroke::new(1.0, t.edge))
+        .corner_radius(CornerRadius::same(tokens::RADIUS_CARD))
+        .inner_margin(Margin::same(tokens::CARD_X));
+    let width = (ui.ctx().content_rect().width() - 2.0 * f32::from(tokens::CARD_X)).min(420.0) - 2.0 * f32::from(tokens::CARD_X);
+    let shown = egui::Modal::new(id.with("window")).frame(frame).show(ui.ctx(), |ui| {
+        ui.set_width(width);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        note(ui, RichText::new(title).family(strong()).size(tokens::SECTION).color(t.ink));
+        ui.add_space(tokens::GAP);
+        note(ui, RichText::new(body).size(tokens::TEXT).color(t.dim));
+        ui.add_space(20.0);
+        ui.allocate_ui_with_layout(vec2(width, tokens::CONTROL), Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = tokens::GAP;
+            let gone = danger_button(ui, t, go, true).clicked();
+            let kept = button(ui, t, keep, false, true).clicked();
+            if gone { Some(true) } else { kept.then_some(false) }
+        })
+        .inner
+    });
+    shown.inner.or_else(|| shown.should_close().then_some(false))
 }
 
 /// Text in one line, cut with an ellipsis when it does not fit.

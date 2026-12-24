@@ -30,12 +30,12 @@ tab-worker-title = Keep praying with a free service
 tab-worker-p = To pray while no tab is open, put a 333 worker on a service that runs code on a schedule. The steps below use Cloudflare Workers' free plan as the example; any similar service that can run it will do. It wakes once every 333 minutes, sends its prayer and sleeps again. It prays under a new name of its own, which its backup can move to the program at any time.
 tab-worker-step-account = Make a <a href="https://dash.cloudflare.com/sign-up">Cloudflare account</a>. It is free.
 tab-worker-step-make = Make the worker in a terminal on a computer with Node.js.
-tab-worker-step-backup = Write down the backup it shows. It is shown only this once.
+tab-worker-step-backup = Write down the backup it shows. It is also in <code>backup.txt</code> in the worker's folder.
 tab-worker-step-deploy = Put the worker up. The first time, a Cloudflare sign-in window opens. Open the address it gives once, and it starts praying.
 tab-worker-terms = Whether the service's terms allow this is for you to find out and answer for.
 tab-worker-ai-title = Let an AI do it
 tab-worker-ai-p = Paste the text below into an AI agent that can run commands (Claude Code, Codex and the like).
-tab-worker-ai-prompt = Read https://the333.dev/ai/worker.md and follow it to put a 333 worker on my Cloudflare account. Show the backup only to me and save it nowhere.
+tab-worker-ai-prompt = Read https://the333.dev/ai/worker.md and follow it to put a 333 worker on my Cloudflare account. Show the backup only to me.
 
 # The page a 333 worker shows at its own address (site/worker/worker.js), in the
 # visitor's language: the kit carries these words (/worker/words.json).

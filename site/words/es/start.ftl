@@ -18,7 +18,7 @@ start-nano-title = 333-nano
 start-nano-p = El nodo solo, para una terminal, un servidor o una máquina pequeña. En Linux o en un Mac, en una terminal:
 start-nano-installer = El instalador elige el archivo para la máquina en la que se ejecuta, lo comprueba con el <code>SHA256SUMS</code> de la versión y lo deja en <code>~/.local/bin/333-nano</code>. No pone nada en marcha ni pide contraseña. <a href="/install.sh">Léelo antes</a>; es corto.
 start-nano-then = Después, crea tu nodo y ponlo en marcha:
-start-nano-after = <code>enter</code> crea tu nodo y encuentra la red por sí solo, y muestra una vez una cadena de respaldo; anótala. <code>start</code> pone el nodo en marcha ahora y cada vez que arranca el ordenador. <code>333-nano status</code> muestra si está conectado, <code>333-nano stop</code> lo detiene y <code>333-nano help</code> lista todas las órdenes.
+start-nano-after = <code>enter</code> crea tu nodo y encuentra la red por sí solo, y muestra una cadena de respaldo, que te devuelve tu nombre si pierdes este ordenador; guarda una copia en otro sitio. <code>333-nano backup</code> la vuelve a mostrar. <code>start</code> pone el nodo en marcha ahora y cada vez que arranca el ordenador. <code>333-nano status</code> muestra si está conectado, <code>333-nano stop</code> lo detiene y <code>333-nano help</code> lista todas las órdenes.
 start-nano-invite = Si alguien te dio una invitación, úsala en lugar de <code>enter</code>. El nodo de este sitio tiene una:
 start-nano-windows = En Windows, ejecuta 333-nano en WSL2, o toma 333 Standard, que lo incluye.
 start-zero-title = nano zero
@@ -53,6 +53,7 @@ start-next-arch = Ejecuta esto en una terminal:
 start-next-linux = Abre el archivo para instalarlo, o ejecuta su orden en una terminal:
 start-next-any = Abre el archivo e instálalo.
 start-next-why = 333 no está firmado con un certificado de desarrollador, así que Windows y macOS te avisan antes de abrirlo la primera vez.
+start-next-already = ¿Ya usas 333 Standard? Cierra su ventana e instala esta versión encima. Tu nombre y tus ajustes se conservan. A partir de ahí, la aplicación te avisa cuando hay una versión nueva.
 start-next-stuck = ¿Te has atascado? <a href="#ai">Pregunta a una IA</a> y te guiará paso a paso.
 start-files-title = Todos los ordenadores
 start-ai-chat-title = En un chat

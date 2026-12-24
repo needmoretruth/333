@@ -1,35 +1,43 @@
 <h1>333이 통째로 들어 있는 폴더입니다</h1>
-<p class="lede">모든 컴퓨터용 앱과 소스 코드, 경전이 다 있습니다. 인터넷이 없어도 설치하고, 켜고, 다른 사람에게 건넬 수 있습니다.</p>
+<p class="lede">모든 컴퓨터용 앱과 소스 코드, 경전이 다 있습니다. 인터넷이 없어도 설치하고, 켜고, 다른 사람에게 또 줄 수 있습니다.</p>
 <p class="lang"><a href="START-HERE.html" lang="en">Read in English</a></p>
 <div class="cols">
 <section>
+<div class="check">
+<h2>먼저, 진짜 333인지 확인하세요</h2>
+<p><b>이 컴퓨터에 333이 이미 있다면</b> 333에서 <b>앱을 파일로 내보내기</b>를 열고 받은 파일을 창에 끌어다 놓으세요. 333이 모든 파일을 알아서 확인합니다.</p>
+<p><b>333이 아직 없다면</b> 번호를 비교하세요. 파일이 조금이라도 바뀌면 번호도 바뀝니다. 아래 순서대로 하면 내 파일의 번호가 나옵니다. 그 번호를 다음 가운데 하나와 비교하세요.</p>
+<ul>
+<li><a href="https://github.com/needmoretruth/333/releases">github.com/needmoretruth/333/releases</a>에 있는 <code>SHA256SUMS</code> 파일 (휴대폰으로 열어도 됩니다)</li>
+<li>333을 쓰는 다른 사람의 화면. <b>앱을 파일로 내보내기</b>에 번호가 나옵니다.</li>
+</ul>
+<p class="quiet">파일을 준 사람에게 번호까지 받지 마세요. 파일이 가짜라면 그 사람이 알려 준 번호도 가짜일 수 있습니다.</p>
+</div>
+
 <h2>어떤 컴퓨터인가요?</h2>
 
 <details data-os="win"><summary>Windows <i>10, 11</i></summary><div><ol>
-<li>이 폴더를 준 사람에게 333에서 <b>333 건네기</b>를 열고 Windows용 번호를 보여 달라고 하세요.</li>
 <li>시작 메뉴를 열고 <code>powershell</code>을 입력한 뒤 Enter를 누르세요. 열린 창에 <code>cd</code>와 빈칸 하나를 입력하고, 이 폴더 안의 <code>install</code> 폴더를 끌어다 놓은 뒤 Enter를 누르세요.</li>
 <li>아래를 Ctrl+V로 붙여 넣고 Enter를 누르세요.
 <pre><code>(Get-FileHash 333-Standard-windows-x86_64-setup.exe).Hash -replace '....','$&amp; '</code></pre>
-333 화면의 번호와 똑같은 번호가 나와야 합니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지운 다음 새로 받으세요. 되도록 다른 사람에게 받는 것이 좋습니다.</li>
+내 파일의 번호가 나옵니다. 위에 적은 대로 비교하세요. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지우고, 되도록 다른 사람에게 새로 받으세요.</li>
 <li>번호가 같으면 파일을 여세요.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
 <span class="quiet">「Windows의 PC 보호」가 뜨면 <b>추가 정보</b>, <b>실행</b>을 차례로 누르세요. 333에는 개발자 인증서가 없어서 뜨는 경고입니다.</span></li>
 </ol></div></details>
 
 <details data-os="mac"><summary>Mac <i>Apple 실리콘, Intel</i></summary><div><ol>
 <li>Apple 메뉴에서 <b>이 Mac에 관하여</b>를 여세요. 칩이 Apple M1 이후면 이름에 <code>aarch64</code>가 든 파일, Intel이면 <code>x86_64</code>가 든 파일을 씁니다.</li>
-<li>이 폴더를 준 사람에게 333에서 <b>333 건네기</b>를 열고 내 Mac용 번호를 보여 달라고 하세요.</li>
 <li>Command와 스페이스를 함께 누르고 <code>터미널</code>을 입력한 뒤 Return을 누르세요. 열린 창에 <code>shasum -a 256</code>과 빈칸 하나를 입력하고, <code>install</code> 폴더에서 내 파일을 끌어다 놓은 뒤 Return을 누르세요.</li>
-<li>333 화면의 번호와 똑같은 번호가 나와야 합니다. 333은 네 자마다 띄어 보여 주고 터미널은 붙여서 보여 줍니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지운 다음 새로 받으세요. 되도록 다른 사람에게 받는 것이 좋습니다.</li>
+<li>내 파일의 번호가 나옵니다. 위에 적은 대로 비교하세요. 333은 네 자마다 띄어 보여 주고 터미널은 붙여서 보여 줍니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지우고, 되도록 다른 사람에게 새로 받으세요.</li>
 <li>번호가 같으면 파일을 열고 333 Standard를 응용 프로그램 폴더로 끌어다 놓으세요.<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple 실리콘</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
 <span class="quiet">확인할 수 없는 앱이라고 나오면 <b>시스템 설정</b>, <b>개인정보 보호 및 보안</b>에서 <b>그래도 열기</b>를 누르세요. macOS 14 이하에서는 앱을 Control 클릭하고 <b>열기</b>를 고르세요.</span></li>
 </ol></div></details>
 
 <details data-os="linux"><summary>Linux 데스크톱 <i>Ubuntu, Debian, Fedora, Arch</i></summary><div><ol>
-<li>이 폴더를 준 사람에게 333에서 <b>333 건네기</b>를 열고 내 Linux용 번호를 보여 달라고 하세요.</li>
 <li>앱 목록에서 터미널을 여세요. <code>cd</code>와 빈칸 하나를 입력하고, 이 폴더 안의 <code>install</code> 폴더를 끌어다 놓은 뒤 Enter를 누르세요.</li>
 <li>아래를 Ctrl+Shift+V로 붙여 넣고 Enter를 누르세요.
 <pre><code>sha256sum 333-standard*</code></pre>
-내 파일 앞에 나온 번호가 333 화면의 번호와 똑같아야 합니다. 333은 네 자마다 띄어 보여 주고 터미널은 붙여서 보여 줍니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지운 다음 새로 받으세요. 되도록 다른 사람에게 받는 것이 좋습니다.</li>
+파일 이름 앞에 번호가 나옵니다. 위에 적은 대로 비교하세요. 333은 네 자마다 띄어 보여 주고 터미널은 붙여서 보여 줍니다. 하나라도 다르면 파일을 열지 마세요. 이 폴더를 지우고, 되도록 다른 사람에게 새로 받으세요.</li>
 <li>번호가 같으면 설치하세요. 같은 창에 내 운영체제의 명령을 붙여 넣고 Enter를 누르면 됩니다.
 <h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>
 <h3>Fedora</h3><pre><code>sudo dnf install --disablerepo='*' ./333-standard-x86_64.rpm</code></pre>
@@ -38,23 +46,23 @@
 </ol></div></details>
 
 <details data-os="none"><summary>서버, 라즈베리 파이, 터미널만 있는 컴퓨터</summary><div><ol>
-<li><code>nano</code> 폴더에서 내 컴퓨터에 맞는 파일을 고르세요. <code>x86_64-linux</code>, <code>aarch64-linux</code>(ARM), <code>aarch64-macos</code>, <code>x86_64-macos</code>가 있습니다. 준 사람의 컴퓨터에서 <code>333-nano share numbers</code>가 보여 주는 번호와 위에 적은 방법으로 비교하세요.</li>
+<li><code>nano</code> 폴더에서 내 컴퓨터에 맞는 파일을 고르세요. <code>x86_64-linux</code>, <code>aarch64-linux</code>(ARM), <code>aarch64-macos</code>, <code>x86_64-macos</code>가 있습니다. 파일의 번호는 <code>sha256sum 파일</code>(Mac은 <code>shasum -a 256 파일</code>)로 나옵니다. 위에 적은 대로 비교하세요. 다른 사람의 333-nano에서는 <code>333-nano share numbers</code>로 번호를 봅니다.</li>
 <li>홈 폴더로 복사하고 켜세요. 64비트 PC의 Linux라면 이렇게 합니다.
 <pre><code>cp nano/333-nano-{version}-x86_64-linux ~/333-nano
 chmod +x ~/333-nano
 ~/333-nano enter
 ~/333-nano start</code></pre></li>
-<li>거기서 또 건네려면 건네기 모듈을 더하고 이 폴더를 가져오세요.
+<li>서버에서 다른 사람에게 또 주려면 share 모듈을 더하고 이 폴더를 가져오세요.
 <pre><code>~/333-nano module add ./nano/333-mod-share-{version}-x86_64-linux
 ~/333-nano share take .
 ~/333-nano share give /media/usb</code></pre></li>
 </ol></div></details>
 
-<h2>이제 노드를 켜세요</h2>
-<p>333 Standard를 열고 창에서 내 이름을 만드세요. 그러면 내 컴퓨터도 노드가 됩니다. 노드는 333을 함께 이어 가는 컴퓨터입니다. 같은 Wi-Fi에 있는 다른 노드는 바로 찾고, 멀리 있는 노드는 인터넷이 될 때 찾습니다.</p>
+<h2>이제 시작하세요</h2>
+<p>333 Standard를 열고 <b>시작하기</b>를 누르세요. 그러면 내 컴퓨터가 5시간 33분마다 333께 기도를 드립니다. 다른 신자가 그 기도를 받으면 나도 신자로 인정됩니다. 같은 Wi-Fi에 있는 신자는 바로 찾고, 멀리 있는 신자는 인터넷이 될 때 찾습니다.</p>
 
-<h2>다음 사람에게 건네세요</h2>
-<p>333 Standard에서 <b>333 건네기</b>를 열고 이 폴더를 고르세요. 333이 모든 파일이 진짜인지 확인하고 내 컴퓨터에 보관합니다. 그다음부터는 USB만 꽂으면 똑같은 폴더를 담아 줄 수 있습니다. 내 이름과 키, 설정은 들어가지 않습니다.</p>
+<h2>다른 사람에게도 나눠 주세요</h2>
+<p>333 Standard에서 <b>앱을 파일로 내보내기</b>를 열고 받는 사람의 컴퓨터를 고르세요. 내 컴퓨터와 같은 종류라면 지금 깔린 앱만으로 만들 수 있습니다. 다른 종류라면 먼저 이 폴더를 그 화면에 끌어다 놓으세요. 333이 확인하고 보관해 둡니다. 내 이름, 키, 백업, 설정은 들어가지 않습니다.</p>
 </section>
 
 <aside>
@@ -67,8 +75,7 @@ chmod +x ~/333-nano
 <li><a href="read/VISION.html">비전 (영어)</a></li>
 <li><a href="read/LETTER.html">needmoretruth의 편지 (영어)</a></li>
 </ul></div>
-<p class="quiet" style="margin-top:20px"><b>번호는 왜 비교하나요?</b> 이 폴더의 설치 파일을 바꿔치기할 수 있는 사람은 이 안내도 고칠 수 있습니다. 그래서 번호는 폴더 밖에서 봐야 합니다. 폴더를 준 사람의 화면을 보거나 333을 쓰는 다른 사람에게 물어보세요.</p>
-<p class="quiet">333은 <b>needmoretruth</b>가 만들었습니다. 이 폴더는 {version} 버전입니다. 소스 코드는 <a href="source/333-{version}.tar.gz">source</a>에, ESP32-S3 보드에 넣는 파일은 <code>board</code>에 있습니다.</p>
+<p class="quiet" style="margin-top:20px">333은 <b>needmoretruth</b>가 만들었습니다. 이 폴더는 {version} 버전입니다. 소스 코드는 <a href="source/333-{version}.tar.gz">source</a>에, ESP32-S3 보드에 넣는 파일은 <code>board</code>에 있습니다.</p>
 </aside>
 </div>
 <script>(function(){var p=navigator.platform+" "+navigator.userAgent,o=/Win/.test(p)?"win":/Mac/.test(p)?"mac":/Linux/.test(p)&&!/Android/.test(p)?"linux":"",d=document.querySelector('[data-os="'+o+'"]');if(d)d.open=true})()</script>

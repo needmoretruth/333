@@ -1,0 +1,5 @@
+# Run by pacman. What 333-install keeps goes with the package; a node's home stays.
+post_remove() {
+  rm -rf /var/lib/333-standard
+  rm -f /etc/polkit-1/rules.d/49-333-standard-*.rules
+}

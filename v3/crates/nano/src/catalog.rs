@@ -6,6 +6,8 @@ const CATALOG: &str = include_str!("../catalog.txt");
 /// shows as itself, which a test rules out for every key the program uses.
 pub(crate) fn say(key: &str, values: &[&str]) -> String {
     let raw = CATALOG.lines().find_map(|l| l.strip_prefix(key).and_then(|r| r.trim_start().strip_prefix('=')).map(str::trim)).unwrap_or(key);
+    // Before the values go in: `C:\Users\nick` has a `\n` of its own.
+    let raw = raw.replace("\\n", "\n");
     let mut out = String::new();
     let mut parts = raw.split("{}");
     if let Some(first) = parts.next() {
@@ -15,15 +17,45 @@ pub(crate) fn say(key: &str, values: &[&str]) -> String {
         out.push_str(values.get(i).copied().unwrap_or(""));
         out.push_str(part);
     }
-    out.replace("\\n", "\n")
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_value_is_shown_as_it_is() {
+        let path = r"C:\Users\nick\333-backups";
+        let said = say("backup.damaged", &["3331x", path]);
+        assert!(said.contains(path), "{said}");
+    }
+
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 168] = [
+    const KEYS: [&str; 205] = [
+        "backup.ask",
+        "backup.ask_or_name",
+        "backup.bad",
+        "backup.damaged",
+        "backup.file",
+        "backup.gone",
+        "backup.in_computer",
+        "backup.in_folder",
+        "backup.in_folder_instead",
+        "backup.in_none",
+        "backup.legacy",
+        "backup.no_file",
+        "backup.none_here",
+        "backup.not_kept",
+        "backup.not_saved",
+        "backup.other",
+        "backup.places",
+        "backup.retired",
+        "backup.show",
+        "backup.taken",
+        "backup.why_container",
+        "backup.why_no_home",
+        "retire.confirm",
         "vpn.not_one",
         "vpn.off_asks",
         "module.held",
@@ -82,6 +114,7 @@ mod tests {
         "begin.exists",
         "begin.no_file",
         "enter.done",
+        "enter.earlier",
         "enter.no_genesis",
         "enter.no_source",
         "error",
@@ -192,6 +225,19 @@ mod tests {
         "status.refused.pin",
         "status.refused.genesis",
         "status.refused.no-network",
+        "kill.on_tor",
+        "kill.on_vpn",
+        "kill.off_tor",
+        "kill.off_vpn",
+        "kill.ask",
+        "kill.none",
+        "status.direct_tor",
+        "status.direct_held",
+        "status.direct_vpn",
+        "status.vpn_for_tor",
+        "status.soon_tor",
+        "status.soon_vpn",
+        "vpn.on_down_open",
     ];
 
     #[test]

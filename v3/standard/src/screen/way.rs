@@ -5,17 +5,21 @@
 //! choices does it. A node that ran through Tor or a VPN keeps to it until then
 //! (`n333_modkit::way`), so a press by mistake opens words, never a connection.
 //!
+//! A way through Tor or a VPN has a kill switch in the card, on unless its user
+//! turns it off: what happens while Tor or the VPN is gone.
+//!
 //! The Connection card also switches the node itself off, on and on again.
 
-use super::{Cx, setting, tor, vpn};
+use super::{BESIDE, Cx, explained, explained_from, manual, named, section_explained, tor, vpn};
 use crate::catalog::{say, tr};
 use crate::entry::Pick;
 use crate::link::{Node, Order};
+use crate::status::Round;
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, card, divider, option, para, quiet_button, row, section, switch};
+use crate::ui::widgets::{self, button, card, divider, option, para, quiet_button, row, switch};
 use egui::{Id, RichText, Ui};
-use n333_modkit::Way;
+use n333_modkit::way::{State, Way};
 
 /// The three choices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,6 +41,9 @@ pub(super) enum Asked {
     Now(Pick),
 }
 
+/// The key of the choice in the first run.
+const FIRST: &str = "first";
+
 fn kind_id(key: &str) -> Id {
     Id::unique(("way-kind", key))
 }
@@ -56,14 +63,10 @@ fn is_open(ui: &Ui) -> bool {
     ui.data(|d| d.get_temp::<bool>(open_id())).unwrap_or(false)
 }
 
-fn seek_id() -> Id {
-    Id::unique("way-seek")
-}
-
-/// Opens the Connection card's choices and brings them into view.
+/// Opens the connection's page with its choices.
 pub(super) fn seek(ui: &Ui) {
     set_open(ui, true);
-    ui.data_mut(|d| d.insert_temp(seek_id(), true));
+    super::pages::open(ui, super::pages::Page::Way);
 }
 
 /// Opens the Connection card's choices, with nothing picked, or closes them.
@@ -102,6 +105,7 @@ fn choices(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str, warn: impl Fn(&mut U
         if kind != Some(k) {
             continue;
         }
+        let from = ui.cursor().top();
         warn(ui, k);
         asked = match k {
             Kind::Direct => Asked::Ready(Pick::Direct),
@@ -112,7 +116,10 @@ fn choices(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str, warn: impl Fn(&mut U
             },
             Kind::Vpn => which_vpn(ui, cx, key),
         };
-        ui.add_space(tokens::GAP);
+        // Something came under it: the next choice stands clear of that too.
+        if ui.cursor().top() > from {
+            ui.add_space(tokens::GAP);
+        }
     }
     ui.data_mut(|d| d.insert_temp(id, kind));
     asked
@@ -137,8 +144,16 @@ fn which_vpn(ui: &mut Ui, cx: &Cx<'_>, key: &str) -> Asked {
 
 /// The three choices of the first run.
 pub(super) fn first(ui: &mut Ui, cx: &Cx<'_>) -> Asked {
-    section(ui, &cx.t, tr(cx.lang, "way.title"));
-    choices(ui, cx, "first", "first.bridge.save", |_, _| ())
+    section_explained(ui, cx, /* i */ "way.title");
+    para(ui, &cx.t, tr(cx.lang, "way.first"));
+    ui.add_space(12.0);
+    choices(ui, cx, FIRST, "first.bridge.save", |_, _| ())
+}
+
+/// Nothing is picked in the first run yet. A VPN that is off is picked without
+/// being whole, and says so itself.
+pub(super) fn untouched(ui: &Ui) -> bool {
+    ui.data(|d| d.get_temp::<Option<Kind>>(kind_id(FIRST))).flatten().is_none()
 }
 
 /// What others see once the node leaves the way it goes now for `to`: the title
@@ -166,7 +181,7 @@ fn warn(ui: &mut Ui, cx: &Cx<'_>, to: Kind) {
 }
 
 /// The way the node goes now: its name, and the VPN's.
-fn now(cx: &Cx<'_>) -> (&'static str, String) {
+pub(super) fn now(cx: &Cx<'_>) -> (&'static str, String) {
     let Some(s) = &cx.snap.way else { return ("way.none", String::new()) };
     let vpn = s.vpn.as_deref().and_then(n333_run_std::vpn::Choice::parse).map(|c| c.name).unwrap_or_default();
     match &s.way {
@@ -222,7 +237,7 @@ fn tor_vpn(ui: &mut Ui, cx: &mut Cx<'_>, vpn: &str) {
     let on = !vpn.is_empty() || open;
     divider(ui, &t);
     let (name, about) = (tr(lang, "tor.vpn"), tr(lang, "tor.vpn.about"));
-    if setting(ui, cx, "tor.vpn", name, about, |ui| switch(ui, &t, Id::unique(("set", "tor.vpn")), on, true, name).clicked()) {
+    if explained(ui, cx, /* i */ "tor.vpn", name, about, |ui| switch(ui, &t, Id::unique(("set", "tor.vpn")), on, true, name).clicked()) {
         open = !on;
         if !vpn.is_empty() {
             cx.orders.push(Order::TorVpn(None));
@@ -238,6 +253,55 @@ fn tor_vpn(ui: &mut Ui, cx: &mut Cx<'_>, vpn: &str) {
     ui.data_mut(|d| d.insert_temp(id, open));
 }
 
+/// Whether the window that asks before Tor's kill switch goes off is open.
+fn asking_id() -> Id {
+    Id::unique("kill-switch-ask")
+}
+
+/// The kill switch of the way the node goes. Turning it off through Tor asks once
+/// first; for a VPN the sentence under it says what that does.
+fn kill_switch(ui: &mut Ui, cx: &mut Cx<'_>, state: &State) {
+    let (lang, t) = (cx.lang, cx.t);
+    let (tor, on) = (state.way != Way::Vpn, state.kill_switch);
+    let name = tr(lang, "kill");
+    let about = tr(
+        lang,
+        match (tor, on) {
+            (true, true) => "kill.tor.on",
+            (true, false) => "kill.tor.off",
+            (false, true) => "kill.vpn.on",
+            (false, false) => "kill.vpn.off",
+        },
+    );
+    divider(ui, &t);
+    // The node's row under it has a button more before its switch.
+    let pressed =
+        explained_from(ui, cx, BESIDE + 110.0, /* i */ "kill", name, about, |ui| switch(ui, &t, Id::unique("kill-switch"), on, true, name).clicked());
+    if pressed && on && tor {
+        ui.data_mut(|d| d.insert_temp(asking_id(), true));
+    } else if pressed {
+        cx.orders.push(Order::KillSwitch(!on));
+    }
+    if on && ui.data(|d| d.get_temp::<bool>(asking_id())).unwrap_or(false) {
+        let (title, body) = (tr(lang, "kill.ask.title"), tr(lang, "kill.ask.body"));
+        match widgets::ask(ui, &t, asking_id(), title, body, tr(lang, "kill.ask.off"), tr(lang, "kill.ask.keep")) {
+            Some(true) => cx.orders.push(Order::KillSwitch(false)),
+            Some(false) => {}
+            None => return,
+        }
+        ui.data_mut(|d| d.remove::<bool>(asking_id()));
+    }
+}
+
+/// The way the node goes at this moment, where that is not the one its user chose.
+fn meanwhile(cx: &Cx<'_>) -> Option<&'static str> {
+    match cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running)?.round? {
+        Round::Soon => None,
+        Round::Direct => Some("way.now.direct"),
+        Round::Vpn => Some("way.now.vpn"),
+    }
+}
+
 /// The node itself: off, on, and on again.
 fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
@@ -245,7 +309,7 @@ fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
     let on = !matches!(cx.snap.node, Node::Stopped | Node::Stopping | Node::Failed(_));
     let steady = matches!(cx.snap.node, Node::Running | Node::Stopped | Node::Failed(_));
     let running = cx.snap.node == Node::Running;
-    let (off_on, again) = setting(ui, cx, "way.node", name, about, |ui| {
+    let (off_on, again) = explained(ui, cx, /* i */ "way.node", name, about, |ui| {
         let r = switch(ui, &t, Id::unique("node-switch"), on, steady, name).clicked();
         ui.add_space(4.0);
         (r, running && quiet_button(ui, &t, tr(lang, "button.restart")).clicked())
@@ -260,21 +324,28 @@ fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
 /// The Connection card.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let (key, vpn) = now(cx);
-    let open = is_open(ui);
-    if ui.data_mut(|d| d.remove_temp::<bool>(seek_id())).unwrap_or(false) {
-        ui.scroll_to_cursor(Some(egui::Align::Min));
+    let (mut key, vpn) = now(cx);
+    let state = cx.snap.way.clone().filter(State::has_kill_switch);
+    // Tor off and its kill switch too: Tor is still the way the user chose.
+    if state.as_ref().is_some_and(|s| !s.kill_switch && matches!(s.way, Way::Held(_))) {
+        key = "way.tor";
     }
-    section(ui, &t, tr(lang, "way.title"));
+    let meanwhile = meanwhile(cx).map(|k| tr(lang, k));
+    let open = is_open(ui);
+    section_explained(ui, cx, /* i */ "way.title");
     card(ui, &t, |ui| {
         let pressed = row(
             ui,
             tokens::ROW,
             |ui| {
-                widgets::line(ui, RichText::new(tr(lang, key)).size(tokens::TEXT));
+                named(ui, cx, key, RichText::new(tr(lang, key)).size(tokens::TEXT));
                 if !vpn.is_empty() {
-                    ui.add_space(4.0);
+                    ui.add_space(8.0);
                     widgets::line(ui, RichText::new(&vpn).size(tokens::META).color(t.dim));
+                }
+                if let Some(m) = meanwhile {
+                    ui.add_space(4.0);
+                    widgets::line(ui, RichText::new(m).size(tokens::META).color(t.quiet));
                 }
             },
             |ui| quiet_button(ui, &t, tr(lang, if open { "way.close" } else { "way.change" })).clicked(),
@@ -282,14 +353,18 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         if pressed {
             set_open(ui, !open);
         }
+        manual::under(ui, cx, key);
         if let Some(Way::Tor(name)) = cx.snap.way.as_ref().map(|s| s.way.clone()) {
             super::modules::problems(ui, cx, &name);
         }
         if open {
             change(ui, cx);
         }
-        if *cx.expert && !open && key == "way.tor" {
+        if *cx.expert && !open && now(cx).0 == "way.tor" {
             tor_vpn(ui, cx, &vpn);
+        }
+        if let Some(s) = state.filter(|_| !open) {
+            kill_switch(ui, cx, &s);
         }
         divider(ui, &t);
         node(ui, cx);

@@ -5,6 +5,8 @@
 mod catalog;
 mod collide;
 mod direct;
+mod keep;
+mod kill;
 mod life;
 mod manage;
 mod name;
@@ -17,8 +19,10 @@ mod tag;
 mod vpn;
 
 use catalog::say;
+use keep::Keeper;
 use n333_crypto::Backup;
 use n333_engine::{Journal, Local, Platform};
+use n333_modkit::kept::Place;
 use n333_rules::epoch_at;
 use n333_run_std::node::PINNED_GENESIS;
 use n333_run_std::{Encrypt, Home, OsPlatform, Settings, open, run, unix_now};
@@ -49,6 +53,9 @@ struct Args {
     /// (`--vpn NAME`, `--direct`; Tor is `--with arti`).
     vpn: Option<String>,
     direct: bool,
+    /// Where the backup of a name made or restored here is kept
+    /// (`--backup computer|folder|none`).
+    backup: Option<Place>,
     command: Vec<String>,
 }
 
@@ -102,6 +109,7 @@ fn parse() -> Result<Args, String> {
             "--threes" => a.threes = Some(it.next().as_deref().and_then(name::parse).ok_or_else(|| say("name.bad_threes", &[]))?),
             "--vpn" => a.vpn = Some(it.next().ok_or_else(usage)?),
             "--direct" => a.direct = true,
+            "--backup" => a.backup = Some(it.next().as_deref().and_then(Place::parse).ok_or_else(|| say("backup.places", &[]))?),
             _ => a.command.push(w),
         }
     }
@@ -109,7 +117,7 @@ fn parse() -> Result<Args, String> {
         return Err(say("direct.one_way", &[]));
     }
     // Only a new name takes them: elsewhere they would be read and do nothing.
-    if (a.direct || a.vpn.is_some()) && !matches!(a.command.first().map(String::as_str), Some("begin" | "join" | "enter" | "restore")) {
+    if (a.direct || a.vpn.is_some() || a.backup.is_some()) && !matches!(a.command.first().map(String::as_str), Some("begin" | "join" | "enter" | "restore")) {
         return Err(usage());
     }
     Ok(a)
@@ -166,8 +174,7 @@ fn prepare(args: &Args, join: Option<String>, used: bool) -> Result<String, Stri
 
 /// Makes a new identity from a new backup in the home and stores its presence
 /// chain; returns its text, followed by what adding the `--with` modules said
-/// and the backup to write down (shown this once: the home keeps only the seed
-/// that comes out of it). `file` is `333.txt` for a new network, none when
+/// and the backup, with where it is kept (`crate::keep`). `file` is `333.txt` for a new network, none when
 /// joining one. With `--node FILE` it makes a node of the identity in FILE
 /// instead (`crate::nodes`): no new identity, no backup.
 fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Result<(String, String), String> {
@@ -187,6 +194,8 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     let (local, upper) = unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))?;
     // Its way before its name: a name in a home that says no way is one brought there.
     let said = direct::first_way(home)?;
+    // Before the name is: a name whose backup went nowhere could not be shown it again.
+    let kept = Keeper::of(home).settle(&backup, &local.id.text(), args.backup);
     home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
@@ -196,7 +205,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     {
         return Err(say("begin.bad_file", &[]));
     }
-    Ok((text, found + &added + "\n\n" + &say("backup.show", &[&recover::shown(&backup)]) + &said))
+    Ok((text, found + &added + "\n\n" + &say("backup.show", &[&recover::shown(&backup)]) + "\n" + &kept + &said))
 }
 
 /// Starts a new network; `file` is the path of `333.txt`, which the program does
@@ -223,7 +232,33 @@ fn check_invite(invite: &str) -> Result<(), String> {
 /// invitation, through the entry sources the user chose.
 fn enter(args: &Args) -> Result<String, String> {
     check_entry(args)?;
-    new_identity(args, None, None).map(|(id, added)| say("enter.done", &[&id]) + &added)
+    let earlier = earlier(args);
+    new_identity(args, None, None).map(|(id, added)| say("enter.done", &[&id]) + &added + &earlier)
+}
+
+/// The names whose backup this computer already had when a new one was asked
+/// for, and the command that runs one of them instead, connected the same way:
+/// whoever deleted the node's folder may have meant to go on with theirs.
+/// Nothing for a further node of a name.
+fn earlier(args: &Args) -> String {
+    let home = args.home();
+    let names: Vec<String> = Keeper::of(&home).names().into_iter().map(|(n, ..)| n).collect();
+    if names.is_empty() || args.node.is_some() {
+        return String::new();
+    }
+    let quoted = |w: &str| if w.contains(' ') { format!("\"{w}\"") } else { w.to_string() };
+    let mut run = vec!["333-nano".to_string()];
+    if args.home.is_some() {
+        run.extend(["--home".into(), quoted(&home.dir.display().to_string())]);
+    }
+    run.extend(args.with.iter().flat_map(|m| ["--with".into(), quoted(m)]));
+    match &args.vpn {
+        Some(name) => run.extend(["--vpn".into(), quoted(name)]),
+        None if args.with.iter().all(|m| transport_of(m).is_none()) => run.push("--direct".into()),
+        None => {}
+    }
+    run.push("restore".into());
+    format!("\n\n{}", say("enter.earlier", &[&names.join("\n  "), &home.dir.display().to_string(), &run.join(" ")]))
 }
 
 /// Refuses to enter without a genesis or without any way to find the network.
@@ -286,9 +321,16 @@ fn module_command(home: &Home, name: &str, rest: &[&str]) -> Option<Result<Strin
         return None;
     }
     let added = n333_modkit::Registry::of_home(&home.dir).program(name);
-    let beside = std::env::current_exe().ok()?.with_file_name(format!("{}{name}", n333_modkit::PROGRAM_PREFIX));
+    let nano = std::env::current_exe().ok()?;
+    let beside = nano.with_file_name(n333_modkit::os::program_name(&format!("{}{name}", n333_modkit::PROGRAM_PREFIX)));
     let program = [added, beside].into_iter().find(|p| p.is_file())?;
-    let status = std::process::Command::new(&program).arg("--home").arg(&home.dir).args(rest).status();
+    let status = std::process::Command::new(&program)
+        .env(n333_modkit::NANO, &nano)
+        .env(n333_modkit::NANO_VERSION, env!("CARGO_PKG_VERSION"))
+        .arg("--home")
+        .arg(&home.dir)
+        .args(rest)
+        .status();
     Some(match status {
         Ok(s) if s.success() => Ok(String::new()),
         Ok(_) => Err(String::new()),
@@ -313,7 +355,7 @@ fn restoring(args: &Args, rest: &[&str]) -> Result<String, String> {
         [invite] => check_invite(invite).map(|()| Some((*invite).to_string()))?,
         _ => return Err(say("usage", &[])),
     };
-    restore::restore(&args.home(), prepare(args, join, true)?)
+    restore::restore(&args.home(), prepare(args, join, true)?, args.backup)
 }
 
 /// The node `restore` starts to look with: no identity, and an end of its own
@@ -342,15 +384,18 @@ fn command(args: &Args) -> Result<String, String> {
         ["begin", file] => begin(args, file),
         ["join", invite] => {
             check_invite(invite)?;
-            new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added)
+            let earlier = earlier(args);
+            new_identity(args, Some((*invite).to_string()), None).map(|(id, added)| say("join.done", &[&id]) + &added + &earlier)
         }
         ["module", rest @ ..] => manage::command(&args.home(), rest),
         ["affiliation", rest @ ..] => tag::command(&args.home(), tag::Which::Affiliation, rest),
         ["message", rest @ ..] => tag::command(&args.home(), tag::Which::Message, rest),
         ["node", rest @ ..] => nodes::command(&args.home(), rest, args.threes),
         ["vpn", rest @ ..] => vpn::command(&args.home(), rest),
+        ["kill-switch", rest @ ..] => kill::command(&args.home(), rest),
         ["direct", rest @ ..] => direct::command(&args.home(), rest),
         ["restore", rest @ ..] => restoring(args, rest),
+        ["backup", rest @ ..] => Keeper::of(&args.home()).command(rest),
         ["seek", until] => seek(args, until),
         ["collision", a, b] => collide::command(&args.home(), a, b),
         ["canary", m, s] => collide::canary(&args.home(), m, s),

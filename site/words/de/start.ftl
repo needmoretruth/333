@@ -18,7 +18,7 @@ start-nano-title = 333-nano
 start-nano-p = Der Knoten allein, für ein Terminal, einen Server oder einen kleinen Rechner. Unter Linux oder auf einem Mac, im Terminal:
 start-nano-installer = Das Installationsskript wählt die Datei für den Rechner, auf dem es läuft, prüft sie gegen die <code>SHA256SUMS</code> des Releases und legt sie unter <code>~/.local/bin/333-nano</code> ab. Es startet nichts und braucht kein Passwort. <a href="/install.sh">Lies es vorher</a>; es ist kurz.
 start-nano-then = Dann deinen Knoten anlegen und starten:
-start-nano-after = <code>enter</code> legt deinen Knoten an und findet das Netz von selbst. Dabei wird einmal ein Sicherungscode angezeigt; schreib ihn auf. <code>start</code> lässt den Knoten jetzt laufen und bei jedem Start des Rechners. <code>333-nano status</code> zeigt, ob er verbunden ist, <code>333-nano stop</code> hält ihn an, und <code>333-nano help</code> nennt alle Befehle.
+start-nano-after = <code>enter</code> legt deinen Knoten an und findet das Netz von selbst. Dabei wird ein Sicherungscode angezeigt, der deinen Namen zurückbringt, wenn du diesen Rechner verlierst; bewahr ihn auch woanders auf. <code>333-nano backup</code> zeigt ihn wieder. <code>start</code> lässt den Knoten jetzt laufen und bei jedem Start des Rechners. <code>333-nano status</code> zeigt, ob er verbunden ist, <code>333-nano stop</code> hält ihn an, und <code>333-nano help</code> nennt alle Befehle.
 start-nano-invite = Wenn dir jemand eine Einladung gegeben hat, nimm sie statt <code>enter</code>. Der Knoten dieser Seite hat eine:
 start-nano-windows = Unter Windows läuft 333-nano in WSL2, oder du nimmst 333 Standard, das es mitbringt.
 start-zero-title = nano zero
@@ -53,6 +53,7 @@ start-next-arch = Führe das im Terminal aus:
 start-next-linux = Öffne die Datei, um sie zu installieren, oder führe ihren Befehl im Terminal aus:
 start-next-any = Öffne die Datei und installiere sie.
 start-next-why = 333 ist nicht mit einem Entwicklerzertifikat signiert, deshalb warnen Windows und macOS dich vor dem ersten Öffnen.
+start-next-already = Nutzt du 333 Standard schon? Schließ das Fenster und installiere diese Version darüber. Dein Name und deine Einstellungen bleiben. Danach sagt dir die App selbst, wenn es eine neue Version gibt.
 start-next-stuck = Kommst du nicht weiter? <a href="#ai">Frag eine KI</a>, sie führt dich Schritt für Schritt.
 start-files-title = Alle Rechner
 start-ai-chat-title = Im Chat

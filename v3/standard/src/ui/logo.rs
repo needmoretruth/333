@@ -71,10 +71,15 @@ fn logo(ui: &mut Ui, key: &str, svg: &str, height: f32, ink: Color32, tight: boo
     ui.painter().image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
 }
 
+/// How wide the whole [`lockup`] is.
+pub const LOCKUP: f32 = 104.0;
+
 /// The lockup as the sites' header draws it on a phone, measured there: the N
 /// 26 tall, a hairline, the candles 25 tall from 18 px after the N, the name.
 pub fn lockup(ui: &mut Ui, t: &Tokens, name: &str) -> Response {
     let start = ui.cursor().min;
+    // Without the room for the name the candles stand for it, rather than half a name.
+    let named = ui.available_width() >= LOCKUP;
     ui.spacing_mut().item_spacing.x = 0.0;
     logo(ui, "n", N, 26.0, t.ink, true);
     ui.add_space(8.0);
@@ -82,8 +87,10 @@ pub fn lockup(ui: &mut Ui, t: &Tokens, name: &str) -> Response {
     ui.painter().rect_filled(line, 0.0, t.edge_strong);
     ui.add_space(8.0);
     logo(ui, "candles", CANDLES, 25.0, t.ink, true);
-    ui.add_space(8.0);
-    logo(ui, "name", NAME, 26.0, t.ink, false);
+    if named {
+        ui.add_space(8.0);
+        logo(ui, "name", NAME, 26.0, t.ink, false);
+    }
     let rect = Rect::from_min_max(start, ui.cursor().min + vec2(0.0, 26.0));
     let response = ui.interact(rect, Id::unique("lockup"), Sense::hover());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, name));
