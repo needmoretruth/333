@@ -388,8 +388,8 @@ button.nmt-cell {
   }
   
   .nmt-top-row:not(:has(> .nmt-nav)) {
-    flex-wrap: nowrap;
-    height: var(--hdr);
+    height: auto;
+    min-height: var(--hdr);
   }
   .nmt-top-row:not(:has(> .nmt-nav)) > .nmt-tools {
     margin-left: auto;
