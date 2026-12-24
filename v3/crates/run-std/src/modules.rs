@@ -5,7 +5,8 @@
 //! error goes into `modules/<name>.log`, kept within bounds (`crate::logs`). A module that ends is started again after 1 second,
 //! then 2, 4, up to 60, and the wait drops back to 1 second once it has run for a
 //! minute. A module that does not say Hello within 10 seconds is ended and
-//! started again the same way. When the node stops, each module gets Stop and two
+//! started again the same way. One that ends three times in a row before it is
+//! ready is a problem in `status` until it is ready or has run for a minute. When the node stops, each module gets Stop and two
 //! seconds before it is killed.
 
 use crate::node::Input;
@@ -33,6 +34,10 @@ pub(crate) struct FromModule {
     pub frame: Option<Message>,
 }
 
+/// How often in a row a module ends before it is ready until `status` says so as a
+/// problem: once or twice can be a port of the last run still taken.
+const ENDS: u32 = 3;
+
 struct Slot {
     installed: Installed,
     child: Option<Child>,
@@ -50,13 +55,30 @@ struct Slot {
     /// it starts: said in `status` as a problem, so an app does not show a module
     /// that never runs as one still starting.
     failed: Option<String>,
+    /// How many times in a row it ended without having been ready: a module that
+    /// ends as it starts is not one still starting.
+    ended: u32,
 }
 
 impl Slot {
     fn new(installed: Installed, off: bool) -> Self {
         let now = Instant::now();
         let backoff = Duration::from_secs(1);
-        Self { installed, child: None, to: None, run: 0, hello: None, state: None, started: now, next_start: now, backoff, restarts: 0, off, failed: None }
+        Self {
+            installed,
+            child: None,
+            to: None,
+            run: 0,
+            hello: None,
+            state: None,
+            started: now,
+            next_start: now,
+            backoff,
+            restarts: 0,
+            off,
+            failed: None,
+            ended: 0,
+        }
     }
 }
 
@@ -118,7 +140,7 @@ impl Modules {
             })
             .collect();
         for s in &mut replaced {
-            (s.backoff, s.next_start, s.off) = (Duration::from_secs(1), now, off.contains(&s.installed.name));
+            (s.backoff, s.next_start, s.off, s.ended) = (Duration::from_secs(1), now, off.contains(&s.installed.name), 0);
         }
         replaced.extend(gone.iter_mut());
         stop_slots(&mut replaced).await;
@@ -146,9 +168,15 @@ impl Modules {
             let ended = s.child.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None)));
             let silent = s.child.is_some() && s.hello.is_none() && now.duration_since(s.started) > HELLO_WITHIN;
             if ended || silent {
+                let ready = s.state.as_ref().and_then(|m| m.get("ready")) == Some("1");
                 kill_slot(s);
+                s.ended += 1;
                 if now.duration_since(s.started) > MAX_BACKOFF {
                     s.backoff = Duration::from_secs(1);
+                    s.ended = 0;
+                }
+                if ready {
+                    s.ended = 0;
                 }
                 s.next_start = now + s.backoff;
                 s.backoff = (s.backoff * 2).min(MAX_BACKOFF);
@@ -255,6 +283,9 @@ impl Modules {
             }
             STATE => {
                 if let Some(s) = self.slots.get_mut(&f.name) {
+                    if m.get("ready") == Some("1") {
+                        s.ended = 0;
+                    }
                     s.state = Some(m.clone());
                 }
                 Some((f.name, m))
@@ -278,6 +309,10 @@ impl Modules {
             out.push_str(&format!("module {name} version={} state={phase} ready={ready} restarts={}\n", s.installed.version, s.restarts));
             for p in s.failed.iter().map(String::as_str).chain(st.into_iter().flat_map(|m| m.all("problem"))) {
                 out.push_str(&format!("module-problem {name} {p}\n"));
+            }
+            let stays = s.child.is_some() && s.started.elapsed() > MAX_BACKOFF;
+            if s.ended >= ENDS && !s.off && !stays {
+                out.push_str(&format!("module-problem {name} ended {} times in a row before it was ready: its log says why\n", s.ended));
             }
             for p in st.into_iter().flat_map(|m| m.all("notice")) {
                 out.push_str(&format!("module-notice {name} {p}\n"));
@@ -344,6 +379,35 @@ mod tests {
         let lines = m.status_lines();
         assert!(lines.contains("module arti version=1 state=waiting"), "{lines}");
         assert!(lines.contains("module-problem arti cannot start: "), "no program, and the status says so: {lines}");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    #[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "a test")]
+    async fn a_module_that_ends_as_it_starts_is_not_still_starting() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = std::env::temp_dir().join(format!("n333-run-std-ends-{}", std::process::id()));
+        let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+        let key = n333_modkit::SourceKey::of_seed(&n333_crypto::Seed::from_bytes([7; 32]));
+        let installed = Installed { name: "arti".into(), version: "1".into(), sha256: [0; 32], key };
+        let slots = BTreeMap::from([("arti".to_string(), Slot::new(installed, false))]);
+        let mut m = Modules { reg: Registry::of_home(&home), home: home.clone(), settings: Vec::new(), forward: None, proxy: None, slots, tx, runs: 0 };
+        let program = m.reg.program("arti");
+        std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+        std::fs::write(&program, "#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut said = Vec::new();
+        while m.slots["arti"].restarts < ENDS {
+            m.slots.get_mut("arti").unwrap().next_start = Instant::now();
+            m.tick();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            said.push((m.slots["arti"].restarts, m.status_lines().contains("module-problem arti ended")));
+        }
+        assert!(said.iter().all(|(n, told)| *told == (*n >= ENDS)), "after the third time, and not before: {said:?}");
+        let ready = FromModule { name: "arti".into(), run: m.slots["arti"].run, frame: Some(Message::new(STATE).with("ready", "1")) };
+        let _ = m.on_frame(ready);
+        assert!(!m.status_lines().contains("module-problem"), "it is up, and nothing is wrong");
         let _ = std::fs::remove_dir_all(&home);
     }
 }
