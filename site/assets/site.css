@@ -93,16 +93,45 @@ main > :last-child {
   height: 14px;
 }
 
-/* The header on one line: seven page names, the feedback button, the language and the theme are
-   wider than a tablet in the longest languages (German needs 1040 px). Under 1152 px the names
-   stand as close as on a phone and the feedback button keeps its icon alone; the wide lockup
-   waits for the width where it fits beside them. */
-@media (min-width: 48em) and (max-width: 71.99em) {
+/* Seven page names, the feedback button, the language and the theme are wider than a tablet in the
+   longest languages. Under 896 px the names have the header's second line, as the shared look gives
+   them under 768; under 1152 px they stand as close as on a phone and the feedback button keeps its
+   icon alone; the wide lockup waits for the width where it fits beside them. 333's own name never
+   gives up its room. */
+.nmt-top-row > .nmt-product {
+  flex: none;
+}
+@media (min-width: 48em) and (max-width: 55.99em) {
+  html:has(.nmt-top .nmt-nav-link) {
+    --bar: calc(var(--hdr) + 32px);
+  }
+  .nmt-top .nmt-top-row {
+    flex-wrap: wrap;
+    row-gap: 0;
+    height: auto;
+  }
+  .nmt-top .nmt-home {
+    height: var(--hdr);
+  }
+  .nmt-top .nmt-nav {
+    order: 99;
+    width: 100%;
+    margin-top: calc(-1 * var(--s-2));
+    padding-bottom: var(--s-1);
+  }
+}
+@media (min-width: 48em) and (max-width: 55.99em) and (pointer: coarse) {
+  html:has(.nmt-top .nmt-nav-link) {
+    --bar: calc(var(--hdr) + 40px);
+  }
+}
+@media (min-width: 56em) and (max-width: 71.99em) {
   .nmt-top .nmt-top-row {
     gap: var(--s-4);
   }
   .nmt-top .nmt-nav {
     gap: var(--s-1);
+    margin-left: 0;
   }
   .nmt-top .nmt-nav-link {
     padding-inline: var(--s-1);
@@ -117,14 +146,6 @@ main > :last-child {
   }
   .nmt-top .nmt-opinion-open > span {
     display: none;
-  }
-}
-@media (min-width: 48em) and (max-width: 51.99em) {
-  .nmt-top .nmt-top-row {
-    gap: var(--s-2);
-  }
-  .nmt-top .nmt-nav {
-    gap: 0;
   }
 }
 @media (min-width: 64em) and (max-width: 81.99em) {

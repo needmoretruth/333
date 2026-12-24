@@ -41,7 +41,7 @@
 .rail a,
 .find,
 .zoom,
-.node-card,
+.node-panel,
 .side .legend {
   pointer-events: auto;
 }
@@ -262,99 +262,39 @@
   transform: translate(-50%, -50%);
 }
 
-/* The chosen node: a shared card at the stage's right, gone when nothing is chosen. As tall as what it says, and as
-   wide as the reader draws its left edge (`--card`, network.js). */
-.node-card {
-  position: absolute;
-  top: var(--s-9);
-  right: var(--edge-x);
-  width: min(var(--card, clamp(344px, 30vw, 440px)), 100% - 2 * var(--edge-x));
+/* The chosen node: the shared side panel, between the stage's top and the running epoch. */
+.node-panel {
+  --_in: var(--edge-x);
+  inset-block-start: var(--s-9);
   max-height: calc(100% - var(--s-9) - var(--run) - var(--s-3));
-  overflow: hidden auto;
-  overscroll-behavior: contain;
 }
-.node-card .edge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: var(--s-4);
-  cursor: ew-resize;
-  touch-action: none;
+/* What the panel lies over does not show at its round corners. */
+@media (min-width: 768px) {
+  .stage:has(> .node-panel:not([hidden])) .side > :not(.zoom) {
+    visibility: hidden;
+  }
 }
-.node-card .edge::after {
-  position: sticky;
-  top: calc(50% - var(--s-5));
-  display: block;
-  width: 4px;
-  height: var(--s-7);
-  margin: var(--s-7) 0 0 var(--s-1);
-  background: var(--edge-strong, var(--edge));
-  border-radius: var(--r-pill);
-  content: "";
-}
-.node-card .edge:hover::after,
-.node-card .edge:focus-visible::after {
-  background: var(--mark-text);
-}
-.node-card[hidden] {
-  display: none;
-}
-.node-card .close {
-  position: absolute;
-  top: var(--s-3);
-  right: var(--s-3);
-}
-.node-card h3 {
-  margin: 0 var(--s-8) var(--s-1) 0;
-  color: var(--fg-strong);
+.node-panel h3 {
   font: 600 var(--t-h4) / 1.25 var(--font-mono);
 }
-.node-card .role {
+.node-panel .role {
   margin: 0 0 var(--s-3);
   color: var(--fg-muted);
   font-size: var(--t-nav);
 }
-.node-card .full {
+.node-panel .full {
   margin: 0 0 var(--s-4);
+  padding-bottom: var(--s-4);
+  border-bottom: 1px solid var(--edge);
   color: var(--fg-muted);
   font: 400 var(--t-meta) / 1.6 var(--font-mono);
   word-break: break-all;
   user-select: all;
 }
-/* A long label never takes the room of what it labels, and a list of names has the whole width under its own. */
-.node-card dl {
-  display: grid;
-  grid-template-columns: fit-content(45%) minmax(0, 1fr);
-  gap: var(--s-3) var(--s-4);
-  margin: 0;
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--edge);
-  font-size: var(--t-nav);
-}
-.node-card dt {
-  color: var(--fg-muted);
-}
-.node-card dd {
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.node-card .names {
-  grid-column: 1 / -1;
-}
-.node-card dd.names {
-  margin-top: calc(-1 * var(--s-2));
-}
-.node-card .links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-}
-.node-card .links .nmt-btn {
+.node-panel [data-pick] {
   font-family: var(--font-mono);
 }
-.node-card .actions {
+.node-panel .actions {
   margin-top: var(--s-5);
 }
 .state {
@@ -583,7 +523,7 @@
 .nodes .who .nmt-badge {
   margin-left: 0;
 }
-.nodes button.name {
+.nodes a.name {
   flex: 1 1 12ch;
   min-width: 12ch;
   text-align: left;
@@ -599,7 +539,7 @@
   cursor: pointer;
 }
 @media (hover: hover) {
-  .nodes button.name:hover {
+  .nodes a.name:hover {
     text-decoration-color: currentColor;
   }
 }
@@ -690,7 +630,7 @@
   }
 }
 /* A phone: the counts above the graph, the epoch and the controls under it, in the page. */
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .stage {
     display: flex;
     flex-direction: column;
@@ -753,7 +693,7 @@
     order: 6;
     padding: var(--s-4) var(--gutter) var(--s-2);
   }
-  .node-card {
+  .node-panel {
     position: relative;
     inset: auto;
     order: 7;
@@ -761,17 +701,7 @@
     max-height: none;
     margin: 0 var(--gutter) var(--s-6);
   }
-  .node-card .edge {
+  .node-panel .nmt-panel-edge {
     display: none;
-  }
-  .node-card dd.names {
-    margin-top: 0;
-  }
-  .node-card dl {
-    grid-template-columns: 1fr;
-    gap: 2px;
-  }
-  .node-card dd {
-    margin-bottom: var(--s-3);
   }
 }

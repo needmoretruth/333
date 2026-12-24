@@ -203,7 +203,7 @@ fn row(node: &Value, words: &Speaker<'_>) -> String {
         },
     );
     format!(
-        "<tr data-id=\"{id}\"><td><span class=\"who\"><button class=\"name name-fit\" type=\"button\" data-pick=\"{id}\">{name}</button>{marks}</span></td>\
+        "<tr data-id=\"{id}\"><td><span class=\"who\"><a class=\"name name-fit\" href=\"?node={id}#node\" data-pick=\"{id}\">{name}</a>{marks}</span></td>\
          <td><span class=\"state\"><i class=\"k {state}\"></i>{}</span></td><td data-l=\"{}\">{created}</td>\
          <td data-l=\"{}\">{prayed}</td><td data-l=\"{}\">{}</td><td data-l=\"{}\">{country}</td></tr>",
         html_escaped(&words.word(state_key(state))),

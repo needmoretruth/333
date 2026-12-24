@@ -83,6 +83,8 @@ const OPINION_WORDS: [(&str, &str); 31] = [
 const OPINION_TITLE: &str = "Send feedback";
 const OPINION_OPEN: &str = ">Feedback<";
 const OPINION_START: &str = r#"data-nmt-opinion="" "#;
+/// Where the button leads in a browser that runs no scripts (the shared design's `noscript`).
+const OPINION_PLAIN: &str = "/_nmt/fb/write?lang=en";
 
 /// Where the shared footer's own band goes: above its row of links.
 const FOOT_LEAD: &str = "<!--nmt:foot-lead-->";
@@ -201,14 +203,19 @@ fn opinion(site: &Path, here: &Speaker<'_>) -> String {
         })
         .collect();
     let title = html_escaped(&here.word("opinion-title"));
+    // The page that takes feedback without scripts is written in English and Korean.
+    let plain = match here.language.tag {
+        "ko" => "/_nmt/fb/write?lang=ko",
+        _ => OPINION_PLAIN,
+    };
     button
         .trim()
         .replace(OPINION_TITLE, &title)
-        .replacen(
+        .replace(
             OPINION_OPEN,
             &format!(">{}<", html_escaped(&here.word("opinion-open"))),
-            1,
         )
+        .replace(OPINION_PLAIN, plain)
         .replacen(
             OPINION_START,
             &format!(
@@ -400,6 +407,14 @@ mod tests {
             ] {
                 assert!(button.contains(&part), "{}: no {part}", language.tag);
             }
+            // Without scripts the button is a link, as much in the page's language.
+            let (_, plain) = button
+                .split_once("<noscript>")
+                .expect("a link without scripts");
+            let lang = if language.tag == "ko" { "ko" } else { "en" };
+            assert!(plain.contains(&format!("href=\"/_nmt/fb/write?lang={lang}\"")));
+            assert!(plain.contains(&format!(">{}<", html_escaped(&here.word("opinion-open")))));
+            assert!(plain.contains(&format!("title=\"{title}\"")));
         }
     }
 

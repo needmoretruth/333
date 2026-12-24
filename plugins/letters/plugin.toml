@@ -2,7 +2,7 @@
 format = 1
 id = "letters"
 name = { en = "Letters", ko = "편지" }
-version = "0.333.4"
+version = "0.333.5"
 about = { en = "Write to any 333 name. It arrives even when their computer was off, and only the two of you can read it.", ko = "333 이름만 알면 편지를 쓸 수 있습니다. 상대 컴퓨터가 꺼져 있어도 닿고, 두 사람만 읽습니다." }
 picture = { en = "pictures/first.en.png", ko = "pictures/first.ko.png" }
 
