@@ -58,7 +58,8 @@ Every text a person reads is either one text (`"Clock"`) or one for each languag
 Say what they will notice, in two or three short sentences with no names of settings:
 "Other believers cannot see your IP address", not "connection = tor, nearby = off".
 
-Optional at the top: `picture = "pictures/one.png"`, shown before it is installed.
+Optional at the top: `picture = "pictures/one.png"`, shown before it is installed. One for each
+language: `picture = { en = "pictures/one.png", ko = "pictures/one.ko.png" }`.
 
 Every module has `id` and `kind`, and can have:
 

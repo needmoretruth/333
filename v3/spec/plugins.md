@@ -189,7 +189,7 @@ section 6):
 |---|---|
 | `333-plugins.txt` | a line `ID JSON` for each, in the order they are shown: `id`, `version`, `name`, `about` |
 | `ID.333plugin` | the plugin, signed with 333's first release key |
-| `ID.png` | its picture |
+| `ID.png`, `ID.ko.png` | its picture, and the one shown in another language |
 
 In the whole copy they are in `plugins/`, so a copy handed on brings them along. The app
 reads the list when its page of plugins is opened, over the way the node goes, and gets a

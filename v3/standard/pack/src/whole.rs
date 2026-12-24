@@ -116,9 +116,12 @@ fn plugins(release: &Path, out: &Path) -> Result {
         return Ok(());
     }
     install(&list, &out.join("plugins").join(PLUGINS), 0o644)?;
-    for f in std::fs::read_dir(release).map_err(at(release))?.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "333plugin")) {
-        for one in [f.clone(), f.with_extension("png")].iter().filter(|p| p.is_file()) {
-            install(one, &out.join("plugins").join(one.file_name().unwrap_or_default()), 0o644)?;
+    let names: Vec<String> = std::fs::read_dir(release).map_err(at(release))?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    for id in names.iter().filter_map(|n| n.strip_suffix(".333plugin")) {
+        // `ID.png`, and `ID.ko.png` of another language.
+        let its = |n: &&String| n.strip_prefix(id).is_some_and(|rest| rest == ".333plugin" || rest.starts_with('.') && rest.ends_with(".png"));
+        for n in names.iter().filter(its) {
+            install(&release.join(n), &out.join("plugins").join(n), 0o644)?;
         }
     }
     Ok(())

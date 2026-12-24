@@ -69,6 +69,15 @@ fn lines(text: &str) -> impl Iterator<Item = (&str, &str)> {
         .filter(|(id, said)| said.starts_with('{') && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-.".contains(&b)))
 }
 
+/// The language the picture at `path` shows the plugin `id` in, if it is one of it:
+/// `ID.png` is in English, `ID.ko.png` in Korean.
+fn language<'a>(path: &'a str, id: &str) -> Option<&'a str> {
+    match path.strip_prefix("plugins/")?.strip_prefix(id)?.strip_suffix(".png")? {
+        "" => Some("en"),
+        rest => rest.strip_prefix('.').filter(|l| (2..=8).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')),
+    }
+}
+
 /// Says each plugin, with where its picture is.
 ///
 /// # Errors
@@ -86,10 +95,12 @@ pub(crate) fn list(share: &Share) -> Result<(), Trouble> {
     for (id, said) in lines(&text) {
         let Some(f) = file(&c, &format!("plugins/{id}.333plugin")) else { continue };
         share.out.say(&format!("plugin {} {said}", f.size), &format!("{id}  {}", mb(f.size)));
-        if let Some(p) = pictures.iter().find(|p| p.path == format!("plugins/{id}.png"))
-            && let Ok(at) = laid(share, &mut c, p)
-        {
-            share.out.say(&format!("picture {id} {}", at.display()), "");
+        for p in &pictures {
+            if let Some(lang) = language(&p.path, id)
+                && let Ok(at) = laid(share, &mut c, p)
+            {
+                share.out.say(&format!("picture {id} {lang} {}", at.display()), "");
+            }
         }
     }
     Ok(())

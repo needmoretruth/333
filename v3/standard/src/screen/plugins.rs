@@ -83,7 +83,6 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add(Label::new(RichText::new(tr(lang, "plugins.title")).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
     ui.add_space(8.0);
     para(ui, &t, tr(lang, "plugins.about"));
-    ui.add_space(t.look.gap_card);
     doing(ui, cx);
     went_wrong(ui, cx);
     if !cx.snap.plugins.plan.plugins.is_empty() {
@@ -115,6 +114,7 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>) {
         _ if to_tor => "plugins.doing.tor",
         _ => return,
     };
+    ui.add_space(t.look.gap_card);
     panel(ui, &t, |ui| {
         ui.add(Label::new(RichText::new(tr(lang, key)).family(strong()).size(t.look.section).color(t.ink)).wrap().selectable(false));
         ui.add_space(12.0);
@@ -124,7 +124,6 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>) {
             para(ui, &t, tr(lang, "plugins.doing.tor.under"));
         }
     });
-    ui.add_space(t.look.gap_card);
 }
 
 /// The sentence of `trouble`, and under it what it is about, for a maker.
@@ -143,6 +142,7 @@ fn trouble(ui: &mut Ui, cx: &Cx<'_>, w: &Trouble) {
 fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
     let Some(w) = cx.snap.plugins.trouble.clone() else { return };
     let (lang, t) = (cx.lang, cx.t);
+    ui.add_space(t.look.gap_card);
     banner(ui, &t, |ui| {
         trouble(ui, cx, &w);
         ui.add_space(12.0);
@@ -150,7 +150,6 @@ fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
             cx.orders.push(Order::Plugin(Ask::Leave));
         }
     });
-    ui.add_space(t.look.gap_card);
 }
 
 /// A file somebody handed over: dropped on the window or chosen.

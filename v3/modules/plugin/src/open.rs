@@ -236,7 +236,7 @@ fn look_into(dir: &Path, m: &Manifest, files: &Files) -> Result<(), String> {
         }
     }
     let shown = m.modules.iter().filter_map(|x| if let Kind::Screen { parts, .. } = &x.what { Some(parts) } else { None });
-    let mut wanted: BTreeSet<String> = shown.flatten().filter_map(|p| p.file().map(str::to_string)).chain(m.picture.clone()).collect();
+    let mut wanted: BTreeSet<String> = shown.flatten().filter_map(|p| p.file().map(str::to_string)).chain(m.pictures()).collect();
     // A program may draw any picture it brought.
     if m.modules.iter().any(|x| matches!(x.what, Kind::Program(_))) {
         wanted.extend(files.keys().filter(|f| crate::pictures::is_one(f)).cloned());

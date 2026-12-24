@@ -155,10 +155,18 @@ pub struct Offer {
     pub name: Text,
     /// What it changes.
     pub about: Text,
-    /// A picture of it, as plain pixels.
-    pub picture: Option<PathBuf>,
+    /// Where a picture of it lies as plain pixels, for each language that has one.
+    pub picture: BTreeMap<String, PathBuf>,
     /// The bytes of its file.
     pub size: u64,
+}
+
+impl Offer {
+    /// Its picture in the language `code`, else in English.
+    #[must_use]
+    pub fn picture_in(&self, code: &str) -> Option<&PathBuf> {
+        self.picture.get(code).or_else(|| self.picture.get("en")).or_else(|| self.picture.values().next())
+    }
 }
 
 /// The plugins 333 made.
@@ -321,14 +329,18 @@ pub fn offers(nano: &Path, home: &Path, said: &str) -> Vec<Offer> {
     let mut all = read_offers(said);
     for o in &mut all {
         // Drawn from plain pixels, as every picture of a plugin.
-        o.picture = o.picture.take().and_then(|p| tool(nano, &["picture".as_ref(), p.as_os_str(), to.as_os_str()]).ok()).map(PathBuf::from);
+        let drawn = |p: PathBuf| tool(nano, &["picture".as_ref(), p.as_os_str(), to.as_os_str()]).ok().map(PathBuf::from);
+        o.picture = std::mem::take(&mut o.picture).into_iter().filter_map(|(lang, p)| Some((lang, drawn(p)?))).collect();
     }
     all
 }
 
 fn read_offers(said: &str) -> Vec<Offer> {
     // Where the pictures lie is said apart, a line each.
-    let picture = |id: &str| said.lines().find_map(|l| l.strip_prefix("picture ")?.strip_prefix(id)?.strip_prefix(' ')).map(PathBuf::from);
+    let picture = |id: &str| -> BTreeMap<String, PathBuf> {
+        let one = |l: &str| l.strip_prefix("picture ")?.strip_prefix(id)?.strip_prefix(' ')?.split_once(' ').map(|(lang, p)| (lang.into(), p.into()));
+        said.lines().filter_map(one).collect()
+    };
     let one = |l: &str| {
         let (size, said) = l.strip_prefix("plugin ")?.split_once(' ')?;
         let v: serde_json::Value = serde_json::from_str(said).ok()?;
@@ -348,12 +360,16 @@ mod tests {
     fn an_offer_reads_and_what_is_none_is_left_out() {
         let said = r#"asking
 plugin 3 {"id":"a","version":"1.0.0","name":{"en":"A","ko":"가"},"about":"b"}
-picture a /p q/a.png
+picture a en /p q/a.png
+picture a ko /p q/a.ko.png
 plugin 3 {"id":"../x"}
 plugin nonsense"#;
         let o = read_offers(said);
         assert_eq!(o.len(), 1);
-        assert!(o.first().is_some_and(|o| o.name.get("ko") == "가" && o.size == 3 && o.picture.as_deref() == Some(Path::new("/p q/a.png"))));
+        assert!(o.first().is_some_and(|o| o.name.get("ko") == "가"
+            && o.size == 3
+            && o.picture_in("ko") == Some(&PathBuf::from("/p q/a.ko.png"))
+            && o.picture_in("fr") == Some(&PathBuf::from("/p q/a.png"))));
         assert_eq!(short("333key:1:0123456789abcdef00"), "0123 4567 89ab cdef");
         assert!(!is_ours(None) && !is_ours(Some("333key:1:00")) && is_ours(n333_modkit::OFFICIAL_KEY));
     }

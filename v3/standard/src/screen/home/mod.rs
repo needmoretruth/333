@@ -651,7 +651,8 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         let (area, _) = ui.allocate_exact_size(vec2(whole, tall), Sense::hover());
         picture(ui, cx, &mut scene, lights, area, &record, &words);
     } else {
-        ui.add_space((room * 0.12).max(18.0));
+        // Words alone stand in the middle, a little up as the eye takes it.
+        ui.add_space(((room - scene.words - foot) * 0.4).max(18.0));
     }
     let from = ui.cursor().top();
     ui.add_space(if wide && words.notice.is_none() { 4.0 } else { 14.0 });

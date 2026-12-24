@@ -26,9 +26,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         return;
     }
     section(ui, &t, tr(lang, "plugins.gallery"));
+    if matches!(cx.snap.plugins.gallery, Gallery::Unasked) {
+        cx.orders.push(Order::Plugin(Ask::Gallery));
+    }
     match &cx.snap.plugins.gallery {
-        Gallery::Unasked => cx.orders.push(Order::Plugin(Ask::Gallery)),
-        Gallery::Asking => {
+        Gallery::Unasked | Gallery::Asking => {
             panel(ui, &t, |ui| {
                 para(ui, &t, tr(lang, "plugins.gallery.asking"));
                 ui.add_space(12.0);
@@ -61,7 +63,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 fn one(ui: &mut Ui, cx: &mut Cx<'_>, o: &Offer) {
     let (lang, t) = (cx.lang, cx.t);
     card(ui, &t, |ui| {
-        if let Some(px) = &o.picture {
+        if let Some(px) = o.picture_in(lang.code()) {
             // To the card's own edges, under its round corners; within cut ones, and
             // where there is no card.
             let round = t.look.card.radius();

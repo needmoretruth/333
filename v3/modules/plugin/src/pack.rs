@@ -80,8 +80,14 @@ pub(crate) fn release(key: &Path, out: &Path, folders: &[&str]) -> Result<String
         told(&m).map_err(|e| format!("{}: {e}", from.display()))?;
         let to = |ending: &str| out.join(format!("{}.{ending}", m.id));
         pack(from, &to(n333_plugin::ENDING), Some(key))?;
-        if let Some(p) = m.picture.as_ref().filter(|p| p.ends_with(".png")) {
-            fs::copy(from.join(p), to("png")).map_err(|e| format!("{p}: {e}"))?;
+        // The one in English is the plugin's; another language has its own beside it.
+        let own = |lang: &str| to(&if lang == "en" { "png".to_string() } else { format!("{lang}.png") });
+        let shown: Vec<(&str, &String)> = match &m.picture {
+            Text::One(p) => vec![("en", p)],
+            Text::Each(by) => by.iter().map(|(lang, p)| (lang.as_str(), p)).collect(),
+        };
+        for (lang, p) in shown.into_iter().filter(|(_, p)| p.ends_with(".png")) {
+            fs::copy(from.join(p), own(lang)).map_err(|e| format!("{p}: {e}"))?;
         }
         let said = serde_json::json!({ "id": m.id, "version": m.version, "name": m.name, "about": m.about });
         list += &format!("{} {said}\n", m.id);

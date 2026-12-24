@@ -528,11 +528,12 @@ fn a_download_goes_on_from_where_it_stopped_and_only_a_signed_copy_stays() {
 
 /// A release with one plugin, its picture and the list of them, in `dir`.
 fn with_plugins(dir: &Path) -> PathBuf {
-    let files: [(&str, &[u8]); 4] = [
+    let files: [(&str, &[u8]); 5] = [
         ("START-HERE.html", b"<p>hello"),
         ("plugins/333-plugins.txt", b"quiet {\"id\":\"quiet\",\"version\":\"1\",\"name\":\"Quiet\",\"about\":\"\"}\ngone {\"id\":\"gone\"}\n"),
         ("plugins/quiet.333plugin", b"the plugin"),
         ("plugins/quiet.png", b"the picture"),
+        ("plugins/quiet.ko.png", b"the Korean one"),
     ];
     let list = List { version: "1.0.1".into(), issued: 21, files: files.iter().map(|(p, b)| File::of(p, b)).collect() };
     std::fs::create_dir_all(dir.join("plugins")).unwrap();
@@ -549,7 +550,7 @@ fn a_plugin_of_333_comes_from_the_release_and_never_past_tor() {
     let dir = fresh("plugins");
     let root = with_plugins(&dir.join("made"));
     let at = |n: &str| if n.starts_with("333-copy") { root.join(n) } else { root.join("plugins").join(n) };
-    let names = [TEXT_NAME, SIG_NAME, "333-plugins.txt", "quiet.333plugin", "quiet.png"];
+    let names = [TEXT_NAME, SIG_NAME, "333-plugins.txt", "quiet.333plugin", "quiet.png", "quiet.ko.png"];
     let mut files: BTreeMap<String, Vec<u8>> = names.iter().map(|n| ((*n).to_string(), std::fs::read(at(n)).unwrap())).collect();
     let url = serve(files.clone());
     files.insert("quiet.333plugin".into(), b"the plugiN".to_vec());
@@ -569,6 +570,7 @@ fn a_plugin_of_333_comes_from_the_release_and_never_past_tor() {
     crate::plugins::list(&share).unwrap();
     let laid = share.dir.join("plugins");
     assert_eq!(std::fs::read(laid.join("quiet.png")).unwrap(), b"the picture");
+    assert_eq!(std::fs::read(laid.join("quiet.ko.png")).unwrap(), b"the Korean one");
     assert!(!laid.join("quiet.333plugin").exists(), "the list alone brings no plugin");
     crate::plugins::get(&share, "quiet").unwrap();
     assert_eq!(std::fs::read(laid.join("quiet.333plugin")).unwrap(), b"the plugin");

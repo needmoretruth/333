@@ -123,7 +123,7 @@ pub(super) fn question(ui: &Ui, cx: &Cx<'_>, q: &Question) -> Option<bool> {
 fn who(ui: &mut Ui, cx: &Cx<'_>, f: &Found) {
     let (lang, t, m) = (cx.lang, cx.t, &f.opened.manifest);
     // On the card it was chosen from, it was seen already.
-    if let Some(p) = m.picture.as_ref().filter(|_| !is_ours(f.key.as_deref())) {
+    if let Some(p) = Some(m.picture.get(cx.lang.code())).filter(|p| !p.is_empty() && !is_ours(f.key.as_deref())) {
         picture(ui, cx, &pixels(&f.dir, p), m.name.get(lang.code()), Some(f32::INFINITY));
         ui.add_space(20.0);
     }

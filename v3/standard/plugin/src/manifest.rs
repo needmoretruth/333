@@ -80,8 +80,8 @@ pub struct Manifest {
     pub maker: String,
     /// The keys (`333key:...`) that may sign its next versions besides its own.
     pub next: Vec<String>,
-    /// A picture of what it looks like.
-    pub picture: Option<String>,
+    /// A picture of what it looks like, or one for each language; empty for none.
+    pub picture: Text,
     /// What it is made of.
     pub modules: Vec<Module>,
 }
@@ -349,7 +349,7 @@ struct Raw {
     #[serde(default)]
     next: Vec<String>,
     #[serde(default)]
-    picture: Option<String>,
+    picture: Text,
     #[serde(default)]
     module: Vec<toml::Table>,
 }
@@ -603,10 +603,20 @@ impl Manifest {
         Ok(())
     }
 
+    /// The files of its picture.
+    #[must_use]
+    pub fn pictures(&self) -> BTreeSet<String> {
+        match &self.picture {
+            Text::One(s) if s.is_empty() => BTreeSet::new(),
+            Text::One(s) => BTreeSet::from([s.clone()]),
+            Text::Each(m) => m.values().cloned().collect(),
+        }
+    }
+
     /// Every file of the plugin it names.
     #[must_use]
     pub fn files(&self) -> BTreeSet<String> {
-        let mut out: BTreeSet<String> = self.picture.iter().cloned().collect();
+        let mut out = self.pictures();
         let mut put = |t: &Text| match t {
             Text::One(s) => {
                 out.insert(s.clone());
