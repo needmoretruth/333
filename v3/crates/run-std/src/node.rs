@@ -250,9 +250,11 @@ pub async fn run(home: Home) -> io::Result<()> {
     run_until(home, None).await
 }
 
-/// Joins by the invitation of the settings, while the node knows no network.
+/// Joins by the invitation of the settings, until the node knows anybody else of its
+/// network. (Until 0.333.4 only while it knew no network: a release pins the genesis
+/// of 333, so it never dialled whoever invited it.)
 fn join_first(engine: &mut Node, s: &crate::home::Settings) -> io::Result<()> {
-    if let Some(j) = s.join.as_deref().filter(|_| engine.genesis().is_none()) {
+    if let Some(j) = s.join.as_deref().filter(|_| engine.genesis().is_none() || !engine.knows_others()) {
         let (pin, addr) = j.split_once('@').ok_or(io::ErrorKind::InvalidInput)?;
         engine.join(addr.to_string(), pin.to_string());
     }

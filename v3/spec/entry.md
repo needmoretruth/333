@@ -152,7 +152,7 @@ show it. Names are not resolved. The user gives the file with `--contacts PATH`.
 
 ## 8. First contacts (default)
 
-While a node knows the genesis, is not joining by invitation, and no node it chose
+While a node knows the genesis and no node it chose
 to dial on its network said Hello for two epochs, it consults its entry sources:
 same-segment beacons, a DHT walk from seed addresses, the mainline rendezvous,
 meeting points and a contact file. Every eighth of an epoch it dials at most 9
@@ -163,7 +163,9 @@ identity does not count as a contact, so none of them can quiet the sources.
 
 With one source only, the node still enters, through at most 3 contacts.
 
-A node that just joined by invitation also consults its sources, with the same
+A node invited to the network whose genesis it already knows dials its inviter
+and its sources side by side: an inviter that is away does not keep it out. A node
+that just joined by invitation also consults its sources, with the same
 share per source, until one of them gives it a first contact (two epochs at
 most), so a hostile inviter is not its only view (design 2.8 rule 1).
 
