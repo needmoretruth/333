@@ -45,7 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           want="${GITHUB_REF_NAME#v}"
-          for f in v3/Cargo.toml v3/modules/Cargo.toml v3/standard/Cargo.toml v3/standard/pack/Cargo.toml v3/standard/install/Cargo.toml v3/firmware/Cargo.toml; do
+          for f in v3/Cargo.toml v3/modules/Cargo.toml v3/standard/Cargo.toml v3/standard/pack/Cargo.toml v3/standard/install/Cargo.toml v3/standard/plugin/Cargo.toml v3/firmware/Cargo.toml; do
             have="$(sed -n -E '/^\[(workspace\.)?package\]/,/^\[/{s/^version = "(.*)"/\1/p}' "$f")"
             [ "$have" = "$want" ] || { echo "$f says $have, the tag says $want"; exit 1; }
           done
@@ -66,6 +66,8 @@ jobs:
           **Checking a file.** `sha256sum -c SHA256SUMS --ignore-missing` says `OK` beside each file that is byte for byte the one attached here. `gh attestation verify FILE --repo needmoretruth/333` says this repository's workflows built it, and from which commit. 333-nano and its modules check the signed manifest themselves before they install or update anything.
 
           **Giving it to someone.** `333-copy.zip` is all of this in one file: every installer, the programs, the source and the writings, for a person without the internet. 333 Standard makes a file for one kind of computer, or this one, under Export the app as a file; on a server it is `333-nano share export WHAT FOLDER`. `333-app.txt` lists the files of the installed apps, so 333 can check an app handed over as it was installed.
+
+          **Plugins.** `*.333plugin` are the plugins 333 made, each with its pictures and listed in `333-plugins.txt`. 333 Standard installs them under Settings, Plugins, or from the file with no internet.
 
           The notices of the other people's code these programs carry are in `THIRD-PARTY.md`.
           NOTES
