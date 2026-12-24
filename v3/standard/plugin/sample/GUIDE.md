@@ -7,7 +7,7 @@ one sentence of what is wanted. Nothing else about the app has to be known.
 **If you are the AI:** make a folder with the files of the plugin, `plugin.toml`
 at its top. Use only names written on this page: a wrong name is an error, and
 the app says which. Prefer the simplest kind of module that does what was asked:
-`settings`, `remove`, `manual`, `words` and a `screen` without a program need no
+`settings`, `remove`, `manual`, `words` `look` and a `screen` without a program need no
 code. Write every text the user reads in their language, and in English too when
 you can. Tell the user: "In 333 Standard open Settings, Plugins, and press
 'Choose a folder' beside 'Try a plugin from its folder'." If you cannot write
@@ -23,7 +23,8 @@ my-plugin/
 ```
 
 File names use letters, digits, `-`, `_`, `.` and `/`. Text files are UTF-8.
-Files `plugin.toml` does not name are left out of the plugin.
+Everything in the folder goes into the plugin's file, but `GUIDE.md` and `english.txt`.
+Put the licence of a font or a picture beside it.
 
 To hand it to others, use "Save what is on as one file" in the same place, or zip
 the folder's contents (`plugin.toml` at the top of the zip) and name the file
@@ -118,6 +119,25 @@ The page starts with `# Title`; more headings start with `##`. It can have
 paragraphs with an empty line between them, lists (`- ` or `1. `), `**bold**`,
 `` `code` ``, links, tables of two columns, and pictures of the plugin on a line of
 their own: `![what it shows](pictures/one.png)`. HTML is not drawn.
+
+## kind = "look"
+
+Changes how the window looks and moves: colours, fonts, sizes, corners, where the menu
+is, the picture of the first screen. It is a folder of the plugin with a `look.toml` and
+the fonts and pictures that file names. Of several plugins with a look the one highest
+in the list is worn.
+
+```toml
+[[module]]
+id = "look"
+kind = "look"
+folder = "look"
+```
+
+While the plugin is open from its folder, a saved change shows within a second, and a bar
+in the window says which line of `look.toml` is wrong.
+
+{LOOK}
 
 ## kind = "words"
 

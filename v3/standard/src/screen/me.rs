@@ -11,7 +11,6 @@ use super::Cx;
 use crate::catalog::{count, say, tr};
 use crate::status::Name;
 use crate::ui::fonts;
-use crate::ui::tokens;
 use crate::ui::widgets::{self, divider, info, para};
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{FontFamily, FontId, Id, Label, RichText, Ui};
@@ -45,52 +44,68 @@ fn hash_line(ui: &mut Ui, cx: &Cx<'_>, n: &Name, size: f32) {
     ui.add(Label::new(job).selectable(false));
 }
 
+fn about_id() -> Id {
+    Id::unique("about-my-name")
+}
+
+/// The "i" of this node's name.
+pub(super) fn ask(ui: &mut Ui, cx: &Cx<'_>) {
+    let open = ui.data(|d| d.get_temp::<bool>(about_id())).unwrap_or(false);
+    if info(ui, &cx.t, about_id().with("i"), open, tr(cx.lang, "info")).clicked() {
+        ui.data_mut(|d| d.insert_temp(about_id(), !open));
+    }
+}
+
+/// What the "i" of this node's name opens.
+pub(super) fn answer(ui: &mut Ui, cx: &Cx<'_>) {
+    if ui.data(|d| d.get_temp::<bool>(about_id())).unwrap_or(false) {
+        ui.add_space(8.0);
+        para(ui, &cx.t, tr(cx.lang, "name.hash"));
+    }
+}
+
 /// One of this node's names.
 fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name, first: bool) {
     let (lang, t) = (cx.lang, cx.t);
-    let id = Id::unique("about-my-name");
-    let mut open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    // Under a title of its own the page has said what this is.
+    let first = first && t.look.heads == crate::ui::look::Heads::Card;
     if first {
         widgets::row(
             ui,
             30.0,
             |ui| {
-                widgets::line(ui, RichText::new(tr(lang, "names.own")).size(tokens::META).color(t.faint));
-                if info(ui, &t, id.with("i"), open, tr(lang, "info")).clicked() {
-                    open = !open;
-                }
+                widgets::line(ui, RichText::new(tr(lang, "names.own")).size(t.look.meta).color(t.faint));
+                ask(ui, cx);
             },
             |_| (),
         );
     } else {
         ui.add_space(14.0);
     }
-    hash_line(ui, cx, n, tokens::FIGURE);
+    hash_line(ui, cx, n, t.look.figure);
     widgets::row(
         ui,
-        tokens::CONTROL_SM,
+        t.look.control_sm,
         |ui| {
-            widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(tokens::META).color(t.ink));
+            widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(t.look.meta).color(t.ink));
         },
         |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
     );
     if n.threes > n333_wire::MARK_STEP {
         ui.add_space(4.0);
         let tries = count(16_u64.saturating_pow(u32::from(n.threes)));
-        widgets::note(ui, RichText::new(say(lang, "name.rare", &[&tries])).size(tokens::META).color(t.dim));
+        widgets::note(ui, RichText::new(say(lang, "name.rare", &[&tries])).size(t.look.meta).color(t.dim));
     }
-    if first && open {
-        ui.add_space(8.0);
-        para(ui, &t, tr(lang, "name.hash"));
+    if first {
+        answer(ui, cx);
     }
-    ui.data_mut(|d| d.insert_temp(id, open));
 }
 
 /// The card, over the node's state.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     let own: Vec<Name> = cx.snap.status.iter().flat_map(|s| s.names.iter().filter(|n| n.own).cloned()).collect();
-    ui.add_space(f32::from(tokens::CARD_X));
+    ui.add_space(f32::from(t.look.card_x));
     widgets::card(ui, &t, |ui| {
         if !own.is_empty() {
             ui.add_space(10.0);

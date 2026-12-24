@@ -15,6 +15,42 @@ const HANGUL_MEDIUM: &[u8] = include_bytes!("../../fonts/PlexKR-500.ttf");
 const HANGUL_STRONG: &[u8] = include_bytes!("../../fonts/PlexKR-600.ttf");
 const MONO: &[u8] = include_bytes!("../../fonts/Mono-400.ttf");
 
+/// The name each file is called by, and the file.
+const FILES: [(&str, &[u8]); 7] = [
+    ("text", TEXT),
+    ("text-medium", TEXT_MEDIUM),
+    ("text-strong", TEXT_STRONG),
+    ("hangul", HANGUL),
+    ("hangul-medium", HANGUL_MEDIUM),
+    ("hangul-strong", HANGUL_STRONG),
+    ("mono", MONO),
+];
+
+/// The families of a look as its file names them, and the app's own fonts of each:
+/// the first that has a letter draws it, so they stand behind a look's.
+pub(super) const FAMILIES: [(&str, &[&str]); 4] = [
+    ("text", &["text", "hangul"]),
+    ("medium", &["text-medium", "hangul-medium", "hangul"]),
+    ("strong", &["text-strong", "hangul-strong", "hangul"]),
+    ("mono", &["mono", "text", "hangul"]),
+];
+
+/// The app's own fonts of the family `name`.
+pub(super) fn carried(name: &str) -> Option<&'static [&'static str]> {
+    FAMILIES.iter().find(|(n, _)| *n == name).map(|(_, names)| *names)
+}
+
+/// The file called `name`.
+pub(super) fn bytes(name: &str) -> Option<&'static [u8]> {
+    FILES.iter().find(|(n, _)| *n == name).map(|(_, b)| *b)
+}
+
+/// The app's own text, whatever look is worn: for what must be read in any.
+#[must_use]
+pub fn plain() -> FontFamily {
+    FontFamily::Name("plain".into())
+}
+
 /// The semibold family (600): headings, the state line, figures.
 #[must_use]
 pub fn strong() -> FontFamily {
@@ -35,37 +71,26 @@ pub fn figure() -> FontFamily {
     strong()
 }
 
-/// Every font and family the window uses, and those of plugins, `added`, for the
-/// letters the app's own have none for. Each was read through when it was opened.
-#[must_use]
-pub fn definitions(added: &[std::path::PathBuf]) -> FontDefinitions {
-    let mut fonts = FontDefinitions::empty();
-    let faces = [
-        ("text", TEXT),
-        ("text-medium", TEXT_MEDIUM),
-        ("text-strong", TEXT_STRONG),
-        ("hangul", HANGUL),
-        ("hangul-medium", HANGUL_MEDIUM),
-        ("hangul-strong", HANGUL_STRONG),
-        ("mono", MONO),
-    ];
-    for (name, bytes) in faces {
+/// `fonts` with the app's own behind them, in these `families` ([`FAMILIES`]).
+pub(super) fn with(mut fonts: FontDefinitions, families: Vec<Vec<String>>) -> FontDefinitions {
+    for (name, bytes) in FILES {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
     }
-    let mut more = Vec::new();
-    for at in added {
-        if let Ok(bytes) = std::fs::read(at) {
-            let name = at.to_string_lossy().into_owned();
-            fonts.font_data.insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
-            more.push(name);
-        }
+    let own = FAMILIES.map(|(_, names)| names.iter().map(|n| (*n).to_string()).collect::<Vec<_>>());
+    let [text, ..] = own.clone();
+    fonts.families.insert(plain(), text);
+    let all = [FontFamily::Proportional, medium(), strong(), FontFamily::Monospace];
+    let mut given = families.into_iter();
+    for (family, names) in all.into_iter().zip(own) {
+        fonts.families.insert(family, given.next().filter(|n| !n.is_empty()).unwrap_or(names));
     }
-    let family = |faces: &[&str]| faces.iter().map(|f| (*f).to_string()).chain(more.iter().cloned()).collect::<Vec<_>>();
-    fonts.families.insert(FontFamily::Proportional, family(&["text", "hangul"]));
-    fonts.families.insert(medium(), family(&["text-medium", "hangul-medium", "hangul"]));
-    fonts.families.insert(strong(), family(&["text-strong", "hangul-strong", "hangul"]));
-    fonts.families.insert(FontFamily::Monospace, family(&["mono", "text", "hangul"]));
     fonts
+}
+
+/// The fonts of the app's own look.
+#[must_use]
+pub fn own() -> FontDefinitions {
+    with(FontDefinitions::empty(), Vec::new())
 }
 
 #[cfg(test)]
@@ -93,8 +118,24 @@ mod tests {
                 catalog.push_str(&crate::manual::words(b));
             }
         }
+        // What only another look says, and what is said of looks, is in the regular face.
+        let catalog: String = catalog.lines().filter(|l| !l.starts_with("pillar.") && !l.starts_with("looks.")).collect();
         assert!(lacks(HANGUL, "가힣똠").is_empty(), "the regular face keeps every syllable");
         assert_eq!(lacks(HANGUL_STRONG, &catalog), Vec::<char>::new(), "run n333-pack fonts again");
         assert_eq!(lacks(HANGUL_MEDIUM, &catalog), Vec::<char>::new(), "run n333-pack fonts again");
     }
+}
+
+/// `fonts` with those of plugins, `added`, behind every family, for the letters none
+/// of its own has. Each was read through when it was opened.
+#[must_use]
+pub fn behind(mut fonts: FontDefinitions, added: &[std::path::PathBuf]) -> FontDefinitions {
+    for at in added {
+        if let Ok(bytes) = std::fs::read(at) {
+            let name = at.to_string_lossy().into_owned();
+            fonts.font_data.insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
+            fonts.families.values_mut().for_each(|f| f.push(name.clone()));
+        }
+    }
+    fonts
 }

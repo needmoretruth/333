@@ -10,7 +10,6 @@ use crate::catalog::{Lang, count, say, tr};
 use crate::link::{Order, renames};
 use crate::plugins::{Answers, Ask, Found, is_ours, pixels, short};
 use crate::ui::fonts::strong;
-use crate::ui::tokens;
 use crate::ui::widgets::{ask, banner, button, card, choices, divider, note, option, para, section};
 use egui::{Id, Label, RichText, Ui};
 use n333_plugin::store::{Ask as Question, Refused};
@@ -46,7 +45,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found) {
     if named {
         name(ui, cx, &mut a);
     }
-    ui.add_space(tokens::GAP_CARD);
+    ui.add_space(t.look.gap_card);
     if !is_ours(f.key.as_deref()) {
         para(ui, &t, tr(lang, "plugins.own_risk"));
         ui.add_space(14.0);
@@ -105,13 +104,13 @@ fn who(ui: &mut Ui, cx: &Cx<'_>, f: &Found) {
         picture(ui, cx, &pixels(&f.dir, p), m.name.get(lang.code()), Some(f32::INFINITY));
         ui.add_space(20.0);
     }
-    ui.add(Label::new(RichText::new(m.name.get(lang.code())).family(strong()).size(tokens::PAGE_TITLE).color(t.ink)).wrap());
+    ui.add(Label::new(RichText::new(m.name.get(lang.code())).family(strong()).size(t.look.page_title).color(t.ink)).wrap());
     ui.add_space(6.0);
     para(ui, &t, &maker(cx, f));
     let about: String = m.about.get(lang.code()).chars().take(LONG).collect();
     if !about.is_empty() {
         ui.add_space(14.0);
-        note(ui, RichText::new(about).size(tokens::TEXT).line_height(Some(26.0)).color(t.ink));
+        note(ui, RichText::new(about).size(t.look.text).line_height(Some(26.0)).color(t.ink));
     }
     ui.add_space(22.0);
 }
@@ -139,7 +138,7 @@ fn refused(ui: &mut Ui, cx: &mut Cx<'_>, why: Refused) {
         Refused::OtherMaker => "plugins.refused.other",
     };
     banner(ui, &t, |ui| {
-        note(ui, RichText::new(tr(lang, key)).size(tokens::TEXT).color(t.ink));
+        note(ui, RichText::new(tr(lang, key)).size(t.look.text).color(t.ink));
         ui.add_space(12.0);
         if button(ui, &t, tr(lang, "plugins.close"), false, true).clicked() {
             cx.orders.push(Order::Plugin(Ask::Leave));
@@ -168,7 +167,7 @@ fn changes(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
             if what.len() > NAMED {
                 words = say(lang, "plugins.more", &[&words, &count((what.len() - NAMED) as u64)]);
             }
-            let first = RichText::new(tr(lang, key)).family(strong()).size(tokens::TEXT).color(if *key == "plugins.unknowns" { t.quiet } else { t.seal_ink });
+            let first = RichText::new(tr(lang, key)).family(strong()).size(t.look.text).color(if *key == "plugins.unknowns" { t.quiet } else { t.seal_ink });
             ui.horizontal_top(|ui| {
                 let wide = if lang == Lang::Ko { 60.0 } else { 84.0 };
                 ui.allocate_ui(egui::vec2(wide, 24.0), |ui| {
@@ -176,7 +175,7 @@ fn changes(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
                     ui.add(Label::new(first).selectable(false));
                 });
                 ui.vertical(|ui| {
-                    note(ui, RichText::new(words).size(tokens::TEXT).line_height(Some(25.0)).color(t.ink));
+                    note(ui, RichText::new(words).size(t.look.text).line_height(Some(25.0)).color(t.ink));
                 });
             });
             ui.add_space(13.0);
@@ -197,7 +196,7 @@ fn allows(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
                 divider(ui, &t);
             }
             ui.add_space(14.0);
-            note(ui, RichText::new(a).size(tokens::TEXT).color(t.ink));
+            note(ui, RichText::new(a).size(t.look.text).color(t.ink));
             ui.add_space(14.0);
         }
     });

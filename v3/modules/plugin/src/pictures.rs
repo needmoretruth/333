@@ -25,9 +25,8 @@ pub(crate) fn one(file: &Path, to: &Path) -> Result<String, String> {
     Ok(to.join(DIR).join(name).display().to_string())
 }
 
-/// Writes the pixels of the picture `name` in `dir`: its width and height, 4 bytes
-/// each, the most significant first, then red, green, blue and alpha of each pixel.
-pub(crate) fn turn(dir: &Path, name: &str) -> Result<(), String> {
+/// The picture `name` in `dir`, read whole within its limits.
+pub(crate) fn read(dir: &Path, name: &str) -> Result<image::DynamicImage, String> {
     let wrong = |e: String| format!("{name}: {e}");
     if !is_one(name) {
         return Err(wrong("a picture is a PNG or a JPEG".into()));
@@ -38,7 +37,13 @@ pub(crate) fn turn(dir: &Path, name: &str) -> Result<(), String> {
     (most.max_image_width, most.max_image_height) = (Some(limits::PICTURE_SIDE), Some(limits::PICTURE_SIDE));
     most.max_alloc = Some(u64::from(limits::PICTURE_SIDE) * u64::from(limits::PICTURE_SIDE) * 8);
     r.limits(most);
-    let mut p = r.decode().map_err(|e| wrong(format!("{e} (a picture has at most {0} x {0} pixels)", limits::PICTURE_SIDE)))?;
+    r.decode().map_err(|e| wrong(format!("{e} (a picture has at most {0} x {0} pixels)", limits::PICTURE_SIDE)))
+}
+
+/// Writes the pixels of the picture `name` in `dir`: its width and height, 4 bytes
+/// each, the most significant first, then red, green, blue and alpha of each pixel.
+pub(crate) fn turn(dir: &Path, name: &str) -> Result<(), String> {
+    let mut p = read(dir, name)?;
     if p.width().max(p.height()) > SHOWN {
         p = p.resize(SHOWN, SHOWN, image::imageops::FilterType::Triangle);
     }
@@ -47,7 +52,7 @@ pub(crate) fn turn(dir: &Path, name: &str) -> Result<(), String> {
     out.extend_from_slice(p.as_raw());
     let to = dir.join(DIR).join(name);
     let made = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&to, out));
-    made.map_err(|e| wrong(e.to_string()))
+    made.map_err(|e| format!("{name}: {e}"))
 }
 
 #[cfg(test)]

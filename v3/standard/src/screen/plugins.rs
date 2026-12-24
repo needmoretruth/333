@@ -17,7 +17,6 @@ use crate::catalog::{say, tr};
 use crate::link::Order;
 use crate::plugins::{Ask, Doing, Trouble};
 use crate::ui::fonts::strong;
-use crate::ui::tokens;
 use crate::ui::widgets::{self, banner, button, card, note, panel, para, section, wait_run};
 use egui::{Id, Label, RichText, Ui};
 use n333_plugin::names;
@@ -48,7 +47,7 @@ pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let on = cx.snap.plugins.plan.plugins.iter().filter(|p| p.entry.on).count();
     let about = if on == 0 { tr(lang, "plugins.about").to_string() } else { say(lang, "plugins.about.on", &[&crate::catalog::count(on as u64)]) };
-    ui.add_space(tokens::GAP_CARD);
+    ui.add_space(t.look.gap_card);
     // The first line of the card; under it the pages plugins bring.
     let pressed = card(ui, &t, |ui| {
         explained(ui, cx, "plugins.title", tr(lang, "plugins.title"), &about, |ui| button(ui, &t, tr(lang, "plugins.open"), false, true).clicked())
@@ -112,7 +111,7 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>) {
         _ => return,
     };
     panel(ui, &t, |ui| {
-        ui.add(Label::new(RichText::new(tr(lang, key)).family(strong()).size(tokens::SECTION).color(t.ink)).wrap().selectable(false));
+        ui.add(Label::new(RichText::new(tr(lang, key)).family(strong()).size(t.look.section).color(t.ink)).wrap().selectable(false));
         ui.add_space(12.0);
         wait_run(ui, &t);
         if key == "plugins.doing.tor" {
@@ -120,18 +119,18 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>) {
             para(ui, &t, tr(lang, "plugins.doing.tor.under"));
         }
     });
-    ui.add_space(tokens::GAP_CARD);
+    ui.add_space(t.look.gap_card);
 }
 
 /// The sentence of `trouble`, and under it what it is about, for a maker.
 fn trouble(ui: &mut Ui, cx: &Cx<'_>, w: &Trouble) {
     let (lang, t) = (cx.lang, cx.t);
     let whole = say(lang, w.key, &[&w.about]);
-    note(ui, RichText::new(&whole).size(tokens::TEXT).color(t.ink));
+    note(ui, RichText::new(&whole).size(t.look.text).color(t.ink));
     // Where the sentence has no place for it: a maker needs it word for word.
     if !w.about.is_empty() && !tr(lang, w.key).contains("{}") {
         ui.add_space(4.0);
-        ui.add(Label::new(RichText::new(&w.about).size(tokens::META).color(t.dim)).wrap());
+        ui.add(Label::new(RichText::new(&w.about).size(t.look.meta).color(t.dim)).wrap());
     }
 }
 
@@ -146,7 +145,7 @@ fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
             cx.orders.push(Order::Plugin(Ask::Leave));
         }
     });
-    ui.add_space(tokens::GAP_CARD);
+    ui.add_space(t.look.gap_card);
 }
 
 /// A file somebody handed over: dropped on the window or chosen.
@@ -171,12 +170,12 @@ fn hand_over(ui: &mut Ui, cx: &mut Cx<'_>) {
             } else {
                 "plugins.file.choose.about"
             };
-            note(ui, RichText::new(tr(lang, key)).size(tokens::TEXT).color(t.ink));
+            note(ui, RichText::new(tr(lang, key)).size(t.look.text).color(t.ink));
             ui.add_space(4.0);
             para(ui, &t, tr(lang, "plugins.file.offline"));
         };
         let press = tr(lang, "plugins.file.choose");
-        let pressed = beside(ui, words, widgets::button_width(ui, press), |ui| button(ui, &t, press, false, true).clicked());
+        let pressed = beside(ui, words, widgets::button_width(ui, &t, press), |ui| button(ui, &t, press, false, true).clicked());
         if pressed {
             choose::ask(ui, id, press, true);
         }

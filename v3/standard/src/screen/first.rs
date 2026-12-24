@@ -141,9 +141,9 @@ fn saved(ui: &Ui, cx: &mut Cx<'_>) -> Option<Saved> {
 
 fn heading(ui: &mut Ui, cx: &Cx<'_>, title: &str, about: &str) {
     ui.add_space(28.0);
-    ui.add(Label::new(RichText::new(tr(cx.lang, title)).family(strong()).size(tokens::HERO).color(cx.t.ink)).wrap().selectable(false));
+    ui.add(Label::new(RichText::new(tr(cx.lang, title)).family(strong()).size(cx.t.look.hero).color(cx.t.ink)).wrap().selectable(false));
     ui.add_space(10.0);
-    ui.add(Label::new(RichText::new(tr(cx.lang, about)).size(tokens::TEXT).color(cx.t.dim)).wrap().selectable(false));
+    ui.add(Label::new(RichText::new(tr(cx.lang, about)).size(cx.t.look.text).color(cx.t.dim)).wrap().selectable(false));
 }
 
 /// The step itself: the names saved here, if there are some, then the way to
@@ -158,6 +158,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         return;
     };
+    super::home::threshold(ui, cx);
     let mut choice = saved.picked(ui.data(|d| d.get_temp::<Choice>(choice_id())));
     if saved.names.is_empty() {
         heading(ui, cx, "first.title", "first.about");
@@ -243,7 +244,7 @@ pub(super) fn has_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
 pub(super) fn foot(ui: &mut Ui, cx: &Cx<'_>) {
     let Some(foot) = standing_foot(ui) else { return };
     // Under the page's column, in its middle.
-    let width = ui.available_width().min(tokens::PAGE_WIDTH);
+    let width = ui.available_width().min(cx.t.look.page_width);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
         ui.add_space((ui.available_width() - width) / 2.0);
@@ -268,7 +269,7 @@ fn bar(ui: &mut Ui, cx: &Cx<'_>, foot: Foot) {
         52.0,
         |ui| {
             if foot.hint {
-                widgets::note(ui, RichText::new(tr(lang, "first.pick")).size(tokens::META).color(t.dim));
+                widgets::note(ui, RichText::new(tr(lang, "first.pick")).size(t.look.meta).color(t.dim));
             }
         },
         |ui| button(ui, &t, tr(lang, foot.key), true, foot.ready).clicked(),
@@ -299,7 +300,7 @@ fn damaged(ui: &mut Ui, cx: &Cx<'_>, saved: &Saved) {
     widgets::banner(ui, &t, |ui| {
         for line in from_nano(lang, &saved.damaged.join("\n")).lines() {
             let path = std::path::Path::new(line).is_absolute();
-            let (font, ink) = if path { (FontId::monospace(tokens::META), t.dim) } else { (FontId::proportional(tokens::LABEL), t.ink) };
+            let (font, ink) = if path { (FontId::monospace(t.look.meta), t.dim) } else { (FontId::proportional(t.look.label), t.ink) };
             let mut job = LayoutJob::simple(line.into(), font, ink, ui.available_width());
             // A path has no words to keep whole.
             job.wrap.break_anywhere = path;
@@ -406,7 +407,7 @@ fn looking(ui: &mut Ui, cx: &Cx<'_>) {
     let saved = ui.data(|d| d.get_temp::<Saved>(saved_id())).unwrap_or_default();
     ui.add_space(20.0);
     if let Some(Choice::Saved(name)) = saved.picked(choice) {
-        widgets::note(ui, RichText::new(name).family(egui::FontFamily::Monospace).size(tokens::META).color(t.ink));
+        widgets::note(ui, RichText::new(name).family(egui::FontFamily::Monospace).size(t.look.meta).color(t.ink));
         ui.add_space(16.0);
     }
     widgets::wait_run(ui, &t);
@@ -429,7 +430,7 @@ fn others(ui: &mut Ui, cx: &Cx<'_>, making: bool, pick: Option<Pick>) -> Option<
     let typed = !text.trim().is_empty();
     let join = row(
         ui,
-        tokens::ROW + 8.0,
+        t.look.row + 8.0,
         |ui| {
             field(ui, &t, &mut text, "PIN@IP:PORT", ui.available_width(), 1);
         },
@@ -453,8 +454,8 @@ fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str, title: &str) {
     let (lang, t) = (cx.lang, cx.t);
     if let Some(d) = ended(cx, kind).filter(|d| !d.ok) {
         ui.add_space(12.0);
-        ui.add(Label::new(RichText::new(tr(lang, title)).family(strong()).size(tokens::META).color(t.bad)).selectable(false));
-        ui.add(Label::new(RichText::new(crate::catalog::from_nano(lang, &d.said)).size(tokens::META).color(t.bad)).wrap());
+        ui.add(Label::new(RichText::new(tr(lang, title)).family(strong()).size(t.look.meta).color(t.bad)).selectable(false));
+        ui.add(Label::new(RichText::new(crate::catalog::from_nano(lang, &d.said)).size(t.look.meta).color(t.bad)).wrap());
     }
 }
 
@@ -469,7 +470,7 @@ fn restore(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<Secret> {
     let typed = text.contains("333backup1");
     let go = row(
         ui,
-        tokens::ROW + 8.0,
+        t.look.row + 8.0,
         |ui| {
             field(ui, &t, &mut text, "333backup1 ...", ui.available_width(), 1);
         },

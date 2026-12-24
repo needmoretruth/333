@@ -55,12 +55,16 @@ notify-rust = "=4.18.2"
 resvg = { version = "0.50", default-features = false }
 # The times on the first screen, in the desktop's time zone. MIT or Unlicense.
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
+# Reads the file of a look (`v3/spec/look.md`) with the place of each value. MIT or Apache-2.0.
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
+# Looks a font of a look through before the toolkit is given it, and takes its 3
+# (already in the build through egui's text). MIT or Apache-2.0.
+skrifa = "0.44"
+# The pictures of a look (already in the build through eframe's icons). MIT or Apache-2.0.
+png = "0.18"
 
 [dev-dependencies]
 n333-rules = { path = "../crates/rules" }
-# Reads the carried fonts' character maps in a test (already in the build through
-# egui's text; MIT or Apache-2.0).
-skrifa = "0.44"
 
 [lints]
 workspace = true

@@ -4,10 +4,11 @@
 //! ([`super::update`]), and from the name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, explained, manual, me, names, parts, plugins, read, share, tag, update, way};
+use super::{Cx, backup, chrome, explained, heads, manual, me, names, parts, plugins, read, share, tag, update, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::logo;
+use crate::ui::look::{Heads, Picture};
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, card, divider, edge_button, section};
 use egui::{Align, FontFamily, Id, Rect, RichText, Ui, vec2};
@@ -95,12 +96,39 @@ pub(super) fn is_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     current(ui, cx) == Page::Main
 }
 
+/// The way of the menu the open page belongs to.
+pub(super) fn section_of(ui: &Ui, cx: &Cx<'_>) -> Page {
+    match current(ui, cx) {
+        Page::Share | Page::Read | Page::Update => Page::Settings,
+        Page::Backup => Page::Name,
+        page => page,
+    }
+}
+
+/// Goes to `page` from wherever the user is, the manual too.
+pub(super) fn go(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
+    if current(ui, cx) == Page::Backup {
+        backup::close(ui, cx);
+    }
+    manual::leave(ui.ctx());
+    open(ui, page);
+}
+
+/// Whether the window has room for the ways to the pages down its left.
+pub(super) fn aside(ctx: &egui::Context) -> bool {
+    let whole = ctx.content_rect().size();
+    whole.x >= 820.0 && whole.y >= 600.0
+}
+
 /// Draws the open page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
-    ui.add_space(12.0);
+    let line = !chrome::has_header(cx);
+    // The ways that are always there lead back from a page of their own.
+    let deep = matches!(page, Page::Share | Page::Read | Page::Backup | Page::Update | Page::Plugins);
+    ui.add_space(if line && !deep { 20.0 } else { 12.0 });
     // The writings have a page of their own under the list: back leads there first.
-    if edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui)) {
+    if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui)) {
         if page == Page::Backup {
             backup::close(ui, cx);
         }
@@ -112,6 +140,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         open(ui, back);
     }
     ui.add_space(8.0);
+    if let Some((_, key)) = DOORS.iter().find(|(p, _)| *p == page) {
+        heads::show(ui, cx, page, key);
+    }
     match page {
         Page::Name => {
             me::show(ui, cx);
@@ -119,7 +150,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Page::Believers => believers(ui, cx),
         Page::Way => way::show(ui, cx),
         Page::Settings => {
-            section(ui, &cx.t, tr(cx.lang, "home.settings"));
+            heads::title(ui, cx, "home.settings");
+            if cx.t.look.heads != Heads::Card {
+                ui.add_space(f32::from(cx.t.look.card_x) + 8.0);
+            }
             super::settings(ui, cx);
         }
         Page::Share => share::show(ui, cx),
@@ -141,19 +175,29 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 /// The header's ways to the pages.
 const DOORS: [(Page, &str); 4] = [(Page::Name, "names.own"), (Page::Believers, "home.believers"), (Page::Way, "home.way"), (Page::Settings, "home.settings")];
 
+/// The ways to the pages that are there, by their names: those plugins bring stand
+/// after the app's own.
+pub(super) fn ways(cx: &Cx<'_>) -> Vec<(Page, String)> {
+    let own_ones = DOORS.iter().filter(|d| d.0 != Page::Believers || cx.has("believers")).map(|(p, key)| (*p, tr(cx.lang, key).to_string()));
+    let brought = cx.snap.plugins.plan.screens.iter().filter(|s| s.place == "page");
+    own_ones.chain(brought.map(|s| (Page::Own(own(&s.path)), s.name.get(cx.lang.code()).chars().take(24).collect()))).collect()
+}
+
+/// Keeps whether the ways of the window had room for the pages plugins bring: those
+/// they had none for are in the settings ([`added`]).
+pub(super) fn had_room(ui: &Ui, fits: bool) {
+    ui.data_mut(|d| d.insert_temp(id().with("fits"), fits));
+}
+
 /// The words of the header that lead to the pages, from the right.
 pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     let reading = manual::reading(ui.ctx());
     let open_page = current(ui, cx);
-    let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
-    // The pages plugins bring stand after the app's own, before the manual.
-    let mut doors: Vec<(Page, String)> =
-        DOORS.iter().filter(|d| d.0 != Page::Believers || cx.has("believers")).map(|(p, key)| (*p, tr(cx.lang, key).to_string())).collect();
-    doors.extend(plan.screens.iter().filter(|s| s.place == "page").map(|s| (Page::Own(own(&s.path)), s.name.get(cx.lang.code()).chars().take(24).collect())));
+    let doors = ways(cx);
     let the_manual = cx.has("manual").then(|| tr(cx.lang, "manual.title"));
     let need = |ui: &Ui, pad: f32| {
         let words = doors.iter().map(|d| d.1.as_str()).chain(the_manual);
-        words.map(|word| widgets::menu_width(ui, word, pad)).sum::<f32>() + tokens::GAP * 1.5 + logo::LOCKUP
+        words.map(|word| widgets::menu_width(ui, &cx.t, word, pad)).sum::<f32>() + tokens::GAP * 1.5 + logo::LOCKUP
     };
     let room = ui.available_width();
     let pad = if need(ui, 13.0) <= room { 13.0 } else { 4.0 };
@@ -169,18 +213,14 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
     }
     // Those a narrow window has no room for are in its settings ([`added`]).
-    ui.data_mut(|d| d.insert_temp(id().with("fits"), fits));
+    had_room(ui, fits);
     let room = |page: &Page| fits || !matches!(page, Page::Own(_));
     for (page, word) in doors.into_iter().filter(|d| room(&d.0)).rev() {
         let on = page == open_page
             || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins) && page == Page::Settings
             || open_page == Page::Backup && page == Page::Name;
         if widgets::menu_word(ui, &cx.t, &word, on && !reading, pad).clicked() {
-            if open_page == Page::Backup {
-                backup::close(ui, cx);
-            }
-            manual::leave(ui.ctx());
-            open(ui, if page == open_page && !reading { Page::Main } else { page });
+            go(ui, cx, if page == open_page && !reading { Page::Main } else { page });
         }
     }
     ui.spacing_mut().item_spacing.x = between;
@@ -193,10 +233,10 @@ pub(super) fn added(ui: &mut Ui, cx: &Cx<'_>) {
         return;
     }
     for s in cx.snap.plugins.plan.screens.iter().filter(|s| s.place == "page") {
-        ui.add_space(tokens::GAP_CARD);
+        ui.add_space(t.look.gap_card);
         let name: String = s.name.get(lang.code()).chars().take(60).collect();
         let press = |ui: &mut Ui| button(ui, &t, tr(lang, "plugins.open"), false, true).clicked();
-        let open_it = card(ui, &t, |ui| widgets::row(ui, tokens::ROW, |ui| drop(widgets::line(ui, RichText::new(name).size(tokens::TEXT))), press));
+        let open_it = card(ui, &t, |ui| widgets::row(ui, t.look.row, |ui| drop(widgets::line(ui, RichText::new(name).size(t.look.text))), press));
         if open_it {
             open(ui, Page::Own(own(&s.path)));
         }
@@ -224,7 +264,14 @@ const LISTED: usize = 333;
 /// this node knows.
 fn believers(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    section(ui, &t, tr(lang, "home.believers"));
+    heads::title(ui, cx, "home.believers");
+    if t.look.heads != Heads::Card {
+        ui.add_space(16.0);
+    }
+    if t.look.heads == Heads::Drawing {
+        let said = if matches!(t.look.picture, Picture::Pillars(_)) { t.look.says(lang, "light") } else { tr(lang, "pillar.light") };
+        widgets::para(ui, &t, said);
+    }
     let Some(s) = cx.snap.status.as_ref() else { return };
     let all = s.believers.unwrap_or(if s.exact { s.active } else { s.estimate });
     let mut known: Vec<_> = s.names.iter().filter(|n| n.own || n.believer || n.praying).collect();
@@ -245,13 +292,13 @@ fn believers(ui: &mut Ui, cx: &Cx<'_>) {
             }
             widgets::row(
                 ui,
-                tokens::CONTROL,
+                t.look.control,
                 |ui| {
                     if n.own {
-                        widgets::line(ui, RichText::new(tr(lang, "home.me")).family(strong()).size(tokens::META).color(t.seal_ink));
+                        widgets::line(ui, RichText::new(tr(lang, "home.me")).family(strong()).size(t.look.meta).color(t.seal_ink));
                         ui.add_space(6.0);
                     }
-                    widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(tokens::META).color(t.ink));
+                    widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(t.look.meta).color(t.ink));
                 },
                 |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
             );

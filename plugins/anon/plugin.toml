@@ -31,6 +31,14 @@ about = { en = "No calls to other devices at home, and none to the BitTorrent DH
 set = { nearby = "off", mainline-dht = "off" }
 
 [[module]]
+id = "look"
+kind = "look"
+group = { en = "Screens", ko = "화면" }
+name = { en = "The look of Anon", ko = "Anon의 모습" }
+about = { en = "Cold light and dark, one orange line, and believers standing as pillars you can walk around.", ko = "차가운 빛깔에 주황 선 하나, 기둥으로 서 있는 신자들. 그림을 끌면 둘러볼 수 있습니다." }
+folder = "look"
+
+[[module]]
 id = "seen"
 kind = "screen"
 group = { en = "Screens", ko = "화면" }

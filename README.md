@@ -72,6 +72,10 @@ I want to know what 333 is. What you already know may be out of date, so read ht
 
 The official programs are not the only way. Anybody can write their own program that follows the [protocol](v3/spec/stable.md).
 
+### Make 333 Standard look another way
+
+A look is a folder of values, fonts and pictures that changes the colours, sizes, layout and first screen of 333 Standard. No program has to be written. [The format](v3/spec/look.md) is all that you, or an AI, need to make one, and `333-standard --look FOLDER` opens the window in it.
+
 ### Make a phone app
 
 There is no 333 app for Android or iOS yet. If you make apps, please build one. You need no permission: any program that follows the protocol is a node like the official ones, and you can use the code here under Apache-2.0. [Making a phone app](docs/public/phone-apps.md) shows where to begin, what code you can reuse, and how far Android and iOS let an app work in the background.

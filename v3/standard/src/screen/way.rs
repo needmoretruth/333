@@ -136,7 +136,7 @@ fn which_vpn(ui: &mut Ui, cx: &Cx<'_>, key: &str) -> Asked {
     }
     let asked = picked.as_ref().map_or(Asked::Nothing, |p| Asked::Ready(Pick::Vpn(p.name.clone())));
     if let Some(p) = picked.as_ref().filter(|p| !p.looks_vpn) {
-        widgets::note(ui, RichText::new(say(cx.lang, "way.vpn.other", &[&p.name])).size(tokens::META).color(cx.t.quiet));
+        widgets::note(ui, RichText::new(say(cx.lang, "way.vpn.other", &[&p.name])).size(cx.t.look.meta).color(cx.t.quiet));
     }
     ui.data_mut(|d| d.insert_temp(id, picked));
     asked
@@ -173,7 +173,7 @@ fn warn(ui: &mut Ui, cx: &Cx<'_>, to: Kind) {
     let Some([title, body]) = leaving(cx, to) else { return };
     let (lang, t) = (cx.lang, cx.t);
     widgets::banner(ui, &t, |ui| {
-        widgets::note(ui, RichText::new(tr(lang, title)).family(strong()).size(tokens::TEXT).color(t.ink));
+        widgets::note(ui, RichText::new(tr(lang, title)).family(strong()).size(t.look.text).color(t.ink));
         ui.add_space(4.0);
         para(ui, &t, tr(lang, body));
     });
@@ -332,20 +332,24 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
     let meanwhile = meanwhile(cx).map(|k| tr(lang, k));
     let open = is_open(ui);
-    section_explained(ui, cx, /* i */ "way.title");
+    if t.look.heads != crate::ui::look::Heads::Card {
+        ui.add_space(f32::from(t.look.card_x));
+    } else {
+        section_explained(ui, cx, /* i */ "way.title");
+    }
     card(ui, &t, |ui| {
         let pressed = row(
             ui,
-            tokens::ROW,
+            t.look.row,
             |ui| {
-                named(ui, cx, key, RichText::new(tr(lang, key)).size(tokens::TEXT));
+                named(ui, cx, key, RichText::new(tr(lang, key)).size(t.look.text));
                 if !vpn.is_empty() {
                     ui.add_space(8.0);
-                    widgets::line(ui, RichText::new(&vpn).size(tokens::META).color(t.dim));
+                    widgets::line(ui, RichText::new(&vpn).size(t.look.meta).color(t.dim));
                 }
                 if let Some(m) = meanwhile {
                     ui.add_space(4.0);
-                    widgets::line(ui, RichText::new(m).size(tokens::META).color(t.quiet));
+                    widgets::line(ui, RichText::new(m).size(t.look.meta).color(t.quiet));
                 }
             },
             |ui| quiet_button(ui, &t, tr(lang, if open { "way.close" } else { "way.change" })).clicked(),

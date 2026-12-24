@@ -121,6 +121,18 @@ pub(crate) fn make(site: &Path, korean: &Path, mono: &Path, out: &Path) -> Resul
     Ok(())
 }
 
+/// Makes one font for the folder of a look (`spec/look.md`) from the whole `font`:
+/// its Latin letters, or its Hangul with the marks that go with it.
+///
+/// # Errors
+/// When the font is missing or cannot be read.
+pub(crate) fn cut_one(font: &Path, latin_letters: bool, out: &Path) -> Result {
+    let hangul = ('\u{AC00}'..='\u{D7A3}').chain('\u{3000}'..'\u{3040}').chain('\u{3131}'..'\u{3190}');
+    let whole = read(font)?;
+    let part = if latin_letters { cut(&whole, latin())? } else { cut(&whole, hangul)? };
+    put(out, &part, 0o644)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

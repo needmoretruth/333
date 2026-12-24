@@ -414,7 +414,7 @@ pub struct Plan {
     pub screens: Vec<Screen>,
     /// The programs.
     pub programs: Vec<Runs>,
-    /// The look: the file that says it, with its module.
+    /// The look: its folder, with its module.
     pub look: Option<(String, PathBuf)>,
 }
 
@@ -521,8 +521,8 @@ impl Plan {
                 let data = store.data(&entry.id).join(u.path.replace('/', "."));
                 self.programs.push(Runs { path, name: u.module.name.clone(), dir: u.dir.clone(), data, program: p.clone() });
             }
-            Kind::Look(file) => {
-                self.look.get_or_insert((path, u.dir.join(file)));
+            Kind::Look(folder) => {
+                self.look.get_or_insert((path, u.dir.join(folder)));
             }
             Kind::Plugin { .. } | Kind::Unknown(_) => {}
         }

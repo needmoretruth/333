@@ -4,7 +4,7 @@
 # apps are made of: with it a 333 tells an app handed over as it was installed from
 # a changed one. Then the whole copy: made from
 # the files attached to it, signed with the key set, checked, and attached as
-# 333-copy.zip, 333-copy.txt and 333-copy.sig, with the plugins 333 made (v3/plugins,
+# 333-copy.zip, 333-copy.txt and 333-copy.sig, with the plugins 333 made (plugins,
 # signed with the same seed; spec/plugins.md, section 8), which it carries, and 333-news.txt: what this version
 # made better, in the words of packaging/copy/333-news.txt, as an app says it before
 # it updates itself. Run where the release seed is, after the packages workflow
@@ -33,7 +33,7 @@ done
 "$root/v3/target/release/n333-sign" verify "$work/release"
 # The lists the packages workflow made of each system's app, as one signed list.
 "$root/v3/target/release/n333-sign" app "$seed" "$work/release"
-"$root/v3/modules/target/release/333-plugin" release "$seed" "$work/release" "$root/v3/plugins/anon" "$root/v3/plugins/light"
+"$root/v3/modules/target/release/333-plugin" release "$seed" "$work/release" "$root/plugins/anon" "$root/plugins/light"
 "$root/v3/standard/target/release/n333-pack" copy "$work/release" "$root" "$tag" "$version" "$work/333-$version"
 "$root/v3/target/release/n333-sign" copy "$seed" "$work/333-$version"
 "$root/v3/modules/target/release/333-mod-share" pack "$work/333-$version" "$work/333-copy.zip"

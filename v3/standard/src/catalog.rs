@@ -176,7 +176,7 @@ pub fn say(lang: Lang, key: &str, values: &[&str]) -> String {
 }
 
 /// [`say`], of the text itself.
-fn fill(text: &str, values: &[&str]) -> String {
+pub(crate) fn fill(text: &str, values: &[&str]) -> String {
     let mut parts = text.split("{}");
     let mut out = parts.next().unwrap_or("").to_string();
     for (i, part) in parts.enumerate() {

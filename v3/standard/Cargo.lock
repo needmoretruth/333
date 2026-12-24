@@ -2500,11 +2500,13 @@ dependencies = [
  "n333-tags",
  "n333-wire",
  "notify-rust",
+ "png",
  "pollster 0.4.0",
  "resvg",
  "rfd",
  "serde_json",
  "skrifa",
+ "toml_edit",
 ]
 
 [[package]]

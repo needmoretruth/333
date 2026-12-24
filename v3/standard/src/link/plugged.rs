@@ -306,7 +306,7 @@ impl Worker {
     fn carry_window(&self, changes: &[(String, String)]) {
         let path = Prefs::path(&self.home.dir);
         let before = Prefs::load(&path);
-        let mut p = before;
+        let mut p = before.clone();
         for (name, value) in changes {
             match name.as_str() {
                 LANGUAGE => p.lang = Lang::of_code(value).unwrap_or(p.lang),

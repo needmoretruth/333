@@ -42,7 +42,18 @@ pub fn text() -> String {
             out
         })
     };
+    let look = include_str!("../../../spec/look.md");
+    let look = look.split_once("## 3. The file\n").map_or("", |(_, l)| l).split_once("## 5.").map_or("", |(l, _)| l);
+    // One level further in, without the numbers of the document it is from.
+    let look: Vec<String> = look
+        .lines()
+        .map(|l| match l.strip_prefix("### ").or_else(|| l.strip_prefix("## ")) {
+            Some(head) => format!("### {}", head.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ' ')),
+            None => l.to_string(),
+        })
+        .collect();
     let numbers = [
+        ("{LOOK}", look.join("\n")),
         ("{FORMAT}", FORMAT.to_string()),
         ("{FONT}", (limits::FONT >> 20).to_string()),
         ("{MODULES}", limits::MODULES.to_string()),
@@ -104,7 +115,8 @@ mod tests {
     #[test]
     fn every_example_of_the_guide_can_be_read() {
         let mut kinds = std::collections::BTreeSet::new();
-        for b in blocks("toml") {
+        // Those that begin with a table of its own are of a `look.toml`.
+        for b in blocks("toml").into_iter().filter(|b| b.contains("[[module]]")) {
             // A module by itself stands in a plugin that has what it needs.
             let whole = if b.contains("format =") {
                 b
@@ -115,7 +127,7 @@ mod tests {
             assert!(m.unknown().is_empty(), "{:?}\n{whole}", m.unknown());
             kinds.extend(m.modules.iter().map(|m| m.what.word().to_string()));
         }
-        for k in ["settings", "remove", "manual", "words", "screen", "program", "plugin"] {
+        for k in ["settings", "look", "remove", "manual", "words", "screen", "program", "plugin"] {
             assert!(kinds.contains(k), "no example of {k}");
         }
         assert!(!text().contains("{SETTINGS}") && !text().contains("{MODULES}"));

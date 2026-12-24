@@ -138,7 +138,7 @@ pub enum Kind {
     },
     /// A program.
     Program(Program),
-    /// How the app looks: the file that says it.
+    /// How the app looks: the folder with its `look.toml` ([`LOOK`]).
     Look(String),
     /// Another plugin, whole.
     Plugin {
@@ -171,6 +171,9 @@ impl Kind {
         }
     }
 }
+
+/// The file of a look, in its folder; the fonts and pictures it names are beside it.
+pub const LOOK: &str = "look.toml";
 
 /// A program and what it may use.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -390,6 +393,12 @@ struct RawFile {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct RawFolder {
+    folder: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RawWords {
     language: String,
     #[serde(default)]
@@ -484,7 +493,7 @@ fn kind(word: &str, id: &str, rest: toml::Table) -> Result<Kind, Bad> {
             Kind::Screen { place: raw.place, parts: raw.parts, program: raw.program }
         }
         "program" => Kind::Program(program(id, rest.try_into().map_err(read)?)?),
-        "look" => Kind::Look(rest.try_into::<RawFile>().map_err(read)?.file.get("en").to_string()),
+        "look" => Kind::Look(rest.try_into::<RawFolder>().map_err(read)?.folder.trim_end_matches('/').to_string()),
         "plugin" => {
             let raw: RawPlugin = rest.try_into().map_err(read)?;
             Kind::Plugin { file: raw.file, off: raw.off, on: raw.with }
@@ -604,7 +613,8 @@ impl Manifest {
             match &m.what {
                 Kind::Manual(t) => put(t),
                 Kind::Words { file, font, .. } => std::iter::once(file).chain(font).for_each(|f| put(&Text::One(f.clone()))),
-                Kind::Look(file) | Kind::Plugin { file, .. } => put(&Text::One(file.clone())),
+                Kind::Look(folder) => put(&Text::One(format!("{folder}/{LOOK}"))),
+                Kind::Plugin { file, .. } => put(&Text::One(file.clone())),
                 Kind::Program(p) => p.file.iter().chain(p.native.values()).for_each(|f| put(&Text::One(f.clone()))),
                 Kind::Screen { parts, .. } => parts.iter().filter_map(Part::file).for_each(|f| put(&Text::One(f.to_string()))),
                 Kind::Settings(_) | Kind::Remove(_) | Kind::Keep(_) | Kind::Unknown(_) => {}

@@ -5,7 +5,6 @@ use super::super::{Cx, setting};
 use super::{named, valued};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
-use crate::ui::tokens;
 use crate::ui::widgets::{card, divider, line, note, row, switch, tag};
 use egui::{Id, RichText, Sense, Ui, WidgetInfo};
 use n333_plugin::manifest::{Allow, Kind, Module};
@@ -156,19 +155,19 @@ fn group(ui: &mut Ui, cx: &Cx<'_>, id: Id, name: &str, held: &[&Unit]) -> bool {
     let wide = ui.available_width();
     row(
         ui,
-        tokens::ROW,
-        |ui| drop(line(ui, RichText::new(name).family(strong()).size(tokens::TEXT).color(t.ink))),
+        t.look.row,
+        |ui| drop(line(ui, RichText::new(name).family(strong()).size(t.look.text).color(t.ink))),
         |ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
             chevron(ui, rect, open, t.faint);
-            line(ui, RichText::new(say(lang, "plugins.of", &[&count(held.len() as u64), &count(on as u64)])).size(tokens::META).color(t.dim));
+            line(ui, RichText::new(say(lang, "plugins.of", &[&count(held.len() as u64), &count(on as u64)])).size(t.look.meta).color(t.dim));
         },
     );
     let rect = egui::Rect::from_min_max(from, egui::pos2(from.x + wide, ui.cursor().top()));
     let r = ui.interact(rect, id, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
     r.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, open, name));
     if r.has_focus() {
-        ui.painter().rect_stroke(rect, egui::CornerRadius::same(tokens::RADIUS_SM), egui::Stroke::new(2.0, t.ring), egui::StrokeKind::Inside);
+        t.look.small.line(ui.painter(), rect, egui::Stroke::new(2.0, t.ring), egui::StrokeKind::Inside);
     }
     if r.clicked() {
         ui.data_mut(|d| d.insert_temp(id, !open));
@@ -200,7 +199,7 @@ fn one(ui: &mut Ui, cx: &Cx<'_>, salt: &str, all: &[Unit], u: &Unit) -> Option<b
     // What a module needs is named as its own plugin names it.
     let near = |of: &str, id: &str| of.rsplit_once('/').map_or_else(|| id.to_string(), |(p, _)| format!("{p}/{id}"));
     let mut under = |text: String| {
-        note(ui, RichText::new(text).size(tokens::META).color(t.quiet));
+        note(ui, RichText::new(text).size(t.look.meta).color(t.quiet));
         ui.add_space(10.0);
     };
     if let Some(Off::Needs(what)) = &u.off {

@@ -247,7 +247,10 @@ mod tests {
             ["333-nano", "333-plugin", "333-standard", "licenses/copyright", "lyrebird", "modules/333-manifest.txt"]
         );
         let mac = dir.join(MAC_FOLDER);
-        lay(&mac, &["Contents/Info.plist", "Contents/MacOS/333-nano", "Contents/Resources/modules/333-manifest.txt", "Contents/MacOS/node/settings", "Icon\r"]);
+        lay(&mac, &["Contents/Info.plist", "Contents/MacOS/333-nano", "Contents/Resources/modules/333-manifest.txt", "Contents/MacOS/node/settings"]);
+        // What the Finder keeps an icon of one's own in; Windows takes no such name.
+        #[cfg(unix)]
+        lay(&mac, &["Icon\r"]);
         assert_eq!(
             paths(&App::of_folder(&mac, "aarch64-macos"), "aarch64-macos"),
             ["Contents/Info.plist", "Contents/MacOS/333-nano", "Contents/Resources/modules/333-manifest.txt"]

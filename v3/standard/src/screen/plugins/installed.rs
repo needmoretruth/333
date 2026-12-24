@@ -167,7 +167,7 @@ fn log(ui: &mut Ui, cx: &Cx<'_>, p: &Shown) {
     }
     para(ui, &cx.t, tr(cx.lang, "plugins.log"));
     for l in lines {
-        note(ui, RichText::new(l).monospace().size(tokens::META).color(cx.t.dim));
+        note(ui, RichText::new(l).monospace().size(cx.t.look.meta).color(cx.t.dim));
     }
     ui.add_space(12.0);
 }

@@ -32,7 +32,7 @@ switched off. A text is one string, or one for each language.
 | `words` | words of the app said another way, or a language, with its font |
 | `screen` | a screen of the app's own parts, or one a program draws |
 | `program` | a program (section 5) |
-| `look` | colours, shapes and type |
+| `look` | how the window looks: a `folder` with a `look.toml` (`look.md`) |
 | `plugin` | another plugin, whole, inside this one |
 
 **A newer format.** An app that meets a `kind` it does not know, or a higher `format`,
@@ -167,7 +167,7 @@ until they choose it, and addresses, the affiliation and the message never do.
 
 ## 8. The plugins 333 makes (protocol)
 
-They are plugins like any other and are not in the app. Their source is `v3/plugins/`.
+They are plugins like any other and are not in the app. Their source is `plugins/`.
 A release carries, beside the installers and named by its signed list (`modules.md`,
 section 6):
 

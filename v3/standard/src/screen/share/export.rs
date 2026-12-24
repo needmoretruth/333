@@ -5,7 +5,6 @@ use super::super::choose::{self, Chosen};
 use super::{EXPORT, GET, Here, TAKE, failed, find, job, runs, size, value, working};
 use crate::catalog::{say, tr};
 use crate::ui::fonts::strong;
-use crate::ui::tokens;
 use crate::ui::widgets::{self, button, field, note, option_beside, panel, para, section, segments};
 use egui::{Id, Label, RichText, Ui};
 use std::sync::LazyLock;
@@ -23,7 +22,7 @@ static THIS: LazyLock<String> = LazyLock::new(|| format!("{}-{}", std::env::cons
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
     let (lang, t) = (cx.lang, cx.t);
     if runs(cx, EXPORT) {
-        ui.add_space(tokens::GAP_CARD);
+        ui.add_space(t.look.gap_card);
         panel(ui, &t, |ui| working(ui, cx, EXPORT));
         return;
     }
@@ -40,7 +39,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
     ui.add_space(8.0);
     widgets::row(
         ui,
-        tokens::CONTROL,
+        t.look.control,
         |ui| {
             if let Some(f) = segments(ui, &t, zip_id.with("choice"), &[(false, tr(lang, "share.as.zip")), (true, tr(lang, "share.as.folder"))], folder) {
                 folder = f;
@@ -162,13 +161,13 @@ fn done(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     let gave = value(&j.said, "gave");
     let path = gave.or_else(|| value(&j.said, "there")).unwrap_or_default().to_string();
     let bytes = value(&j.said, "size").and_then(|n| n.parse().ok()).unwrap_or(0);
-    ui.add_space(tokens::GAP_CARD);
+    ui.add_space(t.look.gap_card);
     panel(ui, &t, |ui| {
-        note(ui, RichText::new(tr(lang, if gave.is_some() { "share.done" } else { "share.there" })).family(strong()).size(tokens::SECTION).color(t.ink));
+        note(ui, RichText::new(tr(lang, if gave.is_some() { "share.done" } else { "share.there" })).family(strong()).size(t.look.section).color(t.ink));
         ui.add_space(8.0);
         let at = std::path::Path::new(&path);
         let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
-        ui.add(Label::new(RichText::new(part(at.file_name())).size(tokens::TEXT).color(t.ink)).wrap());
+        ui.add(Label::new(RichText::new(part(at.file_name())).size(t.look.text).color(t.ink)).wrap());
         ui.add_space(2.0);
         para(ui, &t, &format!("{} · {}", size(bytes), part(at.parent().map(std::path::Path::as_os_str))));
         ui.add_space(12.0);

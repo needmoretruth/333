@@ -7,7 +7,7 @@ use super::{Cx, setting};
 use crate::link::Order;
 use crate::plugins::Ask;
 use crate::ui::fonts::strong;
-use crate::ui::tokens::{self, Tokens};
+use crate::ui::tokens::Tokens;
 use crate::ui::widgets::{self, button, card, divider, field, line, note, para, row, section, segments, switch, wait_bar};
 use egui::{
     Align2, Color32, ColorImage, CornerRadius, FontFamily, FontId, Id, Label, Rect, RichText, Sense, Shape, Stroke, TextureHandle, TextureOptions, Ui, pos2,
@@ -84,7 +84,7 @@ fn laid(ui: &Ui, cx: &Cx<'_>, rect: Rect, tex: &TextureHandle, cover: Option<Cor
         // From its top, where a window begins.
         Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, (w / h) / shape))
     };
-    let round = cover.unwrap_or(CornerRadius::same(tokens::RADIUS_CONTROL));
+    let round = cover.unwrap_or(cx.t.look.knob.radius());
     ui.painter().add(egui::epaint::RectShape::filled(rect, round, Color32::WHITE).with_texture(tex.id(), uv));
     if cover.is_none() {
         ui.painter().rect_stroke(rect, round, Stroke::new(1.0, cx.t.edge), egui::StrokeKind::Inside);
@@ -174,9 +174,9 @@ fn is_row_button(p: &Part) -> bool {
 fn ended(ui: &mut Ui, cx: &mut Cx<'_>, path: &str, why: &str) {
     let (lang, t) = (cx.lang, cx.t);
     widgets::banner(ui, &t, |ui| {
-        note(ui, RichText::new(crate::catalog::tr(lang, "plugins.ended")).size(tokens::TEXT).color(t.ink));
+        note(ui, RichText::new(crate::catalog::tr(lang, "plugins.ended")).size(t.look.text).color(t.ink));
         if !why.is_empty() {
-            note(ui, RichText::new(why).size(tokens::META).color(t.dim));
+            note(ui, RichText::new(why).size(t.look.meta).color(t.dim));
         }
         ui.add_space(8.0);
         if button(ui, &t, crate::catalog::tr(lang, "plugins.again"), false, true).clicked() {
@@ -228,7 +228,7 @@ fn alone(ui: &mut Ui, cx: &mut Cx<'_>, s: &Screen, i: usize, p: &Part) {
         Part::Title { text } => section(ui, &t, &said(cx, text)),
         Part::Text { text } => {
             ui.add_space(4.0);
-            note(ui, RichText::new(said(cx, text)).size(tokens::TEXT).line_height(Some(26.0)).color(t.ink));
+            note(ui, RichText::new(said(cx, text)).size(t.look.text).line_height(Some(26.0)).color(t.ink));
             ui.add_space(8.0);
         }
         Part::Note { text } => {
@@ -272,10 +272,10 @@ fn in_row(ui: &mut Ui, cx: &mut Cx<'_>, s: &Screen, i: usize, p: &Part) {
             let (name, value) = (said(cx, label), said(cx, value));
             row(
                 ui,
-                tokens::ROW,
-                |ui| drop(line(ui, RichText::new(name).size(tokens::TEXT).color(t.ink))),
+                t.look.row,
+                |ui| drop(line(ui, RichText::new(name).size(t.look.text).color(t.ink))),
                 |ui| {
-                    line(ui, RichText::new(value).size(tokens::TEXT).color(t.dim));
+                    line(ui, RichText::new(value).size(t.look.text).color(t.dim));
                 },
             );
         }
@@ -302,7 +302,7 @@ fn in_row(ui: &mut Ui, cx: &mut Cx<'_>, s: &Screen, i: usize, p: &Part) {
             let (from, mut text): (String, String) =
                 ui.data(|d| d.get_temp(id)).filter(|(f, _): &(String, String)| f == value).unwrap_or_else(|| (value.clone(), value.clone()));
             ui.add_space(12.0);
-            note(ui, RichText::new(name).size(tokens::TEXT).color(t.ink));
+            note(ui, RichText::new(name).size(t.look.text).color(t.ink));
             ui.add_space(8.0);
             let width = ui.available_width();
             let r = field(ui, &t, &mut text, &hint, width, usize::from(*lines).clamp(1, 20));
@@ -321,7 +321,7 @@ fn in_row(ui: &mut Ui, cx: &mut Cx<'_>, s: &Screen, i: usize, p: &Part) {
         Part::Progress { label, value } => {
             ui.add_space(14.0);
             if !label.is_empty() {
-                note(ui, RichText::new(said(cx, label)).size(tokens::TEXT).color(t.ink));
+                note(ui, RichText::new(said(cx, label)).size(t.look.text).color(t.ink));
                 ui.add_space(10.0);
             }
             wait_bar(ui, &t, if value.is_finite() { value.clamp(0.0, 1.0) } else { 0.0 });
@@ -340,14 +340,14 @@ fn table(ui: &mut Ui, cx: &Cx<'_>, i: usize, head: &[Text], rows: &[Vec<Text>]) 
         egui::ScrollArea::horizontal().id_salt(("table", i)).show(ui, |ui| {
             egui::Grid::new(("grid", i)).num_columns(rows.first().map_or(head.len(), Vec::len)).spacing(vec2(28.0, 12.0)).show(ui, |ui| {
                 for h in head {
-                    ui.add(Label::new(RichText::new(said(cx, h)).family(strong()).size(tokens::META).color(t.dim)).extend());
+                    ui.add(Label::new(RichText::new(said(cx, h)).family(strong()).size(t.look.meta).color(t.dim)).extend());
                 }
                 if !head.is_empty() {
                     ui.end_row();
                 }
                 for r in rows {
                     for c in r {
-                        ui.add(Label::new(RichText::new(said(cx, c)).size(tokens::LABEL).color(t.ink)).extend());
+                        ui.add(Label::new(RichText::new(said(cx, c)).size(t.look.label).color(t.ink)).extend());
                     }
                     ui.end_row();
                 }

@@ -3,7 +3,7 @@
 
 use super::super::Cx;
 use super::record::Record;
-use crate::catalog::{Lang, count, say, tr};
+use crate::catalog::{Lang, count, fill, say, tr};
 use crate::clock;
 use crate::entry::Pick;
 use crate::link::{Node, Order};
@@ -17,7 +17,7 @@ const TOR_SLOW: f64 = 300.0;
 
 /// What the node is doing.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Stage {
+pub(in crate::screen) enum Stage {
     /// The node is starting or starting again.
     Starting,
     /// Others are being looked for.
@@ -112,18 +112,18 @@ impl Stage {
     }
 
     /// Whether others are being looked for right now.
-    pub(super) const fn seeking(&self) -> bool {
+    pub(in crate::screen) const fn seeking(&self) -> bool {
         matches!(self, Self::Starting | Self::Connecting | Self::Tor | Self::TorAgain | Self::Soon)
     }
 
     /// Whether this node runs and nothing holds its prayers back.
-    pub(super) const fn sends(&self) -> bool {
+    pub(in crate::screen) const fn sends(&self) -> bool {
         self.seeking() || matches!(self, Self::TorSlow | Self::Alone | Self::Sending | Self::Arrived | Self::Lost)
     }
 
     /// Whether a light warns of it: red when something is to be done, yellow
     /// while it mends itself.
-    const fn alarm(&self) -> Option<bool> {
+    pub(in crate::screen) const fn alarm(&self) -> Option<bool> {
         match self {
             Self::TorAgain | Self::Soon => Some(false),
             Self::Lost | Self::VpnOff | Self::TorOff | Self::TorFailed(_) | Self::NoWay | Self::Failed(_) => Some(true),
@@ -132,7 +132,7 @@ impl Stage {
     }
 
     /// Whether the node is among the others.
-    pub(super) const fn connected(&self) -> bool {
+    pub(in crate::screen) const fn connected(&self) -> bool {
         matches!(self, Self::Sending | Self::Arrived)
     }
 }
@@ -195,6 +195,8 @@ pub(super) struct Words {
     pub waits: bool,
     /// What a light of the picture is.
     pub legend: String,
+    /// Whether the node runs, so its places are not all dark.
+    pub runs: bool,
 }
 
 /// The name of a line with its count, one or many.
@@ -234,7 +236,7 @@ fn way_back(s: &Status) -> (Vec<Press>, bool) {
 }
 
 /// When another believer last answered.
-fn last_touch(cx: &Cx<'_>) -> Option<String> {
+pub(in crate::screen) fn last_touch(cx: &Cx<'_>) -> Option<String> {
     let s = cx.snap.status.as_ref()?;
     let age = s.contact_age.into_iter().chain(s.reached_age).min()?;
     Some(say(cx.lang, "home.last_touch", &[&clock::when(cx.lang, s.now.saturating_sub(age), s.now)]))
@@ -252,8 +254,17 @@ fn own_words(cx: &Cx<'_>, stage: &Stage, s: &Status) -> String {
     if s.took_leaf.0 == 1 { say(lang, "home.prayed_one", &[&at, &next]) } else { say(lang, "home.prayed", &[&at, &count(s.took_leaf.0), &next]) }
 }
 
+/// Whether the look says what happens now and leaves the rest to the answers
+/// under "What is 333?".
+const fn brief(cx: &Cx<'_>) -> bool {
+    cx.t.look.brief
+}
+
 /// The same, and how often all pray: a line each where the window has room for lines.
 fn own_prayer(cx: &Cx<'_>, stage: &Stage, s: &Status, wide: bool) -> Vec<String> {
+    if brief(cx) {
+        return vec![own_words(cx, stage, s)];
+    }
     let lines = [own_words(cx, stage, s), tr(cx.lang, "home.rhythm").to_string()];
     if wide { lines.to_vec() } else { vec![lines.join(" ")] }
 }
@@ -278,7 +289,7 @@ impl Words {
     pub(super) fn of(cx: &Cx<'_>, stage: &Stage, r: &Record, mine: bool, drawn: (usize, usize), wide: bool) -> Self {
         let trouble = Self::trouble(cx, stage);
         let lang = cx.lang;
-        let mut own = tr(lang, "home.light_mine").to_string();
+        let mut own = cx.t.look.says(lang, "light-mine").to_string();
         if cx.snap.prayers.len() > super::paint::PRAYERS {
             own = format!("{own} {}", tr(lang, "home.last_333"));
         }
@@ -294,6 +305,7 @@ impl Words {
             }
         }
         words.alarm = stage.alarm();
+        words.runs = !matches!(stage, Stage::Off | Stage::Stopping | Stage::Failed(_) | Stage::Empty);
         words
     }
 
@@ -304,18 +316,24 @@ impl Words {
             lines.push(tr(lang, "home.no_believer").into());
         }
         // Below what is said of another way out, the answers under "What is 333?" are enough.
-        if meanwhile(s).is_none() {
+        if meanwhile(s).is_none() && !brief(cx) {
             lines.push(tr(lang, "home.goes_on").into());
         }
-        if !s.exact && known > 0 {
+        let mut legend = cx.t.look.says(lang, "light").to_string();
+        if known > 0 && !s.exact && brief(cx) {
+            legend = format!("{legend} {}", fill(cx.t.look.says(lang, "sample"), &[&count(known as u64)]));
+        } else if known > 0 && !s.exact {
             lines.push(say(lang, "home.sample", &[&count(known as u64)]));
         }
-        let mut legend = tr(lang, "home.light").to_string();
-        if known > super::graph::WORDED {
+        if known > super::graph::WORDED && !brief(cx) {
             legend = format!("{legend} {}", tr(lang, "home.light_me"));
         }
         if late > 0 && (known > super::graph::WORDED || !wide) {
-            legend = format!("{legend} {}", counted(lang, "home.late_one", "home.late", late as u64));
+            legend = format!("{legend} {}", fill(cx.t.look.says(lang, if late == 1 { "late-one" } else { "late" }), &[&count(late as u64)]));
+        }
+        let path = cx.t.look.says(lang, "path");
+        if !path.is_empty() && wide && s.names.iter().any(|n| n.took) {
+            legend = format!("{legend} {path}");
         }
         Self { title: together(lang, s), prayer: true, lines, legend, ..Self::default() }
     }
@@ -332,7 +350,7 @@ impl Words {
             lines.push(tr(lang, "home.no_believer").into());
         }
         // Below what is said of another way out, the answers under "What is 333?" are enough.
-        if meanwhile(s).is_none() {
+        if meanwhile(s).is_none() && !brief(cx) {
             lines.push(tr(lang, "home.goes_on").into());
         }
         Self { title, prayer: true, lines, ..Self::default() }

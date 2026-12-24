@@ -4,6 +4,7 @@
 pub mod face;
 pub mod fonts;
 pub mod logo;
+pub mod look;
 /// The shared design's tokens, written by its `ui build`; kept as written.
 #[rustfmt::skip]
 pub mod shared;

@@ -4,11 +4,13 @@
 mod backup;
 mod board;
 mod choose;
+mod chrome;
 pub mod draft;
 mod expert;
 mod extra;
 mod figures;
 mod first;
+mod heads;
 pub mod home;
 pub mod manual;
 mod me;
@@ -26,8 +28,9 @@ pub mod update;
 mod vpn;
 mod way;
 
-use crate::catalog::{Lang, tr};
+use crate::catalog::{Lang, say, tr};
 use crate::link::{Order, Snapshot};
+use crate::ui::look::{Hold, Picture};
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, card, para, row, segments, theme_switch};
 use draft::Draft;
@@ -60,6 +63,10 @@ pub struct Cx<'a> {
     pub orders: Vec<Order>,
     /// How far the ring of the state light has grown, while it grows.
     pub ring: Option<f32>,
+    /// The known look by its name, and whether it is worn.
+    pub worn: Option<(String, bool)>,
+    /// What the user asked of the look this frame.
+    pub ask: Option<crate::wear::Ask>,
     /// Where the machine appears to be, from its time zone (the Tor warning).
     pub guess: Option<&'a crate::country::Guess>,
     /// The programs of the plugins.
@@ -106,9 +113,9 @@ fn explained_from<R>(ui: &mut Ui, cx: &Cx<'_>, least: f32, key: &str, name: &str
     let mut edge = left + ui.available_width();
     let out = row(
         ui,
-        tokens::ROW,
+        t.look.row,
         |ui| {
-            named(ui, cx, key, RichText::new(name).size(tokens::TEXT));
+            named(ui, cx, key, RichText::new(name).size(t.look.text));
         },
         |ui| {
             let out = control(ui);
@@ -122,8 +129,7 @@ fn explained_from<R>(ui: &mut Ui, cx: &Cx<'_>, least: f32, key: &str, name: &str
         let beside = edge - left;
         // The name stands in the middle of the row: the sentence follows it as the
         // next line, or starts under the control.
-        let (width, up) =
-            if beside >= least { (beside, tokens::ROW / 2.0 - 13.0) } else { (ui.available_width(), (tokens::ROW - tokens::CONTROL) / 2.0 - 4.0) };
+        let (width, up) = if beside >= least { (beside, t.look.row / 2.0 - 13.0) } else { (ui.available_width(), (t.look.row - t.look.control) / 2.0 - 4.0) };
         ui.add_space(-up);
         ui.scope(|ui| {
             ui.set_max_width(width);
@@ -147,12 +153,50 @@ fn named(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: RichText) {
 
 /// A section's name over its card with the "i" of `key`, and what it opens.
 fn section_explained(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
-    ui.add_space(tokens::GAP_CARD);
-    let name = RichText::new(tr(cx.lang, key)).family(crate::ui::fonts::strong()).size(tokens::SECTION).color(cx.t.ink);
-    row(ui, 26.0, |ui| named(ui, cx, key, name), |_| ());
+    let t = cx.t;
+    ui.add_space(t.look.gap_card);
+    let name = RichText::new(tr(cx.lang, key)).family(crate::ui::fonts::strong()).size(t.look.section).color(t.ink);
+    let left = |ui: &mut Ui| {
+        if t.look.hold == Hold::Rail {
+            widgets::node(ui, &t);
+            ui.spacing_mut().item_spacing.x = tokens::GAP;
+        }
+        named(ui, cx, key, name);
+    };
+    row(ui, 26.0, left, |_| ());
     ui.add_space(12.0);
     manual::under(ui, cx, key);
 }
+
+/// Draws what a look has around the page: the line of the connection across the top,
+/// and the ways along the foot. How far from the left the page begins, beside the
+/// ways down there.
+pub fn around(ui: &mut Ui, cx: &mut Cx<'_>) -> f32 {
+    let t = cx.t;
+    let bar = |height: f32| egui::Panel::top("line").exact_size(height).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(t.ground));
+    if t.look.connection {
+        bar(t.look.header + if ui.available_width() < 700.0 { 8.0 } else { 0.0 }).show(ui, |ui| chrome::line(ui, cx));
+    }
+    if chrome::at_foot(ui, cx) {
+        let foot = egui::Panel::bottom("ways").exact_size(56.0).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(t.ground));
+        foot.show(ui, |ui| chrome::below(ui, cx));
+    }
+    if chrome::beside(ui, cx) { ASIDE } else { 0.0 }
+}
+
+/// Whether the first screen's picture goes on behind the ways beside it.
+#[must_use]
+pub const fn picture_behind(t: &Tokens) -> bool {
+    matches!(t.look.picture, Picture::Pillars(_))
+}
+
+/// The ways down the left, over what the page drew there.
+pub fn aside(ui: &Ui, cx: &mut Cx<'_>, corner: egui::Pos2) {
+    chrome::aside(ui, cx, corner + egui::vec2(f32::from(side(ui.ctx().content_rect().width())), 26.0));
+}
+
+/// How much of a wide window the ways down its left take.
+const ASIDE: f32 = 190.0;
 
 /// The empty room at each side of a window this wide.
 #[must_use]
@@ -195,7 +239,7 @@ fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
             pages::menu(ui, cx);
         }
     };
-    row(ui, tokens::HEADER, |ui| drop(crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"))), right);
+    row(ui, t.look.header, |ui| drop(crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"))), right);
 }
 
 /// The settings page: the look, the modules, handing 333 on, and the expert
@@ -204,7 +248,15 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     card(ui, &t, |ui| {
         let name = tr(cx.lang, "home.look");
-        row(ui, tokens::ROW, |ui| drop(widgets::line(ui, RichText::new(name).size(tokens::TEXT))), |ui| look(ui, cx));
+        row(ui, t.look.row, |ui| drop(widgets::line(ui, RichText::new(name).size(t.look.text))), |ui| look(ui, cx));
+        // A look that was brought here can be taken off and put on where the theme is.
+        if let Some((name, on)) = cx.worn.clone() {
+            widgets::divider(ui, &t);
+            let (name, about) = (say(cx.lang, "looks.row", &[&name]), say(cx.lang, "looks.row.about", &[crate::wear::KEY]));
+            if setting(ui, cx, &name, &about, |ui| widgets::switch(ui, &t, Id::unique("worn"), on, true, &name).clicked()) {
+                cx.ask = Some(crate::wear::Ask::On(!on));
+            }
+        }
     });
     if cx.has("update") {
         update::door(ui, cx);
@@ -217,7 +269,7 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
         pages::doors(ui, cx);
     }
     if cx.has("expert") {
-        ui.add_space(tokens::GAP_CARD);
+        ui.add_space(t.look.gap_card);
         expert_switch(ui, cx);
     }
     if *cx.expert {
@@ -287,13 +339,16 @@ pub fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
 
 /// Draws the whole window into `ui`.
 pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let t = cx.t;
     let whole = ui.available_width();
     // Rows of text and switches keep to a width that reads; the first screen and the header take the window's.
     let mut right = 0.0;
+    // Beside the ways down the left a page begins at them, not in the middle.
+    let asides = chrome::beside(ui, cx);
     let mut column = |ui: &mut Ui, most: f32, add: &mut dyn FnMut(&mut Ui)| {
         let width = whole.min(most);
         // What the manual says of a row stands beside a page of rows.
-        let side = if most.is_finite() { manual::column(ui, whole, width) } else { 0.0 };
+        let side = if most.is_finite() { manual::column(ui, whole, width, asides) } else { 0.0 };
         right = ui.max_rect().left() + side + width;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -310,7 +365,9 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
         plugins::dropped(ui, cx);
         // A home without an identity makes one here first.
         let first = first::wanted(cx);
-        column(ui, f32::INFINITY, &mut |ui| header(ui, cx));
+        if chrome::has_header(cx) {
+            column(ui, f32::INFINITY, &mut |ui| header(ui, cx));
+        }
         // The backup of a name just made comes before everything else.
         let made = !first && backup::fresh(cx);
         if on_home(ui, cx) {
@@ -319,7 +376,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
             parts::at(ui, cx, "home");
             return;
         }
-        column(ui, tokens::PAGE_WIDTH, &mut |ui| {
+        column(ui, t.look.page_width, &mut |ui| {
             if first {
                 first::show(ui, cx);
             } else if made {
@@ -329,7 +386,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
                 pages::show(ui, cx);
             }
         });
-        ui.add_space(tokens::GAP_CARD + 8.0);
+        ui.add_space(t.look.gap_card + 8.0);
     });
     manual::side(ui, cx, right);
 }

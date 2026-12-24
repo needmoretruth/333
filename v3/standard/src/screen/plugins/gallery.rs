@@ -10,6 +10,7 @@ use crate::catalog::{say, tr};
 use crate::link::{GET_PLUGIN, Order};
 use crate::plugins::{Ask, Doing, Gallery, Offer};
 use crate::ui::fonts::strong;
+use crate::ui::look::Hold;
 use crate::ui::tokens;
 use crate::ui::widgets::{button, card, note, panel, para, section, tag, wait_bar, wait_run};
 use egui::{CornerRadius, Label, Rect, RichText, Sense, Ui, vec2};
@@ -63,23 +64,25 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, o: &Offer) {
     let (lang, t) = (cx.lang, cx.t);
     card(ui, &t, |ui| {
         if let Some(px) = &o.picture {
-            // To the card's own edges, under its round corners.
-            let x = f32::from(tokens::CARD_X);
+            // To the card's own edges, under its round corners; within cut ones, and
+            // where there is no card.
+            let round = t.look.card.radius();
+            let x = if t.look.hold == Hold::Card && round != CornerRadius::ZERO { f32::from(t.look.card_x) } else { 0.0 };
             let wide = ui.available_width() + 2.0 * x;
             let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), wide * SHAPE), Sense::hover());
             let rect = Rect::from_min_size(rect.min - vec2(x, 0.0), vec2(wide, wide * SHAPE)).shrink(1.0);
-            let round = CornerRadius { nw: tokens::RADIUS_CARD, ne: tokens::RADIUS_CARD, sw: 0, se: 0 };
+            let round = CornerRadius { sw: 0, se: 0, ..round };
             cover(ui, cx, rect, px, round);
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, o.name.get(lang.code())));
         }
         ui.add_space(20.0);
         ui.horizontal(|ui| {
-            ui.add(Label::new(RichText::new(o.name.get(lang.code())).family(strong()).size(tokens::HERO).color(t.ink)).selectable(false));
+            ui.add(Label::new(RichText::new(o.name.get(lang.code())).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
             ui.add_space(4.0);
             tag(ui, &t, tr(lang, "plugins.by.333"), t.seal_ink);
         });
         ui.add_space(8.0);
-        note(ui, RichText::new(o.about.get(lang.code())).size(tokens::TEXT).line_height(Some(26.0)).color(t.dim));
+        note(ui, RichText::new(o.about.get(lang.code())).size(t.look.text).line_height(Some(26.0)).color(t.dim));
         ui.add_space(18.0);
         get(ui, cx, o, "plugins.get");
         ui.add_space(20.0);

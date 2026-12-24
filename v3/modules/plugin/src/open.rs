@@ -129,7 +129,8 @@ pub(crate) fn walk(dir: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
             let e = e.map_err(|e| e.to_string())?;
             let Some(own) = e.file_name().to_str().map(str::to_string) else { return Err(format!("{}: its name is not in UTF-8", e.path().display())) };
             let name = format!("{before}{own}");
-            if is_litter(&name) {
+            // What the app wrote beside a sample is for its maker.
+            if is_litter(&name) || [n333_plugin::guide::FILE, n333_plugin::guide::WORDS].contains(&name.as_str()) {
                 continue;
             }
             // A link would bring a file from elsewhere on this computer along.
@@ -215,7 +216,17 @@ fn look_into(dir: &Path, m: &Manifest, files: &Files) -> Result<(), String> {
                 text(file)?;
                 font.as_ref().map_or(Ok(()), |f| crate::fonts::check(dir, f))?;
             }
-            Kind::Look(file) => drop(text(file)?),
+            Kind::Look(folder) => {
+                text(&format!("{folder}/{}", manifest::LOOK))?;
+                for f in files.keys().filter(|f| f.strip_prefix(folder).is_some_and(|f| f.starts_with('/'))) {
+                    let ends = |all: &[&str]| all.iter().any(|e| f.to_ascii_lowercase().ends_with(e));
+                    if ends(&[".ttf", ".otf"]) {
+                        crate::fonts::check(dir, f)?;
+                    } else if ends(&[".png"]) {
+                        crate::pictures::read(dir, f)?;
+                    }
+                }
+            }
             Kind::Program(p) => {
                 if let Some(f) = &p.file {
                     crate::run::check(dir, f, p.memory).map_err(|e| format!("{f}: {e}"))?;

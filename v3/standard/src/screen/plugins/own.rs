@@ -88,11 +88,11 @@ fn saving(ui: &mut Ui, cx: &mut Cx<'_>, id: Id) {
     let mut s: Save = ui.data(|d| d.get_temp::<Writing>(state)).map(|a| a.0).unwrap_or_default();
     ui.add_space(4.0);
     let wide = ui.available_width();
-    note(ui, RichText::new(tr(lang, "plugins.save.name")).size(tokens::LABEL).color(t.ink));
+    note(ui, RichText::new(tr(lang, "plugins.save.name")).size(t.look.label).color(t.ink));
     ui.add_space(6.0);
     field(ui, &t, &mut s.name, tr(lang, "plugins.save.name.hint"), wide, 1);
     ui.add_space(12.0);
-    note(ui, RichText::new(tr(lang, "plugins.save.words")).size(tokens::LABEL).color(t.ink));
+    note(ui, RichText::new(tr(lang, "plugins.save.words")).size(t.look.label).color(t.ink));
     ui.add_space(6.0);
     field(ui, &t, &mut s.about, tr(lang, "plugins.save.words.hint"), wide, 2);
     ui.add_space(4.0);
@@ -127,9 +127,9 @@ fn came(ui: &mut Ui, cx: &mut Cx<'_>) {
     let made = at.is_dir();
     ui.add_space(12.0);
     crate::ui::widgets::panel(ui, &t, |ui| {
-        note(ui, RichText::new(tr(lang, if made { "plugins.made" } else { "plugins.saved" })).size(tokens::TEXT).color(t.ink));
+        note(ui, RichText::new(tr(lang, if made { "plugins.made" } else { "plugins.saved" })).size(t.look.text).color(t.ink));
         ui.add_space(4.0);
-        note(ui, RichText::new(at.display().to_string()).monospace().size(tokens::META).color(t.dim));
+        note(ui, RichText::new(at.display().to_string()).monospace().size(t.look.meta).color(t.dim));
         ui.add_space(14.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = tokens::GAP;

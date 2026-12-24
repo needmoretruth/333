@@ -8,7 +8,6 @@ use super::{Cx, board, explained, extra, pages, tor, way};
 use crate::catalog::{say, tr};
 use crate::link::{Node, Order};
 use crate::modules::{self, KNOWN, Known};
-use crate::ui::tokens;
 use crate::ui::widgets::{self, card, divider, section, switch};
 use egui::{Color32, Id, RichText, Ui};
 
@@ -56,7 +55,7 @@ pub(super) fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
     let any = !lines.is_empty();
     // Whole, wrapped: a cut problem does not tell the user why the module waits.
     for l in lines {
-        ui.add(egui::Label::new(RichText::new(l).size(tokens::META).color(t.quiet)).wrap());
+        ui.add(egui::Label::new(RichText::new(l).size(t.look.meta).color(t.quiet)).wrap());
     }
     if any {
         ui.add_space(8.0);
@@ -73,7 +72,7 @@ pub(super) fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
     let (on, word, colour) = state(cx, name);
     let clicked = explained(ui, cx, &name_key, shown, about, |ui| {
         let r = switch(ui, t, Id::unique(("module", name)), on, true, shown);
-        ui.add(egui::Label::new(RichText::new(&word).size(tokens::META).color(colour)).selectable(false));
+        ui.add(egui::Label::new(RichText::new(&word).size(t.look.meta).color(colour)).selectable(false));
         r.clicked()
     });
     problems(ui, cx, name);
@@ -124,9 +123,9 @@ pub(super) fn list(ui: &mut Ui, cx: &mut Cx<'_>) {
         if names.is_empty() {
             widgets::row(
                 ui,
-                tokens::ROW,
+                t.look.row,
                 |ui| {
-                    widgets::line(ui, RichText::new(tr(cx.lang, "mod.none")).size(tokens::TEXT).color(t.dim));
+                    widgets::line(ui, RichText::new(tr(cx.lang, "mod.none")).size(t.look.text).color(t.dim));
                 },
                 |_| (),
             );
