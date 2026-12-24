@@ -386,6 +386,14 @@ button.nmt-cell {
   .nmt-cell[aria-current] {
     display: none;
   }
+  
+  .nmt-top-row:not(:has(> .nmt-nav)) {
+    flex-wrap: nowrap;
+    height: var(--hdr);
+  }
+  .nmt-top-row:not(:has(> .nmt-nav)) > .nmt-tools {
+    margin-left: auto;
+  }
 }
 
 @media (max-width: 47.99em) {
@@ -545,6 +553,7 @@ button.nmt-cell {
   font: inherit;
   font-size: var(--t-label);
   font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
 }
 .nmt-account-dot {
