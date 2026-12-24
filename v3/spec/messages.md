@@ -212,15 +212,15 @@ A letter goes through three states the sender sees: `waiting` (no Keys of the re
 seen yet), `carried N` (N other nodes said they hold it), `arrived`.
 
 The sender does not say that it is the source. It hands the letter (`Hand`), on new
-connections, to two nodes drawn at random among those that carry, then to one more
-every ten seconds until three hold it. While fewer do, it goes on looking for half
-an hour: the one that says it holds it may lie. Whoever is handed a letter keeps it,
-answers `Took`, and at even odds tells the others at once or hands it on the same
-way to one more; it tells the others within two minutes at the latest, whatever
-becomes of the other. So the first node does not know whether the one that handed it
-wrote it. The sender offers the letter with all else it carries once another node
-offered it back, or after five minutes. A node with nobody to dial offers it at
-once: those who dial it take it from its list.
+connections, to nodes drawn at random among those that carry, one after another
+until two hold it, then to one more every ten seconds until three do. While fewer
+do, it goes on looking for half an hour: the one that says it holds it may lie.
+Whoever is handed a letter keeps it, answers `Took`, and at even odds tells the
+others at once or hands it on the same way to one more; it tells the others within
+two minutes at the latest, whatever becomes of the other. So the first node does not
+know whether the one that handed it wrote it. The sender offers the letter with all
+else it carries once another node offered it back, or after five minutes. A node
+with nobody to dial offers it at once: those who dial it take it from its list.
 
 Its own card, keys and posts go out the same way. To one node it hands one thing at
 a time, so that with the connection it keeps it never uses up what that node allows
@@ -271,13 +271,14 @@ another only what stands in the other's part (section 7.4).
 **7.2 Who to dial (default).** `servers` lists the nodes whose records offer
 capability 11, among those this node already watches: no new table. A record says so
 an epoch late, so while no such node answers, any node that states an address is
-tried; one that does not carry closes the connection and is left alone for an hour.
-One that says it carries and closes at once has no room now, and is asked again two
-minutes later. One that is not reached is left alone for a minute, and for twice as
-long each time after that, up to a quarter of an hour. The module holds 3
-connections, one to the node it has known longest and two to nodes drawn at random,
-which it draws anew about every hour. Everything goes both ways over a connection,
-so a node nobody can dial carries too.
+tried; one that does not carry closes the connection and is left alone for four
+minutes, and twice as long each time, up to an hour, and such nodes are tried one
+every few seconds. One that says it carries and closes at once has no room now, and
+is asked again two minutes later. One that is not reached is left alone for a
+minute, and for twice as long each time after that, up to a quarter of an hour. The
+module holds 3 connections, one to the node it has known longest and two to nodes
+drawn at random, which it draws anew about every hour. Everything goes both ways
+over a connection, so a node nobody can dial carries too.
 
 **7.3 Asking for a name.** A node that is sent keys or a post under a card it lacks
 asks the sender for it (`Ask`), and looks at them again when it has come.

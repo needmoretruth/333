@@ -100,10 +100,19 @@ fn module_memory(home: &Path) -> Option<u64> {
     })
 }
 
+/// Whether node `i` has the address of node `other`.
+fn knows(run: &Run, i: usize, other: usize) -> bool {
+    let said = n333_modkit::os::request(&n333_modkit::os::control_path(&run.home(i)), "nodes", Duration::from_secs(10)).unwrap_or_default();
+    let line = format!("node {} ", run.id(other));
+    said.lines().any(|l| l.starts_with(&line) && !l.contains(" address=- "))
+}
+
 /// The smallest whole thing: a letter to one that is off, from one that goes off.
 fn first(run: &mut Run, [a, b, c]: [usize; 3], wrong: &mut usize) -> io::Result<()> {
     let cards = |run: &Run, i: usize| number(&ask(run, i, "status"), "cards", 0);
     wait("the cards of three names reach a", 90, wrong, || cards(run, a) >= 3 && ask(run, a, "status").contains("ready 1"));
+    // One that knew only its inviter would find nobody while that one is off.
+    wait("b and c know where the other is", 60, wrong, || knows(run, b, c) && knows(run, c, b));
     run.halt(c)?;
     let to_c = run.id(c);
     run.nano(Some("a"), &run.home(a), &["mail", "call", &to_c, "carol"])?;

@@ -48,11 +48,15 @@ async fn visit(app: &Arc<App>, to: Identity, role: Role) -> Option<Ended> {
     };
     let rest = match ended {
         // One that was off a moment ago is often on the next, so not for long at first.
-        None => app.missed(to),
+        None => app.missed(to, 1, 15),
         Some(e) if e.wrong => 60 * app.wait,
         // It says it carries: it has no room for a connection now.
         Some(e) if !e.carries && app.core().view.carriers.contains(&to) => 2 * app.wait,
-        Some(e) if !e.carries => 60 * app.wait,
+        Some(e) if !e.carries => {
+            // Of a large network where nobody known carries, not everybody is asked at once.
+            tokio::time::sleep(Duration::from_millis(50 * app.wait)).await;
+            app.missed(to, 4, 60)
+        }
         Some(_) => {
             app.core().missed.remove(&to);
             return ended;

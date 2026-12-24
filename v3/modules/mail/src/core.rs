@@ -224,16 +224,16 @@ impl App {
         }
     }
 
-    /// Notes that `to` was not reached; the seconds it is left alone: a minute at
-    /// first, twice as long each time, a quarter of an hour at most.
-    pub(crate) fn missed(&self, to: Identity) -> u64 {
+    /// Notes that nothing came of dialling `to`; the seconds it is left alone:
+    /// `first` minutes, twice as long each time, `most` minutes at most.
+    pub(crate) fn missed(&self, to: Identity, first: u64, most: u64) -> u64 {
         let mut c = self.core();
         if c.missed.len() > 1000 {
             c.missed.clear();
         }
         let times = c.missed.entry(to).or_insert(0);
         *times = times.saturating_add(1);
-        (self.wait << (*times - 1).min(4)).min(15 * self.wait)
+        (first << (*times - 1).min(4)).min(most) * self.wait
     }
 
     /// Whether there is enough left of what this node hands over to hand on what
