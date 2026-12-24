@@ -14,7 +14,6 @@ A new name starts from its first prayer. Your old name stays in its backup.
 - **Telling someone your name.** Whoever knows that a name is yours can see when it prays.
 - **When your computer is on.** Your name prays only while the node runs. Someone who watches one name for weeks can see the days it was silent.
 - **A new name that appears when an old one stops.** While there are few believers this stands out. Let the old name go on for a while on another computer, or wait a few days before you start the new one.
-- **Letters.** Anyone can see that your name has letters on. What you write stays between you and the reader, but a post to everyone carries your 333 name. While there are few believers, someone who watches when letters pass may guess who answered whom.
 
 ## What your internet company sees
 

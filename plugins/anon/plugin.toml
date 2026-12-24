@@ -32,14 +32,6 @@ about = { en = "No calls to other devices at home, and none to the BitTorrent DH
 set = { nearby = "off", mainline-dht = "off" }
 
 [[module]]
-id = "letters"
-kind = "settings"
-group = { en = "Letters", ko = "편지" }
-name = { en = "Letters", ko = "편지 주고받기" }
-about = { en = "Write to a believer by their 333 name. Your computer also holds other people's locked letters, using up to 256 MB of disk.", ko = "333 이름으로 신자에게 편지를 씁니다. 이 컴퓨터도 남의 잠긴 편지를 맡아 디스크를 최대 256 MB 씁니다." }
-set = { "module.mail" = "on" }
-
-[[module]]
 id = "freedom"
 kind = "settings"
 group = { en = "Beside your name", ko = "이름 옆에" }
