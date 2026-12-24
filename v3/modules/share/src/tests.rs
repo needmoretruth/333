@@ -519,3 +519,65 @@ fn a_download_goes_on_from_where_it_stopped_and_only_a_signed_copy_stays() {
     assert_eq!(get(&[evil, good], Some(9)), Ok(None), "the newest is here");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A release with one plugin, its picture and the list of them, in `dir`.
+fn with_plugins(dir: &Path) -> PathBuf {
+    let files: [(&str, &[u8]); 4] = [
+        ("START-HERE.html", b"<p>hello"),
+        ("plugins/333-plugins.txt", b"quiet {\"id\":\"quiet\",\"version\":\"1\",\"name\":\"Quiet\",\"about\":\"\"}\ngone {\"id\":\"gone\"}\n"),
+        ("plugins/quiet.333plugin", b"the plugin"),
+        ("plugins/quiet.png", b"the picture"),
+    ];
+    let list = List { version: "1.0.1".into(), issued: 21, files: files.iter().map(|(p, b)| File::of(p, b)).collect() };
+    std::fs::create_dir_all(dir.join("plugins")).unwrap();
+    for (p, b) in files {
+        std::fs::write(dir.join(p), b).unwrap();
+    }
+    std::fs::write(dir.join(TEXT_NAME), list.text()).unwrap();
+    std::fs::write(dir.join(SIG_NAME), sign(21, &list.text())).unwrap();
+    dir.to_path_buf()
+}
+
+#[test]
+fn a_plugin_of_333_comes_from_the_release_and_never_past_tor() {
+    let dir = fresh("plugins");
+    let root = with_plugins(&dir.join("made"));
+    let at = |n: &str| if n.starts_with("333-copy") { root.join(n) } else { root.join("plugins").join(n) };
+    let names = [TEXT_NAME, SIG_NAME, "333-plugins.txt", "quiet.333plugin", "quiet.png"];
+    let mut files: BTreeMap<String, Vec<u8>> = names.iter().map(|n| ((*n).to_string(), std::fs::read(at(n)).unwrap())).collect();
+    let url = serve(files.clone());
+    files.insert("quiet.333plugin".into(), b"the plugiN".to_vec());
+    let evil = serve(files);
+    let home = |name: &str, url: &str| {
+        let share = Share::new(&dir.join(name), KEYS.clone(), QUIET);
+        std::fs::create_dir_all(share.home.join("modules")).unwrap();
+        n333_modkit::Registry::of_home(&share.home).set_official(false).unwrap();
+        std::fs::write(share.home.join("settings"), format!("mod.share.mirror {url}\n")).unwrap();
+        share
+    };
+    let share = home("a", &url);
+    n333_modkit::way::keep_to_tor(&share.home).unwrap();
+    assert!(matches!(crate::plugins::list(&share), Err(Trouble::Held(_))));
+    assert!(share.known().is_empty(), "nothing went out");
+    n333_modkit::way::choose_direct(&share.home).unwrap();
+    crate::plugins::list(&share).unwrap();
+    let laid = share.dir.join("plugins");
+    assert_eq!(std::fs::read(laid.join("quiet.png")).unwrap(), b"the picture");
+    assert!(!laid.join("quiet.333plugin").exists(), "the list alone brings no plugin");
+    crate::plugins::get(&share, "quiet").unwrap();
+    assert_eq!(std::fs::read(laid.join("quiet.333plugin")).unwrap(), b"the plugin");
+    assert!(crate::plugins::get(&share, "gone").is_err());
+    // What came stays: with no internet it is there again.
+    std::fs::write(share.home.join("settings"), "mod.share.mirror http://127.0.0.1:1\n").unwrap();
+    std::fs::remove_dir_all(&laid).unwrap();
+    crate::plugins::list(&share).unwrap();
+    crate::plugins::get(&share, "quiet").unwrap();
+    assert!(laid.join("quiet.333plugin").exists());
+    // A server that hands out another file under the same name.
+    let share = home("b", &evil);
+    n333_modkit::way::choose_direct(&share.home).unwrap();
+    crate::plugins::list(&share).unwrap();
+    assert!(crate::plugins::get(&share, "quiet").is_err());
+    assert!(!share.dir.join("plugins/quiet.333plugin").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

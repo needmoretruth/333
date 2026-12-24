@@ -12,6 +12,8 @@
 //! - `usr/lib/333/333-install` and `update`, with their polkit actions: bring an
 //!   installed app to a newer version, from its own window (`n333-install`). Each
 //!   package says its kind for it in `usr/lib/333/package`;
+//! - `usr/lib/333/333-plugin`: opens plugins and runs what they bring, apart from
+//!   the window;
 //! - `usr/lib/udev/rules.d/70-333-boards.rules`: lets the person at the
 //!   computer reach a board;
 //! - `usr/share/applications/`, `icons/`: the desktop menu entry and its icon.
@@ -38,7 +40,9 @@ pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, board:
     for p in ["333-standard", "333-nano"] {
         install(&bin.join(p), &usr.join("bin").join(p), 0o755)?;
     }
-    install(&bin.join(n333_modkit::update::PROGRAM), &usr.join("lib/333").join(n333_modkit::update::PROGRAM), 0o755)?;
+    for p in [n333_modkit::update::PROGRAM, n333_modkit::update::PLUGIN] {
+        install(&bin.join(p), &usr.join("lib/333").join(p), 0o755)?;
+    }
     put(&usr.join("lib/333/update"), files::UPDATE_SH.as_bytes(), 0o755)?;
     put(&usr.join("share/polkit-1/actions/dev.the333.standard.policy"), files::POLICY.as_bytes(), 0o644)?;
     crate::other::board_images(board, &usr.join("lib/333/esp32"))?;

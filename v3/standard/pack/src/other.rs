@@ -201,7 +201,7 @@ fn for_compiler(path: &Path, wine: bool) -> Result<String> {
 pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, board: Option<&Path>, version: &str, out: &Path, iscc: &[&str]) -> Result {
     let w = work("windows")?;
     let source = w.join("source");
-    for p in ["333-standard", "333-nano", n333_modkit::update::PROGRAM] {
+    for p in ["333-standard", "333-nano", n333_modkit::update::PROGRAM, n333_modkit::update::PLUGIN] {
         install(&bin.join(format!("{p}.exe")), &source.join(format!("{p}.exe")), 0o755)?;
     }
     board_images(board, &source.join("esp32"))?;
@@ -254,7 +254,7 @@ pub(crate) fn macos(bin: &Path, modules: &Path, transports: Option<&Path>, board
     std::fs::create_dir_all(out).map_err(at(out))?;
     let app = fresh(&out.join("333 Standard.app"))?;
     let (programs, resources) = (app.join("Contents/MacOS"), app.join("Contents/Resources"));
-    for p in ["333-standard", "333-nano", n333_modkit::update::PROGRAM] {
+    for p in ["333-standard", "333-nano", n333_modkit::update::PROGRAM, n333_modkit::update::PLUGIN] {
         install(&bin.join(p), &programs.join(p), 0o755)?;
     }
     board_images(board, &resources.join("esp32"))?;
