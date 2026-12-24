@@ -142,6 +142,7 @@ fn remove(home: &Home, name: &str) -> Result<String, String> {
     };
     life::paused(home, || {
         let dir = home.dir.join(REMOVED);
+        std::fs::create_dir_all(&dir).map_err(|e| io_error(&dir, &e))?;
         let _ = n333_modkit::os::make_private_dir(&dir);
         // The document last: without it the bridges are nobody's.
         for (from, to) in [(file.with_extension("bridges"), format!("{}.bridges", id.text())), (file.clone(), id.text())] {
