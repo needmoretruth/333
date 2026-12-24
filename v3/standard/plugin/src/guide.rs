@@ -1,0 +1,130 @@
+//! The page that tells an AI, or a person, how to make a plugin, and the sample
+//! it comes with. What can be named is written from [`crate::names`] and
+//! [`crate::limits`], so the page and the app cannot say different things.
+
+use crate::names::{DOORS, FACTS, FEATURES, PLACES, SETTINGS, Values};
+use crate::{ENDING, FORMAT, MANIFEST, limits};
+use std::fmt::Write as _;
+use std::io;
+use std::path::Path;
+
+/// The guide's file in the folder of the sample.
+pub const FILE: &str = "GUIDE.md";
+/// The file with every word of the app in English, for a plugin that says them
+/// another way.
+pub const WORDS: &str = "english.txt";
+
+/// The files of the sample but the guide, by their place in it.
+const SAMPLE: [(&str, &str); 4] = [
+    (MANIFEST, include_str!("../sample/plugin.toml")),
+    ("programs/counter.rhai", include_str!("../sample/programs/counter.rhai")),
+    ("manual/en.md", include_str!("../sample/manual/en.md")),
+    ("manual/ko.md", include_str!("../sample/manual/ko.md")),
+];
+
+/// The guide, whole.
+#[must_use]
+pub fn text() -> String {
+    let mut settings = String::from("| Name | Values | Default | What it does |\n|---|---|---|---|\n");
+    for s in SETTINGS {
+        let values = match s.values {
+            Values::Switch => "`on`, `off`".into(),
+            Values::Words([]) => "a code".into(),
+            Values::Words(w) => w.iter().map(|w| format!("`{w}`")).collect::<Vec<_>>().join(", "),
+            Values::Number(a, b) => format!("{a} to {b}"),
+        };
+        let default = if s.default.is_empty() { "the desktop's".into() } else { format!("`{}`", s.default) };
+        let _ = writeln!(settings, "| `{}` | {values} | {default} | {} |", s.name, s.about);
+    }
+    let rows = |head: &str, all: Vec<(&str, &str)>| {
+        all.iter().fold(format!("| {head} | |\n|---|---|\n"), |mut out, (name, about)| {
+            let _ = writeln!(out, "| `{name}` | {about} |");
+            out
+        })
+    };
+    let numbers = [
+        ("{FORMAT}", FORMAT.to_string()),
+        ("{FONT}", (limits::FONT >> 20).to_string()),
+        ("{MODULES}", limits::MODULES.to_string()),
+        ("{PARTS}", limits::PARTS.to_string()),
+        ("{MEMORY}", limits::MEMORY.to_string()),
+        ("{MEMORY_MOST}", limits::MEMORY_MOST.to_string()),
+        ("{FOLDER}", limits::FOLDER.to_string()),
+        ("{FOLDER_MOST}", limits::FOLDER_MOST.to_string()),
+        ("{SIDE}", limits::PICTURE_SIDE.to_string()),
+        ("{ANSWER}", (limits::ANSWER >> 20).to_string()),
+        ("{DRAWN}", limits::DRAWN.to_string()),
+        ("{ENDING}", ENDING.to_string()),
+        ("{SETTINGS}", settings),
+        ("{FEATURES}", rows("Feature", FEATURES.iter().map(|f| (f.name, f.about)).collect())),
+        ("{PLACES}", rows("Place", PLACES.to_vec())),
+        ("{DOORS}", DOORS.iter().map(|(d, about)| format!("`{d}` ({about})")).collect::<Vec<_>>().join(", ")),
+        ("{FACTS}", rows("Fact", FACTS.to_vec())),
+    ];
+    numbers.iter().fold(include_str!("../sample/GUIDE.md").to_string(), |t, (mark, said)| t.replace(mark, said.trim_end()))
+}
+
+/// Writes the sample plugin and the guide into the new folder `to`, with the
+/// app's words as `words`.
+///
+/// # Errors
+/// When a file cannot be written.
+pub fn write(to: &Path, words: &str) -> io::Result<()> {
+    let guide = text();
+    for (file, said) in SAMPLE.into_iter().chain([(FILE, guide.as_str()), (WORDS, words)]) {
+        let at = to.join(file);
+        if let Some(d) = at.parent() {
+            std::fs::create_dir_all(d)?;
+        }
+        std::fs::write(at, said)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::manifest::{Kind, Manifest};
+
+    /// The blocks of the guide written in `language`.
+    fn blocks(language: &str) -> Vec<String> {
+        text().split("\n```").filter_map(|b| b.strip_prefix(language)?.strip_prefix('\n').map(String::from)).collect()
+    }
+
+    #[test]
+    fn the_sample_is_a_plugin_that_uses_what_it_shows() {
+        let m = Manifest::parse(SAMPLE[0].1).unwrap();
+        assert!(m.unknown().is_empty(), "{:?}", m.unknown());
+        for f in m.files() {
+            assert!(SAMPLE.iter().any(|(s, _)| *s == f), "{f} is not in the sample");
+        }
+    }
+
+    #[test]
+    fn every_example_of_the_guide_can_be_read() {
+        let mut kinds = std::collections::BTreeSet::new();
+        for b in blocks("toml") {
+            // A module by itself stands in a plugin that has what it needs.
+            let whole = if b.contains("format =") {
+                b
+            } else {
+                format!("format = {FORMAT}\nid = \"x\"\nname = \"x\"\n{b}\n[[module]]\nid = \"needed\"\nkind = \"program\"\nfile = \"needed.rhai\"\n")
+            };
+            let m = Manifest::parse(&whole).unwrap_or_else(|e| panic!("{e}\n{whole}"));
+            assert!(m.unknown().is_empty(), "{:?}\n{whole}", m.unknown());
+            kinds.extend(m.modules.iter().map(|m| m.what.word().to_string()));
+        }
+        for k in ["settings", "remove", "manual", "words", "screen", "program", "plugin"] {
+            assert!(kinds.contains(k), "no example of {k}");
+        }
+        assert!(!text().contains("{SETTINGS}") && !text().contains("{MODULES}"));
+        for b in blocks("json") {
+            for l in b.lines().filter(|l| !l.trim().is_empty()) {
+                let said = crate::talk::read::<crate::talk::Say>(l).map(drop).or_else(|_| crate::talk::read::<crate::talk::Hear>(l).map(drop));
+                assert!(said.is_ok(), "{l}: {said:?}");
+            }
+        }
+        let _ = Kind::Unknown(String::new());
+    }
+}

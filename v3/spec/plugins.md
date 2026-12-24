@@ -1,0 +1,184 @@
+# 333 v3: plugins
+
+A plugin is one file, `NAME.333plugin`, that adds to 333 Standard, changes it, or
+takes parts of it away. Its user installs it from the file with no internet, turns it
+or any part of it off, and takes it out again. This file says what the file is, what
+the app does with it and what it never lets it do. How to make one is in the guide the
+app writes for makers (`standard/plugin/sample/GUIDE.md`, the "Make a plugin" button);
+the names a plugin can use are in `standard/plugin/src/names.rs`, and the guide lists
+them.
+
+Each rule is **format** (another app that reads plugins must do the same), **default**
+(what this app does) or **choice** (what its user sets), as in `entry.md`. A node
+without a window reads no plugin.
+
+## 1. The file (format)
+
+A `.333plugin` is a ZIP archive with `plugin.toml` at its top. Entries are stored or
+deflated. A folder with the same files is the same plugin while it is being made.
+
+`plugin.toml` says `format = 1`, an `id` (`a-z`, `0-9`, `-`, `.`, at most 64), a `name`, a
+`version`, what it is `about`, a `picture`, and any number of `[[module]]` up to 2000.
+Each module has an `id` of its own, a `kind`, a `name` and an `about`, a `group` it is
+listed under, `needs` (modules it does not work without) and `on = false` when it starts
+switched off. A text is one string, or one for each language.
+
+| kind | what it does |
+|---|---|
+| `settings` | gives settings of the app a value |
+| `remove` | takes features of the app away |
+| `keep` | keeps features that another plugin would take away |
+| `manual` | a page in the app's manual |
+| `words` | words of the app said another way, or a language, with its font |
+| `screen` | a screen of the app's own parts, or one a program draws |
+| `program` | a program (section 5) |
+| `look` | colours, shapes and type |
+| `plugin` | another plugin, whole, inside this one |
+
+**A newer format.** An app that meets a `kind` it does not know, or a higher `format`,
+says which modules do not work and uses the others. It never guesses.
+
+**What is refused.** Anything that is not plainly a plugin is refused whole, before any
+of it is used: a name with `..`, a backslash, a drive, a leading `/`, a control letter,
+or a name some system cannot write; two entries that are one file where letters have no
+case; a link; an entry that is larger than it says; more than 4,096 files, 256 MB
+packed or 512 MB unpacked, a file over 128 MB, a text over 4 MB; plugins more than 4
+deep; a picture over 4096 pixels a side; a font over 48 MB or one with a letter that
+cannot be drawn; a program that does not load.
+
+## 2. The maker's signature (format)
+
+`plugin.sig` is optional: the maker's public key, a line feed, and a signature in hex
+with 333's own key schemes (`modules.md`, section 3). What is signed is
+`333-plugin 1 ` and the hash, under the name `333.v3.plugin-files`, of the list
+`333-plugin-files 1` with a line `<sha256> <size> <name>` for every other file in the
+order of their names. A plugin whose files are not the ones signed is refused.
+
+A signature says one thing: the same key made this file and the one before it. It does
+not say who holds the key, and the app does not call it verified. So:
+
+- A plugin that is installed is replaced only by one with the same key. A file with
+  another key is another maker's and is refused under that id until the first is taken
+  out. A maker who means to change keys names the new one in `next` in a version signed
+  with the old one; the app then takes a version signed with either.
+- A file with no signature can be installed. The app says that nobody can tell who made
+  it.
+- 333's own key is the first key of its releases (`modkit::OFFICIAL_KEY`). Only a file
+  it signed is shown as made by 333, and only there does the app leave out its warning
+  that what follows is the user's own responsibility.
+
+## 3. Whose value a setting has (default)
+
+What the user set by hand wins over every plugin, whenever they set it. Then the plugin
+highest in the list. Then what was there before the plugins, and the app's default.
+
+The app does not ask which values are the user's; it sees it. It writes down what a
+plugin put in a setting and what was there before; a setting that says something else
+since was changed by its user, in the window, with `333-nano` or in the file. When a
+plugin goes, only the settings that still say what it put there go back.
+
+Two values stay when the plugin that gave them goes, because taking them back would show
+others the user's address with no word from the user: the connection through Tor, and
+the kill switch on.
+
+## 4. What a plugin takes away (default)
+
+Every feature of the app has a name (`FEATURES`). One that is taken away is not hidden:
+its module is not started, its loop does not run, its picture is not placed and nothing
+is asked of the network for it. The user sees which plugin took it and can have it back
+on its own, whatever the plugin says (**choice**).
+
+A plugin can never take away or change:
+
+- the line that says how the node is connected and whether others see the user's IP
+  address, and what stops leaving when Tor or the VPN is gone. Another plugin's words do
+  not reach these lines, in any language, unless 333 signed it;
+- the page where plugins are turned on and off;
+- the backup of the user's name, and the key of the name itself, which no module of any
+  kind reads.
+
+Three values are asked of the user on their own before a plugin can give them, apart
+from the "Install" button: connecting directly, the kill switch off, encryption off.
+Each says in words what others then see.
+
+## 5. Programs (format)
+
+A program is a script in Rhai (`.rhai`) or a module in WebAssembly (`.wasm`, `.wat`).
+It hears events and says what it wants, one JSON object at a time; the guide has them
+all. A WebAssembly module exports `memory`, `room(size) -> pointer` and
+`hear(pointer, size)`, and imports `say(pointer, size)` from the module `333`. It is given
+nothing else: no WASI, no file, no clock, no socket.
+
+**Shut in.** Each program runs in a process of its own, `333-plugin run`, started by the
+window and ended with it. The engine is an interpreter that makes no machine code. The
+process has at most the memory the plugin names (64 MB when it names none, 1 GB at the
+most), and a program that takes longer than 5 seconds over one event is ended. Its
+end ends nothing else.
+
+**What it may use** is written in the plugin, shown to the user before it is installed,
+and checked in that process each time:
+
+| `allow` | what it opens |
+|---|---|
+| `facts` | what the app knows of the node (`FACTS`) |
+| `internet:HOST` | HTTPS requests to that host, `internet:*` to any on the internet at large, by the way the node connects now (`modules.md`, section 4): never past Tor, the VPN, or a node that waits for its user. A redirect to a host that is not named is not followed |
+| `near:HOST:PORT` | plain requests to that address on this computer or in the home |
+| `settings` | giving settings a value, one below the user's own choice; the three of section 4 never |
+| `notice` | the desktop's notices |
+| `messages` | messages between believers, where the node has them |
+
+A program always has one folder of its own, of at most the size it names (64 MB when it
+names none), and no other.
+
+What is not named there is refused, and the program hears that it was.
+
+**An ordinary program** (`native`) can be brought for a system too. Nothing shuts it in:
+it can read every file of its user and need not go through Tor. The app says exactly
+that and asks on its own, for each. "Install" is not a yes to it.
+
+## 6. Installing (default)
+
+The window hands the file to `333-plugin open`, a process of its own with an end to its
+time and memory, which checks it as section 1 says and lays the opened files in a new
+folder. Pictures are turned into plain pixels and fonts read through once there, so the
+window reads no picture or font of a stranger that was not read before. Then the window
+shows what it adds, changes and takes away, and the list of its modules, each of which
+can be switched off before anything of it runs. What one module needs goes with it.
+
+The connection never goes direct for a moment on the way. The way is written first
+(`<home>/way`), as when its user changes it by hand, and the node reads it before it opens
+anything.
+
+**A new name.** When a plugin moves a node from a direct connection to Tor, the app asks
+once whether to begin with a new name, because others have already seen the old name
+beside the user's IP address. The old name is kept as a backup.
+
+**The window that does not open.** The app writes down that it is opening with plugins.
+Twice in a row without getting to 8 seconds, it opens the third time with every plugin
+off and says so. They stay installed.
+
+## 7. Handing plugins on (default)
+
+What is on now, with every switch as it stands, can be saved as one new `.333plugin`:
+the plugins inside it are the files they came as, so their makers' signatures still hold,
+and the file is signed with a key of this home, made the first time
+(`<home>/plugins/key`). Settings the user changed by hand can go in it; that is off
+until they choose it, and addresses, the affiliation and the message never do.
+
+## 8. The plugins 333 makes (protocol)
+
+They are plugins like any other and are not in the app. Their source is `v3/plugins/`.
+A release carries, beside the installers and named by its signed list (`modules.md`,
+section 6):
+
+| file | what |
+|---|---|
+| `333-plugins.txt` | a line `ID JSON` for each, in the order they are shown: `id`, `version`, `name`, `about` |
+| `ID.333plugin` | the plugin, signed with 333's first release key |
+| `ID.png` | its picture |
+
+In the whole copy they are in `plugins/`, so a copy handed on brings them along. The app
+reads the list when its page of plugins is opened, over the way the node goes, and gets a
+plugin when its user presses the button. Both are checked against the signed list before
+the app opens them, and the plugin's own signature again after it. With no internet the
+page says how to install from a file.

@@ -8,7 +8,7 @@
 
 [workspace]
 resolver = "3"
-members = [".", "install", "pack"]
+members = [".", "install", "pack", "plugin"]
 
 [package]
 name = "n333-standard"
@@ -37,6 +37,10 @@ n333-run-std = { path = "../crates/run-std" }
 n333-engine = { path = "../crates/engine" }
 n333-wire = { path = "../crates/wire" }
 n333-tags = { path = "../crates/tags" }
+# What a plugin says, and which of the plugins decides what.
+n333-plugin = { path = "plugin" }
+# What 333-plugin answers. MIT or Apache-2.0.
+serde_json = "1"
 # The system's own window for choosing a folder: the portal of a Linux desktop
 # (zenity where there is none), and what Windows and macOS have. MIT.
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
