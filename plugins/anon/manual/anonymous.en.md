@@ -19,10 +19,14 @@ A new name starts from its first prayer. Your old name stays in its backup.
 
 It sees that you use Tor. It does not see that you use 333. In a country where Tor is blocked or draws attention, open Connection and use a bridge.
 
+## Tor circuits
+
+Through Tor each connection passes three servers. The first knows your address and not where you are going; the last knows the opposite. The Tor circuits page shows the servers you pass now, and one press changes them all. Your name stays the same. To change that too, start with a new name.
+
 ## When Tor stops
 
 333 stops with it and waits. Nothing goes out another way while the kill switch is on. When Tor is back, 333 connects again by itself.
 
 ## Turning Anon off
 
-The look, the page and this part of the manual go away. The connection stays on Tor until you choose another one in Connection yourself.
+The look, the pages and this part of the manual go away. The connection stays on Tor until you choose another one in Connection yourself.
