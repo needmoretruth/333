@@ -403,7 +403,7 @@ mod tests {
                 }
                 for hops in [r#""192.0.2.1","192.0.2.2","192.0.2.3""#, r#""192.0.2.1""#] {
                     events.push(format!(
-                        r#"{{"event":"circuits","circuits":[{{"onion":true,"hops":[{hops}]}},{{"onion":false,"hops":["192.0.2.1","192.0.2.7","192.0.2.8"]}}]}}"#
+                        r#"{{"event":"circuits","circuits":[{{"onion":true,"hops":[{hops}],"open":true}},{{"onion":false,"hops":["192.0.2.1","192.0.2.7","192.0.2.8"],"open":false}}]}}"#
                     ));
                 }
                 events.extend(

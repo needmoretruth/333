@@ -39,12 +39,13 @@ fn show() {
     let text = if this.fresh > 0 {
         this.t("Making new circuits. It takes a few seconds.", "새 회로를 만드는 중입니다. 몇 초 걸립니다.")
     } else if n == 0 {
-        this.t("No circuits yet. They appear once 333 is connected.", "아직 회로가 없습니다. 연결되면 여기에 나타납니다.")
+        this.t("No circuits yet. They appear the next time 333 connects.", "아직 회로가 없습니다. 333이 다음에 연결할 때 여기에 나타납니다.")
     } else {
         this.t("Each connection takes a way of its own, so no Tor server sees them together.", "연결마다 다른 길로 갑니다. Tor 서버 하나가 내 연결을 모두 볼 수 없습니다.")
     };
     parts.push(#{ part: "text", text: text });
     if n > 0 {
+        parts.push(#{ part: "note", text: this.t("333 connects for a few seconds at a time. The ways open now are orange, the last ones taken are dim.", "333은 한 번에 몇 초만 연결합니다. 지금 열린 길은 주황색이고, 최근에 지나간 길은 흐린 색입니다.") });
         parts.push(#{ part: "button", label: this.t("Change all circuits", "회로 모두 바꾸기"), button: this.t("Change", "바꾸기"), about: this.t("The connections break for a few seconds and come back another way.", "연결이 몇 초 끊겼다가 새 길로 다시 이어집니다."), press: "tell:renew" });
         parts.push(#{ part: "title", text: this.t("Tor servers", "지나는 Tor 서버") });
         let rows = [];
@@ -75,21 +76,27 @@ fn draw() {
             if a != "" && !columns[i].contains(a) && columns[i].len < 9 { columns[i].push(a); }
         }
     }
-    let shown = 0;
-    for way in this.ways {
-        if shown >= 24 { break; }
-        shown += 1;
-        let points = [[left, middle]];
-        for i in 0..3 {
-            let k = columns[i].index_of(this.at(way, i));
-            if k >= 0 { points.push([this.x(i), this.y(k, columns[i].len)]); }
+    // Those that are open over those that were.
+    let lit = [[], [], []];
+    for open in [false, true] {
+        let shown = 0;
+        for way in this.ways {
+            if way.open != open { continue; }
+            if shown >= 24 { break; }
+            shown += 1;
+            let points = [[left, middle]];
+            for i in 0..3 {
+                let k = columns[i].index_of(this.at(way, i));
+                if k >= 0 { points.push([this.x(i), this.y(k, columns[i].len)]); }
+                if k >= 0 && open { lit[i].push(k); }
+            }
+            points.push([right, middle]);
+            items.push(#{ draw: "line", points: points, width: if open { 1.5 } else { 1.0 }, colour: if open { "accent" } else { "dim" } });
         }
-        points.push([right, middle]);
-        items.push(#{ draw: "line", points: points, width: 1.5, colour: "accent" });
     }
     for i in 0..3 {
         for k in 0..columns[i].len {
-            items.push(#{ draw: "circle", x: this.x(i), y: this.y(k, columns[i].len), r: 6, colour: "accent" });
+            items.push(#{ draw: "circle", x: this.x(i), y: this.y(k, columns[i].len), r: 6, colour: if lit[i].contains(k) { "accent" } else { "dim" } });
             items.push(#{ draw: "circle", x: this.x(i), y: this.y(k, columns[i].len), r: 4, colour: "raised" });
         }
     }

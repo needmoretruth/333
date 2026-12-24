@@ -63,8 +63,9 @@ pub enum Hear {
         /// What is in it, `null` when there is none.
         text: Option<String>,
     },
-    /// The Tor circuits the node's connections take now (`circuits`): when it starts
-    /// and whenever they change; none while the node does not go through the app's Tor.
+    /// The Tor circuits the node's connections take, and those the last ones took
+    /// (`circuits`): when it starts and whenever they change; none while the node does
+    /// not go through the app's Tor.
     Circuits {
         /// One for each connection.
         circuits: Vec<Circuit>,
@@ -87,6 +88,9 @@ pub struct Circuit {
     pub onion: bool,
     /// The address of each Tor server on this side of it, the first first.
     pub hops: Vec<String>,
+    /// Whether the connection is there now; else this is the way one took before. A
+    /// node connects for seconds at a time.
+    pub open: bool,
 }
 
 /// What a program says.

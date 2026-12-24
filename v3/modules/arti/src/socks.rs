@@ -6,7 +6,7 @@
 
 use arti_client::{IsolationToken, StreamPrefs, TorClient};
 use n333_modkit::circuits::{self, Circuit};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -118,11 +118,24 @@ async fn reply<S: AsyncWrite + Unpin>(s: &mut S, rep: u8) -> io::Result<()> {
     s.write_all(&[5, rep, 0, 1, 0, 0, 0, 0, 0, 0]).await
 }
 
-/// Which Tor servers each connection goes through now, and the word to leave them.
+/// How many ways of connections that are over are told of.
+const PAST: usize = 24;
+
+/// The ways of the connections.
+#[derive(Default)]
+struct Seen {
+    /// How many there were.
+    count: u64,
+    /// Those there are, by the order they came in.
+    open: BTreeMap<u64, Circuit>,
+    /// Those the last ones took, the newest first: a node connects for seconds at a time.
+    past: VecDeque<Circuit>,
+}
+
+/// Which Tor servers each connection goes through, and the word to leave them.
 struct Ways {
     names: Names,
-    /// By the order they came in.
-    live: Mutex<(u64, BTreeMap<u64, Circuit>)>,
+    seen: Mutex<Seen>,
     /// How often new circuits were asked for: a connection made before the last time
     /// ends, and the node makes it again.
     asked: watch::Sender<u64>,
@@ -130,23 +143,32 @@ struct Ways {
 
 impl Ways {
     fn new() -> Self {
-        Self { names: Names::default(), live: Mutex::default(), asked: watch::Sender::new(0) }
+        Self { names: Names::default(), seen: Mutex::default(), asked: watch::Sender::new(0) }
     }
 
     fn put(&self, c: Circuit) -> u64 {
-        let mut l = self.live.lock().unwrap_or_else(PoisonError::into_inner);
-        l.0 += 1;
-        let at = l.0;
-        l.1.insert(at, c);
+        let mut s = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        s.count += 1;
+        let at = s.count;
+        s.open.insert(at, c);
         at
     }
 
-    fn take(&self, at: u64) {
-        self.live.lock().unwrap_or_else(PoisonError::into_inner).1.remove(&at);
+    /// The connection `at` is over; `left` when its circuit was given up with it.
+    fn take(&self, at: u64, left: bool) {
+        let mut s = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(c) = s.open.remove(&at).filter(|_| !left) else { return };
+        let c = Circuit { open: false, ..c };
+        s.past.retain(|p| *p != c);
+        s.past.push_front(c);
+        s.past.truncate(PAST);
     }
 
+    /// Those there are, then the ways of the last ones that none of these takes.
     fn now(&self) -> Vec<Circuit> {
-        self.live.lock().unwrap_or_else(PoisonError::into_inner).1.values().cloned().collect()
+        let s = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let past = s.past.iter().filter(|p| s.open.values().all(|c| (c.onion, &c.hops) != (p.onion, &p.hops)));
+        s.open.values().chain(past).cloned().collect()
     }
 
     /// Every connection leaves its circuit, and no name gets one it had back.
@@ -154,6 +176,7 @@ impl Ways {
         if let Ok(mut names) = self.names.0.lock() {
             names.clear();
         }
+        self.seen.lock().unwrap_or_else(PoisonError::into_inner).past.clear();
         self.asked.send_modify(|n| *n += 1);
     }
 
@@ -179,7 +202,7 @@ fn way_of(s: &DataStream, onion: bool) -> Option<Circuit> {
     let tunnel = s.client_stream_ctrl()?.tunnel()?;
     let path = tunnel.all_paths().into_iter().next()?;
     let hops: Vec<String> = path.iter().filter_map(|h| h.as_chan_target()?.addrs().next().map(|a| a.ip().to_string())).collect();
-    (!hops.is_empty()).then_some(Circuit { onion, hops })
+    (!hops.is_empty()).then_some(Circuit { onion, hops, open: true })
 }
 
 async fn serve_one(client: Arc<TorClient<PreferredRuntime>>, ways: Arc<Ways>, mut s: TcpStream) -> io::Result<()> {
@@ -192,12 +215,12 @@ async fn serve_one(client: Arc<TorClient<PreferredRuntime>>, ways: Arc<Ways>, mu
         Ok(mut tor) => {
             reply(&mut s, 0).await?;
             let at = way_of(&tor, ask.host.ends_with(".onion")).map(|c| ways.put(c));
-            let done = tokio::select! {
-                done = tokio::io::copy_bidirectional(&mut s, &mut tor) => done.map(drop),
-                _ = asked.changed() => Ok(()),
+            let (done, left) = tokio::select! {
+                done = tokio::io::copy_bidirectional(&mut s, &mut tor) => (done.map(drop), false),
+                _ = asked.changed() => (Ok(()), true),
             };
             if let Some(at) = at {
-                ways.take(at);
+                ways.take(at, left);
             }
             done
         }
@@ -236,7 +259,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("n333-arti-ways-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ways = Arc::new(Ways::new());
-        let one = Circuit { onion: true, hops: vec!["192.0.2.1".into(), "192.0.2.2".into()] };
+        let one = Circuit { onion: true, hops: vec!["192.0.2.1".into(), "192.0.2.2".into()], open: true };
         let at = ways.put(one.clone());
         let (before, mut asked) = (ways.names.token(Some(b"x".to_vec())), ways.asked.subscribe());
         circuits::renew(&dir).unwrap();
@@ -244,12 +267,30 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(5), asked.changed()).await.unwrap().unwrap();
         assert_ne!(ways.names.token(Some(b"x".to_vec())), before, "an old name gets new circuits");
         assert_eq!((circuits::read(&dir), dir.join(circuits::RENEW).exists()), (vec![one], false));
-        ways.take(at);
+        ways.take(at, true);
         tokio::time::sleep(Duration::from_millis(1300)).await;
         assert_eq!(circuits::read(&dir), []);
         telling.abort();
         forget(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A node connects for seconds at a time: a page of its circuits would be empty.
+    #[test]
+    fn the_last_ways_are_told_of_until_they_are_left() {
+        let ways = Ways::new();
+        let way = |n: usize, open| Circuit { onion: false, hops: vec![format!("192.0.2.{n}")], open };
+        for n in 0..PAST + 6 {
+            let at = ways.put(way(n, true));
+            ways.take(at, false);
+        }
+        assert_eq!((ways.now().len(), ways.now().first().cloned()), (PAST, Some(way(PAST + 5, false))), "the newest first, and no more than that");
+        let at = ways.put(way(PAST + 5, true));
+        assert_eq!((ways.now().len(), ways.now().first().cloned()), (PAST, Some(way(PAST + 5, true))), "a way that is open is not told of twice");
+        ways.take(at, false);
+        assert_eq!(ways.now().len(), PAST);
+        ways.renew();
+        assert_eq!(ways.now(), []);
     }
 
     #[tokio::test(flavor = "current_thread")]

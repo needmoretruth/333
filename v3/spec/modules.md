@@ -234,7 +234,9 @@ While a Tor module is installed:
   fallback.
 - `333-mod-arti` writes which Tor servers its connections go through into its data
   folder, for its owner to read: `circuits`, a line `onion <address> ...` or
-  `exit <address> ...` for each, the server nearest this machine first. A file
+  `exit <address> ...` for each, the server nearest this machine first. A node
+  connects for seconds at a time, so the ways its last connections took, at most 24,
+  follow with `past ` before them. A file
   `new-circuits` put beside it is taken away within a second, and every connection
   is ended: the node makes them again, each on a new circuit. Both are gone when the
   module ends. The `tor` program that `333-mod-tor` runs keeps its circuits to itself.
