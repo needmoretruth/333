@@ -253,21 +253,7 @@ async fn answer(app: &Arc<App>, who: &Asker, line: &str) -> String {
             let these = c.store.posts(after(&words));
             these.into_iter().filter_map(|(_, i)| post_line(&mut c, &i)).filter(|(kind, _)| who.reaches(kind, "read")).map(|(_, l)| l).collect()
         }
-        "read" | "delete" => {
-            let mut c = app.core();
-            let Some(n) = found(&c, who, rest) else { return "error no such letter\n".into() };
-            let done = if verb == "delete" {
-                c.letters.delete(n)
-            } else if c.letters.all.get(&n).is_some_and(|k| k.state == State::Unread) {
-                c.letters.change(n, |k| k.state = State::Read)
-            } else {
-                Ok(())
-            };
-            if done.is_ok() {
-                app.tell(Event::State(n));
-            }
-            done.map_or_else(|e| format!("error {e}\n"), |()| if verb == "delete" { "deleted\n".into() } else { "ok\n".into() })
-        }
+        "read" | "delete" => done_with(app, who, verb, rest),
         "accept" | "block" | "unblock" => known(app, who, verb, rest),
         "readers" if who.may("names") => {
             let c = app.core();
@@ -281,6 +267,23 @@ async fn answer(app: &Arc<App>, who: &Asker, line: &str) -> String {
         "names" | "readers" | "send-file" | "save" | "call" | "set" | "allow" | "allowed" | "export" | "import" => NOT_ALLOWED.into(),
         _ => "error no such request\n".into(),
     }
+}
+
+/// Marks one letter read, or deletes it.
+fn done_with(app: &Arc<App>, who: &Asker, verb: &str, rest: &str) -> String {
+    let mut c = app.core();
+    let Some(n) = found(&c, who, rest) else { return "error no such letter\n".into() };
+    let done = if verb == "delete" {
+        c.letters.delete(n)
+    } else if c.letters.all.get(&n).is_some_and(|k| k.state == State::Unread) {
+        c.letters.change(n, |k| k.state = State::Read)
+    } else {
+        Ok(())
+    };
+    if done.is_ok() {
+        app.tell(Event::State(n));
+    }
+    done.map_or_else(|e| format!("error {e}\n"), |()| if verb == "delete" { "deleted\n".into() } else { "ok\n".into() })
 }
 
 fn letter_to(app: &Arc<App>, who: &Asker, rest: &str) -> String {

@@ -128,6 +128,19 @@ pub(super) fn aside(ctx: &egui::Context) -> bool {
     whole.x >= 820.0 && whole.y >= 600.0
 }
 
+/// Goes to what `page` is under.
+fn back(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
+    if page == Page::Backup {
+        backup::close(ui, cx);
+    }
+    let back = match page {
+        Page::Backup => Page::Name,
+        Page::Share | Page::Read | Page::Update | Page::Plugins => Page::Settings,
+        _ => Page::Main,
+    };
+    open(ui, back);
+}
+
 /// Draws the open page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
@@ -138,15 +151,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add_space(if line && !deep { 20.0 } else { 12.0 });
     // The writings have a page of their own under the list: back leads there first.
     if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui) || over && letters::close(ui)) {
-        if page == Page::Backup {
-            backup::close(ui, cx);
-        }
-        let back = match page {
-            Page::Backup => Page::Name,
-            Page::Share | Page::Read | Page::Update | Page::Plugins => Page::Settings,
-            _ => Page::Main,
-        };
-        open(ui, back);
+        back(ui, cx, page);
     }
     ui.add_space(8.0);
     if let Some((_, key)) = DOORS.iter().find(|(p, _)| *p == page && !over) {
@@ -218,6 +223,19 @@ pub(super) fn had_room(ui: &Ui, fits: bool) {
 /// How wide the mark is that the ways without room are behind.
 pub(super) const FOLDED: f32 = 36.0;
 
+/// How many of ways this `wide` have room, from the first; the rest are behind a mark.
+pub(super) fn fitting(wide: &[f32], room: f32) -> usize {
+    if wide.iter().sum::<f32>() <= room {
+        return wide.len();
+    }
+    let mut left = room - FOLDED;
+    let fits = wide.iter().take_while(|w| {
+        left -= **w;
+        left >= 0.0
+    });
+    fits.count().max(1)
+}
+
 /// The ways a narrow window has no room for, behind the mark `r` drawn in `ink`: the
 /// one chosen. A dot says that there are letters to read among them.
 pub(super) fn more<T: Copy>(ui: &mut Ui, cx: &Cx<'_>, r: &egui::Response, ink: egui::Color32, folded: &[(T, String)], on: impl Fn(T) -> bool) -> Option<T> {
@@ -272,12 +290,7 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     doors.retain(|d| fits || !matches!(d.0, Page::Own(_)));
     // The app's own that still have no room are behind one more word, the last ones first.
     let wide: Vec<f32> = doors.iter().map(|d| widgets::menu_width(ui, &cx.t, &d.1, pad)).collect();
-    let left = room - tokens::GAP * 1.5 - logo::LOCKUP;
-    let mut shown = doors.len();
-    while !fits && shown > 1 && wide[..shown].iter().sum::<f32>() + if shown < doors.len() { FOLDED } else { 0.0 } > left {
-        shown -= 1;
-    }
-    let folded = doors.split_off(shown);
+    let folded = doors.split_off(if fits { doors.len() } else { fitting(&wide, room - tokens::GAP * 1.5 - logo::LOCKUP) });
     let on = |page: Page| {
         !reading
             && (page == open_page
@@ -338,6 +351,33 @@ pub fn open_at(ctx: &egui::Context, word: &str) {
 /// How many names the page lists.
 const LISTED: usize = 333;
 
+/// One name of the list; whether a letter to it was asked for.
+fn known_name(ui: &mut Ui, cx: &Cx<'_>, n: &crate::status::Name) -> bool {
+    let (lang, t) = (cx.lang, cx.t);
+    let mut write = false;
+    widgets::row(
+        ui,
+        t.look.control,
+        |ui| {
+            if n.own {
+                widgets::line(ui, RichText::new(tr(lang, "home.me")).family(strong()).size(t.look.meta).color(t.seal_ink));
+                ui.add_space(6.0);
+            }
+            if let Some(word) = cx.letters.view().called(&n.id) {
+                widgets::line(ui, RichText::new(word).family(strong()).size(t.look.meta).color(t.ink));
+                ui.add_space(6.0);
+            }
+            widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(t.look.meta).color(t.ink));
+        },
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied")));
+            write = letters::on(cx) && !n.own && widgets::quiet_button(ui, &t, tr(lang, "letters.write")).clicked();
+        },
+    );
+    write
+}
+
 /// The believers: how many there are, what they say of themselves, and the names
 /// this node knows.
 fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
@@ -362,7 +402,6 @@ fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
     tag::sample(ui, cx);
     names::show(ui, cx);
     known.sort_by(|a, b| b.own.cmp(&a.own).then_with(|| a.id.cmp(&b.id)));
-    let (writes, view) = (letters::on(cx), cx.letters.view());
     let mut to = None;
     section(ui, &t, tr(lang, "home.names"));
     card(ui, &t, |ui| {
@@ -370,28 +409,9 @@ fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
             if i > 0 {
                 divider(ui, &t);
             }
-            widgets::row(
-                ui,
-                t.look.control,
-                |ui| {
-                    if n.own {
-                        widgets::line(ui, RichText::new(tr(lang, "home.me")).family(strong()).size(t.look.meta).color(t.seal_ink));
-                        ui.add_space(6.0);
-                    }
-                    if let Some(word) = view.called(&n.id) {
-                        widgets::line(ui, RichText::new(word).family(strong()).size(t.look.meta).color(t.ink));
-                        ui.add_space(6.0);
-                    }
-                    widgets::line(ui, RichText::new(&n.id).family(FontFamily::Monospace).size(t.look.meta).color(t.ink));
-                },
-                |ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied")));
-                    if writes && !n.own && widgets::quiet_button(ui, &t, tr(lang, "letters.write")).clicked() {
-                        to = Some(n.id.clone());
-                    }
-                },
-            );
+            if known_name(ui, cx, n) {
+                to = Some(n.id.clone());
+            }
         }
     });
     if known.len() > LISTED {

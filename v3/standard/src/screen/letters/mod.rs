@@ -267,7 +267,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         return;
     }
-    let (rect, _) = ui.allocate_exact_size(vec2(whole, tall.max(380.0)), Sense::hover());
+    beside(ui, cx, d, &view, vec2(whole, tall.max(380.0)));
+}
+
+/// The list, and at its right what is open of it.
+fn beside(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, view: &View, size: egui::Vec2) {
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let mut left = ui.new_child(UiBuilder::new().max_rect(rect.with_max_x(rect.left() + LIST)).layout(Layout::top_down(Align::Min)));
     left.spacing_mut().item_spacing.y = 0.0;
     tabs(&mut left, cx, d);
@@ -275,7 +280,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let listed = left.available_height() - foot;
     ScrollArea::vertical().id_salt("letters-list").max_height(listed).auto_shrink(false).show(&mut left, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        list(ui, cx, d, &view);
+        list(ui, cx, d, view);
     });
     let t = cx.t;
     let right = rect.with_min_x(rect.left() + LIST + 24.0);
@@ -290,9 +295,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     inner.spacing_mut().item_spacing.y = 0.0;
     if d.everyone && d.open == Open::Nothing {
         let room = inner.available_height();
-        posts::show(&mut inner, cx, d, &view, Some(room));
+        posts::show(&mut inner, cx, d, view, Some(room));
     } else {
-        opened(&mut inner, cx, d, &view);
+        opened(&mut inner, cx, d, view);
     }
 }
 
@@ -302,9 +307,18 @@ fn resting(ui: &mut Ui, cx: &mut Cx<'_>, view: &View) -> bool {
     let (lang, t) = (cx.lang, cx.t);
     let off = matches!(cx.snap.node, Node::Stopped | Node::Failed(_));
     if off {
-        para(ui, &t, tr(lang, "letters.off"));
-        ui.add_space(tokens::GAP);
-        if button(ui, &t, tr(lang, "letters.off.start"), true, true).clicked() {
+        let (said, start) = (tr(lang, "letters.off"), tr(lang, "letters.off.start"));
+        let pressed = widgets::boxed(ui, &t, t.look.card, [t.surface, t.edge_strong], egui::Margin::symmetric(14, 12), false, |ui| {
+            ui.set_width(ui.available_width());
+            if ui.available_width() > 520.0 {
+                widgets::row(ui, t.look.control, |ui| para(ui, &t, said), |ui| button(ui, &t, start, true, true).clicked())
+            } else {
+                para(ui, &t, said);
+                ui.add_space(tokens::GAP);
+                button(ui, &t, start, true, true).clicked()
+            }
+        });
+        if pressed {
             cx.orders.push(Order::Start);
         }
         ui.add_space(14.0);
@@ -390,19 +404,25 @@ fn list(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
     }
     // Once there is something to be told of, asked once.
     if view.figures.word("tell") == "ask" && view.talks.iter().any(|k| k.letters.iter().any(|l| !l.out)) {
-        ui.add_space(14.0);
-        widgets::boxed(ui, &t, t.look.card, [t.raised, t.edge], egui::Margin::symmetric(12, 10), false, |ui| {
-            ui.set_width(ui.available_width());
-            widgets::note(ui, egui::RichText::new(tr(lang, "letters.tell.ask")).size(t.look.label).color(t.ink));
-            flush(ui, |ui| {
-                for (key, value) in [("letters.tell.yes", "came"), ("letters.tell.no", "off")] {
-                    if quiet_button(ui, &t, tr(lang, key)).clicked() {
-                        cx.letters.tell(&format!("set tell {value}"));
-                    }
-                }
-            });
-        });
+        ask(ui, cx);
     }
+}
+
+/// Whether to tell of new letters on the desktop.
+fn ask(ui: &mut Ui, cx: &Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    ui.add_space(14.0);
+    widgets::boxed(ui, &t, t.look.card, [t.raised, t.edge], egui::Margin::symmetric(12, 10), false, |ui| {
+        ui.set_width(ui.available_width());
+        widgets::note(ui, egui::RichText::new(tr(lang, "letters.tell.ask")).size(t.look.label).color(t.ink));
+        flush(ui, |ui| {
+            for (key, value) in [("letters.tell.yes", "came"), ("letters.tell.no", "off")] {
+                if quiet_button(ui, &t, tr(lang, key)).clicked() {
+                    cx.letters.tell(&format!("set tell {value}"));
+                }
+            }
+        });
+    });
 }
 
 /// Buttons without a ground in a row, the first one's words in line with what stands
@@ -527,6 +547,12 @@ fn whom(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
         None if put.starts_with("333") && put.len() >= 20 => para(ui, &t, tr(lang, "letters.whom.wrong")),
         None => para(ui, &t, tr(lang, "letters.whom.about")),
     }
+    who(ui, cx, d, view);
+}
+
+/// Those who can read letters now, the ones with a word of one's own first.
+fn who(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
+    let (lang, t) = (cx.lang, cx.t);
     let mut can: Vec<&String> = view.readers.iter().filter(|n| !own(cx, n) && !view.blocked(n)).collect();
     if can.is_empty() {
         return;

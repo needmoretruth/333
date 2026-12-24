@@ -59,14 +59,7 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &s
         }
         ui.add_space(8.0);
     });
-    // Seen in the window: read.
-    if ui.input(|i| i.focused || i.viewport().focused.is_none()) {
-        for l in letters.iter().filter(|l| !l.out && l.state == State::Unread) {
-            if d.read.insert(l.n) {
-                cx.letters.tell(&format!("read {}", l.n));
-            }
-        }
-    }
+    seen(ui, cx, d, letters);
     let from = ui.cursor().top();
     ui.add_space(8.0);
     if stranger {
@@ -77,6 +70,17 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &s
     if (took - under).abs() > 0.5 {
         ui.data_mut(|m| m.insert_temp(foot, took));
         ui.ctx().request_repaint();
+    }
+}
+
+/// Those that came and show in the window in front are read.
+fn seen(ui: &Ui, cx: &Cx<'_>, d: &mut Desk, letters: &[std::sync::Arc<Letter>]) {
+    if ui.input(|i| i.focused || i.viewport().focused.is_none()) {
+        for l in letters.iter().filter(|l| !l.out && l.state == State::Unread) {
+            if d.read.insert(l.n) {
+                cx.letters.tell(&format!("read {}", l.n));
+            }
+        }
     }
 }
 
@@ -114,34 +118,41 @@ fn top(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &str) {
     if all {
         flush(ui, acts);
     }
-    if let Some(mut w) = d.word.take() {
-        let mut done = false;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = tokens::GAP;
-            let wide = (ui.available_width() - widgets::button_width(ui, &t, tr(lang, "letters.call.keep")) - tokens::GAP - 4.0).min(300.0);
-            let r = widgets::field(ui, &t, &mut w, tr(lang, "letters.call.hint"), wide, 1);
-            if w.chars().count() > 32 {
-                w = w.chars().take(32).collect();
-            }
-            let entered = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            done = button(ui, &t, tr(lang, "letters.call.keep"), true, true).clicked() || entered;
-        });
-        widgets::para(ui, &t, tr(lang, "letters.call.about"));
-        if done && !d.waits(&For::Call) {
-            let word = w.split_whitespace().collect::<Vec<_>>().join(" ");
-            let ticket = cx.letters.tell(format!("call {name} {word}").trim_end());
-            d.waits.push((ticket, For::Call));
-        }
-        d.word = Some(w);
+    if d.word.is_some() {
+        call(ui, cx, d, name);
     }
     ui.add_space(6.0);
     widgets::divider(ui, &t);
 }
 
+/// The place to give the name a word of one's own.
+fn call(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, name: &str) {
+    let (lang, t) = (cx.lang, cx.t);
+    let mut w = d.word.take().unwrap_or_default();
+    let mut done = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = tokens::GAP;
+        let wide = (ui.available_width() - widgets::button_width(ui, &t, tr(lang, "letters.call.keep")) - tokens::GAP - 4.0).min(300.0);
+        let r = widgets::field(ui, &t, &mut w, tr(lang, "letters.call.hint"), wide, 1);
+        if w.chars().count() > 32 {
+            w = w.chars().take(32).collect();
+        }
+        let entered = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        done = button(ui, &t, tr(lang, "letters.call.keep"), true, true).clicked() || entered;
+    });
+    widgets::para(ui, &t, tr(lang, "letters.call.about"));
+    if done && !d.waits(&For::Call) {
+        let word = w.split_whitespace().collect::<Vec<_>>().join(" ");
+        let ticket = cx.letters.tell(format!("call {name} {word}").trim_end());
+        d.waits.push((ticket, For::Call));
+    }
+    d.word = Some(w);
+}
+
 /// What is asked of the first letters of a name nobody said yes to.
 fn meet(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, name: &str) {
     let (lang, t) = (cx.lang, cx.t);
-    widgets::boxed(ui, &t, t.look.card, [t.raised, t.edge], egui::Margin::symmetric(14, 12), false, |ui| {
+    widgets::boxed(ui, &t, t.look.card, [t.surface, t.edge_strong], egui::Margin::symmetric(14, 12), false, |ui| {
         ui.set_width(ui.available_width());
         widgets::note(ui, RichText::new(tr(lang, "letters.stranger")).size(t.look.label).color(t.ink));
         ui.add_space(8.0);
@@ -172,31 +183,9 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &str, went: 
         ui.add_space(6.0);
     }
     let asked = Id::unique("letters-file");
-    match choose::answer(ui, asked) {
-        Some(choose::Chosen::Path(p)) => drop(d.file.insert(name.into(), p)),
-        Some(choose::Chosen::NoWindow) => d.trouble = Some(tr(lang, "letters.file.drop").into()),
-        _ => {}
-    }
-    if let Some(p) = choose::dropped(ui) {
-        d.file.insert(name.into(), p);
-    }
+    given(ui, cx, d, name, asked);
     let (words, file) = (For::Words(name.into()), For::File(name.into()));
     let busy = d.waits(&words) || d.waits(&file);
-    if let Some(path) = d.file.get(name).cloned() {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            logo::icon(ui, "file", 18.0, t.dim);
-            let shown = std::path::Path::new(&path).file_name().map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
-            let wide = ui.available_width() - 90.0;
-            ui.scope(|ui| {
-                ui.set_max_width(wide);
-                widgets::line(ui, RichText::new(shown).size(t.look.label).color(t.ink));
-            });
-            if quiet_button(ui, &t, tr(lang, "letters.file.not")).clicked() {
-                d.file.remove(name);
-            }
-        });
-    }
     let mut text = d.drafts.remove(name).unwrap_or_default();
     let hint = if choose::held_over(ui) { "letters.file.here" } else { "letters.hint" };
     let (r, keys) = paper(ui, &t, "letters-paper", &mut text, tr(lang, hint), 3);
@@ -229,6 +218,34 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &str, went: 
     }
 }
 
+/// Takes the file chosen or dropped, and shows the one that goes with the next letter.
+fn given(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, name: &str, asked: Id) {
+    let (lang, t) = (cx.lang, cx.t);
+    match choose::answer(ui, asked) {
+        Some(choose::Chosen::Path(p)) => drop(d.file.insert(name.into(), p)),
+        Some(choose::Chosen::NoWindow) => d.trouble = Some(tr(lang, "letters.file.drop").into()),
+        _ => {}
+    }
+    if let Some(p) = choose::dropped(ui) {
+        d.file.insert(name.into(), p);
+    }
+    if let Some(path) = d.file.get(name).cloned() {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            logo::icon(ui, "file", 18.0, t.dim);
+            let shown = std::path::Path::new(&path).file_name().map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
+            let wide = ui.available_width() - 90.0;
+            ui.scope(|ui| {
+                ui.set_max_width(wide);
+                widgets::line(ui, RichText::new(shown).size(t.look.label).color(t.ink));
+            });
+            if quiet_button(ui, &t, tr(lang, "letters.file.not")).clicked() {
+                d.file.remove(name);
+            }
+        });
+    }
+}
+
 /// How a letter from here stands: in a few words, and in full.
 fn stands(cx: &Cx<'_>, state: State) -> (String, String) {
     let lang = cx.lang;
@@ -246,10 +263,25 @@ fn stands(cx: &Cx<'_>, state: State) -> (String, String) {
 
 /// One letter in a box of its own: from here at the right, from them at the left.
 fn one(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, l: &Letter, latest: bool) {
-    let (lang, t) = (cx.lang, cx.t);
     let whole = ui.available_width() - 10.0;
-    let pad = vec2(14.0, 10.0);
-    let most = (whole * 0.82).min(560.0);
+    match &l.inside {
+        Inside::Words(text, more) => words(ui, cx, d, l, (text, *more), whole),
+        Inside::File(name, size) => file(ui, cx, d, l, (name, *size), whole),
+    }
+    under(ui, cx, d, l, latest, whole);
+}
+
+/// The widest a letter gets in a row this `whole`.
+fn most(whole: f32) -> f32 {
+    (whole * 0.82).min(560.0)
+}
+
+/// The room around what is in a letter.
+const PAD: egui::Vec2 = vec2(14.0, 10.0);
+
+/// The box of a letter, on its side of the row.
+fn boxed(ui: &mut Ui, cx: &Cx<'_>, l: &Letter, whole: f32, size: egui::Vec2) -> Rect {
+    let t = cx.t;
     let (fill, edge) = if l.out {
         (t.seal_tint, t.seal_edge)
     } else if t.look.hold == Hold::Card {
@@ -257,62 +289,58 @@ fn one(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, l: &Letter, latest: bool) {
     } else {
         (t.surface, t.edge)
     };
-    let left = ui.cursor().left();
-    let at = |wide: f32| if l.out { left + whole - wide } else { left };
-    let draw = |ui: &mut Ui, size: egui::Vec2| {
-        let (row, _) = ui.allocate_exact_size(vec2(whole, size.y), Sense::hover());
-        let rect = Rect::from_min_size(pos2(at(size.x), row.top()), size);
-        t.look.card.fill(ui.painter(), rect, fill);
-        t.look.card.line(ui.painter(), rect, Stroke::new(t.look.line, edge), StrokeKind::Inside);
-        rect
-    };
-    match &l.inside {
-        Inside::Words(text, more) => {
-            let long = text.chars().count() > LONG && !d.whole.contains(&l.n);
-            let shown: String = if long { text.chars().take(LONG).chain("…".chars()).collect() } else { text.clone() };
-            let format = TextFormat {
-                font_id: FontId::proportional(t.look.text),
-                color: t.ink,
-                line_height: Some((t.look.text * 1.5).round()),
-                ..TextFormat::default()
-            };
-            let mut job = LayoutJob::single_section(shown, format);
-            job.wrap.max_width = most - 2.0 * pad.x;
-            // An address without a space breaks anywhere rather than leaving its box.
-            job.wrap.break_anywhere = false;
-            let g = ui.painter().layout_job(job);
-            let rect = draw(ui, g.size() + 2.0 * pad);
-            let mut inner = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(pad)).id_salt(("letter", l.n)));
-            inner.add(Label::new(g).selectable(true));
-            if long || *more {
-                side(ui, whole, l.out, |ui| {
-                    if long && quiet_button(ui, &t, tr(lang, "letters.all")).clicked() {
-                        d.whole.insert(l.n);
-                    }
-                    if *more && !long {
-                        save(ui, cx, d, l, "letter.txt");
-                    }
-                });
+    let (row, _) = ui.allocate_exact_size(vec2(whole, size.y), Sense::hover());
+    let left = if l.out { row.right() - size.x } else { row.left() };
+    let rect = Rect::from_min_size(pos2(left, row.top()), size);
+    t.look.card.fill(ui.painter(), rect, fill);
+    t.look.card.line(ui.painter(), rect, Stroke::new(t.look.line, edge), StrokeKind::Inside);
+    rect
+}
+
+/// The words of a letter; whether there are `more` than came in the list.
+fn words(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, l: &Letter, (text, more): (&str, bool), whole: f32) {
+    let (lang, t) = (cx.lang, cx.t);
+    let long = text.chars().count() > LONG && !d.whole.contains(&l.n);
+    let shown: String = if long { text.chars().take(LONG).chain("…".chars()).collect() } else { text.into() };
+    let format =
+        TextFormat { font_id: FontId::proportional(t.look.text), color: t.ink, line_height: Some((t.look.text * 1.5).round()), ..TextFormat::default() };
+    let mut job = LayoutJob::single_section(shown, format);
+    job.wrap.max_width = most(whole) - 2.0 * PAD.x;
+    // An address without a space breaks anywhere rather than leaving its box.
+    job.wrap.break_anywhere = false;
+    let g = ui.painter().layout_job(job);
+    let rect = boxed(ui, cx, l, whole, g.size() + 2.0 * PAD);
+    let mut inner = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(PAD)).id_salt(("letter", l.n)));
+    inner.add(Label::new(g).selectable(true));
+    if long || more {
+        side(ui, whole, l.out, |ui| {
+            if long && quiet_button(ui, &t, tr(lang, "letters.all")).clicked() {
+                d.whole.insert(l.n);
             }
-        }
-        Inside::File(name, size) => {
-            let label = |text: &str, size: f32, colour: Color32| super::cut(ui, text, FontId::proportional(size), colour, most - 2.0 * pad.x - 34.0);
-            let (g, about) = (label(name, t.look.text, t.ink), label(&bytes(*size), t.look.meta, t.dim));
-            let wide = 34.0 + g.size().x.max(about.size().x) + 2.0 * pad.x;
-            let tall = g.size().y + about.size().y + 2.0 * pad.y + 2.0;
-            let rect = draw(ui, vec2(wide, tall)).shrink2(pad);
-            let mut icon = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(pos2(rect.left(), rect.center().y - 11.0), vec2(22.0, 22.0))));
-            logo::icon(&mut icon, "file", 22.0, t.dim);
-            let x = rect.left() + 34.0;
-            let below = rect.top() + g.size().y + 2.0;
-            ui.painter().galley(pos2(x, rect.top()), g, t.ink);
-            ui.painter().galley(pos2(x, below), about, t.dim);
-            if !l.out {
-                side(ui, whole, false, |ui| save(ui, cx, d, l, name));
+            if more && !long {
+                save(ui, cx, d, l, "letter.txt");
             }
-        }
+        });
     }
-    under(ui, cx, d, l, latest, whole);
+}
+
+/// The file in a letter: its name and size, and what saves it.
+fn file(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, l: &Letter, (name, size): (&str, u64), whole: f32) {
+    let t = cx.t;
+    let label = |text: &str, size: f32, colour: Color32| super::cut(ui, text, FontId::proportional(size), colour, most(whole) - 2.0 * PAD.x - 34.0);
+    let (g, about) = (label(name, t.look.text, t.ink), label(&bytes(size), t.look.meta, t.dim));
+    let wide = 34.0 + g.size().x.max(about.size().x) + 2.0 * PAD.x;
+    let tall = g.size().y + about.size().y + 2.0 * PAD.y + 2.0;
+    let rect = boxed(ui, cx, l, whole, vec2(wide, tall)).shrink2(PAD);
+    let mut icon = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(pos2(rect.left(), rect.center().y - 11.0), vec2(22.0, 22.0))));
+    logo::icon(&mut icon, "file", 22.0, t.dim);
+    let x = rect.left() + 34.0;
+    let below = rect.top() + g.size().y + 2.0;
+    ui.painter().galley(pos2(x, rect.top()), g, t.ink);
+    ui.painter().galley(pos2(x, below), about, t.dim);
+    if !l.out {
+        side(ui, whole, false, |ui| save(ui, cx, d, l, name));
+    }
 }
 
 /// A row on the side of the letter it is about.

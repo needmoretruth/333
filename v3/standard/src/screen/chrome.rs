@@ -370,14 +370,8 @@ pub(super) fn below(ui: &mut Ui, cx: &mut Cx<'_>) {
     pages::had_room(ui, fits);
     pages.retain(|(to, _)| fits || !brought(*to));
     // Its own that have no room in full are behind a mark at the end, the last ones first.
-    let mut shown = pages.len();
-    let row = |shown: usize| {
-        size(NAME) + pages[..shown].iter().map(|(_, name)| size(name) + 8.0).sum::<f32>() + if shown < pages.len() { pages::FOLDED } else { 0.0 }
-    };
-    while shown > 1 && row(shown) > bar.width() - 8.0 {
-        shown -= 1;
-    }
-    let folded = pages.split_off(shown);
+    let wide: Vec<f32> = pages.iter().map(|(_, name)| size(name) + 8.0).collect();
+    let folded = pages.split_off(pages::fitting(&wide, bar.width() - 8.0 - size(NAME)));
     let bar = if folded.is_empty() {
         bar
     } else {
@@ -390,18 +384,17 @@ pub(super) fn below(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         ways
     };
-    // Each as wide as its word and an equal part of what is left.
-    let ways: Vec<(To, String, f32)> = std::iter::once((To::Picture(*cx.mine), NAME.to_string()))
-        .chain(pages)
-        .map(|(to, name)| {
-            let wide = size(&name);
-            (to, name, wide)
-        })
-        .collect();
+    let ways = std::iter::once((To::Picture(*cx.mine), NAME.to_string())).chain(pages).map(|(to, name)| (to, size(&name), name)).collect();
+    along(ui, cx, bar, ways);
+}
+
+/// The ways along `bar`, each as wide as its word and an equal part of what is left.
+fn along(ui: &mut Ui, cx: &mut Cx<'_>, bar: Rect, ways: Vec<(To, f32, String)>) {
+    let (t, now) = (cx.t, here(ui, cx));
     #[allow(clippy::cast_precision_loss, reason = "a handful of ways")]
-    let spare = (bar.width() - ways.iter().map(|w| w.2).sum::<f32>()) / ways.len().max(1) as f32;
+    let spare = (bar.width() - ways.iter().map(|w| w.1).sum::<f32>()) / ways.len().max(1) as f32;
     let mut left = bar.left();
-    for (to, name, word) in ways {
+    for (to, word, name) in ways {
         let one = word + spare;
         let on = now == to;
         let rect = Rect::from_min_size(pos2(left, bar.top()), vec2(one, bar.height()));

@@ -51,15 +51,9 @@ fn amounts(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, key: &str, offered: [u64; 4],
     ui.add_space(14.0);
 }
 
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, view: &View) {
+/// What a notice on the desktop says of a new letter, if there is one.
+fn notices(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, now: &str) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.set_width(ui.available_width() - 10.0);
-    ui.spacing_mut().item_spacing.y = 0.0;
-    ui.add(Label::new(RichText::new(tr(lang, "letters.set")).family(strong()).size(t.look.section).color(t.ink)).selectable(false));
-    ui.add_space(6.0);
-    trouble(ui, &t, d);
-    let f = &view.figures;
-    let now = f.word("tell").to_string();
     setting(ui, cx, tr(lang, "letters.set.tell"), tr(lang, "letters.set.tell.about"), |_| ());
     for (word, name) in [("off", "letters.tell.off"), ("came", "letters.tell.came"), ("name", "letters.tell.name"), ("words", "letters.tell.words")] {
         let here = now == word || word == "off" && now == "ask";
@@ -68,6 +62,17 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, view: &View) {
         }
         ui.add_space(6.0);
     }
+}
+
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, view: &View) {
+    let (lang, t) = (cx.lang, cx.t);
+    ui.set_width(ui.available_width() - 10.0);
+    ui.spacing_mut().item_spacing.y = 0.0;
+    ui.add(Label::new(RichText::new(tr(lang, "letters.set")).family(strong()).size(t.look.section).color(t.ink)).selectable(false));
+    ui.add_space(6.0);
+    trouble(ui, &t, d);
+    let f = &view.figures;
+    notices(ui, cx, d, f.word("tell"));
     ui.add_space(8.0);
     divider(ui, &t);
     let believers = f.word("show") == "believers";
@@ -90,6 +95,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, view: &View) {
     let went = say(lang, "letters.set.traffic.about", &[&bytes(f.number("sent") + f.number("taken"))]);
     setting(ui, cx, tr(lang, "letters.set.traffic"), &went, |_| ());
     amounts(ui, cx, d, "traffic", DAYS, f.number("traffic"));
+    blocked(ui, cx, view);
+}
+
+/// The names whose letters do not show, each with the way back.
+fn blocked(ui: &mut Ui, cx: &Cx<'_>, view: &View) {
+    let (lang, t) = (cx.lang, cx.t);
     let mut blocked: Vec<&String> = view.names.iter().filter(|(_, n)| n.blocked).map(|(id, _)| id).collect();
     if blocked.is_empty() {
         return;

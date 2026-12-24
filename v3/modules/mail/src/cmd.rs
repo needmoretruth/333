@@ -172,6 +172,37 @@ fn line(words: &[String]) -> Result<String, String> {
     if said.is_empty() { Err(USAGE.into()) } else { Ok(said.replace('\\', "\\\\").replace("\r\n", "\\n").replace(['\n', '\r'], "\\n")) }
 }
 
+/// The letters, all or those with `who`; what came is read from then on.
+async fn read(socket: &Path, who: Option<&str>) -> Result<String, String> {
+    let names = ask(socket, "names").await?;
+    let lines = ask(socket, "list").await?;
+    let of = who.map(|n| {
+        names.lines().find(|l| l.splitn(4, ' ').nth(3).is_some_and(|w| w == n || w.replace(' ', "_") == n)).and_then(|l| l.split(' ').nth(1)).unwrap_or(n)
+    });
+    for l in lines.lines().filter(|l| of.is_none_or(|n| l.contains(&format!(" {n} "))) && l.split(' ').nth(3) == Some("in")) {
+        if let Some(n) = l.split(' ').nth(1) {
+            ask(socket, &format!("read {n}")).await?;
+        }
+    }
+    let out = letters(&names, &lines, of);
+    Ok(if out.is_empty() { "no letters\n".into() } else { out })
+}
+
+/// The posts to everyone.
+async fn posts(socket: &Path) -> Result<String, String> {
+    let names = ask(socket, "names").await?;
+    let out: String = ask(socket, "posts")
+        .await?
+        .lines()
+        .filter_map(|l| {
+            let w: Vec<&str> = l.splitn(8, ' ').collect();
+            let [_, n, _, name, who, at, _, said] = w.as_slice() else { return None };
+            Some(format!("{n}. {}, {}, {}\n    {}\n", called(&names, name), believer(who), ago(at.parse().unwrap_or(0)), text(said)))
+        })
+        .collect();
+    Ok(if out.is_empty() { "nobody wrote to everybody yet\n".into() } else { out })
+}
+
 /// Runs the command of `args` against the module whose socket is `socket`; what to print.
 pub(crate) async fn run(socket: &Path, args: &[String]) -> Result<String, String> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -187,37 +218,8 @@ pub(crate) async fn run(socket: &Path, args: &[String]) -> Result<String, String
             Ok(SENT.into())
         }
         ["post", _, ..] => ask(socket, &format!("post {}", line(args.get(1..).unwrap_or_default())?)).await.map(|_| "written to everybody\n".into()),
-        ["read"] | ["read", _] => {
-            let names = ask(socket, "names").await?;
-            let lines = ask(socket, "list").await?;
-            let of = words.get(1).map(|n| {
-                names
-                    .lines()
-                    .find(|l| l.splitn(4, ' ').nth(3).is_some_and(|w| w == *n || w.replace(' ', "_") == *n))
-                    .and_then(|l| l.split(' ').nth(1))
-                    .unwrap_or(n)
-            });
-            for l in lines.lines().filter(|l| of.is_none_or(|n| l.contains(&format!(" {n} "))) && l.split(' ').nth(3) == Some("in")) {
-                if let Some(n) = l.split(' ').nth(1) {
-                    ask(socket, &format!("read {n}")).await?;
-                }
-            }
-            let out = letters(&names, &lines, of);
-            Ok(if out.is_empty() { "no letters\n".into() } else { out })
-        }
-        ["posts"] => {
-            let names = ask(socket, "names").await?;
-            let out: String = ask(socket, "posts")
-                .await?
-                .lines()
-                .filter_map(|l| {
-                    let w: Vec<&str> = l.splitn(8, ' ').collect();
-                    let [_, n, _, name, who, at, _, said] = w.as_slice() else { return None };
-                    Some(format!("{n}. {}, {}, {}\n    {}\n", called(&names, name), believer(who), ago(at.parse().unwrap_or(0)), text(said)))
-                })
-                .collect();
-            Ok(if out.is_empty() { "nobody wrote to everybody yet\n".into() } else { out })
-        }
+        ["read"] | ["read", _] => read(socket, words.get(1).copied()).await,
+        ["posts"] => posts(socket).await,
         ["names"] => {
             let said = ask(socket, "names").await?;
             Ok(said.lines().filter_map(|l| l.strip_prefix("name ")).map(|l| format!("{l}\n")).collect())

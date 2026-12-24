@@ -524,7 +524,7 @@ mod tests {
             let inside = match i % 7 {
                 5 => Inside::File(format!("{}.pdf", "long".repeat(40)), 15_000_000),
                 6 => Inside::Words("W".repeat(4000), true),
-                k => Inside::Words(words[k].into(), false),
+                k => Inside::Words(words.get(k).copied().unwrap_or("").into(), false),
             };
             let n = i as u64;
             Arc::new(Letter {
@@ -532,16 +532,23 @@ mod tests {
                 id: format!("{n:032x}"),
                 out: i % 8 < 5,
                 name: name.into(),
-                believer: i % 2 == 0,
-                state: states[i % 8],
+                believer: i.is_multiple_of(2),
+                state: states.get(i % 8).copied().unwrap_or(State::Read),
                 at: 1_799_000_000 + 9_000 * n,
                 inside,
             })
         };
         let talk = |name: &str, stranger, n| Talk { name: name.into(), letters: (0..n).map(|i| letter(name, i)).collect(), unread: 3, stranger };
         let others = (0..30).map(|i| talk(&format!("3331xvulpnmqgfu0zy9hkqwqauf9vtz{i:03}"), i % 4 == 0, 6 + i % 3));
-        let post =
-            |i: usize| Arc::new(Post { n: i as u64, name: stranger.into(), believer: i % 2 == 0, at: 1_799_000_000, text: words[i % 5].repeat(1 + i * 8) });
+        let post = |i: usize| {
+            Arc::new(Post {
+                n: i as u64,
+                name: stranger.into(),
+                believer: i.is_multiple_of(2),
+                at: 1_799_000_000,
+                text: words.get(i % 5).unwrap_or(&"").repeat(1 + i * 8),
+            })
+        };
         let blocked = Named { blocked: true, ..Named::default() };
         View {
             on: true,
