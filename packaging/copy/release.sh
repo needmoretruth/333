@@ -20,7 +20,8 @@ work=${3:-$(mktemp -d)}
 mkdir -p "$work/release"
 gh release download "$tag" --repo "$repo" --dir "$work/release" --clobber
 rm -f "$work"/release/333-copy.* "$work"/release/333-app.* "$work"/release/333-news.txt
-rm -f "$work"/release/333-plugins.txt "$work"/release/*.333plugin "$work"/release/{anon,light}.png
+rm -rf "$work/plugins" "$work"/release/333-plugins.txt "$work"/release/*.333plugin "$work"/release/*.png
+mkdir "$work/plugins"
 # Only what this repository's workflows built goes into a copy people hand on:
 # the manifest and its signatures come from the seed, everything else from there.
 for f in "$work"/release/*; do
@@ -33,7 +34,8 @@ done
 "$root/v3/target/release/n333-sign" verify "$work/release"
 # The lists the packages workflow made of each system's app, as one signed list.
 "$root/v3/target/release/n333-sign" app "$seed" "$work/release"
-"$root/v3/modules/target/release/333-plugin" release "$seed" "$work/release" "$root/plugins/anon" "$root/plugins/light"
+"$root/v3/modules/target/release/333-plugin" release "$seed" "$work/plugins" "$root/plugins/anon" "$root/plugins/light"
+cp "$work"/plugins/* "$work/release/"
 "$root/v3/standard/target/release/n333-pack" copy "$work/release" "$root" "$tag" "$version" "$work/333-$version"
 "$root/v3/target/release/n333-sign" copy "$seed" "$work/333-$version"
 "$root/v3/modules/target/release/333-mod-share" pack "$work/333-$version" "$work/333-copy.zip"
@@ -41,4 +43,4 @@ done
 "$root/v3/modules/target/release/333-mod-share" check "$work/333-copy.zip"
 gh release upload "$tag" --repo "$repo" --clobber "$work/release/333-app.txt" "$work/release/333-app.sig" \
   "$work/333-copy.zip" "$work/333-$version/333-copy.txt" "$work/333-$version/333-copy.sig" \
-  "$work/333-$version/read/333-news.txt" "$work"/release/333-plugins.txt "$work"/release/*.333plugin "$work"/release/{anon,light}.png
+  "$work/333-$version/read/333-news.txt" "$work"/plugins/*
