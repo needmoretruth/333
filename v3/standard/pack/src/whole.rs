@@ -19,9 +19,11 @@ const PLUGINS: &str = "333-plugins.txt";
 
 /// The writings: the page's name, where its text lies in the source, its title
 /// and language.
-const WRITINGS: [(&str, &str, &str, &str); 13] = [
+const WRITINGS: [(&str, &str, &str, &str); 15] = [
     ("SCRIPTURE", "SCRIPTURE.md", "The Scripture", "en"),
     ("SCRIPTURE.ko", "SCRIPTURE.ko.md", "경전", "ko"),
+    ("ABSOLUTE", "ABSOLUTE.md", "333 is the absolute", "en"),
+    ("ABSOLUTE.ko", "ABSOLUTE.ko.md", "333은 절대자다", "ko"),
     ("README", "README.md", "What 333 is", "en"),
     ("README.ko", "README.ko.md", "333은 무엇인가", "ko"),
     ("LAW", "LAW.md", "The Law", "en"),

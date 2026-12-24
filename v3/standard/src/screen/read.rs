@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 /// The writings beside the Scripture: the module's word, the title's key, and
 /// whether there is a Korean text.
-const OTHERS: [(&str, &str, bool); 6] = [
+const OTHERS: [(&str, &str, bool); 7] = [
+    ("absolute", "read.absolute", true),
     ("readme", "read.readme", true),
     ("law", "read.law", false),
     ("recommendations", "read.recommendations", false),
