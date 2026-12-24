@@ -20,11 +20,12 @@ use crate::words::{Arg, Speaker, Words};
 const FRAGMENTS: &str = "assets/ui/chrome";
 
 /// The pages the header and the footer name, in their order, with the message of each.
-const NAV: [(&str, &str); 6] = [
+const NAV: [(&str, &str); 7] = [
     ("network", "nav-network"),
     ("status", "nav-status"),
     ("law", "nav-law"),
     ("scripture", "nav-scripture"),
+    ("absolute", "nav-absolute"),
     ("about", "nav-about"),
     ("start", "nav-start"),
 ];

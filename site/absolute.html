@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="{{lang}}" data-base="{{base}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{a:absolute-meta-title}}</title>
+<meta name="description" content="{{a:absolute-meta-description}}">
+<meta property="og:title" content="{{a:absolute-meta-title}}">
+<meta property="og:description" content="{{a:absolute-meta-description}}">
+<meta property="og:type" content="website">
+{{html:head}}
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3f1">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1614">
+<script src="/assets/theme.js?v={{version}}"></script>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/plex/ibm-plex-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/fonts/plex/ui-font.css?v={{version}}">
+<link rel="stylesheet" href="/assets/fonts/brand/brand-font.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/tokens.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/base.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/motion.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/chrome.css?v={{version}}">
+<link rel="stylesheet" href="/assets/ui/components.css?v={{version}}">
+<link rel="stylesheet" href="/assets/site.css?v={{version}}">
+</head>
+<body class="nmt-body">
+<a class="skip-link" href="#main">{{t:skip}}</a>
+{{html:top}}
+{{html:offer}}
+
+<main id="main" class="reading page-box">
+  <div class="nmt-prose" lang="{{text_lang}}">
+{{html:text_note}}{{html:text}}
+  </div>
+</main>
+
+{{html:foot}}
+<script type="application/json" id="words">{{json:words}}</script>
+<script type="module" src="/assets/page.js?v={{version}}"></script>
+<script type="module" src="/assets/choose.js?v={{version}}"></script>
+<script type="module" src="/assets/ui-start.js?v={{version}}"></script>
+<script type="module" src="/assets/ui/opinion-start.js?v={{version}}"></script>
+</body>
+</html>

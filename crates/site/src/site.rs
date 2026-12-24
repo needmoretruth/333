@@ -237,13 +237,21 @@ pub(crate) enum Text {
         /// The message said above the English where a language has no file.
         note: &'static str,
     },
+    /// A paper at the root of the repository, named as a book is and shown as it is
+    /// written (the definition of the absolute).
+    Paper {
+        /// The file's name before `.md` and the language.
+        stem: &'static str,
+        /// The message said above the English where a language has no file.
+        note: &'static str,
+    },
 }
 
 impl Text {
     /// The message said above the English where a language has no file of its own.
     pub(crate) fn note(self) -> &'static str {
         match self {
-            Self::Words { note, .. } | Self::Book { note, .. } => note,
+            Self::Words { note, .. } | Self::Book { note, .. } | Self::Paper { note, .. } => note,
         }
     }
 
@@ -257,8 +265,12 @@ impl Text {
     pub(crate) fn beside_site(self, language: &Language) -> Option<String> {
         match self {
             Self::Words { .. } => None,
-            Self::Book { stem, .. } if language.is_english() => Some(format!("{stem}.md")),
-            Self::Book { stem, .. } => Some(format!("{stem}.{}.md", language.tag)),
+            Self::Book { stem, .. } | Self::Paper { stem, .. } if language.is_english() => {
+                Some(format!("{stem}.md"))
+            }
+            Self::Book { stem, .. } | Self::Paper { stem, .. } => {
+                Some(format!("{stem}.{}.md", language.tag))
+            }
         }
     }
 
@@ -280,7 +292,9 @@ impl Text {
 
     /// Where a text kept in the site's own folders is, from the site folder.
     fn in_words(self, language: &Language) -> PathBuf {
-        let (Self::Words { file, .. } | Self::Book { stem: file, .. }) = self;
+        let (Self::Words { file, .. }
+        | Self::Book { stem: file, .. }
+        | Self::Paper { stem: file, .. }) = self;
         Path::new(WORDS).join(language.tag).join(file)
     }
 }
@@ -297,7 +311,7 @@ impl Page {
 }
 
 /// Every page that is indexed, in the order the sitemap lists them.
-pub(crate) const PAGES: [Page; 10] = [
+pub(crate) const PAGES: [Page; 11] = [
     Page {
         route: "",
         template: "index.html",
@@ -335,6 +349,15 @@ pub(crate) const PAGES: [Page; 10] = [
         text: Some(Text::Book {
             stem: "SCRIPTURE",
             note: "scripture-in-english",
+        }),
+    },
+    Page {
+        route: "absolute",
+        template: "absolute.html",
+        catalog: "absolute.ftl",
+        text: Some(Text::Paper {
+            stem: "ABSOLUTE",
+            note: "absolute-in-english",
         }),
     },
     Page {
@@ -429,6 +452,26 @@ mod tests {
                 .unwrap()
                 .written_in(&site, &LANGUAGES[2])
         );
+    }
+
+    #[test]
+    fn the_absolute_is_read_from_the_root_of_the_repository_with_its_proof_beside_it() {
+        let site = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../site");
+        let absolute = page_of("absolute.html").unwrap();
+        for tag in ["en", "ko"] {
+            let language = LANGUAGES.iter().find(|l| l.tag == tag).unwrap();
+            assert!(absolute.written_in(&site, language), "{tag}");
+            let words =
+                std::fs::read_to_string(absolute.text.unwrap().file(&site, language)).unwrap();
+            // The eleven lines, and each of the fifty with where it was written.
+            for line in 1..=11 {
+                assert!(words.contains(&format!("\n{line}. ")), "{tag} {line}");
+            }
+            assert_eq!(words.matches("\n- [").count(), 50, "{tag}");
+        }
+        let proof = std::fs::read_to_string(site.join("../ABSOLUTE.lean")).unwrap();
+        assert_eq!(proof.matches(" : Rival :=").count(), 50);
+        assert!(!proof.contains("sorry"));
     }
 
     #[test]

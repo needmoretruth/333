@@ -8,6 +8,7 @@ nav-network = Netzwerk
 nav-status = Status
 nav-law = Gesetz
 nav-scripture = Schrift
+nav-absolute = Absolutes
 nav-about = Über
 nav-start = Das Programm holen
 foot-privacy = Datenschutz

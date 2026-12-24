@@ -8,6 +8,7 @@ nav-network = Reto
 nav-status = Stato
 nav-law = Leĝo
 nav-scripture = Skribo
+nav-absolute = Absoluto
 nav-about = Pri
 nav-start = Akiri la programon
 foot-privacy = Privateco

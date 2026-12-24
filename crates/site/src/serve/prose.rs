@@ -1,5 +1,5 @@
-//! A page's body written as Markdown elsewhere and copied in as it is: the privacy policy
-//! and the scripture.
+//! A page's body written as Markdown elsewhere and copied in as it is: the privacy policy,
+//! the scripture and the definition of the absolute.
 //!
 //! The file is the one source, so it is never edited to suit the site. What the site
 //! needs is done while it is turned into HTML instead:
@@ -39,7 +39,10 @@ pub(crate) fn read(
 
 /// Markdown as HTML, the way [this module](self) says.
 pub(crate) fn to_html(markdown: &str) -> String {
-    write_html(events(markdown), markdown.len())
+    write_html(
+        super::book::without_language_link(events(markdown)),
+        markdown.len(),
+    )
 }
 
 /// A book as HTML: as [`to_html`], then shaped as [`super::book`] says.

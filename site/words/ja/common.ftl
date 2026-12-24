@@ -8,6 +8,7 @@ nav-network = ネットワーク
 nav-status = 状態
 nav-law = 律法
 nav-scripture = 経典
+nav-absolute = 絶対者
 nav-about = 333とは
 nav-start = プログラムを入手
 foot-privacy = プライバシー
