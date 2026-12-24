@@ -44,7 +44,7 @@ const FOOT_WORDS: [(&str, &str); 4] = [
 /// The words of the feedback sheet, each with the message that says it. The shared design
 /// writes the sheet in English and Korean only, so the button hands it these in the
 /// language being read (`data-words`).
-const OPINION_WORDS: [(&str, &str); 31] = [
+const OPINION_WORDS: [(&str, &str); 54] = [
     ("open", "opinion-open"),
     ("title", "opinion-title"),
     ("label", "opinion-label"),
@@ -76,6 +76,29 @@ const OPINION_WORDS: [(&str, &str); 31] = [
     ("failed", "opinion-failed"),
     ("offline", "opinion-offline"),
     ("close", "opinion-close"),
+    ("copyLink", "opinion-copy-link"),
+    ("copiedLink", "opinion-copied-link"),
+    ("doneAccount", "opinion-done-account"),
+    ("doneLink", "opinion-done-link"),
+    ("askTitle", "opinion-ask-title"),
+    ("askLabel", "opinion-ask-label"),
+    ("askPlaceholder", "opinion-ask-placeholder"),
+    ("mail", "opinion-mail"),
+    ("sent", "opinion-sent"),
+    ("back", "opinion-back"),
+    ("write", "opinion-write"),
+    ("operator", "opinion-operator"),
+    ("me", "opinion-me"),
+    ("answered", "opinion-answered"),
+    ("hasAnswer", "opinion-has-answer"),
+    ("replyPlaceholder", "opinion-reply-placeholder"),
+    ("attach", "opinion-attach"),
+    ("withShot", "opinion-with-shot"),
+    ("received", "opinion-received"),
+    ("read", "opinion-read"),
+    ("fixed", "opinion-fixed"),
+    ("loading", "opinion-loading"),
+    ("threadFailed", "opinion-thread-failed"),
 ];
 
 /// What the shared feedback button says in English, and where its attributes for the sheet

@@ -1,12 +1,12 @@
 // Generated from the shared look of the NMT sites (needmoretruth.com). Do not edit this copy.
-const ICON_SET = {"icons":{"message-square":"<path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\" />","x":"<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />","circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"m16 9-5.5 5.5L8 12\" />","circle":"<circle cx=\"12\" cy=\"12\" r=\"10\" />","arrow-up-right":"<path d=\"M7 7h10v10\" /><path d=\"M7 17 17 7\" />","highlighter":"<path d=\"m9 11-6 6v3h9l3-3\" /><path d=\"m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4\" />","type":"<path d=\"M12 4v16\" /><path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\" /><path d=\"M9 20h6\" />","undo-2":"<path d=\"M9 14 4 9l5-5\" /><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11\" />","zoom-in":"<circle cx=\"11\" cy=\"11\" r=\"8\" /><line x1=\"21\" x2=\"16.65\" y1=\"21\" y2=\"16.65\" /><line x1=\"11\" x2=\"11\" y1=\"8\" y2=\"14\" /><line x1=\"8\" x2=\"14\" y1=\"11\" y2=\"11\" />","trash-2":"<path d=\"M10 11v6\" /><path d=\"M14 11v6\" /><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /><path d=\"M3 6h18\" /><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />","image-plus":"<path d=\"M16 5h6\" /><path d=\"M19 2v6\" /><path d=\"M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5\" /><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" /><circle cx=\"9\" cy=\"9\" r=\"2\" />"}};
+const ICON_SET = {"icons":{"message-square":"<path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\" />","x":"<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />","circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"m16 9-5.5 5.5L8 12\" />","circle":"<circle cx=\"12\" cy=\"12\" r=\"10\" />","arrow-up-right":"<path d=\"M7 7h10v10\" /><path d=\"M7 17 17 7\" />","highlighter":"<path d=\"m9 11-6 6v3h9l3-3\" /><path d=\"m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4\" />","type":"<path d=\"M12 4v16\" /><path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\" /><path d=\"M9 20h6\" />","undo-2":"<path d=\"M9 14 4 9l5-5\" /><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11\" />","zoom-in":"<circle cx=\"11\" cy=\"11\" r=\"8\" /><line x1=\"21\" x2=\"16.65\" y1=\"21\" y2=\"16.65\" /><line x1=\"11\" x2=\"11\" y1=\"8\" y2=\"14\" /><line x1=\"8\" x2=\"14\" y1=\"11\" y2=\"11\" />","trash-2":"<path d=\"M10 11v6\" /><path d=\"M14 11v6\" /><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /><path d=\"M3 6h18\" /><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />","image-plus":"<path d=\"M16 5h6\" /><path d=\"M19 2v6\" /><path d=\"M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5\" /><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" /><circle cx=\"9\" cy=\"9\" r=\"2\" />","image":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /><circle cx=\"9\" cy=\"9\" r=\"2\" /><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />","arrow-left":"<path d=\"m12 19-7-7 7-7\" /><path d=\"M19 12H5\" />"}};
 import { compose, coverAt, draw, takePage,                                                } from "./opinion-shot.js";
 
-export const ICON_NAMES = ["message-square", "x", "circle-check", "circle", "arrow-up-right", "highlighter", "type", "undo-2", "zoom-in", "trash-2", "image-plus"];
+export const ICON_NAMES = ["message-square", "x", "circle-check", "circle", "arrow-up-right", "highlighter", "type", "undo-2", "zoom-in", "trash-2", "image-plus", "image", "arrow-left"];
 
                             
                                                                                                                       
-                                                                                                                                      
+                                                                                                                                                      
  
 
 export function icon(name        )                {
@@ -36,6 +36,8 @@ export function el                                       (tag   , attrs         
                     
                                                                                                  
                                                   
+                                                                                                                                  
+                           
                                                                                                  
                              
                                                                          
@@ -50,6 +52,7 @@ export function makeEditor(w           )         {
   let tool              = null;
   let zoom = false;
   let removed = false;
+  let quiet = false;
   let failed                = null;
   let k = 1;
   const count                         = {};
@@ -97,7 +100,8 @@ export function makeEditor(w           )         {
     show();
   });
   const back = el("button", { type: "button", class: "nmt-btn", "data-variant": "ghost", "data-size": "sm", hidden: "" });
-  back.append(icon("image-plus"), document.createTextNode(w.restore));
+  const backWord = document.createTextNode(w.restore);
+  back.append(icon("image-plus"), backWord);
   back.addEventListener("click", () => {
     removed = false;
     add("restored");
@@ -111,7 +115,8 @@ export function makeEditor(w           )         {
 
   function show()       {
     const ready = page !== null && !removed;
-    status.hidden = page !== null || removed;
+    status.hidden = page !== null || removed || quiet;
+    backWord.data = quiet && !count.removed ? w.attach : w.restore;
     box.hidden = !ready;
     bar.hidden = !ready;
     back.hidden = !(removed && page !== null);
@@ -235,7 +240,7 @@ export function makeEditor(w           )         {
     async load(lib, skip) {
       page = null;
       marks = [];
-      removed = false;
+      removed = quiet;
       failed = null;
       zoom = false;
       for (const key of Object.keys(count)) delete count[key];
@@ -247,6 +252,12 @@ export function makeEditor(w           )         {
         failed = e instanceof Error ? e.message.slice(0, 120) : "failed";
         status.textContent = w.shotFailed;
       }
+      show();
+    },
+    quiet(on) {
+      if (on === quiet) return;
+      quiet = on;
+      removed = on;
       show();
     },
     picture: () => (page && !removed ? compose(page, marks, root) : null),
@@ -262,6 +273,7 @@ export function makeEditor(w           )         {
       opened: page?.masks.filter((m) => m.shown).length ?? 0,
       marks: marks.length,
       removed,
+      quiet,
       did: { ...count },
     }),
   };

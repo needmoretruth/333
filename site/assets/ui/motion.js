@@ -208,7 +208,7 @@ export function navWait(words          )             {
   const opens = (e            )                           => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return null;
     const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
-    if (!(a instanceof HTMLAnchorElement) || a.hasAttribute("download") || a.hasAttribute("data-nmt-no-wait")) return null;
+    if (!(a instanceof HTMLAnchorElement) || a.hasAttribute("download") || a.hasAttribute("data-nmt-no-wait") || a.hasAttribute("data-nmt-opinion")) return null;
     if (a.target && a.target !== "_self") return null;
     const to = new URL(a.href, location.href);
     if (to.protocol !== "https:" && to.protocol !== "http:") return null;

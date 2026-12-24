@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use crate::site::{ENGLISH, Language, Page};
+use crate::site::{ENGLISH, Language, ORIGIN, Page};
 use crate::words::Words;
 
 /// The links and Open Graph lines of one page's head, for `{{html:head}}`.
@@ -44,6 +44,16 @@ pub(crate) fn links(words: &Words, language: &Language, page: &Page, site: &Path
     );
     let _ = writeln!(out, r#"<meta property="og:url" content="{own}">"#);
     let _ = writeln!(out, r#"<meta property="og:site_name" content="333">"#);
+    // The picture a link shows where it is shared: the app's own 333 of believers' lights.
+    let _ = writeln!(
+        out,
+        r#"<meta property="og:image" content="{ORIGIN}/assets/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="333">
+<meta name="twitter:card" content="summary_large_image">"#
+    );
     let _ = writeln!(
         out,
         r#"<meta property="og:locale" content="{}">"#,
