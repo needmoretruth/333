@@ -139,7 +139,7 @@ fn trouble(ui: &mut Ui, cx: &Cx<'_>, w: &Trouble) {
 }
 
 /// What went wrong last, until its user has read it.
-fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
+pub(super) fn went_wrong(ui: &mut Ui, cx: &mut Cx<'_>) {
     let Some(w) = cx.snap.plugins.trouble.clone() else { return };
     let (lang, t) = (cx.lang, cx.t);
     ui.add_space(t.look.gap_card);

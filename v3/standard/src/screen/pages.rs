@@ -164,6 +164,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Page::Own(n) => {
             let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
             if let Some(s) = plan.screens.iter().find(|s| s.place == "page" && own(&s.path) == n) {
+                // Whoever is making it looks here, not at the page of the plugins.
+                if s.path.split('/').next().is_some_and(|id| plan.plugins.iter().any(|p| p.entry.id == id && p.entry.making.is_some())) {
+                    plugins::went_wrong(ui, cx);
+                }
                 section(ui, &cx.t, s.name.get(cx.lang.code()));
                 parts::one(ui, cx, s);
             }

@@ -104,7 +104,7 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown, first: bool) {
     }
     let open = Id::unique(("plugin-more", id));
     if folded(ui, cx, open, tr(lang, "plugins.details"), tr(lang, "plugins.details.hide")) {
-        ui.add_space(4.0);
+        ui.add_space(10.0);
         para(ui, &t, &whose(cx, p));
         ui.add_space(12.0);
         // Those of one that is off are shown as they are when it is on.

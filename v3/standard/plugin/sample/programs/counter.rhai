@@ -32,7 +32,7 @@ fn draw() {
     say(#{
         "do": "show",
         parts: [
-            #{ part: "text", text: if ko { "지금 신자는 " + this.facts.believers + "입니다." } else { "There are " + this.facts.believers + " believers now." } },
+            #{ part: "text", text: if ko { "지금 신자는 " + this.facts.believers + "명입니다." } else { "There are " + this.facts.believers + " believers now." } },
             #{ part: "value", label: if ko { "누른 횟수" } else { "Pressed" }, value: this.count.to_string() },
             #{ part: "button", label: if ko { "누르기" } else { "Press" }, press: "tell:add", main: true }
         ]
