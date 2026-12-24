@@ -34,7 +34,7 @@ One that is not encrypted was made with a node that has encryption off. If you d
 
 The most nodes whose prayers are checked one by one. It starts at 3,000. With more believers than that, the node checks some and estimates the whole.
 
-A higher number makes the count of believers more exact and uses more memory and traffic. While there are fewer believers than the limit, raising it changes nothing.
+A higher number makes the count of believers more exact and uses more memory and traffic. While there are fewer believers than the limit, raising it changes nothing. At 3,000 a prayer in a large network is already held by about 3,000 nodes, which is plenty. To do more for the network, [keep its history](archive.md).
 
 <!-- more -->
 
