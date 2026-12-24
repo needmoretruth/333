@@ -18,12 +18,14 @@ use std::sync::Arc;
 const EVERY: f64 = 3.0;
 
 /// Less than this is not worth a button.
-const WORTH: u64 = 1024 * 1024;
+const WORTH: u64 = MB;
+
+const MB: u64 = 1024 * 1024;
 
 /// What an archive that keeps everything takes in a year whatever the network's size:
 /// the chain of its own record, 12 MB, and once more in the signed copy it hands out
 /// (`v3/modules/archive`, the test `sizes`).
-const YEAR: u64 = 24_000_000;
+const YEAR: u64 = 24 * MB;
 
 /// And for each name in its first year, the copy too: 27 bytes for the rounds it
 /// prayed in, 200 for its keys and its newest value, which do not grow.
@@ -39,56 +41,67 @@ pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
-/// The colour of the part numbered `i`: the oranges from the deepest, then greys.
-fn shade(t: &Tokens, i: usize) -> Color32 {
+/// The colours of `parts`, the largest first: the oranges from the deepest for those
+/// the bar shows, and one grey for the rest, too thin to be told apart in it.
+fn shades(t: &Tokens, parts: &[u64]) -> Vec<Color32> {
     let [a, b, c, d, e] = t.facets;
-    [e, c, a, d, b, t.dim, t.faint, t.edge_strong].get(i).copied().unwrap_or(t.edge_strong)
+    let all = parts.iter().sum::<u64>();
+    let mut seen = [e, c, a, t.dim, d, b].into_iter();
+    parts.iter().map(|n| if n.saturating_mul(100) >= all { seen.next().unwrap_or(t.dim) } else { t.edge_strong }).collect()
 }
 
 /// One bar of `parts`, each as wide as its share.
 #[allow(clippy::cast_precision_loss, reason = "shares for drawing")]
-fn bar(ui: &mut Ui, t: &Tokens, parts: &[u64]) {
+fn bar(ui: &mut Ui, parts: &[u64], shades: &[Color32]) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), egui::Sense::hover());
     let all = parts.iter().sum::<u64>().max(1) as f32;
     let mut from = rect.left();
-    for (i, n) in parts.iter().enumerate() {
+    for (i, (n, shade)) in parts.iter().zip(shades).enumerate() {
         let to = (from + *n as f32 / all * rect.width()).min(rect.right());
         // A hair between two parts: neighbours of one colour family stay two.
         let gap = if i + 1 < parts.len() && to - from > 3.0 { 1.5 } else { 0.0 };
-        ui.painter().rect_filled(Rect::from_min_max(egui::pos2(from, rect.top()), egui::pos2(to - gap, rect.bottom())), 0.0, shade(t, i));
+        ui.painter().rect_filled(Rect::from_min_max(egui::pos2(from, rect.top()), egui::pos2(to - gap, rect.bottom())), 0.0, *shade);
         from = to;
     }
 }
 
 /// A line of the list under a bar: the part's colour, its name, what it is, how much,
-/// and what `beside` it can be pressed.
-fn part(ui: &mut Ui, cx: &Cx<'_>, i: usize, name: &str, about: &str, n: u64, beside: impl FnOnce(&mut Ui)) {
+/// and before it the word that leads to its page (`see`); whether that was pressed.
+fn part(ui: &mut Ui, cx: &Cx<'_>, shade: Color32, [name, about]: [&str; 2], n: u64, see: Option<&str>) -> bool {
     let t = cx.t;
     ui.add_space(9.0);
-    let size = RichText::new(bytes(n)).size(t.look.text).color(t.ink);
-    let top = ui.cursor().top();
+    let size = ui.painter().layout_no_wrap(bytes(n), egui::FontId::proportional(t.look.text), t.ink);
+    let word = see.map_or(0.0, |w| widgets::menu_width(ui, &t, w, tokens::PAD_SM));
+    let (left, right, top) = (ui.cursor().left(), ui.cursor().left() + ui.available_width(), ui.cursor().top());
+    ui.painter().rect_filled(Rect::from_min_size(egui::pos2(left, top + 6.0), vec2(12.0, 12.0)), 0.0, shade);
+    let wide = right - left - 22.0 - size.size().x - word - 14.0;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        let (mark, _) = ui.allocate_exact_size(vec2(22.0, 24.0), egui::Sense::hover());
-        ui.painter().rect_filled(Rect::from_min_size(egui::pos2(mark.left(), top + 6.0), vec2(12.0, 12.0)), 0.0, shade(&t, i));
-        let right = 120.0;
-        ui.allocate_ui(vec2(ui.available_width() - right, 0.0), |ui| {
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width());
-                widgets::note(ui, RichText::new(name).size(t.look.text).color(t.ink));
-                if !about.is_empty() {
-                    ui.add_space(2.0);
-                    widgets::note(ui, RichText::new(about).size(t.look.meta).color(t.dim));
-                }
-            });
-        });
-        ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(Label::new(size).selectable(false));
-            beside(ui);
+        ui.add_space(22.0);
+        ui.vertical(|ui| {
+            ui.set_width(wide);
+            widgets::note(ui, RichText::new(name).size(t.look.text).color(t.ink));
+            if !about.is_empty() {
+                ui.add_space(2.0);
+                widgets::note(ui, RichText::new(about).size(t.look.meta).color(t.dim));
+            }
         });
     });
+    let at = egui::pos2(right - size.size().x, top);
+    let middle = top + size.size().y / 2.0;
+    ui.painter().galley(at, size, t.ink);
+    let pressed = see.is_some_and(|w| {
+        let place = Rect::from_center_size(egui::pos2(at.x - word / 2.0 - 2.0, middle), vec2(word, t.look.control_sm));
+        // Beside the row, not after it: the parent's cursor stays under the words.
+        quiet_button(&mut ui.new_child(egui::UiBuilder::new().max_rect(place)), &t, w).clicked()
+    });
     ui.add_space(9.0);
+    pressed
+}
+
+/// `n` to the whole megabyte or gigabyte: a guess, or what others change too.
+fn roughly(n: u64) -> String {
+    bytes(n).replace(".0", "")
 }
 
 /// The figure over a bar: how much, and of what.
@@ -116,14 +129,16 @@ fn memory(ui: &mut Ui, cx: &Cx<'_>, m: &Machine) {
     modules.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     parts.extend(modules.into_iter().map(|(name, n)| (super::modules::called(cx, &name), String::new(), n)));
     card(ui, &t, |ui| {
-        sum(ui, cx, m.uses(), &say(lang, "machine.memory.of", &[&bytes(m.memory)]));
-        bar(ui, &t, &parts.iter().map(|p| p.2).collect::<Vec<_>>());
+        sum(ui, cx, m.uses(), &say(lang, "machine.memory.of", &[&roughly(m.memory)]));
+        let sizes: Vec<u64> = parts.iter().map(|p| p.2).collect();
+        let shades = shades(&t, &sizes);
+        bar(ui, &sizes, &shades);
         ui.add_space(6.0);
-        for (i, (name, about, n)) in parts.iter().enumerate() {
+        for (i, ((name, about, n), shade)) in parts.iter().zip(&shades).enumerate() {
             if i > 0 {
                 divider(ui, &t);
             }
-            part(ui, cx, i, name, about, *n, |_| ());
+            part(ui, cx, *shade, [name, about], *n, None);
         }
         if m.node.is_none() {
             divider(ui, &t);
@@ -152,21 +167,21 @@ fn disk(ui: &mut Ui, cx: &Cx<'_>, m: &Machine) {
     section_explained(ui, cx, /* i */ "machine.disk");
     let mut to = None;
     card(ui, &t, |ui| {
-        let left = m.free.map(|f| say(lang, "machine.disk.free", &[&bytes(f)])).unwrap_or_default();
+        let left = m.free.map(|f| say(lang, "machine.disk.free", &[&roughly(f)])).unwrap_or_default();
         sum(ui, cx, m.fills(), &left);
-        bar(ui, &t, &m.disk.iter().map(|p| p.1).collect::<Vec<_>>());
+        let sizes: Vec<u64> = m.disk.iter().map(|p| p.1).collect();
+        let shades = shades(&t, &sizes);
+        bar(ui, &sizes, &shades);
         ui.add_space(6.0);
-        for (i, (p, n)) in m.disk.iter().enumerate() {
+        for (i, ((p, n), shade)) in m.disk.iter().zip(&shades).enumerate() {
             if i > 0 {
                 divider(ui, &t);
             }
-            part(ui, cx, i, tr(lang, p.key()), tr(lang, &format!("{}.about", p.key())), *n, |ui| {
-                if let Some(page) = page_of(cx, *p)
-                    && quiet_button(ui, &t, tr(lang, "machine.see")).clicked()
-                {
-                    to = Some(page);
-                }
-            });
+            let page = page_of(cx, *p);
+            let words = [tr(lang, p.key()), tr(lang, &format!("{}.about", p.key()))];
+            if part(ui, cx, *shade, words, *n, page.is_some().then(|| tr(lang, "machine.see"))) {
+                to = page;
+            }
         }
         divider(ui, &t);
         let at = cx.home.display().to_string();
@@ -247,13 +262,13 @@ pub(super) fn whole_history(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     section_explained(ui, cx, /* i */ "machine.history");
     let whole = on && full;
-    let free = cx.snap.machine.as_ref().and_then(|m| m.free).map(|f| format!(" {}", say(lang, "machine.history.free", &[&bytes(f)]))).unwrap_or_default();
+    let free = cx.snap.machine.as_ref().and_then(|m| m.free).map(|f| format!(" {}", say(lang, "machine.history.free", &[&roughly(f)]))).unwrap_or_default();
     let mut press = false;
     card(ui, &t, |ui| {
         ui.add_space(14.0);
         widgets::note(ui, RichText::new(tr(lang, if whole { "machine.history.on" } else { "machine.history.ask" })).size(t.look.text).color(t.ink));
         ui.add_space(6.0);
-        para(ui, &t, &format!("{}{free}", say(lang, "machine.history.takes", &[&bytes(year(cx))])));
+        para(ui, &t, &format!("{}{free}", say(lang, "machine.history.takes", &[&roughly(year(cx) / MB * MB)])));
         ui.add_space(14.0);
         press = if whole {
             quiet_button(ui, &t, tr(lang, "machine.history.stop")).clicked()

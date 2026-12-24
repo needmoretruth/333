@@ -344,7 +344,7 @@ fn invite(ui: &mut Ui, cx: &mut Cx<'_>) {
     let word = tr(lang, "way.invite.go");
     let busy = job.as_ref().is_some_and(|j| j.running);
     if setting(ui, cx, tr(lang, "way.invite"), tr(lang, "way.invite.about"), |ui| button(ui, &t, word, false, !busy).clicked()) {
-        cx.orders.push(super::share::job(INVITE, &[INVITE]));
+        cx.orders.push(super::tools::order(INVITE, vec![INVITE.into()], None));
     }
     let Some(j) = job.filter(|j| !j.running) else { return };
     let said = j.said.trim();
@@ -352,6 +352,11 @@ fn invite(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.add(egui::Label::new(RichText::new(said).family(egui::FontFamily::Monospace).size(t.look.label).color(t.ink)).wrap().selectable(true));
         ui.add_space(8.0);
         widgets::copy(ui, &t, said, (tr(lang, "copy"), tr(lang, "copied")));
+        // An invitation names a node, not the network it is on.
+        if let Some(genesis) = &cx.snap.settings.genesis {
+            ui.add_space(8.0);
+            ui.add(egui::Label::new(RichText::new(say(lang, "way.invite.own", &[genesis])).size(t.look.meta).color(t.dim)).wrap().selectable(true));
+        }
     } else {
         widgets::note(ui, RichText::new(crate::catalog::from_nano(lang, said)).size(t.look.meta).color(t.quiet));
     }

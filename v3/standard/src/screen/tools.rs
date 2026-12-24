@@ -185,7 +185,8 @@ fn job_of(cx: &Cx<'_>, kind: &str) -> Option<Done> {
     cx.snap.jobs.iter().find(|j| j.kind == kind).cloned()
 }
 
-fn order(kind: &str, words: Vec<String>, input: Option<Secret>) -> Order {
+/// The nano run with `words`, its end kept under `kind`.
+pub(super) fn order(kind: &str, words: Vec<String>, input: Option<Secret>) -> Order {
     Order::Job(Job { kind: kind.into(), steps: vec![Step::Nano(words)], after: Vec::new(), env: Vec::new(), input, held: false })
 }
 
@@ -221,6 +222,12 @@ fn path(ui: &mut Ui, cx: &Cx<'_>, id: Id, text: &mut String, folder: bool) {
     }
 }
 
+/// `text` with each line once: seven modules of one source that is away say it seven times.
+fn once(text: &str) -> String {
+    let mut seen = std::collections::HashSet::new();
+    text.lines().filter(|l| l.trim().is_empty() || seen.insert(*l)).collect::<Vec<_>>().join("\n")
+}
+
 /// What came of the last run.
 fn came(ui: &mut Ui, cx: &Cx<'_>, says: Says, j: &Done) {
     let (lang, t) = (cx.lang, cx.t);
@@ -233,7 +240,7 @@ fn came(ui: &mut Ui, cx: &Cx<'_>, says: Says, j: &Done) {
     let text = match says {
         Says::Share if j.ok => share::plainly(cx, &j.said),
         Says::Share => share::trouble(cx, &j.said, false),
-        Says::Nano | Says::Lines => from_nano(lang, &j.said),
+        Says::Nano | Says::Lines => once(&from_nano(lang, &j.said)),
     };
     let text = if text.trim().is_empty() && j.ok { tr(lang, "tools.done").to_string() } else { text };
     if says == Says::Lines && j.ok {
@@ -244,7 +251,7 @@ fn came(ui: &mut Ui, cx: &Cx<'_>, says: Says, j: &Done) {
     } else {
         ui.add(Label::new(RichText::new(text).size(t.look.label).color(if j.ok { t.ink } else { t.bad })).wrap().selectable(true));
     }
-    ui.add_space(tokens::GAP);
+    ui.add_space(tokens::GAP + 6.0);
 }
 
 /// The fields a command takes, each under its name.
@@ -425,7 +432,8 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, shelf: &Shelf, busy: bool, name: &str, vers
         return;
     }
     for (_, key, hint, many) in SETTINGS.iter().filter(|s| s.0 == name) {
-        value(ui, cx, name, key, hint, *many);
+        let hint = say(cx.lang, "tools.example", &[hint]);
+        value(ui, cx, name, key, &hint, *many);
     }
     if name == "archive" {
         bucket_keys(ui, cx);

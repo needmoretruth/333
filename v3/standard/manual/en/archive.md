@@ -30,7 +30,7 @@ Technical specification: [archive.md 2](../../../spec/archive.md), [archive.md 3
 
 **Summary** records the periods in which each name prayed. It takes little disk space and suits most computers. It is what you get when you first turn this on.
 
-**Everything** keeps every single round and the values that prove the prayers, and hands complete copies to other computers that keep the history. It takes far more space. Choose it for a computer that stays on and has plenty of room.
+**Everything** keeps every single round and the values that prove the prayers, and hands complete copies to other computers that keep the history. With the believers there are now it takes about 24MB a year, and more as they grow in number. Choose it for a computer that stays on and has plenty of room.
 
 <!-- more -->
 

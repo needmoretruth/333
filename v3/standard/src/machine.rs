@@ -267,7 +267,7 @@ fn disk(home: &Path, nano: &Path, version: &str) -> (Sizes<Part>, Sizes<Spare>) 
         *parts.entry(Part::App).or_default() += all;
     }
     let mut parts: Vec<(Part, u64)> = parts.into_iter().filter(|(_, n)| *n > 0).map(|(p, n)| (p, rounded(n))).collect();
-    parts.sort_by_key(|(p, n)| (std::cmp::Reverse(*n), *p));
+    parts.sort_by_key(|(p, n)| (*p == Part::Rest, std::cmp::Reverse(*n), *p));
     let spare = Spare::ALL.map(|s| (s, rounded(s.files(home, version).iter().map(|f| size(f)).sum())));
     (parts, spare.into_iter().filter(|(_, n)| *n > 0).collect())
 }
