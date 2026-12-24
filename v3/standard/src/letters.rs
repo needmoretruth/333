@@ -561,8 +561,8 @@ fn take(now: &mut Read, heard: Heard) -> bool {
 mod tests {
     use super::*;
 
-    const A: &str = "3331aaaa";
-    const B: &str = "3331bbbb";
+    const A: &str = "333aaaa";
+    const B: &str = "333bbbb";
 
     #[test]
     fn letters_are_put_together_by_name_and_strangers_apart() {

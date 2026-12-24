@@ -135,9 +135,9 @@ pub struct Status {
 /// A name the node watches.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Name {
-    /// Its text (`3331...`).
+    /// Its text (`333...`).
     pub id: String,
-    /// How many 3s its hash starts with.
+    /// How many 3s it starts with.
     pub threes: u8,
     /// Whether it is one of this node's own.
     pub own: bool,
@@ -365,8 +365,8 @@ mod tests {
     fn its_own_leaf_tor_and_standing_are_read() {
         let s = Status::parse(
             "took-leaf 2\ntook-leaf-before 3\ntransport arti ready=0\n\
-             identity 3331bb local=0 seen=4 present=4 absent=0 standing=1 now=1\n\
-             identity 3331aa local=1 seen=1 present=0 absent=0 standing=1 now=0\n",
+             identity 333bb local=0 seen=4 present=4 absent=0 standing=1 now=1\n\
+             identity 333aa local=1 seen=1 present=0 absent=0 standing=1 now=0\n",
         );
         assert_eq!((s.took_leaf, s.transport.clone()), ((2, 3), Some(("arti".to_string(), false))));
         let held = |t: &str| Status::parse(t).held;
@@ -380,30 +380,30 @@ mod tests {
         assert_eq!(round("transport arti ready=0\nkill-switch off\nway-now vpn socks=127.0.0.1:9\n"), Some(Round::Vpn));
         assert_eq!(round("transport arti ready=0\nkill-switch off\nway-now none\n"), Some(Round::Soon));
         assert!(!s.own_standing, "standing with no epoch present is no believer yet, and another's line is not its own");
-        assert!(Status::parse("identity 3331aa local=1 seen=2 present=1 absent=0 standing=1 now=1\n").own_standing);
-        assert!(!Status::parse("identity 3331aa local=1 seen=9 present=2 absent=6 standing=0 now=1\n").own_standing);
+        assert!(Status::parse("identity 333aa local=1 seen=2 present=1 absent=0 standing=1 now=1\n").own_standing);
+        assert!(!Status::parse("identity 333aa local=1 seen=9 present=2 absent=6 standing=0 now=1\n").own_standing);
     }
 
     #[test]
     fn who_prays_and_who_took_the_prayer_are_read() {
-        let s = Status::parse("took-leaf 1\ntook-leaf-at 77\nidentity 3331bb local=0 seen=9 present=4 standing=1 now=1 threes=3 praying=1 took=1\n");
+        let s = Status::parse("took-leaf 1\ntook-leaf-at 77\nidentity 333bb local=0 seen=9 present=4 standing=1 now=1 threes=3 praying=1 took=1\n");
         let n = s.names.first().map(|n| (n.believer, n.praying, n.took, n.seen, n.present));
         assert_eq!((s.took_at, n), (Some(77), Some((true, true, true, 9, 4))));
-        let older = Status::parse("identity 3331bb local=0 present=4 standing=1 now=1\n");
+        let older = Status::parse("identity 333bb local=0 present=4 standing=1 now=1\n");
         assert_eq!(older.names.first().map(|n| (n.believer, n.praying, n.took)), Some((true, false, false)), "an older node does not say");
     }
 
     #[test]
     fn names_and_their_threes_are_read_with_the_search_ahead() {
         let s = Status::parse(
-            "identity 3331bb local=0 seen=4 present=4 absent=0 standing=1 now=1 owner=00 threes=7\n\
-             identity 3331aa local=1 seen=1 present=0 absent=0 standing=1 now=0 owner=01 threes=3\n\
-             name-ahead 3331aa created=40 want=6 threes=5 nonce=9 complete=0\n",
+            "identity 333bb local=0 seen=4 present=4 absent=0 standing=1 now=1 owner=00 threes=7\n\
+             identity 333aa local=1 seen=1 present=0 absent=0 standing=1 now=0 owner=01 threes=3\n\
+             name-ahead 333aa created=40 want=6 threes=5 nonce=9 complete=0\n",
         );
         let names: Vec<(&str, u8, bool)> = s.names.iter().map(|n| (n.id.as_str(), n.threes, n.own)).collect();
-        assert_eq!(names, [("3331bb", 7, false), ("3331aa", 3, true)]);
+        assert_eq!(names, [("333bb", 7, false), ("333aa", 3, true)]);
         assert_eq!(s.ahead, Some((6, 5, false)));
-        assert_eq!(Status::parse("identity 3331cc local=0\n").names.first().map(|n| n.threes), Some(0), "an older node gives no count");
+        assert_eq!(Status::parse("identity 333cc local=0\n").names.first().map(|n| n.threes), Some(0), "an older node gives no count");
     }
 
     #[test]

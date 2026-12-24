@@ -373,8 +373,7 @@ fn card(ui: &Ui, cx: &Cx<'_>, at: Pos2, pick: &Pick, r: &Record, pinned: bool) {
 
 /// A name shortened in its middle.
 pub(crate) fn short(name: &str) -> String {
-    let c: Vec<char> = name.chars().collect();
-    if c.len() <= 18 { name.into() } else { c.iter().take(12).chain(&['…']).chain(c.iter().skip(c.len() - 4)).collect() }
+    n333_wire::name_short(name)
 }
 
 /// How far `others` are few: up to eight are drawn large, from fifty on none are.
@@ -712,7 +711,8 @@ mod tests {
 
     #[test]
     fn a_long_name_keeps_its_ends() {
-        assert_eq!(short("3331xvulpnmqgfu0zy9hkqwqauf9vt08"), "3331xvulpnmq…vt08");
+        assert_eq!(short("333a07c4b1e95d2f86a0c3b7e418fd59"), "333a07c4b1e9…fd59");
+        assert_eq!(short("333333333a07c4b1e95d2f86a0c3b7e4"), "333333333a07c4b…b7e4");
         assert_eq!(short("abc"), "abc");
     }
 

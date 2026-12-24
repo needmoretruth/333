@@ -1,16 +1,16 @@
-//! The names card: the names this node watches whose hash starts with six 3s or
-//! more (spec/stable.md 4.4), most first, each with those 3s before it; and, in
+//! The names card: the names this node watches that start with six 3s or
+//! more (spec/stable.md 4.4), most first, those 3s in orange; and, in
 //! expert mode while a release names a switch, how the search for the name the crossing will make
 //! stands. The 3s give no power; the card only shows them. No card while no
 //! name carries them and nothing is searched. This node's own are on top
 //! (`super::me`).
 
-use super::me::threes;
+use super::me::{threes, written};
 use super::{Cx, section_explained};
 use crate::catalog::{say, tr};
 use crate::status::Name;
 use crate::ui::widgets::{self, card, divider};
-use egui::{RichText, Ui};
+use egui::{FontId, RichText, Ui};
 use n333_wire::MARK_STEP;
 
 /// How many marked names the card lists.
@@ -21,18 +21,14 @@ const fn step(threes: u8) -> u8 {
     threes / MARK_STEP
 }
 
-/// A row: the 3s of the name's hash, then the name from its start (`3331…`), as
-/// much of it as fits.
+/// A row: the name from its start, as much of it as fits.
 fn name_row(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
     let t = cx.t;
-    let tall = widgets::tall(ui, 32.0, t.look.text, crate::ui::fonts::figure());
     widgets::row(
         ui,
-        tall,
+        t.look.control,
         |ui| {
-            widgets::line(ui, RichText::new(threes(n.threes)).family(crate::ui::fonts::figure()).size(t.look.text).color(t.seal_ink));
-            ui.add_space(4.0);
-            widgets::line(ui, RichText::new(&n.id).family(egui::FontFamily::Monospace).size(t.look.meta).color(t.dim));
+            widgets::line(ui, written(&n.id, &FontId::monospace(t.look.text), t.seal_ink, t.dim));
         },
         |ui| widgets::copy(ui, &t, &n.id, (tr(cx.lang, "copy"), tr(cx.lang, "copied"))),
     );

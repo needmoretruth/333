@@ -219,6 +219,17 @@ pub fn from_nano(lang: Lang, said: &str) -> String {
     said.lines().map(line).collect::<Vec<_>>().join("\n")
 }
 
+/// What is wrong with a 333 name somebody typed, in the words of the nano.
+#[must_use]
+pub fn name_fault(lang: Lang, e: n333_wire::NameFault) -> String {
+    use n333_wire::NameFault::{Length, Letter, Start};
+    match e {
+        Start => tr(lang, "nano.name.bad_start").into(),
+        Letter(c) => say(lang, "nano.name.bad_letter", &[&c.to_string()]),
+        Length(n) => say(lang, "nano.name.bad_length", &[&n.to_string()]),
+    }
+}
+
 /// The values in `line` where `pattern` has `{}`, when the line is that sentence.
 fn blanks<'a>(pattern: &str, line: &'a str) -> Option<Vec<&'a str>> {
     let mut parts = pattern.split("{}");
@@ -334,11 +345,11 @@ mod tests {
         let said = "Type your backup: That is not a backup. Check it and type it again.";
         assert_eq!(from_nano(Lang::Ko, said), tr(Lang::Ko, "nano.backup.bad"));
         assert_eq!(from_nano(Lang::En, said), "That is not a backup. Check it and type it again.");
-        assert_eq!(from_nano(Lang::Ko, "That backup is for another name. This node's name:\n3331abc"), "다른 이름의 백업입니다. 이 노드의 이름:\n3331abc");
-        let taken = "It could not be saved. Nothing changed.\nThis file already holds another backup:\n/home/a/333-backups/3331abc.txt";
+        assert_eq!(from_nano(Lang::Ko, "That backup is for another name. This node's name:\n333abc"), "다른 이름의 백업입니다. 이 노드의 이름:\n333abc");
+        let taken = "It could not be saved. Nothing changed.\nThis file already holds another backup:\n/home/a/333-backups/333abc.txt";
         assert_eq!(
             from_nano(Lang::Ko, taken),
-            "저장하지 못했습니다. 바뀐 것은 없습니다.\n이 파일에 이미 다른 백업이 있습니다.\n/home/a/333-backups/3331abc.txt"
+            "저장하지 못했습니다. 바뀐 것은 없습니다.\n이 파일에 이미 다른 백업이 있습니다.\n/home/a/333-backups/333abc.txt"
         );
         assert_eq!(from_nano(Lang::Ko, "Something else"), "Something else");
     }

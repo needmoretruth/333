@@ -20,7 +20,7 @@ Starting late still gets you older records. Every computer running this app keep
 
 ## What is in it
 
-Only things already public in the network: names like `3331qk7…`, the rounds they prayed in, and the round they first appeared. No personal names and no IP addresses.
+Only things already public in the network: names like `333c07e…`, the rounds they prayed in, and the round they first appeared. No personal names and no IP addresses.
 
 To reveal tampering, each round's record is hashed together with the one before it, and every 4 rounds this computer signs the result. Two hashes are used side by side, SHA3-256 and BLAKE2s-256, so if a way to forge one is ever found the other still holds.
 

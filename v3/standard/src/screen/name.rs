@@ -1,4 +1,4 @@
-//! The name a new identity gets: every name's hash starts with three 3s, and
+//! The name a new identity gets: every name starts with three 3s, and
 //! the first run lets the user look longer for one with six or nine, with the
 //! time that takes at the speed this computer measured, then shows how the
 //! search stands with a button that stops it and keeps the best name found

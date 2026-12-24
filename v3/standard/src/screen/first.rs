@@ -17,7 +17,7 @@
 
 use super::way::{self, Asked};
 use super::{Cx, backup, name};
-use crate::catalog::{ago, from_nano, say, tr};
+use crate::catalog::{Lang, ago, from_nano, say, tr};
 use crate::entry::{Entry, KIND, Pick, RESTORE};
 use crate::jobs::{Done, Secret};
 use crate::link::{Node, Order};
@@ -66,8 +66,11 @@ struct Saved {
 
 impl Saved {
     fn read(said: &str) -> Self {
-        let (names, damaged) = said.lines().map(String::from).filter(|l| !l.is_empty()).partition(|l| l.starts_with("3331"));
-        Self { names, damaged }
+        // The names come first; then two lines for each file that holds none.
+        let trouble = tr(Lang::En, "nano.backup.damaged").split("{}").next().unwrap_or_default();
+        let lines: Vec<String> = said.lines().filter(|l| !l.is_empty()).map(String::from).collect();
+        let (names, damaged) = lines.split_at(lines.iter().position(|l| l.starts_with(trouble)).unwrap_or(lines.len()));
+        Self { names: names.to_vec(), damaged: damaged.to_vec() }
     }
 
     /// What is picked: what the user did, or the one name there is. Of several
@@ -513,16 +516,16 @@ mod tests {
 
     #[test]
     fn a_saved_name_comes_before_a_new_one() {
-        let one = Saved::read("3331aa\nThe saved backup of 3331bb cannot be read:\n/home/sam/333-backups/3331bb.txt");
-        assert_eq!((one.names.as_slice(), one.damaged.len()), (["3331aa".to_string()].as_slice(), 2));
+        let one = Saved::read("333aa\nThe saved backup of 333bb cannot be read:\n/home/sam/333-backups/333bb.txt");
+        assert_eq!((one.names.as_slice(), one.damaged.len()), (["333aa".to_string()].as_slice(), 2));
         let saved = |n: &str| Some(Choice::Saved(n.into()));
-        assert_eq!(one.picked(None), saved("3331aa"));
+        assert_eq!(one.picked(None), saved("333aa"));
         assert_eq!(one.picked(Some(Choice::New)), Some(Choice::New));
         // Its file went meanwhile: no other is taken in its place.
-        assert_eq!(one.picked(saved("3331cc")), None);
-        let two = Saved::read("3331aa\n3331cc\n");
+        assert_eq!(one.picked(saved("333cc")), None);
+        let two = Saved::read("333aa\n333cc\n");
         assert_eq!(two.picked(None), None);
-        assert_eq!(two.picked(saved("3331cc")), saved("3331cc"));
+        assert_eq!(two.picked(saved("333cc")), saved("333cc"));
         assert_eq!(Saved::read("").picked(None), Some(Choice::New));
     }
 }
