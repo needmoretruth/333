@@ -120,10 +120,20 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>) {
         _ if to_tor => "plugins.doing.tor",
         _ => return,
     };
+    // One that cannot start is not waited for.
+    let failed = match super::home::stage_of(ui, cx, cx.snap.status.as_ref()) {
+        super::home::Stage::TorFailed(folder) if key == "plugins.doing.tor" => Some(super::home::tor_failed(cx, folder)),
+        _ => None,
+    };
+    let title = if failed.is_some() { "home.tor_failed" } else { key };
     ui.add_space(t.look.gap_card);
     panel(ui, &t, |ui| {
-        ui.add(Label::new(RichText::new(tr(lang, key)).family(strong()).size(t.look.section).color(t.ink)).wrap().selectable(false));
+        ui.add(Label::new(RichText::new(tr(lang, title)).family(strong()).size(t.look.section).color(t.ink)).wrap().selectable(false));
         ui.add_space(12.0);
+        if let Some(why) = failed {
+            para(ui, &t, &why);
+            return;
+        }
         wait_run(ui, &t);
         if key == "plugins.doing.tor" {
             ui.add_space(10.0);
