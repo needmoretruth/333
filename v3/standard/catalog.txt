@@ -1070,10 +1070,10 @@ plugins.feature.manual = Manual
 plugins.feature.manual.about = The pages that explain 333.
 plugins.feature.picture = The moving picture
 plugins.feature.picture.about = Without it the first screen has only figures and uses less of the computer.
-plugins.feature.maker = Who made this
+plugins.feature.maker = Developer
 plugins.feature.maker.about = The lines about needmoretruth at the end of the settings.
-maker.name = Made by needmoretruth
-maker.about = The founder, who spread 333 and made this program and Anon. At needmoretruth.com there are also a messenger, file storage and games.
+maker.name = Developer: needmoretruth
+maker.about = Developed this program and Anon, and is also the founder who spread 333. At needmoretruth.com there are also a messenger, file storage and games.
 maker.open = Open needmoretruth.com
 
 [ko]
@@ -2142,8 +2142,8 @@ plugins.feature.manual = 설명서
 plugins.feature.manual.about = 333을 설명하는 글입니다.
 plugins.feature.picture = 첫 화면의 움직이는 그림
 plugins.feature.picture.about = 끄면 첫 화면에 숫자만 남고 컴퓨터를 덜 씁니다.
-plugins.feature.maker = 만든 이
+plugins.feature.maker = 개발자
 plugins.feature.maker.about = 설정 맨 아래에 나오는 needmoretruth 소개입니다.
-maker.name = 만든 이 needmoretruth
-maker.about = 333을 전파한 창시자이고 이 프로그램과 Anon을 만들었습니다. needmoretruth.com에 메신저, 파일 저장소, 게임도 있습니다.
+maker.name = 개발자 needmoretruth
+maker.about = 이 프로그램과 Anon을 개발했습니다. 333을 전파한 창시자이기도 합니다. needmoretruth.com에 메신저, 파일 저장소, 게임도 있습니다.
 maker.open = needmoretruth.com 열기
