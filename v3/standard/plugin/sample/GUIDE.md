@@ -54,6 +54,10 @@ features = ["scripture", "esp32"]
 Every text a person reads is either one text (`"Clock"`) or one for each language
 (`{ en = "Clock", ko = "시계" }`).
 
+`about` is the first thing somebody reads before they install it, and often the only one.
+Say what they will notice, in two or three short sentences with no names of settings:
+"Other believers cannot see your IP address", not "connection = tor, nearby = off".
+
 Optional at the top: `picture = "pictures/one.png"`, shown before it is installed.
 
 Every module has `id` and `kind`, and can have:
@@ -197,7 +201,7 @@ each are optional:
 | `switch` | `label`, and either `setting` (a setting that is on or off) or `id` (your program hears it) with `on` (`true` or `false`); `about` |
 | `choice` | `label`, `options` (each `value` and `label`), and either `setting` or `id` with `value` (the one picked); `about` |
 | `field` | `label`, `id`; `hint`, `value`, `lines` (a number). Your program hears it when the user leaves the field |
-| `button` | `label`, `press`; `about`, `main` (`true` for the one thing the screen asks for) |
+| `button` | `label`, `press`; `main` (`true` for the one thing the screen asks for). With `about` it is a row, and `button` is what stands on its button |
 | `table` | `rows` (lists of texts); `head` (a list of texts) |
 | `picture` | `file` (PNG or JPEG, up to {SIDE} pixels a side); `about` (what it shows), `width` |
 | `progress` | `value` from 0 to 1; `label` |
@@ -320,7 +324,7 @@ those before, the first at the back. At most {DRAWN} items.
 
 | `draw` | Keys |
 |---|---|
-| `box` | `x`, `y`, `w`, `h`, `colour`; `round` |
+| `box` | `x`, `y`, `w`, `h`, `colour`; `round` (a number; the corners of the cards of the look worn when left out) |
 | `circle` | `x`, `y` (its middle), `r`, `colour` |
 | `line` | `points` (`[[x, y], ...]`), `colour`; `width` |
 | `shape` | `points` of a filled shape whose corners all point outwards, `colour` |
@@ -363,7 +367,7 @@ fn draw(now) {
     let s = now + this.zone;
     let text = two(s / 3600 % 24) + ":" + two(s / 60 % 60) + ":" + two(s % 60);
     say(#{ "do": "draw", id: "face", items: [
-        #{ draw: "box", x: 0, y: 0, w: this.width, h: 160, colour: "raised", round: 12 },
+        #{ draw: "box", x: 0, y: 0, w: this.width, h: 160, colour: "raised" },
         #{ draw: "words", x: this.width / 2.0, y: 48, text: text, size: 56, colour: "ink", align: "middle", bold: true }
     ] });
 }

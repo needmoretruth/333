@@ -312,9 +312,14 @@ fn in_row(ui: &mut Ui, cx: &mut Cx<'_>, s: &Screen, i: usize, p: &Part) {
             }
             ui.data_mut(|d| d.insert_temp(id, (from, text)));
         }
-        Part::Button { label, about, press: what, main } => {
+        Part::Button { label, about, button: on_it, press: what, main } => {
             let (name, about) = (said(cx, label), said(cx, about));
-            if setting(ui, cx, &name, &about, |ui| button(ui, &t, &name, *main, true).clicked()) {
+            let words = match Press::parse(what) {
+                _ if !on_it.is_empty() => said(cx, on_it),
+                Some(Press::Open(_) | Press::Web(_)) => crate::catalog::tr(cx.lang, "plugins.open").to_string(),
+                _ => name.clone(),
+            };
+            if setting(ui, cx, &name, &about, |ui| button(ui, &t, &words, *main, true).clicked()) {
                 press(ui, cx, s, what);
             }
         }
@@ -377,6 +382,14 @@ fn colour(t: &Tokens, word: &str) -> Color32 {
     }
 }
 
+/// A filled box, `round` at its corners, or with those of the look's cards.
+fn boxed(p: &egui::Painter, t: &crate::ui::tokens::Tokens, rect: Rect, ink: egui::Color32, round: Option<f32>) {
+    match round {
+        Some(r) => drop(p.rect_filled(rect, sane(r), ink)),
+        None => t.look.card.fill(p, rect, ink),
+    }
+}
+
 /// A place its program draws in: told its size, and which part of it was pressed.
 fn drawing(ui: &mut Ui, cx: &Cx<'_>, s: &Screen, id: &str, height: f32) {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), height.clamp(1.0, 4000.0)), Sense::hover());
@@ -393,7 +406,7 @@ fn drawing(ui: &mut Ui, cx: &Cx<'_>, s: &Screen, id: &str, height: f32) {
     for (n, item) in items.iter().enumerate() {
         match item {
             Item::Box { x, y, w, h, colour: c, round } => {
-                p.rect_filled(Rect::from_min_size(place(*x, *y), vec2(sane(*w), sane(*h))), sane(*round), colour(&cx.t, c));
+                boxed(&p, &cx.t, Rect::from_min_size(place(*x, *y), vec2(sane(*w), sane(*h))), colour(&cx.t, c), *round);
             }
             Item::Circle { x, y, r, colour: c } => drop(p.circle_filled(place(*x, *y), sane(*r).max(0.0), colour(&cx.t, c))),
             Item::Line { points, width, colour: c } => {

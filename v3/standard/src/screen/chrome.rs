@@ -94,6 +94,7 @@ fn said(cx: &Cx<'_>, stage: &Stage) -> Said {
         Stage::Failed(_) => ("home.failed", nothing()),
         Stage::Empty => ("home.empty", String::new()),
         Stage::Tor => ("home.tor", nothing()),
+        Stage::TorFinding => ("home.tor", tr(lang, "line.hidden").into()),
         Stage::TorAgain => ("home.tor_again", nothing()),
         Stage::TorSlow => ("home.tor_slow", nothing()),
         Stage::TorFailed(_) => ("home.tor_failed", nothing()),

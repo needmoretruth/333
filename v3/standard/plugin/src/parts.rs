@@ -90,6 +90,10 @@ pub enum Part {
         /// What it does.
         #[serde(default, skip_serializing_if = "Text::is_empty")]
         about: Text,
+        /// What stands on the button of a row, one with `about`: "Open" for one that
+        /// opens something, and the label otherwise, when left out.
+        #[serde(default, skip_serializing_if = "Text::is_empty")]
+        button: Text,
         /// What pressing it does ([`Press`]).
         press: String,
         /// Whether it is the one thing the screen asks for.

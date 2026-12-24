@@ -8,6 +8,7 @@ use crate::ui::fonts::strong;
 use crate::ui::widgets::{card, divider, line, note, row, switch, tag};
 use egui::{Id, RichText, Sense, Ui, WidgetInfo};
 use n333_plugin::manifest::{Allow, Kind, Module};
+use n333_plugin::names::{self, Values};
 use n333_plugin::store::{Off, Unit, is_native};
 use std::collections::BTreeSet;
 
@@ -24,20 +25,35 @@ fn about(cx: &Cx<'_>, m: &Module) -> String {
         return own.to_string();
     }
     match &m.what {
-        Kind::Settings(set) => set.iter().map(|(k, v)| format!("{}: {}", named(cx, "setting", k), valued(cx, k, v))).collect::<Vec<_>>().join(", "),
+        Kind::Settings(set) => set.iter().map(|(k, v)| does(cx, k, v)).collect::<Vec<_>>().join(" "),
         Kind::Remove(f) | Kind::Keep(f) => f.iter().map(|f| named(cx, "feature", f)).collect::<Vec<_>>().join(", "),
         _ => String::new(),
     }
 }
 
+/// What a setting with this value is to its user, as a sentence.
+pub(super) fn does(cx: &Cx<'_>, name: &str, value: &str) -> String {
+    match names::setting(name).map(|s| s.values) {
+        Some(Values::Number(..) | Values::Words([])) => say(cx.lang, &format!("plugins.does.{name}"), &[&valued(cx, name, value)]),
+        _ => named(cx, "does", &format!("{name}.{value}")).to_string(),
+    }
+}
+
+/// One thing a plugin does: what its user will notice, and what it is called.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct Said {
+    pub what: String,
+    pub name: String,
+}
+
 /// What the modules that are on come to: what they add, change and take away.
 #[derive(Default)]
 pub(super) struct Sum {
-    pub adds: Vec<String>,
-    pub sets: Vec<String>,
-    pub takes: Vec<String>,
+    pub adds: Vec<Said>,
+    pub sets: Vec<Said>,
+    pub takes: Vec<Said>,
     pub allows: BTreeSet<String>,
-    pub unknown: Vec<String>,
+    pub unknown: Vec<Said>,
 }
 
 impl Sum {
@@ -45,32 +61,39 @@ impl Sum {
         let mut s = Self::default();
         for u in units {
             if matches!(u.off, Some(Off::Unknown)) {
-                s.unknown.push(title(cx, &u.module));
+                s.unknown.push(Said { what: title(cx, &u.module), name: String::new() });
             }
             if u.off.is_some() {
                 continue;
             }
             let name = title(cx, &u.module);
-            let put = |to: &mut Vec<String>, what: String| {
-                if !to.contains(&what) {
-                    to.push(what);
+            let own = u.module.about.get(cx.lang.code()).to_string();
+            let put = |to: &mut Vec<Said>, what: String, name: String| {
+                if !to.iter().any(|s| s.what == what) {
+                    to.push(Said { what, name });
                 }
             };
             match &u.module.what {
-                Kind::Settings(set) => set.iter().for_each(|(k, v)| put(&mut s.sets, format!("{}: {}", named(cx, "setting", k), valued(cx, k, v)))),
-                Kind::Remove(f) => f.iter().for_each(|f| put(&mut s.takes, named(cx, "feature", f).to_string())),
-                Kind::Look(_) => put(&mut s.sets, named(cx, "kind", "look").to_string()),
+                Kind::Settings(set) => set.iter().for_each(|(k, v)| {
+                    put(&mut s.sets, does(cx, k, v), format!("{}: {}", named(cx, "setting", k), valued(cx, k, v)));
+                }),
+                Kind::Remove(f) => f.iter().for_each(|f| put(&mut s.takes, named(cx, "feature", f).to_string(), String::new())),
+                Kind::Look(_) => put(&mut s.sets, named(cx, "does", "look").to_string(), own),
                 Kind::Words { name: called, language, .. } => {
                     let known = crate::catalog::Lang::ALL.iter().any(|l| l.code() == language);
                     let what = if known {
-                        named(cx, "kind", "words").to_string()
+                        named(cx, "does", "words").to_string()
                     } else {
                         say(cx.lang, "plugins.adds.language", &[if called.is_empty() { language } else { called }])
                     };
-                    put(if known { &mut s.sets } else { &mut s.adds }, what);
+                    put(if known { &mut s.sets } else { &mut s.adds }, what, String::new());
                 }
                 Kind::Program(p) => {
-                    put(&mut s.adds, name);
+                    // One that only draws a page is told of by that page.
+                    let beside = |o: &Unit| o.path.strip_suffix(&o.module.id) == u.path.strip_suffix(&u.module.id);
+                    if !units.iter().any(|o| beside(o) && matches!(&o.module.what, Kind::Screen { program: Some(by), .. } if *by == u.module.id)) {
+                        put(&mut s.adds, name, own);
+                    }
                     if is_native(p) {
                         continue;
                     }
@@ -79,7 +102,7 @@ impl Sum {
                         s.allows.insert(say(cx.lang, "plugins.allow.folder", &[&count(u64::from(p.folder))]));
                     }
                 }
-                Kind::Screen { .. } | Kind::Manual(_) => put(&mut s.adds, name),
+                Kind::Screen { .. } | Kind::Manual(_) => put(&mut s.adds, name, own),
                 Kind::Keep(_) | Kind::Plugin { .. } | Kind::Unknown(_) => {}
             }
         }
@@ -161,7 +184,12 @@ fn group(ui: &mut Ui, cx: &Cx<'_>, id: Id, name: &str, held: &[&Unit]) -> bool {
         |ui| {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
             chevron(ui, rect, open, t.faint);
-            line(ui, RichText::new(say(lang, "plugins.of", &[&count(held.len() as u64), &count(on as u64)])).size(t.look.meta).color(t.dim));
+            let words = match on {
+                0 => tr(lang, "plugins.of.none").to_string(),
+                n if n == held.len() => tr(lang, "plugins.of.all").to_string(),
+                n => say(lang, "plugins.of", &[&count(n as u64), &count(held.len() as u64)]),
+            };
+            line(ui, RichText::new(words).size(t.look.meta).color(t.dim));
         },
     );
     let rect = egui::Rect::from_min_max(from, egui::pos2(from.x + wide, ui.cursor().top()));

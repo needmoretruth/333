@@ -22,12 +22,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
     let new = |o: &Offer| !plan.plugins.iter().any(|p| p.entry.id == o.id);
-    if !plan.plugins.is_empty() {
-        if matches!(&cx.snap.plugins.gallery, Gallery::Here(all) if !all.iter().any(new)) {
-            return;
-        }
-        section(ui, &t, tr(lang, "plugins.gallery"));
+    if !plan.plugins.is_empty() && matches!(&cx.snap.plugins.gallery, Gallery::Here(all) if !all.iter().any(new)) {
+        return;
     }
+    section(ui, &t, tr(lang, "plugins.gallery"));
     match &cx.snap.plugins.gallery {
         Gallery::Unasked => cx.orders.push(Order::Plugin(Ask::Gallery)),
         Gallery::Asking => {

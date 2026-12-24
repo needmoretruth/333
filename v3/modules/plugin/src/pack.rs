@@ -3,6 +3,7 @@
 use crate::open;
 use n333_crypto::Seed;
 use n333_modkit::SourceKey;
+use n333_plugin::manifest::{Manifest, Text};
 use n333_plugin::mark::{self, Files};
 use std::fs::{self, File};
 use std::io::Write;
@@ -75,7 +76,8 @@ pub(crate) fn release(key: &Path, out: &Path, folders: &[&str]) -> Result<String
     let mut list = String::new();
     for from in folders.iter().map(Path::new) {
         let text = fs::read_to_string(from.join(n333_plugin::MANIFEST)).map_err(|e| format!("{}: {e}", from.display()))?;
-        let m = n333_plugin::manifest::Manifest::parse(&text).map_err(|e| format!("{}: {e}", from.display()))?;
+        let m = Manifest::parse(&text).map_err(|e| format!("{}: {e}", from.display()))?;
+        told(&m).map_err(|e| format!("{}: {e}", from.display()))?;
         let to = |ending: &str| out.join(format!("{}.{ending}", m.id));
         pack(from, &to(n333_plugin::ENDING), Some(key))?;
         if let Some(p) = m.picture.as_ref().filter(|p| p.ends_with(".png")) {
@@ -87,6 +89,25 @@ pub(crate) fn release(key: &Path, out: &Path, folders: &[&str]) -> Result<String
     let at = out.join("333-plugins.txt");
     fs::write(&at, &list).map_err(|e| format!("{}: {e}", at.display()))?;
     Ok(format!("{} plugins -> {}", folders.len(), out.display()))
+}
+
+/// The most letters of what a plugin of a release says of itself: most people read
+/// nothing else before they press the button.
+const TOLD: usize = 240;
+
+/// Whether `m` says what its user will notice, and briefly.
+fn told(m: &Manifest) -> Result<(), String> {
+    let all: Vec<&str> = match &m.about {
+        Text::One(s) => vec![s],
+        Text::Each(by) => by.values().map(String::as_str).collect(),
+    };
+    if all.is_empty() || all.iter().any(|s| s.trim().is_empty()) {
+        return Err("its about is empty".into());
+    }
+    match all.iter().map(|s| s.chars().count()).max() {
+        Some(n) if n > TOLD => Err(format!("its about has {n} letters, more than {TOLD}")),
+        _ => Ok(()),
+    }
 }
 
 fn write(to: &Path, files: &[(String, Vec<u8>)]) -> Result<(), zip::result::ZipError> {
@@ -106,6 +127,13 @@ fn write(to: &Path, files: &[(String, Vec<u8>)]) -> Result<(), zip::result::ZipE
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plugin_of_a_release_says_briefly_what_it_does() {
+        let of = |about: &str| told(&Manifest { about: Text::One(about.into()), ..Manifest::default() });
+        assert!(of("Other believers cannot see your IP address.").is_ok());
+        assert!(of(" ").is_err() && of(&"a".repeat(TOLD + 1)).is_err() && told(&Manifest::default()).is_err());
+    }
 
     #[test]
     fn a_folder_becomes_a_signed_file_that_opens_and_shows_a_change() {

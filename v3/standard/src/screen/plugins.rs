@@ -80,10 +80,15 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         found::show(ui, cx, &f);
         return;
     }
-    let some = !cx.snap.plugins.plan.plugins.is_empty();
-    section(ui, &t, tr(lang, if some { "plugins.installed" } else { "plugins.title" }));
+    ui.add(Label::new(RichText::new(tr(lang, "plugins.title")).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
+    ui.add_space(8.0);
+    para(ui, &t, tr(lang, "plugins.about"));
+    ui.add_space(t.look.gap_card);
     doing(ui, cx);
     went_wrong(ui, cx);
+    if !cx.snap.plugins.plan.plugins.is_empty() {
+        section(ui, &t, tr(lang, "plugins.installed"));
+    }
     installed::show(ui, cx);
     gallery::show(ui, cx);
     hand_over(ui, cx);
@@ -236,8 +241,14 @@ mod tests {
         };
         for s in SETTINGS {
             has(&format!("plugins.setting.{}", s.name));
-            if let Values::Words(words) = s.values {
-                words.iter().for_each(|w| has(&format!("plugins.value.{}.{w}", s.name)));
+            // What each value is to its user, beside what it is called.
+            match s.values {
+                Values::Switch => ["on", "off"].iter().for_each(|w| has(&format!("plugins.does.{}.{w}", s.name))),
+                Values::Words([]) | Values::Number(..) => has(&format!("plugins.does.{}", s.name)),
+                Values::Words(words) => words.iter().for_each(|w| {
+                    has(&format!("plugins.value.{}.{w}", s.name));
+                    has(&format!("plugins.does.{}.{w}", s.name));
+                }),
             }
             if s.asks.is_some() {
                 has(&format!("plugins.ask.{}", s.name));
@@ -248,7 +259,7 @@ mod tests {
             has(&format!("plugins.feature.{}", f.name));
             has(&format!("plugins.feature.{}.about", f.name));
         }
-        for a in ["facts", "site", "any", "near", "settings", "notice", "messages", "unknown", "folder"] {
+        for a in ["facts", "site", "any", "near", "settings", "notice", "messages", "circuits", "unknown", "folder"] {
             has(&format!("plugins.allow.{a}"));
         }
     }

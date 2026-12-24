@@ -50,7 +50,7 @@ fn draw() {
     let hops = if this.facts.connection == "tor" { 3 } else if this.facts.connection == "vpn" { 1 } else { 0 };
     let on = this.facts.connected == "yes";
     let line = if this.hidden() { "accent" } else { "wait" };
-    let items = [ #{ draw: "box", x: 0, y: 0, w: w, h: 190, colour: "raised", round: 14 } ];
+    let items = [ #{ draw: "box", x: 0, y: 0, w: w, h: 190, colour: "raised" } ];
     let at = [[left, y]];
     for i in 1..=hops {
         let x = left + (right - left) * i.to_float() / (hops + 1).to_float();

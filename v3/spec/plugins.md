@@ -143,8 +143,21 @@ The window hands the file to `333-plugin open`, a process of its own with an end
 time and memory, which checks it as section 1 says and lays the opened files in a new
 folder. Pictures are turned into plain pixels and fonts read through once there, so the
 window reads no picture or font of a stranger that was not read before. Then the window
-shows what it adds, changes and takes away, and the list of its modules, each of which
-can be switched off before anything of it runs. What one module needs goes with it.
+shows what the plugin says of itself (`about`), what it adds, changes and takes away, and
+the list of its modules, each of which can be switched off before anything of it runs. What
+one module needs goes with it.
+
+What is told before the button depends on whose it is:
+
+| | in sight | behind a press |
+|---|---|---|
+| signed by 333's release key | `about`, what only the user can answer, the button | what changes, what its programs may use, the modules |
+| anybody else's | `about`, what changes, what its programs may use, whose risk it is, what only the user can answer, the button | the modules |
+
+A change of a setting is told by what its user will notice ("Other believers do not see your
+IP address"), and what the setting is called stands small under it. Every value a plugin can
+give has such a sentence. The `about` of a plugin 333 releases is never empty and at most
+240 letters, since it is all most people read.
 
 The connection never goes direct for a moment on the way. The way is written first
 (`<home>/way`), as when its user changes it by hand, and the node reads it before it opens

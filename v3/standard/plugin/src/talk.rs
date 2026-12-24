@@ -196,9 +196,9 @@ pub enum Item {
         h: f32,
         /// Its colour.
         colour: String,
-        /// How round its corners are.
+        /// How round its corners are; those of the look's cards when left out.
         #[serde(default)]
-        round: f32,
+        round: Option<f32>,
     },
     /// A filled circle.
     Circle {

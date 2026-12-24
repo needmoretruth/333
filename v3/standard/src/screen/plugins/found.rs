@@ -12,7 +12,7 @@ use crate::plugins::{Answers, Ask, Found, is_ours, pixels, short};
 use crate::ui::fonts::strong;
 use crate::ui::widgets::{ask, banner, button, card, choices, divider, note, option, para, section};
 use egui::{Id, Label, RichText, Ui};
-use n333_plugin::store::{Ask as Question, Refused};
+use n333_plugin::store::{Ask as Question, Refused, Unit};
 
 /// What a text of a plugin's maker may take of the page before it is cut.
 const LONG: usize = 1200;
@@ -23,36 +23,58 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found) {
     let start = || Answers { new_name: true, ..Answers::default() };
     let mut a: Answers = ui.data(|d| d.get_temp(id)).unwrap_or_else(start);
     ui.add_space(8.0);
+    let ours = is_ours(f.key.as_deref());
     who(ui, cx, f);
     if let Some(why) = f.refused {
         refused(ui, cx, why);
         return;
     }
+    let press = tr(cx.lang, if f.old.is_some() { "plugins.update" } else { "plugins.get" });
+    let named = renames(cx.snap, f, &a.switched);
     let units = f.units(&a.switched);
     let sum = Sum::of(cx, &units);
-    changes(ui, cx, &sum);
-    allows(ui, cx, &sum);
+    if ours {
+        // What it says of itself and what only its user can answer. The rest is there
+        // for who wants to know.
+        if named {
+            name(ui, cx, &mut a);
+            ui.add_space(cx.t.look.gap_card);
+        }
+        press_and_ask(ui, cx, f, &mut a, (id.with("asking"), press, named));
+        ui.add_space(14.0);
+        if folded(ui, cx, id.with("what"), tr(cx.lang, "plugins.what"), tr(cx.lang, "plugins.details.hide")) {
+            ui.add_space(8.0);
+            changes(ui, cx, &sum);
+            allows(ui, cx, &sum);
+            modules(ui, cx, &mut a, (id, &units));
+        }
+    } else {
+        // What a program of somebody else may use, and whose risk it is, are never
+        // behind a press.
+        changes(ui, cx, &sum);
+        allows(ui, cx, &sum);
+        modules(ui, cx, &mut a, (id, &units));
+        if named {
+            name(ui, cx, &mut a);
+        }
+        ui.add_space(cx.t.look.gap_card);
+        para(ui, &cx.t, tr(cx.lang, "plugins.own_risk"));
+        ui.add_space(14.0);
+        press_and_ask(ui, cx, f, &mut a, (id.with("asking"), press, named));
+    }
+    ui.data_mut(|d| d.insert_temp(id, a));
+}
+
+/// Its modules, folded, each with its switch.
+fn modules(ui: &mut Ui, cx: &Cx<'_>, a: &mut Answers, (id, units): (Id, &[Unit])) {
     ui.add_space(14.0);
-    let (lang, t) = (cx.lang, cx.t);
-    let see = say(lang, "plugins.modules.see", &[&count(units.len() as u64)]);
-    if folded(ui, cx, id.with("modules"), &see, tr(lang, "plugins.modules.hide")) {
+    let see = say(cx.lang, "plugins.modules.see", &[&count(units.len() as u64)]);
+    if folded(ui, cx, id.with("modules"), &see, tr(cx.lang, "plugins.modules.hide")) {
         ui.add_space(8.0);
-        if let Some((path, on)) = list::show(ui, cx, "found", &units) {
+        if let Some((path, on)) = list::show(ui, cx, "found", units) {
             a.switched.insert(path, on);
         }
     }
-    let named = renames(cx.snap, f, &a.switched);
-    if named {
-        name(ui, cx, &mut a);
-    }
-    ui.add_space(t.look.gap_card);
-    if !is_ours(f.key.as_deref()) {
-        para(ui, &t, tr(lang, "plugins.own_risk"));
-        ui.add_space(14.0);
-    }
-    let press = tr(lang, if f.old.is_some() { "plugins.update" } else { "plugins.get" });
-    press_and_ask(ui, cx, f, &mut a, (id.with("asking"), press, named));
-    ui.data_mut(|d| d.insert_temp(id, a));
 }
 
 /// The button `press`, and after it what the plugin asks on its own, one thing at a
@@ -100,7 +122,8 @@ pub(super) fn question(ui: &Ui, cx: &Cx<'_>, q: &Question) -> Option<bool> {
 /// Its picture, its name, who made it and what it says of itself.
 fn who(ui: &mut Ui, cx: &Cx<'_>, f: &Found) {
     let (lang, t, m) = (cx.lang, cx.t, &f.opened.manifest);
-    if let Some(p) = &m.picture {
+    // On the card it was chosen from, it was seen already.
+    if let Some(p) = m.picture.as_ref().filter(|_| !is_ours(f.key.as_deref())) {
         picture(ui, cx, &pixels(&f.dir, p), m.name.get(lang.code()), Some(f32::INFINITY));
         ui.add_space(20.0);
     }
@@ -146,10 +169,11 @@ fn refused(ui: &mut Ui, cx: &mut Cx<'_>, why: Refused) {
     });
 }
 
-/// How many things a line names before it says how many more there are.
+/// How many things of a kind are told before it says how many more there are.
 const NAMED: usize = 12;
 
-/// What it adds, changes and takes away: a line each.
+/// What it adds, changes and takes away: what the user will notice first, and under
+/// it, small, what it is called.
 fn changes(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
     let (lang, t) = (cx.lang, cx.t);
     let lines = [("plugins.adds", &sum.adds), ("plugins.sets", &sum.sets), ("plugins.takes", &sum.takes), ("plugins.unknowns", &sum.unknown)];
@@ -163,10 +187,6 @@ fn changes(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
                 divider(ui, &t);
             }
             ui.add_space(15.0);
-            let mut words = what.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
-            if what.len() > NAMED {
-                words = say(lang, "plugins.more", &[&words, &count((what.len() - NAMED) as u64)]);
-            }
             let first = RichText::new(tr(lang, key)).family(strong()).size(t.look.text).color(if *key == "plugins.unknowns" { t.quiet } else { t.seal_ink });
             ui.horizontal_top(|ui| {
                 let wide = if lang == Lang::Ko { 60.0 } else { 84.0 };
@@ -175,7 +195,17 @@ fn changes(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
                     ui.add(Label::new(first).selectable(false));
                 });
                 ui.vertical(|ui| {
-                    note(ui, RichText::new(words).size(t.look.text).line_height(Some(25.0)).color(t.ink));
+                    for (n, s) in what.iter().take(NAMED).enumerate() {
+                        ui.add_space(if n > 0 { 12.0 } else { 0.0 });
+                        note(ui, RichText::new(&s.what).size(t.look.text).line_height(Some(25.0)).color(t.ink));
+                        if !s.name.is_empty() {
+                            note(ui, RichText::new(&s.name).size(t.look.meta).color(t.dim));
+                        }
+                    }
+                    if what.len() > NAMED {
+                        ui.add_space(12.0);
+                        para(ui, &t, &say(lang, "plugins.more", &[&count((what.len() - NAMED) as u64)]));
+                    }
                 });
             });
             ui.add_space(13.0);

@@ -35,7 +35,7 @@ fn show() {
         say(#{ "do": "show", parts: parts });
         return;
     }
-    parts.push(#{ part: "drawing", id: "ways", height: 300 });
+    if n > 0 { parts.push(#{ part: "drawing", id: "ways", height: 300 }); }
     let text = if this.fresh > 0 {
         this.t("Making new circuits. It takes a few seconds.", "새 회로를 만드는 중입니다. 몇 초 걸립니다.")
     } else if n == 0 {
@@ -45,7 +45,7 @@ fn show() {
     };
     parts.push(#{ part: "text", text: text });
     if n > 0 {
-        parts.push(#{ part: "button", label: this.t("Change all circuits", "회로 모두 바꾸기"), about: this.t("The connections break for a few seconds and come back another way.", "연결이 몇 초 끊겼다가 새 길로 다시 이어집니다."), press: "tell:renew" });
+        parts.push(#{ part: "button", label: this.t("Change all circuits", "회로 모두 바꾸기"), button: this.t("Change", "바꾸기"), about: this.t("The connections break for a few seconds and come back another way.", "연결이 몇 초 끊겼다가 새 길로 다시 이어집니다."), press: "tell:renew" });
         parts.push(#{ part: "title", text: this.t("Tor servers", "지나는 Tor 서버") });
         let rows = [];
         for way in this.ways {
@@ -64,7 +64,7 @@ fn draw() {
     if this.width < 100.0 || this.facts.connection != "tor" { return; }
     let w = this.width;
     let h = 300.0;
-    let items = [ #{ draw: "box", x: 0, y: 0, w: w, h: h, colour: "raised", round: 6 } ];
+    let items = [ #{ draw: "box", x: 0, y: 0, w: w, h: h, colour: "raised" } ];
     let left = 46.0;
     let right = w - 46.0;
     let middle = 128.0;

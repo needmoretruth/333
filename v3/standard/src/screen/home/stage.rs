@@ -12,6 +12,8 @@ use egui::Ui;
 
 /// Seconds without finding anyone after which the screen says so.
 const LONG: f64 = 60.0;
+/// The same through Tor, where the way to each of them takes a while to make.
+const LONG_TOR: f64 = 240.0;
 /// Seconds of connecting after which Tor is slow, not just starting.
 const TOR_SLOW: f64 = 300.0;
 
@@ -22,6 +24,8 @@ pub(in crate::screen) enum Stage {
     Starting,
     /// Others are being looked for.
     Connecting,
+    /// Tor is there, and others are being looked for through it.
+    TorFinding,
     /// Nobody answered for a while.
     Alone,
     /// Tor is connecting.
@@ -106,6 +110,13 @@ impl Stage {
             Touch::Dialled(_) | Touch::Reached(_) if unanswered(s) => Self::Lost,
             Touch::Dialled(_) | Touch::Reached(_) => Self::Sending,
             Touch::Lost(_) => Self::Lost,
+            _ if matches!(s.transport, Some((_, true))) && s.round.is_none() => {
+                if waited >= LONG_TOR {
+                    Self::Alone
+                } else {
+                    Self::TorFinding
+                }
+            }
             _ if waited >= LONG => Self::Alone,
             _ => Self::Connecting,
         }
@@ -113,7 +124,7 @@ impl Stage {
 
     /// Whether others are being looked for right now.
     pub(in crate::screen) const fn seeking(&self) -> bool {
-        matches!(self, Self::Starting | Self::Connecting | Self::Tor | Self::TorAgain | Self::Soon)
+        matches!(self, Self::Starting | Self::Connecting | Self::Tor | Self::TorFinding | Self::TorAgain | Self::Soon)
     }
 
     /// Whether this node runs and nothing holds its prayers back.
@@ -394,6 +405,7 @@ impl Words {
             Stage::Connecting => new(words("home.connecting", "home.connecting.under")),
             Stage::Alone => Self { presses: vec![again(), ways()], ..words("home.alone", "home.alone.under") },
             Stage::Tor => new(words("home.tor", "home.tor.under")),
+            Stage::TorFinding => new(words("home.tor", "home.tor_finding.under")),
             Stage::TorAgain | Stage::Soon => return Self::broken_off(cx, stage),
             Stage::TorSlow => Self { presses: vec![Press::Ways("home.bridge")], ..words("home.tor_slow", "home.tor_slow.under") },
             Stage::TorFailed(folder) => {
@@ -432,6 +444,8 @@ mod tests {
         assert_eq!((at(&base, 5.0), at(&base, 90.0)), (Stage::Connecting, Stage::Alone));
         let tor = Status { transport: Some(("arti".into(), false)), ..base.clone() };
         assert_eq!((at(&tor, 90.0), at(&tor, 600.0)), (Stage::Tor, Stage::TorSlow), "never connecting forever");
+        let there = Status { transport: Some(("arti".into(), true)), ..base.clone() };
+        assert_eq!((at(&there, 90.0), at(&there, 300.0)), (Stage::TorFinding, Stage::Alone), "through Tor it takes longer");
         let touched = Status { contact_age: Some(5), ..base.clone() };
         assert_eq!(at(&touched, 0.0), Stage::Sending);
         assert_eq!(at(&Status { took_leaf: (2, 0), ..touched.clone() }, 0.0), Stage::Arrived);

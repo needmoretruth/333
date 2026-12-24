@@ -4,7 +4,7 @@ format = 1
 id = "anon"
 name = "Anon"
 version = "0.333.3"
-about = { en = "Other believers never see your IP address. 333 connects through Tor only, and tells no other device on your network that it is here.", ko = "다른 신자가 내 IP 주소를 볼 수 없습니다. 333이 Tor로만 연결하고, 같은 공유기를 쓰는 다른 기기에 333이 있다고 알리는 신호도 끕니다." }
+about = { en = "Other believers cannot see your IP address. A new page shows what they do see, and 333 gets a new look. Connecting takes a little longer.", ko = "다른 신자에게 내 IP 주소가 보이지 않습니다. 남에게 내가 어떻게 보이는지 확인하는 화면이 생깁니다. 333의 모습도 새로 바뀝니다. 연결은 조금 느려집니다." }
 
 [[module]]
 id = "tor"
