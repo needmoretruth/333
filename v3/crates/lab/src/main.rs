@@ -76,6 +76,10 @@
 //!   identities (default 3,000) sign their addresses, then sign them all again
 //!   ROUNDS times (default 2), and prints the size of every file it and its peer
 //!   write each epoch; a newcomer then joins by the peer alone (`crate::prune`).
+//! - `n333-lab defaults BIN DIR [NODES]` runs one network of NODES nodes (default
+//!   48) with 4 to 32 neighbours and with smaller watches, and prints when every
+//!   leaf is everywhere, what a node sends and what is left when every third
+//!   node goes at once (`crate::defaults`; same isolation).
 //! - `n333-lab answers BIN DIR COUNT` has a newcomer that watches 3,000 and one
 //!   that watches 300 fill their watch from one node holding COUNT identities,
 //!   and prints the bytes each received, the measure of the answer shares
@@ -148,6 +152,8 @@ mod boardwifi;
 mod cdp;
 #[cfg(unix)]
 mod collide;
+#[cfg(unix)]
+mod defaults;
 #[cfg(unix)]
 mod door;
 #[cfg(unix)]
@@ -431,6 +437,10 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
         },
         ["prune", bin, dir, rest @ ..] => prune::prune_cmd(bin, std::path::Path::new(dir), rest),
+        ["defaults", bin, dir, rest @ ..] => match rest.first().map_or(Ok(48), |c| c.parse()) {
+            Ok(n) => defaults::defaults_run(bin, std::path::Path::new(dir), n),
+            Err(_) => Err(std::io::Error::other("NODES is a number")),
+        },
         ["answers", bin, dir, count] => match count.parse() {
             Ok(n) => answers::answers_run(bin, std::path::Path::new(dir), n),
             Err(_) => Err(std::io::Error::other("COUNT is a number")),
@@ -448,7 +458,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | tab BIN SITE SITEDIR CHROME DIR | worker BIN SITE SITEDIR WRANGLER DIR | restore-window BIN DIR SCRIPT | plugin BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tor-off BIN DIR [OLD] | mail BIN DIR [OLD] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | tab BIN SITE SITEDIR CHROME DIR | worker BIN SITE SITEDIR WRANGLER DIR | restore-window BIN DIR SCRIPT | plugin BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tor-off BIN DIR [OLD] | mail BIN DIR [OLD] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | defaults BIN DIR [NODES] | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {
