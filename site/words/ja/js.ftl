@@ -28,6 +28,7 @@ js-network-find-none = このサイトのノードが見守るノードに、そ
 js-network-find-many = そう始まるノードが{ $count }個あります。名前をもっと入力してください。
 js-network-find-marked = この端末で、あなたのノードとして印を付けました。
 js-network-close = 閉じる
+js-network-widen = ドラッグして広げる。ダブルクリックで元の大きさ
 js-network-role-oldest = 最も古いノード
 js-network-role-site = このサイトのノード
 js-network-role-yours = あなたのノード（この端末）

@@ -245,7 +245,9 @@ function room() {
   const left = rail.getBoundingClientRect().right - at.left + 32;
   // The side's words stand at its right edge; the graph may come up to the widest of them.
   const words = Math.max(...[...side.children].filter((e) => e.offsetWidth && !e.matches(".zoom")).map((e) => e.offsetWidth), 0);
-  const right = (card.hidden ? side.getBoundingClientRect().right - words : card.getBoundingClientRect().left) - at.left - 32;
+  // A card drawn wider than it comes lies over the graph, which would otherwise shrink to a dot.
+  const over = card.getBoundingClientRect();
+  const right = (card.hidden ? side.getBoundingClientRect().right - words : over.right - Math.min(over.width, 440)) - at.left - 32;
   const top = 32;
   const bottom = run.getBoundingClientRect().top - at.top - 16;
   return { w: right - left, h: bottom - top, x: (left + right) / 2 - size.w / 2, y: (top + bottom) / 2 - size.h / 2 };
@@ -489,16 +491,17 @@ function renderCard() {
     [say("js-network-col-prayed"), prayed(d)],
     [say("js-network-col-reach"), esc(REACH_WORDS[d.reach] || REACH_WORDS.none)],
     [say("js-network-col-country"), d.country ? esc(countryName(d.country)) : "—"],
-    [say("js-network-row-keepers"), chips(n.keepers)],
-    [say("js-network-row-keeps-for"), chips(n.keeps)],
+    [say("js-network-row-keepers"), chips(n.keepers), "names"],
+    [say("js-network-row-keeps-for"), chips(n.keeps), "names"],
   ];
-  if (n.kin.length) rows.push([say("js-network-row-identity"), chips(n.kin)]);
+  if (n.kin.length) rows.push([say("js-network-row-identity"), chips(n.kin), "names"]);
   card.innerHTML = `
+    <span class="edge" role="separator" aria-orientation="vertical" aria-label="${esc(say("js-network-widen"))}" title="${esc(say("js-network-widen"))}" tabindex="0"></span>
     <button class="nmt-icon-btn close" data-size="sm" type="button" data-close aria-label="${esc(say("js-network-close"))}"><svg aria-hidden="true" focusable="false"><use href="/assets/ui/icons.svg#x"></use></svg></button>
     <h3 class="name-fit" title="${esc(n.id)}">${esc(n.id)}</h3>
     <p class="role">${esc(roles.join(", ") || say("js-network-role-none"))}</p>
     <p class="full">${esc(n.id)}</p>
-    <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
+    <dl>${rows.map(([k, v, is = ""]) => `<dt class="${is}">${esc(k)}</dt><dd class="${is}">${v}</dd>`).join("")}</dl>
     <div class="actions">
       <button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-copy-name>${esc(say("js-network-copy-name"))}</button>
       ${n.id === mine ? "" : `<button class="nmt-btn" data-variant="secondary" data-size="sm" type="button" data-mine>${esc(say("js-network-mine"))}</button>`}
@@ -527,6 +530,34 @@ card.addEventListener("click", (e) => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && selected) select(null, false);
+});
+
+// The card's left edge is drawn with the pointer or the arrow keys; pressed twice, the card has its own width again.
+const widen = (to) => card.style.setProperty("--card", `${Math.round(Math.max(300, to))}px`);
+const onEdge = (e) => e.target.closest && e.target.closest(".edge");
+card.addEventListener("pointerdown", (e) => {
+  const edge = onEdge(e);
+  if (!edge) return;
+  e.preventDefault();
+  const from = e.clientX;
+  const width = card.offsetWidth;
+  const move = (m) => widen(width + from - m.clientX);
+  const done = () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", done);
+    removeEventListener("pointercancel", done);
+  };
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", done);
+  addEventListener("pointercancel", done);
+});
+card.addEventListener("dblclick", (e) => {
+  if (onEdge(e)) card.style.removeProperty("--card");
+});
+card.addEventListener("keydown", (e) => {
+  if (!onEdge(e) || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+  e.preventDefault();
+  widen(card.offsetWidth + (e.key === "ArrowLeft" ? 32 : -32));
 });
 
 // The table ---------------------------------------------------------------------------------

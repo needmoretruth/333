@@ -28,6 +28,7 @@ js-network-find-none = 이 사이트의 노드가 지켜보는 노드 중에는 
 js-network-find-many = 그렇게 시작하는 노드가 { $count }개입니다. 이름을 더 입력하세요.
 js-network-find-marked = 이 기기에서 내 노드로 표시했습니다.
 js-network-close = 닫기
+js-network-widen = 끌어서 넓히기. 두 번 누르면 원래 크기
 js-network-role-oldest = 가장 오래된 노드
 js-network-role-site = 이 사이트의 노드
 js-network-role-yours = 내 노드 (이 기기에서 표시)

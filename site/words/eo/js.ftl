@@ -28,6 +28,7 @@ js-network-find-none = La nodo de ĉi tiu retejo ne gardas nodon kun tiu nomo.
 js-network-find-many = { $count } nodoj komenciĝas tiel. Tajpu pli de la nomo.
 js-network-find-marked = Markita kiel via sur ĉi tiu aparato.
 js-network-close = Fermi
+js-network-widen = Trenu por plilarĝigi. Duobla klako por la kutima grandeco.
 js-network-role-oldest = La plej malnova nodo
 js-network-role-site = La nodo de ĉi tiu retejo
 js-network-role-yours = Via, sur ĉi tiu aparato

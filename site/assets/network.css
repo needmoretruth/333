@@ -262,15 +262,40 @@
   transform: translate(-50%, -50%);
 }
 
-/* The chosen node: a shared card at the stage's right, gone when nothing is chosen. */
+/* The chosen node: a shared card at the stage's right, gone when nothing is chosen. As tall as what it says, and as
+   wide as the reader draws its left edge (`--card`, network.js). */
 .node-card {
   position: absolute;
   top: var(--s-9);
   right: var(--edge-x);
-  bottom: calc(var(--run) + var(--s-3));
-  width: 344px;
-  overflow: auto;
+  width: min(var(--card, clamp(344px, 30vw, 440px)), 100% - 2 * var(--edge-x));
+  max-height: calc(100% - var(--s-9) - var(--run) - var(--s-3));
+  overflow: hidden auto;
   overscroll-behavior: contain;
+}
+.node-card .edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--s-4);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.node-card .edge::after {
+  position: sticky;
+  top: calc(50% - var(--s-5));
+  display: block;
+  width: 4px;
+  height: var(--s-7);
+  margin: var(--s-7) 0 0 var(--s-1);
+  background: var(--edge-strong, var(--edge));
+  border-radius: var(--r-pill);
+  content: "";
+}
+.node-card .edge:hover::after,
+.node-card .edge:focus-visible::after {
+  background: var(--mark-text);
 }
 .node-card[hidden] {
   display: none;
@@ -297,9 +322,10 @@
   word-break: break-all;
   user-select: all;
 }
+/* A long label never takes the room of what it labels, and a list of names has the whole width under its own. */
 .node-card dl {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
   gap: var(--s-3) var(--s-4);
   margin: 0;
   padding-top: var(--s-4);
@@ -310,7 +336,15 @@
   color: var(--fg-muted);
 }
 .node-card dd {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
+}
+.node-card .names {
+  grid-column: 1 / -1;
+}
+.node-card dd.names {
+  margin-top: calc(-1 * var(--s-2));
 }
 .node-card .links {
   display: flex;
@@ -721,11 +755,18 @@
     padding: var(--s-4) var(--gutter) var(--s-2);
   }
   .node-card {
-    position: static;
+    position: relative;
+    inset: auto;
     order: 7;
     width: auto;
     max-height: none;
     margin: 0 var(--gutter) var(--s-6);
+  }
+  .node-card .edge {
+    display: none;
+  }
+  .node-card dd.names {
+    margin-top: 0;
   }
   .node-card dl {
     grid-template-columns: 1fr;

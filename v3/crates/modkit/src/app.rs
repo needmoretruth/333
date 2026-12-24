@@ -57,6 +57,10 @@ pub struct Piece {
     pub from: PathBuf,
 }
 
+/// The programs of an app that lies in one folder. `install.sh` names them too, being a
+/// script; a test holds the two together.
+const FLAT: [&str; 5] = ["333-standard", "333-nano", crate::update::PLUGIN, "lyrebird", "snowflake-client"];
+
 /// Whether the file `path` of an app handed on for `target` is the app's own, by
 /// its place and name.
 #[must_use]
@@ -89,7 +93,7 @@ pub fn belongs(path: &str, target: &str) -> bool {
     }
     match parts.as_slice() {
         [name] => {
-            program(name, &["333-standard", "333-nano", crate::update::PLUGIN, "lyrebird", "snowflake-client"])
+            program(name, &FLAT)
                 || (target.ends_with("-windows") && (*name == "333-standard.ico" || program(name, &[crate::update::PROGRAM])))
                 || (target.ends_with("-linux") && ["install.sh", "333-standard.png"].contains(name))
         }
@@ -203,6 +207,24 @@ mod tests {
             let p = root.join(f);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, f).unwrap();
+        }
+    }
+
+    /// An app handed on is put among a person's apps whole.
+    #[test]
+    fn the_script_that_installs_a_copy_names_every_part() {
+        let script = include_str!("../../../standard/packaging/install.sh");
+        let lists: Vec<Vec<&str>> = script
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("for p in 333-standard 333-nano ")?.strip_suffix("; do"))
+            .map(|l| l.split(' ').collect())
+            .collect();
+        let [_, copied, run] = lists.as_slice() else { panic!("{lists:?}") };
+        for name in &FLAT[2..] {
+            assert!(copied.contains(name) && run.contains(name), "{name}");
+        }
+        for name in ["install.sh", "333-standard.png", "modules", "esp32", "licenses"] {
+            assert!(copied.contains(&name), "{name}");
         }
     }
 

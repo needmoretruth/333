@@ -92,6 +92,8 @@ pub(crate) struct Identity {
     pub(crate) standing: bool,
     /// Present this epoch or the last: praying now.
     pub(crate) now: bool,
+    /// It took this node's own prayer this epoch.
+    pub(crate) took: bool,
     /// Showed two records for one epoch.
     pub(crate) duplicity: bool,
     /// The epoch of its newest rotation.
@@ -118,6 +120,7 @@ pub(crate) fn status(answer: &str) -> Status {
                 absent: number(v.get("absent")).unwrap_or(0),
                 standing: yes(v.get("standing")),
                 now: yes(v.get("now")),
+                took: yes(v.get("took")),
                 duplicity: yes(v.get("duplicity")),
                 rotated: number(v.get("rotated")),
                 owner: v.get("owner").copied().unwrap_or_default().to_owned(),
