@@ -149,7 +149,8 @@ fn plugin(run: &Run, [a, b]: [usize; 2], wrong: &mut usize) {
     check(
         "a plugin nobody allowed gets nothing",
         wrong,
-        !as_note(a, "list").contains("are you there?") && as_note(a, &format!("send {to_b} kind=note.move x")).contains("not allowed"),
+        !as_note(a, "list").contains("are you there?")
+            && ["status", &format!("send {to_b} kind=note.move x")].iter().all(|w| as_note(a, w).contains("not allowed")),
     );
     for i in [a, b] {
         ask(run, i, "allow note own");

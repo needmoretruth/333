@@ -212,19 +212,19 @@ A letter goes through three states the sender sees: `waiting` (no Keys of the re
 seen yet), `carried N` (N other nodes said they hold it), `arrived`.
 
 The sender does not say that it is the source. It hands the letter (`Hand`), on new
-connections, to two nodes drawn at random among those that carry, then to one more every ten
-seconds until three hold it. While fewer do, it goes on looking for half an hour: the
-one that says it holds it may lie. Whoever is handed a letter keeps it, answers
-`Took`, and at even odds tells the others at once or hands it on the same way to one
-more; it tells the others within two minutes at the latest, whatever becomes of the
-other. So the first node does not know whether the one that handed it wrote it. The
-sender offers the letter with all else it carries once another node offered it back,
-or after five minutes. A node with nobody to dial offers it at once: those who dial
-it take it from its list.
+connections, to two nodes drawn at random among those that carry, then to one more
+every ten seconds until three hold it. While fewer do, it goes on looking for half
+an hour: the one that says it holds it may lie. Whoever is handed a letter keeps it,
+answers `Took`, and at even odds tells the others at once or hands it on the same
+way to one more; it tells the others within two minutes at the latest, whatever
+becomes of the other. So the first node does not know whether the one that handed it
+wrote it. The sender offers the letter with all else it carries once another node
+offered it back, or after five minutes. A node with nobody to dial offers it at
+once: those who dial it take it from its list.
 
-Its own card, keys and posts go out the same way. To one node it hands one thing at a
-time, so that with the connection it keeps it never uses up what that node allows one
-address, and what others handed to it waits for turns of its own.
+Its own card, keys and posts go out the same way. To one node it hands one thing at
+a time, so that with the connection it keeps it never uses up what that node allows
+one address, and what others handed to it waits for turns of its own.
 
 `carried 1` is there within seconds, and from then on the sender's computer may go
 off. A letter nobody opened is dropped by the nodes that carry it after 30 days; the
@@ -273,9 +273,11 @@ capability 11, among those this node already watches: no new table. A record say
 an epoch late, so while no such node answers, any node that states an address is
 tried; one that does not carry closes the connection and is left alone for an hour.
 One that says it carries and closes at once has no room now, and is asked again two
-minutes later. The module holds 3 connections, one to the node it has known longest and two to
-nodes drawn at random, which it draws anew about every hour. Everything goes both
-ways over a connection, so a node nobody can dial carries too.
+minutes later. One that is not reached is left alone for a minute, and for twice as
+long each time after that, up to a quarter of an hour. The module holds 3
+connections, one to the node it has known longest and two to nodes drawn at random,
+which it draws anew about every hour. Everything goes both ways over a connection,
+so a node nobody can dial carries too.
 
 **7.3 Asking for a name.** A node that is sent keys or a post under a card it lacks
 asks the sender for it (`Ask`), and looks at them again when it has come.
@@ -390,12 +392,13 @@ plugin, by `allow PLUGIN WHAT...` on a connection without `as`; WHAT is any of:
 | `names` | see and change who is accepted and blocked |
 
 `send` and `post` take a kind as `kind=KIND` before the text. A plugin's own kinds
-reach the reader's plugin of that name, and no other program but the user's.
-Anything else is answered `error not allowed`. `allow PLUGIN` with no word takes all
-back. A plugin that needs the module asks once, when it is installed: one yes turns
-`mail` on and allows its words, as Anon does. A plugin never gets the sockets, the
-keys or the folder: the host opens the connection, and a host that runs plugins
-without holding them apart protects nothing here.
+reach the reader's plugin of that name, and no other program but the user's. A
+plugin with any of these may ask `status` too. Anything else is answered `error not
+allowed`. `allow PLUGIN` with no word takes all back. A plugin that needs the module
+asks once, when it is installed: one yes turns `mail` on and allows its words, as
+Anon does. A plugin never gets the sockets, the keys or the folder: the host opens
+the connection, and a host that runs plugins without holding them apart protects
+nothing here.
 
 ```
 as anon

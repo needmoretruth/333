@@ -47,12 +47,16 @@ async fn visit(app: &Arc<App>, to: Identity, role: Role) -> Option<Ended> {
         None => None,
     };
     let rest = match ended {
-        None => 10 * app.wait,
+        // One that was off a moment ago is often on the next, so not for long at first.
+        None => app.missed(to),
         Some(e) if e.wrong => 60 * app.wait,
         // It says it carries: it has no room for a connection now.
         Some(e) if !e.carries && app.core().view.carriers.contains(&to) => 2 * app.wait,
         Some(e) if !e.carries => 60 * app.wait,
-        Some(_) => return ended,
+        Some(_) => {
+            app.core().missed.remove(&to);
+            return ended;
+        }
     };
     app.core().down.insert(to, now() + rest);
     ended

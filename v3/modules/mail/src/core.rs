@@ -65,6 +65,8 @@ pub(crate) struct Core {
     pub given: HashMap<Identity, (u32, [u8; 16])>,
     /// Nodes that did not answer or do not carry, until when.
     pub down: HashMap<Identity, u64>,
+    /// How many times in a row a node was not reached.
+    pub missed: HashMap<Identity, u8>,
     /// The open connections: whom this node dialled, and the least work kept there.
     pub links: BTreeMap<u64, (Option<Identity>, u8)>,
     /// Names that wait for the answer that their letters came: when, and which.
@@ -158,6 +160,7 @@ impl App {
             read: HashMap::new(),
             given: HashMap::new(),
             down: HashMap::new(),
+            missed: HashMap::new(),
             links: BTreeMap::new(),
             answers: BTreeMap::new(),
             sent: 0,
@@ -219,6 +222,18 @@ impl App {
             }
             tokio::time::sleep(Duration::from_secs_f64(short.clamp(0.1, 60.0))).await;
         }
+    }
+
+    /// Notes that `to` was not reached; the seconds it is left alone: a minute at
+    /// first, twice as long each time, a quarter of an hour at most.
+    pub(crate) fn missed(&self, to: Identity) -> u64 {
+        let mut c = self.core();
+        if c.missed.len() > 1000 {
+            c.missed.clear();
+        }
+        let times = c.missed.entry(to).or_insert(0);
+        *times = times.saturating_add(1);
+        (self.wait << (*times - 1).min(4)).min(15 * self.wait)
     }
 
     /// Whether there is enough left of what this node hands over to hand on what

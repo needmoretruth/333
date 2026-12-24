@@ -213,6 +213,7 @@ async fn answer(app: &Arc<App>, who: &Asker, line: &str) -> String {
     let (verb, rest) = line.split_once(' ').unwrap_or((line, ""));
     let words: Vec<&str> = rest.split(' ').filter(|w| !w.is_empty()).collect();
     match verb {
+        "status" if matches!(who, Asker::Plugin(_, rights) if rights.is_empty()) => NOT_ALLOWED.into(),
         "status" => status(&app.core()),
         "send" => letter_to(app, who, rest),
         "post" => {
