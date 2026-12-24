@@ -529,14 +529,18 @@ fn whom(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
     if std::mem::take(&mut d.focus) {
         r.request_focus();
     }
+    // Enter leaves a field of one line; a name that is not right yet is still to be mended there.
+    let entered = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
     let put = d.to.chars().filter(|c| !c.is_whitespace()).count();
     let typed = n333_wire::Identity::typed(&d.to);
     let meant = typed.map(|i| i.text()).ok().or_else(|| view.names.iter().find(|(_, n)| n.word.as_deref() == Some(d.to.trim())).map(|(id, _)| id.clone()));
+    if entered && meant.as_ref().is_none_or(|name| own(cx, name)) {
+        r.request_focus();
+    }
     ui.add_space(tokens::GAP);
     match &meant {
         Some(name) if own(cx, name) => para(ui, &t, tr(lang, "letters.whom.me")),
         Some(name) => {
-            let entered = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if button(ui, &t, tr(lang, "letters.whom.go"), true, true).clicked() || entered || r.changed() && put == n333_wire::TEXT_LEN {
                 let name = name.clone();
                 d.to.clear();
@@ -634,6 +638,14 @@ fn paper(ui: &mut Ui, t: &Tokens, id: &str, text: &mut String, hint: &str, rows:
     (r, go)
 }
 
+/// What goes out of the words in a field: without the empty lines before and the
+/// space after them, such as the Enter that followed a pasted name.
+fn written(text: &str) -> &str {
+    let words = text.trim_end();
+    let blank: usize = words.split_inclusive('\n').take_while(|l| l.trim().is_empty()).map(str::len).sum();
+    words.get(blank..).unwrap_or_default()
+}
+
 /// What went wrong, where it was asked for.
 fn trouble(ui: &mut Ui, t: &Tokens, d: &Desk) {
     if let Some(why) = &d.trouble {
@@ -684,4 +696,16 @@ pub(crate) fn stand(ctx: &egui::Context, place: &str, [known, stranger]: [&str; 
     }
     let desk = Arc::new(Mutex::new(d));
     ctx.data_mut(|data| data.insert_temp(Id::unique("letters-desk"), desk));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::written;
+
+    #[test]
+    fn a_letter_goes_out_without_the_empty_lines_around_it() {
+        assert_eq!(written("\nhello"), "hello");
+        assert_eq!(written(" \r\n\n  one\n\n two \n\n"), "  one\n\n two");
+        assert_eq!((written(""), written(" \n "), written("333")), ("", "", "333"));
+    }
 }

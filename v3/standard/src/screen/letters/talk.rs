@@ -1,7 +1,7 @@
 //! The letters with one name, the last at the foot, and the paper to write on.
 
 use super::super::{Cx, choose};
-use super::{Desk, For, Sure, called, dots, files, flush, mark, own, paper, trouble};
+use super::{Desk, For, Sure, called, dots, files, flush, mark, own, paper, trouble, written};
 use crate::catalog::{bytes, count, say, tr};
 use crate::clock;
 use crate::letters::{Inside, Letter, State, View};
@@ -206,7 +206,7 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &str, went: 
     if go && anything && !busy && view.on {
         d.trouble = None;
         if !text.trim().is_empty() {
-            d.waits.push((cx.letters.send(name, text.trim_end()), words));
+            d.waits.push((cx.letters.send(name, written(&text)), words));
         }
         if let Some(path) = d.file.get(name) {
             d.waits.push((cx.letters.send_file(name, path), file));
@@ -253,6 +253,7 @@ fn stands(cx: &Cx<'_>, state: State) -> (String, String) {
     match state {
         State::Waiting => of("letters.waiting"),
         State::Sending => of("letters.sending"),
+        State::Carried(1) => (tr(lang, "letters.carried").into(), tr(lang, "letters.carried.one").into()),
         State::Carried(n) => (tr(lang, "letters.carried").into(), say(lang, "letters.carried.full", &[&count(u64::from(n))])),
         // The word is all there is to say.
         State::Arrived => (tr(lang, "letters.arrived").into(), String::new()),

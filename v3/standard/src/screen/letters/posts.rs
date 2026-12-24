@@ -2,7 +2,7 @@
 //! wrote it. That is said before it is written.
 
 use super::super::Cx;
-use super::{Desk, For, Open, Sure, called, flush, mark, own, paper, trouble};
+use super::{Desk, For, Open, Sure, called, flush, mark, own, paper, trouble, written};
 use crate::catalog::{bytes, count, say, tr};
 use crate::clock;
 use crate::letters::{Post, View};
@@ -51,7 +51,7 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
     if std::mem::take(&mut d.focus) {
         r.request_focus();
     }
-    let (long, busy) = (text.trim_end().len(), d.waits(&For::Post));
+    let (long, busy) = (written(&text).len(), d.waits(&For::Post));
     ui.add_space(8.0);
     let mut go = keys;
     ui.horizontal_wrapped(|ui| {
@@ -76,7 +76,7 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
     }
     if go {
         d.trouble = None;
-        d.waits.push((cx.letters.post(text.trim_end()), For::Post));
+        d.waits.push((cx.letters.post(written(&text)), For::Post));
     }
     d.post = text;
     ui.add_space(14.0);
