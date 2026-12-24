@@ -7,11 +7,13 @@ use super::found::question;
 use super::{folded, gallery, list, named, valued};
 use crate::catalog::{say, tr};
 use crate::link::{Order, renames};
-use crate::plugins::{Ask, Name, is_ours, short};
+use crate::plugins::{Ask, Name, is_ours, sets, short};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
 use crate::ui::widgets::{ask, card, choices, danger_button, divider, note, para, quiet_button, switch};
 use egui::{Id, RichText, Ui};
+use n333_modkit::Way;
+use n333_plugin::names::CONNECTION;
 use n333_plugin::store::{Ask as Question, Entry, Shown, asks};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -135,12 +137,15 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown, first: bool) {
         Ok(o) => (o.manifest.name.get(lang.code()).to_string(), o.manifest.about.get(lang.code()).to_string()),
         Err(e) => (id.clone(), say(lang, "plugins.bad.gone", &[&e.0])),
     };
-    let on = p.entry.on;
-    if setting(ui, cx, &name, &about, |ui| switch(ui, &t, Id::unique(("plugin", id)), on, p.opened.is_ok() || on, &name).clicked()) {
+    let (on, seen) = (p.entry.on, seen(cx, p));
+    if setting(ui, cx, &name, if seen { "" } else { &about }, |ui| switch(ui, &t, Id::unique(("plugin", id)), on, p.opened.is_ok() || on, &name).clicked()) {
         switch_to(ui, cx, p, !on);
     }
     which_name(ui, cx, id);
     ended(ui, cx, p);
+    if seen && setting(ui, cx, tr(lang, "plugins.seen"), "", |ui| quiet_button(ui, &t, tr(lang, "plugins.seen.go")).clicked()) {
+        super::super::way::seek(ui);
+    }
     let version = p.opened.as_ref().map(|o| o.manifest.version.clone()).unwrap_or_default();
     if let Some(new) = gallery::newer(cx, id, &version).filter(|_| is_ours(p.entry.key.as_deref())) {
         gallery::get(ui, cx, &new, "plugins.update");
@@ -177,6 +182,13 @@ fn ended(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown) {
     if super::super::setting(ui, cx, tr(lang, "plugins.ended"), "", |ui| quiet_button(ui, &t, tr(lang, "plugins.again")).clicked()) {
         cx.orders.push(Order::Plugin(Ask::Again(r.path.clone())));
     }
+}
+
+/// Whether others see the IP address all the same: its user chose to connect directly
+/// after it took the node to Tor, and what it says of itself is not so now.
+fn seen(cx: &Cx<'_>, p: &Shown) -> bool {
+    let hides = p.entry.on && p.opened.as_ref().is_ok_and(|o| sets(&o.units(&p.entry), CONNECTION).as_deref() == Some("tor"));
+    hides && cx.snap.way.as_ref().is_some_and(|w| w.way == Way::Direct)
 }
 
 /// Its version and who made it.
