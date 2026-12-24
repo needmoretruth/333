@@ -20,6 +20,9 @@
 //!   alone, before and after a crossing, a copy of each lost folder beside.
 //!   `n333-lab restore-window BIN DIR SCRIPT` runs SCRIPT on the lost folder
 //!   to restore it in 333 Standard by hand.
+//! - `n333-lab plugin BIN DIR SCRIPT` has SCRIPT put a plugin that moves a node to
+//!   Tor on and off in 333 Standard, counts what goes past Tor meanwhile and the
+//!   prayers the change costs (`crate::pluginwin`; same isolation).
 //! - `n333-lab vpn BIN DIR [SCRIPT]` runs a node under the VPN lock behind a
 //!   WireGuard tunnel and counts its packets outside the tunnel while the VPN
 //!   is on, gone, broken at the far end and back (`crate::vpn`; same
@@ -181,6 +184,8 @@ mod nodes;
 mod observers;
 #[cfg(unix)]
 mod pass;
+#[cfg(unix)]
+mod pluginwin;
 #[cfg(unix)]
 mod population;
 #[cfg(unix)]
@@ -396,6 +401,7 @@ fn main() -> ExitCode {
         ["tab-drive", chrome, url, folder] => tab::drive(chrome, url, folder),
         ["worker", bin, site, site_dir, wrangler, dir] => worker::worker_run(bin, site, site_dir, wrangler, std::path::Path::new(dir)),
         ["restore-window", bin, dir, script] => restorewin::restore_window_run(bin, std::path::Path::new(dir), script),
+        ["plugin", bin, dir, script] => pluginwin::plugin_run(bin, std::path::Path::new(dir), script),
         ["mark", bin, dir] => mark::mark_run(bin, std::path::Path::new(dir)),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
@@ -430,7 +436,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | tab BIN SITE SITEDIR CHROME DIR | worker BIN SITE SITEDIR WRANGLER DIR | restore-window BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tor-off BIN DIR [OLD] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | tab BIN SITE SITEDIR CHROME DIR | worker BIN SITE SITEDIR WRANGLER DIR | restore-window BIN DIR SCRIPT | plugin BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tor-off BIN DIR [OLD] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {

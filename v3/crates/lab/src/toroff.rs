@@ -198,7 +198,7 @@ pub(crate) fn tunnel_down() -> io::Result<()> {
 
 /// The counters on the link of `host`, IPv6 off on it so the kernel's own
 /// neighbour messages do not show.
-fn counter(host: &str) -> io::Result<()> {
+pub(crate) fn counter(host: &str) -> io::Result<()> {
     netns::ns(host, &["sysctl", "-qw", &format!("net.ipv6.conf.v{host}.disable_ipv6=1")])?;
     // A late packet of a connection that ended with the tunnel comes in once the tunnel
     // is back, and the kernel refuses it by itself, on whatever road leads to its sender:
@@ -224,6 +224,11 @@ pub(crate) struct Watched {
 }
 
 impl Watched {
+    /// `host`, whose home is there already.
+    pub(crate) fn of(host: &'static str, run: &Run) -> Self {
+        Self { host, home: run.dir.join(host), kept: run.dir.join(format!("{host}.kept")), tor: String::new(), wrong: 0 }
+    }
+
     pub(crate) fn nano(&self, run: &Run, words: &[&str]) -> io::Result<()> {
         run.nano(Some(self.host), &self.home, words).map(drop)
     }
@@ -491,7 +496,7 @@ fn joins(run: &mut Run, invite: &str, epoch: &str, tunnel: &Tunnel) -> io::Resul
 }
 
 /// Gives `v`'s stand-in Tor a resolver of its own, in a mount namespace of its own.
-fn own_resolver(run: &Run) -> io::Result<()> {
+pub(crate) fn own_resolver(run: &Run) -> io::Result<()> {
     let (script, inner, conf) = (run.dir.join("v-tor"), run.dir.join("v-tor-exit"), run.dir.join("exit-resolv.conf"));
     std::fs::rename(&script, &inner)?;
     std::fs::write(&conf, format!("nameserver {LAN}.{EXIT_DNS}\noptions timeout:1 attempts:1\n"))?;
