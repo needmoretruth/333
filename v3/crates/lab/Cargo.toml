@@ -13,6 +13,8 @@ n333-crypto.workspace = true
 n333-presence.workspace = true
 n333-dht.workspace = true
 n333-engine.workspace = true
+n333-letter.workspace = true
+n333-modkit.workspace = true
 n333-msg.workspace = true
 n333-roll.workspace = true
 n333-rules.workspace = true
@@ -26,6 +28,8 @@ clatter = { workspace = true, features = ["getrandom"] }
 sha2.workspace = true
 hmac = "0.13"
 # The headless browser of the tab scene, over the DevTools protocol (`cdp`).
+# The hostile module of the mail scene listens as the real one does (`mail`).
+tokio = { workspace = true }
 tokio-tungstenite.workspace = true
 serde_json = "1.0.157"
 data-encoding = "2.11.1"

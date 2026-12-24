@@ -30,6 +30,11 @@
 //!   with OLD, from homes that release made (`crate::toroff`; same isolation).
 //!   Then the same with the kill switch on, off, turned on again, and its files
 //!   lost or broken, counting every packet (`crate::killswitch`).
+//! - `n333-lab mail BIN DIR [OLD]` sends letters between nodes with the module
+//!   `333-mod-mail`: to one that is off, with the sender off when it comes back,
+//!   past a node that drops and forges, past one that fills disks, from one that
+//!   goes through Tor only, and beside nodes without the module (`crate::mail`).
+//!   `n333-lab liar-mail` is that hostile module, started by its node.
 //! - `n333-lab collide BIN DIR` (with `N333_LAB_BROKEN=sha2` and a
 //!   `333-nano` built with `--features lab`) raises a signature under the
 //!   canary key of the broken SHA-2 at one node of three that no release told
@@ -161,6 +166,8 @@ mod invite;
 mod keep;
 #[cfg(unix)]
 mod killswitch;
+#[cfg(unix)]
+mod mail;
 #[cfg(unix)]
 mod mainline;
 #[cfg(unix)]
@@ -397,6 +404,8 @@ fn main() -> ExitCode {
         ["worker", bin, site, site_dir, wrangler, dir] => worker::worker_run(bin, site, site_dir, wrangler, std::path::Path::new(dir)),
         ["restore-window", bin, dir, script] => restorewin::restore_window_run(bin, std::path::Path::new(dir), script),
         ["mark", bin, dir] => mark::mark_run(bin, std::path::Path::new(dir)),
+        ["mail", bin, dir, rest @ ..] => mail::mail_run(bin, std::path::Path::new(dir), rest.first().copied()),
+        ["liar-mail"] => mail::liar(),
         ["fake-tor", lab, ip, rest @ ..] => faketor::run(lab, ip, rest),
         [cmd @ ("sample" | "attacks" | "route" | "table"), nums @ ..] => simulate(cmd, nums),
         ["tap", listen, target, dir] => tap::run(listen, target, dir),
@@ -430,7 +439,7 @@ fn main() -> ExitCode {
             Err(_) => Err(std::io::Error::other("LISTEN is IP:PORT")),
         },
         _ => Err(std::io::Error::other(
-            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | tab BIN SITE SITEDIR CHROME DIR | worker BIN SITE SITEDIR WRANGLER DIR | restore-window BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tor-off BIN DIR [OLD] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
+            "usage: n333-lab [entry BIN DIR | first BIN DIR | invite BIN DIR | rotate BIN DIR [OLD] | restore OLD NEW DIR | tab BIN SITE SITEDIR CHROME DIR | worker BIN SITE SITEDIR WRANGLER DIR | restore-window BIN DIR SCRIPT | vpn BIN DIR [SCRIPT] | tor-off BIN DIR [OLD] | mail BIN DIR [OLD] | tags BIN DIR | nodes BIN DIR | nodes-memory BIN DIR [COUNT] | tap BIN DIR | mixed BIN DIR [off|on] | many BIN DIR COUNT [on|off] [noserve] | prune BIN DIR [COUNT] [ROUNDS] | answers BIN DIR COUNT | archive BIN MODULE DIR COUNT | keep BIN MODULE DIR COUNT EPOCH EPOCHS | board BIN MODULE DIR [COUNT] [PORT] | board-wifi BIN MODULE DIR [COUNT] [WIFI-FILE] | sample N K EPOCHS | attacks N K | mainline LISTEN [PEER...]]",
         )),
     };
     match result {
