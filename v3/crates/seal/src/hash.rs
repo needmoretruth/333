@@ -2,7 +2,7 @@
 //!
 //! clatter brings its own SHA-256 through an older sha2; adapting the one every
 //! other part of 333 already uses keeps a single copy of SHA-2 in the binary. This
-//! is the adapter only: the hash is RustCrypto's, the HMAC and HKDF are clatter's.
+//! is the adapter only (n333-letter locks letters with it too): the hash is RustCrypto's, the HMAC and HKDF are clatter's.
 
 use clatter::bytearray::{ByteArray, SensitiveByteArray};
 use clatter::traits::{CryptoComponent, Hash};
@@ -10,7 +10,7 @@ use sha2::Digest;
 
 /// SHA-256 as Noise names it.
 #[derive(Clone, Default)]
-pub(crate) struct Sha256(sha2::Sha256);
+pub struct Sha256(sha2::Sha256);
 
 impl CryptoComponent for Sha256 {
     fn name() -> &'static str {

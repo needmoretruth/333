@@ -155,6 +155,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.reachable.get(id).cloned().or_else(|| self.dht.table.get(id).map(|c| c.addr.to_string()))
     }
 
+    /// How to dial watched identity `id` for something beside this node (a letter
+    /// carried to it, spec/messages.md): the address its record states, the key it
+    /// must show, and `id` itself when that address is a door. `None` when this
+    /// node does not know, when `id` is its own, or when it does not seal.
+    #[must_use]
+    pub fn way_to(&self, id: &Identity) -> Option<(String, Seal, Option<Identity>)> {
+        let addr = self.reachable.get(id).filter(|_| !self.is_local(id))?;
+        let key = self.keys.get(id)?;
+        Some((addr.clone(), Seal::Key(*key), self.door_of(Some(*id), addr)))
+    }
+
     /// Dials `addr` for `conn`. How the runtime seals it follows from the identity
     /// the node dialled must show: the key its record names, or that its record
     /// names none, or nothing known (an invitation, an entry source, a seed).

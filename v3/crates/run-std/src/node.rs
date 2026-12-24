@@ -68,6 +68,8 @@ pub(crate) enum Input {
     Closed(ConnId),
     Failed(ConnId),
     Control(String, oneshot::Sender<String>),
+    /// A connection to this node, for the module that carries letters (`crate::carry`).
+    Carry(Identity, oneshot::Sender<Option<crate::carry::Lent>>),
     Entry(crate::entry::Arrival),
     Module(FromModule),
     /// A job done on its own thread (`crate::offloop`).
@@ -84,7 +86,7 @@ impl Input {
             Some(Self::Accepted(_) | Self::Connected(..)) => ("connection", 0),
             Some(Self::Flushed(_) | Self::Closed(_) | Self::Failed(_)) => ("closed or written", 0),
             Some(Self::Mapped(_) | Self::Door(_)) => ("router", 0),
-            Some(Self::Control(..)) => ("local API", 0),
+            Some(Self::Control(..) | Self::Carry(..)) => ("local API", 0),
             Some(Self::Entry(_)) => ("entry source", 0),
             Some(Self::Module(_)) => ("module", 0),
             Some(Self::Done(_)) => ("job done", 0),
@@ -454,6 +456,7 @@ impl Running {
             let _ = w.send(Out::Close);
             self.engine.closed(conn);
         }
+        self.modules.carry.end();
     }
 
     /// The node's own way: as its transport says, and not at all while the
@@ -484,6 +487,7 @@ impl Running {
         // Every ten seconds: whether an archive beside it published a snapshot.
         if self.ticks.is_multiple_of(20) {
             self.engine.set_snapshot(crate::serving::snapshot_span(&self.home.dir));
+            self.engine.set_carries(self.modules.ready(crate::carry::MODULE));
         }
         self.ticks = self.ticks.wrapping_add(1);
         self.reach.tick(&mut self.engine, &self.ctx);
@@ -504,18 +508,35 @@ impl Running {
         self.engine.platform_mut().step("name search");
     }
 
+    /// Hands a connection that began with a Carry frame to the module `mail`.
+    fn carried(&mut self, open: crate::net::Open) {
+        self.counts.add(false, open.sealed);
+        let source = open.peer.map_or(0, |a| crate::serving::source_of(a.ip()));
+        self.modules.carry.take(open, source);
+    }
+
+    /// What dialling `id` for the module `mail` goes by. Its own way only: letters
+    /// of a node that keeps to Tor or a VPN never go round it, kill switch or not.
+    fn lend(&self, id: &Identity) -> Option<crate::carry::Lent> {
+        self.modules.carry.lend(self.engine.way_to(id), self.own_way())
+    }
+
+    /// Takes a connection another node opened.
+    fn accepted(&mut self, open: net::Open) {
+        self.counts.add(false, open.sealed);
+        if open.sealed {
+            self.wire.sealed(open.resumed);
+        }
+        let conn = self.engine.accept_from(open.peer.map_or(0, |a| crate::serving::source_of(a.ip())));
+        self.writers.insert(conn, net::attach(conn, open, &self.tx, &self.budget));
+    }
+
     /// Handles one input; true when the node is to stop.
     fn handle(&mut self, input: Input) -> bool {
         let (engine, writers, tx, budget) = (&mut self.engine, &mut self.writers, &self.tx, &self.budget);
         match input {
-            Input::Accepted(open) => {
-                self.counts.add(false, open.sealed);
-                if open.sealed {
-                    self.wire.sealed(open.resumed);
-                }
-                let conn = engine.accept_from(open.peer.map_or(0, |a| crate::serving::source_of(a.ip())));
-                writers.insert(conn, net::attach(conn, open, tx, budget));
-            }
+            Input::Accepted(open) if open.first.as_ref().is_some_and(crate::carry::is_carry) => self.carried(open),
+            Input::Accepted(open) => self.accepted(open),
             Input::Mapped(addr) => self.reach.mapped(engine, addr),
             Input::Door(e) => self.reach.door_event(engine, e),
             Input::Connected(conn, link) => {
@@ -552,6 +573,7 @@ impl Running {
                     self.module_state(&name, &state);
                 }
             }
+            Input::Carry(id, reply) => drop(reply.send(self.lend(&id))),
             Input::Control(what, reply) => {
                 let (answer, stop) = self.control(&what);
                 let _ = reply.send(answer);
@@ -591,8 +613,17 @@ impl Running {
             "stop" => ("stopping\n".into(), true),
             // `key IDENTITY`: the key it signs with now, as this node followed
             // its turns (an archive checks heads and snapshots with it).
-            w if let Some(id) = w.strip_prefix("key ").and_then(n333_wire::Identity::parse) => {
-                (self.engine.key_now(&id).map_or("key -\n".into(), |(s, k)| format!("key {s} {}\n", n333_wire::hex::encode(&k.0))), false)
+            w if let Some(id) = w.strip_prefix("key ").and_then(n333_wire::Identity::parse) => (
+                self.engine.key_now(&id).map_or_else(
+                    || if self.engine.is_retired(&id) { "key -\nretired\n".into() } else { "key -\n".into() },
+                    |(s, k)| format!("key {s} {}\n", n333_wire::hex::encode(&k.0)),
+                ),
+                false,
+            ),
+            // `moved IDENTITY`: the name it crossed to, for a program that knows
+            // it by the old one (a letter to it, spec/messages.md).
+            w if let Some(id) = w.strip_prefix("moved ").and_then(n333_wire::Identity::parse) => {
+                (format!("moved {}\n", self.engine.name_now(&id).map_or("-".into(), |n| n.text())), false)
             }
             // `seek VALUES`: the newest documents this node watches that a
             // backup committed to (`n333_engine::Sought`), each with the

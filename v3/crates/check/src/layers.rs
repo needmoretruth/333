@@ -12,7 +12,7 @@ use std::path::Path;
 
 /// The pure crates, each allowed to depend only on those before it (and each
 /// `no_std`, which `files` checks).
-pub(crate) const PURE: [&str; 11] = ["crypto", "presence", "wire", "seal", "dht", "msg", "tags", "meet", "rules", "roll", "engine"];
+pub(crate) const PURE: [&str; 12] = ["crypto", "presence", "wire", "seal", "letter", "dht", "msg", "tags", "meet", "rules", "roll", "engine"];
 /// The platform crates.
 const PLATFORM: [&str; 4] = ["store-fs", "modkit", "run-std", "zero"];
 /// The assembly crates.
@@ -24,7 +24,9 @@ const TOOLS: [&str; 5] = ["check", "conform", "lab", "notices", "sign"];
 /// sha3, blake2, hbs-lms (with digest 0.10, renamed digest010, and tinyvec for
 /// its signatures) are the hash families and one-time bridges a crossing rests
 /// on (spec section 12); all four are `#![no_std]` and used without defaults.
-const PURE_OUTSIDE: [&str; 11] = ["sha2", "slh-dsa", "postcard", "serde", "zeroize", "clatter", "sha3", "blake2", "hbs-lms", "digest010", "tinyvec"];
+/// ed25519-dalek, ml-dsa and argon2 (n333-letter only) are `#![no_std]` too.
+const PURE_OUTSIDE: [&str; 14] =
+    ["ed25519-dalek", "ml-dsa", "argon2", "sha2", "slh-dsa", "postcard", "serde", "zeroize", "clatter", "sha3", "blake2", "hbs-lms", "digest010", "tinyvec"];
 
 fn rank(dir: &str) -> Option<(u8, usize)> {
     let find = |list: &[&str]| list.iter().position(|c| *c == dir);

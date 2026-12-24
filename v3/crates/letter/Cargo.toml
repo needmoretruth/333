@@ -1,0 +1,23 @@
+[package]
+name = "n333-letter"
+description = "Messages of 333 v3: cards, keys, locked letters and posts, the work on them, and what nodes that carry them say."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+n333-crypto.workspace = true
+n333-wire.workspace = true
+n333-seal.workspace = true
+clatter.workspace = true
+ed25519-dalek.workspace = true
+ml-dsa.workspace = true
+argon2.workspace = true
+serde.workspace = true
+postcard.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true

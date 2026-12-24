@@ -95,6 +95,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         self.crossings.values().any(|c| c.old == *old)
     }
 
+    /// The newest name `id` crossed to, as far as this node knows.
+    #[must_use]
+    pub fn name_now(&self, id: &Identity) -> Option<Identity> {
+        let next = |at: Identity| self.crossings.iter().find(|(_, c)| c.old == at).map(|(new, _)| *new);
+        // A switch a few years apart: the walk is short.
+        core::iter::successors(next(*id), |at| next(*at)).take(16).last()
+    }
+
     /// Whether `c` fits: a switch's epoch and new suite, in its window (the
     /// epoch before to the one after); for a document of version 1, a move
     /// made before the switch in the suite it runs on, taken until the

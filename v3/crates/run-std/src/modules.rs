@@ -75,13 +75,16 @@ pub(crate) struct Modules {
     slots: BTreeMap<String, Slot>,
     tx: UnboundedSender<Input>,
     runs: u64,
+    /// The connections the module `mail` carries letters over (`crate::carry`).
+    pub carry: crate::carry::Carry,
 }
 
 impl Modules {
     /// Starts every installed module.
     pub(crate) async fn start(home: PathBuf, settings: Vec<(String, String)>, forward: Option<u16>, proxy: Option<u16>, tx: UnboundedSender<Input>) -> Self {
         let reg = Registry::of_home(&home);
-        let mut m = Self { reg, home, settings: settings.clone(), forward, proxy, slots: BTreeMap::new(), tx, runs: 0 };
+        let carry = crate::carry::Carry::new(&reg.data(crate::carry::MODULE));
+        let mut m = Self { reg, home, settings: settings.clone(), forward, proxy, slots: BTreeMap::new(), tx, runs: 0, carry };
         m.reload(settings).await;
         m
     }
@@ -263,6 +266,11 @@ impl Modules {
         }
     }
 
+    /// Whether module `name` runs and says it is ready.
+    pub(crate) fn ready(&self, name: &str) -> bool {
+        self.slots.get(name).is_some_and(|s| !s.off && s.child.is_some() && s.state.as_ref().is_some_and(|m| m.get("ready") == Some("1")))
+    }
+
     /// The modules' lines for the local API's `status`.
     pub(crate) fn status_lines(&self) -> String {
         let mut out = String::new();
@@ -339,7 +347,17 @@ mod tests {
         let key = n333_modkit::SourceKey::of_seed(&n333_crypto::Seed::from_bytes([7; 32]));
         let installed = Installed { name: "arti".into(), version: "1".into(), sha256: [0; 32], key };
         let slots = BTreeMap::from([("arti".to_string(), Slot::new(installed, false))]);
-        let mut m = Modules { reg: Registry::of_home(&home), home: home.clone(), settings: Vec::new(), forward: None, proxy: None, slots, tx, runs: 0 };
+        let mut m = Modules {
+            reg: Registry::of_home(&home),
+            home: home.clone(),
+            settings: Vec::new(),
+            forward: None,
+            proxy: None,
+            slots,
+            tx,
+            runs: 0,
+            carry: crate::carry::Carry::new(&home),
+        };
         m.tick();
         let lines = m.status_lines();
         assert!(lines.contains("module arti version=1 state=waiting"), "{lines}");

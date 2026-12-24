@@ -82,6 +82,7 @@ pub(crate) fn compute(b: &Block) -> Out {
         "sample_estimate" => crate::sample::estimate(b),
         "sample_admit" => crate::sample::admit(b),
         k if k.starts_with("archive_") || k.starts_with("serve_") => archive(b),
+        k if k.starts_with("message_") => crate::messages::compute(b),
         "frame" => {
             let f = Frame { kind: num(b, "kind_number")?, body: bytes(b, "body")? };
             Ok(vec![pair("wire", hex(&f.to_bytes()))])

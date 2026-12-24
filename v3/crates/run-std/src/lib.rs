@@ -6,6 +6,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod beside;
+pub mod carry;
 pub mod control;
 mod door;
 pub mod egress;

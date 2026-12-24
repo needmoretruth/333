@@ -18,7 +18,7 @@ use alloc::vec::Vec;
 use n333_msg::{Address, Observed, Offer, RECENT_PAGE, REFUSED_NO_IDENTITY, REFUSED_OFF, Recent, SERVED, Seen, WINDOW, open_signed, runs};
 use n333_roll::{Entry, NONE};
 use n333_rules::{BASE_RULE, closes};
-use n333_wire::{CAP_HISTORY, CAP_RECENT, CAP_SNAPSHOT, Frame, Identity, Kind};
+use n333_wire::{CAP_CARRY, CAP_HISTORY, CAP_RECENT, CAP_SNAPSHOT, Frame, Identity, Kind};
 
 /// The most bytes of observations one page carries.
 const PAGE_BYTES: usize = 60 << 10;
@@ -56,8 +56,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// thousand identities would otherwise sign a thousand records whenever
     /// serving is switched.
     pub(crate) fn offers(&self) -> Vec<Offer> {
+        let carries = self.serving.carries.then_some(Offer { cap: CAP_CARRY, epochs: 0 });
         if !self.cfg.serve {
-            return Vec::new();
+            return carries.into_iter().collect();
         }
         let mut out = alloc::vec![Offer { cap: CAP_RECENT, epochs: self.watch.ran_window().count() }];
         if let Some(span) = self.serving.snapshot {
@@ -66,6 +67,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if self.cfg.history > 0 {
             out.push(Offer { cap: CAP_HISTORY, epochs: self.kept_epochs() });
         }
+        out.extend(carries);
         out
     }
 
@@ -73,6 +75,11 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// epochs it covers; the runtime looks at the files now and then.
     pub fn set_snapshot(&mut self, span: Option<u32>) {
         self.serving.snapshot = span;
+    }
+
+    /// Says whether the module beside this node carries letters now.
+    pub fn set_carries(&mut self, on: bool) {
+        self.serving.carries = on;
     }
 
     /// What serving gave in this epoch and the one before.

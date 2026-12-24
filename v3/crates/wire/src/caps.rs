@@ -65,6 +65,11 @@ pub const CAP_HISTORY: u16 = 9;
 /// older node is not offered again and again what it refuses.
 pub const CAP_BRIDGE: u16 = 10;
 
+/// FROZEN number: the node carries letters (spec/messages.md): a connection to it
+/// may begin with Carry instead of a Hello. Stated in the address record while
+/// the module that does it runs, so carriers find each other; never in a Hello.
+pub const CAP_CARRY: u16 = 11;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);

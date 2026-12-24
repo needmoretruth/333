@@ -333,6 +333,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         (!self.scheme_retired(scheme)).then_some((scheme, key))
     }
 
+    /// Whether this node knows that `id` was retired: no key speaks for it again.
+    #[must_use]
+    pub fn is_retired(&self, id: &Identity) -> bool {
+        self.turns.get(id).is_some_and(|t| t.head.is_none())
+    }
+
     /// Whether `id` is one of this process's identities.
     #[must_use]
     pub fn is_local(&self, id: &Identity) -> bool {

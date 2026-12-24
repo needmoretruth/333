@@ -152,3 +152,15 @@ pub const CANARY_KEY: &[u8] = b"333.v2.canary.key";
 /// A message signed under a canary key: its own domain, so no signature made
 /// for anything else of 333 can be offered as one.
 pub const CANARY: &[u8] = b"333.v2.canary";
+/// The id of a message item: a card, keys, a letter or a post (spec/messages.md 3).
+pub const MSG_ID: &[u8] = b"333.v2.msg.id";
+/// Where on the ring a name's letters belong (spec/messages.md 3.3).
+pub const MSG_PLACE: &[u8] = b"333.v2.msg.place";
+/// A message card, signed by the identity's key.
+pub const MSG_CARD: &[u8] = b"333.v2.msg.card";
+/// A day's keys for locking letters, signed by the card.
+pub const MSG_KEYS: &[u8] = b"333.v2.msg.keys";
+/// A post, signed by the card.
+pub const MSG_POST: &[u8] = b"333.v2.msg.post";
+/// The prologue under which a letter is locked.
+pub const MSG_LETTER: &[u8] = b"333.v2.msg.letter";

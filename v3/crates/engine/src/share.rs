@@ -63,6 +63,8 @@ pub(crate) struct Serving {
     pub rules: BTreeMap<Identity, u16>,
     /// The epochs the snapshot beside this node covers, when there is one.
     pub snapshot: Option<u32>,
+    /// Whether the module beside this node carries letters (spec/messages.md).
+    pub carries: bool,
     /// The oldest window this node keeps past its attendance window
     /// (`crate::keep`), when it keeps one.
     pub kept_from: Option<u64>,

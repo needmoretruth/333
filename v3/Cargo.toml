@@ -75,6 +75,14 @@ zeroize = { version = "1.8", default-features = false, features = ["derive"] }
 # no second copy of SHA-2 is built.
 clatter = { version = "=2.3.0", default-features = false, features = ["alloc", "use-25519", "use-chacha20poly1305", "use-rust-crypto-ml-kem"] }
 
+# What messages are signed and paid with (n333-letter, spec/messages.md): Ed25519
+# (BSD-3-Clause) and ML-DSA-87 (FIPS 204, MIT or Apache-2.0) together, and
+# Argon2id for work (MIT or Apache-2.0). All pure Rust and `no_std`; the node's
+# own programs do not link them, only `333-mod-mail`.
+ed25519-dalek = { version = "3", default-features = false, features = ["fast", "zeroize"] }
+ml-dsa = { version = "0.1.2", default-features = false, features = ["alloc", "zeroize"] }
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+
 # --- platform side ---------------------------------------------------------------
 # One thread: the current-thread runtime and nothing that spawns a pool.
 tokio = { version = "1.54", default-features = false, features = ["rt", "net", "time", "io-util", "macros", "sync"] }
@@ -108,6 +116,7 @@ n333-wire = { path = "crates/wire" }
 n333-seal = { path = "crates/seal" }
 n333-dht = { path = "crates/dht" }
 n333-msg = { path = "crates/msg" }
+n333-letter = { path = "crates/letter" }
 n333-tags = { path = "crates/tags" }
 n333-meet = { path = "crates/meet" }
 n333-rules = { path = "crates/rules" }

@@ -79,6 +79,9 @@ pub enum Kind {
     /// An archive asks a node that keeps its past windows for what it observed in
     /// one of them (spec/archive.md); answered by an Observed.
     History,
+    /// Every frame of a connection between two nodes that carry letters
+    /// (spec/messages.md): the first one takes the Hello's place.
+    Carry,
     /// Record: an identity on this network and where it can be reached, signed by it.
     Address,
     /// Record: the anchor of an identity's next presence chain, signed by it.
@@ -109,7 +112,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, for tests and for building lookup tables.
-    pub const ALL: [Self; 37] = [
+    pub const ALL: [Self; 38] = [
         Self::Hello,
         Self::Pull,
         Self::Leaf,
@@ -138,6 +141,7 @@ impl Kind {
         Self::Tag,
         Self::Tags,
         Self::History,
+        Self::Carry,
         Self::Address,
         Self::Batch,
         Self::Equivocation,
@@ -181,6 +185,7 @@ impl Kind {
             Self::Tag => 28,
             Self::Tags => 29,
             Self::History => 30,
+            Self::Carry => 31,
             Self::Address => 102,
             Self::Batch => 105,
             Self::Equivocation => 107,

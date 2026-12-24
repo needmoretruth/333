@@ -70,7 +70,7 @@ fn auth(isolation: &str) -> Vec<u8> {
     out
 }
 
-async fn handshake(s: &mut TcpStream, target: &str) -> io::Result<()> {
+async fn handshake(s: &mut TcpStream, target: &str, isolation: &str) -> io::Result<()> {
     let bad = || io::Error::from(io::ErrorKind::InvalidData);
     s.write_all(&[5, 1, 2]).await?;
     let mut two = [0u8; 2];
@@ -78,7 +78,7 @@ async fn handshake(s: &mut TcpStream, target: &str) -> io::Result<()> {
     if two != [5, 2] {
         return Err(bad());
     }
-    s.write_all(&auth(target)).await?;
+    s.write_all(&auth(isolation)).await?;
     s.read_exact(&mut two).await?;
     if two != [1, 0] {
         return Err(io::ErrorKind::PermissionDenied.into());
@@ -106,6 +106,15 @@ async fn handshake(s: &mut TcpStream, target: &str) -> io::Result<()> {
 /// When the transport is down, the address is not one this way can reach, or the
 /// connection fails or takes too long.
 pub async fn connect(via: Via, target: &str) -> io::Result<TcpStream> {
+    connect_apart(via, target, target).await
+}
+
+/// [`connect`], through Tor on the circuit of `isolation`: connections given
+/// different ones do not share a circuit, though they go to one address.
+///
+/// # Errors
+/// As [`connect`].
+pub async fn connect_apart(via: Via, target: &str, isolation: &str) -> io::Result<TcpStream> {
     let timeout = |e| io::Error::new(io::ErrorKind::TimedOut, e);
     match via {
         Via::Down => Err(io::Error::new(io::ErrorKind::NotConnected, "the Tor transport is not ready")),
@@ -118,7 +127,7 @@ pub async fn connect(via: Via, target: &str) -> io::Result<TcpStream> {
         Via::Socks(proxy) => {
             let go = async {
                 let mut s = crate::egress::connect(proxy).await?;
-                handshake(&mut s, target).await?;
+                handshake(&mut s, target, isolation).await?;
                 Ok(s)
             };
             tokio::time::timeout(DIAL_TOR, go).await.map_err(timeout)?

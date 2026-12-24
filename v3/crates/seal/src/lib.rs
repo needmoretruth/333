@@ -31,7 +31,7 @@
 extern crate alloc;
 
 mod handshake;
-mod hash;
+pub mod hash;
 mod resume;
 mod transport;
 pub mod vector;
