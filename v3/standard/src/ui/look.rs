@@ -143,6 +143,8 @@ pub struct Backdrop {
     pub strength: [f32; 2],
     /// Whether it repeats at its own size, not once across the window.
     pub tile: bool,
+    /// How far it steps back under words that lie on the page itself.
+    pub clear: f32,
 }
 
 /// Which corners of a cut box are cut: top left, top right, bottom right, bottom left.

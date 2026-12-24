@@ -143,7 +143,7 @@ In points.
 
 | Key | What it sizes | From, to | The app's own |
 | --- | --- | --- | --- |
-| `text` | text of rows and pages | `#181614` | `#f2ece4` |
+| `text` | text of rows and pages | 13, 22 | 16 |
 | `label` | explanations, small buttons, menus | 12, 20 | 14 |
 | `small` | second lines, state words | 12, 18 | 13 |
 | `section` | the name over a card | 14, 30 | 18 |
@@ -158,7 +158,7 @@ In points.
 | `section-gap` | the room between sections | 16, 72 | 32 |
 | `card-margin` | the room at the sides inside a card | 14, 36 | 20 |
 | `page-width` | the widest a page grows | 560, 960 | 704 |
-| `line` | the width of hairlines | `#d7d6d4` | `#36322f` |
+| `line` | the width of hairlines | 0.5, 3 | 1 |
 
 ### 3.4 `[corner]`
 
@@ -186,7 +186,8 @@ mono = ["app:mono"]
 
 An entry is the name of a TTF or OTF file, or a table: `file`; `weight`, 1 to 1000,
 of a variable font; `shift`, -0.5 to 0.5, how far down its letters are moved for
-their size, where a font sits high or low. `"app:text"`, `"app:medium"`,
+their size. The app sets the letters of all fonts of a list on one line, so `shift` is
+hardly ever needed. `"app:text"`, `"app:medium"`,
 `"app:strong"` and `"app:mono"` are the app's own (IBM Plex Sans with IBM Plex Sans
 KR, and Liberation Mono). A font is at most 24 MB, all together 48 MB. WOFF is not
 read.
@@ -267,6 +268,7 @@ light = "paper.svg"
 dark = "night.svg"
 strength = [0.5, 0.4]   # how much of it shows in the light theme and the dark, 0 to 1
 fit = "cover"           # once across the window, or "tile": side by side at its own size
+clear = 0.6             # how far it steps back under words on the bare page, 0 to 1
 ```
 
 One of the two may be left out. An SVG is at most 256 KB and has no text, images,

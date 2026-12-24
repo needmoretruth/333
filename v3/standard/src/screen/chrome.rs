@@ -121,6 +121,11 @@ fn said(cx: &Cx<'_>, stage: &Stage) -> Said {
 /// Narrower than this the words stand in two lines.
 const NARROW: f32 = 700.0;
 
+/// Whether the line asks what 333 is: the first screen need not ask it too.
+pub(super) fn asks(ui: &Ui, cx: &Cx<'_>) -> bool {
+    cx.t.look.connection && ui.ctx().content_rect().width() >= NARROW
+}
+
 /// The line under the words: whole while the node is among the others, open where
 /// it is broken off, a light going along it while it looks for them.
 fn rule(ui: &Ui, t: &Tokens, said: &Said, bar: Rect, [from, to]: [f32; 2], ink: Color32) {
@@ -155,6 +160,23 @@ fn rule(ui: &Ui, t: &Tokens, said: &Said, bar: Rect, [from, to]: [f32; 2], ink: 
     p.hline(b..=bar.right(), y, quiet);
 }
 
+/// The name at the left of the line; where the words after it begin.
+fn name(ui: &mut Ui, cx: &mut Cx<'_>, inner: Rect, first: bool, narrow: bool) -> f32 {
+    let t = cx.t;
+    let g = ui.painter().layout_no_wrap(NAME.into(), FontId::new(24.0, strong()), t.ink);
+    let at = pos2(inner.left(), inner.center().y - g.size().y / 2.0);
+    let home_at = Rect::from_min_size(pos2(inner.left() - 6.0, inner.top()), vec2(g.size().x + 12.0, inner.height()));
+    let r = ui.interact(home_at, Id::unique("line-home"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, NAME));
+    widgets::focus_ring(ui, home_at.shrink(4.0), &r, &t, t.look.small);
+    let from = inner.left() + g.size().x + if narrow { 16.0 } else { 26.0 };
+    ui.painter().galley(at, g, t.ink);
+    if r.clicked() && !first {
+        pages::go(ui, cx, pages::Page::Main);
+    }
+    from
+}
+
 /// The line across the top: the way back to the figure, the connection, and what
 /// 333 is; before there is a name, the language, the theme and the manual.
 pub(super) fn line(ui: &mut Ui, cx: &mut Cx<'_>) {
@@ -177,18 +199,10 @@ pub(super) fn line(ui: &mut Ui, cx: &mut Cx<'_>) {
         *cx.scene = scene;
     }
     let edge = right.min_rect().left() - 12.0;
-    // The figure's name, and the way back to it from anywhere.
-    let g = ui.painter().layout_no_wrap(NAME.into(), FontId::new(24.0, strong()), t.ink);
-    let at = pos2(inner.left(), inner.center().y - g.size().y / 2.0);
-    let home_at = Rect::from_min_size(pos2(inner.left() - 6.0, inner.top()), vec2(g.size().x + 12.0, inner.height()));
-    let r = ui.interact(home_at, Id::unique("line-home"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, NAME));
-    widgets::focus_ring(ui, home_at.shrink(4.0), &r, &t, t.look.small);
-    let from = inner.left() + g.size().x + if narrow { 16.0 } else { 26.0 };
-    ui.painter().galley(at, g, t.ink);
-    if r.clicked() && !first {
-        pages::go(ui, cx, pages::Page::Main);
-    }
+    // The figure's name, and the way back to it from anywhere: a header has the sites'
+    // lockup for that, and one name is enough.
+    let named = !has_header(cx);
+    let from = if named { name(ui, cx, inner, first, narrow) } else { inner.left() };
     if first {
         ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0, t.edge_strong));
         return;
@@ -293,6 +307,7 @@ pub(super) fn aside(ui: &Ui, cx: &mut Cx<'_>, at: Pos2) {
     let (lang, t) = (cx.lang, cx.t);
     let now = here(ui, cx);
     let mut top = at.y;
+    let (under, mut all) = (ui.painter().add(egui::Shape::Noop), Rect::NOTHING);
     for (group, ways) in [&PICTURE[..], &PAGES[..]].into_iter().enumerate() {
         if group > 0 {
             top += 18.0;
@@ -314,9 +329,11 @@ pub(super) fn aside(ui: &Ui, cx: &mut Cx<'_>, at: Pos2) {
             if r.clicked() {
                 go(ui, cx, *to);
             }
+            all |= rect.shrink2(vec2(0.0, 8.0));
             top += 44.0;
         }
     }
+    ui.painter().set(under, widgets::cleared(&t, all));
 }
 
 /// The ways along the foot of a narrow window.

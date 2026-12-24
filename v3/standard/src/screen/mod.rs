@@ -32,7 +32,7 @@ use crate::ui::look::{Hold, Picture};
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, card, para, row, segments, theme_switch};
 use draft::Draft;
-use egui::{Align, Id, Layout, RichText, Ui};
+use egui::{Align, FontId, Id, Layout, RichText, Ui};
 pub use figures::FIGURES;
 
 /// What a frame of the screen draws from and hands back.
@@ -95,42 +95,114 @@ fn explained<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about: &str, co
 /// more than `BESIDE` keeps it like a row next to it with wider controls.
 fn explained_from<R>(ui: &mut Ui, cx: &Cx<'_>, least: f32, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
     let t = cx.t;
-    let left = ui.cursor().left();
-    // Where the control begins, which leaves the sentence the room before it.
-    let mut edge = left + ui.available_width();
-    let out = row(
-        ui,
-        t.look.row,
-        |ui| {
-            named(ui, cx, key, RichText::new(name).size(t.look.text));
-        },
-        |ui| {
+    let out = Named { name, about, mark: |ui: &mut Ui| manual::mark(ui, cx, key), mark_wide: marked(cx, key) }.row(ui, &t, least, control);
+    manual::under(ui, cx, key);
+    out
+}
+
+/// The name of a row, the mark after it, `mark_wide` points, and the sentence under it.
+struct Named<'a, M> {
+    name: &'a str,
+    about: &'a str,
+    mark: M,
+    mark_wide: f32,
+}
+
+impl<M: FnOnce(&mut Ui)> Named<'_, M> {
+    fn text(&self, t: &Tokens) -> RichText {
+        RichText::new(self.name).size(t.look.text)
+    }
+
+    /// Whether the name is wider than `room`, and whether two lines of it are too.
+    fn beyond(&self, ui: &Ui, t: &Tokens, room: f32) -> (bool, bool) {
+        let size = |words: &str, wrap: f32| ui.painter().layout(words.into(), FontId::proportional(t.look.text), t.ink, wrap).size();
+        if size(self.name, f32::INFINITY).x <= room {
+            return (false, false);
+        }
+        let longest = self.name.split(' ').map(|w| size(w, f32::INFINITY).x).fold(0.0, f32::max);
+        (true, room < 48.0 || longest > room || size(self.name, room).y > t.look.row - 8.0)
+    }
+
+    /// The words over the control.
+    fn over<R>(self, ui: &mut Ui, t: &Tokens, control: impl FnOnce(&mut Ui) -> R) -> R {
+        let (text, about) = (self.text(t), self.about);
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            ui.scope(|ui| {
+                ui.set_max_width((ui.available_width() - self.mark_wide).max(0.0));
+                widgets::note(ui, text);
+            });
+            (self.mark)(ui);
+        });
+        if !about.is_empty() {
+            ui.add_space(2.0);
+            para(ui, t, about);
+        }
+        ui.add_space(8.0);
+        let out = row(ui, t.look.control, |_| (), control);
+        ui.add_space(12.0);
+        out
+    }
+
+    /// The control at the right of the name. A name that has no room beside it takes a
+    /// second line, and where that is not enough the control goes under the words. The
+    /// sentence is set beside the control from `least` points on.
+    fn row<R>(self, ui: &mut Ui, t: &Tokens, least: f32, control: impl FnOnce(&mut Ui) -> R) -> R {
+        let (left, whole, about) = (ui.cursor().left(), ui.available_width(), self.about);
+        #[allow(clippy::cast_possible_truncation, reason = "a width in whole points, to tell widths apart")]
+        let under = Id::unique(("control-under", self.name, whole as i32));
+        if ui.data(|d| d.get_temp(under)).unwrap_or(false) {
+            return self.over(ui, t, control);
+        }
+        // Where the control begins, which leaves the sentence the room before it.
+        let (mut edge, mut two) = (left + whole, false);
+        let words = |ui: &mut Ui| {
+            let room = (ui.available_width() - self.mark_wide).max(0.0);
+            let (cut, more) = self.beyond(ui, t, room);
+            two = cut;
+            if more {
+                ui.data_mut(|d| d.insert_temp(under, true));
+                ui.ctx().request_discard("a control goes under its name");
+            }
+            ui.scope(|ui| {
+                ui.set_max_width(room);
+                if cut { widgets::note(ui, self.text(t)) } else { widgets::line(ui, self.text(t)) }
+            });
+            (self.mark)(ui);
+        };
+        let placed = |ui: &mut Ui| {
             let out = control(ui);
             if ui.min_rect().width() > 0.0 {
                 edge = ui.min_rect().left() - tokens::GAP * 1.5;
             }
             out
-        },
-    );
-    if !about.is_empty() {
+        };
+        let out = row(ui, t.look.row, words, placed);
+        if about.is_empty() {
+            return out;
+        }
         let beside = edge - left;
         // The name stands in the middle of the row: the sentence follows it as the
         // next line, or starts under the control.
         let (width, up) = if beside >= least { (beside, t.look.row / 2.0 - 13.0) } else { (ui.available_width(), (t.look.row - t.look.control) / 2.0 - 4.0) };
-        ui.add_space(-up);
+        ui.add_space(if two { 0.0 } else { -up });
         ui.scope(|ui| {
             ui.set_max_width(width);
-            para(ui, &t, about);
+            para(ui, t, about);
         });
         ui.add_space(14.0);
+        out
     }
-    manual::under(ui, cx, key);
-    out
+}
+
+/// The room the "i" of `key` takes after a name.
+fn marked(cx: &Cx<'_>, key: &str) -> f32 {
+    if crate::manual::find(cx.lang, key).is_some() { 20.0 + tokens::GAP } else { 0.0 }
 }
 
 /// A row's name and the "i" of `key` after it; a long name is cut before it.
 fn named(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: RichText) {
-    let mark = if crate::manual::find(cx.lang, key).is_some() { 20.0 + tokens::GAP } else { 0.0 };
+    let mark = marked(cx, key);
     ui.scope(|ui| {
         ui.set_max_width((ui.available_width() - mark).max(0.0));
         widgets::line(ui, name);
@@ -230,7 +302,7 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     card(ui, &t, |ui| {
         let name = tr(cx.lang, "home.look");
-        row(ui, t.look.row, |ui| drop(widgets::line(ui, RichText::new(name).size(t.look.text))), |ui| look(ui, cx));
+        Named { name, about: "", mark: |_: &mut Ui| (), mark_wide: 0.0 }.row(ui, &t, BESIDE, |ui| look(ui, cx));
         // A look that was brought here can be taken off and put on where the theme is.
         if let Some((name, on)) = cx.worn.clone() {
             widgets::divider(ui, &t);
@@ -330,7 +402,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
             ui.vertical(|ui| {
                 ui.set_width(width);
                 ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, 0.0);
-                add(ui);
+                widgets::clear(ui, &t, add);
             });
         });
     };

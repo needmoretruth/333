@@ -119,7 +119,7 @@ fn rounds(ink: &mut Ink, cx: &Cx<'_>, rect: Rect) {
                     [if last { 3.0 } else { wide }; 2],
                     [c.gamma_multiply(if last { 0.6 } else { 0.12 }), c.gamma_multiply(if last { 1.0 } else { 0.8 })],
                 );
-                ink.square(tip, if last { 2.6 } else { wide * 0.7 }, t.seal);
+                ink.end(t.look.round, tip, if last { 2.6 } else { wide * 0.7 }, t.seal);
             }
             None if epoch >= first => ink.square(pos2(x, foot - 3.0), 1.2, t.bad),
             None => ink.square(pos2(x, foot - 3.0), 0.8, ground.gamma_multiply(0.7)),
@@ -161,7 +161,7 @@ fn crowd(ink: &mut Ink, cx: &Cx<'_>, rect: Rect) {
         let on = if praying { 1.0 } else { 0.3 };
         let tip = pos2(x, foot - high);
         ink.band(pos2(x, foot), tip, [wide; 2], [c.gamma_multiply(0.12), c.gamma_multiply(0.9 * on)]);
-        ink.square(tip, (wide * 0.75).max(1.1), if praying { t.seal } else { ground });
+        ink.end(t.look.round, tip, (wide * 0.75).max(1.1), if praying { t.seal } else { ground });
     }
 }
 
@@ -219,8 +219,8 @@ fn way(ui: &Ui, ink: &mut Ink, cx: &Cx<'_>, rect: Rect) {
         ink.square(*s, 6.0, t.ground);
         ink.frame(*s, 5.0, 1.4, if there { line } else { ground });
     }
-    ink.square(from, 7.0, if stage.sends() { t.seal } else { ground });
-    ink.square(to, 8.0, t.ground);
+    ink.end(t.look.round, from, 7.0, if stage.sends() { t.seal } else { ground });
+    ink.end(t.look.round, to, 8.0, t.ground);
     ink.frame(to, 6.0, 1.4, if there { t.ink } else { ground });
     let under = rect.bottom() - 2.0;
     write(pos2(rect.left(), under), egui::Align2::LEFT_BOTTOM, tr(lang, "home.me"), t.ink);

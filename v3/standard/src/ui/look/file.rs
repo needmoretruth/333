@@ -77,6 +77,11 @@ impl Note {
         Self { line: None, key, values: values.iter().map(|v| (*v).to_string()).collect(), wrong: true }
     }
 
+    /// The names and values it is about.
+    pub fn about(&self) -> impl Iterator<Item = &str> {
+        self.values.iter().map(String::as_str)
+    }
+
     /// The note in words, with its place in the file.
     #[must_use]
     pub fn say(&self, lang: Lang) -> String {
@@ -566,6 +571,7 @@ impl<'a> Reader<'a> {
     fn fonts(&mut self, t: &mut Table<'a>, dir: Option<&Path>) -> FontDefinitions {
         let mut set = assets::Set::new(dir);
         let mut text: Option<Vec<String>> = None;
+        // One line for the letters of a family, whichever of its fonts they come from.
         let mut families: Vec<Vec<String>> = Vec::new();
         for (key, own) in fonts::FAMILIES {
             t.asked.push(key);
@@ -598,7 +604,7 @@ impl<'a> Reader<'a> {
                     names.push((*more).to_string());
                 }
             }
-            families.push(names);
+            families.push(set.on_one_line(names));
         }
         set.done(families)
     }
@@ -618,7 +624,8 @@ impl<'a> Reader<'a> {
         let backs = [one(self, "light"), one(self, "dark")];
         let strength = self.many(t, "strength", (0.0, 1.0), [0.3, 0.3]);
         let tile = self.yes(t, "fit", false, ["cover", "tile"]);
-        if backs.iter().all(Option::is_none) { (None, backs) } else { (Some(Backdrop { strength, tile }), backs) }
+        let clear = self.num(t, "clear", (0.0, 1.0), 0.6);
+        if backs.iter().all(Option::is_none) { (None, backs) } else { (Some(Backdrop { strength, tile, clear }), backs) }
     }
 
     /// Everything the file says, `own` for what it does not.

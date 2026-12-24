@@ -8,9 +8,51 @@ use super::fonts::{medium, strong};
 use super::look::{Corner, Fill, Hold};
 use super::tokens::{self, Tokens};
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Label, Layout, Margin, Rect, Response, RichText, Sense, Stroke, StrokeKind, TextEdit, Ui,
-    UiBuilder, pos2, vec2,
+    Align, Color32, CornerRadius, FontFamily, FontId, Frame, Id, Label, Layout, Margin, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, TextEdit,
+    Ui, UiBuilder, pos2, vec2,
 };
+
+/// Draws `add` with the picture behind the pages stepped back under it, where the
+/// look has one: words on a pattern read badly.
+pub(crate) fn clear<R>(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui) -> R) -> R {
+    if t.look.backdrop.is_none() {
+        return add(ui);
+    }
+    let under = ui.painter().add(Shape::Noop);
+    let all = ui.scope(add);
+    ui.painter().set(under, cleared(t, all.response.rect));
+    all.inner
+}
+
+/// The page's own colour over `rect`, soft at its edges.
+pub(crate) fn cleared(t: &Tokens, rect: Rect) -> Shape {
+    let Some(back) = t.look.backdrop.filter(|b| b.clear > 0.0 && rect.is_positive()) else { return Shape::Noop };
+    let (near, far, ink) = (rect.expand(6.0), rect.expand(34.0), t.ground.gamma_multiply(back.clear));
+    let mut mesh = egui::Mesh::default();
+    let lines = |a: [f32; 2], b: [f32; 2]| [b[0], a[0], a[1], b[1]];
+    let across = lines([near.left(), near.right()], [far.left(), far.right()]);
+    let down = lines([near.top(), near.bottom()], [far.top(), far.bottom()]);
+    let within = |n: usize| (1..=2).contains(&n);
+    for (j, y) in down.into_iter().enumerate() {
+        for (i, x) in across.into_iter().enumerate() {
+            mesh.colored_vertex(egui::pos2(x, y), if within(i) && within(j) { ink } else { Color32::TRANSPARENT });
+        }
+    }
+    for j in 0..3_u32 {
+        for i in 0..3_u32 {
+            let a = j * 4 + i;
+            // The corners are cut the way that leaves them round.
+            if (i + j) % 2 == 0 && i == j {
+                mesh.add_triangle(a, a + 1, a + 5);
+                mesh.add_triangle(a, a + 5, a + 4);
+            } else {
+                mesh.add_triangle(a + 1, a + 4, a);
+                mesh.add_triangle(a + 1, a + 5, a + 4);
+            }
+        }
+    }
+    Shape::mesh(mesh)
+}
 
 /// A focus ring for keyboard users, outside the control, in the shared ring colour.
 pub(crate) fn focus_ring(ui: &Ui, rect: Rect, response: &Response, t: &Tokens, corner: Corner) {
@@ -524,7 +566,8 @@ pub fn row<R>(ui: &mut Ui, height: f32, left: impl FnOnce(&mut Ui), right: impl 
     let left_edge = if used.width() > 0.0 { used.left() - tokens::GAP * 1.5 } else { rect.right() };
     let left_rect = Rect::from_min_max(rect.min, pos2(left_edge.max(rect.left()), rect.bottom()));
     let mut l = ui.new_child(UiBuilder::new().max_rect(left_rect).layout(Layout::left_to_right(Align::Center)));
-    l.set_clip_rect(left_rect.intersect(ui.clip_rect()));
+    // Cut at the control only: the letters of some fonts are taller than their row.
+    l.set_clip_rect(left_rect.expand2(vec2(0.0, height / 2.0)).intersect(ui.clip_rect()));
     left(&mut l);
     out
 }

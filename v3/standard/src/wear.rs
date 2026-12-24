@@ -308,7 +308,12 @@ pub fn checked(dir: &Path, lang: Lang) -> (Vec<String>, bool) {
     match file::read(dir) {
         Ok(worn) => {
             let fine = worn.notes.iter().all(|n| !n.wrong);
-            let mut lines: Vec<String> = worn.notes.iter().map(|n| n.say(lang)).collect();
+            let mut lines: Vec<String> = worn.notes.iter().filter(|n| n.wrong).map(|n| n.say(lang)).collect();
+            // To leave a value out is allowed: all of them are one line.
+            let left: Vec<&str> = worn.notes.iter().filter(|n| !n.wrong).flat_map(file::Note::about).collect();
+            if !left.is_empty() {
+                lines.push(say(lang, "looks.left", &[&left.join(", ")]).replace(crate::catalog::NO_BREAK, " "));
+            }
             lines.push(tr(lang, if fine { "looks.fine" } else { "looks.mended" }).into());
             (lines, fine)
         }

@@ -5,7 +5,7 @@
 use super::pillars::{Board, Sight, most};
 use super::record::Record;
 use super::stage::Words;
-use super::{Pick, Scene, again_press, card, facts, keys, paint, searched, words_and_presses};
+use super::{Pick, Scene, again_press, card, facts, keys, paint, searched, what_is, words_and_presses};
 use crate::catalog::tr;
 use crate::motion;
 use crate::screen::{Cx, chrome, pages};
@@ -213,7 +213,9 @@ fn wide(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, r: &Rec
     picture(ui, cx, scene, look, [area, room], r, words);
     // Without the line across the top, what 333 is is asked under what a pillar is.
     let below = if cx.t.look.connection { 0.0 } else { cx.t.look.control_sm + 6.0 };
-    ui.painter().galley(pos2(all.right() - legend.size().x, foot - below - legend.size().y - 2.0).round(), legend, cx.t.dim);
+    let at = pos2(all.right() - legend.size().x, foot - below - legend.size().y - 2.0).round();
+    ui.painter().add(widgets::cleared(&cx.t, Rect::from_min_size(at, legend.size())));
+    ui.painter().galley(at, legend, cx.t.dim);
     let place = Rect::from_min_max(pos2(all.left(), top), pos2(all.left() + (whole - wide - 32.0).min(760.0), all.bottom()));
     let mut say = ui.new_child(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)));
     words_and_presses(&mut say, cx, words, true);
@@ -247,16 +249,16 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pilla
     words_and_presses(ui, cx, words, false);
     if !words.legend.is_empty() {
         ui.add_space(10.0);
-        ui.add(Label::new(RichText::new(&words.legend).size(cx.t.look.meta).color(cx.t.faint)).wrap().selectable(false));
+        widgets::clear(ui, &cx.t, |ui| ui.add(Label::new(RichText::new(&words.legend).size(cx.t.look.meta).color(cx.t.faint)).wrap().selectable(false)));
     }
     ui.add_space(4.0);
-    let ask = ui
-        .horizontal(|ui| {
-            ui.add_space(-crate::ui::tokens::PAD_SM);
-            quiet_button(ui, &cx.t, tr(cx.lang, "home.what"))
-        })
-        .inner;
-    again_press(ui, cx, scene, &ask);
+    let ask = ui.horizontal(|ui| {
+        ui.add_space(-crate::ui::tokens::PAD_SM);
+        what_is(ui, cx)
+    });
+    if let Some(ask) = ask.inner {
+        again_press(ui, cx, scene, &ask);
+    }
     let took = ui.cursor().top() - from;
     keep(ui, scene, whole, words, took);
 }

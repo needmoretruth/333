@@ -81,6 +81,25 @@ impl Ink {
         self.line(at - vec2(0.0, half), at + vec2(0.0, half), half * 2.0, colour);
     }
 
+    /// The end of a stroke: a disc, or a square, `half` as wide.
+    pub(in crate::screen) fn end(&mut self, round: bool, at: Pos2, half: f32, colour: Color32) {
+        if !round {
+            self.square(at, half, colour);
+            return;
+        }
+        let mid = self.corner(at, colour);
+        let core = (half - self.soft / 2.0).max(0.0);
+        for k in 0..20_u8 {
+            let way = Vec2::angled(f32::from(k) / 20.0 * std::f32::consts::TAU);
+            self.corner(at + way * core, colour);
+            self.corner(at + way * (core + self.soft), Color32::TRANSPARENT);
+        }
+        for k in 0..20_u32 {
+            let (a, b) = (mid + 1 + k * 2, mid + 1 + (k + 1) % 20 * 2);
+            self.mesh.indices.extend([mid, a, b, a, a + 1, b + 1, a, b + 1, b]);
+        }
+    }
+
     /// The outline of a square.
     pub(in crate::screen) fn frame(&mut self, at: Pos2, half: f32, width: f32, colour: Color32) {
         let c = |x: f32, y: f32| at + Vec2::new(x, y) * half;
