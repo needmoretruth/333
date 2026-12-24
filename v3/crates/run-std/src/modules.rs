@@ -410,7 +410,17 @@ mod tests {
         let key = n333_modkit::SourceKey::of_seed(&n333_crypto::Seed::from_bytes([7; 32]));
         let installed = Installed { name: "arti".into(), version: "1".into(), sha256: [0; 32], key };
         let slots = BTreeMap::from([("arti".to_string(), Slot::new(installed, false))]);
-        let mut m = Modules { reg: Registry::of_home(&home), home: home.clone(), settings: Vec::new(), forward: None, proxy: None, slots, tx, runs: 0 };
+        let mut m = Modules {
+            reg: Registry::of_home(&home),
+            home: home.clone(),
+            settings: Vec::new(),
+            forward: None,
+            proxy: None,
+            slots,
+            tx,
+            runs: 0,
+            carry: crate::carry::Carry::new(&home),
+        };
         let program = m.reg.program("arti");
         std::fs::create_dir_all(program.parent().unwrap()).unwrap();
         std::fs::write(&program, "#!/bin/sh\nexit 1\n").unwrap();

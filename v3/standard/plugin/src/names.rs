@@ -142,7 +142,7 @@ const fn feature(name: &'static str, module: Option<&'static str>, about: &'stat
 }
 
 /// Every feature that can be taken away.
-pub const FEATURES: [Feature; 12] = [
+pub const FEATURES: [Feature; 13] = [
     feature("update", Some("update"), "Looking for new versions of the app, and the page and the notices about them."),
     feature("share", Some("share"), "Exporting the app as files, and keeping a whole copy to hand on."),
     feature("letters", Some("mail"), "Letters with other believers, and what is written to everyone."),
