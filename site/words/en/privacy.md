@@ -1,6 +1,6 @@
 # 333 Privacy Policy
 
-Version: 2026-12-24-v9
+Version: 2026-12-24-v10
 Effective: 2026-12-24
 
 This policy covers the services we run for 333: the site the333.dev, also at its onion address; the board where 333 nodes of version 0.10 say where they can be reached; the meeting point at meet.the333.dev; and the 333 nodes we run. The 333 programs run on your own computer, and we receive only what reaches these services.
@@ -21,7 +21,7 @@ Contact: 333@needmoretruth.com, in English or Korean.
 
 **Our nodes.** The 333 nodes we run take part in the network like any other node. From the nodes they connect with, and from the DHTs nodes use to find each other, they receive the IP address and port of each node they connect with; name documents (the signed documents that set up a name and its keys) and signed address records, including those other nodes pass on; each round's prayers, by which a node shows it is present; and tags, where a node sends them. They pass these on to other nodes as the 333 protocol has every node do. Each of our nodes keeps in its journal on our server the name documents and the newest address record of each name it follows, with the other records the protocol keeps about that name. Prayers are dropped once their round has closed, and a record that nothing refers to any more is removed. Much of this reaches us from other nodes rather than from the node it is about.
 
-**Tags.** A node can add a tag to its prayers: a place from a fixed list with a number, and a short message made of words from a fixed list, such as FREEDOM or TRUTH. Tags are off until the person running the node turns them on. A tag goes to every node of the network, ours included, and anyone can read it; a message may say something about what its sender believes. To keep that to yourself, leave tags off. Our pages show only how tags are spread over the network.
+**Tags.** A node can add a tag to its prayers: a place from a fixed list with a number, and a short message made of words from a fixed list, such as FREEDOM or TRUTH. Tags are off until the person running the node turns them on, or installs a plugin that adds one: Anon adds the message FREEDOM and shows so before it is installed. A tag goes to every node of the network, ours included, and anyone can read it; a message may say something about what its sender believes. To keep that to yourself, leave tags off. Our pages show only how tags are spread over the network.
 
 **The network pages.** The network and status pages of the333.dev, and the data behind them at /api/network, show what our first node knows of each name on the network: the name, when it was made, in how many recent rounds it prayed, whether it is a believer, how it can be reached (directly, through another node, or through Tor), which nodes keep its records in the DHT, and, when a name runs more than one node, a mark that joins its nodes. They show no address. When our server has a location database (DB-IP's IP to City Lite), it looks up on our server the country and the whole degrees of latitude and longitude of each address a node states; the pages then show each name's country and how many nodes are at each place and in each country, and the server keeps the places of the addresses it looked up last.
 
