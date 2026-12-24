@@ -48,6 +48,19 @@ curl -fsSL https://the333.dev/install.sh | sh
 
 When your node is made, you are shown a backup string, and `333-nano backup` shows it again whenever you want it. It is saved in `333-backups` in your home folder, a file for each name, apart from the node's folder; `333-nano backup keep folder` puts it in the node's folder instead, `none` keeps it off the computer, and `computer` puts it back. Keep a copy somewhere other than this computer too. If the node's folder is lost (a dead disk, a deleted folder, a new computer), `333-nano restore` with the backup string alone runs the same name again, with all its nodes. If your node's files ever get out, it lets you move your name to a new key (`rotate`) or end it (`retire`). Losing it changes nothing in everyday use; only those three are lost.
 
+### Writing to a name
+
+With the `mail` module on, you can write to any 333 name that has it on too, and only that name can read it. It arrives even if the other computer is off now and yours is off later: the nodes with the module on hold each other's locked letters until they are fetched. `post` writes to everybody.
+
+```sh
+333-nano module add mail
+333-nano mail send NAME "see you at nine"
+333-nano mail
+333-nano mail post "hello, everybody"
+```
+
+Your node then keeps other people's letters too, up to 256 MB. `333-nano mail set room 100` makes that 100 MB. What the nodes on the way can and cannot see is in [messages.md](v3/spec/messages.md).
+
 ### Giving 333 to someone without the internet
 
 333 Standard can make a file of itself. Open **Export the app as a file**, pick the computer the other person has, and send the file or carry it on a USB drive. For the same kind of computer as yours it needs no internet. The file for Windows, a Mac, Linux or a server is downloaded once, and so is everything together, with the source code and the Scripture. On a server, `333-nano module add share` and then `333-nano share export WHAT FOLDER` do the same. Whoever gets the file can run 333 and export it again without going online. Your name, keys and settings are not in it.
