@@ -119,7 +119,10 @@ async fn notice(app: Arc<App>) {
         let due = {
             let c = app.core();
             !matches!(c.settings.tell, "ask" | "off")
-                && c.letters.all.get(&n).is_some_and(|k| !k.gone && !k.out && k.state == kept::State::Unread && c.is_shown(&k.name) && c.known(&k.name) != settings::Known::Blocked)
+                && c.letters
+                    .all
+                    .get(&n)
+                    .is_some_and(|k| !k.gone && !k.out && k.state == kept::State::Unread && c.is_shown(&k.name) && c.known(&k.name) != settings::Known::Blocked)
         };
         if due {
             let (program, home) = (standard.clone(), app.node.clone());

@@ -165,7 +165,14 @@ fn status(c: &Core) -> String {
     let (unread, new) = c.unread();
     let _ = writeln!(out, "unread {unread}\nnew {new}");
     let on = |b: bool| if b { "on" } else { "off" };
-    let _ = writeln!(out, "show {}\nwork {}\nreceipts {}\ntell {}", if c.settings.believers { "believers" } else { "all" }, c.settings.work, on(c.settings.receipts), c.settings.tell);
+    let _ = writeln!(
+        out,
+        "show {}\nwork {}\nreceipts {}\ntell {}",
+        if c.settings.believers { "believers" } else { "all" },
+        c.settings.work,
+        on(c.settings.receipts),
+        c.settings.tell
+    );
     out
 }
 

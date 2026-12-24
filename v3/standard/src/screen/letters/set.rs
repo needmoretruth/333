@@ -101,7 +101,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, view: &View) {
     for name in blocked {
         let (word, family) = called(view, name);
         let size = if family == FontFamily::Monospace { t.look.meta } else { t.look.text };
-        let free = widgets::row(ui, t.look.control, |ui| drop(widgets::line(ui, RichText::new(word).family(family).size(size).color(t.ink))), |ui| quiet_button(ui, &t, tr(lang, "letters.unblock")).clicked());
+        let free = widgets::row(
+            ui,
+            t.look.control,
+            |ui| drop(widgets::line(ui, RichText::new(word).family(family).size(size).color(t.ink))),
+            |ui| quiet_button(ui, &t, tr(lang, "letters.unblock")).clicked(),
+        );
         if free {
             cx.letters.tell(&format!("unblock {name}"));
         }

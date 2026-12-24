@@ -77,7 +77,15 @@ mod tests {
     #[test]
     fn only_the_update_notifier_starts_on() {
         assert!(default_on("update"));
-        assert!(!default_on("archive") && !default_on("meet") && !default_on("tor") && !default_on("esp32") && !default_on("share") && !default_on("mail") && !default_on("unknown"));
+        assert!(
+            !default_on("archive")
+                && !default_on("meet")
+                && !default_on("tor")
+                && !default_on("esp32")
+                && !default_on("share")
+                && !default_on("mail")
+                && !default_on("unknown")
+        );
         assert_eq!(of("archive").and_then(|k| k.first_setting), Some(("mode", "half")));
     }
 }

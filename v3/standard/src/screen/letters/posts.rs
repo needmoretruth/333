@@ -2,7 +2,7 @@
 //! wrote it. That is said before it is written.
 
 use super::super::Cx;
-use super::{Desk, For, Open, Sure, called, mark, own, paper, trouble};
+use super::{Desk, For, Open, Sure, called, flush, mark, own, paper, trouble};
 use crate::catalog::{bytes, count, say, tr};
 use crate::clock;
 use crate::letters::{Post, View};
@@ -47,7 +47,10 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
     widgets::note(ui, RichText::new(tr(lang, "letters.post.before")).size(t.look.label).color(t.ink));
     ui.add_space(8.0);
     let mut text = std::mem::take(&mut d.post);
-    let (_, keys) = paper(ui, &t, "letters-post", &mut text, tr(lang, "letters.post.hint"), 4);
+    let (r, keys) = paper(ui, &t, "letters-post", &mut text, tr(lang, "letters.post.hint"), 4);
+    if std::mem::take(&mut d.focus) {
+        r.request_focus();
+    }
     let (long, busy) = (text.trim_end().len(), d.waits(&For::Post));
     ui.add_space(8.0);
     let mut go = keys;
@@ -61,7 +64,10 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
         }
         if long * 4 > MOST * 3 {
             let colour = if long > MOST { t.bad } else { t.dim };
-            ui.add(Label::new(RichText::new(say(lang, "letters.post.size", &[&bytes(long as u64), &bytes(MOST as u64)])).size(t.look.meta).color(colour)).selectable(false));
+            ui.add(
+                Label::new(RichText::new(say(lang, "letters.post.size", &[&bytes(long as u64), &bytes(MOST as u64)])).size(t.look.meta).color(colour))
+                    .selectable(false),
+            );
         }
     });
     if !view.ready() {
@@ -126,8 +132,7 @@ fn one(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, p: &Post) {
     let rect = r.response.rect;
     let line = egui::Stroke::new(if t.look.hold == Hold::Card { 2.0 } else { 1.0 }, t.edge_strong);
     ui.painter().set(bar, egui::Shape::vline(rect.left() + 1.0, rect.y_range(), line));
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    flush(ui, |ui| {
         if long && quiet_button(ui, &t, tr(lang, "letters.all")).clicked() {
             d.whole.insert(key);
         }

@@ -72,7 +72,10 @@ impl Default for Settings {
 
 /// Whether `word` may be what the user calls a name, or a plugin's name.
 pub(crate) fn is_word(word: &str) -> bool {
-    (1..=32).contains(&word.chars().count()) && word.split(' ').all(|w| !w.is_empty() && !w.contains(char::is_whitespace)) && word != "-" && Identity::parse(word).is_none()
+    (1..=32).contains(&word.chars().count())
+        && word.split(' ').all(|w| !w.is_empty() && !w.contains(char::is_whitespace))
+        && word != "-"
+        && Identity::parse(word).is_none()
 }
 
 impl Settings {
@@ -171,7 +174,8 @@ impl Settings {
     /// The name meant by a 333 name or by what the user calls it, whose spaces are
     /// written `_` where more words follow.
     pub(crate) fn meant(&self, text: &str) -> Option<Identity> {
-        Identity::parse(text).or_else(|| self.names.iter().find(|(_, n)| n.word.as_deref().is_some_and(|w| w == text || w.replace(' ', "_") == text)).map(|(id, _)| *id))
+        Identity::parse(text)
+            .or_else(|| self.names.iter().find(|(_, n)| n.word.as_deref().is_some_and(|w| w == text || w.replace(' ', "_") == text)).map(|(id, _)| *id))
     }
 }
 

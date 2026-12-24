@@ -137,9 +137,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let deep = over || matches!(page, Page::Share | Page::Read | Page::Backup | Page::Update | Page::Plugins);
     ui.add_space(if line && !deep { 20.0 } else { 12.0 });
     // The writings have a page of their own under the list: back leads there first.
-    if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked()
-        && !(page == Page::Read && read::close(ui) || over && letters::close(ui))
-    {
+    if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui) || over && letters::close(ui)) {
         if page == Page::Backup {
             backup::close(ui, cx);
         }
@@ -217,6 +215,34 @@ pub(super) fn had_room(ui: &Ui, fits: bool) {
     ui.data_mut(|d| d.insert_temp(id().with("fits"), fits));
 }
 
+/// How wide the mark is that the ways without room are behind.
+pub(super) const FOLDED: f32 = 36.0;
+
+/// The ways a narrow window has no room for, behind the mark `r` drawn in `ink`: the
+/// one chosen. A dot says that there are letters to read among them.
+pub(super) fn more<T: Copy>(ui: &mut Ui, cx: &Cx<'_>, r: &egui::Response, ink: egui::Color32, folded: &[(T, String)], on: impl Fn(T) -> bool) -> Option<T> {
+    let t = cx.t;
+    let mark = Rect::from_center_size(r.rect.center(), vec2(18.0, 18.0));
+    logo::icon(&mut ui.new_child(egui::UiBuilder::new().max_rect(mark)), "ellipsis", 18.0, ink);
+    let news = letters::on(cx) && folded.iter().any(|(_, word)| *word == letters::way(cx) && word != tr(cx.lang, "letters.title"));
+    if news {
+        ui.painter().circle_filled(mark.right_top() + vec2(1.0, 1.0), 3.5, t.seal);
+    }
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr(cx.lang, "home.more")));
+    let round = if t.look.round { 12.0 } else { 0.0 };
+    let frame = egui::Frame::new().corner_radius(round).fill(t.surface).stroke(egui::Stroke::new(1.0, t.edge_strong));
+    let frame = frame.inner_margin(egui::Margin::symmetric(8, 6));
+    let mut to = None;
+    egui::Popup::menu(&r.clone().on_hover_cursor(egui::CursorIcon::PointingHand)).frame(frame).show(|ui| {
+        for (way, word) in folded {
+            if widgets::menu_word(ui, &t, word, on(*way), 12.0).clicked() {
+                to = Some(*way);
+            }
+        }
+    });
+    to
+}
+
 /// The words of the header that lead to the pages, from the right.
 pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     let reading = manual::reading(ui.ctx());
@@ -242,14 +268,37 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
     // Those a narrow window has no room for are in its settings ([`added`]).
     had_room(ui, fits);
-    let room = |page: &Page| fits || !matches!(page, Page::Own(_));
-    for (page, word) in doors.into_iter().filter(|d| room(&d.0)).rev() {
-        let on = page == open_page
-            || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins) && page == Page::Settings
-            || open_page == Page::Backup && page == Page::Name;
-        if widgets::menu_word(ui, &cx.t, &word, on && !reading, pad).clicked() {
-            go(ui, cx, if page == open_page && !reading { Page::Main } else { page });
+    let mut doors = doors;
+    doors.retain(|d| fits || !matches!(d.0, Page::Own(_)));
+    // The app's own that still have no room are behind one more word, the last ones first.
+    let wide: Vec<f32> = doors.iter().map(|d| widgets::menu_width(ui, &cx.t, &d.1, pad)).collect();
+    let left = room - tokens::GAP * 1.5 - logo::LOCKUP;
+    let mut shown = doors.len();
+    while !fits && shown > 1 && wide[..shown].iter().sum::<f32>() + if shown < doors.len() { FOLDED } else { 0.0 } > left {
+        shown -= 1;
+    }
+    let folded = doors.split_off(shown);
+    let on = |page: Page| {
+        !reading
+            && (page == open_page
+                || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins) && page == Page::Settings
+                || open_page == Page::Backup && page == Page::Name)
+    };
+    let mut to = None;
+    if !folded.is_empty() {
+        let here = folded.iter().any(|d| on(d.0));
+        let (rect, r) = ui.allocate_exact_size(vec2(FOLDED, cx.t.look.control), egui::Sense::click());
+        let ink = if here || r.hovered() { cx.t.ink } else { cx.t.dim };
+        widgets::focus_ring(ui, rect, &r, &cx.t, cx.t.look.small);
+        to = more(ui, cx, &r, ink, &folded, on);
+    }
+    for (page, word) in doors.into_iter().rev() {
+        if widgets::menu_word(ui, &cx.t, &word, on(page), pad).clicked() {
+            to = Some(page);
         }
+    }
+    if let Some(page) = to {
+        go(ui, cx, if page == open_page && !reading { Page::Main } else { page });
     }
     ui.spacing_mut().item_spacing.x = between;
 }

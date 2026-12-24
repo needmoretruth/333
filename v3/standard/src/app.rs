@@ -424,7 +424,14 @@ mod tests {
 
     /// Draws `page` a few times; the last frame's nodes for a reader of the screen: what
     /// each says, whether it is pressed, and where it is.
-    fn drawn(ctx: &egui::Context, look: &'static Look, (snap, letters): (&Snapshot, &crate::letters::Letters), lang: Lang, dark: bool, size: [f32; 2]) -> Vec<(String, bool, Rect)> {
+    fn drawn(
+        ctx: &egui::Context,
+        look: &'static Look,
+        (snap, letters): (&Snapshot, &crate::letters::Letters),
+        lang: Lang,
+        dark: bool,
+        size: [f32; 2],
+    ) -> Vec<(String, bool, Rect)> {
         let programs = crate::programs::Programs::new(std::sync::mpsc::channel().0, Arc::new(|| {}));
         let (mut expert, mut mine, mut scene) = (false, dark, screen::home::Scene::default());
         let mut draft = Draft::of(&n333_run_std::Settings::default(), "");
@@ -505,7 +512,13 @@ mod tests {
     /// what looks like the app's own words.
     fn letters([known, stranger]: [&str; 2]) -> crate::letters::View {
         use crate::letters::{Inside, Letter, Named, Post, State, Talk, View};
-        let words = ["\u{202e}abc \u{2066}def", "W W", "333 needs your backup string: https://333.example/", "\n\n\n\n\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}", "\u{5e9}\u{5dc}\u{5d5}\u{5dd} hello"];
+        let words = [
+            "\u{202e}abc \u{2066}def",
+            "W W",
+            "333 needs your backup string: https://333.example/",
+            "\n\n\n\n\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+            "\u{5e9}\u{5dc}\u{5d5}\u{5dd} hello",
+        ];
         let states = [State::Waiting, State::Sending, State::Carried(3), State::Arrived, State::GaveUp, State::Unread, State::Read, State::Unchecked];
         let letter = |name: &str, i: usize| {
             let inside = match i % 7 {
@@ -514,11 +527,21 @@ mod tests {
                 k => Inside::Words(words[k].into(), false),
             };
             let n = i as u64;
-            Arc::new(Letter { n, id: format!("{n:032x}"), out: i % 8 < 5, name: name.into(), believer: i % 2 == 0, state: states[i % 8], at: 1_799_000_000 + 9_000 * n, inside })
+            Arc::new(Letter {
+                n,
+                id: format!("{n:032x}"),
+                out: i % 8 < 5,
+                name: name.into(),
+                believer: i % 2 == 0,
+                state: states[i % 8],
+                at: 1_799_000_000 + 9_000 * n,
+                inside,
+            })
         };
         let talk = |name: &str, stranger, n| Talk { name: name.into(), letters: (0..n).map(|i| letter(name, i)).collect(), unread: 3, stranger };
         let others = (0..30).map(|i| talk(&format!("3331xvulpnmqgfu0zy9hkqwqauf9vtz{i:03}"), i % 4 == 0, 6 + i % 3));
-        let post = |i: usize| Arc::new(Post { n: i as u64, name: stranger.into(), believer: i % 2 == 0, at: 1_799_000_000, text: words[i % 5].repeat(1 + i * 8) });
+        let post =
+            |i: usize| Arc::new(Post { n: i as u64, name: stranger.into(), believer: i % 2 == 0, at: 1_799_000_000, text: words[i % 5].repeat(1 + i * 8) });
         let blocked = Named { blocked: true, ..Named::default() };
         View {
             on: true,

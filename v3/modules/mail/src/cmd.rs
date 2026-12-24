@@ -190,7 +190,13 @@ pub(crate) async fn run(socket: &Path, args: &[String]) -> Result<String, String
         ["read"] | ["read", _] => {
             let names = ask(socket, "names").await?;
             let lines = ask(socket, "list").await?;
-            let of = words.get(1).map(|n| names.lines().find(|l| l.splitn(4, ' ').nth(3).is_some_and(|w| w == *n || w.replace(' ', "_") == *n)).and_then(|l| l.split(' ').nth(1)).unwrap_or(n));
+            let of = words.get(1).map(|n| {
+                names
+                    .lines()
+                    .find(|l| l.splitn(4, ' ').nth(3).is_some_and(|w| w == *n || w.replace(' ', "_") == *n))
+                    .and_then(|l| l.split(' ').nth(1))
+                    .unwrap_or(n)
+            });
             for l in lines.lines().filter(|l| of.is_none_or(|n| l.contains(&format!(" {n} "))) && l.split(' ').nth(3) == Some("in")) {
                 if let Some(n) = l.split(' ').nth(1) {
                     ask(socket, &format!("read {n}")).await?;

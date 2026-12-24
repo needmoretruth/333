@@ -363,11 +363,33 @@ pub(super) fn below(ui: &mut Ui, cx: &mut Cx<'_>) {
     let bar = Rect::from_center_size(bar.center(), vec2(bar.width().min(most), bar.height()));
     let mut pages = pages_now(cx);
     pages.retain(|(to, _)| wide || *to != To::Manual);
-    let size = |name: &str| ui.painter().layout_no_wrap(name.into(), FontId::new(t.look.meta, FontFamily::Proportional), t.ink).size().x.max(36.0);
+    let pen = ui.painter().clone();
+    let size = |name: &str| pen.layout_no_wrap(name.into(), FontId::new(t.look.meta, FontFamily::Proportional), t.ink).size().x.max(36.0);
     // Pages of plugins it has no room for are in its settings.
     let fits = size(NAME) + pages.iter().map(|(_, name)| size(name) + 14.0).sum::<f32>() <= bar.width();
     pages::had_room(ui, fits);
     pages.retain(|(to, _)| fits || !brought(*to));
+    // Its own that have no room in full are behind a mark at the end, the last ones first.
+    let mut shown = pages.len();
+    let row = |shown: usize| {
+        size(NAME) + pages[..shown].iter().map(|(_, name)| size(name) + 8.0).sum::<f32>() + if shown < pages.len() { pages::FOLDED } else { 0.0 }
+    };
+    while shown > 1 && row(shown) > bar.width() - 8.0 {
+        shown -= 1;
+    }
+    let folded = pages.split_off(shown);
+    let bar = if folded.is_empty() {
+        bar
+    } else {
+        let (ways, end) = bar.split_left_right_at_x(bar.right() - pages::FOLDED - 8.0);
+        let r = ui.interact(end, Id::unique("below-more"), Sense::click());
+        let ink = if r.hovered() || folded.iter().any(|w| w.0 == now) { t.ink } else { t.dim };
+        widgets::focus_ring(ui, end.shrink(4.0), &r, &t, t.look.small);
+        if let Some(to) = pages::more(ui, cx, &r, ink, &folded, |to| to == now) {
+            go(ui, cx, to);
+        }
+        ways
+    };
     // Each as wide as its word and an equal part of what is left.
     let ways: Vec<(To, String, f32)> = std::iter::once((To::Picture(*cx.mine), NAME.to_string()))
         .chain(pages)

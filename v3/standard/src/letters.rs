@@ -2,8 +2,8 @@
 //! from the module's own local API (`v3/spec/messages.md`, 10) on threads of its own and
 //! kept in memory only. Nothing of it goes into what the node says or into a file.
 
-use n333_modkit::os;
 use n333_modkit::Registry;
+use n333_modkit::os;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -421,14 +421,7 @@ impl Letters {
     /// One that reads nothing.
     #[must_use]
     pub fn none() -> Self {
-        Self {
-            view: Arc::default(),
-            answers: Answers::default(),
-            asks: channel().0,
-            next: Arc::default(),
-            path: PathBuf::new(),
-            repaint: Arc::new(|| {}),
-        }
+        Self { view: Arc::default(), answers: Answers::default(), asks: channel().0, next: Arc::default(), path: PathBuf::new(), repaint: Arc::new(|| {}) }
     }
 
     /// One that shows `view`.
@@ -518,7 +511,8 @@ pub fn tell(_: &Path, home: &Path) {
         (say(lang, "letters.tell.from", &[&name]), if chosen == "words" { begins } else { open })
     };
     // Some desktops read marks in a notice: what others wrote has none.
-    crate::update::notice(home, &title, &body.replace('&', "&amp;").replace('<', "&lt;"), Some("letters"));
+    let body = if cfg!(all(unix, not(target_os = "macos"))) { body.replace('&', "&amp;").replace('<', "&lt;") } else { body };
+    crate::update::notice(home, &title, &body, Some("letters"));
 }
 
 /// Keeps `shown` as the module says, until the window is gone.

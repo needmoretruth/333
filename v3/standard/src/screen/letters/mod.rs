@@ -8,14 +8,15 @@ mod posts;
 mod set;
 mod talk;
 
-use super::pages::{self, Page};
 use super::Cx;
+use super::pages::{self, Page};
 use crate::catalog::{count, say, tr};
 use crate::clock;
 use crate::letters::{Inside, MODULE, Talk, View};
 use crate::link::{Node, Order};
 use crate::ui::fonts::{medium, strong};
-use crate::ui::look::Hold;
+use crate::ui::logo;
+use crate::ui::look::{Heads, Hold};
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, para, quiet_button};
 use egui::text::{LayoutJob, TextWrapping};
@@ -84,6 +85,8 @@ struct Desk {
     whole: HashSet<u64>,
     earlier: usize,
     acts: Option<u64>,
+    /// Whether what can be done about the open name shows, where it is behind a mark.
+    about: bool,
     word: Option<String>,
     sure: Option<Sure>,
     /// Letters already told to be read, so it is said once.
@@ -94,7 +97,7 @@ struct Desk {
 impl Desk {
     fn open(&mut self, open: Open) {
         if self.open != open {
-            (self.trouble, self.word, self.acts, self.earlier) = (None, None, None, 0);
+            (self.trouble, self.word, self.acts, self.about, self.earlier) = (None, None, None, false, 0);
         }
         self.focus = matches!(open, Open::Talk(_) | Open::New);
         self.open = open;
@@ -211,7 +214,13 @@ fn answers(cx: &Cx<'_>, d: &mut Desk) {
 /// Why the module did not do it, as a person reads it.
 fn why_not(cx: &Cx<'_>, why: &str) -> String {
     let lang = cx.lang;
-    let known = [("off", "letters.no.off"), ("that name is blocked", "letters.no.blocked"), ("no such name", "letters.no.name"), ("this name has no card", "letters.no.card"), ("no room", "letters.no.room")];
+    let known = [
+        ("off", "letters.no.off"),
+        ("that name is blocked", "letters.no.blocked"),
+        ("no such name", "letters.no.name"),
+        ("this name has no card", "letters.no.card"),
+        ("no room", "letters.no.room"),
+    ];
     if let Some(most) = why.strip_prefix("too long: at most ").and_then(|r| r.split(' ').next()?.parse().ok()) {
         return say(lang, "letters.no.long", &[&crate::catalog::bytes(most)]);
     }
@@ -230,6 +239,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
     let whole = ui.available_width();
     d.narrow = whole < BESIDE;
+    if cx.t.look.heads != Heads::Card && !(d.narrow && d.open != Open::Nothing) {
+        ui.add_space(14.0);
+    }
     sure(ui, cx, d);
     if d.everyone && d.narrow && d.open != Open::Nothing {
         d.open(Open::Nothing);
@@ -343,33 +355,16 @@ fn list(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             if button(ui, &t, tr(lang, "letters.post"), true, !d.writing).clicked() {
-                (d.writing, d.open) = (true, Open::Nothing);
+                (d.writing, d.focus, d.open) = (true, true, Open::Nothing);
             }
         });
         return;
-    }
-    // Once there is something to be told of, asked once.
-    if view.figures.word("tell") == "ask" && view.talks.iter().any(|k| k.letters.iter().any(|l| !l.out)) {
-        widgets::boxed(ui, &t, t.look.card, [t.raised, t.edge], egui::Margin::symmetric(12, 10), false, |ui| {
-            ui.set_width(ui.available_width());
-            widgets::note(ui, egui::RichText::new(tr(lang, "letters.tell.ask")).size(t.look.label).color(t.ink));
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                ui.add_space(-tokens::PAD_SM);
-                for (key, value) in [("letters.tell.yes", "came"), ("letters.tell.no", "off")] {
-                    if quiet_button(ui, &t, tr(lang, key)).clicked() {
-                        cx.letters.tell(&format!("set tell {value}"));
-                    }
-                }
-            });
-        });
-        ui.add_space(8.0);
     }
     let new: Vec<&Talk> = view.talks.iter().filter(|k| k.stranger).collect();
     if !new.is_empty() {
         let unread = new.iter().map(|k| k.unread).sum();
         let shown = d.strangers;
-        let r = row(ui, &t, shown, unread, |ui, rect, colour| {
+        let r = row(ui, &t, false, unread, |ui, rect, colour| {
             let g = cut(ui, tr(lang, "letters.new"), FontId::new(t.look.text, medium()), t.ink, rect.width() - 40.0);
             let about = cut(ui, &say(lang, "letters.new.from", &[&count(new.len() as u64)]), FontId::proportional(t.look.meta), colour, rect.width() - 40.0);
             two(ui, rect, g, about, t.ink, colour);
@@ -393,6 +388,32 @@ fn list(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
         ui.add_space(6.0);
         para(ui, &t, tr(lang, "letters.none"));
     }
+    // Once there is something to be told of, asked once.
+    if view.figures.word("tell") == "ask" && view.talks.iter().any(|k| k.letters.iter().any(|l| !l.out)) {
+        ui.add_space(14.0);
+        widgets::boxed(ui, &t, t.look.card, [t.raised, t.edge], egui::Margin::symmetric(12, 10), false, |ui| {
+            ui.set_width(ui.available_width());
+            widgets::note(ui, egui::RichText::new(tr(lang, "letters.tell.ask")).size(t.look.label).color(t.ink));
+            flush(ui, |ui| {
+                for (key, value) in [("letters.tell.yes", "came"), ("letters.tell.no", "off")] {
+                    if quiet_button(ui, &t, tr(lang, key)).clicked() {
+                        cx.letters.tell(&format!("set tell {value}"));
+                    }
+                }
+            });
+        });
+    }
+}
+
+/// Buttons without a ground in a row, the first one's words in line with what stands
+/// above. Only the pointer's mark on it reaches past that line, never the layout.
+fn flush(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    let (from, wide) = (ui.cursor().min, ui.available_width());
+    let rect = Rect::from_min_size(from - vec2(tokens::PAD_SM, 0.0), vec2(wide + tokens::PAD_SM, ui.spacing().interact_size.y));
+    let mut inner = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center).with_main_wrap(true)));
+    inner.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    add(&mut inner);
+    ui.allocate_rect(Rect::from_min_max(from, pos2(from.x + wide, inner.min_rect().bottom())), Sense::hover());
 }
 
 /// The rows of a list a pointer can press.
@@ -439,7 +460,13 @@ fn entry(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, k: &Talk, inset: f
     let r = row(ui, &t, picked, k.unread, |ui, rect, colour| {
         let rect = rect.with_min_x(rect.left() + inset);
         let at = cut(ui, &when, FontId::proportional(12.5), t.faint, rect.width() * 0.5);
-        let g = cut(ui, &name, FontId::new(if family == FontFamily::Monospace { t.look.meta } else { t.look.text }, family.clone()), t.ink, rect.width() - at.size().x - 10.0);
+        let g = cut(
+            ui,
+            &name,
+            FontId::new(if family == FontFamily::Monospace { t.look.meta } else { t.look.text }, family.clone()),
+            t.ink,
+            rect.width() - at.size().x - 10.0,
+        );
         ui.painter().galley(pos2(rect.right() - at.size().x, rect.top() + 2.0), at, t.faint);
         let begin = cut(ui, &begins, FontId::proportional(t.look.meta), colour, rect.width() - if k.unread > 0 { 34.0 } else { 0.0 });
         two(ui, rect, g, begin, t.ink, colour);
@@ -476,13 +503,15 @@ fn whom(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
     let (lang, t) = (cx.lang, cx.t);
     ui.add(egui::Label::new(egui::RichText::new(tr(lang, "letters.whom")).family(strong()).size(t.look.section).color(t.ink)).selectable(false));
     ui.add_space(12.0);
-    let wide = ui.available_width() - 4.0;
+    let wide = ui.available_width();
     let r = widgets::field(ui, &t, &mut d.to, tr(lang, "letters.whom.hint"), wide, 1);
     if std::mem::take(&mut d.focus) {
         r.request_focus();
     }
     let put: String = d.to.chars().filter(|c| !c.is_whitespace()).collect();
-    let meant = n333_wire::Identity::parse(&put).map(|_| put.clone()).or_else(|| view.names.iter().find(|(_, n)| n.word.as_deref() == Some(d.to.trim())).map(|(id, _)| id.clone()));
+    let meant = n333_wire::Identity::parse(&put)
+        .map(|_| put.clone())
+        .or_else(|| view.names.iter().find(|(_, n)| n.word.as_deref() == Some(d.to.trim())).map(|(id, _)| id.clone()));
     ui.add_space(tokens::GAP);
     match &meant {
         Some(name) if own(cx, name) => para(ui, &t, tr(lang, "letters.whom.me")),
@@ -550,7 +579,7 @@ fn sure(ui: &Ui, cx: &Cx<'_>, d: &mut Desk) {
             }
             Sure::Delete(n) => {
                 cx.letters.tell(&format!("delete {n}"));
-            },
+            }
         }
     }
 }
@@ -560,7 +589,7 @@ fn sure(ui: &Ui, cx: &Cx<'_>, d: &mut Desk) {
 fn paper(ui: &mut Ui, t: &Tokens, id: &str, text: &mut String, hint: &str, rows: usize) -> (egui::Response, bool) {
     let focused = ui.data(|d| d.get_temp::<Id>(Id::unique(id))).is_some_and(|f| ui.memory(|m| m.has_focus(f)));
     let go = focused && ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::Enter));
-    let wide = ui.available_width() - 4.0;
+    let wide = ui.available_width();
     let most = 24.0 * rows as f32 + 74.0;
     let r = ScrollArea::vertical().id_salt(id).max_height(most).auto_shrink([false, true]).show(ui, |ui| widgets::field(ui, t, text, hint, wide, rows)).inner;
     ui.data_mut(|d| d.insert_temp(Id::unique(id), r.id));
@@ -575,13 +604,24 @@ fn trouble(ui: &mut Ui, t: &Tokens, d: &Desk) {
     }
 }
 
+/// The mark that what can be done with something is behind.
+fn dots(ui: &mut Ui, t: &Tokens, on: bool, name: &str) -> bool {
+    let (rect, r) = ui.allocate_exact_size(vec2(26.0, 26.0), egui::Sense::click());
+    if r.hovered() || on {
+        t.look.small.fill(ui.painter(), rect, t.raised_strong);
+    }
+    widgets::focus_ring(ui, rect, &r, t, t.look.small);
+    logo::icon(&mut ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink(5.0))), "ellipsis", 16.0, t.dim);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
 /// The word that a name is a believer, or that it is not.
 fn mark(ui: &mut Ui, cx: &Cx<'_>, believer: bool) {
     let t = cx.t;
     let (key, colour) = if believer { ("home.believer", t.seal_ink) } else { ("letters.other", t.quiet) };
     widgets::tag(ui, &t, tr(cx.lang, key), colour);
 }
-
 
 /// Every place of this page, for the test that draws them all.
 #[cfg(test)]
