@@ -28,6 +28,7 @@ js-network-find-none = 本站節點守望的節點中沒有這個名字。
 js-network-find-many = 有 { $count } 個節點以此開頭。請多輸入一些名字。
 js-network-find-marked = 已在此裝置上標記為你的。
 js-network-close = 關閉
+js-network-widen = 拖曳可加寬，連按兩下恢復原來大小
 js-network-role-oldest = 最早的節點
 js-network-role-site = 本站節點
 js-network-role-yours = 你的，在此裝置上

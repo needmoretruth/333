@@ -28,6 +28,7 @@ js-network-find-none = Der Knoten dieser Seite beobachtet keinen Knoten mit dies
 js-network-find-many = { $count } Knoten beginnen so. Tippe mehr vom Namen.
 js-network-find-marked = Auf diesem Gerät als deiner markiert.
 js-network-close = Schließen
+js-network-widen = Zum Verbreitern ziehen. Doppelklick für die übliche Größe.
 js-network-role-oldest = Der älteste Knoten
 js-network-role-site = Der Knoten dieser Seite
 js-network-role-yours = Deiner, auf diesem Gerät

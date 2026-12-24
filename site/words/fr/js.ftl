@@ -28,6 +28,7 @@ js-network-find-none = Le nœud de ce site ne veille sur aucun nœud de ce nom.
 js-network-find-many = { $count } nœuds commencent ainsi. Tapez davantage du nom.
 js-network-find-marked = Marqué comme le vôtre sur cet appareil.
 js-network-close = Fermer
+js-network-widen = Glissez pour élargir. Double-clic pour la taille normale.
 js-network-role-oldest = Le nœud le plus ancien
 js-network-role-site = Le nœud de ce site
 js-network-role-yours = Le vôtre, sur cet appareil

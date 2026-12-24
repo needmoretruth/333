@@ -28,6 +28,7 @@ js-network-find-none = El nodo de este sitio no vigila ningún nodo con ese nomb
 js-network-find-many = { $count } nodos empiezan así. Escribe más del nombre.
 js-network-find-marked = Marcado como tuyo en este dispositivo.
 js-network-close = Cerrar
+js-network-widen = Arrastra para ensanchar. Doble clic para el tamaño normal.
 js-network-role-oldest = El nodo más antiguo
 js-network-role-site = El nodo de este sitio
 js-network-role-yours = Tuyo, en este dispositivo

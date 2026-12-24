@@ -28,6 +28,7 @@ js-network-find-none = This site's node does not watch a node with that name.
 js-network-find-many = { $count } nodes begin with that. Type more of the name.
 js-network-find-marked = Marked as yours on this device.
 js-network-close = Close
+js-network-widen = Drag to make this wider. Press twice for the usual size.
 js-network-role-oldest = The oldest node
 js-network-role-site = This site's node
 js-network-role-yours = Yours, on this device
