@@ -31,7 +31,7 @@ pub const INNER: &str = ".in";
 /// is away. No plugin can give them a value.
 pub const TAG_AFFILIATION: &str = "tag.affiliation";
 /// See [`TAG_AFFILIATION`].
-pub const TAG_MESSAGE: &str = "tag.message";
+pub const TAG_MESSAGE: &str = names::MESSAGE;
 
 /// What the user is asked about on its own: an ordinary program, which nothing
 /// shuts in.

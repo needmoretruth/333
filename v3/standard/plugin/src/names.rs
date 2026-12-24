@@ -41,9 +41,11 @@ pub const KILL_SWITCH: &str = "kill-switch";
 pub const THEME: &str = "theme";
 /// See [`CONNECTION`].
 pub const LANGUAGE: &str = "language";
+/// The message the node says beside its name (spec/stable.md 11).
+pub const MESSAGE: &str = "tag.message";
 
 /// Every setting a plugin can give a value.
-pub const SETTINGS: [Setting; 24] = [
+pub const SETTINGS: [Setting; 25] = [
     Setting {
         name: CONNECTION,
         values: Values::Words(&["direct", "tor"]),
@@ -72,6 +74,13 @@ pub const SETTINGS: [Setting; 24] = [
         default: "",
         asks: None,
         about: "The language of the window by its code: `en`, `ko`, or one a `words` module adds.",
+    },
+    Setting {
+        name: MESSAGE,
+        values: Values::Words(&[]),
+        default: "",
+        asks: None,
+        about: "The message beside the node's name: a code of the word list in upper case, such as `FREEDOM`. Everybody sees it. One the user chose stays.",
     },
     switch("expert", "off", "The expert screen in the settings."),
     Setting { name: "prayers", values: Values::Words(&["all", "mine"]), default: "all", asks: None, about: "Whose prayers the first screen shows." },
@@ -118,6 +127,7 @@ pub fn fits(name: &str, value: &str) -> bool {
     let Some(s) = setting(name) else { return false };
     match s.values {
         Values::Switch => value == "on" || value == "off",
+        Values::Words([]) if name == MESSAGE => !value.is_empty() && value.len() <= 32 && value.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit()),
         // A language: whether there is one is seen where it is used.
         Values::Words([]) => !value.is_empty() && value.len() <= 16 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
         Values::Words(words) => words.contains(&value),
@@ -217,6 +227,7 @@ mod tests {
         }
         assert!(!fits("connection", "vpn") && !fits("neighbours", "0") && !fits("neighbours", "many") && !fits("listen", "0.0.0.0:1"));
         assert!(fits("language", "ja") && !fits("language", "../x"));
+        assert!(fits(MESSAGE, "FREEDOM") && !fits(MESSAGE, "freedom") && !fits(MESSAGE, ""));
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //! plugin put in each setting, and a setting that says something else since was
 //! changed by its user, in the window, on the command line or in the file.
 
-use crate::names::{self, CONNECTION, KILL_SWITCH};
+use crate::names::{self, CONNECTION, KILL_SWITCH, LANGUAGE};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -101,7 +101,8 @@ impl Record {
             }
             let held = self.held.get(*name);
             // What the user had set before: theirs, unless this goes over it.
-            let own = held.is_none() && !w.over && there != &w.value && !default_of(name).is_empty() && there != default_of(name);
+            // The language is the desktop's, so its value does not show a choice.
+            let own = held.is_none() && !w.over && there != &w.value && *name != LANGUAGE && there != default_of(name);
             if own {
                 self.hand.insert((*name).to_string());
                 continue;
@@ -169,6 +170,19 @@ mod tests {
         go(&mut r, &mut v, &[]);
         assert_eq!((at(&v, "neighbours"), at(&v, "theme")), ("8", "system"), "as before any plugin");
         assert_eq!(r, Record::default());
+    }
+
+    #[test]
+    fn a_message_is_given_where_there_is_none() {
+        let says = [want(names::MESSAGE, "FREEDOM", "anon/says")];
+        let (mut r, mut v) = (Record::default(), values(&[]));
+        go(&mut r, &mut v, &says);
+        assert_eq!(at(&v, names::MESSAGE), "FREEDOM");
+        go(&mut r, &mut v, &[]);
+        assert_eq!(at(&v, names::MESSAGE), "", "it goes with the plugin");
+        let (mut r, mut v) = (Record::default(), values(&[(names::MESSAGE, "TRUTH")]));
+        go(&mut r, &mut v, &says);
+        assert_eq!(at(&v, names::MESSAGE), "TRUTH", "the one its user chose stays");
     }
 
     #[test]

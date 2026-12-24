@@ -3,7 +3,7 @@
 format = 1
 id = "anon"
 name = "Anon"
-version = "0.333.3"
+version = "0.333.4"
 about = { en = "Other believers cannot see your IP address. A new page shows what they do see, and 333 gets a new look. Connecting takes a little longer.", ko = "다른 신자에게 내 IP 주소가 보이지 않습니다. 남에게 내가 어떻게 보이는지 확인하는 화면이 생깁니다. 333의 모습도 새로 바뀝니다. 연결은 조금 느려집니다." }
 picture = { en = "pictures/first.en.png", ko = "pictures/first.ko.png" }
 
@@ -38,6 +38,14 @@ group = { en = "Letters", ko = "편지" }
 name = { en = "Letters", ko = "편지 주고받기" }
 about = { en = "Write to a believer by their 333 name. Your computer also holds other people's locked letters, using up to 256 MB of disk.", ko = "333 이름으로 신자에게 편지를 씁니다. 이 컴퓨터도 남의 잠긴 편지를 맡아 디스크를 최대 256 MB 씁니다." }
 set = { "module.mail" = "on" }
+
+[[module]]
+id = "freedom"
+kind = "settings"
+group = { en = "Beside your name", ko = "이름 옆에" }
+name = { en = "The message Freedom", ko = "메시지 「자유」" }
+about = { en = "Other believers see Freedom beside your name. A message you chose yourself stays.", ko = "다른 신자에게 이름 옆의 「자유」가 보입니다. 직접 고른 메시지가 있으면 그대로 둡니다." }
+set = { "tag.message" = "FREEDOM" }
 
 [[module]]
 id = "look"

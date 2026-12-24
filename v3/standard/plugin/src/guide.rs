@@ -33,7 +33,11 @@ pub fn text() -> String {
             Values::Words(w) => w.iter().map(|w| format!("`{w}`")).collect::<Vec<_>>().join(", "),
             Values::Number(a, b) => format!("{a} to {b}"),
         };
-        let default = if s.default.is_empty() { "the desktop's".into() } else { format!("`{}`", s.default) };
+        let default = match (s.default, s.name) {
+            ("", crate::names::MESSAGE) => "none".into(),
+            ("", _) => "the desktop's".into(),
+            (d, _) => format!("`{d}`"),
+        };
         let _ = writeln!(settings, "| `{}` | {values} | {default} | {} |", s.name, s.about);
     }
     let rows = |head: &str, all: Vec<(&str, &str)>| {
