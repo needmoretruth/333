@@ -6,8 +6,8 @@
 //! fails a test (the colours). Gradients are drawn from these colours in
 //! `face.rs`; shadows and the page light are read as the shared copy gives them.
 
-use super::look::{Colours, Look, Shadows, Shares};
-use super::shared::{DARK, DARK_SHADOWS, DARK_SHARES, LIGHT, LIGHT_SHADOWS, LIGHT_SHARES, SIZES, TIMES};
+use super::look::{Look, Picture};
+use super::shared::{SIZES, TIMES};
 use egui::Color32;
 
 /// Whether two names are the same, in a constant.
@@ -59,6 +59,7 @@ const fn margin(name: &str) -> i8 {
 }
 
 /// A radius token, as a corner takes it.
+#[cfg(test)]
 const fn radius(name: &str) -> u8 {
     size(name) as u8
 }
@@ -66,48 +67,14 @@ const fn radius(name: &str) -> u8 {
 /// The inline padding of a small button (`nmt-btn` size sm).
 pub const PAD_SM: f32 = size("s-3");
 
-/// Text of a row (the shared row's name).
-pub const TEXT: f32 = size("t-row");
-/// Explanations, small buttons, the choices of a tray (the shared label size).
-pub const LABEL: f32 = size("t-label");
-/// Second lines, labels of figures, state words.
-pub const META: f32 = size("t-meta");
-/// Section names.
-pub const SECTION: f32 = size("t-h4");
-/// Figures under the state line (the shared stat figure).
-pub const FIGURE: f32 = size("t-figure");
-/// The state line at the top, and the title of a first-run step.
-pub const HERO: f32 = size("t-title");
-/// The title of a page of the manual.
-pub const PAGE_TITLE: f32 = size("t-h1");
-/// A row with a switch.
-pub const ROW: f32 = size("h-xl");
-/// Buttons and fields.
-pub const CONTROL: f32 = size("h-md");
-/// Small buttons, the language tray, the theme switch.
-pub const CONTROL_SM: f32 = size("h-sm");
-/// The header.
-pub const HEADER: f32 = size("hdr");
 /// Space between rows of a section and around small things.
 pub const GAP: f32 = size("s-2");
-/// Space between sections.
-pub const GAP_CARD: f32 = size("s-7");
 /// The margin of the page.
 pub const PAGE: i8 = margin("s-5");
-/// The inner margin of a card, left and right.
-pub const CARD_X: i8 = margin("s-5");
-/// Corner radius of cards and lists.
-pub const RADIUS_CARD: u8 = radius("r-lg");
-/// Corner radius of buttons and fields.
-pub const RADIUS_CONTROL: u8 = radius("r-md");
-/// Corner radius of small buttons, tags and the trays' choices.
-pub const RADIUS_SM: u8 = radius("r-sm");
 /// How long a control takes to change (a switch's knob, a hover).
 pub const DUR: f32 = seconds("dur");
 /// How long the ring around the state light grows when the state changes.
 pub const RING_SECONDS: f64 = seconds("heavy-dur") as f64;
-/// The widest the page grows; a wider window keeps it centred.
-pub const PAGE_WIDTH: f32 = size("w-read");
 
 /// One theme's colours, each named for its use here; the shared token it is
 /// read from is in [`read`].
@@ -117,6 +84,8 @@ pub struct Tokens {
     pub look: &'static Look,
     /// Whether this is the dark theme.
     pub dark: bool,
+    /// Whether the picture's ground is dark, so that its light is added to it.
+    pub night: bool,
     /// Behind everything (`page`).
     pub ground: Color32,
     /// Cards and lists (`surface-raised`).
@@ -180,126 +149,147 @@ pub struct Tokens {
 /// One layer of a shadow: inset, offset x and y, blur, spread, colour.
 pub use super::shared::ShadowLayer as Layer;
 
-/// The shared design's colours, shadows and shares, each the light theme's and the dark one's.
-pub(super) const SHARED: ([Colours; 2], [Shadows; 2], [Shares; 2]) = ([LIGHT, DARK], [LIGHT_SHADOWS, DARK_SHADOWS], [LIGHT_SHARES, DARK_SHARES]);
-
 /// What `both` holds for the light or the dark theme.
-fn side<T: Copy>(both: [T; 2], dark: bool) -> T {
+fn side<T>(both: &[T; 2], dark: bool) -> &T {
     let [light, night] = both;
     if dark { night } else { light }
 }
 
-/// The shadow `name` of the theme (`elev-1`, `n-face-lift`), as layers; none when the look has none.
+/// What casts a shadow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Casts {
+    /// A card.
+    Card,
+    /// The main button at rest.
+    Button,
+    /// The main button pressed.
+    Pressed,
+}
+
+/// The shadow under `what`, as layers; none when the look has none.
 #[must_use]
-pub fn shadow(t: &Tokens, name: &str) -> &'static [Layer] {
-    side(t.look.shadows, t.dark).iter().find(|(n, _)| *n == name).map_or(&[], |(_, layers)| layers)
+pub fn shadow(t: &Tokens, what: Casts) -> &'static [Layer] {
+    let [card, button, pressed] = &side(&t.look.themes, t.dark).shadows;
+    match what {
+        Casts::Card => card,
+        Casts::Button => button,
+        Casts::Pressed => pressed,
+    }
 }
 
-/// The share `name` of the theme (`glow-core`), 0 to 1; 0 when the look has none.
+/// How strong the two washes of light at the top left of a page are.
 #[must_use]
-pub fn share(t: &Tokens, name: &str) -> f32 {
-    side(t.look.shares, t.dark).iter().find(|(n, _)| *n == name).map_or(0.0, |(_, v)| *v)
+pub fn page_light(t: &Tokens) -> [f32; 2] {
+    side(&t.look.themes, t.dark).page_light
 }
 
-/// The colour `name` of `ground`; a name the copy lacks is magenta, which a test forbids.
-fn colour(ground: &[(&str, [u8; 4])], name: &str) -> Color32 {
-    ground.iter().find(|(n, _)| *n == name).map_or(Color32::from_rgb(255, 0, 255), |(_, [r, g, b, a])| Color32::from_rgba_unmultiplied(*r, *g, *b, *a))
-}
-
-/// One theme of `look`, read by the names of the shared design.
+/// One theme of `look`.
 pub(super) fn of(look: &'static Look, dark: bool) -> Tokens {
-    let ground = side(look.colours, dark);
-    let pick = |name: &str| colour(ground, name);
+    let theme = side(&look.themes, dark);
+    // A name no look can lack: they are all in the format's own list, which a test sees to.
+    let pick = |name: &str| theme.colours.iter().find(|(n, _)| *n == name).map_or(Color32::from_rgb(255, 0, 255), |(_, c)| *c);
+    let ground = match &look.picture {
+        Picture::Lights(l) => side(&l.lamps, dark).ground,
+        Picture::Pillars(_) => pick("page"),
+    };
     Tokens {
         look,
         dark,
+        night: luma(ground) < 0.2,
         ground: pick("page"),
-        surface: pick("surface-raised"),
+        surface: pick("card"),
         raised: pick("fill"),
         raised_strong: pick("fill-strong"),
-        edge: pick("edge"),
-        edge_strong: pick("edge-strong"),
-        control: pick("edge-control"),
-        ink: pick("fg-strong"),
-        dim: pick("fg-muted"),
-        faint: pick("fg-hint"),
-        on_ink: pick("inverse-fg"),
-        seal: pick("n-face-flat"),
-        seal_edge: pick("n-face-edge"),
-        seal_ink: pick("mark-text"),
-        on_seal: pick("n-face-ink"),
-        seal_tint: pick("n-face-tint"),
-        ring: pick("ring"),
-        picked: pick("selected"),
-        picked_edge: pick("edge-picked"),
-        quiet: pick("n-yellow-ink"),
-        quiet_soft: pick("n-yellow-soft"),
-        quiet_line: pick("n-yellow-line"),
-        bad: pick("n-red-ink"),
-        bad_soft: pick("n-red-soft"),
-        facets: [pick("facet-1"), pick("facet-2"), pick("facet-3"), pick("facet-4"), pick("facet-5")],
-        dot_good: pick("n-green"),
-        dot_wait: pick("n-yellow"),
-        dot_bad: pick("n-red"),
+        edge: pick("line"),
+        edge_strong: pick("line-strong"),
+        control: pick("line-control"),
+        ink: pick("text"),
+        dim: pick("text-soft"),
+        faint: pick("text-faint"),
+        on_ink: pick("text-inverse"),
+        seal: pick("accent"),
+        seal_edge: pick("accent-line"),
+        seal_ink: pick("accent-text"),
+        on_seal: pick("on-accent"),
+        seal_tint: pick("accent-glow"),
+        ring: pick("focus"),
+        picked: pick("picked"),
+        picked_edge: pick("picked-line"),
+        quiet: pick("wait-text"),
+        quiet_soft: pick("wait-fill"),
+        quiet_line: pick("wait-line"),
+        bad: pick("bad-text"),
+        bad_soft: pick("bad-fill"),
+        facets: theme.planes,
+        dot_good: pick("good-dot"),
+        dot_wait: pick("wait-dot"),
+        dot_bad: pick("bad-dot"),
     }
+}
+
+/// How light a colour is, 0 to 1.
+fn luma(c: Color32) -> f32 {
+    (0.2126 * f32::from(c.r()) + 0.7152 * f32::from(c.g()) + 0.0722 * f32::from(c.b())) / 255.0
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::anon::ANON;
-    use super::super::look::STANDARD;
+    use super::super::look::file::COLOURS;
+    use super::super::look::{Corner, standard};
+    use super::super::shared::{DARK, DARK_SHADOWS, DARK_SHARES, LIGHT, LIGHT_SHADOWS, LIGHT_SHARES};
     use super::*;
 
-    /// Every colour the window uses is in the shared copy, in both themes.
+    /// The app's own look is the shared design: a token changed there says here
+    /// which line of `looks/standard/look.toml` to change.
     #[test]
-    fn every_colour_comes_from_the_shared_tokens() {
-        let magenta = Color32::from_rgb(255, 0, 255);
-        for t in [STANDARD.tokens(false), STANDARD.tokens(true), ANON.tokens(false), ANON.tokens(true)] {
-            let all = [
-                t.ground,
-                t.surface,
-                t.raised,
-                t.raised_strong,
-                t.edge,
-                t.edge_strong,
-                t.control,
-                t.ink,
-                t.dim,
-                t.faint,
-                t.on_ink,
-                t.seal,
-                t.seal_edge,
-                t.seal_ink,
-                t.on_seal,
-                t.seal_tint,
-                t.ring,
-                t.picked,
-                t.picked_edge,
-                t.quiet,
-                t.quiet_soft,
-                t.quiet_line,
-                t.bad,
-                t.bad_soft,
-                t.dot_good,
-                t.dot_wait,
-                t.dot_bad,
-            ];
-            assert!(!t.facets.contains(&magenta), "a facet is missing from the look");
-            assert!(!all.contains(&magenta), "a name is missing from the look");
+    fn the_own_look_is_the_shared_design() {
+        let look = standard();
+        let shared = [(LIGHT, LIGHT_SHADOWS, LIGHT_SHARES), (DARK, DARK_SHADOWS, DARK_SHARES)];
+        for ((theme, name), (colours, shadows, shares)) in look.themes.iter().zip(["light", "dark"]).zip(shared) {
+            let of = |token: &str| {
+                let [r, g, b, a] = colours.iter().find(|(n, _)| *n == token).map_or([255, 0, 255, 255], |(_, c)| *c);
+                Color32::from_rgba_unmultiplied(r, g, b, a)
+            };
+            for ((key, token), (named, colour)) in COLOURS.iter().zip(&theme.colours) {
+                assert_eq!((key, *colour), (named, of(token)), "{name}.{key} is {token}");
+            }
+            assert_eq!(theme.planes, ["facet-1", "facet-2", "facet-3", "facet-4", "facet-5"].map(of));
+            for (layers, token) in theme.shadows.iter().zip(["elev-1", "n-face-lift", "n-face-lift-press"]) {
+                assert_eq!(Some(&layers[..]), shadows.iter().find(|(n, _)| *n == token).map(|(_, l)| *l), "{name} {token}");
+            }
+            assert_eq!(theme.page_light, ["glow-core", "glow-wide"].map(|k| shares.iter().find(|(n, _)| *n == k).map_or(-1.0, |(_, v)| *v)));
         }
-        // The page of needmoretruth.com, not white.
-        assert_eq!(STANDARD.tokens(false).ground, Color32::from_rgb(244, 243, 241));
-        assert_ne!(STANDARD.tokens(false).ink, STANDARD.tokens(true).ink);
+        let sizes = [
+            (look.text, "t-row"),
+            (look.label, "t-label"),
+            (look.meta, "t-meta"),
+            (look.section, "t-h4"),
+            (look.figure, "t-figure"),
+            (look.hero, "t-title"),
+            (look.page_title, "t-h1"),
+            (look.row, "h-xl"),
+            (look.control, "h-md"),
+            (look.control_sm, "h-sm"),
+            (look.header, "hdr"),
+            (look.gap_card, "s-7"),
+            (f32::from(look.card_x), "s-5"),
+            (look.page_width, "w-read"),
+        ];
+        for (is, token) in sizes {
+            assert_eq!(Some(is), SIZES.iter().find(|(n, _)| *n == token).map(|(_, v)| *v), "{token}");
+        }
+        assert_eq!([look.card, look.knob, look.small], ["r-lg", "r-md", "r-sm"].map(|t| Corner::Round(radius(t))));
     }
 
-    /// The face's lift and the cards' shadow come from the shared copy in both themes.
     #[test]
-    fn the_shadows_come_from_the_shared_tokens() {
-        for t in [STANDARD.tokens(false), STANDARD.tokens(true)] {
-            assert!(shadow(&t, "n-face-lift").iter().any(|(inset, ..)| *inset), "the face's light along its top");
-            assert!(shadow(&t, "n-face-lift").iter().any(|(inset, ..)| !*inset), "the face's shadow under it");
-            assert!(!shadow(&t, "elev-1").is_empty());
+    fn every_colour_a_screen_asks_for_is_in_the_format() {
+        for t in [standard().tokens(false), standard().tokens(true)] {
+            assert!(!format!("{t:?}").contains("#FF_00_FF"), "a name is missing from the format");
+            assert_ne!((t.ground, t.quiet_line, t.dot_bad), (Color32::from_rgb(255, 0, 255), t.ground, t.ground));
         }
-        assert!(share(&STANDARD.tokens(true), "glow-core") > share(&STANDARD.tokens(false), "glow-core"), "the page light is stronger on the dark ground");
+        let own = include_str!("tokens.rs");
+        for name in own.split("pick(\"").skip(1).filter_map(|s| s.split('"').next()) {
+            assert!(COLOURS.iter().any(|(n, _)| *n == name) || name.starts_with('\\'), "{name}");
+        }
     }
 }

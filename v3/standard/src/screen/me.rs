@@ -68,7 +68,7 @@ pub(super) fn answer(ui: &mut Ui, cx: &Cx<'_>) {
 fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name, first: bool) {
     let (lang, t) = (cx.lang, cx.t);
     // Under a title of its own the page has said what this is.
-    let first = first && !super::chrome::is_line(&t);
+    let first = first && t.look.heads == crate::ui::look::Heads::Card;
     if first {
         widgets::row(
             ui,

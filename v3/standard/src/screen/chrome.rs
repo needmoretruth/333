@@ -10,7 +10,7 @@ use crate::link::Node;
 use crate::motion;
 use crate::status::{Round, Status};
 use crate::ui::fonts::strong;
-use crate::ui::look::Chrome;
+use crate::ui::look::Menu;
 use crate::ui::tokens::Tokens;
 use crate::ui::widgets;
 use egui::{Color32, FontFamily, FontId, Id, Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
@@ -18,9 +18,30 @@ use egui::{Color32, FontFamily, FontId, Id, Pos2, Rect, Sense, Stroke, Ui, pos2,
 /// What the way back to the figure is called.
 const NAME: &str = "333";
 
-/// Whether this look has the line, not a header.
-pub(super) fn is_line(t: &Tokens) -> bool {
-    t.look.chrome == Chrome::Line
+/// Whether the window shows what comes before the pages: no way leads on yet.
+fn before(cx: &Cx<'_>) -> bool {
+    super::first::wanted(cx) || super::backup::fresh(cx)
+}
+
+/// Whether the header is over the page: where the look has its ways, and on the
+/// first run where nothing else says the language and the theme.
+pub(super) fn has_header(cx: &Cx<'_>) -> bool {
+    if super::first::wanted(cx) { !cx.t.look.connection } else { cx.t.look.menu == Menu::Top }
+}
+
+/// How much of the page the header takes.
+pub(super) fn header_height(cx: &Cx<'_>) -> f32 {
+    if has_header(cx) { cx.t.look.header } else { 0.0 }
+}
+
+/// Whether the ways to the pages are down the left now.
+pub(super) fn beside(ui: &Ui, cx: &Cx<'_>) -> bool {
+    cx.t.look.menu == Menu::Side && pages::aside(ui.ctx()) && !before(cx)
+}
+
+/// Whether they are along the foot now.
+pub(super) fn at_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
+    cx.t.look.menu != Menu::Top && !beside(ui, cx) && !before(cx)
 }
 
 /// What the line says.
@@ -304,7 +325,11 @@ pub(super) fn below(ui: &mut Ui, cx: &mut Cx<'_>) {
     let bar = ui.max_rect();
     let now = here(ui, cx);
     ui.painter().hline(bar.x_range(), bar.top() + 0.5, Stroke::new(1.0, t.edge_strong));
-    let ways = std::iter::once((To::Picture(*cx.mine), "app.name")).chain(PAGES.into_iter().filter(|(to, _)| *to != To::Manual));
+    // A narrow window has no room for the manual: it is among the answers of the first screen.
+    let most = 720.0;
+    let wide = bar.width() >= most;
+    let bar = Rect::from_center_size(bar.center(), vec2(bar.width().min(most), bar.height()));
+    let ways = std::iter::once((To::Picture(*cx.mine), "app.name")).chain(PAGES.into_iter().filter(|(to, _)| wide || *to != To::Manual));
     let named = |key: &str| if key == "app.name" { NAME } else { tr(lang, key) };
     // Each as wide as its word and an equal part of what is left.
     let ways: Vec<(To, &str, f32)> = ways
@@ -313,7 +338,8 @@ pub(super) fn below(ui: &mut Ui, cx: &mut Cx<'_>) {
             (to, key, word.size().x.max(36.0))
         })
         .collect();
-    let spare = (bar.width() - ways.iter().map(|w| w.2).sum::<f32>()) / 5.0;
+    #[allow(clippy::cast_precision_loss, reason = "a handful of ways")]
+    let spare = (bar.width() - ways.iter().map(|w| w.2).sum::<f32>()) / ways.len().max(1) as f32;
     let mut left = bar.left();
     for (to, key, word) in ways {
         let one = word + spare;

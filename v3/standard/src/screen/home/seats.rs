@@ -28,7 +28,7 @@ pub(super) struct Seats {
 
 /// The outline as points along it, its height 1, around its middle.
 fn outline(of: &Three) -> Vec<Vec2> {
-    let points = of.outline;
+    let points = &of.outline;
     let point = |i: usize| points.get(i % points.len()).copied().unwrap_or_default();
     let place = |x: f32, y: f32| (vec2(x, y) - of.size / 2.0) / of.size.y;
     let mut out: Vec<Vec2> = Vec::new();

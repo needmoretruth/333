@@ -48,7 +48,7 @@ pub fn switch(ui: &mut Ui, t: &Tokens, id: Id, on: bool, enabled: bool, label: &
         on.ground = faded(t.ground, how_far * share);
         face(p, rect, 14.0, &on, if enabled { Look::Rest } else { Look::Off });
     }
-    round.line(p, rect, Stroke::new(1.0, faded(lerp_colour(t.control, t.seal_edge, how_far), share)), StrokeKind::Inside);
+    round.line(p, rect, Stroke::new(t.look.line, faded(lerp_colour(t.control, t.seal_edge, how_far), share)), StrokeKind::Inside);
     let knob = pos2(egui::lerp(rect.left() + 14.0..=rect.right() - 14.0, how_far), rect.center().y);
     if t.look.round {
         p.circle_filled(knob + vec2(0.0, 1.0), 11.5, faded(Color32::from_black_alpha(36), share));
@@ -79,13 +79,13 @@ pub fn info(ui: &mut Ui, t: &Tokens, id: Id, open: bool, name: &str) -> Response
         if t.look.round {
             ui.painter().circle_filled(c, 10.0, t.raised_strong);
         } else {
-            Corner::Cut(5).fill(ui.painter(), box_, t.raised_strong);
+            t.look.nick(5).fill(ui.painter(), box_, t.raised_strong);
         }
     }
     if t.look.round {
         ui.painter().circle_stroke(c, 8.0, Stroke::new(1.3, colour));
     } else {
-        Corner::Cut(5).line(ui.painter(), box_, Stroke::new(1.0, colour), StrokeKind::Inside);
+        t.look.nick(5).line(ui.painter(), box_, Stroke::new(1.0, colour), StrokeKind::Inside);
     }
     let g = ui.painter().layout_no_wrap("i".into(), FontId::new(11.0, strong()), colour);
     ui.painter().galley(c - g.size() / 2.0 + vec2(0.0, 0.5), g, colour);
@@ -183,11 +183,11 @@ pub fn button(ui: &mut Ui, t: &Tokens, text: &str, main: bool, enabled: bool) ->
         } else {
             Look::Rest
         };
-        lifted_face(p, rect, f32::from(tokens::RADIUS_CONTROL), t, look);
+        lifted_face(p, rect, f32::from(round.radius().nw), t, look);
     } else {
         round.fill(p, rect, faded(if hover { t.raised_strong } else { t.raised }, share));
         if !t.look.round {
-            round.line(p, rect, Stroke::new(1.0, faded(t.edge_strong, share)), StrokeKind::Inside);
+            round.line(p, rect, Stroke::new(t.look.line, faded(t.edge_strong, share)), StrokeKind::Inside);
         }
     }
     p.galley(rect.center() - g.size() / 2.0, g, ink);
@@ -289,7 +289,7 @@ pub fn picker(ui: &mut Ui, t: &Tokens, text: &str, width: f32, open: bool) -> Re
     let p = ui.painter();
     let round = t.look.knob;
     round.fill(p, rect, if response.hovered() { t.raised_strong } else { t.raised });
-    let edge = if open { Stroke::new(1.0, t.ring) } else { Stroke::new(1.0, t.control) };
+    let edge = if open { Stroke::new(t.look.line, t.ring) } else { Stroke::new(t.look.line, t.control) };
     round.line(p, rect, edge, StrokeKind::Inside);
     let room = width - 48.0;
     let mut job = egui::text::LayoutJob::simple_singleline(text.into(), FontId::new(t.look.text, FontFamily::Proportional), t.ink);
@@ -352,13 +352,13 @@ pub fn option_beside(ui: &mut Ui, t: &Tokens, name: &str, about: &str, beside: &
     let p = ui.painter();
     let round = t.look.knob;
     round.fill(p, rect, if response.hovered() && !picked { t.raised } else { t.surface });
-    let edge = if picked { Stroke::new(1.5, t.picked_edge) } else { Stroke::new(1.0, t.edge) };
+    let edge = if picked { Stroke::new(1.5, t.picked_edge) } else { Stroke::new(t.look.line, t.edge) };
     round.line(p, rect, edge, StrokeKind::Inside);
     let centre = pos2(rect.left() + pad + dot / 2.0, rect.top() + pad + name_h / 2.0);
     if !t.look.round {
         // A slot that a light fills.
         let slot = Rect::from_center_size(centre, vec2(dot - 4.0, dot - 4.0));
-        Corner::Cut(5).line(p, slot, Stroke::new(1.5, if picked { t.seal } else { t.control }), StrokeKind::Inside);
+        t.look.nick(5).line(p, slot, Stroke::new(1.5, if picked { t.seal } else { t.control }), StrokeKind::Inside);
         if picked {
             p.rect_filled(slot.shrink(5.0), 0.0, t.seal);
         }
@@ -411,7 +411,7 @@ pub fn segments<T: Copy + PartialEq>(ui: &mut Ui, t: &Tokens, id: Id, items: &[(
         let r = ui.interact(rect, id.with(i), Sense::click());
         if here {
             inner.fill(ui.painter(), rect, t.picked);
-            inner.line(ui.painter(), rect, Stroke::new(1.0, t.picked_edge), StrokeKind::Inside);
+            inner.line(ui.painter(), rect, Stroke::new(t.look.line, t.picked_edge), StrokeKind::Inside);
         } else if r.hovered() {
             inner.fill(ui.painter(), rect, t.raised);
         }
@@ -446,6 +446,7 @@ pub fn card<R>(ui: &mut Ui, t: &Tokens, add: impl FnOnce(&mut Ui) -> R) -> R {
             }
             shown.inner
         }
+        Hold::Plain => Frame::new().inner_margin(Margin { left: 0, right: 0, top: 4, bottom: 4 }).show(ui, rows).inner,
     }
 }
 
@@ -454,7 +455,7 @@ fn rail(ui: &Ui, t: &Tokens, rows: Rect) {
     let (x, turn) = (rows.left() + 3.5, 10.0);
     let foot = rows.bottom() - 0.5;
     let points = vec![pos2(x, rows.top() - 12.0), pos2(x, foot - turn), pos2(x + turn, foot), pos2(x + 44.0, foot)];
-    ui.painter().add(egui::Shape::line(points, Stroke::new(1.0, t.edge_strong)));
+    ui.painter().add(egui::Shape::line(points, Stroke::new(t.look.line, t.edge_strong)));
 }
 
 /// A box in the look's corners, `colours` its ground and its edge, around `add`;
@@ -466,14 +467,14 @@ pub fn boxed<R>(ui: &mut Ui, t: &Tokens, corner: Corner, [fill, edge]: [Color32;
     let sides = Margin { left: margin.left + 1, right: margin.right + 1, top: margin.top + 1, bottom: margin.bottom + 1 };
     let shown = Frame::new().inner_margin(sides).show(ui, add);
     let rect = shown.response.rect;
-    let mut shapes = if lifted { shadow_shapes(rect, f32::from(corner.radius().nw), tokens::shadow(t, "elev-1")) } else { Vec::new() };
+    let mut shapes = if lifted { shadow_shapes(rect, f32::from(corner.radius().nw), tokens::shadow(t, tokens::Casts::Card)) } else { Vec::new() };
     match corner {
         Corner::Round(_) => {
-            shapes.push(egui::epaint::RectShape::new(rect, corner.radius(), fill, Stroke::new(1.0, edge), StrokeKind::Inside).into());
+            shapes.push(egui::epaint::RectShape::new(rect, corner.radius(), fill, Stroke::new(t.look.line, edge), StrokeKind::Inside).into());
         }
-        Corner::Cut(_) => {
+        Corner::Cut(..) => {
             shapes.push(corner.filled(rect, fill));
-            shapes.push(corner.lined(rect, Stroke::new(1.0, edge), StrokeKind::Inside));
+            shapes.push(corner.lined(rect, Stroke::new(t.look.line, edge), StrokeKind::Inside));
         }
     }
     ui.painter().set(under, egui::Shape::Vec(shapes));
@@ -531,7 +532,7 @@ pub fn row<R>(ui: &mut Ui, height: f32, left: impl FnOnce(&mut Ui), right: impl 
 /// A hairline across the width, between rows.
 pub fn divider(ui: &mut Ui, t: &Tokens) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(1.0, t.edge));
+    ui.painter().hline(rect.x_range(), rect.center().y, Stroke::new(t.look.line, t.edge));
 }
 
 /// A section's name over its card, as the shared section head.
@@ -539,7 +540,7 @@ pub fn section(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.add_space(t.look.gap_card);
     let name = RichText::new(text).family(strong()).size(t.look.section).color(t.ink);
     match t.look.hold {
-        Hold::Card => drop(ui.add(Label::new(name).selectable(false))),
+        Hold::Card | Hold::Plain => drop(ui.add(Label::new(name).selectable(false))),
         Hold::Rail => drop(ui.horizontal(|ui| {
             node(ui, t);
             ui.add(Label::new(name).selectable(false))

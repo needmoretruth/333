@@ -2488,10 +2488,12 @@ dependencies = [
  "n333-tags",
  "n333-wire",
  "notify-rust",
+ "png",
  "pollster 0.4.0",
  "resvg",
  "rfd",
  "skrifa",
+ "toml_edit",
 ]
 
 [[package]]

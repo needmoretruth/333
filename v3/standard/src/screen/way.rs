@@ -10,7 +10,7 @@
 //!
 //! The Connection card also switches the node itself off, on and on again.
 
-use super::{BESIDE, Cx, chrome, explained, explained_from, manual, named, section_explained, tor, vpn};
+use super::{BESIDE, Cx, explained, explained_from, manual, named, section_explained, tor, vpn};
 use crate::catalog::{say, tr};
 use crate::entry::Pick;
 use crate::link::{Node, Order};
@@ -332,7 +332,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
     let meanwhile = meanwhile(cx).map(|k| tr(lang, k));
     let open = is_open(ui);
-    if chrome::is_line(&t) {
+    if t.look.heads != crate::ui::look::Heads::Card {
         ui.add_space(f32::from(t.look.card_x));
     } else {
         section_explained(ui, cx, /* i */ "way.title");

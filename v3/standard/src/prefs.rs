@@ -7,7 +7,7 @@ use crate::ui::theme::Theme;
 use std::path::{Path, PathBuf};
 
 /// What the user chose in the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Prefs {
     /// The language.
     pub lang: Lang,
@@ -17,6 +17,8 @@ pub struct Prefs {
     pub expert: bool,
     /// Whether the first screen shows this node's own prayers, not everyone's.
     pub mine: bool,
+    /// Whether another look is worn, and the folder it is in.
+    pub look: Option<(bool, PathBuf)>,
 }
 
 impl Prefs {
@@ -30,12 +32,13 @@ impl Prefs {
     /// for what it does not say.
     #[must_use]
     pub fn load(path: &Path) -> Self {
-        let mut p = Self { lang: Lang::of_desktop(), theme: Theme::System, expert: false, mine: false };
+        let mut p = Self { lang: Lang::of_desktop(), theme: Theme::System, expert: false, mine: false, look: None };
         for line in std::fs::read_to_string(path).unwrap_or_default().lines() {
             match line.split_once(' ') {
                 Some(("lang", v)) => p.lang = Lang::of_code(v.trim()).unwrap_or(p.lang),
                 Some(("theme", v)) => p.theme = Theme::of_word(v.trim()).unwrap_or(p.theme),
                 Some(("expert", v)) => p.expert = v.trim() == "1",
+                Some(("look", v)) => p.look = v.split_once(' ').filter(|(_, dir)| !dir.is_empty()).map(|(on, dir)| (on == "on", PathBuf::from(dir))),
                 Some(("prayers", v)) => p.mine = v.trim() == "mine",
                 _ => {}
             }
@@ -58,9 +61,12 @@ impl Prefs {
             std::fs::create_dir_all(home)?;
             n333_modkit::os::make_private_dir(home)?;
         }
+        // A line holds a folder whose name is text without a line break.
+        let look = self.look.as_ref().and_then(|(on, dir)| Some((on, dir.to_str().filter(|d| !d.contains(['\n', '\r']))?)));
+        let look = look.map_or_else(String::new, |(on, dir)| format!("look {} {dir}\n", if *on { "on" } else { "off" }));
         std::fs::write(
             path,
-            format!("lang {}\ntheme {theme}\nexpert {}\nprayers {}\n", self.lang.code(), u8::from(self.expert), if self.mine { "mine" } else { "all" }),
+            format!("lang {}\ntheme {theme}\nexpert {}\nprayers {}\n{look}", self.lang.code(), u8::from(self.expert), if self.mine { "mine" } else { "all" }),
         )
     }
 }
@@ -75,7 +81,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("n333-standard-prefs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let path = Prefs::path(&dir);
-        let p = Prefs { lang: Lang::Ko, theme: Theme::Light, expert: true, mine: true };
+        let p = Prefs { lang: Lang::Ko, theme: Theme::Light, expert: true, mine: true, look: Some((true, PathBuf::from("/a folder/look"))) };
         assert!(p.save(&path).is_ok());
         assert_eq!(Prefs::load(&path), p);
         let _ = std::fs::remove_dir_all(&dir);

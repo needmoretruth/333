@@ -4,10 +4,10 @@
 
 use super::home::ink::Ink;
 use super::pages::Page;
-use super::{Cx, chrome, home, manual};
+use super::{Cx, home, manual};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
-use crate::ui::look::Picture;
+use crate::ui::look::{Heads, Picture};
 use crate::ui::widgets::{self, section};
 use egui::{Color32, FontFamily, FontId, Label, Pos2, Rect, RichText, Sense, Ui, pos2, vec2};
 
@@ -16,7 +16,7 @@ const ROUNDS: u64 = 333;
 
 /// The name of a page, where its first card has it.
 pub(super) fn title(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
-    if !chrome::is_line(&cx.t) {
+    if cx.t.look.heads == Heads::Card {
         section(ui, &cx.t, tr(cx.lang, key));
     }
 }
@@ -24,7 +24,7 @@ pub(super) fn title(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
 /// The top of `page`, whose name is `key`.
 pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, page: Page, key: &str) {
     let t = cx.t;
-    if !chrome::is_line(&t) {
+    if t.look.heads == Heads::Card {
         return;
     }
     let narrow = ui.available_width() < 560.0;
@@ -48,6 +48,9 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, page: Page, key: &str) {
         Page::Name => super::me::answer(ui, cx),
         Page::Way => manual::under(ui, cx, "way.title"),
         _ => {}
+    }
+    if t.look.heads == Heads::Large {
+        return;
     }
     let tall = match page {
         Page::Name => 84.0,

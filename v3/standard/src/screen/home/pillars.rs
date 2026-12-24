@@ -189,7 +189,7 @@ impl Board<'_> {
     /// A glow's colour: light added to the dark, a tint on paper.
     fn shine(&self, c: Color32, share: f32) -> Color32 {
         let c = thin(c, share);
-        if self.t.dark { Color32::from_rgba_premultiplied(c.r(), c.g(), c.b(), 0) } else { c }
+        if self.t.night { Color32::from_rgba_premultiplied(c.r(), c.g(), c.b(), 0) } else { c }
     }
 
     /// A pool of light lying on the ground around `at`, `reach` heights wide.
@@ -414,7 +414,7 @@ impl Board<'_> {
                 &mut sheet.glows,
                 tip,
                 reach,
-                self.shine(self.stone.mine, there * if ours { 0.55 } else { 0.0_f32 }.max(hot * 0.5 * calm) * if self.t.dark { 1.0 } else { 0.7 }),
+                self.shine(self.stone.mine, there * if ours { 0.55 } else { 0.0_f32 }.max(hot * 0.5 * calm) * if self.t.night { 1.0 } else { 0.7 }),
             );
         }
         if me {
@@ -464,7 +464,7 @@ impl Board<'_> {
         }
         sheet.up.face([top(-1.0, -1.0), top(1.0, -1.0), top(1.0, 1.0), top(-1.0, 1.0)], [thin(self.stone.heart, 1.0); 4]);
         sheet.up.path(&[top(-1.0, -1.0), top(1.0, -1.0), top(1.0, 1.0), top(-1.0, 1.0), top(-1.0, -1.0)], 1.0, self.stone.heart);
-        let paper = if self.t.dark { 1.0 } else { 0.62 };
+        let paper = if self.t.night { 1.0 } else { 0.62 };
         let tip = self.sight.at(c.at, high);
         quad(&mut sheet.glows, tip, if me { 92.0 } else { 60.0 } * (1.0 + 0.5 * hot), self.shine(self.stone.mine, (0.6 + 0.4 * hot) * paper * there));
         quad(&mut sheet.glows, tip, if me { 34.0 } else { 24.0 }, self.shine(self.stone.mine, 0.7 * paper * there));
@@ -551,13 +551,18 @@ impl Board<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::anon::ANON;
-    use crate::ui::look::Picture;
+    use crate::ui::look::{Picture, file, standard};
+
+    /// The pillars as they are where a look says no more of them.
+    fn plain() -> Pillars {
+        let Picture::Pillars(p) = file::of_text("format = 1\n[picture]\nkind = \"pillars\"\n").picture else { return Pillars::default() };
+        p
+    }
 
     #[test]
     fn the_figure_and_its_highest_pillars_are_in_the_room() {
-        let Picture::Pillars(look) = &ANON.picture else { return };
-        let seats = Seats::new(&ANON.three, 333);
+        let look = &plain();
+        let seats = Seats::new(&standard().three, 333);
         for (view, w, h) in [(look.wide, 900.0, 480.0), (look.wide, 1900.0, 700.0), (look.narrow, 400.0, 420.0), (look.narrow, 300.0, 264.0)] {
             let room = Rect::from_min_size(pos2(20.0, 30.0), vec2(w, h));
             let s = Sight::of(view, 0.0, room, &seats, look.few);
@@ -580,7 +585,7 @@ mod tests {
 
     #[test]
     fn a_crowd_stands_lower_than_a_few() {
-        let Picture::Pillars(look) = &ANON.picture else { return };
+        let look = &plain();
         assert!((most(look, 3) - look.few).abs() < 1e-6 && (most(look, 3000) - look.many).abs() < 1e-6);
         assert!(most(look, 40) < look.few && most(look, 40) > look.many);
     }

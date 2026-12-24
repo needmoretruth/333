@@ -1,26 +1,41 @@
 //! How the app looks, as one set of values: its colours, fonts, sizes, corners
-//! and lines, how the first screen is laid out, its light and how it moves. The
-//! same screens are drawn with another set and are another look; what a look
-//! says can only change what is seen, never what the node does or what the
-//! screen tells of it.
+//! and lines, how the window is laid out, its light and how it moves. The same
+//! screens are drawn with another set and are another look; what a look says can
+//! only change what is seen, never what the node does or what the screen tells
+//! of it.
 //!
-//! [`STANDARD`] is the app's own, read from the shared design (`super::tokens`).
+//! A look is a folder with a `look.toml` (`v3/spec/look.md`), read by [`file`].
+//! [`standard`] is the app's own, written in the same format
+//! (`looks/standard/look.toml`).
+
+mod assets;
+mod check;
+pub mod file;
 
 use super::tokens::{self, Tokens};
-use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
+use crate::catalog::{Lang, tr};
+use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, vec2};
+use std::sync::LazyLock;
 
-/// A theme's colours by the names of the shared design, red, green, blue and alpha.
-pub type Colours = &'static [(&'static str, [u8; 4])];
-/// A theme's shadows by the names of the shared design.
-pub type Shadows = &'static [(&'static str, &'static [tokens::Layer])];
-/// A theme's shares by the names of the shared design.
-pub type Shares = &'static [(&'static str, f32)];
+/// The colours, shadows and light of the light theme or the dark one, by the names
+/// of the format.
+#[derive(Clone, Debug, Default)]
+pub struct Palette {
+    /// The colours; [`file::COLOURS`] has their names.
+    pub colours: Vec<(&'static str, Color32)>,
+    /// The accent in five steps, the lightest first.
+    pub planes: [Color32; 5],
+    /// What a card casts, and the main button at rest and pressed.
+    pub shadows: [Vec<tokens::Layer>; 3],
+    /// How strong the two washes of light at the top left of a page are.
+    pub page_light: [f32; 2],
+}
 
 /// The 3 the figure 333 is made of.
-#[derive(Debug)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Three {
     /// Its outline: points from the top left, `false` for the control point of a curve.
-    pub outline: &'static [(f32, f32, bool)],
+    pub outline: Vec<(f32, f32, bool)>,
     /// The size of the outline.
     pub size: Vec2,
     /// The room between two 3s for their height.
@@ -30,30 +45,22 @@ pub struct Three {
 impl Three {
     /// How wide a 3 is for its height.
     #[must_use]
-    pub const fn wide(&self) -> f32 {
+    pub fn wide(&self) -> f32 {
         self.size.x / self.size.y
     }
 
     /// How wide the whole figure is for its height.
     #[must_use]
-    pub const fn ratio(&self) -> f32 {
+    pub fn ratio(&self) -> f32 {
         3.0 * self.wide() + 2.0 * self.between
     }
 }
 
 /// One look, whole.
-#[derive(Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Look {
-    /// Its name on the command line (`--look`).
-    pub word: &'static str,
     /// The light theme, then the dark one.
-    pub colours: [Colours; 2],
-    /// See [`Look::colours`].
-    pub shadows: [Shadows; 2],
-    /// See [`Look::colours`].
-    pub shares: [Shares; 2],
-    /// The fonts of each family, the first that has a letter draws it.
-    pub faces: Faces,
+    pub themes: [Palette; 2],
     /// Text of a row.
     pub text: f32,
     /// Explanations, small buttons, the choices of a tray.
@@ -66,15 +73,17 @@ pub struct Look {
     pub figure: f32,
     /// The title of a first-run step.
     pub hero: f32,
-    /// The title of a page of the manual.
+    /// The title of a page of the manual, and of any page with a large one.
     pub page_title: f32,
+    /// The sentence under the picture, in a wide window and a narrow one.
+    pub sentence: [f32; 2],
     /// A row with a switch.
     pub row: f32,
     /// Buttons and fields.
     pub control: f32,
     /// Small buttons, the language tray, the theme switch.
     pub control_sm: f32,
-    /// The header.
+    /// The header, and the line of the connection.
     pub header: f32,
     /// Space between sections.
     pub gap_card: f32,
@@ -82,6 +91,8 @@ pub struct Look {
     pub card_x: i8,
     /// The widest a page of rows grows.
     pub page_width: f32,
+    /// How wide a hairline is.
+    pub line: f32,
     /// The corners of cards and lists.
     pub card: Corner,
     /// The corners of buttons and fields.
@@ -89,88 +100,128 @@ pub struct Look {
     /// The corners of small buttons, tags and the trays' choices.
     pub small: Corner,
     /// Whether what is round in the shared design (a switch, a mark, a tray) is
-    /// round, or cut as the rest.
+    /// round, or as the corners are.
     pub round: bool,
     /// What holds the rows of a section together.
     pub hold: Hold,
     /// What fills the one thing the screen asks for.
     pub fill: Fill,
-    /// Where the ways to the pages and the connection are.
-    pub chrome: Chrome,
+    /// Where the ways to the pages are.
+    pub menu: Menu,
+    /// Whether the connection is said in a line across the top of every page, not
+    /// only under the picture of the first screen.
+    pub connection: bool,
+    /// How a page begins.
+    pub heads: Heads,
+    /// Whether words that matter stand out by their ink, not by a heavier face.
+    pub by_ink: bool,
+    /// Whether the first screen says what is so now and leaves the rest to the
+    /// answers under "What is 333?".
+    pub brief: bool,
     /// The 3 of the figure.
     pub three: Three,
     /// The first screen's picture.
     pub picture: Picture,
-    /// Words of the catalogue another picture says in its own way: the key
-    /// asked for, and the one said.
-    pub words: &'static [(&'static str, &'static str)],
+    /// What the look says of its picture in its own words, English then Korean.
+    pub words: [Vec<(&'static str, String)>; 2],
+    /// The picture behind the pages, if it has one.
+    pub backdrop: Option<Backdrop>,
 }
 
 impl PartialEq for Look {
     fn eq(&self, other: &Self) -> bool {
-        self.word == other.word
+        std::ptr::eq(self, other)
     }
 }
 
 impl Eq for Look {}
 
-/// The font files (their names in `super::fonts`) of each family.
-#[derive(Debug)]
-pub struct Faces {
-    /// Text.
-    pub text: &'static [&'static str],
-    /// Buttons and the names of rows.
-    pub medium: &'static [&'static str],
-    /// Headings.
-    pub strong: &'static [&'static str],
-    /// Names of nodes and addresses.
-    pub mono: &'static [&'static str],
+/// How the picture behind the pages lies there; its pixels are in [`file::Worn`].
+#[derive(Clone, Copy, Debug)]
+pub struct Backdrop {
+    /// How much of it shows in the light theme and in the dark one.
+    pub strength: [f32; 2],
+    /// Whether it repeats at its own size, not once across the window.
+    pub tile: bool,
 }
+
+/// Which corners of a cut box are cut: top left, top right, bottom right, bottom left.
+pub type Cuts = [bool; 4];
 
 /// The corners of a box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Corner {
     /// Rounded by this radius.
     Round(u8),
-    /// The top left and the bottom right cut off this far from the corner.
-    Cut(u8),
+    /// Some of them cut off this far from the corner.
+    Cut(u8, Cuts),
+}
+
+impl Default for Corner {
+    fn default() -> Self {
+        Self::Round(0)
+    }
 }
 
 /// What holds the rows of a section together.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Hold {
     /// A raised card with a hairline edge.
+    #[default]
     Card,
     /// A line down their left from the section's name, on the bare ground.
     Rail,
+    /// Nothing: the rows on the bare ground.
+    Plain,
 }
 
 /// What fills the main button, a switch that is on and a picked mark.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Fill {
     /// The N's planes with their light and shadow (`super::face`).
+    #[default]
     Facets,
     /// One colour.
     Flat,
 }
 
-/// Where the ways to the pages and the connection are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Chrome {
+/// Where the ways to the pages are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Menu {
     /// Words in the header beside the lockup.
-    Header,
-    /// The connection in a line across the top of every page; the ways down the
-    /// left, or along the foot of a narrow window.
-    Line,
+    #[default]
+    Top,
+    /// Down the left, or along the foot of a narrow window.
+    Side,
+    /// Along the foot of every window.
+    Bottom,
+}
+
+/// How a page begins.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Heads {
+    /// Its name over its first card, as over any other.
+    #[default]
+    Card,
+    /// Its name, large.
+    Large,
+    /// Its name, large, and what it is about drawn from the node's own figures.
+    Drawing,
 }
 
 /// The first screen's picture and its values.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Picture {
     /// A light in the figure 333 for each prayer (`screen::home::paint`).
     Lights(Lights),
     /// A pillar on the ground of the figure for each believer (`screen::home::pillars`).
     Pillars(Pillars),
+}
+
+impl Default for Picture {
+    fn default() -> Self {
+        Self::Lights(Lights::default())
+    }
 }
 
 /// How the picture moves.
@@ -186,45 +237,67 @@ pub struct Motion {
     pub spring: f32,
     /// See [`Motion::spring`].
     pub still: f32,
-    /// Whether each stays in its place when a round ends, and only its height changes.
+    /// Whether each stays in its place when a round ends.
     pub stands: bool,
 }
 
-/// The dark ground's own colours in the picture of lights; on paper it is drawn
-/// from the theme.
-#[derive(Debug)]
+/// The picture of lights.
+#[derive(Clone, Debug, Default)]
 pub struct Lights {
     /// The movement.
     pub motion: Motion,
+    /// Its colours in the light theme, then in the dark one.
+    pub lamps: [Lamp; 2],
+    /// Whether a light can be pulled with the pointer.
+    pub pull: bool,
+    /// Whether a light is round, or a square.
+    pub round: bool,
+    /// How large a light is, for the room it has.
+    pub size: f32,
+    /// How strong its glow is.
+    pub glow: f32,
+}
+
+/// The colours of the picture of lights.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Lamp {
     /// The ground of the picture.
     pub ground: Color32,
-    /// The tray that says whose prayers are shown, the picked half and its words.
-    pub tray: Color32,
-    /// See [`Lights::tray`].
-    pub pill: Color32,
-    /// See [`Lights::tray`].
-    pub pill_ink: Color32,
-    /// The prayer under the title.
-    pub quote: Color32,
     /// A light from its deepest to its brightest, and its heart.
     pub warm: [Color32; 2],
-    /// See [`Lights::warm`].
+    /// See [`Lamp::warm`].
     pub heart: Color32,
     /// A light that is off, this node's when it is, and an empty seat.
     pub dim: Color32,
-    /// See [`Lights::dim`].
+    /// See [`Lamp::dim`].
     pub off: Color32,
-    /// See [`Lights::dim`].
+    /// See [`Lamp::dim`].
     pub seat: Color32,
+    /// How strongly an empty seat is drawn.
+    pub seats: f32,
+    /// The light added to the ground around the figure: shares of red, green and blue.
+    pub haze: [f32; 3],
+    /// The tray that says whose prayers are shown, the picked half, its edge and its words.
+    pub tray: Color32,
+    /// See [`Lamp::tray`].
+    pub pill: Color32,
+    /// See [`Lamp::tray`].
+    pub pill_line: Color32,
+    /// See [`Lamp::tray`].
+    pub pill_ink: Color32,
+    /// The prayer under the title.
+    pub quote: Color32,
 }
 
 /// The pillars, seen from above and beside.
-#[derive(Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Pillars {
     /// The movement.
     pub motion: Motion,
     /// The colours in the light theme, then in the dark one.
     pub stone: [Stone; 2],
+    /// Whether the ground turns with the pointer.
+    pub turn: bool,
     /// Where one stands: how far the ground is turned and tipped (radians) and
     /// how far off it is (heights of the figure), in a wide window.
     pub wide: View,
@@ -234,12 +307,10 @@ pub struct Pillars {
     pub few: f32,
     /// See [`Pillars::few`].
     pub many: f32,
-    /// The size of the title under the picture, wide and narrow.
-    pub title: [f32; 2],
 }
 
 /// The colours of the pillars.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Stone {
     /// A believer's pillar.
     pub shaft: Color32,
@@ -254,7 +325,7 @@ pub struct Stone {
 }
 
 /// Where the ground is seen from.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct View {
     /// How far it is turned.
     pub yaw: f32,
@@ -264,13 +335,25 @@ pub struct View {
     pub far: f32,
 }
 
-impl Look {
-    /// The look named `word`.
-    #[must_use]
-    pub fn of_word(word: &str) -> Option<&'static Self> {
-        [&STANDARD, &super::anon::ANON].into_iter().find(|l| l.word == word)
-    }
+/// What a look can say of its picture in its own words: the name in the format, and
+/// the catalogue's text for a picture of lights and for one of pillars.
+pub const SAID: [(&str, &str, &str); 6] = [
+    ("light", "home.light", "pillar.light"),
+    ("light-mine", "home.light_mine", "pillar.light_mine"),
+    ("late", "home.late", "pillar.late"),
+    ("late-one", "home.late_one", "pillar.late_one"),
+    ("sample", "home.sample", "pillar.sample"),
+    ("path", "", "pillar.path"),
+];
 
+/// The app's own look, read once from the file it carries.
+#[must_use]
+pub fn standard() -> &'static Look {
+    static OWN: LazyLock<Look> = LazyLock::new(file::own);
+    &OWN
+}
+
+impl Look {
     /// The colours of its light or dark theme.
     #[must_use]
     pub fn tokens(&'static self, dark: bool) -> Tokens {
@@ -281,7 +364,7 @@ impl Look {
     /// where the face has no heavier weight.
     #[must_use]
     pub fn body(&self, t: &Tokens) -> Color32 {
-        if self.faces.strong == self.faces.text { t.ink.lerp_to_gamma(t.dim, 0.55) } else { t.ink }
+        if self.by_ink { t.ink.lerp_to_gamma(t.dim, 0.55) } else { t.ink }
     }
 
     /// A small mark at `at`, as round as the rest of the look.
@@ -293,10 +376,22 @@ impl Look {
         }
     }
 
-    /// The key of the catalogue it says for `key`.
+    /// What it says of its picture, `name` as in [`SAID`]; `{}` marks are not filled yet.
     #[must_use]
-    pub fn says(&self, key: &'static str) -> &'static str {
-        self.words.iter().find(|(k, _)| *k == key).map_or(key, |(_, said)| said)
+    pub fn says(&'static self, lang: Lang, name: &str) -> &'static str {
+        let [en, ko] = &self.words;
+        let own = match lang {
+            Lang::En => en,
+            Lang::Ko => ko,
+        };
+        if let Some((_, said)) = own.iter().find(|(n, _)| *n == name) {
+            return said;
+        }
+        let key = SAID.iter().find(|(n, ..)| *n == name).map_or("", |(_, lights, pillars)| match &self.picture {
+            Picture::Lights(_) => lights,
+            Picture::Pillars(_) => pillars,
+        });
+        if key.is_empty() { "" } else { tr(lang, key) }
     }
 
     /// How its picture moves.
@@ -313,19 +408,35 @@ impl Look {
     pub const fn end(&self, half: u8) -> Corner {
         if self.round { Corner::Round(half) } else { self.small }
     }
+
+    /// The corners of a small mark that is not round, cut `by` where corners are cut.
+    #[must_use]
+    pub const fn nick(&self, by: u8) -> Corner {
+        match self.small {
+            Corner::Cut(_, which) => Corner::Cut(by, which),
+            Corner::Round(r) => Corner::Round(if r < by { r } else { by }),
+        }
+    }
 }
 
-/// The box `rect` with its top left and bottom right cut off `by`, clockwise.
-fn cut(rect: Rect, by: f32) -> Vec<Pos2> {
+/// The box `rect` with the corners `which` cut off `by`, clockwise from the top left.
+fn cut(rect: Rect, by: f32, which: Cuts) -> Vec<Pos2> {
     let by = by.min(rect.width() / 2.0).min(rect.height() / 2.0);
-    vec![
-        pos2(rect.left() + by, rect.top()),
-        rect.right_top(),
-        pos2(rect.right(), rect.bottom() - by),
-        pos2(rect.right() - by, rect.bottom()),
-        rect.left_bottom(),
-        pos2(rect.left(), rect.top() + by),
-    ]
+    let corners = [
+        (rect.left_top(), vec2(0.0, by), vec2(by, 0.0)),
+        (rect.right_top(), vec2(-by, 0.0), vec2(0.0, by)),
+        (rect.right_bottom(), vec2(0.0, -by), vec2(-by, 0.0)),
+        (rect.left_bottom(), vec2(by, 0.0), vec2(0.0, -by)),
+    ];
+    let mut out = Vec::with_capacity(8);
+    for ((at, before, after), off) in corners.into_iter().zip(which) {
+        if off && by > 0.0 {
+            out.extend([at + before, at + after]);
+        } else {
+            out.push(at);
+        }
+    }
+    out
 }
 
 impl Corner {
@@ -334,7 +445,7 @@ impl Corner {
     pub const fn radius(self) -> CornerRadius {
         match self {
             Self::Round(r) => CornerRadius::same(r),
-            Self::Cut(_) => CornerRadius::ZERO,
+            Self::Cut(..) => CornerRadius::ZERO,
         }
     }
 
@@ -343,7 +454,7 @@ impl Corner {
     pub const fn out(self, by: u8) -> Self {
         match self {
             Self::Round(r) => Self::Round(r.saturating_add(by)),
-            Self::Cut(c) => Self::Cut(c.saturating_add(by / 2)),
+            Self::Cut(c, which) => Self::Cut(c.saturating_add(by / 2), which),
         }
     }
 
@@ -356,7 +467,7 @@ impl Corner {
     pub fn filled(self, rect: Rect, colour: Color32) -> Shape {
         match self {
             Self::Round(_) => Shape::rect_filled(rect, self.radius(), colour),
-            Self::Cut(c) => Shape::convex_polygon(cut(rect, f32::from(c)), colour, Stroke::NONE),
+            Self::Cut(c, which) => Shape::convex_polygon(cut(rect, f32::from(c), which), colour, Stroke::NONE),
         }
     }
 
@@ -369,169 +480,30 @@ impl Corner {
     pub fn lined(self, rect: Rect, line: Stroke, kind: StrokeKind) -> Shape {
         match self {
             Self::Round(_) => Shape::rect_stroke(rect, self.radius(), line, kind),
-            Self::Cut(c) => {
+            Self::Cut(c, which) => {
                 let half = line.width / 2.0;
                 let rect = match kind {
                     StrokeKind::Inside => rect.shrink(half),
                     StrokeKind::Middle => rect,
                     StrokeKind::Outside => rect.expand(half),
                 };
-                Shape::closed_line(cut(rect, f32::from(c)), line)
+                Shape::closed_line(cut(rect, f32::from(c), which), line)
             }
         }
     }
 }
 
-/// The outline of the 3 of IBM Plex Sans KR Bold (SIL Open Font License 1.1), as
-/// the font holds it: points in font units from the top left, `false` for the
-/// control point of a curve.
-const PLEX_THREE: [(f32, f32, bool); 56] = [
-    (246.0, 288.0, true),
-    (302.0, 288.0, false),
-    (353.0, 245.0, false),
-    (353.0, 213.0, true),
-    (353.0, 206.0, true),
-    (353.0, 168.0, false),
-    (304.0, 122.0, false),
-    (259.0, 122.0, true),
-    (217.0, 122.0, false),
-    (143.0, 165.0, false),
-    (117.0, 205.0, true),
-    (23.0, 117.0, true),
-    (43.0, 91.0, false),
-    (89.0, 48.0, false),
-    (147.0, 17.0, false),
-    (219.0, 0.0, false),
-    (264.0, 0.0, true),
-    (320.0, 0.0, false),
-    (411.0, 26.0, false),
-    (476.0, 75.0, false),
-    (511.0, 143.0, false),
-    (511.0, 185.0, true),
-    (511.0, 218.0, false),
-    (490.0, 272.0, false),
-    (453.0, 312.0, false),
-    (405.0, 337.0, false),
-    (378.0, 342.0, true),
-    (378.0, 348.0, true),
-    (409.0, 354.0, false),
-    (462.0, 381.0, false),
-    (501.0, 423.0, false),
-    (523.0, 480.0, false),
-    (523.0, 516.0, true),
-    (523.0, 563.0, false),
-    (485.0, 639.0, false),
-    (415.0, 693.0, false),
-    (317.0, 722.0, false),
-    (258.0, 722.0, true),
-    (205.0, 722.0, false),
-    (123.0, 700.0, false),
-    (62.0, 663.0, false),
-    (17.0, 615.0, false),
-    (0.0, 588.0, true),
-    (111.0, 502.0, true),
-    (134.0, 545.0, false),
-    (201.0, 600.0, false),
-    (258.0, 600.0, true),
-    (309.0, 600.0, false),
-    (366.0, 549.0, false),
-    (366.0, 505.0, true),
-    (366.0, 499.0, true),
-    (366.0, 456.0, false),
-    (301.0, 413.0, false),
-    (244.0, 413.0, true),
-    (181.0, 413.0, true),
-    (181.0, 288.0, true),
-];
-/// The app's own look: the shared design of the NMT ecosystem.
-pub static STANDARD: Look = Look {
-    word: "standard",
-    colours: tokens::SHARED.0,
-    shadows: tokens::SHARED.1,
-    shares: tokens::SHARED.2,
-    faces: Faces {
-        text: &["text", "hangul"],
-        medium: &["text-medium", "hangul-medium", "hangul"],
-        strong: &["text-strong", "hangul-strong", "hangul"],
-        mono: &["mono", "text", "hangul"],
-    },
-    text: tokens::TEXT,
-    label: tokens::LABEL,
-    meta: tokens::META,
-    section: tokens::SECTION,
-    figure: tokens::FIGURE,
-    hero: tokens::HERO,
-    page_title: tokens::PAGE_TITLE,
-    row: tokens::ROW,
-    control: tokens::CONTROL,
-    control_sm: tokens::CONTROL_SM,
-    header: tokens::HEADER,
-    gap_card: tokens::GAP_CARD,
-    card_x: tokens::CARD_X,
-    page_width: tokens::PAGE_WIDTH,
-    card: Corner::Round(tokens::RADIUS_CARD),
-    knob: Corner::Round(tokens::RADIUS_CONTROL),
-    small: Corner::Round(tokens::RADIUS_SM),
-    round: true,
-    hold: Hold::Card,
-    fill: Fill::Facets,
-    chrome: Chrome::Header,
-    three: Three { outline: &PLEX_THREE, size: vec2(523.0, 722.0), between: 0.12 },
-    picture: Picture::Lights(Lights {
-        motion: Motion { flight: 1.15, after: 0.14, arrival: 0.9, spring: 46.0, still: 7.4, stands: false },
-        ground: Color32::from_rgb(12, 10, 9),
-        tray: Color32::from_rgb(30, 26, 23),
-        pill: Color32::from_rgb(82, 51, 32),
-        pill_ink: Color32::from_rgb(255, 148, 66),
-        quote: Color32::from_rgb(255, 170, 96),
-        warm: [Color32::from_rgb(255, 122, 40), Color32::from_rgb(255, 200, 134)],
-        heart: Color32::from_rgb(255, 246, 232),
-        dim: Color32::from_rgb(128, 116, 107),
-        off: Color32::from_rgb(150, 138, 128),
-        seat: Color32::from_rgb(206, 186, 170),
-    }),
-    words: &[],
-};
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// How far apart two opaque colours are to the eye (WCAG).
-    fn contrast(a: Color32, b: Color32) -> f32 {
-        let part = |v: u8| {
-            let v = f32::from(v) / 255.0;
-            if v <= 0.039_28 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-        };
-        let of = |c: Color32| 0.2126 * part(c.r()) + 0.7152 * part(c.g()) + 0.0722 * part(c.b());
-        let (a, b) = (of(a), of(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
-
-    #[test]
-    fn every_look_can_be_read_in_both_themes() {
-        for look in [&STANDARD, &super::super::anon::ANON] {
-            assert_eq!(Look::of_word(look.word), Some(look));
-            for t in [look.tokens(false), look.tokens(true)] {
-                for (name, ink, on, least) in [
-                    ("ink", t.ink, t.ground, 7.0),
-                    ("ink on a card", t.ink, t.surface, 7.0),
-                    ("dim", t.dim, t.ground, 4.5),
-                    ("seal ink", t.seal_ink, t.ground, 4.5),
-                    ("on seal", t.on_seal, t.seal, 4.5),
-                    ("bad", t.bad, t.ground, 4.5),
-                    ("quiet", t.quiet, t.ground, 4.5),
-                ] {
-                    assert!(contrast(ink, on) >= least, "{} dark={} {name}: {}", look.word, t.dark, contrast(ink, on));
-                }
-            }
-        }
-    }
+    use egui::pos2;
 
     #[test]
     fn a_cut_box_stays_in_its_box() {
         let r = Rect::from_min_size(pos2(4.0, 6.0), vec2(40.0, 10.0));
-        let points = cut(r, 20.0);
-        assert!(points.len() == 6 && points.iter().all(|p| r.expand(0.01).contains(*p)));
+        for which in [[true, false, true, false], [true; 4], [false; 4], [false, true, false, false]] {
+            let points = cut(r, 20.0, which);
+            assert!(points.len() == 4 + which.iter().filter(|w| **w).count() && points.iter().all(|p| r.expand(0.01).contains(*p)));
+        }
     }
 }

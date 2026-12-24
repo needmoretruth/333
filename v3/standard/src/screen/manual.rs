@@ -272,7 +272,7 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
     let Some(at) = r.been.last().copied() else { return };
     let edge = f32::from(tokens::PAGE);
     // Beside the ways down the left it begins where every page does.
-    let begin = (super::chrome::is_line(&cx.t) && super::pages::aside(&ctx)).then(|| f32::from(super::side(ctx.content_rect().width())));
+    let begin = super::chrome::beside(ui, cx).then(|| f32::from(super::side(ctx.content_rect().width())));
     let room = ui.available_width() - begin.unwrap_or(edge) - edge;
     if room >= if begin.is_some() { BOTH - 20.0 } else { BOTH } {
         let whole = (CONTENTS + 56.0 + LINE).min(room);
@@ -283,7 +283,7 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
         let span = Rect::from_min_max(pos2(ui.max_rect().left() + side, top), pos2(ui.max_rect().right() - side, bottom));
         let mut head = ui.new_child(UiBuilder::new().id_salt("manual-head").max_rect(span));
         head.spacing_mut().item_spacing.y = 0.0;
-        if !super::chrome::is_line(&cx.t) {
+        if super::chrome::has_header(cx) {
             header(&mut head, cx);
         }
         let under = head.min_rect().bottom();
@@ -300,7 +300,7 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
         let sides = Frame::new().inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 0, bottom: 0 });
         ui.spacing_mut().item_spacing.y = 0.0;
         sides.show(ui, |ui| {
-            if !super::chrome::is_line(&cx.t) {
+            if super::chrome::has_header(cx) {
                 header(ui, cx);
             }
             out(ui, cx, &r, at, false);

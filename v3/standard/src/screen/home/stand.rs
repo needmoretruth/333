@@ -8,7 +8,7 @@ use super::stage::Words;
 use super::{Pick, Scene, again_press, card, facts, keys, paint, searched, words_and_presses};
 use crate::catalog::tr;
 use crate::motion;
-use crate::screen::{Cx, pages};
+use crate::screen::{Cx, chrome, pages};
 use crate::ui::fonts::medium;
 use crate::ui::look::{Picture, Pillars, View};
 use crate::ui::widgets::{self, quiet_button};
@@ -26,9 +26,10 @@ fn touch(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, area: Rect, board: &Board<'_>,
     let r = ui.interact(area, Id::unique("picture"), Sense::click_and_drag());
     let mine = *cx.mine;
     let under = |scene: &Scene, p| {
-        if mine { board.hit_prayer(super::figure(cx.t.look), record, p).map(Pick::Prayer) } else { board.hit(&scene.graph, p).map(Pick::Light) }
+        if mine { board.hit_prayer(&super::figure(cx.t.look), record, p).map(Pick::Prayer) } else { board.hit(&scene.graph, p).map(Pick::Light) }
     };
-    if r.dragged() {
+    let turns = matches!(&cx.t.look.picture, Picture::Pillars(p) if p.turn);
+    if turns && r.dragged() {
         let by = r.drag_delta();
         let (turn, tip) = scene.turned;
         scene.turned = ((turn + by.x * 0.004).clamp(-TURN.0, TURN.0), (tip + by.y * 0.003).clamp(-TURN.1, TURN.1));
@@ -109,9 +110,9 @@ fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, [are
     let pick = scene.picked.clone().or(pointed);
     board.pointed = pick.as_ref().and_then(|p| match p {
         Pick::Light(id) => scene.graph.light(id.as_deref()).map(|c| board.light(c)),
-        Pick::Prayer(i) => board.prayer(own, shown, *i),
+        Pick::Prayer(i) => board.prayer(&own, shown, *i),
     });
-    board.draw(&scene.graph, own, shown);
+    board.draw(&scene.graph, &own, shown);
     if response.has_focus() && scene.picked.is_none() {
         t.look.card.line(&p, area.shrink(3.0), egui::Stroke::new(1.0, t.ring.gamma_multiply(0.5)), egui::StrokeKind::Inside);
     }
@@ -130,8 +131,10 @@ pub(in crate::screen) fn threshold(ui: &mut Ui, cx: &mut Cx<'_>) {
     let wide = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(wide, (wide * 0.4).min(220.0)), Sense::hover());
     let own = super::figure(t.look);
-    if cx.scene.graph.seats.at.is_empty() {
+    if cx.scene.of != Some(t.look) {
+        cx.scene.of = Some(t.look);
         cx.scene.graph.sit(own.clone());
+        paint::forget(ui.ctx());
     }
     cx.scene.graph.me.light = 1.0;
     let [paper, night] = look.stone;
@@ -142,7 +145,7 @@ pub(in crate::screen) fn threshold(ui: &mut Ui, cx: &mut Cx<'_>) {
         lang: cx.lang,
         stone: if t.dark { night } else { paper },
         motion: look.motion,
-        sight: Sight::of(look.wide, 0.0, rect.shrink2(vec2(4.0, 12.0)), own, 0.0),
+        sight: Sight::of(look.wide, 0.0, rect.shrink2(vec2(4.0, 12.0)), &own, 0.0),
         high: look.few * 0.5,
         own_high: 0.0,
         mine: 0.0,
@@ -156,7 +159,7 @@ pub(in crate::screen) fn threshold(ui: &mut Ui, cx: &mut Cx<'_>) {
         pixels: ui.ctx().pixels_per_point(),
         area: rect,
     };
-    board.draw(&cx.scene.graph, own, &[]);
+    board.draw(&cx.scene.graph, &own, &[]);
 }
 
 /// Whose prayers the picture shows, over it where the ways are not down its side:
@@ -186,26 +189,50 @@ fn whose(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene) {
     });
 }
 
+/// The screen in a window with room beside the picture: what is so below at the
+/// left, what a pillar is below at the right.
+fn wide(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, r: &Record, words: &Words, clip: f32) {
+    let whole = ui.max_rect().width();
+    // Words too many for the window keep the picture its least height, and scroll.
+    let (all, _) = ui.allocate_exact_size(vec2(whole, clip.max(scene.words + 34.0 + 300.0)), Sense::hover());
+    let foot = all.bottom() - 34.0;
+    let top = foot - scene.words;
+    let wide = 344.0_f32.min(whole * 0.34);
+    let legend = ui.painter().layout(words.legend.clone(), FontId::proportional(cx.t.look.meta), cx.t.dim, wide);
+    let beside = chrome::beside(ui, cx);
+    let mut over = 0.0;
+    if !beside {
+        // No way down the left says whose prayers these are.
+        let mut at = ui.new_child(UiBuilder::new().max_rect(all).layout(Layout::top_down(Align::Min)));
+        whose(&mut at, cx, scene);
+        over = at.min_rect().height();
+    }
+    let area = Rect::from_min_max(pos2(all.left() + if beside { ASIDE } else { 0.0 }, all.top() + over), pos2(all.right(), top - 6.0));
+    // The near end of the figure is over the words, and under its far end is room for what a pillar is.
+    let room = Rect::from_min_max(pos2(area.left() + 20.0, area.top() + if beside { 26.0 } else { 4.0 }), area.max);
+    picture(ui, cx, scene, look, [area, room], r, words);
+    // Without the line across the top, what 333 is is asked under what a pillar is.
+    let below = if cx.t.look.connection { 0.0 } else { cx.t.look.control_sm + 6.0 };
+    ui.painter().galley(pos2(all.right() - legend.size().x, foot - below - legend.size().y - 2.0).round(), legend, cx.t.dim);
+    let place = Rect::from_min_max(pos2(all.left(), top), pos2(all.left() + (whole - wide - 32.0).min(760.0), all.bottom()));
+    let mut say = ui.new_child(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)));
+    words_and_presses(&mut say, cx, words, true);
+    let took = say.min_rect().height();
+    keep(ui, scene, whole, words, took);
+    if below > 0.0 {
+        let corner = Rect::from_min_max(pos2(all.right() - wide, foot - cx.t.look.control_sm), pos2(all.right(), foot));
+        let what = |ui: &mut Ui| quiet_button(ui, &cx.t, tr(cx.lang, "home.what"));
+        let ask = ui.scope_builder(UiBuilder::new().max_rect(corner).layout(Layout::right_to_left(Align::Center)), what).inner;
+        again_press(ui, cx, scene, &ask);
+    }
+}
+
 /// The screen, in the window under the line of the connection.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, r: &Record, words: &Words) {
     let whole = ui.max_rect().width();
-    let clip = ui.clip_rect().height();
+    let clip = ui.clip_rect().height() - chrome::header_height(cx);
     if pages::aside(ui.ctx()) {
-        let (all, _) = ui.allocate_exact_size(vec2(whole, clip), Sense::hover());
-        let foot = all.bottom() - 34.0;
-        let top = foot - scene.words;
-        let wide = 344.0_f32.min(whole * 0.34);
-        let legend = ui.painter().layout(words.legend.clone(), FontId::proportional(cx.t.look.meta), cx.t.dim, wide);
-        let area = Rect::from_min_max(pos2(all.left() + ASIDE, all.top()), pos2(all.right(), top - 6.0));
-        // The near end of the figure is over the words, and under its far end is room for what a pillar is.
-        let room = Rect::from_min_max(pos2(area.left() + 20.0, all.top() + 26.0), area.max);
-        picture(ui, cx, scene, look, [area, room], r, words);
-        ui.painter().galley(pos2(all.right() - legend.size().x, foot - legend.size().y - 2.0).round(), legend, cx.t.dim);
-        let place = Rect::from_min_max(pos2(all.left(), top), pos2(all.left() + (whole - wide - 32.0).min(760.0), all.bottom()));
-        let mut say = ui.new_child(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)));
-        words_and_presses(&mut say, cx, words, true);
-        let took = say.min_rect().height();
-        keep(ui, scene, whole, words, took);
+        wide(ui, cx, scene, look, r, words, clip);
         return;
     }
     let foot = 18.0;

@@ -12,7 +12,8 @@
 //! ```text
 //! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang en|ko]
 //!              [--theme system|dark|light] [--expert on|off] [--size WxH]
-//!              [--manual PAGE] [--look standard|anon]
+//!              [--manual PAGE] [--look DIR|standard] [--wear DIR]
+//! 333-standard --check-look DIR   (says what is wrong in a look: v3/spec/look.md)
 //! 333-standard --version
 //! 333-standard [--home DIR] --tell | --update-now | --settle   (no window: see
 //!              n333_standard::update)
@@ -24,8 +25,8 @@
 
 use n333_standard::catalog::{Lang, say, tr};
 use n333_standard::prefs::Prefs;
-use n333_standard::ui::look::{Look, STANDARD};
 use n333_standard::ui::theme::Theme;
+use n333_standard::wear::{self, Start};
 use n333_standard::{app, link, update};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -50,7 +51,7 @@ struct Args {
     /// What to do instead of opening a window.
     unseen: Option<fn(&std::path::Path, &std::path::Path)>,
     manual: Option<String>,
-    look: &'static Look,
+    look: Start,
 }
 
 /// The `333-nano` beside this program, else the one on the PATH.
@@ -66,7 +67,8 @@ fn size(word: &str) -> Option<[f32; 2]> {
 
 fn args() -> Result<Args, String> {
     let home = n333_modkit::os::user_home().map(|h| h.join(".333-nano")).unwrap_or_else(|| PathBuf::from(".333-nano"));
-    let mut a = Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None, unseen: None, manual: None, look: &STANDARD };
+    let mut a =
+        Args { home, nano: nano_beside(), start: true, lang: None, theme: None, expert: None, size: None, unseen: None, manual: None, look: Start::Saved };
     let mut it = std::env::args().skip(1);
     while let Some(w) = it.next() {
         let mut value = || it.next().ok_or_else(|| w.clone());
@@ -78,7 +80,11 @@ fn args() -> Result<Args, String> {
             "--theme" => a.theme = Some(Theme::of_word(&value()?).ok_or_else(|| w.clone())?),
             "--expert" => a.expert = Some(value()? == "on"),
             "--size" => a.size = Some(size(&value()?).ok_or_else(|| w.clone())?),
-            "--look" => a.look = Look::of_word(&value()?).ok_or_else(|| w.clone())?,
+            "--look" => {
+                let word = value()?;
+                a.look = if word == "standard" { Start::Own } else { Start::Once(PathBuf::from(word)) };
+            }
+            "--wear" => a.look = Start::Try(PathBuf::from(value()?)),
             "--tell" => a.unseen = Some(update::tell),
             "--update-now" => a.unseen = Some(update::unseen),
             "--settle" => a.unseen = Some(update::settle),
@@ -103,6 +109,19 @@ fn viewport(title: &str, size: Option<[f32; 2]>) -> egui::ViewportBuilder {
         .with_icon(icon())
 }
 
+/// `--check-look DIR`: says what is wrong in a look and opens no window.
+fn check_look(lang: Lang) -> Option<ExitCode> {
+    let mut words = std::env::args_os().skip(1);
+    if let (Some(word), Some(dir), None) = (words.next(), words.next(), words.next())
+        && word == "--check-look"
+    {
+        let (lines, fine) = wear::checked(std::path::Path::new(&dir), lang);
+        println!("{}", lines.join("\n"));
+        return Some(if fine { ExitCode::SUCCESS } else { ExitCode::FAILURE });
+    }
+    None
+}
+
 fn main() -> ExitCode {
     // Asked by the program that installs, to see that this one runs here.
     if std::env::args().skip(1).eq(["--version"]) {
@@ -110,6 +129,9 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let lang = Lang::of_desktop();
+    if let Some(code) = check_look(lang) {
+        return code;
+    }
     let a = match args() {
         Ok(a) => a,
         Err(word) => {

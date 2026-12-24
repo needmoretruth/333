@@ -54,14 +54,14 @@ pub(super) fn draw(ui: &mut Ui, cx: &Cx<'_>, name: &str, alt: &str) {
 /// How far the movement is, 0 to 1 over a round; 1 once it rests.
 /// The corners of a small part of a figure, `radius` round in the shared design.
 const fn corner(t: &Tokens, radius: u8) -> Corner {
-    if t.look.round { Corner::Round(radius) } else { Corner::Cut(radius) }
+    if t.look.round { Corner::Round(radius) } else { t.look.nick(radius) }
 }
 
 /// A part of a figure: filled, with a line inside its edge.
 fn boxed(p: &Painter, corner: Corner, rect: Rect, fill: Color32, line: Stroke) {
     match corner {
         Corner::Round(_) => drop(p.rect(rect, corner.radius(), fill, line, StrokeKind::Inside)),
-        Corner::Cut(_) => {
+        Corner::Cut(..) => {
             corner.fill(p, rect, fill);
             corner.line(p, rect, line, StrokeKind::Inside);
         }

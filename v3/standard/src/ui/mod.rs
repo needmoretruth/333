@@ -1,7 +1,6 @@
 //! How the window looks: colours and sizes, fonts, the toolkit's theme, and the
 //! controls.
 
-pub mod anon;
 pub mod face;
 pub mod fonts;
 pub mod logo;

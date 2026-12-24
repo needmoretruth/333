@@ -3,12 +3,11 @@
 
 use super::super::Cx;
 use super::record::Record;
-use crate::catalog::{Lang, count, say, tr};
+use crate::catalog::{Lang, count, fill, say, tr};
 use crate::clock;
 use crate::entry::Pick;
 use crate::link::{Node, Order};
 use crate::status::{Round, Status, Touch};
-use crate::ui::look::Picture;
 use egui::Ui;
 
 /// Seconds without finding anyone after which the screen says so.
@@ -258,7 +257,7 @@ fn own_words(cx: &Cx<'_>, stage: &Stage, s: &Status) -> String {
 /// Whether the look says what happens now and leaves the rest to the answers
 /// under "What is 333?".
 const fn brief(cx: &Cx<'_>) -> bool {
-    matches!(cx.t.look.picture, Picture::Pillars(_))
+    cx.t.look.brief
 }
 
 /// The same, and how often all pray: a line each where the window has room for lines.
@@ -290,7 +289,7 @@ impl Words {
     pub(super) fn of(cx: &Cx<'_>, stage: &Stage, r: &Record, mine: bool, drawn: (usize, usize), wide: bool) -> Self {
         let trouble = Self::trouble(cx, stage);
         let lang = cx.lang;
-        let mut own = tr(lang, cx.t.look.says("home.light_mine")).to_string();
+        let mut own = cx.t.look.says(lang, "light-mine").to_string();
         if cx.snap.prayers.len() > super::paint::PRAYERS {
             own = format!("{own} {}", tr(lang, "home.last_333"));
         }
@@ -320,9 +319,9 @@ impl Words {
         if meanwhile(s).is_none() && !brief(cx) {
             lines.push(tr(lang, "home.goes_on").into());
         }
-        let mut legend = tr(lang, cx.t.look.says("home.light")).to_string();
+        let mut legend = cx.t.look.says(lang, "light").to_string();
         if !s.exact && brief(cx) {
-            legend = format!("{legend} {}", say(lang, cx.t.look.says("home.sample"), &[&count(known as u64)]));
+            legend = format!("{legend} {}", fill(cx.t.look.says(lang, "sample"), &[&count(known as u64)]));
         } else if !s.exact {
             lines.push(say(lang, "home.sample", &[&count(known as u64)]));
         }
@@ -330,10 +329,11 @@ impl Words {
             legend = format!("{legend} {}", tr(lang, "home.light_me"));
         }
         if late > 0 && (known > super::graph::WORDED || !wide) {
-            legend = format!("{legend} {}", counted(lang, cx.t.look.says("home.late_one"), cx.t.look.says("home.late"), late as u64));
+            legend = format!("{legend} {}", fill(cx.t.look.says(lang, if late == 1 { "late-one" } else { "late" }), &[&count(late as u64)]));
         }
-        if brief(cx) && wide && s.names.iter().any(|n| n.took) {
-            legend = format!("{legend} {}", tr(lang, "pillar.path"));
+        let path = cx.t.look.says(lang, "path");
+        if !path.is_empty() && wide && s.names.iter().any(|n| n.took) {
+            legend = format!("{legend} {path}");
         }
         Self { title: together(lang, s), prayer: true, lines, legend, ..Self::default() }
     }

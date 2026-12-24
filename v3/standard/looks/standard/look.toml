@@ -1,0 +1,182 @@
+# The look 333 Standard has when no other is worn, in the format of any look
+# (v3/spec/look.md). Its colours, sizes and corners are those of the shared
+# design of the NMT sites (src/ui/shared.rs); a test compares the two.
+
+format = 1
+
+[light]
+page = "#f4f3f1"
+card = "#fdfcfb"
+fill = "#e7e6e4"
+fill-strong = "#dcdbd9"
+line = "#d7d6d4"
+line-strong = "#b9b7b5"
+line-control = "#848280"
+text = "#181614"
+text-soft = "#48443f"
+text-faint = "#706e6c"
+text-inverse = "#f4f3f1"
+accent = "#fe7303"
+accent-line = "#e53c01"
+accent-text = "#a33007"
+on-accent = "#1c1208"
+accent-glow = "#fe730333"
+focus = "#e53c01"
+picked = "#ffffff"
+picked-line = "#747270"
+wait-text = "#84610d"
+wait-fill = "#faf2e2"
+wait-line = "#f4e0b2"
+bad-text = "#b42d35"
+bad-fill = "#fae5e4"
+good-dot = "#2fbf71"
+wait-dot = "#e5b23c"
+bad-dot = "#e5484d"
+planes = ["#feae1f", "#fe970f", "#fe7303", "#fe5401", "#e53c01"]
+shadow = [
+    { x = 0, y = 1, blur = 2, spread = 0, colour = "#1c16130d" },
+    { x = 0, y = 2, blur = 6, spread = -2, colour = "#1c16130f" },
+]
+button-shadow = [
+    { inside = true, x = 0, y = 1, blur = 0, spread = 0, colour = "#ffffff47" },
+    { x = 0, y = 10, blur = 22, spread = -14, colour = "#e53c01bf" },
+]
+button-shadow-pressed = [
+    { inside = true, x = 0, y = 1, blur = 0, spread = 0, colour = "#ffffff33" },
+    { x = 0, y = 4, blur = 10, spread = -8, colour = "#e53c01b3" },
+]
+page-light = [0, 0.05]
+
+[light.picture]
+ground = "#f4f3f1"
+deep = "#fe5401"
+bright = "#fe970f"
+heart = "#e53c01"
+off = "#706e6c"
+mine-off = "#706e6c"
+seat = "#181614"
+tray = "#e7e6e4"
+pill = "#fdfcfb"
+pill-line = "#747270"
+pill-text = "#181614"
+quote = "#a33007"
+seats = 0.17
+haze = [0, 0, 0]
+
+[dark]
+page = "#1a1614"
+card = "#25211e"
+fill = "#f2ece40f"
+fill-strong = "#f2ece41c"
+line = "#36322f"
+line-strong = "#504c48"
+line-control = "#827d78"
+text = "#f2ece4"
+text-soft = "#bfb8b0"
+text-faint = "#9c9691"
+text-inverse = "#1a1614"
+accent = "#fe7303"
+accent-line = "#fe5401"
+accent-text = "#fe970f"
+on-accent = "#1c1208"
+accent-glow = "#fe970f4d"
+focus = "#fe970f"
+picked = "#45413e"
+picked-line = "#938d88"
+wait-text = "#f0cc6e"
+wait-fill = "#3e3422"
+wait-line = "#6e5829"
+bad-text = "#ef9a9e"
+bad-fill = "#3e2624"
+good-dot = "#2fbf71"
+wait-dot = "#e5b23c"
+bad-dot = "#e5484d"
+planes = ["#feae1f", "#fe970f", "#fe7303", "#fe5401", "#e53c01"]
+shadow = [
+    { x = 0, y = 1, blur = 2, spread = 0, colour = "#0000006b" },
+    { x = 0, y = 2, blur = 8, spread = -2, colour = "#0000005c" },
+]
+button-shadow = [
+    { inside = true, x = 0, y = 1, blur = 0, spread = 0, colour = "#ffffff3d" },
+    { x = 0, y = 10, blur = 26, spread = -14, colour = "#fe540199" },
+]
+button-shadow-pressed = [
+    { inside = true, x = 0, y = 1, blur = 0, spread = 0, colour = "#ffffff2e" },
+    { x = 0, y = 4, blur = 12, spread = -8, colour = "#fe54018c" },
+]
+page-light = [0.11, 0.09]
+
+[dark.picture]
+ground = "#0c0a09"
+deep = "#ff7a28"
+bright = "#ffc886"
+heart = "#fff6e8"
+off = "#80746b"
+mine-off = "#968a80"
+seat = "#cebaaa"
+tray = "#1e1a17"
+pill = "#523320"
+pill-line = "#00000000"
+pill-text = "#ffe7d5"
+quote = "#ffaa60"
+seats = 0.2
+haze = [0.135, 0.062, 0.022]
+
+[size]
+text = 16
+label = 14
+small = 13
+section = 18
+figure = 32.8
+title = 20.24
+page-title = 28
+sentence = [32, 24]
+row = 56
+control = 44
+control-small = 36
+header = 60
+section-gap = 32
+card-margin = 20
+page-width = 704
+line = 1
+
+[corner]
+style = "round"
+card = 16
+button = 12
+small = 8
+
+[font]
+# The fonts the app carries; a look names files of its own folder.
+text = ["app:text"]
+medium = ["app:medium"]
+strong = ["app:strong"]
+mono = ["app:mono"]
+
+[frame]
+menu = "top"
+connection = "words"
+rows = "card"
+heads = "card"
+marks = "round"
+accent = "planes"
+emphasis = "weight"
+sentences = "full"
+
+[three]
+# The 3 of IBM Plex Sans KR Bold (SIL Open Font License 1.1).
+outline = "M246 288Q302 288 327.5 266.5Q353 245 353 213L353 206Q353 168 328.5 145Q304 122 259 122Q217 122 180 143.5Q143 165 117 205L23 117Q43 91 66 69.5Q89 48 118 32.5Q147 17 183 8.5Q219 0 264 0Q320 0 365.5 13Q411 26 443.5 50.5Q476 75 493.5 109Q511 143 511 185Q511 218 500.5 245Q490 272 471.5 292Q453 312 429 324.5Q405 337 378 342L378 348Q409 354 435.5 367.5Q462 381 481.5 402Q501 423 512 451.5Q523 480 523 516Q523 563 504 601Q485 639 450 666Q415 693 366 707.5Q317 722 258 722Q205 722 164 711Q123 700 92.5 681.5Q62 663 39.5 639Q17 615 0 588L111 502Q134 545 167.5 572.5Q201 600 258 600Q309 600 337.5 574.5Q366 549 366 505L366 499Q366 456 333.5 434.5Q301 413 244 413L181 413L181 288Z"
+between = 0.12
+
+[picture]
+kind = "lights"
+waits = "around"
+drag = "pull"
+shape = "round"
+size = 1
+glow = 1
+flight = 1.15
+after = 0.14
+arrival = 0.9
+spring = 46
+still = 7.4

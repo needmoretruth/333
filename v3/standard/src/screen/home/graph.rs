@@ -567,8 +567,7 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::anon::ANON;
-    use crate::ui::look::{Look, STANDARD};
+    use crate::ui::look::{Look, file, standard};
 
     fn names(n: usize, praying: usize) -> Arc<Vec<Name>> {
         Arc::new(
@@ -579,7 +578,7 @@ mod tests {
     }
 
     fn graph() -> Graph {
-        graph_of(&STANDARD)
+        graph_of(standard())
     }
 
     fn graph_of(look: &Look) -> Graph {
@@ -642,7 +641,7 @@ mod tests {
 
     #[test]
     fn a_quick_screen_sees_a_movement_to_its_end() {
-        for look in [&STANDARD, &ANON] {
+        for look in [standard(), &file::of_text("format = 1\n[picture]\nkind = \"pillars\"\n")] {
             let mut g = graph_of(look);
             g.take(&shown(&names(4, 3), 7));
             g.take(&shown(&names(4, 0), 8));
@@ -667,7 +666,7 @@ mod tests {
 
     #[test]
     fn a_pillar_stays_where_it_stands_and_rises_as_high_as_it_prayed() {
-        let mut g = graph_of(&ANON);
+        let mut g = graph_of(&file::of_text("format = 1\n[picture]\nkind = \"pillars\"\n"));
         let names = |praying: usize| {
             let mut n = (*names(4, praying)).clone();
             for (n, present) in n.iter_mut().zip([333, 0, 111, 222]) {

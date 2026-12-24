@@ -8,6 +8,7 @@ use super::{Cx, backup, chrome, explained, heads, manual, me, names, read, share
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::logo;
+use crate::ui::look::{Heads, Picture};
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, card, divider, edge_button, section};
 use egui::{Align, FontFamily, Id, Rect, RichText, Ui, vec2};
@@ -105,7 +106,7 @@ pub(super) fn aside(ctx: &egui::Context) -> bool {
 /// Draws the open page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
-    let line = chrome::is_line(&cx.t);
+    let line = !chrome::has_header(cx);
     // The ways that are always there lead back from a page of their own.
     let deep = matches!(page, Page::Share | Page::Read | Page::Backup | Page::Update);
     ui.add_space(if line && !deep { 20.0 } else { 12.0 });
@@ -133,7 +134,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Page::Way => way::show(ui, cx),
         Page::Settings => {
             heads::title(ui, cx, "home.settings");
-            if chrome::is_line(&cx.t) {
+            if cx.t.look.heads != Heads::Card {
                 ui.add_space(f32::from(cx.t.look.card_x) + 8.0);
             }
             super::settings(ui, cx);
@@ -189,9 +190,12 @@ const LISTED: usize = 333;
 fn believers(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     heads::title(ui, cx, "home.believers");
-    if chrome::is_line(&t) {
+    if t.look.heads != Heads::Card {
         ui.add_space(16.0);
-        widgets::para(ui, &t, tr(lang, "pillar.light"));
+    }
+    if t.look.heads == Heads::Drawing {
+        let said = if matches!(t.look.picture, Picture::Pillars(_)) { t.look.says(lang, "light") } else { tr(lang, "pillar.light") };
+        widgets::para(ui, &t, said);
     }
     let Some(s) = cx.snap.status.as_ref() else { return };
     let all = s.believers.unwrap_or(if s.exact { s.active } else { s.estimate });

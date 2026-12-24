@@ -4,7 +4,6 @@
 //! Mono for node names and addresses. `n333-pack fonts` builds them. No system
 //! font is read, so the window looks the same on every desktop.
 
-use super::look::Look;
 use egui::{FontData, FontDefinitions, FontFamily};
 use std::sync::Arc;
 
@@ -15,12 +14,9 @@ const HANGUL: &[u8] = include_bytes!("../../fonts/PlexKR-400.ttf");
 const HANGUL_MEDIUM: &[u8] = include_bytes!("../../fonts/PlexKR-500.ttf");
 const HANGUL_STRONG: &[u8] = include_bytes!("../../fonts/PlexKR-600.ttf");
 const MONO: &[u8] = include_bytes!("../../fonts/Mono-400.ttf");
-const ORBIT: &[u8] = include_bytes!("../../fonts/Orbit-400.ttf");
-const CHAKRA: &[u8] = include_bytes!("../../fonts/Chakra-400.ttf");
-const PLEX_MONO: &[u8] = include_bytes!("../../fonts/PlexMono-400.ttf");
 
-/// The name a look calls each file by, and the file.
-const FILES: [(&str, &[u8]); 10] = [
+/// The name each file is called by, and the file.
+const FILES: [(&str, &[u8]); 7] = [
     ("text", TEXT),
     ("text-medium", TEXT_MEDIUM),
     ("text-strong", TEXT_STRONG),
@@ -28,10 +24,32 @@ const FILES: [(&str, &[u8]); 10] = [
     ("hangul-medium", HANGUL_MEDIUM),
     ("hangul-strong", HANGUL_STRONG),
     ("mono", MONO),
-    ("orbit", ORBIT),
-    ("chakra", CHAKRA),
-    ("plex-mono", PLEX_MONO),
 ];
+
+/// The families of a look as its file names them, and the app's own fonts of each:
+/// the first that has a letter draws it, so they stand behind a look's.
+pub(super) const FAMILIES: [(&str, &[&str]); 4] = [
+    ("text", &["text", "hangul"]),
+    ("medium", &["text-medium", "hangul-medium", "hangul"]),
+    ("strong", &["text-strong", "hangul-strong", "hangul"]),
+    ("mono", &["mono", "text", "hangul"]),
+];
+
+/// The app's own fonts of the family `name`.
+pub(super) fn carried(name: &str) -> Option<&'static [&'static str]> {
+    FAMILIES.iter().find(|(n, _)| *n == name).map(|(_, names)| *names)
+}
+
+/// The file called `name`.
+pub(super) fn bytes(name: &str) -> Option<&'static [u8]> {
+    FILES.iter().find(|(n, _)| *n == name).map(|(_, b)| *b)
+}
+
+/// The app's own text, whatever look is worn: for what must be read in any.
+#[must_use]
+pub fn plain() -> FontFamily {
+    FontFamily::Name("plain".into())
+}
 
 /// The semibold family (600): headings, the state line, figures.
 #[must_use]
@@ -53,18 +71,26 @@ pub fn figure() -> FontFamily {
     strong()
 }
 
-/// Every family of `look`, and the fonts they need.
-#[must_use]
-pub fn definitions(look: &Look) -> FontDefinitions {
-    let mut fonts = FontDefinitions::empty();
-    let f = &look.faces;
-    for (family, names) in [(FontFamily::Proportional, f.text), (medium(), f.medium), (strong(), f.strong), (FontFamily::Monospace, f.mono)] {
-        for (name, bytes) in FILES.iter().filter(|(n, _)| names.contains(n)) {
-            fonts.font_data.entry((*name).into()).or_insert_with(|| Arc::new(FontData::from_static(bytes)));
-        }
-        fonts.families.insert(family, names.iter().map(|n| (*n).to_string()).collect());
+/// `fonts` with the app's own behind them, in these `families` ([`FAMILIES`]).
+pub(super) fn with(mut fonts: FontDefinitions, families: Vec<Vec<String>>) -> FontDefinitions {
+    for (name, bytes) in FILES {
+        fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
+    }
+    let own = FAMILIES.map(|(_, names)| names.iter().map(|n| (*n).to_string()).collect::<Vec<_>>());
+    let [text, ..] = own.clone();
+    fonts.families.insert(plain(), text);
+    let all = [FontFamily::Proportional, medium(), strong(), FontFamily::Monospace];
+    let mut given = families.into_iter();
+    for (family, names) in all.into_iter().zip(own) {
+        fonts.families.insert(family, given.next().filter(|n| !n.is_empty()).unwrap_or(names));
     }
     fonts
+}
+
+/// The fonts of the app's own look.
+#[must_use]
+pub fn own() -> FontDefinitions {
+    with(FontDefinitions::empty(), Vec::new())
 }
 
 #[cfg(test)]
@@ -80,14 +106,6 @@ mod tests {
         out
     }
 
-    #[test]
-    fn every_look_names_fonts_there_are() {
-        for look in [&super::super::look::STANDARD, &super::super::anon::ANON] {
-            let made = definitions(look);
-            assert!(made.families.values().flatten().all(|n| made.font_data.contains_key(n)), "{}", look.word);
-        }
-    }
-
     /// The medium and semibold faces keep only the syllables of the window's
     /// words (a smaller package), so a new Korean word needs `n333-pack fonts`
     /// again: else it shows in the regular weight where the rest is heavier.
@@ -100,9 +118,8 @@ mod tests {
                 catalog.push_str(&crate::manual::words(b));
             }
         }
-        assert_eq!(lacks(ORBIT, &catalog), Vec::<char>::new(), "the second look draws them all in its own face");
-        // What only a look with pillars says is never in these.
-        let catalog: String = catalog.lines().filter(|l| !l.starts_with("pillar.")).collect();
+        // What only another look says, and what is said of looks, is in the regular face.
+        let catalog: String = catalog.lines().filter(|l| !l.starts_with("pillar.") && !l.starts_with("looks.")).collect();
         assert!(lacks(HANGUL, "가힣똠").is_empty(), "the regular face keeps every syllable");
         assert_eq!(lacks(HANGUL_STRONG, &catalog), Vec::<char>::new(), "run n333-pack fonts again");
         assert_eq!(lacks(HANGUL_MEDIUM, &catalog), Vec::<char>::new(), "run n333-pack fonts again");

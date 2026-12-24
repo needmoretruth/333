@@ -1,0 +1,154 @@
+# A quiet instrument in cold dark or cold paper, one orange line through it.
+# The format: v3/spec/look.md
+format = 1
+
+[light]
+page = "#e3e8e8"
+card = "#eef2f2"
+fill = "#d5dddd"
+fill-strong = "#c2cdce"
+line = "#bfcacb"
+line-strong = "#97a8ab"
+line-control = "#667a7e"
+text = "#10191c"
+text-soft = "#435458"
+text-faint = "#54666a"
+text-inverse = "#e3e8e8"
+accent = "#c74a08"
+accent-line = "#a83d05"
+accent-text = "#ae3f05"
+on-accent = "#ffffff"
+accent-glow = "#c74a083c"
+focus = "#10191c"
+picked = "#b9c6c8"
+picked-line = "#667a7e"
+wait-text = "#775200"
+wait-fill = "#f0e4bd"
+wait-line = "#c9a94a"
+bad-text = "#ab1f16"
+bad-fill = "#f3d5d0"
+good-dot = "#217d5b"
+wait-dot = "#b88300"
+bad-dot = "#d02b1f"
+planes = ["#f08a4a", "#d95c18", "#c74a08", "#a83d05", "#853004"]
+# Nothing floats: what lies over something else has an edge.
+shadow = []
+button-shadow = []
+button-shadow-pressed = []
+page-light = [0, 0]
+
+[light.picture]
+pillar = "#17343b"
+tip = "#c74a08"
+mine = "#c74a08"
+heart = "#c74a08"
+ground = "#4b5c60"
+
+[dark]
+page = "#0a1013"
+card = "#101a1e"
+fill = "#162329"
+fill-strong = "#223238"
+line = "#1e2c32"
+line-strong = "#3a4e55"
+line-control = "#627c83"
+text = "#e4ecec"
+text-soft = "#9badb0"
+text-faint = "#7f9296"
+text-inverse = "#0a1013"
+accent = "#ff9a4d"
+accent-line = "#ff9a4d"
+accent-text = "#ffa45c"
+on-accent = "#0a1013"
+accent-glow = "#ff9a4d46"
+focus = "#ffd9b0"
+picked = "#223238"
+picked-line = "#627c83"
+wait-text = "#f0c255"
+wait-fill = "#211d10"
+wait-line = "#5e4e1e"
+bad-text = "#ff8376"
+bad-fill = "#2c1514"
+good-dot = "#6fc9a0"
+wait-dot = "#e8b33c"
+bad-dot = "#ff5a48"
+planes = ["#ffd0a0", "#ffb373", "#ff9a4d", "#e67c2e", "#a8551a"]
+# Nothing floats: what lies over something else has an edge.
+shadow = []
+button-shadow = []
+button-shadow-pressed = []
+page-light = [0, 0]
+
+[dark.picture]
+pillar = "#9fc4c9"
+tip = "#ffc48a"
+mine = "#ff9a4d"
+heart = "#fff0dd"
+ground = "#8fa0a3"
+
+[size]
+text = 16
+label = 14.5
+small = 13.5
+section = 20
+figure = 40
+title = 30
+page-title = 34
+sentence = [34, 25]
+row = 60
+control = 44
+control-small = 36
+header = 48
+section-gap = 44
+card-margin = 22
+page-width = 680
+line = 1
+
+[corner]
+style = "cut"
+cut = ["top-left", "bottom-right"]
+card = 14
+button = 9
+small = 6
+
+[font]
+# Chakra Petch for Latin, Orbit for Hangul, IBM Plex Mono for the names of nodes
+# (SIL Open Font License 1.1, the texts are beside them).
+text = ["Chakra-400.ttf", "Orbit-400.ttf"]
+medium = ["Chakra-400.ttf", "Orbit-400.ttf"]
+strong = ["Chakra-400.ttf", "Orbit-400.ttf"]
+mono = ["PlexMono-400.ttf"]
+
+[frame]
+menu = "side"
+connection = "line"
+rows = "rail"
+heads = "drawing"
+marks = "square"
+accent = "flat"
+emphasis = "ink"
+sentences = "short"
+
+[three]
+# The 3 of Chakra Petch Bold, a little narrower so that three stand together as one figure.
+outline = "M0 592L0 482L116.9 482L116.9 551L145.3 584L300 584L328.3 551L328.3 438L300.8 406L128.9 406L128.9 290L300.8 290L328.3 258L328.3 149L300 116L150.4 116L122 149L122 218L5.2 218L5.2 108L98 0L352.4 0L445.2 108L445.2 298L401.4 348L445.2 399L445.2 592L352.4 700L92.8 700Z"
+between = 0.121
+
+[picture]
+kind = "pillars"
+drag = "turn"
+wide = [-0.36, 0.8, 2.75]
+narrow = [-0.86, 0.86, 3.1]
+height-few = 0.62
+height-many = 0.15
+flight = 1
+after = 0.1
+arrival = 1.4
+spring = 52
+still = 7
+
+[words.en]
+path = "The orange lines are the way my prayer went."
+
+[words.ko]
+path = "주황색 선은 내 기도가 간 길입니다."

@@ -26,9 +26,9 @@ pub mod update;
 mod vpn;
 mod way;
 
-use crate::catalog::{Lang, tr};
+use crate::catalog::{Lang, say, tr};
 use crate::link::{Order, Snapshot};
-use crate::ui::look::Hold;
+use crate::ui::look::{Hold, Picture};
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, card, para, row, segments, theme_switch};
 use draft::Draft;
@@ -61,6 +61,10 @@ pub struct Cx<'a> {
     pub orders: Vec<Order>,
     /// How far the ring of the state light has grown, while it grows.
     pub ring: Option<f32>,
+    /// The known look by its name, and whether it is worn.
+    pub worn: Option<(String, bool)>,
+    /// What the user asked of the look this frame.
+    pub ask: Option<crate::wear::Ask>,
     /// Where the machine appears to be, from its time zone (the Tor warning).
     pub guess: Option<&'a crate::country::Guess>,
 }
@@ -151,25 +155,26 @@ fn section_explained(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
     manual::under(ui, cx, key);
 }
 
-/// Draws the parts of the window around the page that a look with a line has: that
-/// line, and the ways along the foot of a narrow window or down the left of a wide
-/// one. How far from the left the page begins.
+/// Draws what a look has around the page: the line of the connection across the top,
+/// and the ways along the foot. How far from the left the page begins, beside the
+/// ways down there.
 pub fn around(ui: &mut Ui, cx: &mut Cx<'_>) -> f32 {
     let t = cx.t;
-    if !chrome::is_line(&t) {
-        return 0.0;
-    }
     let bar = |height: f32| egui::Panel::top("line").exact_size(height).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(t.ground));
-    bar(t.look.header + if ui.available_width() < 700.0 { 8.0 } else { 0.0 }).show(ui, |ui| chrome::line(ui, cx));
-    if first::wanted(cx) || backup::fresh(cx) {
-        return 0.0;
+    if t.look.connection {
+        bar(t.look.header + if ui.available_width() < 700.0 { 8.0 } else { 0.0 }).show(ui, |ui| chrome::line(ui, cx));
     }
-    if !pages::aside(ui.ctx()) {
+    if chrome::at_foot(ui, cx) {
         let foot = egui::Panel::bottom("ways").exact_size(56.0).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(t.ground));
         foot.show(ui, |ui| chrome::below(ui, cx));
-        return 0.0;
     }
-    ASIDE
+    if chrome::beside(ui, cx) { ASIDE } else { 0.0 }
+}
+
+/// Whether the first screen's picture goes on behind the ways beside it.
+#[must_use]
+pub const fn picture_behind(t: &Tokens) -> bool {
+    matches!(t.look.picture, Picture::Pillars(_))
 }
 
 /// The ways down the left, over what the page drew there.
@@ -226,6 +231,14 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
     card(ui, &t, |ui| {
         let name = tr(cx.lang, "home.look");
         row(ui, t.look.row, |ui| drop(widgets::line(ui, RichText::new(name).size(t.look.text))), |ui| look(ui, cx));
+        // A look that was brought here can be taken off and put on where the theme is.
+        if let Some((name, on)) = cx.worn.clone() {
+            widgets::divider(ui, &t);
+            let (name, about) = (say(cx.lang, "looks.row", &[&name]), say(cx.lang, "looks.row.about", &[crate::wear::KEY]));
+            if setting(ui, cx, &name, &about, |ui| widgets::switch(ui, &t, Id::unique("worn"), on, true, &name).clicked()) {
+                cx.ask = Some(crate::wear::Ask::On(!on));
+            }
+        }
     });
     update::door(ui, cx);
     modules::list(ui, cx);
@@ -305,7 +318,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     // Rows of text and switches keep to a width that reads; the first screen and the header take the window's.
     let mut right = 0.0;
     // Beside the ways down the left a page begins at them, not in the middle.
-    let asides = chrome::is_line(&t) && pages::aside(ui.ctx()) && !first::wanted(cx) && !backup::fresh(cx);
+    let asides = chrome::beside(ui, cx);
     let mut column = |ui: &mut Ui, most: f32, add: &mut dyn FnMut(&mut Ui)| {
         let width = whole.min(most);
         // What the manual says of a row stands beside a page of rows.
@@ -325,7 +338,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.spacing_mut().item_spacing.y = 0.0;
         // A home without an identity makes one here first.
         let first = first::wanted(cx);
-        if !chrome::is_line(&t) {
+        if chrome::has_header(cx) {
             column(ui, f32::INFINITY, &mut |ui| header(ui, cx));
         }
         // The backup of a name just made comes before everything else.
