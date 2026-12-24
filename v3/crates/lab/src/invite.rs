@@ -143,7 +143,7 @@ pub(crate) fn invitation(run: &Run, i: usize, onion: bool) -> io::Result<String>
     let t = Instant::now();
     loop {
         let line = run.nano(None, &run.home(i), &["invite"]).unwrap_or_default().trim().to_string();
-        if line.starts_with("3331") && line.contains(".onion") == onion {
+        if line.starts_with("333") && line.contains(".onion") == onion {
             return Ok(line);
         }
         if t.elapsed() > Duration::from_secs(60) {

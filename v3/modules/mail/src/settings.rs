@@ -66,7 +66,16 @@ const MB: u64 = 1_000_000;
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { believers: false, work: crate::core::USUAL, receipts: true, tell: "ask", room: 256 * MB, traffic: 2000 * MB, names: BTreeMap::new(), plugins: BTreeMap::new() }
+        Self {
+            believers: false,
+            work: crate::core::USUAL,
+            receipts: true,
+            tell: "ask",
+            room: 256 * MB,
+            traffic: 2000 * MB,
+            names: BTreeMap::new(),
+            plugins: BTreeMap::new(),
+        }
     }
 }
 
@@ -174,7 +183,8 @@ impl Settings {
     /// The name meant by a 333 name or by what the user calls it, whose spaces are
     /// written `_` where more words follow.
     pub(crate) fn meant(&self, text: &str) -> Option<Identity> {
-        Identity::parse(text)
+        Identity::typed(text)
+            .ok()
             .or_else(|| self.names.iter().find(|(_, n)| n.word.as_deref().is_some_and(|w| w == text || w.replace(' ', "_") == text)).map(|(id, _)| *id))
     }
 }

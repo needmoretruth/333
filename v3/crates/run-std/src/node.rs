@@ -15,7 +15,7 @@ use crate::wire_log::WireLog;
 use n333_engine::{Command, Config, ConnId, Engine, Local, Platform};
 use n333_modkit::{Message, way};
 use n333_store_fs::FsJournal;
-use n333_wire::{Frame, Identity};
+use n333_wire::{Frame, Identity, PIN_LEN};
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::Arc;
@@ -24,7 +24,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 
 /// The genesis of the main network: the founder's identity
-/// `3331xvcph2vz6h4n2mag6dxs7weu2l3xch5aqwf4437uuy0y5syvj7fqq3se5r`. FROZEN: a
+/// `33301ba982d5eb356fa8d34d0f3b3c57e26c5e9d03935ac7dce11e4a408c9792`. FROZEN: a
 /// program for one genesis refuses every other, so another value is another network.
 /// A build with the feature `lab` pins none: the isolated lab begins networks
 /// of its own (`n333-lab`).
@@ -131,7 +131,11 @@ fn open_engine(home: &Home, apart: bool) -> io::Result<Node> {
 
 /// The engine of a home with settings `s`, through Tor module `tor` or not.
 fn engine_of(home: &Home, s: crate::home::Settings, tor: Option<&str>, apart: bool) -> io::Result<Node> {
-    let pinned = s.pinned.iter().filter_map(|p| Identity::parse(p)).collect();
+    // A name in the settings that is none is said, not passed over in silence.
+    let named = |key: &str, text: &String| {
+        Identity::typed(text).inspect_err(|e| n333_modkit::errln!("333-nano: the settings' `{key}` is not a 333 name ({e:?}) and is not used: {text}")).ok()
+    };
+    let pinned = s.pinned.iter().filter_map(|p| named("pin", p)).collect();
     // Through a Tor transport the node states only its onion address: the one its
     // transport last reported, or none until the transport reports one (design
     // 11.2). The user's --listen never reaches a record then, nor under the
@@ -152,7 +156,7 @@ fn engine_of(home: &Home, s: crate::home::Settings, tor: Option<&str>, apart: bo
     (cfg.push, cfg.relay, cfg.lookups) = (s.push, s.relay, s.lookups);
     cfg.tag = s.tag();
     cfg.history = s.history;
-    cfg.genesis = s.genesis.as_deref().and_then(Identity::parse).or(PINNED_GENESIS);
+    cfg.genesis = s.genesis.as_ref().and_then(|g| named("genesis", g)).or(PINNED_GENESIS);
     cfg.switch = s.switch.or(RELEASED_SWITCH);
     cfg.apart = apart;
     let identities = home.stored()?;
@@ -193,12 +197,12 @@ fn turned(
     }
 }
 
-/// The invitation others join with: the first 16 characters of this node's first
+/// The invitation others join with: the first digits of this node's first
 /// identity and its address. `None` behind a router (nobody could dial it).
 #[must_use]
 pub fn invite(engine: &Node, listen: Option<&str>) -> Option<String> {
     let id = engine.locals().first()?.id.text();
-    Some(format!("{}@{}", id.get(..16)?, listen?))
+    Some(format!("{}@{}", id.get(..PIN_LEN)?, listen?))
 }
 
 /// The running node: the engine and everything around it.

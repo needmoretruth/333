@@ -336,7 +336,7 @@ fn late(run: &mut Run, base: &[&str], all: &[usize], old: &[String], next: &[Str
 
 /// The first characters of a name, for the printout.
 pub(crate) fn short(id: &str) -> &str {
-    id.get(..12).unwrap_or(id)
+    n333_wire::name_start(id)
 }
 
 /// Whether every count in `now` (`[at][of]`, but one's own) is at least the

@@ -16,6 +16,7 @@
 use crate::netns::{self, LAN, link_bytes, open_host};
 use crate::run::{Run, pause};
 use crate::scene::NO_DEFAULTS;
+use crate::switch::short;
 use n333_wire::Kind;
 use std::io;
 use std::path::Path;
@@ -193,7 +194,7 @@ fn rotation(run: &mut Run, w: &[usize], (o, t): (usize, usize), id: &str, backup
         false => crate::switch::followed(run, i, id) == now,
     };
     if now != id {
-        println!("ROTATE the owner moved to a new name {} (was {})", &now[..12.min(now.len())], &id[..12.min(id.len())]);
+        println!("ROTATE the owner moved to a new name {} (was {})", short(&now), short(id));
     }
     println!("ROTATE every watcher holds the rotation {} after the owner started again", shown(run.until_all(w, rotated)));
     println!("ROTATE the thief's node holds it {}", shown(run.until_all(&[t], rotated)));

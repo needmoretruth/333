@@ -1,5 +1,5 @@
 //! Marks of names with more 3s (`n333-lab mark BIN DIR`, spec/stable.md 4.4):
-//! `a` begins with a name whose hash starts with six 3s (`--threes 6`), `b`
+//! `a` begins with a name that starts with six 3s (`--threes 6`), `b`
 //! joins with a plain one, and `b`'s status shows `a` with its mark. Then the
 //! release names a switch: `a` searches ahead, on half a thread, for the name
 //! its crossing will make, `b` (no mark) searches nothing; at the switch `a`
@@ -36,15 +36,14 @@ pub(crate) fn mark_run(bin: &str, dir: &Path) -> io::Result<()> {
     result
 }
 
-/// The 3s the hash of the name `text` starts with.
+/// The 3s the name `text` starts with.
 fn threes(text: &str) -> u8 {
     Identity::parse(text).map_or(0, |i| i.threes())
 }
 
 /// The mark node `at`'s status table shows for `id` ("6 threes"), if any.
 fn mark_at(run: &Run, at: usize, id: &str) -> Option<String> {
-    let row = run.row(at, id)?;
-    row.split(", ").find_map(|p| p.trim().strip_suffix(" threes")?.rsplit(' ').next().map(|n| format!("{n} threes")))
+    run.row(at, id).map(|_| format!("{} threes", threes(id)))
 }
 
 /// The name node `i`'s status says it found ahead of the switch, once ready.

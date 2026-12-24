@@ -122,7 +122,7 @@ mod tests {
         let home = std::env::temp_dir().join(format!("n333-kept-{}", std::process::id()));
         fs::create_dir_all(&home).unwrap();
         assert_eq!(read(&home), None);
-        let out = home.join("333-backups").join("3331a.txt");
+        let out = home.join("333-backups").join("333a.txt");
         for (p, line, at) in
             [(Place::Folder, "a b c", Some(home.join(FILE))), (Place::Computer, out.to_str().unwrap(), Some(out.clone())), (Place::Nowhere, "", None)]
         {

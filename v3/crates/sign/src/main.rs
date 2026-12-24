@@ -232,7 +232,7 @@ fn verify(dir: &str, key: &str) -> Result<String, String> {
 /// The line of `crates/run-std/src/node.rs` that ties every program of a release to
 /// the network whose genesis is `text`.
 fn pin(text: &str) -> Result<String, String> {
-    let id = n333_wire::Identity::parse(text).ok_or("not an identity: the 62-letter text 333-nano prints (a typo fails its checksum)")?;
+    let id = n333_wire::Identity::typed(text).map_err(|_| "not an identity: the 64 hex digits 333-nano prints, which start with 333")?;
     let bytes: Vec<String> = id.0.iter().map(|b| format!("0x{b:02x}")).collect();
     Ok(format!("pub const PINNED_GENESIS: Option<Identity> = Some(Identity([{}]));", bytes.join(", ")))
 }
@@ -283,10 +283,10 @@ mod tests {
 
     #[test]
     fn the_pin_line_names_the_identity_it_was_given() {
-        let id = n333_wire::Identity([7u8; 32]);
+        let id = n333_wire::Identity([0x33u8; 32]);
         let line = pin(&id.text()).unwrap();
-        assert!(line.starts_with("pub const PINNED_GENESIS: Option<Identity> = Some(Identity([0x07, 0x07,"), "{line}");
-        assert_eq!(line.matches("0x07").count(), 32);
+        assert!(line.starts_with("pub const PINNED_GENESIS: Option<Identity> = Some(Identity([0x33, 0x33,"), "{line}");
+        assert_eq!(line.matches("0x33").count(), 32);
         assert!(pin("333qtypo").is_err());
     }
 

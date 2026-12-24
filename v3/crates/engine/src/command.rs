@@ -84,6 +84,14 @@ pub enum Event {
         /// The batch number.
         batch: u32,
     },
+    /// The checkpoints of a local identity's chain were gone, and the chain was
+    /// made again from its seed.
+    Chain {
+        /// The batch number.
+        batch: u32,
+        /// Whether it is the chain the network knows; else nothing is revealed.
+        made: bool,
+    },
     /// A record was taken into storage.
     Stored {
         /// The record kind number.
@@ -180,6 +188,8 @@ impl fmt::Display for Event {
             Self::Epoch { epoch, active } => write!(f, "epoch {epoch} began, {active} active peers"),
             Self::Closed { epoch, present, absent } => write!(f, "epoch {epoch} closed: {present} present, {absent} absent"),
             Self::Batch { batch } => write!(f, "presence batch {batch} committed"),
+            Self::Chain { batch, made: true } => write!(f, "presence chain {batch} made again from the seed"),
+            Self::Chain { batch, made: false } => write!(f, "presence chain {batch} is gone and the seed does not make it: no leaf goes out"),
             Self::Stored { kind } => write!(f, "record stored, kind {kind}"),
             Self::Joined { accepted } => write!(f, "join {}", if *accepted { "done" } else { "failed" }),
             Self::Equivocation { identity } => write!(f, "{identity:?} signed two contradicting records"),

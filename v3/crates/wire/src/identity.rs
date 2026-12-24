@@ -1,6 +1,6 @@
 //! Identities and their text form.
 
-use crate::bech32;
+use crate::hex;
 use alloc::string::String;
 use core::fmt;
 use n333_crypto::Digest;
@@ -15,8 +15,7 @@ pub struct Identity(pub Digest);
 
 /// What the first twelve bits of an identity say (spec/stable.md 4).
 ///
-/// The rule is on the hash bits, not on any text form, so the text form can be
-/// chosen for people and could change without touching the rule. Only `333`
+/// The rule is on the hash, whose hex digits are the text form too. Only `333`
 /// is taken; no other prefix means anything to the protocol.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Prefix {
@@ -26,14 +25,16 @@ pub enum Prefix {
     Plain,
 }
 
-/// FROZEN: the human-readable part of an identity's text. It says what the string
-/// is, and it is inside the checksum, so a 333 identity can never be mistaken for
-/// another bech32m string.
-pub const HRP: &str = "333";
+/// Length of an identity's text: the 64 hex digits of its hash.
+pub const TEXT_LEN: usize = 64;
 
-/// Length of an identity's text: `333`, the separator, 52 data characters and a
-/// six-character checksum.
-pub const TEXT_LEN: usize = 3 + 1 + 52 + 6;
+/// What every name starts with: the one thing the network fixes in it.
+pub const NAME_START: &str = "333";
+
+/// How many digits of its introducer's name an invitation carries. 13 of the
+/// 16 vary, 52 bits, so a node that answers in the introducer's place needs
+/// about 2^52 tries to make a name that fits.
+pub const PIN_LEN: usize = 16;
 
 /// FROZEN: length of an identity's reference in a pull ([`Identity::reference`]).
 pub const REFERENCE_LEN: usize = 8;
@@ -76,7 +77,7 @@ impl Identity {
 
     /// How many hex digits `3` this identity starts with: 3 or more for every
     /// identity a node takes, and on average 16 times the work for each one
-    /// more. The text form does not show them (spec/stable.md 4.4).
+    /// more. Its text starts with the same digits.
     #[must_use]
     pub fn threes(&self) -> u8 {
         let mut n = 0;
@@ -112,29 +113,89 @@ impl Identity {
         }
     }
 
-    /// The text form: bech32m with the human-readable part `333`.
+    /// The text form: the hash itself, 64 lowercase hex digits.
     #[must_use]
     pub fn text(&self) -> String {
-        bech32::encode(HRP, &self.0)
+        hex::encode(&self.0)
     }
 
     /// Whether the text form starts with `start` (case-blind).
     ///
-    /// An invitation pins its introducer by the first characters of its text.
+    /// An invitation pins its introducer by the first [`PIN_LEN`] digits of its text.
     #[must_use]
     pub fn starts_with(&self, start: &str) -> bool {
         self.text().starts_with(&start.to_ascii_lowercase())
     }
 
-    /// Reads the text form. `None` for a typo (the checksum catches it), another
-    /// human-readable part, or the wrong length.
+    /// Reads the text form as a program wrote it, in either case; `None` for
+    /// anything but 64 hex digits. What a person typed or pasted goes through
+    /// [`Self::typed`], which says what is wrong with it.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        let (hrp, bytes) = bech32::decode(text)?;
-        if hrp != HRP {
-            return None;
-        }
-        Some(Self(bytes.try_into().ok()?))
+        Some(Self(hex::decode(text)?.try_into().ok()?))
+    }
+
+    /// Reads a name a person typed or pasted: spaces, line breaks and capitals
+    /// do not matter.
+    ///
+    /// # Errors
+    /// What is wrong with it. A wrong digit in its place cannot be told: the
+    /// text carries no check digits, and such a name is just not found.
+    pub fn typed(text: &str) -> Result<Self, NameFault> {
+        let name = digits(text)?;
+        Self::parse(&name).ok_or(NameFault::Length(name.len()))
+    }
+}
+
+/// What is wrong with a name a person typed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameFault {
+    /// It does not start with `333`.
+    Start,
+    /// It holds this character, which no name does: only `0` to `9` and `a` to `f`.
+    Letter(char),
+    /// It is this many digits long; a name has [`TEXT_LEN`].
+    Length(usize),
+}
+
+/// The digits of a typed name, or of its start: no spaces, lowercase, `333` first.
+fn digits(text: &str) -> Result<String, NameFault> {
+    let name: String = text.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_lowercase();
+    if !name.starts_with(NAME_START) {
+        return Err(NameFault::Start);
+    }
+    match name.chars().find(|c| !c.is_ascii_hexdigit()) {
+        Some(c) => Err(NameFault::Letter(c)),
+        None => Ok(name),
+    }
+}
+
+/// The start of its introducer's name that an invitation carries, as typed:
+/// [`PIN_LEN`] digits or more.
+///
+/// # Errors
+/// What is wrong with it.
+pub fn typed_pin(text: &str) -> Result<String, NameFault> {
+    let pin = digits(text)?;
+    if (PIN_LEN..=TEXT_LEN).contains(&pin.len()) { Ok(pin) } else { Err(NameFault::Length(pin.len())) }
+}
+
+/// The start of a name, where a whole one does not fit: twelve digits, nine of
+/// which tell names apart, and as many more as leave six behind all its 3s, so a
+/// name found with many 3s shows every one of them.
+#[must_use]
+pub fn name_start(text: &str) -> &str {
+    let threes = text.bytes().take_while(|b| *b == b'3').count();
+    text.get(..(threes + 6).max(12)).unwrap_or(text)
+}
+
+/// A name shortened in its middle: [`name_start`], then its last four digits.
+#[must_use]
+pub fn name_short(text: &str) -> String {
+    let start = name_start(text);
+    match text.len().checked_sub(4).and_then(|at| text.get(at..)) {
+        Some(end) if start.len() + 5 < text.len() => alloc::format!("{start}…{end}"),
+        _ => text.into(),
     }
 }
 
@@ -185,21 +246,47 @@ mod tests {
     }
 
     #[test]
-    fn text_round_trips_and_refuses_typos_and_strangers() {
-        let mut b = [0u8; 32];
-        b[0] = 0x33;
-        b[1] = 0x37;
+    fn the_text_is_the_hash() {
+        let mut b = [0x33u8; 32];
+        b[4] = 0x3a;
+        b[31] = 0x0f;
         let id = Identity(b);
         let text = id.text();
+        assert_eq!(text, alloc::format!("3333333333{}0f", "33".repeat(26)).replacen("3333333333", "333333333a", 1));
         assert_eq!(text.len(), TEXT_LEN);
-        assert!(text.starts_with("3331"));
+        assert_eq!(text.bytes().take_while(|c| *c == b'3').count(), usize::from(id.threes()), "its 3s are the text's");
         assert_eq!(Identity::parse(&text), Some(id));
         assert_eq!(Identity::parse(&text.to_ascii_uppercase()), Some(id));
-        assert!(id.starts_with(&text[..12].to_ascii_uppercase()));
-        let mut typo = text.clone().into_bytes();
-        typo[20] = if typo[20] == b'q' { b'p' } else { b'q' };
-        assert_eq!(Identity::parse(core::str::from_utf8(&typo).unwrap()), None);
-        assert_eq!(Identity::parse(&bech32::encode("bc", &b)), None);
-        assert_eq!(Identity::parse(&bech32::encode(HRP, &b[..31])), None);
+        assert_eq!((Identity::parse(&text[1..]), Identity::parse(&text[2..])), (None, None));
+        assert!(id.starts_with(&text[..PIN_LEN].to_ascii_uppercase()));
+        assert!(!id.starts_with("33333333333"));
+    }
+
+    #[test]
+    fn a_typed_name_is_read_whatever_its_spaces_and_case_and_a_wrong_one_says_why() {
+        let id = Identity([0x33; 32]);
+        let text = id.text();
+        let spaced: String = text.to_uppercase().chars().flat_map(|c| [c, ' ']).collect();
+        assert_eq!(Identity::typed(&alloc::format!("\n {spaced}\t")), Ok(id));
+        assert_eq!(Identity::typed(&text[..63]), Err(NameFault::Length(63)));
+        assert_eq!(Identity::typed(&alloc::format!("{text}ab")), Err(NameFault::Length(66)));
+        assert_eq!(Identity::typed(&text.replacen("333", "334", 1)), Err(NameFault::Start));
+        assert_eq!(Identity::typed(""), Err(NameFault::Start));
+        assert_eq!(Identity::typed(&alloc::format!("333x{}", &text[4..])), Err(NameFault::Letter('x')));
+        assert_eq!(Identity::typed("333é"), Err(NameFault::Letter('é')));
+        assert_eq!(typed_pin(" 3333 ABCD 3333 0123 ").as_deref(), Ok("3333abcd33330123"));
+        assert_eq!(typed_pin("3333abcd3333012"), Err(NameFault::Length(15)));
+        assert_eq!(typed_pin(&text).as_deref(), Ok(text.as_str()));
+    }
+
+    #[test]
+    fn a_shortened_name_shows_all_its_threes_and_digits_after_them() {
+        let name = |threes: usize| alloc::format!("{}{}", "3".repeat(threes), &"a01b2c4d5e6f".repeat(6)[..TEXT_LEN - threes]);
+        assert_eq!(name_start(&name(3)), "333a01b2c4d5");
+        assert_eq!(name_start(&name(9)), "333333333a01b2c");
+        assert_eq!(name_short(&name(9)), "333333333a01b2c…b2c4");
+        assert_eq!(name_start(&name(12)).len(), 18);
+        assert_eq!(name_short(&"3".repeat(64)), "3".repeat(64));
+        assert_eq!((name_short("abc").as_str(), name_start("abc")), ("abc", "abc"));
     }
 }

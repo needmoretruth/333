@@ -100,7 +100,10 @@ first check of a 1-year-old identity (1,580 steps) takes 13 ms and of a
 **Making and revealing.** Making a chain is `2^h + 1` steps. The maker keeps a
 value every 4,096 positions (its checkpoints, as secret as the seed until their
 epochs pass; not part of the protocol) and reveals an epoch's value from the
-checkpoint above it in at most 4,095 steps. Vectors: kind `chain` (the anchor,
+checkpoint above it in at most 4,095 steps. Checkpoints that are missing or do
+not read are made again from the seed (`2^h + 1` steps, 8 KB held) and used only
+when they end in the anchor the network holds, so losing them never silences a
+name or reveals another chain's value. Vectors: kind `chain` (the anchor,
 the value an index reveals and the value one step below it).
 
 ## 4. Identities
@@ -128,9 +131,12 @@ byte makes another identity. The network takes an identity only when its hash
 starts with the hex digits `333`. The nonce is last, so a search for a
 fitting nonce re-hashes one block per try.
 
-Text form: bech32m with the human-readable part `333`, 62 characters. The HRP is
-inside the checksum, so a 333 identity cannot be mistaken for another bech32m
-string. The rule above is on the hash bits, not on the text.
+Text form: the hash itself, 64 lowercase hex digits, so every name starts with
+`333` and a hash that starts with nine 3s is a name that does. Programs read it
+in either case. The text carries no check digits: a program that takes one from
+a person ignores spaces and says when the length is wrong, a character is no
+hex digit or it does not start with `333`; a wrong digit in its place makes a
+name nobody has. (Until 0.333.3 names were written in bech32m.)
 
 ### 4.1 The backup: rotation and retirement
 
@@ -302,9 +308,9 @@ mark is how many hex digits `3` its hash starts with, divided by three
 (`MARK_STEP`, `n333_wire::Identity::mark`): every name the network takes has
 step 1 (`333`), one that starts with six 3s step 2, nine step 3, and so on,
 one step for every three more without end. Programs show a mark of step 2 or
-more beside the name as the digits themselves (`333333`), as many as the hash
-starts with: a count beside a name read as a mistake, for every name's text
-starts with three 3s (`3331`) whatever its hash does. The
+more in the name itself, whose text starts with those digits: where a name does
+not fit whole it is cut behind all its 3s and six more digits, never before its
+twelfth (`n333_wire::name_start`). The
 local API gives the exact count (`threes`, section 10). A mark gives no
 power: counting, the sample, neighbours and serving treat every name the
 same. It shows that someone spent the computing to find the name, and lets a
@@ -1439,7 +1445,7 @@ Nothing is left without one.
 | static seal key `H("333.v2.seal.key", seed)` | 5.1 | a node impersonated on the wire, not in records | update (program choice) |
 | postcard bodies, frame heads | 5 | misread frames | number (kinds, Hello version) |
 | Hello capabilities, GREASE | 6 | features not agreed | number |
-| bech32m text of names, backup text | 4, 4.1 | a name or backup misread by a person | update (the bytes do not change) |
+| hex text of names, bech32m text of backups | 4, 4.1 | a name or backup misread by a person | update (the bytes do not change) |
 | tag MAC `H(...)[0..8]` | 11 | tags misattributed | number (capability 8) |
 | place and word list digests `H("333.v2.list")` | 11.2 | a list swapped | number (list version) |
 | `333.txt` digest `H("333.v2.file")` | 7 | another file taken as the file (needs a preimage) | update (no secret: a release carries a new digest of the same file) |

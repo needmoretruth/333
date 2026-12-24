@@ -42,7 +42,7 @@ fn begin_makes_a_network() {
     let scripture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../site/333.txt");
     let a = fresh("begin");
     let (ok, said) = nano(&a, &["begin", &scripture.to_string_lossy()]);
-    assert!(ok && said.contains("Your name: 3331"), "begin made a network: {said}");
+    assert!(ok && said.contains("Your name: 333"), "begin made a network: {said}");
     let (ok, said) = nano(&a, &["begin", &scripture.to_string_lossy()]);
     assert!(!ok && said.contains("already has a name"), "a second network in one home is refused: {said}");
     let _ = std::fs::remove_dir_all(user(&a));
@@ -51,11 +51,11 @@ fn begin_makes_a_network() {
 #[test]
 fn join_makes_an_identity() {
     let b = fresh("join");
-    let (ok, said) = nano(&b, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]);
-    assert!(ok && said.contains("Your name: 3331"), "join made an identity: {said}");
+    let (ok, said) = nano(&b, &["join", "333a7c01d2e4f596@10.33.0.1:3333"]);
+    assert!(ok && said.contains("Your name: 333"), "join made an identity: {said}");
     let way = std::fs::read_to_string(b.join("way")).unwrap_or_default();
     assert!(way.starts_with("direct ") && way.lines().count() == 1 && said.contains("IP address"), "it connects as was said, and says so: {way:?} {said}");
-    let (ok, said) = nano(&b, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]);
+    let (ok, said) = nano(&b, &["join", "333a7c01d2e4f596@10.33.0.1:3333"]);
     assert!(!ok && said.contains("already has a name"), "a second identity is refused, not made: {said}");
     let _ = std::fs::remove_dir_all(user(&b));
 }
@@ -67,7 +67,7 @@ fn join_makes_an_identity() {
 #[test]
 fn the_backup_is_saved_shown_moved_and_erased() {
     let home = fresh("backup");
-    let made = nano(&home, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]).1;
+    let made = nano(&home, &["join", "333a7c01d2e4f596@10.33.0.1:3333"]).1;
     let code = made.lines().find_map(|l| l.strip_prefix("Your backup: ")).unwrap_or_else(|| panic!("no backup shown: {made}")).to_string();
     let name = made.lines().find_map(|l| l.strip_prefix("Your name: ")).unwrap_or_else(|| panic!("no name shown: {made}")).to_string();
     let file = user(&home).join("333-backups").join(format!("{name}.txt"));
@@ -84,7 +84,7 @@ fn the_backup_is_saved_shown_moved_and_erased() {
     assert!(std::fs::rename(&home, &away).is_ok(), "the node's folder is gone");
     assert_eq!(nano(&home, &["backup", "list"]).1.trim(), name, "its name is offered to restore");
     let home_there = home.display().to_string();
-    let (ok, said) = nano(&home, &["join", "3331xva3gh05d89r@10.33.0.1:3333"]);
+    let (ok, said) = nano(&home, &["join", "333a7c01d2e4f596@10.33.0.1:3333"]);
     assert!(ok && said.contains(&name) && said.contains(&format!("--home {home_there} --direct restore")), "a new name says the old one can go on: {said}");
     assert!(std::fs::remove_dir_all(&home).is_ok());
     assert!(std::fs::rename(&away, &home).is_ok());
@@ -108,7 +108,7 @@ fn a_search_ends_with_the_window_that_ran_it() {
     let base = ["--home", &home.to_string_lossy(), "--listen", "10.33.0.1:3333", "--no-default-sources", "--no-nearby", "--no-mainline"];
     let mut child = Command::new(env!("CARGO_BIN_EXE_333-nano"))
         .args(base)
-        .args(["--threes", "15", "join", "3331xva3gh05d89r@10.33.0.1:3333"])
+        .args(["--threes", "15", "join", "333a7c01d2e4f596@10.33.0.1:3333"])
         .env("HOME", user(&home))
         .env("N333_WINDOW_INPUT", "1")
         .stdin(Stdio::piped())
