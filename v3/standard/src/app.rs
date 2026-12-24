@@ -273,6 +273,20 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>, back: Option<&TextureHandle>) {
     });
 }
 
+/// Asks for the next frame: at once while the `ring` grows, and in `again` seconds
+/// where the wardrobe looks again. The link asks for one when something changed; the
+/// slow one here is for the lines that follow the clock alone.
+fn come_back(ctx: &egui::Context, ring: bool, again: Option<f64>) {
+    if ring {
+        ctx.request_repaint();
+    } else {
+        ctx.request_repaint_after(Duration::from_secs(if screen::follows_clock(ctx) { 1 } else { 20 }));
+    }
+    if let Some(seconds) = again {
+        ctx.request_repaint_after(Duration::from_secs_f64(seconds));
+    }
+}
+
 impl eframe::App for App {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.link.programs.end();
@@ -325,16 +339,7 @@ impl eframe::App for App {
         }
         self.hand_on(orders, (expert, mine), new_lang, new_theme);
         self.change_over(&ctx, &snap);
-        if ring.is_some() {
-            ctx.request_repaint();
-        } else {
-            // The link asks for a frame when something changed; this one is for
-            // the lines that follow the clock alone.
-            ctx.request_repaint_after(Duration::from_secs(if screen::follows_clock(&ctx) { 1 } else { 20 }));
-        }
-        if let Some(seconds) = again {
-            ctx.request_repaint_after(Duration::from_secs_f64(seconds));
-        }
+        come_back(&ctx, ring.is_some(), again);
     }
 }
 

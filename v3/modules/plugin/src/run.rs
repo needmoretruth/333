@@ -46,7 +46,7 @@ impl Said {
         Ok(())
     }
 
-    fn take(&self) -> Vec<String> {
+    pub(crate) fn take(&self) -> Vec<String> {
         std::mem::take(&mut *self.lines.borrow_mut())
     }
 }
@@ -58,7 +58,7 @@ pub(crate) trait Guest {
 }
 
 /// Loads the program `file` of the plugin in `dir`, with at most `memory` MB.
-fn load(dir: &Path, file: &str, memory: u32, said: Said) -> Result<Box<dyn Guest>, String> {
+pub(crate) fn load(dir: &Path, file: &str, memory: u32, said: Said) -> Result<Box<dyn Guest>, String> {
     let path = dir.join(file);
     if file.ends_with(".rhai") {
         let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
@@ -314,10 +314,11 @@ impl Host {
 }
 
 /// Whether what a program says to the window is within what its user allowed.
-fn allowed(say: &Say, allow: &BTreeSet<Allow>) -> Result<(), (&'static str, &'static str)> {
+pub(crate) fn allowed(say: &Say, allow: &BTreeSet<Allow>) -> Result<(), (&'static str, &'static str)> {
     match say {
         Say::Set { .. } if !allow.contains(&Allow::Settings) => Err(("set", "`settings` is not in its `allow`")),
         Say::Notice { .. } if !allow.contains(&Allow::Notice) => Err(("notice", "`notice` is not in its `allow`")),
+        Say::NewCircuits if !allow.contains(&Allow::Circuits) => Err(("new-circuits", "`circuits` is not in its `allow`")),
         _ => Ok(()),
     }
 }

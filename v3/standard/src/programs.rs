@@ -9,7 +9,7 @@ use n333_plugin::manifest::Allow;
 use n333_plugin::names;
 use n333_plugin::parts::Part;
 use n333_plugin::store::{Plan, Runs, is_native, system};
-use n333_plugin::talk::{self, Hear, Item, Say};
+use n333_plugin::talk::{self, Circuit, Hear, Item, Say};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
@@ -62,6 +62,7 @@ pub struct Programs {
     orders: Sender<Order>,
     repaint: Arc<dyn Fn() + Send + Sync>,
     dark: Arc<AtomicBool>,
+    circuits: Arc<Mutex<Vec<Circuit>>>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -71,7 +72,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Programs {
     /// None yet. What a program asks of the app goes into `orders`.
     pub fn new(orders: Sender<Order>, repaint: Arc<dyn Fn() + Send + Sync>) -> Self {
-        Self { running: Arc::default(), orders, repaint, dark: Arc::default() }
+        Self { running: Arc::default(), orders, repaint, dark: Arc::default(), circuits: Arc::default() }
     }
 
     /// Says whether the window is drawn dark now, which only the window knows.
@@ -152,6 +153,23 @@ impl Programs {
         }
     }
 
+    /// Tells the programs that may know them the Tor circuits there are now.
+    pub(crate) fn circuits(&self, now: Vec<Circuit>) {
+        if *lock(&self.circuits) == now {
+            return;
+        }
+        (*lock(&self.circuits)).clone_from(&now);
+        let Ok(line) = talk::line(&Hear::Circuits { circuits: now }) else { return };
+        for r in lock(&self.running).values().filter(|r| r.runs.program.allow.contains(&Allow::Circuits)) {
+            let _ = r.to.try_send(line.clone());
+        }
+    }
+
+    /// Whether any program looks at them.
+    pub(crate) fn see_circuits(&self) -> bool {
+        lock(&self.running).values().any(|r| r.runs.program.allow.contains(&Allow::Circuits))
+    }
+
     fn start(&self, nano: &Path, home: &Path, runs: &Runs, rev: u64, facts: &BTreeMap<String, String>) -> Running {
         let shown: Arc<Mutex<Shown>> = Arc::default();
         let (to, rx) = sync_channel::<String>(UNREAD);
@@ -177,6 +195,11 @@ impl Programs {
         }
         let known = if runs.program.allow.contains(&Allow::Facts) { facts.clone() } else { BTreeMap::new() };
         if let Ok(line) = talk::line(&Hear::Start { facts: known }) {
+            let _ = r.to.try_send(line);
+        }
+        if runs.program.allow.contains(&Allow::Circuits)
+            && let Ok(line) = talk::line(&Hear::Circuits { circuits: lock(&self.circuits).clone() })
+        {
             let _ = r.to.try_send(line);
         }
         if let (Some(out), Some(err)) = (child.stdout.take(), child.stderr.take()) {
@@ -297,6 +320,9 @@ impl Hears {
             }
             Say::Notice { title, text } if self.allow.contains(&Allow::Notice) => {
                 let _ = self.orders.send(Order::Notice(self.name.clone(), title.chars().take(200).collect(), text.chars().take(1000).collect()));
+            }
+            Say::NewCircuits if self.allow.contains(&Allow::Circuits) => {
+                let _ = self.orders.send(Order::NewCircuits);
             }
             Say::Log { text } => self.log(text.chars().take(2000).collect()),
             other => self.log(format!("it may not: {}", talk::line(&other).unwrap_or_default().trim().chars().take(200).collect::<String>())),

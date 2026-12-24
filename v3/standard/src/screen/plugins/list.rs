@@ -97,6 +97,7 @@ fn allowed(cx: &Cx<'_>, a: &Allow) -> String {
         Allow::Settings => ("settings", String::new()),
         Allow::Notice => ("notice", String::new()),
         Allow::Messages => ("messages", String::new()),
+        Allow::Circuits => ("circuits", String::new()),
         Allow::Unknown(w) => ("unknown", w.clone()),
     };
     say(cx.lang, &format!("plugins.allow.{key}"), &[&about])

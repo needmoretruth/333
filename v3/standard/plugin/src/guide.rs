@@ -123,7 +123,7 @@ mod tests {
             } else {
                 format!("format = {FORMAT}\nid = \"x\"\nname = \"x\"\n{b}\n[[module]]\nid = \"needed\"\nkind = \"program\"\nfile = \"needed.rhai\"\n")
             };
-            let m = Manifest::parse(&whole).unwrap_or_else(|e| panic!("{e}\n{whole}"));
+            let m = Manifest::parse(&whole).map_err(|e| format!("{e}\n{whole}")).unwrap();
             assert!(m.unknown().is_empty(), "{:?}\n{whole}", m.unknown());
             kinds.extend(m.modules.iter().map(|m| m.what.word().to_string()));
         }

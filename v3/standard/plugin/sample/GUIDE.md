@@ -250,6 +250,7 @@ needs = ["clock"]
 | `near:127.0.0.1:8080` | asks this address of this computer or this home over http |
 | `settings` | changes settings |
 | `notice` | shows notices of the system |
+| `circuits` | sees the Tor servers each connection of the node goes through, and asks for others |
 
 Optional: `memory` (MB, {MEMORY} unless said, up to {MEMORY_MOST}) and `folder` (MB it can keep in
 its own folder, {FOLDER} unless said, up to {FOLDER_MOST}). Every program has a folder of its own.
@@ -271,6 +272,7 @@ One event at a time, as JSON:
 {"event":"tick","now":1798070400}
 {"event":"fetched","id":"news","status":200,"text":"...","error":""}
 {"event":"file","name":"notes.txt","text":"..."}
+{"event":"circuits","circuits":[{"onion":true,"hops":["192.0.2.1","192.0.2.2","192.0.2.3"]}]}
 {"event":"refused","what":"fetch","why":"..."}
 {"event":"stop"}
 ```
@@ -279,6 +281,10 @@ One event at a time, as JSON:
   text, also a number.
 - `size` comes when a `drawing` is shown and when its size changes: draw then.
 - `file` has `null` for `text` when there is no such file.
+- `circuits` comes after `start` and when they change, one entry for each connection, with
+  the address of each Tor server from this computer on. The list is empty while the node
+  does not use Tor. `onion` is `true` when the other end is hidden by Tor too: its own half
+  of the way is not known.
 - `fetched` has status 0 and an `error` when nothing came. `waiting` means the node
   has no connection yet: ask again later.
 
@@ -294,12 +300,15 @@ One event at a time, as JSON:
 {"do":"write","name":"notes.txt","text":"..."}
 {"do":"set","name":"theme","value":"dark"}
 {"do":"notice","title":"Tea","text":"It is ready."}
+{"do":"new-circuits"}
 {"do":"log","text":"for the maker"}
 ```
 
 - `show` puts these parts on the screen in place of those there. Without `screen` it
   goes to every screen that names this program. At most {PARTS} parts.
 - `tick` asks for a `tick` event every so many milliseconds, at least 16; 0 stops it.
+- `new-circuits` leaves every Tor circuit. The connections come back on new ones by themselves
+  in a few seconds.
 - An answer from the internet is text of at most {ANSWER} MB.
 - `log` is seen in the plugin's details while it is open from its folder.
 

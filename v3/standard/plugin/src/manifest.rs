@@ -209,6 +209,8 @@ pub enum Allow {
     Notice,
     /// Sending and receiving messages between believers.
     Messages,
+    /// Seeing the Tor circuits of the node, and asking for new ones.
+    Circuits,
     /// Something this build does not know.
     Unknown(String),
 }
@@ -222,6 +224,7 @@ impl Allow {
             None if word == "settings" => Self::Settings,
             None if word == "notice" => Self::Notice,
             None if word == "messages" => Self::Messages,
+            None if word == "circuits" => Self::Circuits,
             Some(("internet", "*")) => Self::AnySite,
             Some(("internet", host)) if is_host(host) => Self::Site(host.to_ascii_lowercase()),
             Some(("near", at)) if is_near(at) => Self::Near(at.to_ascii_lowercase()),
@@ -240,6 +243,7 @@ impl Allow {
             Self::Settings => "settings".into(),
             Self::Notice => "notice".into(),
             Self::Messages => "messages".into(),
+            Self::Circuits => "circuits".into(),
             Self::Unknown(w) => w.clone(),
         }
     }

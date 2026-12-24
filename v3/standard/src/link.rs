@@ -181,6 +181,8 @@ pub enum Order {
     Plugin(crate::plugins::Ask),
     /// The program `.0` of a plugin gives the setting `.1` the value `.2`.
     Said(String, String, String),
+    /// A program asks for new Tor circuits.
+    NewCircuits,
     /// The program `.0` of a plugin shows a notice of the system: its heading and words.
     Notice(n333_plugin::manifest::Text, String, String),
 }
@@ -395,6 +397,7 @@ impl Worker {
                 Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
                 Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
                 Ok(Order::Plugin(ask)) => self.plugin(ask),
+                Ok(Order::NewCircuits) => self.new_circuits(),
                 Ok(Order::Said(path, name, value)) => self.plugin_said(&path, name, value),
                 Ok(Order::Notice(whose, title, text)) => crate::update::notice_of(&self.home.dir, &whose, &title, &text),
                 Err(RecvTimeoutError::Timeout) => {}

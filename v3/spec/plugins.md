@@ -105,7 +105,7 @@ Each says in words what others then see.
 
 A program is a script in Rhai (`.rhai`) or a module in WebAssembly (`.wasm`, `.wat`).
 It hears events and says what it wants, one JSON object at a time; the guide has them
-all. A WebAssembly module exports `memory`, `room(size) -> pointer` and
+all. A WebAssembly module exports `memory`, `alloc(size) -> pointer` and
 `hear(pointer, size)`, and imports `say(pointer, size)` from the module `333`. It is given
 nothing else: no WASI, no file, no clock, no socket.
 
@@ -125,6 +125,7 @@ and checked in that process each time:
 | `near:HOST:PORT` | plain requests to that address on this computer or in the home |
 | `settings` | giving settings a value, one below the user's own choice; the three of section 4 never |
 | `notice` | the desktop's notices |
+| `circuits` | the addresses of the Tor servers each connection goes through (`modules.md`, section 5), and leaving them for new ones |
 | `messages` | messages between believers, where the node has them |
 
 A program always has one folder of its own, of at most the size it names (64 MB when it

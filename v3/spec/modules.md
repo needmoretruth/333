@@ -232,6 +232,12 @@ While a Tor module is installed:
   meeting point would see the exit's address);
 - while the module is not ready the node dials nobody: there is no direct
   fallback.
+- `333-mod-arti` writes which Tor servers its connections go through into its data
+  folder, for its owner to read: `circuits`, a line `onion <address> ...` or
+  `exit <address> ...` for each, the server nearest this machine first. A file
+  `new-circuits` put beside it is taken away within a second, and every connection
+  is ended: the node makes them again, each on a new circuit. Both are gone when the
+  module ends. The `tor` program that `333-mod-tor` runs keeps its circuits to itself.
 
 ## 6. The whole copy (protocol)
 

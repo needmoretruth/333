@@ -2689,6 +2689,7 @@ dependencies = [
  "tor-cell",
  "tor-chanmgr",
  "tor-hsservice",
+ "tor-linkspec",
  "tor-proto",
  "tor-rtcompat",
 ]

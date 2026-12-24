@@ -140,6 +140,23 @@ fn check_look(lang: Lang) -> Option<ExitCode> {
     None
 }
 
+/// The app, on the page and with the plugin it was asked to open with.
+fn begin(ctx: &egui::Context, a: Args, prefs: Prefs) -> app::App {
+    if let Some(page) = a.manual {
+        n333_standard::screen::manual::open_at(ctx, &page);
+    }
+    if let Some(page) = a.page {
+        n333_standard::screen::pages::open_at(ctx, &page);
+    }
+    let again = ctx.clone();
+    let link = link::Link::start(a.home.clone(), a.nano, a.start, Box::new(move || again.request_repaint()));
+    if let Some(file) = a.plugin {
+        n333_standard::screen::pages::open_at(ctx, "plugins");
+        link.send(link::Order::Plugin(n333_standard::plugins::Ask::Look(file)));
+    }
+    app::App::new(link, a.home, prefs, a.look)
+}
+
 fn main() -> ExitCode {
     // Asked by the program that installs, to see that this one runs here.
     if std::env::args().skip(1).eq(["--version"]) {
@@ -171,26 +188,7 @@ fn main() -> ExitCode {
     prefs.expert = a.expert.unwrap_or(prefs.expert);
     let title = tr(prefs.lang, "app.title");
     let options = eframe::NativeOptions { viewport: viewport(title, a.size), ..Default::default() };
-    let (home, nano, start, look) = (a.home, a.nano, a.start, a.look);
-    let ran = eframe::run_native(
-        title,
-        options,
-        Box::new(move |cc| {
-            if let Some(page) = a.manual {
-                n333_standard::screen::manual::open_at(&cc.egui_ctx, &page);
-            }
-            let ctx = cc.egui_ctx.clone();
-            if let Some(page) = a.page {
-                n333_standard::screen::pages::open_at(&cc.egui_ctx, &page);
-            }
-            let link = link::Link::start(home.clone(), nano, start, Box::new(move || ctx.request_repaint()));
-            if let Some(file) = a.plugin {
-                n333_standard::screen::pages::open_at(&cc.egui_ctx, "plugins");
-                link.send(link::Order::Plugin(n333_standard::plugins::Ask::Look(file)));
-            }
-            Ok(Box::new(app::App::new(link, home, prefs, look)))
-        }),
-    );
+    let ran = eframe::run_native(title, options, Box::new(move |cc| Ok(Box::new(begin(&cc.egui_ctx, a, prefs)))));
     match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

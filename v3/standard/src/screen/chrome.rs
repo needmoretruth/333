@@ -368,7 +368,7 @@ pub(super) fn below(ui: &mut Ui, cx: &mut Cx<'_>) {
         let r = ui.interact(rect, Id::unique(("below", &name)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &name));
         let ink = if on || r.hovered() { t.ink } else { t.dim };
-        let mut job = egui::text::LayoutJob::simple_singleline(name.into(), FontId::new(t.look.meta, FontFamily::Proportional), ink);
+        let mut job = egui::text::LayoutJob::simple_singleline(name, FontId::new(t.look.meta, FontFamily::Proportional), ink);
         job.wrap = egui::text::TextWrapping::truncate_at_width(one - 2.0);
         let g = ui.painter().layout_job(job);
         ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);

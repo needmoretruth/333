@@ -57,6 +57,24 @@ file = "programs/seen.rhai"
 allow = ["facts"]
 
 [[module]]
+id = "circuits"
+kind = "screen"
+group = { en = "Screens", ko = "화면" }
+name = { en = "Tor circuits", ko = "Tor 회로" }
+about = { en = "The Tor servers your connections go through, and a button to change them.", ko = "내 연결이 지나는 Tor 서버를 보고, 누르면 다른 서버로 바꿉니다." }
+place = "page"
+program = "circuits-program"
+
+[[module]]
+id = "circuits-program"
+kind = "program"
+group = { en = "Screens", ko = "화면" }
+name = { en = "The circuits' program", ko = "회로를 그리는 프로그램" }
+about = { en = "Reads the circuits and asks Tor for new ones.", ko = "회로를 읽고 Tor에 새 회로를 부탁합니다." }
+file = "programs/circuits.rhai"
+allow = ["facts", "circuits"]
+
+[[module]]
 id = "staying-anonymous"
 kind = "manual"
 group = { en = "Manual", ko = "설명서" }

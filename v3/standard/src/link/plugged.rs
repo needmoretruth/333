@@ -11,10 +11,12 @@ use crate::plugins::{self, Answers, Ask, Doing, Found, Gallery, Save, Trouble, V
 use crate::prefs::Prefs;
 use crate::programs::Programs;
 use crate::ui::theme::Theme;
-use n333_modkit::{Way, os};
+use n333_modkit::installed::Registry;
+use n333_modkit::{Way, circuits, os};
 use n333_plugin::layers::{Record, Values};
 use n333_plugin::names::{self, CONNECTION, KILL_SWITCH, LANGUAGE, THEME};
 use n333_plugin::store::{self, Bundle, Entry, List, Opened, Plan, Store, TAG_AFFILIATION, TAG_MESSAGE};
+use n333_plugin::talk::Circuit;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -155,6 +157,11 @@ impl Worker {
             if facts != self.plugged.facts {
                 p.facts(&facts);
             }
+            // The module writes them; what it left when it ended says nothing of now.
+            let ready = self.peek(|s| s.status.as_ref().and_then(|s| s.transport.clone())).filter(|(_, ready)| *ready);
+            let dir = ready.filter(|_| p.see_circuits()).map(|(name, _)| Registry::of_home(&self.home.dir).data(&name));
+            let of = |c: circuits::Circuit| Circuit { onion: c.onion, hops: c.hops };
+            p.circuits(dir.map(|d| circuits::read(&d).into_iter().map(of).collect()).unwrap_or_default());
         }
         if facts != self.plugged.facts {
             self.plugged.facts.clone_from(&facts);
@@ -213,6 +220,13 @@ impl Worker {
             let before = self.plugged.record.clone();
             self.plugged.record.said.entry(path.to_string()).or_default().insert(name, value);
             self.keep_record(&before);
+        }
+    }
+
+    /// Asks the Tor module for new circuits.
+    pub(super) fn new_circuits(&self) {
+        if let Some((name, _)) = self.peek(|s| s.status.as_ref().and_then(|s| s.transport.clone())) {
+            let _ = circuits::renew(&Registry::of_home(&self.home.dir).data(&name));
         }
     }
 

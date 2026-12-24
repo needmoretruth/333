@@ -93,6 +93,20 @@ pub fn own() -> FontDefinitions {
     with(FontDefinitions::empty(), Vec::new())
 }
 
+/// `fonts` with those of plugins, `added`, behind every family, for the letters none
+/// of its own has. Each was read through when it was opened.
+#[must_use]
+pub fn behind(mut fonts: FontDefinitions, added: &[std::path::PathBuf]) -> FontDefinitions {
+    for at in added {
+        if let Ok(bytes) = std::fs::read(at) {
+            let name = at.to_string_lossy().into_owned();
+            fonts.font_data.insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
+            fonts.families.values_mut().for_each(|f| f.push(name.clone()));
+        }
+    }
+    fonts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,18 +138,4 @@ mod tests {
         assert_eq!(lacks(HANGUL_STRONG, &catalog), Vec::<char>::new(), "run n333-pack fonts again");
         assert_eq!(lacks(HANGUL_MEDIUM, &catalog), Vec::<char>::new(), "run n333-pack fonts again");
     }
-}
-
-/// `fonts` with those of plugins, `added`, behind every family, for the letters none
-/// of its own has. Each was read through when it was opened.
-#[must_use]
-pub fn behind(mut fonts: FontDefinitions, added: &[std::path::PathBuf]) -> FontDefinitions {
-    for at in added {
-        if let Ok(bytes) = std::fs::read(at) {
-            let name = at.to_string_lossy().into_owned();
-            fonts.font_data.insert(name.clone(), Arc::new(FontData::from_owned(bytes)));
-            fonts.families.values_mut().for_each(|f| f.push(name.clone()));
-        }
-    }
-    fonts
 }

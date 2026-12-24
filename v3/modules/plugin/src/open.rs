@@ -309,9 +309,11 @@ pub(crate) fn check(from: &Path) -> Result<String, String> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::*;
+    use n333_plugin::manifest::Allow;
+    use n333_plugin::{names, talk};
     use zip::write::SimpleFileOptions;
 
     fn at(tag: &str) -> PathBuf {
@@ -360,6 +362,57 @@ mod tests {
         fs::write(d.join("a.txt"), format!("```toml\n{SMALL}```\n")).unwrap();
         assert!(open(&d.join("a.txt"), &d.join("three")).is_ok(), "an AI's answer as it was saved");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    /// What a program says at `events` is all something the window can do.
+    fn plays(dir: &Path, file: &str, allow: &[Allow], events: &[&str]) {
+        let said = crate::run::Said::default();
+        let mut guest = crate::run::load(dir, file, 64, said.clone()).unwrap();
+        for e in events {
+            guest.hear(e).unwrap_or_else(|why| panic!("{file} at {e}: {why}"));
+            for line in said.take() {
+                let say: talk::Say = talk::read(&line).unwrap_or_else(|why| panic!("{file} at {e}: {why}: {line}"));
+                assert!(crate::run::allowed(&say, &allow.iter().cloned().collect()).is_ok(), "{file}: {line}");
+                match say {
+                    talk::Say::Show { screen, parts } => parts.iter().for_each(|p| p.check(&screen).unwrap()),
+                    talk::Say::Log { text } => panic!("{file} at {e}: {text}"),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_plugins_333_makes_open_and_play() {
+        let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugins");
+        let facts = |way: &str, lang: &str| {
+            let f: BTreeMap<&str, &str> =
+                names::FACTS.iter().map(|(n, _)| (*n, "3")).chain([("connection", way), ("language", lang), ("connected", "yes"), ("zone", "32400")]).collect();
+            serde_json::json!({ "event": "facts", "facts": f }).to_string()
+        };
+        for name in ["anon", "light"] {
+            let dir = at(name);
+            let found = open(&all.join(name), &dir.join("x")).unwrap();
+            assert_eq!(found.manifest.unknown(), []);
+            for m in &found.manifest.modules {
+                let Kind::Program(p) = &m.what else { continue };
+                let start = facts("direct", "en").replacen("facts", "start", 1);
+                let mut events = vec![start, r#"{"event":"size","id":"any","width":600.0,"height":300.0}"#.into()];
+                for (way, lang) in [("tor", "ko"), ("vpn", "ko"), ("held", "en"), ("tor", "en")] {
+                    events.push(facts(way, lang));
+                }
+                for hops in [r#""192.0.2.1","192.0.2.2","192.0.2.3""#, r#""192.0.2.1""#] {
+                    events.push(format!(
+                        r#"{{"event":"circuits","circuits":[{{"onion":true,"hops":[{hops}]}},{{"onion":false,"hops":["192.0.2.1","192.0.2.7","192.0.2.8"]}}]}}"#
+                    ));
+                }
+                events.extend(
+                    [r#"{"event":"press","id":"renew"}"#, r#"{"event":"tick","now":4000000000}"#, r#"{"event":"circuits","circuits":[]}"#].map(String::from),
+                );
+                plays(&dir.join("x"), p.file.as_ref().unwrap(), &p.allow, &events.iter().map(String::as_str).collect::<Vec<_>>());
+            }
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[test]

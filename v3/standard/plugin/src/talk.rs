@@ -63,6 +63,12 @@ pub enum Hear {
         /// What is in it, `null` when there is none.
         text: Option<String>,
     },
+    /// The Tor circuits the node's connections take now (`circuits`): when it starts
+    /// and whenever they change; none while the node does not go through the app's Tor.
+    Circuits {
+        /// One for each connection.
+        circuits: Vec<Circuit>,
+    },
     /// Something it said could not be done.
     Refused {
         /// What it said (`do`).
@@ -72,6 +78,15 @@ pub enum Hear {
     },
     /// It is about to be ended.
     Stop,
+}
+
+/// The way one connection takes through Tor.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Circuit {
+    /// Whether it ends at an onion service, so that no exit is on it.
+    pub onion: bool,
+    /// The address of each Tor server on this side of it, the first first.
+    pub hops: Vec<String>,
 }
 
 /// What a program says.
@@ -136,6 +151,9 @@ pub enum Say {
         /// What goes in it.
         text: String,
     },
+    /// Leaves every Tor circuit for a new one (`circuits`).
+    #[serde(rename = "new-circuits")]
+    NewCircuits,
     /// Asks to hear `tick` this often, in milliseconds; 0 for no more.
     Tick {
         /// How often: at least 16.

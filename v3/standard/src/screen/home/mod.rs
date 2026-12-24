@@ -629,7 +629,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let epoch = cx.snap.status.as_ref().map_or_else(|| cx.snap.epoch_by_clock(), |s| s.epoch);
     let record = Record::of(&cx.snap.prayers, epoch);
     let wide = ui.available_width() >= WIDE;
-    // Without the picture none of its lights are placed, and nothing moves.
+    // Without it none of its lights are placed, and nothing moves.
     let drawn = cx.has("picture");
     let shown = scene.shown(ui, cx, &stage, drawn);
     let words = Words::of(cx, &stage, &record, *cx.mine && drawn, shown, wide);
@@ -642,10 +642,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             return;
         }
     };
-    let foot = if wide { 44.0 } else { 20.0 };
     // The words take what they need and the picture the rest; a window too small for both scrolls.
     let room = ui.clip_rect().height() - super::chrome::header_height(cx);
-    let tall = (room - scene.words - foot).max(if wide { 300.0 } else { 264.0 });
+    let (foot, least) = if wide { (44.0, 300.0) } else { (20.0, 264.0) };
+    let tall = (room - scene.words - foot).max(least);
     let whole = ui.max_rect().width();
     if let Some(lights) = lights {
         let (area, _) = ui.allocate_exact_size(vec2(whole, tall), Sense::hover());
@@ -673,8 +673,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         .inner
     };
     again_press(ui, cx, &mut scene, &pressed);
-    let took = ui.cursor().top() - from;
-    stand::keep(ui, &mut scene, whole, &words, took);
+    stand::keep(ui, &mut scene, whole, &words, ui.cursor().top() - from);
     *cx.scene = scene;
 }
 
