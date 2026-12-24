@@ -412,7 +412,9 @@ again through that handle. Changing the downloaded file afterwards changes nothi
 On Linux the package manager installs it, so the system goes on knowing what it has,
 and it is asked for nothing on the network. Each package says its kind in
 `/usr/lib/333/package`. A 333 Standard without that file came from the system's own
-packages: the window says a newer version is out and leaves it to them. An app handed
+packages: the window says a newer version is out and leaves it to them. pacman writes
+files one by one, so after a cut that file can be missing; an entry for 333 Standard in
+`/var/lib/pacman/local` that is not whole, or that names the file, says the kind then. An app handed
 on as files (section 7) is told to download an installer. polkit's window is asked for
 two programs: `/usr/lib/333/update`, which can only install a newer version 333
 signed, and `/usr/lib/333/333-install`, which goes back or changes the choice below.

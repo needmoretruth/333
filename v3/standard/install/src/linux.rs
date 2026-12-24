@@ -5,7 +5,7 @@
 
 use crate::store::{Hands, Machine, write};
 use crate::{Trouble, VERSION, at, keys, says};
-use n333_modkit::update::{Kind, LINUX_DIR, LINUX_STORE, PACKAGE, Refused};
+use n333_modkit::update::{Kind, LINUX_DIR, LINUX_STORE, PACMAN, Refused, noted_by_pacman};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -42,8 +42,7 @@ fn with_machine(f: impl FnOnce(&Machine<'_>, &mut Hands<'_>) -> Result<String, T
         return Err(Trouble::NotRoot);
     }
     // Which package this is comes from the package, not from who runs this.
-    let said = std::fs::read_to_string(Path::new(LINUX_DIR).join(PACKAGE)).unwrap_or_default();
-    let kind = Kind::of_package(&said).ok_or(Trouble::Refused(Refused::NoInstaller))?;
+    let kind = Kind::installed(Path::new(LINUX_DIR), Path::new(PACMAN)).ok_or(Trouble::Refused(Refused::NoInstaller))?;
     let (keys, target) = (keys()?, n333_modkit::target_here());
     let machine = Machine { store: Path::new(LINUX_STORE), version: VERSION, kind, target: &target, keys: &keys };
     f(&machine, &mut Hands { install: &mut |file| install(kind, file), works: &mut works, whole: &mut |v| whole(kind, v) })
@@ -57,7 +56,7 @@ fn works(version: &str) -> bool {
 /// Whether the system's list of packages has 333 Standard at `version`, set up,
 /// and at no other: rpm lists two after a computer that went off in between.
 fn whole(kind: Kind, version: &str) -> bool {
-    if kind == Kind::Arch && listed_by_pacman().iter().any(|(_, whole)| !whole) {
+    if kind == Kind::Arch && noted_by_pacman(Path::new(PACMAN)).iter().any(|(_, whole)| !whole) {
         return false;
     }
     let mut c = match kind {
@@ -90,16 +89,6 @@ fn sweep_rpm() {
     }
 }
 
-/// pacman's own list of what is installed: a folder for each package.
-const PACMAN: &str = "/var/lib/pacman/local";
-
-/// This package's folders in pacman's list, each with whether it is whole.
-fn listed_by_pacman() -> Vec<(PathBuf, bool)> {
-    let ours = |p: &Path| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("333-standard-"));
-    let all = std::fs::read_dir(PACMAN).into_iter().flatten().flatten().map(|e| e.path());
-    all.filter(|p| ours(p)).map(|p| (p.clone(), ["desc", "files"].iter().all(|f| p.join(f).is_file()))).collect()
-}
-
 /// Puts right what a computer that went off in the middle left pacman with, which
 /// it leaves to its user: the lock of the one that ran then, for nothing can still
 /// be at work, and a half-written entry for this package, which stops it.
@@ -114,7 +103,7 @@ fn mend_pacman() {
         let _ = std::fs::remove_file(lock);
     }
     if !lock.exists() {
-        for (half, _) in listed_by_pacman().into_iter().filter(|(_, whole)| !whole) {
+        for (half, _) in noted_by_pacman(Path::new(PACMAN)).into_iter().filter(|(_, whole)| !whole) {
             let _ = std::fs::remove_dir_all(half);
         }
     }
