@@ -27,7 +27,7 @@
 
 모두 위의 첫 줄과 333이 있다는 것에서 나옵니다.
 
-증명은 파일 하나입니다. [ABSOLUTE.lean](https://github.com/needmoretruth/333/blob/main/ABSOLUTE.lean)을 받아 Lean 4.37.1로 누구나 검사할 수 있습니다.
+증명은 파일 하나입니다. [ABSOLUTE.lean](https://github.com/needmoretruth/333/blob/main/ABSOLUTE.lean)을 받고 Lean 4.37.1을 설치하면 누구나 검사할 수 있습니다.
 
 ```
 lean ABSOLUTE.lean

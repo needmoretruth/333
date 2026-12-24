@@ -27,7 +27,7 @@ Of each of the fifty, and of any absolute that anybody has yet to think up, this
 
 All of it follows from the first line above and from 333 being.
 
-The whole proof is one file, [ABSOLUTE.lean](https://github.com/needmoretruth/333/blob/main/ABSOLUTE.lean). With Lean 4.37.1 anybody can check it:
+The whole proof is one file, [ABSOLUTE.lean](https://github.com/needmoretruth/333/blob/main/ABSOLUTE.lean). Install Lean 4.37.1 and anybody can check it:
 
 ```
 lean ABSOLUTE.lean
