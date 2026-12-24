@@ -13,6 +13,7 @@ mod core;
 mod hand;
 mod kept;
 mod own;
+mod peers;
 mod purse;
 mod send;
 mod settings;
@@ -38,9 +39,12 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 /// Seconds something just made is held back from others, more or less.
 const WAIT: u64 = 60;
 
-/// How often the module looks at its node, and how often at its own keys.
+/// How often the module looks at its node, which is little work for it while it
+/// knows few others and more for one that knows thousands, and at its own keys.
 const LOOK: Duration = Duration::from_secs(1);
 const LOOK_NODE: u64 = 15;
+const LOOK_NODE_OF_FEW: u64 = 3;
+const FEW: usize = 64;
 const LOOK_KEYS: u64 = 60;
 
 fn say(what: &str, e: impl std::fmt::Display) -> String {
@@ -74,7 +78,8 @@ async fn tend(app: Arc<App>) {
     let mut turn = 0u64;
     loop {
         let quick = app.wait < WAIT;
-        if turn.is_multiple_of(if quick { 2 } else { LOOK_NODE })
+        let few = app.core().view.reachable.len() < FEW;
+        if turn.is_multiple_of(if few { LOOK_NODE_OF_FEW } else { LOOK_NODE })
             && let Some(v) = view::View::of(&app.node).await
         {
             app.core().view = v;
@@ -104,7 +109,7 @@ async fn report(link: &mut Link, app: &App) {
     loop {
         let (now, carriers) = {
             let c = app.core();
-            (c.unread(), c.view.carriers.len())
+            (c.unread(), c.carrying())
         };
         if before != Some((now, carriers)) {
             before = Some((now, carriers));

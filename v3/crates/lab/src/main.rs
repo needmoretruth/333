@@ -169,6 +169,8 @@ mod killswitch;
 #[cfg(unix)]
 mod mail;
 #[cfg(unix)]
+mod mailnew;
+#[cfg(unix)]
 mod mainline;
 #[cfg(unix)]
 mod many;

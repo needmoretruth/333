@@ -4,7 +4,7 @@
 use crate::core::{App, Core, Hold, Taken, now};
 use crate::own::{below, random};
 use crate::purse::Lane;
-use n333_letter::{Class, ItemId, NEWS_MAX, New, Say, Slot, WANT_MAX, day, id};
+use n333_letter::{Class, ItemId, NEAR_MAX, NEWS_MAX, New, Say, Slot, WANT_MAX, day, id};
 use n333_wire::{Frame, Identity, Kind, LENGTH_LEN, frame_length};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io;
@@ -69,6 +69,10 @@ struct Queue {
     /// It waits for this node's list from after this number.
     after: Option<u64>,
     theirs: Slot,
+    /// It asked for the list, so it stays: a node it dialled tells it of others.
+    stays: bool,
+    /// The names told on this connection, and whether it asked where each is.
+    near: HashMap<Identity, bool>,
 }
 
 impl Shared {
@@ -105,6 +109,11 @@ struct Reading {
     pending: HashMap<ItemId, New>,
     /// Names whose card and keys were asked for.
     asking: HashSet<Identity>,
+    /// The node this one dialled to stay with, and the names it told that this one
+    /// asked it about.
+    dialled: Option<Identity>,
+    told: HashSet<Identity>,
+    heard: usize,
     /// What waits for a card: class, bytes, and whether it was handed over.
     again: Vec<(Class, Vec<u8>, bool)>,
     /// How many things in a row it handed over that were not kept.
@@ -191,6 +200,27 @@ fn given(app: &App, item: ItemId) -> Say {
     found.map_or(Say::Took { id: item, kept: false }, |(class, bytes)| Say::Item { class: class.number(), bytes })
 }
 
+/// The nodes to tell the other side of now, noted as told.
+fn near(app: &App, shared: &Shared) -> Option<Vec<Identity>> {
+    let mut q = shared.queue();
+    if !q.stays || q.near.len() >= NEAR_MAX {
+        return None;
+    }
+    let said = q.near.keys().copied().collect();
+    let names = app.core().near(&said);
+    q.near.extend(names.iter().map(|n| (*n, false)));
+    (!names.is_empty()).then_some(names)
+}
+
+/// The first thing said.
+fn open(app: &App, dialled: Option<Identity>, link: bool) -> Say {
+    let mut c = app.core();
+    let today = day(now());
+    // One name of the list for each node dialled, and for a day.
+    let store = dialled.map_or(app.list, |d| if link { c.given.entry(d).or_insert_with(|| (today, random())).1 } else { random() });
+    Say::Open { store, bits: 0, place: 0, floor: c.store.floor() }
+}
+
 async fn write_side<W: AsyncWrite + Unpin>(
     app: &Arc<App>,
     w: &mut W,
@@ -198,15 +228,8 @@ async fn write_side<W: AsyncWrite + Unpin>(
     (lane, dialled, link): (Lane, Option<Identity>, bool),
     hands: Option<Arc<Things>>,
 ) -> io::Result<()> {
-    let mut news = app.news.subscribe();
-    let (store, floor) = {
-        let mut c = app.core();
-        let today = day(now());
-        // One name of the list for each node dialled, and for a day.
-        let store = dialled.map_or(app.list, |d| if link { c.given.entry(d).or_insert_with(|| (today, random())).1 } else { random() });
-        (store, c.store.floor())
-    };
-    write_say(app, lane, w, &Say::Open { store, bits: 0, place: 0, floor }).await?;
+    let (mut news, mut met) = (app.news.subscribe(), app.met.subscribe());
+    write_say(app, lane, w, &open(app, dialled, link)).await?;
     loop {
         let (next, after, theirs) = {
             let mut q = shared.queue();
@@ -226,6 +249,14 @@ async fn write_side<W: AsyncWrite + Unpin>(
             }
             None => {
                 news.mark_unchanged();
+                met.mark_unchanged();
+                // Only the one that was dialled says whom it knows: nobody who comes
+                // to a node chooses for it whom it dials, and one that dials is not
+                // known again by the nodes it names.
+                if let Some(names) = near(app, shared).filter(|_| dialled.is_none()) {
+                    write_say(app, lane, w, &Say::Near { names }).await?;
+                    continue;
+                }
                 if let Some(seq) = after.filter(|_| link) {
                     let (last, items) = app.core().store.page(seq, NEWS_MAX, theirs);
                     if last > seq {
@@ -237,11 +268,19 @@ async fn write_side<W: AsyncWrite + Unpin>(
                 tokio::select! {
                     () = shared.kick.notified() => {}
                     _ = news.changed(), if after.is_some() => {}
+                    _ = met.changed(), if dialled.is_none() => {}
                     () = tokio::time::sleep(PING) => write_say(app, lane, w, &Say::Ping).await?,
                 }
             }
         }
     }
+}
+
+/// The first the other side says: its list, its part and its floor.
+async fn opened(came: &mut mpsc::Receiver<Say>) -> io::Result<([u8; 16], Slot, u8)> {
+    let first = tokio::time::timeout(Duration::from_secs(30), came.recv()).await.ok().flatten().ok_or(io::ErrorKind::TimedOut)?;
+    let Say::Open { store, bits, place, floor } = first else { return Err(bad("no Open")) };
+    Ok((store, Slot { bits: bits.min(32), place }, floor))
 }
 
 async fn read_side(
@@ -252,21 +291,19 @@ async fn read_side(
     hands: Option<&[(Class, Vec<u8>)]>,
     ended: &mut Ended,
 ) -> io::Result<()> {
-    let first = tokio::time::timeout(Duration::from_secs(30), came.recv()).await.ok().flatten();
-    let Some(Say::Open { store: list, bits, place, floor }) = first else { return Err(bad("no Open")) };
+    let (list, theirs, floor) = opened(came).await?;
     ended.carries = true;
-    let theirs = Slot { bits: bits.min(32), place };
+    if let Some(id) = dialled {
+        app.reached(id);
+    }
     shared.queue().theirs = theirs;
     let number = below(u64::MAX);
     let seq = {
         let mut c = app.core();
         c.links.insert(number, (dialled.filter(|_| hands.is_none()), floor));
-        if c.read.len() > 500 {
-            c.read.clear();
-        }
-        c.read.get(&list).copied().unwrap_or(0)
+        c.read_to(&list)
     };
-    let mut r = Reading::new(app, number, list);
+    let mut r = Reading::new(app, number, list, dialled.filter(|_| hands.is_none()));
     // Counted by its last answer: what is not here can come again.
     let mut waits: HashSet<ItemId> = hands.unwrap_or_default().iter().map(|(class, bytes)| id(*class, bytes)).collect();
     if let Some(h) = hands {
@@ -306,8 +343,21 @@ async fn read_side(
 }
 
 impl Reading {
-    fn new(app: &Arc<App>, number: u64, list: [u8; 16]) -> Self {
-        Self { app: app.clone(), number, list, page: None, later: Vec::new(), pending: HashMap::new(), asking: HashSet::new(), again: Vec::new(), vain: 0 }
+    fn new(app: &Arc<App>, number: u64, list: [u8; 16], dialled: Option<Identity>) -> Self {
+        Self {
+            app: app.clone(),
+            number,
+            list,
+            page: None,
+            later: Vec::new(),
+            pending: HashMap::new(),
+            asking: HashSet::new(),
+            dialled,
+            told: HashSet::new(),
+            heard: 0,
+            again: Vec::new(),
+            vain: 0,
+        }
     }
 
     fn ask(&mut self, shared: &Shared, name: Identity) -> io::Result<()> {
@@ -320,7 +370,9 @@ impl Reading {
             Say::After { store, seq } => {
                 // A list it read under another name starts again.
                 let mine = store == self.app.list || self.app.core().given.values().any(|(_, s)| *s == store);
-                shared.queue().after = Some(if mine { seq } else { 0 });
+                let mut q = shared.queue();
+                (q.after, q.stays) = (Some(if mine { seq } else { 0 }), true);
+                drop(q);
                 shared.kick.notify_one();
             }
             Say::News { seq: 0, items } if items.is_empty() => {
@@ -331,21 +383,7 @@ impl Reading {
                 }
                 self.advance(shared)?;
             }
-            Say::News { seq, items } => {
-                if self.page.is_some() {
-                    return Err(bad("a page nobody asked for"));
-                }
-                self.page = Some(seq);
-                self.later = items;
-                // A card before the keys under it, then what others worked for most.
-                let rank = |n: &New| (Class::of(n.class).filter(|c| !c.earns()), std::cmp::Reverse(n.work));
-                self.later.sort_by(|a, b| {
-                    let ((ca, wa), (cb, wb)) = (rank(a), rank(b));
-                    ca.is_none().cmp(&cb.is_none()).then(ca.cmp(&cb)).then(wa.cmp(&wb))
-                });
-                self.show_what_came_back();
-                self.advance(shared)?;
-            }
+            Say::News { seq, items } => self.page(shared, seq, items)?,
             Say::Want { ids } => {
                 if shared.queue().out.len() > QUEUE {
                     return Err(bad("asked for too much at once"));
@@ -365,8 +403,67 @@ impl Reading {
             }
             Say::Ask { name } => self.tell_of(shared, &name)?,
             Say::Ping => {}
+            Say::Near { names } => self.near(shared, names)?,
+            Say::Where { name } => self.told_where(shared, name).await?,
+            Say::Here { name, record } => self.learn(name, &record).await?,
         }
         Ok(())
+    }
+
+    /// Says where a node is that the other side was told of, once.
+    async fn told_where(&self, shared: &Shared, name: Identity) -> io::Result<()> {
+        if shared.queue().near.insert(name, true) != Some(false) {
+            return Err(bad("where a node is that it was not told of"));
+        }
+        let record = crate::view::record(&self.app, &name).await.unwrap_or_default();
+        shared.push(Out::Say(Say::Here { name, record }))
+    }
+
+    /// Keeps where a node is that this one asked for. One that this node does not get
+    /// through to is no use to it.
+    async fn learn(&mut self, name: Identity, record: &[u8]) -> io::Result<()> {
+        let from = self.dialled.filter(|_| self.told.remove(&name)).ok_or_else(|| bad("a node nobody asked for"))?;
+        if !record.is_empty() && crate::view::holds(&self.app.node, &name, record).await {
+            self.app.core().peers.learn(from, name, record);
+        }
+        Ok(())
+    }
+
+    /// Asks where the nodes are that the other side reached and this node does not
+    /// know, as far as it takes names from one node.
+    fn near(&mut self, shared: &Shared, names: Vec<Identity>) -> io::Result<()> {
+        let Some(from) = self.dialled else { return Err(bad("names from a node that dialled")) };
+        self.heard += names.len();
+        if self.heard > NEAR_MAX {
+            return Err(bad("too many names"));
+        }
+        for name in names {
+            let ask = {
+                let mut c = self.app.core();
+                !c.view.is_own(&name) && !c.own.is(&name) && !c.view.reachable.contains(&name) && c.peers.hear(from, name)
+            };
+            if ask && self.told.insert(name) {
+                shared.push(Out::Say(Say::Where { name }))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes a page of its list.
+    fn page(&mut self, shared: &Shared, seq: u64, items: Vec<New>) -> io::Result<()> {
+        if self.page.is_some() {
+            return Err(bad("a page nobody asked for"));
+        }
+        self.page = Some(seq);
+        self.later = items;
+        // A card before the keys under it, then what others worked for most.
+        let rank = |n: &New| (Class::of(n.class).filter(|c| !c.earns()), std::cmp::Reverse(n.work));
+        self.later.sort_by(|a, b| {
+            let ((ca, wa), (cb, wb)) = (rank(a), rank(b));
+            ca.is_none().cmp(&cb.is_none()).then(ca.cmp(&cb)).then(wa.cmp(&wb))
+        });
+        self.show_what_came_back();
+        self.advance(shared)
     }
 
     /// Takes an item this node asked for.

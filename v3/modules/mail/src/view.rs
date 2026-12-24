@@ -1,10 +1,11 @@
 //! What the node beside this module says of the network: who is a believer, which
 //! names are one identity's, and which nodes carry.
 
+use crate::core::App;
 use n333_run_std::Home;
 use n333_run_std::control::request;
 use n333_wire::Identity;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 /// One name the node watches.
@@ -21,9 +22,23 @@ struct Seen {
 pub(crate) struct View {
     names: HashMap<Identity, Seen>,
     /// Nodes whose records say they carry.
-    pub carriers: Vec<Identity>,
+    pub carriers: BTreeSet<Identity>,
     /// Nodes that say an address, carrying or not.
-    pub reachable: Vec<Identity>,
+    pub reachable: BTreeSet<Identity>,
+}
+
+/// The address record of `id`: the node's own, or as another node told it.
+pub(crate) async fn record(app: &App, id: &Identity) -> Option<Vec<u8>> {
+    let said = request(&Home::new(app.node.clone()).control(), &format!("record {}", id.text())).await.unwrap_or_default();
+    let own = said.lines().find_map(|l| n333_wire::hex::decode(l.strip_prefix("record ")?)).filter(|r| !r.is_empty());
+    own.or_else(|| app.core().peers.record(id))
+}
+
+/// Whether the node could dial `id` by `record`: it is signed by `id`, and says an
+/// address this node gets through to.
+pub(crate) async fn holds(node: &Path, id: &Identity, record: &[u8]) -> bool {
+    let ask = format!("record {} {}", id.text(), n333_wire::hex::encode(record));
+    request(&Home::new(node.to_path_buf()).control(), &ask).await.is_some_and(|a| a.lines().any(|l| l == "record ok"))
 }
 
 impl View {
@@ -68,6 +83,11 @@ impl View {
         }
     }
 
+    /// Whether `id` is a name of this node's own.
+    pub(crate) fn is_own(&self, id: &Identity) -> bool {
+        self.names.get(id).is_some_and(|s| s.local)
+    }
+
     pub(crate) fn believes(&self, id: &Identity) -> bool {
         self.names.get(id).is_some_and(|s| s.believes)
     }
@@ -101,6 +121,6 @@ mod tests {
         let v = View::parse(&status, &servers, &nodes);
         assert_eq!((v.word(&n[1]), v.word(&n[2]), v.word(&n[3])), ("believer", "other", "unknown"));
         assert_eq!((v.same(&n[1]), v.same(&n[0]), v.same(&n[3])), (vec![n[2]], vec![], vec![]));
-        assert_eq!((v.carriers, v.reachable), (vec![n[1]], vec![n[1]]), "never itself");
+        assert_eq!((v.carriers, v.reachable), (BTreeSet::from([n[1]]), BTreeSet::from([n[1]])), "never itself");
     }
 }

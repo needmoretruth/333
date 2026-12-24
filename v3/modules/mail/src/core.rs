@@ -3,6 +3,7 @@
 
 use crate::kept::{Kept, Letters, State};
 use crate::own::{Os, Own, below};
+use crate::peers::Peers;
 use crate::purse::{Lane, Purse};
 use crate::settings::{Known, Settings};
 use crate::store::{Rank, Store};
@@ -65,8 +66,9 @@ pub(crate) struct Core {
     pub given: HashMap<Identity, (u32, [u8; 16])>,
     /// Nodes that did not answer or do not carry, until when.
     pub down: HashMap<Identity, u64>,
-    /// How many times in a row a node was not reached.
-    pub missed: HashMap<Identity, u8>,
+    /// Since when a node was not reached, however often it was dialled.
+    pub missed: HashMap<Identity, Instant>,
+    pub peers: Peers,
     /// The open connections: whom this node dialled, and the least work kept there.
     pub links: BTreeMap<u64, (Option<Identity>, u8)>,
     /// Names that wait for the answer that their letters came: when, and which.
@@ -102,13 +104,15 @@ pub(crate) struct App {
     /// Counts what was added to the list others read.
     pub news: watch::Sender<u64>,
     pub told: broadcast::Sender<Event>,
+    /// Counts the nodes this one reached, for those it tells of them.
+    pub met: watch::Sender<u64>,
     /// Something to send, or the network looks otherwise.
     pub wake: Notify,
     /// How many connections hand things over at once.
-    pub hands: Semaphore,
+    pub hands: Arc<Semaphore>,
     /// The same for what others handed to it, so that a flood of it takes no turn of
     /// the user's.
-    pub passes: Semaphore,
+    pub passes: Arc<Semaphore>,
     /// Whom it hands something to now: one thing at a time, or it would take all the
     /// connections that node has for one address.
     pub handing: Mutex<HashSet<Identity>>,
@@ -161,6 +165,7 @@ impl App {
             given: HashMap::new(),
             down: HashMap::new(),
             missed: HashMap::new(),
+            peers: Peers::load(&dir),
             links: BTreeMap::new(),
             answers: BTreeMap::new(),
             sent: 0,
@@ -176,9 +181,10 @@ impl App {
             core: Mutex::new(core),
             news: watch::Sender::new(0),
             told: broadcast::Sender::new(256),
+            met: watch::Sender::new(0),
             wake: Notify::new(),
-            hands: Semaphore::new(4),
-            passes: Semaphore::new(2),
+            hands: Arc::new(Semaphore::new(4)),
+            passes: Arc::new(Semaphore::new(2)),
             handing: Mutex::default(),
             relays: Arc::new(Semaphore::new(16)),
             checker: Mutex::new(Worker::new()),
@@ -224,16 +230,35 @@ impl App {
         }
     }
 
-    /// Notes that nothing came of dialling `to`; the seconds it is left alone:
-    /// `first` minutes, twice as long each time, `most` minutes at most.
-    pub(crate) fn missed(&self, to: Identity, first: u64, most: u64) -> u64 {
+    /// Notes that nothing came of dialling `to`; the seconds it is left alone: the
+    /// time since that was so first over `part`, `first` at least and `most` at most.
+    /// So what was away for a while is found again within a part of that while.
+    pub(crate) fn missed(&self, to: Identity, part: u64, (first, most): (u64, u64)) -> u64 {
         let mut c = self.core();
-        if c.missed.len() > 1000 {
+        if c.missed.len() > 4096 {
             c.missed.clear();
         }
-        let times = c.missed.entry(to).or_insert(0);
-        *times = times.saturating_add(1);
-        (first << (*times - 1).min(4)).min(most) * self.wait
+        let since = c.missed.entry(to).or_insert_with(Instant::now).elapsed().as_secs();
+        (since / part).clamp(self.scaled(first), self.scaled(most))
+    }
+
+    /// `seconds` as they are with the usual `wait`; the lab makes them shorter.
+    pub(crate) const fn scaled(&self, seconds: u64) -> u64 {
+        let s = seconds * self.wait / crate::WAIT;
+        if s == 0 { 1 } else { s }
+    }
+
+    /// Notes that `to`, which this node dialled, carries.
+    pub(crate) fn reached(&self, to: Identity) {
+        let mut c = self.core();
+        c.missed.remove(&to);
+        c.down.remove(&to);
+        let new = !c.peers.met(&to);
+        c.peers.meet(to);
+        drop(c);
+        if new {
+            self.met.send_modify(|n| *n += 1);
+        }
     }
 
     /// Whether there is enough left of what this node hands over to hand on what
@@ -372,6 +397,14 @@ impl App {
 }
 
 impl Core {
+    /// How far the list `list` was read.
+    pub(crate) fn read_to(&mut self, list: &[u8; 16]) -> u64 {
+        if self.read.len() > 500 {
+            self.read.clear();
+        }
+        self.read.get(list).copied().unwrap_or(0)
+    }
+
     pub(crate) fn is_refused(&mut self, item: &ItemId) -> bool {
         self.refused.get(item).is_some_and(|until| *until > now())
     }
@@ -511,6 +544,7 @@ impl Core {
     pub(crate) fn expire(&mut self) -> io::Result<()> {
         let (time, today) = (now(), day(now()));
         self.store.expire(today);
+        self.peers.expire();
         self.refused.retain(|_, u| *u > time);
         self.down.retain(|_, u| *u > time);
         self.given.retain(|_, (d, _)| *d == today);

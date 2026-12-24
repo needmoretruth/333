@@ -45,7 +45,8 @@ without the module, and any older node, closes a connection that begins without 
 Hello, so an older node is only a node that does not carry.
 
 **Dialling.** The module opens no network socket of its own. It asks its node on the
-local API, `carry <identity>`; the node answers `carry ok` and then the connection
+local API, `carry <identity>`, followed by the address record of that identity when
+another node told it (section 7.5); the node answers `carry ok` and then the connection
 is the carried one, frames both ways, until either side closes it. The node dials as
 it dials everybody: the address and the key of the identity's own address record,
 through its door when it has one, and by the way the user chose. It is always sealed
@@ -212,9 +213,11 @@ A letter goes through three states the sender sees: `waiting` (no Keys of the re
 seen yet), `carried N` (N other nodes said they hold it), `arrived`.
 
 The sender does not say that it is the source. It hands the letter (`Hand`), on new
-connections, to nodes drawn at random among those that carry, one after another
-until two hold it, then to one more every ten seconds until three do. While fewer
-do, it goes on looking for half an hour: the one that says it holds it may lie.
+connections, to nodes drawn at random among those that carry, two at once until two
+hold it, so that one that is off holds nothing up, then to one more every ten seconds
+until three do. While fewer do, it goes on looking for half an hour: the one that says
+it holds it may lie. Nodes it only heard of come after those it knows by itself, and
+all that one node told it of count as one holder (section 7.5).
 Whoever is handed a letter keeps it, answers `Took`, and at even odds tells the
 others at once or hands it on the same way to one more; it tells the others within
 two minutes at the latest, whatever becomes of the other. So the first node does not
@@ -255,6 +258,9 @@ Every Carry frame body is one postcard value: a version byte (1), then the enum
 | 6 | `Took { id, kept: bool }` | the answer to Hand; and, with `kept` false, to a Want of what is not here any more |
 | 7 | `Ask { name }` | the Card and Keys of a name, and the answer is Items, then `News` with none |
 | 8 | `Ping` | nothing |
+| 9 | `Near { names }` | nodes that carry, which I reached myself; at most 16 on one connection (section 7.5) |
+| 10 | `Where { name }` | where is this one of those you told me? |
+| 11 | `Here { name, record }` | the answer: its newest address record (`stable.md` section 7), its bytes as its node signed them, or none when not held |
 
 A frame that does not decode ends the connection. So does an item nobody asked for,
 one of another size or less work than the list said, and one that does not hold.
@@ -270,15 +276,22 @@ another only what stands in the other's part (section 7.4).
 
 **7.2 Who to dial (default).** `servers` lists the nodes whose records offer
 capability 11, among those this node already watches: no new table. A record says so
-an epoch late, so while no such node answers, any node that states an address is
-tried; one that does not carry closes the connection and is left alone for four
-minutes, and twice as long each time, up to an hour, and such nodes are tried one
-every few seconds. One that says it carries and closes at once has no room now, and
-is asked again two minutes later. One that is not reached is left alone for a
-minute, and for twice as long each time after that, up to a quarter of an hour. The
-module holds 3 connections, one to the node it has known longest and two to nodes
-drawn at random, which it draws anew about every hour. Everything goes both ways
-over a connection, so a node nobody can dial carries too.
+an epoch late, so a node that answered with an `Open` once is taken for one that
+carries whatever its record says, and is remembered in the file `peers`, 64 at most,
+until it was not reached for a week. After these come, for one connection, the nodes
+it was told of (section 7.5), and then any node that states an address. One that does
+not carry closes the connection and is left alone for 15 seconds, and twice as long
+each time, up to an epoch, by which its record says what it does; such nodes are
+tried one every few seconds. One that carries and closes at once has no room now or is
+starting, and is asked again a minute later. One that is not reached is left alone for
+30 seconds, and later for a third of the time since it first did not answer, so that
+one that was off for a while is found again within a third of that while: up to a
+quarter of an hour, or to four hours when this node was only told of it and never
+reached it. While it is connected with nobody it is likely the one that is off the
+network, and waits a minute at most. The module holds 3 connections, one to the node
+it has known longest and two to nodes drawn at random, which it draws anew about every
+hour, and after 10 to 30 minutes when it was only told of them. Everything goes both
+ways over a connection, so a node nobody can dial carries too.
 
 **7.3 Asking for a name.** A node that is sent keys or a post under a card it lacks
 asks the sender for it (`Ask`), and looks at them again when it has come.
@@ -294,6 +307,40 @@ of the reader's part, which it finds by hashing the names it knows: a node watch
 up to 3,000 (`sample.md`), so with 30,000 nodes of which one in ten carries, it
 knows about 300 that carry, some 18 in each of 16 parts. It writes no more bits of
 the place on the letter than the node it hands it to uses.
+
+**7.5 Hearing of others (protocol; the numbers are defaults).** A node has the
+address records of those that came after it only an epoch later, more than five hours,
+and until then nodes that have just come know their inviter and little else. So the
+nodes that carry tell each other of more while they are connected. The node that *was
+dialled* says `Near` with the names of nodes it dialled and reached itself within a
+day, as soon as the other asked for its list, and again as it reaches more. The one
+that dialled asks `Where` each is that its own node has no record of, and gets `Here`
+with the record. Its node checks the record as it checks any (`record <identity>
+<hex>`, `stable.md` sections 7 and 10): the signature of that name, and an address it
+gets through to. The module writes it to `records/`, so that it is there after a restart,
+and the node dials by it, the way it dials everybody: through Tor when it goes through
+Tor. The node watches nobody for it, and passes on and counts nothing of it.
+
+What this does not give to a node that lies:
+
+- **Whom to dial is chosen by who dials.** A connection somebody else opened brings no
+  names: a `Near` from the side that dialled ends it, as do more than 16 names, a
+  `Where` of a name that was not told on that connection or was asked before, and a
+  `Here` that was not asked for.
+- **Few names of each.** A node takes 4 names a day from one node and holds 32 in all;
+  a full list drops one that was never reached. A name whose record does not hold is
+  dropped, and one that does not answer is tried ever more rarely, up to every four
+  hours. So a node that tells of a thousand costs those that dialled it 4 records of
+  30 KB a day, and for each some 30 dials in its first day and 6 in each of the six
+  after that, by which it is forgotten.
+- **Never all the places.** A name that was told takes one of the 3 connections, and a
+  second only when no node this one knows by itself is there, told by another node. It
+  is never the one known longest. For what is handed over, the names one node told are
+  one holder however many hold it, so the sender goes on looking. Once a name is in
+  this node's own records it is one like any other.
+
+One that dials says no names itself: the same names on two connections would show that
+one node opened both.
 
 ## 8. What is kept and dropped
 
@@ -355,7 +402,7 @@ closes it. Texts are one line: `\n` for a new line, `\\` for a backslash.
 
 | request | answer |
 |---|---|
-| `status` | `name`, `ready` (1 once others can write to this name), `carriers` (nodes that say they carry), `links`, `letters N BYTES`, `posts N BYTES`, `cards N BYTES`, `room BYTES`, `traffic BYTES`, `sent BYTES` and `taken BYTES` since the start, `bits`, `floor`, `unread`, `new`, `show`, `work`, `receipts` |
+| `status` | `name`, `ready` (1 once others can write to this name), `carriers` (nodes known to carry: by their records, or because they did with this one), `links`, `letters N BYTES`, `posts N BYTES`, `cards N BYTES`, `room BYTES`, `traffic BYTES`, `sent BYTES` and `taken BYTES` since the start, `bits`, `floor`, `unread`, `new`, `show`, `work`, `receipts` |
 | `send NAME TEXT` | `sent LETTER`, or `error ...`. NAME is a 333 name or what the user calls it |
 | `send-file NAME PATH` | the same with a file: a letter of kind `file`, its name, a new line and its bytes |
 | `post TEXT` | `posted ID` |
@@ -425,7 +472,9 @@ are for people:
 ```
 
 `333-nano module set mail wait SECONDS` shortens the waits of section 6 (a minute by
-default), for a network in a laboratory.
+default), for a network in a laboratory. What rests on time is also tried there with
+nothing shortened: a network that has just begun, whose first letters pass while the
+one who wrote them, and invited the reader, is off (`n333-lab mail`).
 
 ## 11. What others can learn
 
@@ -443,7 +492,9 @@ default), for a network in a laboratory.
   who runs one of the nodes and knows when the people are at their computers may
   guess more. What is written stays closed; who writes is as hidden as four people
   allow, and grows with their number.
-- **That a name uses messages** is public: it has a card.
+- **That a name uses messages** is public: it has a card. Whoever dials a node that
+  carries also learns up to 16 nodes that one reached within a day, not which of them it
+  is connected with now. Those nodes are no secret: their records say that they carry.
 - **Whoever takes a computer** reads what is in its box and can write as it until
   its owner restores the name elsewhere.
 
@@ -462,5 +513,7 @@ default), for a network in a laboratory.
   makes it as much dearer. Senders who see the floor rise work above it.
 - **Take every place:** 16 connections at a time are taken, so many machines can
   keep others from dialling in. The ones a node dials itself are not theirs to take.
+- **Name its own machines:** section 7.5 says how few of them a node takes, and that
+  they never come before those it knows by itself.
 - **Offer an old key:** a node that hides a reader's newest Keys makes a sender use
   an older one the reader still opens.

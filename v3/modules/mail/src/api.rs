@@ -146,7 +146,7 @@ fn status(c: &Core) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "name {}", c.own.name().map_or("-".into(), |n| n.text()));
     let _ = writeln!(out, "ready {}", u8::from(c.own.name().is_some_and(|n| c.store.names.get(&n).is_some_and(|h| h.keys.is_some()))));
-    let _ = writeln!(out, "carriers {}\nlinks {}", c.view.carriers.len(), c.links.len());
+    let _ = writeln!(out, "carriers {}\nlinks {}", c.carrying(), c.links.len());
     let (letters, posts) = (c.store.held(Class::Letter), c.store.held(Class::Post));
     let (cards, keys) = (c.store.held(Class::Card), c.store.held(Class::Keys));
     let _ = writeln!(out, "letters {} {}\nposts {} {}\ncards {} {}", letters.0, letters.1, posts.0, posts.1, cards.0, cards.1 + keys.1);

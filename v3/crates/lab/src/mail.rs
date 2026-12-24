@@ -6,6 +6,9 @@
 //! its link watched as in `crate::toroff`; `h` runs a hostile module ([`liar`]).
 //! `c` is off when `a` writes to it, and `a` is off when `c` comes back. Every scene
 //! prints one `MAIL` line with what was waited for and how long it took.
+//!
+//! Before them the same is done in a network that has just begun, with the time as it
+//! is outside the lab (`crate::mailnew`).
 
 use crate::netns::{self, LAN, open_host};
 use crate::run::{Run, pause};
@@ -15,7 +18,7 @@ use n333_letter::{Class, New, SIZES, Say, day, id};
 use n333_modkit::Link;
 use n333_modkit::link::Order;
 use n333_run_std::control;
-use n333_wire::{Frame, Kind, LENGTH_LEN, frame_length};
+use n333_wire::{Frame, Identity, Kind, LENGTH_LEN, frame_length};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -47,17 +50,17 @@ pub(crate) fn mail_run(bin: &str, dir: &Path, old: Option<&str>) -> io::Result<(
 }
 
 /// The answer of node `i`'s mail module to `what`.
-fn ask(run: &Run, i: usize, what: &str) -> String {
+pub(crate) fn ask(run: &Run, i: usize, what: &str) -> String {
     let path = run.home(i).join("modules/mail/control.sock");
     n333_modkit::os::request(&path, what, Duration::from_secs(10)).unwrap_or_default()
 }
 
-fn number(text: &str, key: &str, nth: usize) -> u64 {
+pub(crate) fn number(text: &str, key: &str, nth: usize) -> u64 {
     text.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(' ')?.split(' ').nth(nth)?.parse().ok()).unwrap_or(0)
 }
 
 /// Waits until `there` holds, `limit` seconds at most, and says how long it took.
-fn wait(what: &str, limit: u64, wrong: &mut usize, there: impl Fn() -> bool) -> bool {
+pub(crate) fn wait(what: &str, limit: u64, wrong: &mut usize, there: impl Fn() -> bool) -> bool {
     let t = Instant::now();
     while t.elapsed() < Duration::from_secs(limit) {
         if there() {
@@ -71,23 +74,34 @@ fn wait(what: &str, limit: u64, wrong: &mut usize, there: impl Fn() -> bool) -> 
     false
 }
 
-fn check(what: &str, wrong: &mut usize, holds: bool) {
+pub(crate) fn check(what: &str, wrong: &mut usize, holds: bool) {
     println!("MAIL {what}: {}", if holds { "yes" } else { "FAILED" });
     *wrong += usize::from(!holds);
 }
 
 /// How many letters with `text` node `i` shows as come.
-fn came(run: &Run, i: usize, text: &str) -> usize {
+pub(crate) fn came(run: &Run, i: usize, text: &str) -> usize {
     ask(run, i, "list").lines().filter(|l| l.contains(" in ") && l.ends_with(text)).count()
 }
 
+/// The module as a node gets it.
+#[derive(Clone, Copy)]
+pub(crate) struct Gift<'a> {
+    /// The key of its source.
+    pub key: &'a str,
+    pub file: &'a str,
+    /// Its `wait`; its own when none.
+    pub wait: Option<&'a str>,
+}
+
 /// Gives a node the module: its source, its settings, its program.
-fn give(run: &Run, i: usize, key: &str, file: &str) -> io::Result<()> {
+pub(crate) fn give(run: &Run, i: usize, gift: &Gift<'_>) -> io::Result<()> {
     let (name, home) = (run.name(i).to_string(), run.home(i));
-    for words in [&["module", "source", "add", "http://lab.invalid", key][..], &["module", "set", "mail", "wait", HOLD], &["module", "add", file]] {
-        run.nano(Some(&name), &home, words)?;
+    run.nano(Some(&name), &home, &["module", "source", "add", "http://lab.invalid", gift.key])?;
+    if let Some(w) = gift.wait {
+        run.nano(Some(&name), &home, &["module", "set", "mail", "wait", w])?;
     }
-    Ok(())
+    run.nano(Some(&name), &home, &["module", "add", gift.file]).map(|_| ())
 }
 
 /// Pages of memory a node's module holds, in KiB.
@@ -100,19 +114,10 @@ fn module_memory(home: &Path) -> Option<u64> {
     })
 }
 
-/// Whether node `i` has the address of node `other`.
-fn knows(run: &Run, i: usize, other: usize) -> bool {
-    let said = n333_modkit::os::request(&n333_modkit::os::control_path(&run.home(i)), "nodes", Duration::from_secs(10)).unwrap_or_default();
-    let line = format!("node {} ", run.id(other));
-    said.lines().any(|l| l.starts_with(&line) && !l.contains(" address=- "))
-}
-
 /// The smallest whole thing: a letter to one that is off, from one that goes off.
 fn first(run: &mut Run, [a, b, c]: [usize; 3], wrong: &mut usize) -> io::Result<()> {
     let cards = |run: &Run, i: usize| number(&ask(run, i, "status"), "cards", 0);
     wait("the cards of three names reach a", 90, wrong, || cards(run, a) >= 3 && ask(run, a, "status").contains("ready 1"));
-    // One that knew only its inviter would find nobody while that one is off.
-    wait("b and c know where the other is", 60, wrong, || knows(run, b, c) && knows(run, c, b));
     run.halt(c)?;
     let to_c = run.id(c);
     run.nano(Some("a"), &run.home(a), &["mail", "call", &to_c, "carol"])?;
@@ -184,6 +189,8 @@ fn scenes(run: &mut Run, old: Option<&str>) -> io::Result<usize> {
     std::fs::write(&file, b"333")?;
     let (tor, key) = crate::invite::sign_module(run)?;
     let mail = tor.replace("mod-tor", "mod-mail");
+    let gift = Gift { key: &key, file: &mail, wait: Some(HOLD) };
+    crate::mailnew::fresh(run, &file, &gift, &mut wrong)?;
     let base = ["--epoch-seconds", EPOCH, NO_DEFAULTS, "--no-nearby"];
     let node = |run: &mut Run, name: &'static str, last: u8, invite: &str| {
         run.node(name, &[&base[..], &["--listen", &format!("{LAN}.{last}:3333"), "join", invite]].concat())
@@ -201,7 +208,7 @@ fn scenes(run: &mut Run, old: Option<&str>) -> io::Result<usize> {
     let o = node(run, "o", 14, &invite)?;
     run.bin = new;
     for i in [a, b, c] {
-        give(run, i, &key, &mail)?;
+        give(run, i, &gift)?;
     }
     ask(run, b, &format!("set room {ROOM}"));
 
@@ -257,7 +264,7 @@ fn hostile(run: &mut Run, [a, b, c]: [usize; 3], (mail, key): (&str, &str), join
     let sign = Path::new(&run.bin).with_file_name("n333-sign");
     netns::sh(&[&sign.to_string_lossy(), "manifest", &run.dir.join("source.seed").to_string_lossy(), &bad.to_string_lossy()])?;
     let h = join(run)?;
-    give(run, h, key, &bad.join(name).to_string_lossy())?;
+    give(run, h, &Gift { key, file: &bad.join(name).to_string_lossy(), wait: Some(HOLD) })?;
     let flood = |run: &Run| std::fs::read_to_string(run.home(h).join("modules/mail/said")).ok().and_then(|n| n.trim().parse::<u64>().ok()).unwrap_or(0);
     wait("the hostile node handed over 200 worthless letters", 90, wrong, || flood(run) >= 200);
     run.halt(c)?;
@@ -282,6 +289,8 @@ fn hostile(run: &mut Run, [a, b, c]: [usize; 3], (mail, key): (&str, &str), join
         number(&status, "floor", 0)
     );
     check("b stays within the disk it gave", wrong, letters <= ROOM * 500_000 && letters + posts + cards <= ROOM * 1_000_000);
+    let made: Vec<String> = made_up().iter().map(Identity::text).collect();
+    check("no node took a name the hostile one made up", wrong, ![a, b, c].iter().any(|i| crate::mailnew::told(run, *i).iter().any(|n| made.contains(n))));
     check("c shows nothing twice and nothing forged", wrong, ask(run, c, "list").lines().filter(|l| l.contains(" in ")).count() == 6);
     run.resume(a, &[])
 }
@@ -355,8 +364,13 @@ async fn hear<R: AsyncRead + Unpin>(r: &mut R) -> io::Result<Say> {
     Frame::from_bytes(body).and_then(|f| Say::read(&f.body)).ok_or_else(|| io::ErrorKind::InvalidData.into())
 }
 
-/// Answers a node that came: everything is kept, and its list is worth 20 bits of
-/// work an item.
+/// Names of nobody.
+fn made_up() -> Vec<Identity> {
+    (0..16).map(|n| Identity([0x33 + n; 32])).collect()
+}
+
+/// Answers a node that came: everything is kept, its list is worth 20 bits of work
+/// an item, and it reached sixteen nodes that are not.
 async fn lie<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, heard: &Heard) -> io::Result<()> {
     say(&mut s, Say::Open { store: [6; 16], bits: 0, place: 0, floor: 0 }).await?;
     let list = forged(heard);
@@ -375,8 +389,10 @@ async fn lie<S: AsyncRead + AsyncWrite + Unpin>(mut s: S, heard: &Heard) -> io::
                     .enumerate()
                     .map(|(n, b)| New { id: id(Class::Letter, b), class: 2, size: b.len() as u32, work: if n % 2 == 0 { 0 } else { 20 } })
                     .collect();
+                say(&mut s, Say::Near { names: made_up() }).await?;
                 say(&mut s, Say::News { seq: 9, items }).await?;
             }
+            Say::Where { name } => say(&mut s, Say::Here { name, record: nothing(30_000) }).await?,
             Say::Want { ids } => {
                 for b in list.iter().filter(|b| ids.contains(&id(Class::Letter, b))) {
                     say(&mut s, Say::Item { class: 2, bytes: b.clone() }).await?;

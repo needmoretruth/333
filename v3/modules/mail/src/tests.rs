@@ -10,7 +10,7 @@ use n333_wire::{Frame, Identity, Inception, Kind};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncWriteExt, DuplexStream, duplex};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
 
 /// A module with a home of its own and no node beside it.
 struct Home {
@@ -174,4 +174,65 @@ async fn who_lies_is_cut_off_and_changes_nothing() {
     // What was changed is one more letter nobody can open; the one as it was comes.
     assert_eq!(b.app.take(Class::Letter, good, 0, Hold::No).await.1, Taken::New);
     assert_eq!(came(&b, "as it was written"), 1);
+}
+
+/// What `b` answers a hand-made other side until it is silent or ends it.
+async fn after(x: &mut DuplexStream) -> Vec<Say> {
+    let mut out = Vec::new();
+    loop {
+        let mut len = [0u8; 4];
+        let next = async {
+            x.read_exact(&mut len).await.ok()?;
+            let mut body = vec![0u8; n333_wire::frame_length(len)?];
+            x.read_exact(&mut body).await.ok()?;
+            Say::read(&Frame::from_bytes(body)?.body)
+        };
+        match tokio::time::timeout(Duration::from_millis(500), next).await {
+            Ok(Some(say)) => out.push(say),
+            _ => return out,
+        }
+    }
+}
+
+#[tokio::test]
+async fn only_the_one_that_was_dialled_tells_of_others() {
+    let b = home(6);
+    let (friend, stranger) = (Identity([9; 32]), Identity([8; 32]));
+    b.app.reached(friend);
+    let open = Say::Open { store: [1; 16], bits: 0, place: 0, floor: 0 };
+    let run = |role: Role, says: Vec<Say>| {
+        let (app, open) = (b.app.clone(), open.clone());
+        async move {
+            let (mut x, y) = duplex(1 << 20);
+            let other = tokio::spawn(async move { talk(&app, y, role).await });
+            put(&mut x, open).await;
+            for s in says {
+                put(&mut x, s).await;
+            }
+            let said = after(&mut x).await;
+            (said, other.is_finished())
+        }
+    };
+    let list = Say::After { store: [2; 16], seq: 0 };
+    // Who dials it to stay hears of the node it reached, and where it is when asked;
+    // what it was not told of, or asked before, ends the connection.
+    let (said, _) = run(Role::Taken(0), vec![list.clone()]).await;
+    assert!(said.contains(&Say::Near { names: vec![friend] }));
+    let (_, cut) = run(Role::Taken(0), vec![list.clone(), Say::Where { name: stranger }]).await;
+    assert!(cut);
+    // Who only hands something over hears of nobody, and who dials tells it nothing.
+    let (said, _) = run(Role::Taken(0), Vec::new()).await;
+    assert!(!said.iter().any(|s| matches!(s, Say::Near { .. })));
+    let (_, cut) = run(Role::Taken(0), vec![Say::Near { names: vec![stranger] }]).await;
+    assert!(cut);
+    // The one it dialled tells sixteen names: it asks about four, says none itself,
+    // and takes no record of another.
+    let names: Vec<Identity> = (100..116).map(|n| Identity([n; 32])).collect();
+    let (said, cut) = run(Role::Link(friend), vec![list, Say::Near { names: names.clone() }]).await;
+    assert_eq!(said.iter().filter(|s| matches!(s, Say::Where { name } if names.contains(name))).count(), 4);
+    assert!(!cut && !said.iter().any(|s| matches!(s, Say::Near { .. })));
+    let (_, cut) = run(Role::Link(friend), vec![Say::Here { name: stranger, record: vec![1] }]).await;
+    assert!(cut);
+    let (_, cut) = run(Role::Link(friend), vec![Say::Near { names: names.clone() }, Say::Near { names }]).await;
+    assert!(cut);
 }
