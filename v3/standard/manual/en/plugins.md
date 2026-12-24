@@ -1,0 +1,42 @@
+# Plugins <!-- plugins.title -->
+
+A plugin is one file that changes 333. It can add or change the look, the settings, pages, tools and the manual, and take away what you do not use. You install plugins and turn them off on the Plugins page of the settings.
+
+<!-- more -->
+
+## Installing one
+
+For a plugin 333 made, press "Install and apply" on the page. 333 downloads it, checks its signature and puts it on at once. The window stays open.
+
+If somebody gave you a `.333plugin` file, drop it anywhere on the window. Before it is installed you see what it adds, changes and takes away. You can also look at its modules one by one and switch off the ones you do not want. A module you switched off never runs, not even once.
+
+What comes of a plugin somebody else made is your own responsibility. Take them from people and places you trust.
+
+## Turning one off
+
+What it changed goes back to how it was. Settings you changed yourself stay. If it moved your connection to Tor, 333 stays on Tor, because going back would show other believers your IP address. Change that yourself on the [Connection](connection.md) page.
+
+When two plugins change the same thing, the one higher in the list decides.
+
+## What no plugin can do
+
+- Read the keys or the backup of your name.
+- Open a site or a file you did not allow. Even an allowed site is reached only the way your node goes.
+- Hide or change the lines that say how you are connected and whether your IP address is seen.
+- Turn off the kill switch or go back to a direct connection without asking you about just that.
+
+A plugin with an ordinary program in it is different. Like any other program on this computer, that program can read your files and go around Tor. 333 asks about it separately.
+
+## Making 333 lighter
+
+A feature you turn off leaves the window and does not run. Turn them off one at a time under "What 333 comes with", at the end of the page, or install a plugin that takes several away at once.
+
+## Giving yours to someone
+
+"Save what is on as one file" makes one file with every switch as you left it. The other person installs it without the internet. Your name, addresses, affiliation and message are not in it.
+
+## Making one
+
+"Make a plugin" saves a folder with a sample and a guide. Give the guide to an AI, say in a sentence what you want, and it makes the plugin for you. Each time a file in the folder is saved, the window changes.
+
+Specification: [plugins.md 6](../../../spec/plugins.md)

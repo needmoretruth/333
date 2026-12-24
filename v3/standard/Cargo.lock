@@ -2413,6 +2413,7 @@ name = "n333-pack"
 version = "0.333.2"
 dependencies = [
  "allsorts",
+ "encoding_rs",
  "n333-modkit",
  "pulldown-cmark",
 ]
