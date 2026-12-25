@@ -338,6 +338,13 @@ fn placed(ui: &Ui, [whole, width]: [f32; 2], seat: Option<f32>, asides: bool) ->
     }
 }
 
+/// Gives a file let go of over the window to who takes it.
+fn dropped(ui: &mut Ui, cx: &mut Cx<'_>) {
+    if !letters::takes(ui, cx) && !plugins::dropped(ui, cx) {
+        files::dropped(ui, cx);
+    }
+}
+
 /// Draws the whole window into `ui`.
 pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
@@ -351,7 +358,8 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     let first = first::wanted(cx) && !early;
     // The backup of a name just made comes before everything else.
     let made = !first && !early && backup::fresh(cx);
-    let seat = if first || made { first::seat(ui, &t) } else { None };
+    let asked = first || made;
+    let seat = if asked { first::seat(ui, &t) } else { None };
     let mut column = |ui: &mut Ui, most: f32, add: &mut dyn FnMut(&mut Ui)| {
         let width = whole.min(most);
         // What the manual says of a row stands beside a page of rows.
@@ -369,9 +377,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     };
     ui.with_layout(Layout::top_down(Align::Min), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        if !letters::takes(ui, cx) && !plugins::dropped(ui, cx) {
-            files::dropped(ui, cx);
-        }
+        dropped(ui, cx);
         if (made || chrome::has_header(cx)) && !early {
             column(ui, f32::INFINITY, &mut |ui| header(ui, cx));
         }
@@ -382,7 +388,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
             return;
         }
         // What comes before the pages is read from its top to its end.
-        let most = if first || made { t.look.page_width } else { pages::widest(ui, cx) };
+        let most = if asked { t.look.page_width } else { pages::widest(ui, cx) };
         column(ui, most, &mut |ui| {
             if first {
                 first::show(ui, cx);
