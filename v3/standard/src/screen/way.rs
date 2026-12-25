@@ -620,7 +620,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.add_space(10.0);
         widgets::note(ui, RichText::new(say(lang, "way.through", &[&vpn])).size(t.look.meta).color(t.dim));
     }
-    if let Some(Way::Tor(name)) = cx.snap.way.as_ref().map(|s| s.way.clone()) {
+    // What stops it was said at the top; these are the module's own lines, as it wrote them.
+    if let Some(Way::Tor(name)) = cx.snap.way.as_ref().map(|s| s.way.clone()).filter(|_| *cx.expert) {
+        ui.add_space(10.0);
         super::modules::problems(ui, cx, &name);
     }
     ui.add_space(tokens::GAP * 2.0);

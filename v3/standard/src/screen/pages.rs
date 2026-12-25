@@ -319,7 +319,7 @@ pub fn bar(ui: &mut Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
     let (name, key) = title(ui, cx, page);
     // A look with large heads has the name on the page itself.
-    let name = if cx.t.look.heads != Heads::Card && headed(page).is_some() { String::new() } else { name };
+    let name = if cx.t.look.heads != Heads::Card && headed(ui, page).is_some() { String::new() } else { name };
     let mark = |ui: &mut Ui, cx: &Cx<'_>| manual::mark(ui, cx, key);
     if bar_with(ui, cx, &name, mark, |_, _| ()) {
         back(ui, cx);
@@ -353,8 +353,10 @@ pub(super) fn bar_with(ui: &mut Ui, cx: &Cx<'_>, name: &str, mark: impl FnOnce(&
 }
 
 /// The key of the name `page` has in the look's large heads, where it has one.
-const fn headed(page: Page) -> Option<&'static str> {
+fn headed(ui: &Ui, page: Page) -> Option<&'static str> {
     match page {
+        // Beside their list the groups say their names themselves.
+        Page::Settings | Page::Set(_) if super::settings::listed(ui) => None,
         Page::Nodes => Some("nodes.title"),
         Page::Believers => Some("home.believers"),
         Page::Letters => Some("letters.title"),
@@ -368,7 +370,7 @@ const fn headed(page: Page) -> Option<&'static str> {
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
     let over = page == Page::Letters && letters::deep(ui);
-    if let Some(key) = headed(page).filter(|_| !over) {
+    if let Some(key) = headed(ui, page).filter(|_| !over) {
         heads::show(ui, cx, page, key);
     }
     body(ui, cx, page);

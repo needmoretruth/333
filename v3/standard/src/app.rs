@@ -298,6 +298,14 @@ fn behind(ui: &Ui, t: &Tokens, back: &TextureHandle) {
     ui.painter().image(back.id(), room, uv, tint);
 }
 
+/// The bar under the page: what goes on with the first step, or applies the node's values.
+fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let t = cx.t;
+    let frame = Frame::new().fill(t.surface).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 10, bottom: 10 });
+    let bar = Panel::bottom("foot").frame(frame).show_separator_line(false).show(ui, |ui| screen::foot(ui, cx)).response.rect;
+    ui.painter().hline(bar.x_range(), bar.top(), egui::Stroke::new(1.0, t.edge));
+}
+
 /// The window while the data or 333 itself goes, and after: nothing else can be done.
 fn leaving(ui: &mut Ui, cx: &mut Cx<'_>, page: Margin) {
     let frame = Frame::new().fill(cx.t.ground).inner_margin(page);
@@ -318,10 +326,8 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>, back: Option<&TextureHandle>) {
     let reading = screen::manual::reading(ui.ctx());
     let picture = !reading && screen::on_picture(ui, cx);
     let aside = screen::around(ui, cx);
-    let foot = screen::has_foot(ui, cx) && !reading;
-    if foot {
-        let foot = Frame::new().fill(t.raised).inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 8, bottom: 12 });
-        Panel::bottom("foot").frame(foot).show_separator_line(false).show(ui, |ui| screen::foot(ui, cx));
+    if !reading && screen::has_foot(ui, cx) {
+        foot(ui, cx);
     }
     let ground = if picture { screen::home::ground(&t) } else { t.ground };
     screen::update::panel(ui, cx, ground);
@@ -844,5 +850,9 @@ mod tests {
             frame(&mut held, Vec::new());
         }
         assert_eq!(held.draft.watch, "5000");
+        // The whole button is in the window, not a sliver of it.
+        let last = frame(&mut held, Vec::new());
+        let apply = last.iter().find(|w| w.1 && w.0 == tr(Lang::En, "set.apply")).map(|w| w.2);
+        assert!(apply.is_some_and(|r| r.height() >= 40.0 && r.bottom() <= 2400.0), "{apply:?}");
     }
 }

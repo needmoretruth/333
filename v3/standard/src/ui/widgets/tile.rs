@@ -56,7 +56,9 @@ pub fn tiles(ui: &mut Ui, t: &Tokens, columns: usize, all: &[Tile<'_>]) -> (Opti
         let (whole, _) = ui.allocate_exact_size(vec2(ui.available_width(), tall), Sense::hover());
         let mut left = whole.left();
         for (i, (x, about)) in few.iter().zip(about).enumerate() {
-            let rect = Rect::from_min_size(pos2(left, whole.top()), vec2(wide, tall));
+            // The last one ends where everything else on the page ends.
+            let right = if i + 1 == columns { whole.right() } else { left + wide };
+            let rect = Rect::from_min_max(pos2(left, whole.top()), pos2(right, whole.bottom()));
             left += wide + BETWEEN;
             places.push(rect);
             if one(ui, t, rect, x, about, columns > 1) {
