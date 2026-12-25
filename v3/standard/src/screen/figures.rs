@@ -109,12 +109,11 @@ fn computer(p: &Painter, t: &Tokens, at: Pos2, on: Option<Color32>) {
     }
 }
 
-/// A node: a program and not a machine, so a mark of its own and no computer.
-/// `mine` is the reader's.
+/// A node: a program and not a machine, so 333's own mark and no computer.
+/// `mine`, the reader's, has the ring of what is lit.
 fn node(p: &Painter, t: &Tokens, at: Pos2, mine: bool) {
-    let (fill, ink) = if mine { (t.ink, t.on_ink) } else { (t.surface, t.ink) };
-    p.circle(at, 19.0, fill, Stroke::new(1.8, t.ink));
-    write(p, at, Align2::CENTER_CENTER, "333", 13.0, strong(), ink);
+    p.circle(at, 21.0, t.surface, if mine { Stroke::new(2.4, t.seal) } else { Stroke::new(1.8, t.edge_strong) });
+    logo::candles(p, at, 22.0, t.ink);
 }
 
 /// The height of one way in [`ways`].

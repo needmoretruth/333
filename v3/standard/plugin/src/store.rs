@@ -92,6 +92,15 @@ pub struct List {
     pub plugins: Vec<Entry>,
 }
 
+/// Every file 333 makes in `<home>/plugins`, whoever writes it: the list, whose value
+/// each setting has, the newer versions found and told of, the mark of a window that is
+/// opening, the lock of the list, and the key plugins made here are signed with.
+/// Emptying a home takes what is named here and in [`FOLDERS`], and leaves the rest as
+/// somebody's own (`n333_run_std::clear`).
+pub const FILES: [&str; 7] = ["list.toml", "record.toml", "updates.toml", "told.toml", "opening", "lock", "key"];
+/// Every folder 333 makes there.
+pub const FOLDERS: [&str; 6] = ["file", "before", "look", "open", "data", "offers"];
+
 /// The places of a home's plugins.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Store {
@@ -123,6 +132,7 @@ impl Store {
     }
 
     pub(crate) fn write(&self, name: &str, text: Result<String, toml::ser::Error>) -> io::Result<()> {
+        debug_assert!(FILES.contains(&name), "{name} is not in FILES: emptying a home would leave it");
         std::fs::create_dir_all(&self.dir)?;
         n333_modkit::os::make_private_dir(&self.dir)?;
         replace(&self.dir.join(name), text.map_err(io::Error::other)?.as_bytes())

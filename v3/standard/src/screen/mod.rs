@@ -42,6 +42,7 @@ mod way;
 
 use crate::catalog::{Lang, tr};
 use crate::link::{Order, Snapshot};
+use crate::ui::logo;
 use crate::ui::look::{Hold, Picture};
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, card, row, theme_switch};
@@ -244,7 +245,12 @@ fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
         look(ui, cx);
         manual::door(ui, cx);
     };
-    row(ui, t.look.header, |ui| drop(crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"))), right);
+    let start = |ui: &mut Ui| {
+        if logo::lockup(ui, &t, MAKER_NAME, tr(lang, "app.name")) == Some(logo::Mark::Maker) {
+            open_maker(ui.ctx());
+        }
+    };
+    row(ui, t.look.header, start, right);
 }
 
 /// Whether the bar with the way back and the page's name is over the page.
@@ -255,6 +261,13 @@ pub fn barred(ui: &Ui, cx: &Cx<'_>) -> bool {
 
 /// The founder's own site.
 const MAKER: &str = "https://needmoretruth.com";
+/// What it is called where there is room for a name alone.
+const MAKER_NAME: &str = "needmoretruth.com";
+
+/// Opens it in the user's browser.
+fn open_maker(ctx: &egui::Context) {
+    ctx.open_url(egui::OpenUrl::new_tab(MAKER));
+}
 
 /// Who made the app, and the way to the rest of what they make.
 fn maker(ui: &mut Ui, cx: &Cx<'_>) {
@@ -262,7 +275,7 @@ fn maker(ui: &mut Ui, cx: &Cx<'_>) {
     ui.add_space(t.look.gap_card);
     let pressed = card(ui, &t, |ui| widgets::Item::new(tr(lang, "maker.name")).icon("info").about(tr(lang, "maker.about")).leads(ui, &t, "arrow-up-right"));
     if pressed {
-        ui.ctx().open_url(egui::OpenUrl::new_tab(MAKER));
+        open_maker(ui.ctx());
     }
 }
 

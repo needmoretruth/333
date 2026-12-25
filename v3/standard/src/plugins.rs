@@ -346,4 +346,25 @@ plugin nonsense"#;
         assert_eq!(short("333key:1:0123456789abcdef00"), "0123 4567 89ab cdef");
         assert!(!is_ours(None) && !is_ours(Some("333key:1:00")) && is_ours(n333_modkit::OFFICIAL_KEY));
     }
+
+    #[test]
+    #[allow(clippy::unwrap_used, reason = "a test")]
+    fn emptying_a_home_knows_all_333_keeps_of_its_plugins() {
+        let home = std::env::temp_dir().join(format!("n333-standard-plugins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let dir = Store::of(&home).dir;
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(home.join("settings"), "net 19980\n").unwrap();
+        for f in n333_plugin::store::FILES {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        for f in n333_plugin::store::FOLDERS {
+            std::fs::create_dir_all(dir.join(f).join("a")).unwrap();
+            std::fs::write(dir.join(f).join("a/b"), "x").unwrap();
+        }
+        std::fs::write(dir.join("my note.txt"), "mine").unwrap();
+        let found = n333_run_std::clear::look(&home).unwrap();
+        assert_eq!(found.left.iter().filter_map(|p| p.file_name()).collect::<Vec<_>>(), ["my note.txt"], "{:?}", found.left);
+        std::fs::remove_dir_all(&home).unwrap();
+    }
 }

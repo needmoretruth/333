@@ -12,6 +12,7 @@ use crate::link::Node;
 use crate::motion;
 use crate::status::{Round, Status};
 use crate::ui::fonts::strong;
+use crate::ui::logo;
 use crate::ui::look::Menu;
 use crate::ui::tokens::Tokens;
 use crate::ui::widgets;
@@ -368,8 +369,10 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     if named {
         let at = Rect::from_min_size(inner.min + vec2(10.0, 0.0), vec2(inner.width() - 10.0, head - 4.0));
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        if crate::ui::logo::lockup(&mut ui, &t, tr(lang, "app.name")).clicked() {
-            to = Some(To::Page(Page::Main));
+        match logo::lockup(&mut ui, &t, super::MAKER_NAME, tr(lang, "app.name")) {
+            Some(logo::Mark::Three) => to = Some(To::Page(Page::Main)),
+            Some(logo::Mark::Maker) => super::open_maker(ui.ctx()),
+            None => {}
         }
     }
     let foot_tall = foot.iter().map(|_| one).sum::<f32>() + if states { STATE } else { 10.0 };
