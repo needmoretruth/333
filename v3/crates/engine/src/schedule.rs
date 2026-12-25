@@ -231,6 +231,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     fn try_join(&mut self) {
         let cap = u64::from(self.cfg.net / 4).max(1);
         let now = self.now;
+        // On its network by another way: an inviter that is away is not dialled for ever.
+        if self.genesis.is_some() && self.entry.last_contact.is_some() && self.joining.as_ref().is_some_and(|j| !j.busy) {
+            self.joining = None;
+        }
         let Some(j) = self.joining.as_mut() else {
             return;
         };

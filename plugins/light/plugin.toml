@@ -2,7 +2,7 @@
 format = 1
 id = "light"
 name = { en = "Light 333", ko = "가벼운 333" }
-version = "0.333.5"
+version = "0.333.6"
 about = { en = "Only what praying needs. The moving picture and the tools you may not use go away, so 333 takes less memory, power and data.", ko = "기도하는 데 필요한 것만 남깁니다. 움직이는 그림과 잘 안 쓰는 도구를 빼서 메모리와 전기와 데이터를 덜 씁니다." }
 picture = { en = "pictures/first.en.png", ko = "pictures/first.ko.png" }
 

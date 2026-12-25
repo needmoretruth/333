@@ -314,7 +314,8 @@ impl Modules {
                 (Some(_), Some(_)) => "running",
             };
             let ready = st.and_then(|m| m.get("ready")).unwrap_or("0");
-            out.push_str(&format!("module {name} version={} state={phase} ready={ready} restarts={}\n", s.installed.version, s.restarts));
+            let pid = s.child.as_ref().map_or(String::new(), |c| format!(" pid={}", c.id()));
+            out.push_str(&format!("module {name} version={} state={phase} ready={ready} restarts={}{pid}\n", s.installed.version, s.restarts));
             for p in s.failed.iter().map(String::as_str).chain(st.into_iter().flat_map(|m| m.all("problem"))) {
                 out.push_str(&format!("module-problem {name} {p}\n"));
             }

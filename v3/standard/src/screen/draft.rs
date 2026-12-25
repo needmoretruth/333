@@ -12,6 +12,8 @@ pub struct Draft {
     pub watch: String,
     /// Neighbours.
     pub neighbours: String,
+    /// Windows of past rounds it keeps.
+    pub history: String,
     /// The listen address, empty for none.
     pub listen: String,
     /// Same-network beacons.
@@ -51,6 +53,8 @@ pub enum Wrong {
     Watch,
     /// Neighbours is not a number in range.
     Neighbours,
+    /// The windows of past rounds are not a number in range.
+    History,
     /// The listen address is not IP:PORT.
     Listen,
     /// A seed is not IP:PORT.
@@ -67,6 +71,8 @@ pub enum Wrong {
 pub const WATCH_RANGE: (usize, usize) = (n333_engine::WATCH_SMALL / 3, 100_000);
 /// The range of neighbours.
 pub const NEIGHBOURS_RANGE: (usize, usize) = (1, 64);
+/// The range of windows of past rounds: some 70 years at most.
+pub const HISTORY_RANGE: (usize, usize) = (0, n333_engine::HISTORY_STANDARD as usize);
 
 fn lines(v: &[String]) -> String {
     v.join("\n")
@@ -91,6 +97,7 @@ impl Draft {
         Self {
             watch: s.watch.to_string(),
             neighbours: s.neighbours.to_string(),
+            history: s.history.to_string(),
             listen: s.listen.clone().unwrap_or_default(),
             nearby: s.nearby,
             seeds: lines(&s.seeds),
@@ -115,9 +122,11 @@ impl Draft {
         let mut out = Vec::new();
         let all = |text: &str, ok: &dyn Fn(&str) -> bool| split(text).iter().all(|l| ok(l));
         let ip_port = |l: &str| l.parse::<SocketAddr>().is_ok();
-        let checks: [(bool, Wrong); 7] = [
+        let checks: [(bool, Wrong); 8] = [
             (number(&self.watch, WATCH_RANGE).is_some(), Wrong::Watch),
             (number(&self.neighbours, NEIGHBOURS_RANGE).is_some(), Wrong::Neighbours),
+            // A larger number set by hand is left as it is.
+            (self.history.trim().parse::<u32>().is_ok(), Wrong::History),
             (self.listen.trim().is_empty() || ip_port(self.listen.trim()), Wrong::Listen),
             (all(&self.seeds, &ip_port), Wrong::Seeds),
             (all(&self.mainline, &host_port), Wrong::Mainline),
@@ -143,6 +152,7 @@ impl Draft {
         let mut s = base.clone();
         s.watch = number(&self.watch, WATCH_RANGE)?;
         s.neighbours = number(&self.neighbours, NEIGHBOURS_RANGE)?;
+        s.history = self.history.trim().parse().ok()?;
         s.listen = Some(self.listen.trim().to_string()).filter(|l| !l.is_empty());
         (s.nearby, s.mainline_dht, s.default_sources, s.serve) = (self.nearby, self.mainline_dht, self.default_sources, self.serve);
         (s.push, s.relay, s.lookups) = (self.push, self.relay, self.lookups);

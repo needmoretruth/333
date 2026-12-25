@@ -62,6 +62,11 @@ pub(super) fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
     }
 }
 
+/// What the window calls module `name`.
+pub(super) fn called(cx: &Cx<'_>, name: &str) -> String {
+    if modules::of(name).is_some() { tr(cx.lang, &format!("mod.{name}")).to_string() } else { name.to_string() }
+}
+
 /// The row of module `name`: what it is, its switch and state, and what it asks.
 pub(super) fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
     let (lang, t) = (cx.lang, &cx.t.clone());

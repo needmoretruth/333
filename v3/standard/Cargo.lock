@@ -2337,7 +2337,7 @@ checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
 
 [[package]]
 name = "n333-crypto"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "blake2",
  "digest 0.10.7",
@@ -2351,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "n333-dht"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-wire",
@@ -2359,7 +2359,7 @@ dependencies = [
 
 [[package]]
 name = "n333-engine"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-dht",
@@ -2374,7 +2374,7 @@ dependencies = [
 
 [[package]]
 name = "n333-install"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-modkit",
@@ -2383,7 +2383,7 @@ dependencies = [
 
 [[package]]
 name = "n333-meet"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-msg",
@@ -2392,7 +2392,7 @@ dependencies = [
 
 [[package]]
 name = "n333-modkit"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "tokio",
@@ -2401,7 +2401,7 @@ dependencies = [
 
 [[package]]
 name = "n333-msg"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-wire",
@@ -2410,7 +2410,7 @@ dependencies = [
 
 [[package]]
 name = "n333-pack"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "allsorts",
  "encoding_rs",
@@ -2421,7 +2421,7 @@ dependencies = [
 
 [[package]]
 name = "n333-plugin"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-modkit",
@@ -2432,14 +2432,14 @@ dependencies = [
 
 [[package]]
 name = "n333-presence"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
 ]
 
 [[package]]
 name = "n333-roll"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-msg",
@@ -2449,11 +2449,11 @@ dependencies = [
 
 [[package]]
 name = "n333-rules"
-version = "0.333.5"
+version = "0.333.6"
 
 [[package]]
 name = "n333-run-std"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "clatter",
  "crab_nat",
@@ -2480,7 +2480,7 @@ dependencies = [
 
 [[package]]
 name = "n333-seal"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "clatter",
  "n333-crypto",
@@ -2489,7 +2489,7 @@ dependencies = [
 
 [[package]]
 name = "n333-standard"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "eframe",
  "egui",
@@ -2509,19 +2509,20 @@ dependencies = [
  "rfd",
  "serde_json",
  "skrifa",
+ "sysinfo",
  "toml_edit",
 ]
 
 [[package]]
 name = "n333-store-fs"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-engine",
 ]
 
 [[package]]
 name = "n333-tags"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-msg",
@@ -2529,7 +2530,7 @@ dependencies = [
 
 [[package]]
 name = "n333-wire"
-version = "0.333.5"
+version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-presence",
@@ -2631,6 +2632,15 @@ dependencies = [
  "serde",
  "tauri-winrt-notification",
  "zbus",
+]
+
+[[package]]
+name = "ntapi"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3b335231dfd352ffb0f8017f3b6027a4917f7df785ea2143d8af2adc66980ae"
+dependencies = [
+ "winapi",
 ]
 
 [[package]]
@@ -2840,6 +2850,16 @@ dependencies = [
  "block2 0.6.2",
  "libc",
  "objc2 0.6.5",
+ "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-io-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33fafba39597d6dc1fb709123dfa8289d39406734be322956a69f0931c73bb15"
+dependencies = [
+ "libc",
  "objc2-core-foundation",
 ]
 
@@ -4058,6 +4078,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sysinfo"
+version = "0.38.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92ab6a2f8bfe508deb3c6406578252e491d299cbbf3bc0529ecc3313aee4a52f"
+dependencies = [
+ "libc",
+ "memchr",
+ "ntapi",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "windows",
+]
+
+[[package]]
 name = "tauri-winrt-notification"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4922,6 +4956,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "winapi"
+version = "0.3.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c839a674fcd7a98952e593242ea400abe93992746761e38641405d28b00f419"
+dependencies = [
+ "winapi-i686-pc-windows-gnu",
+ "winapi-x86_64-pc-windows-gnu",
+]
+
+[[package]]
+name = "winapi-i686-pc-windows-gnu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac3b87c63620426dd9b991e5ce0329eff545bccbbb34f3be09ff6fb6ab51b7b6"
+
+[[package]]
 name = "winapi-util"
 version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4929,6 +4979,12 @@ checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "winapi-x86_64-pc-windows-gnu"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
 name = "windows"

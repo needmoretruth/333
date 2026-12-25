@@ -34,6 +34,29 @@ fn joined(net: &mut Net, g: usize, others: &[usize]) {
     net.run(1);
 }
 
+/// A release knows the genesis before it joins: the invitation is dialled all the
+/// same, and an inviter that is away does not keep the node from its other sources.
+#[test]
+fn an_invitation_works_in_a_program_that_knows_the_genesis() {
+    let mut net = Net::new(NET, 5);
+    let (g, a) = (net.add(Some(&at(1, 0, 1))), net.add(Some(&at(2, 0, 1))));
+    joined(&mut net, g, &[a]);
+    let genesis = net.id(g);
+    let v = net.add_with(Some(&at(3, 0, 1)), |c| c.genesis = Some(genesis));
+    net.join(v, a);
+    net.run(1);
+    assert!(net.machines[v].dialled.iter().any(|d| *d == at(2, 0, 1)), "it dialled whoever invited it");
+    assert!(!net.node(v).joining() && net.node(v).knows_others(), "and joined through it");
+
+    let w = net.add_with(Some(&at(4, 0, 1)), |c| c.genesis = Some(genesis));
+    net.blocked.insert((w, a));
+    net.join(w, a);
+    net.node_mut(w).add_seeds(&[sock(&at(1, 0, 1))]);
+    net.run(2);
+    assert!(net.node(w).knows_others(), "its inviter away, it enters by a seed");
+    assert!(!net.node(w).joining(), "and stops asking for the inviter");
+}
+
 #[test]
 fn an_eclipse_with_one_honest_path_left_misses_no_leaf() {
     // V is behind a router, pins eight hiding nodes as its only neighbours, takes no

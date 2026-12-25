@@ -289,9 +289,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Whether the held crossing `c` of a name (to `new`) gives way to
     /// another of the same name, signed by `by` for `epoch` with item id
     /// `item`: one by the node to one by the backup, and of two moves to a new
-    /// name (one backup on two machines) the one of the earlier epoch, or, in
-    /// one epoch, of the smaller item id, unless its new name moved on already. So every
-    /// node ends at one name whichever came to it first.
+    /// name (one backup on two machines) the one of the earlier epoch to that of
+    /// the later, or, in one epoch, the smaller item id to the greater, unless its
+    /// new name moved on already. So every node ends at one name whichever came
+    /// to it first.
     fn gives_way(&self, new: &Identity, c: &Crossed, (by, epoch, item): (By, u64, u64)) -> bool {
         match (c.by, by) {
             (By::Node, By::Recovery | By::Renamer) => true,

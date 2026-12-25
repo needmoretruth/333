@@ -41,6 +41,8 @@ pub struct ModuleState {
     pub ready: bool,
     /// How many times the node started it again.
     pub restarts: u32,
+    /// The id of its process, while it runs and the node says it.
+    pub pid: Option<u32>,
     /// What it reports as wrong.
     pub problems: Vec<String>,
     /// What it says of its progress (Tor's "stuck at 0%: offline").
@@ -99,6 +101,8 @@ pub struct Status {
     pub joining: bool,
     /// Bytes served this epoch.
     pub served: u64,
+    /// The id of the node's process, when it says it.
+    pub process: Option<u32>,
     /// The modules, in name order.
     pub modules: Vec<ModuleState>,
     /// Identities of the node's sample present last epoch, and of those how many
@@ -259,6 +263,7 @@ impl Status {
                     s.ahead = Some((n("want"), n("threes"), field(rest, "complete") == Some("1")));
                 }
                 "served" => s.served = field(rest, "bytes").and_then(|b| b.parse().ok()).unwrap_or(0),
+                "process" => s.process = rest.trim().parse().ok(),
                 "module" => s.modules.push(module(rest)),
                 "tags" | "tag-affiliation" | "tag-place" | "tag-message" => s.tag_line(key, rest),
                 "module-problem" | "module-notice" | "module-value" => s.module_line(key, rest),
@@ -379,6 +384,7 @@ fn module(rest: &str) -> ModuleState {
         state: field(rest, "state").unwrap_or_default().to_string(),
         ready: field(rest, "ready") == Some("1"),
         restarts: field(rest, "restarts").and_then(|r| r.parse().ok()).unwrap_or(0),
+        pid: field(rest, "pid").and_then(|p| p.parse().ok()),
         problems: Vec::new(),
         notices: Vec::new(),
         values: Vec::new(),
@@ -391,7 +397,7 @@ mod tests {
 
     const ANSWER: &str = "now 1000\nepoch 50\nnet 20\nactive 3\nwatched 4\nlimit 3000\nestimate 3\nexact 1\nneighbours 2\n\
         contact-age 4\nreached-age -\naddress 10.33.0.10:3333\nencrypt on\nsealed-in 2\nsealed-out 3\nplain-in 0\nplain-out 1\n\
-        module archive version=0.1.0 state=off ready=0 restarts=0\nmodule meet version=0.1.0 state=running ready=1 restarts=2\n\
+        module archive version=0.1.0 state=off ready=0 restarts=0\nmodule meet version=0.1.0 state=running ready=1 restarts=2 pid=71\nprocess 70\n\
         module-problem meet cannot listen\nmodule-notice meet listening\nmodule-value meet listening 10.0.0.1:3330\nsomething-new 1\n\
         tags counted=40 tagged=12 estimate=4000 places=1 words=1\ntag-affiliation CN-3 count=5 share=12.5 weight=500\n\
         tag-affiliation none count=35 share=87.5 weight=3500\ntag-message TRUTH count=7 share=17.5 weight=700\n";
@@ -408,6 +414,7 @@ mod tests {
         assert_eq!(meet, Some(("running", true, 2, 1, 1)));
         assert_eq!(s.module("meet").and_then(|m| m.value("listening")), Some("10.0.0.1:3330"));
         assert_eq!(s.module("archive").map(|m| m.state.as_str()), Some("off"));
+        assert_eq!((s.process, s.module("meet").and_then(|m| m.pid), s.module("archive").and_then(|m| m.pid)), (Some(70), Some(71), None));
         assert_eq!(s.tags, (40, 12));
         let truth = Rank { kind: "message".into(), code: "TRUTH".into(), count: 7, share: "17.5".into(), weight: 700 };
         assert_eq!((s.ranks.len(), s.ranks.get(2)), (3, Some(&truth)));

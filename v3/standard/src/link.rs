@@ -106,6 +106,8 @@ pub struct Snapshot {
     pub names: Arc<crate::away::Names>,
     /// The plugins ([`crate::plugins`]).
     pub plugins: crate::plugins::View,
+    /// What 333 took of this computer when the window last asked ([`crate::machine`]).
+    pub machine: Option<Arc<crate::machine::Machine>>,
 }
 
 impl Snapshot {
@@ -176,12 +178,14 @@ pub enum Order {
     /// user is done looking at it.
     Forget(&'static str),
     /// Make this home's identity the way the first run chose ([`crate::entry`]).
-    Enter(crate::entry::Entry),
+    Enter(Box<crate::entry::Entry>),
     /// Make a new name for this home: for one more node, or to go on under
     /// ([`crate::grow`]).
     Grow(crate::grow::Ask),
     /// Change the version of the app, or how that is done ([`crate::update`]).
     Update(crate::update::Ask),
+    /// Measure what 333 takes of this computer, or make room ([`crate::machine`]).
+    Machine(crate::machine::Ask),
     /// The user has read what the last change of version came to.
     Read,
     /// Another name of this home, or the way from before a plugin.
@@ -416,6 +420,7 @@ impl Worker {
                 Ok(Order::Enter(entry)) => self.enter(&entry),
                 Ok(Order::Grow(ask)) => self.grow(&ask),
                 Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
+                Ok(Order::Machine(ask)) => self.measure(ask),
                 Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
                 Ok(Order::Name(ask)) => self.name(&ask),
                 Ok(Order::Plugin(ask)) => self.plugin(ask),
@@ -437,6 +442,10 @@ impl Worker {
     fn forget_searches(&mut self) {
         self.forget_search();
         self.forget_growing();
+    }
+
+    fn measure(&self, ask: crate::machine::Ask) {
+        crate::machine::start(ask, self.home.dir.clone(), self.nano.clone(), &self.shared, Arc::clone(&self.repaint));
     }
 
     /// Starts again the first run's name search a closed window stopped

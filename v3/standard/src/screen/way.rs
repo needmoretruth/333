@@ -10,7 +10,7 @@
 //!
 //! The Connection card also switches the node itself off, on and on again.
 
-use super::{BESIDE, Cx, explained, explained_from, manual, named, section_explained, tor, vpn};
+use super::{BESIDE, Cx, explained, explained_from, manual, named, section_explained, setting, tor, vpn};
 use crate::catalog::{say, tr};
 use crate::entry::Pick;
 use crate::link::{Node, Order};
@@ -329,6 +329,40 @@ fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
+/// The kind of the job that asks the node for its invitation.
+const INVITE: &str = "invite";
+
+/// The invitation of this node, made when asked for: it holds this computer's
+/// address, so it never shows by itself.
+fn invite(ui: &mut Ui, cx: &mut Cx<'_>) {
+    if cx.snap.node != Node::Running {
+        return;
+    }
+    let (lang, t) = (cx.lang, cx.t);
+    let job = cx.snap.jobs.iter().find(|j| j.kind == INVITE).cloned();
+    divider(ui, &t);
+    let word = tr(lang, "way.invite.go");
+    let busy = job.as_ref().is_some_and(|j| j.running);
+    if setting(ui, cx, tr(lang, "way.invite"), tr(lang, "way.invite.about"), |ui| button(ui, &t, word, false, !busy).clicked()) {
+        cx.orders.push(super::tools::order(INVITE, vec![INVITE.into()], None));
+    }
+    let Some(j) = job.filter(|j| !j.running) else { return };
+    let said = j.said.trim();
+    if j.ok && said.contains('@') {
+        ui.add(egui::Label::new(RichText::new(said).family(egui::FontFamily::Monospace).size(t.look.label).color(t.ink)).wrap().selectable(true));
+        ui.add_space(8.0);
+        widgets::copy(ui, &t, said, (tr(lang, "copy"), tr(lang, "copied")));
+        // An invitation names a node, not the network it is on.
+        if let Some(genesis) = &cx.snap.settings.genesis {
+            ui.add_space(8.0);
+            ui.add(egui::Label::new(RichText::new(say(lang, "way.invite.own", &[genesis])).size(t.look.meta).color(t.dim)).wrap().selectable(true));
+        }
+    } else {
+        widgets::note(ui, RichText::new(crate::catalog::from_nano(lang, said)).size(t.look.meta).color(t.quiet));
+    }
+    ui.add_space(14.0);
+}
+
 /// The Connection card.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
@@ -380,5 +414,6 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         divider(ui, &t);
         node(ui, cx);
+        invite(ui, cx);
     });
 }

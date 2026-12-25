@@ -4,7 +4,7 @@
 //! ([`super::update`]), and from the name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, chrome, explained, heads, letters, manual, me, moving, names, nodes, parts, plugins, read, share, tag, update, way};
+use super::{Cx, backup, chrome, explained, heads, letters, machine, manual, me, moving, names, nodes, parts, plugins, read, share, tag, tools, update, way};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::logo;
@@ -43,6 +43,10 @@ pub(super) enum Page {
     Update,
     /// The plugins.
     Plugins,
+    /// What 333 takes of this computer.
+    Machine,
+    /// The commands behind expert mode.
+    Tools,
     /// A page a plugin brings, by a number of its path ([`own`]).
     Own(u64),
 }
@@ -88,6 +92,7 @@ fn current(ui: &Ui, cx: &Cx<'_>) -> Page {
         Page::Believers => cx.has("believers"),
         Page::Update => cx.has("update"),
         Page::Letters => letters::on(cx),
+        Page::Tools => *cx.expert && cx.has("expert"),
         Page::Own(n) => cx.snap.plugins.plan.screens.iter().any(|s| s.place == "page" && own(&s.path) == n),
         _ => true,
     };
@@ -111,7 +116,7 @@ pub(super) fn is_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
 /// The way of the menu the open page belongs to.
 pub(super) fn section_of(ui: &Ui, cx: &Cx<'_>) -> Page {
     match current(ui, cx) {
-        Page::Share | Page::Read | Page::Update => Page::Settings,
+        Page::Share | Page::Read | Page::Update | Page::Machine | Page::Tools => Page::Settings,
         Page::Backup | Page::Nodes | Page::Move => Page::Name,
         page => page,
     }
@@ -144,7 +149,7 @@ fn back(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
     left(ui, cx, page);
     let back = match page {
         Page::Backup | Page::Nodes | Page::Move => Page::Name,
-        Page::Share | Page::Read | Page::Update | Page::Plugins => Page::Settings,
+        Page::Share | Page::Read | Page::Update | Page::Plugins | Page::Machine | Page::Tools => Page::Settings,
         _ => Page::Main,
     };
     open(ui, back);
@@ -156,7 +161,8 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let line = !chrome::has_header(cx);
     // The ways that are always there lead back from a page of their own.
     let over = page == Page::Letters && letters::deep(ui);
-    let deep = over || matches!(page, Page::Share | Page::Read | Page::Backup | Page::Nodes | Page::Move | Page::Update | Page::Plugins);
+    let deep =
+        over || matches!(page, Page::Share | Page::Read | Page::Backup | Page::Nodes | Page::Move | Page::Update | Page::Plugins | Page::Machine | Page::Tools);
     ui.add_space(if line && !deep { 20.0 } else { 12.0 });
     // The writings have a page of their own under the list: back leads there first.
     if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui) || over && letters::close(ui)) {
@@ -187,6 +193,8 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Page::Update => update::show(ui, cx),
         Page::Read => read::show(ui, cx),
         Page::Plugins => plugins::show(ui, cx),
+        Page::Machine => machine::show(ui, cx),
+        Page::Tools => tools::show(ui, cx),
         Page::Own(n) => {
             let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
             if let Some(s) = plan.screens.iter().find(|s| s.place == "page" && own(&s.path) == n) {
@@ -305,7 +313,7 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     let on = |page: Page| {
         !reading
             && (page == open_page
-                || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins) && page == Page::Settings
+                || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins | Page::Machine | Page::Tools) && page == Page::Settings
                 || matches!(open_page, Page::Backup | Page::Nodes | Page::Move) && page == Page::Name)
     };
     let mut to = None;
@@ -356,6 +364,8 @@ pub fn open_at(ctx: &egui::Context, word: &str) {
         "move" => Page::Move,
         "letters" => Page::Letters,
         "update" => Page::Update,
+        "machine" => Page::Machine,
+        "tools" => Page::Tools,
         _ => return,
     };
     ctx.data_mut(|d| d.insert_temp(id(), page));

@@ -175,19 +175,24 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         (stated.is_some() && stated == self.cfg.listen).then_some(bytes)
     }
 
+    /// Whether this node holds the address of anybody but itself.
+    #[must_use]
+    pub fn knows_others(&self) -> bool {
+        self.reachable.keys().any(|id| !self.is_local(id))
+    }
+
     /// Whether the node should consult its entry sources now: it knows the genesis,
-    /// is not in the middle of joining by invitation, and either no node it chose to
+    /// and either no node it chose to
     /// dial said Hello for two epochs (its own stored view gets two minutes first,
     /// at most a quarter epoch), or it just joined by invitation and no other source has given it a
     /// first contact yet (for two epochs at most).
     #[must_use]
     pub fn needs_entry(&self) -> bool {
         let len = u64::from(self.cfg.net);
-        let own_view = self.reachable.keys().any(|id| !self.is_local(id));
-        let grace = if own_view { (len / 4).min(OWN_VIEW_FIRST) } else { 0 };
+        let grace = if self.knows_others() { (len / 4).min(OWN_VIEW_FIRST) } else { 0 };
         let alone = self.entry.last_contact.is_none_or(|t| self.now >= t + 2 * len) && self.now >= self.entry.started + grace;
         let newcomer = self.entry.newcomer_until.is_some_and(|t| self.now < t) && self.entry.reached.is_empty();
-        self.genesis.is_some() && self.joining.is_none() && (alone || newcomer)
+        self.genesis.is_some() && (alone || newcomer)
     }
 
     /// The node just joined by invitation: it also takes first contacts from its

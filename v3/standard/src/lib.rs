@@ -14,6 +14,7 @@ pub mod grow;
 pub mod jobs;
 pub mod letters;
 pub mod link;
+pub mod machine;
 pub mod manual;
 pub mod modules;
 pub mod motion;

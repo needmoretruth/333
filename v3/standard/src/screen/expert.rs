@@ -3,7 +3,7 @@
 //! the network duties, serving. They
 //! apply when the node starts, so Apply saves them and restarts it.
 
-use super::draft::{Draft, NEIGHBOURS_RANGE, WATCH_RANGE, Wrong};
+use super::draft::{Draft, HISTORY_RANGE, NEIGHBOURS_RANGE, WATCH_RANGE, Wrong};
 use super::{Cx, explained, setting};
 use crate::catalog::{Lang, bytes, count, say, tr};
 use crate::clock;
@@ -20,6 +20,7 @@ fn wrong_line(ui: &mut Ui, lang: Lang, t: &Tokens, wrong: &[Wrong], which: Wrong
     let text = match which {
         Wrong::Watch => say(lang, "set.bad_number", &[&count(WATCH_RANGE.0 as u64), &count(WATCH_RANGE.1 as u64)]),
         Wrong::Neighbours => say(lang, "set.bad_number", &[&NEIGHBOURS_RANGE.0.to_string(), &NEIGHBOURS_RANGE.1.to_string()]),
+        Wrong::History => say(lang, "set.bad_number", &[&HISTORY_RANGE.0.to_string(), &HISTORY_RANGE.1.to_string()]),
         _ => tr(lang, "set.bad_address").to_string(),
     };
     widgets::note(ui, RichText::new(text).size(t.look.meta).color(t.bad));
@@ -129,6 +130,9 @@ fn node_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
         divider(ui, &t);
         short_field(ui, cx, "set.neighbours", &mut d.neighbours, "8", 96.0);
         wrong_line(ui, lang, &t, wrong, Wrong::Neighbours);
+        divider(ui, &t);
+        short_field(ui, cx, "set.history", &mut d.history, "333", 96.0);
+        wrong_line(ui, lang, &t, wrong, Wrong::History);
         divider(ui, &t);
         short_field(ui, cx, "set.listen", &mut d.listen, "IP:PORT", 180.0);
         wrong_line(ui, lang, &t, wrong, Wrong::Listen);

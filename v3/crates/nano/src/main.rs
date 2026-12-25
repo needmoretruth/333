@@ -199,6 +199,12 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     let kept = Keeper::of(home).settle(&backup, &local.id.text(), args.backup);
     home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
     let text = local.id.text();
+    // A network begun here is the one this home runs, not the one the program was
+    // built to enter: without this line `begin` was refused by every release.
+    if file.is_some() {
+        let s = Settings { genesis: s.genesis.clone().or_else(|| Some(text.clone())), ..s };
+        home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
+    }
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     engine.journal_mut().put(&Local::chain_key(&local.id, 0), &upper);
     if let Some(f) = file

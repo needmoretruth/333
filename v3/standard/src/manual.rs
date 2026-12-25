@@ -29,12 +29,12 @@ macro_rules! page {
 /// The pages in reading order, under the catalogue key of their part.
 const PARTS: [(&str, &[Source]); 4] = [
     ("manual.part.start", &[page!("what"), page!("prayer"), page!("believer")]),
-    ("manual.part.computer", &[page!("connection"), page!("running"), page!("name"), page!("backup"), page!("tags")]),
+    ("manual.part.computer", &[page!("connection"), page!("running"), page!("name"), page!("backup"), page!("tags"), page!("machine")]),
     (
         "manual.part.extras",
         &[page!("update"), page!("export"), page!("letters"), page!("archive"), page!("esp32"), page!("meeting-point"), page!("plugins"), page!("modules")],
     ),
-    ("manual.part.network", &[page!("node"), page!("finding"), page!("encryption"), page!("duties")]),
+    ("manual.part.network", &[page!("node"), page!("finding"), page!("encryption"), page!("duties"), page!("tools")]),
 ];
 
 /// Words in one style.
@@ -461,6 +461,7 @@ mod tests {
             include_str!("screen/tag.rs"),
             include_str!("screen/names.rs"),
             include_str!("screen/name.rs"),
+            include_str!("screen/machine.rs"),
         ];
         let mut seen = 0;
         for text in source {

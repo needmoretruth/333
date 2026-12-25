@@ -34,7 +34,7 @@ One that is not encrypted was made with a node that has encryption off. If you d
 
 The most nodes whose prayers are checked one by one. It starts at 3,000. With more believers than that, the node checks some and estimates the whole.
 
-A higher number makes the count of believers more exact and uses more memory and traffic. While there are fewer believers than the limit, raising it changes nothing.
+A higher number makes the count of believers more exact and uses more memory and traffic. While there are fewer believers than the limit, raising it changes nothing. At 3,000 a prayer in a large network is already held by about 3,000 nodes, which is plenty. To do more for the network, [keep its history](archive.md).
 
 <!-- more -->
 
@@ -48,11 +48,23 @@ How many nodes to stay connected with. It starts at 8. Prayers spread through th
 
 Try more if your connections often drop. Fewer use less traffic.
 
+Eight is plenty for the network too. With 40 nodes, going to 16 spread prayers no faster and doubled what each node sent. To do more for the network, [keep its history](archive.md).
+
 <!-- more -->
 
 It can be 1 to 64. With only one, you are cut off whenever that node goes away or withholds prayers, until another is found. When a neighbour leaves, the node finds another in its place.
 
 Technical specification: [entry.md 10](../../../spec/entry.md)
+
+## Older record to keep <!-- set.history -->
+
+How much to keep of what is older than the last 333 rounds, in units of 333 rounds. This app starts with 333 units, about 70 years. 0 keeps none.
+
+<!-- more -->
+
+It keeps a shortened record of the believers this node checked, and sends it to computers that keep the history when they ask. Even for 3,000 believers it is no more than a few MB a year.
+
+Technical specification: [archive.md 1](../../../spec/archive.md)
 
 ## Listen address <!-- set.listen -->
 
