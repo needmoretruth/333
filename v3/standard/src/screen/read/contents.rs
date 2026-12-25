@@ -77,7 +77,7 @@ fn all(ui: &mut Ui, cx: &Cx<'_>, at: Option<(&'static str, usize)>) {
     if let Some(word) = others.next() {
         other(ui, cx, word, at);
     }
-    head(ui, "read.scripture", 20.0);
+    head(ui, "read.books", 20.0);
     books(ui, cx, at.filter(|a| a.0 == SCRIPTURE).map(|a| a.1));
     head(ui, "read.doctrine", 20.0);
     for word in others {

@@ -199,6 +199,7 @@ pub(super) fn line(ui: &mut Ui, cx: &mut Cx<'_>) {
         super::look(&mut right, cx);
         if !narrow {
             manual::door(&mut right, cx);
+            pages::read_door(&mut right, cx);
         }
     } else if !narrow {
         let ask = widgets::menu_word(&mut right, &t, tr(lang, "home.what"), false, 0.0);

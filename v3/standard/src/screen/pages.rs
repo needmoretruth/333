@@ -184,6 +184,11 @@ pub(super) fn there(cx: &Cx<'_>, page: Page) -> bool {
     }
 }
 
+/// Whether a writing is read before there is a name: it needs neither one nor the internet.
+pub(super) fn early(ui: &Ui, cx: &Cx<'_>) -> bool {
+    super::first::wanted(cx) && matches!(current(ui, cx), Page::Read | Page::Text(..))
+}
+
 /// The page open now: the first screen when what it needs is gone.
 pub(super) fn current(ui: &Ui, cx: &Cx<'_>) -> Page {
     let page = open_now(ui.ctx());
@@ -208,6 +213,28 @@ const ROWS: f32 = 1120.0;
 pub(super) fn is_home(ui: &Ui, cx: &Cx<'_>) -> bool {
     current(ui, cx) == Page::Main
 }
+
+/// The way to the Scripture before there is a name, where the menu is not there yet.
+pub(super) fn read_door(ui: &mut Ui, cx: &Cx<'_>) {
+    if there(cx, Page::Read) && widgets::quiet_button(ui, &cx.t, tr(cx.lang, "menu.read")).clicked() {
+        open(ui, Page::Read);
+    }
+}
+
+/// The same way as a row under the first step, in a window whose header has no room for it.
+pub(super) fn read_row(ui: &mut Ui, cx: &Cx<'_>) {
+    if !there(cx, Page::Read) || ui.ctx().content_rect().width() >= HEADED {
+        return;
+    }
+    ui.add_space(cx.t.look.gap_card);
+    let about = tr(cx.lang, "first.read");
+    if card(ui, &cx.t, |ui| widgets::Item::new(tr(cx.lang, "menu.read")).icon("book-open").about(about).open(ui, &cx.t)) {
+        open(ui, Page::Read);
+    }
+}
+
+/// The least window whose header has the way to the Scripture.
+pub(super) const HEADED: f32 = 560.0;
 
 /// Goes to the menu's `page` from wherever the user is, the manual too: to its top,
 /// and from a page under it to itself.
@@ -268,12 +295,13 @@ pub fn keys(ui: &Ui, cx: &mut Cx<'_>) {
     if ctx.text_edit_focused() {
         ctx.data_mut(|d| d.insert_temp(id, true));
     }
-    if chrome::before(cx) || !ctx.memory(|m| m.allows_interaction(egui::LayerId::background())) {
+    let early = early(ui, cx);
+    if chrome::before(cx) && !early || !ctx.memory(|m| m.allows_interaction(egui::LayerId::background())) {
         return;
     }
     let ways = chrome::ways(cx);
     let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
-    let to = numbers.iter().zip(&ways).find(|(k, _)| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, **k))).map(|(_, w)| w.to);
+    let to = numbers.iter().filter(|_| !early).zip(&ways).find(|(k, _)| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, **k))).map(|(_, w)| w.to);
     if let Some(to) = to {
         chrome::go(ui, cx, to);
         return;

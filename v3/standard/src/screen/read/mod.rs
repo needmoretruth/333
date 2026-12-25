@@ -208,7 +208,7 @@ fn front(ui: &mut Ui, cx: &mut Cx<'_>, beside: bool) {
     widgets::section(ui, &t, tr(lang, "read.new"));
     card(ui, &t, |ui| row(ui, cx, "readme", "circle-help", &mut to));
     if !beside {
-        widgets::section(ui, &t, tr(lang, "read.scripture"));
+        widgets::section(ui, &t, tr(lang, "read.books"));
         card(ui, &t, |ui| contents::books(ui, cx, None));
     }
     widgets::section(ui, &t, tr(lang, "read.doctrine"));
@@ -228,9 +228,12 @@ fn front(ui: &mut Ui, cx: &mut Cx<'_>, beside: bool) {
 
 /// The row of the writing `word`; pressed, it goes into `to`.
 fn row(ui: &mut Ui, cx: &Cx<'_>, word: &'static str, icon: &str, to: &mut Option<&'static str>) {
-    let (lang, about) = (cx.lang, tr(cx.lang, &format!("read.{word}.about")));
-    let other = if writings::own(lang, word) { "" } else { tr(lang, "read.english") };
-    if Item::new(named(lang, word)).icon(icon).about(about).value(other).open(ui, &cx.t) {
+    let lang = cx.lang;
+    let mut about = tr(lang, &format!("read.{word}.about")).to_string();
+    if !writings::own(lang, word) {
+        about = format!("{about}\n{}", tr(lang, "read.english"));
+    }
+    if Item::new(named(lang, word)).icon(icon).about(&about).open(ui, &cx.t) {
         *to = Some(word);
     }
 }

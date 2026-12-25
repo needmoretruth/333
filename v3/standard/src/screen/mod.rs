@@ -242,6 +242,9 @@ fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
     let right = |ui: &mut Ui| {
         look(ui, cx);
         manual::door(ui, cx);
+        if ui.ctx().content_rect().width() >= pages::HEADED {
+            pages::read_door(ui, cx);
+        }
     };
     row(ui, t.look.header, |ui| drop(crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"))), right);
 }
@@ -249,7 +252,7 @@ fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
 /// Whether the bar with the way back and the page's name is over the page.
 #[must_use]
 pub fn barred(ui: &Ui, cx: &Cx<'_>) -> bool {
-    !chrome::before(cx) && !pages::is_home(ui, cx)
+    pages::early(ui, cx) || !chrome::before(cx) && !pages::is_home(ui, cx)
 }
 
 /// The founder's own site.
@@ -307,7 +310,7 @@ pub fn follows_clock(ctx: &egui::Context) -> bool {
 /// Whether the foot bar shows: the button of the first step.
 #[must_use]
 pub fn has_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
-    first::has_foot(ui, cx) || expert::has_foot(ui, cx)
+    first::has_foot(ui, cx) && !pages::early(ui, cx) || expert::has_foot(ui, cx)
 }
 
 /// The foot bar: going on with the first step, or what was changed in the node's values.
@@ -348,12 +351,13 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
             files::dropped(ui, cx);
         }
         // A home without an identity makes one here first.
-        let first = first::wanted(cx);
-        if chrome::has_header(cx) {
+        let early = pages::early(ui, cx);
+        let first = first::wanted(cx) && !early;
+        if chrome::has_header(cx) && !early {
             column(ui, f32::INFINITY, &mut |ui| header(ui, cx));
         }
         // The backup of a name just made comes before everything else.
-        let made = !first && backup::fresh(cx);
+        let made = !first && !early && backup::fresh(cx);
         if on_home(ui, cx) {
             first::restored(ui, cx);
             home::show(ui, cx);
@@ -365,6 +369,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
         column(ui, most, &mut |ui| {
             if first {
                 first::show(ui, cx);
+                pages::read_row(ui, cx);
             } else if made {
                 backup::made(ui, cx);
             } else {
