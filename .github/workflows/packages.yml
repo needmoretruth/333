@@ -131,8 +131,8 @@ jobs:
             chown -R builder /w/packages
             su builder -c "cd /w && ./packages-tool arch tree ${TAG#v} packages"'
           sudo chown -R "$USER" packages
-      # The site links each file directly (releases/latest/download/NAME), so the
-      # names carry no version.
+      # An installed app finds its next version by these names (releases/latest/download/NAME),
+      # so they carry no version. The last job attaches the same files with it.
       - name: Names without the version
         shell: bash
         run: |
@@ -283,6 +283,24 @@ jobs:
       attestations: write
     steps:
       - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # The same installers once more, their names with the version in: what a person
+      # downloads says which version it is. The names without one stay, for the apps that
+      # update by them (`INSTALLERS` in v3/crates/modkit/src/update.rs) and for older links.
+      - name: The installers under names with the version
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          mkdir named
+          cp attached/333-Standard-windows-x86_64-setup.exe "named/333-Standard-$v-windows-x86_64-setup.exe"
+          cp attached/333-Standard-macos-aarch64.dmg "named/333-Standard-$v-macos-aarch64.dmg"
+          cp attached/333-Standard-macos-x86_64.dmg "named/333-Standard-$v-macos-x86_64.dmg"
+          cp attached/333-standard_amd64.deb "named/333-standard_${v}_amd64.deb"
+          cp attached/333-standard-x86_64.rpm "named/333-standard-$v-x86_64.rpm"
+          cp attached/333-standard-x86_64.pkg.tar.zst "named/333-standard-$v-x86_64.pkg.tar.zst"
+          gh release upload "$TAG" named/* --repo "$GITHUB_REPOSITORY" --clobber
+          cp named/* attached/
         env:
           GH_TOKEN: ${{ github.token }}
       - run: |
