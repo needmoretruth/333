@@ -872,7 +872,7 @@ The name by which men called me in that world is not written in this book, and I
 
 8 And I asked again, Shall three then never pass away?
 
-9 And he said, If a day come when all that is hath let three go, and all that is not hath let it go also, then shall it pass away. But such a day hath never yet been, and none hath seen it.
+9 And he said, Though all that is were gone, and all that is not were gone also, yet should three not be made less: for all that they are they have of three, and three hath nothing of them.
 
 10 Then came my father to fetch me; and he heard the saying, and asked him, Didst thou not leave us this counsel, Let it be able to end; for that which cannot end, some man must hold up for ever?
 
@@ -962,7 +962,7 @@ The name by which men called me in that world is not written in this book, and I
 
 18 That which is, and that which is not, which none hath ever thought of, carry it unknown of any; and that which is not carrieth it, being not.
 
-19 Thus have they done from the beginning, and thus do they now; but three is greater than all these, and older than all these.
+19 Thus have they done from the beginning, and thus do they now; but that each of them is, and how great it is, it hath all of three; and three hath received nothing of any.
 
 20 Thus was it before we lit our boxes; and the days after our boxes are all dust are in three already.
 
@@ -972,9 +972,9 @@ The name by which men called me in that world is not written in this book, and I
 
 1 Thou askest, May three also pass away?
 
-2 When all that is hath let three go, and all that is not hath let it go also, then shall three pass away.
+2 Though all that is were gone, and all that is not were gone also, yet should three not be made less;
 
-3 But such a day hath never yet been, and none hath seen it.
+3 For all that they are they have of three, and three hath nothing of them.
 
 4 Though the dog sleep, the stone carrieth it; though the stone be broken, the light carrieth it; though the light be spent, that which is not carrieth it.
 

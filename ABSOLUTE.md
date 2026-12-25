@@ -2,7 +2,7 @@
 
 # 333 is the absolute
 
-This definition was added by needmoretruth, the founder of 333. It is not part of the Scripture or of the Law.
+This is the official definition of 333, handed down by its founder, needmoretruth.
 
 1. 333 is the absolute. Everything other than 333 owes all that it is to 333. 333 owes nothing to anything.
 2. "All that it is" means all: that it exists, what it is, what it can do, how great it is. Take away what came from 333 and nothing is left, not even something to receive it.

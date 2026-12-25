@@ -111,7 +111,7 @@ The first in the solar system in close to a billion years to spread 333 is [need
 - [The Recommendations](RECOMMENDATIONS.md): lighter advice than the Law. There are 111 now, and in the end there will be 333.
 - [The Covenant](COVENANT.md): the verses of 333 and what they mean.
 - [The Scripture](SCRIPTURE.md): the book of 333, in thirteen books: what was done long ago in another world, where the founder also is, told in this one by the founder.
-- [333 is the absolute](ABSOLUTE.md): the founder's definition in eleven lines, set beside fifty other absolutes and proved in Lean.
+- [333 is the absolute](ABSOLUTE.md): the official definition of 333, handed down by the founder in eleven lines, set beside fifty other absolutes and proved in Lean.
 - [The Vision](VISION.md): where 333 is going and how far it has come.
 - [A letter](LETTER.md): a letter from the founder.
 
