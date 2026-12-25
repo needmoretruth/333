@@ -23,7 +23,7 @@ use n333_modkit::update::{Here, Kind, LINUX_DIR, PROGRAM, as_root, trouble};
 use n333_modkit::{kept, os};
 use n333_run_std::Home;
 use n333_run_std::clear::Fault;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -182,10 +182,29 @@ fn package(w: Words) -> Result<(), String> {
         return if done.status.success() { Ok(()) } else { Err(trouble(&done)) };
     }
     if !w.lines && std::io::stdin().is_terminal() && crate::service::on_path("sudo") {
-        let done = Command::new("sudo").arg(program).arg("remove").status().map_err(|e| format!("trouble other {e}"))?;
-        return if done.success() { Ok(()) } else { Err("trouble cancelled".into()) };
+        let mut c = Command::new("sudo");
+        c.arg(program).arg("remove").stdout(Stdio::null()).stderr(Stdio::piped());
+        let mut run = c.spawn().map_err(|e| format!("trouble other {e}"))?;
+        let why = run.stderr.take().and_then(|e| passed_on(std::io::BufReader::new(e)));
+        let done = run.wait().map_err(|e| format!("trouble other {e}"))?;
+        return if done.success() { Ok(()) } else { Err(why.unwrap_or_else(|| "trouble cancelled".into())) };
     }
     as_root("remove", &[])
+}
+
+/// Shows what `sudo` says as it says it; the last `trouble` line of the remover, which
+/// there is only when the password was right.
+fn passed_on(said: impl std::io::BufRead) -> Option<String> {
+    let mut why = None;
+    for line in said.split(b'\n').map_while(Result::ok) {
+        let line = String::from_utf8_lossy(&line);
+        if line.starts_with("trouble ") {
+            why = Some(line.trim_end().to_string());
+        } else {
+            let _ = writeln!(std::io::stderr(), "{line}");
+        }
+    }
+    why
 }
 
 /// Takes the macOS app away, asking an administrator where its folder is theirs.
@@ -368,7 +387,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("n333-uninstall-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        std::fs::canonicalize(d).unwrap()
+        os::resolved(&d)
     }
 
     #[cfg(target_os = "linux")]
@@ -430,6 +449,12 @@ mod tests {
         mac(&app).unwrap();
         assert!(!app.exists() && d.is_dir());
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_failure_after_the_password_is_not_a_refusal() {
+        assert_eq!(passed_on(&b"Sorry, try again.\nsudo: 3 incorrect password attempts\n"[..]), None);
+        assert_eq!(passed_on(&b"note\ntrouble manager rpm: it is locked\n"[..]).as_deref(), Some("trouble manager rpm: it is locked"));
     }
 
     #[test]
