@@ -96,6 +96,19 @@ fn does(cx: &Cx<'_>, n: Option<&Name>, here: bool) -> (String, bool) {
     }
 }
 
+/// The room over and under the words of a node's row.
+const PAD: f32 = 12.0;
+
+fn tall_id(three: bool) -> Id {
+    Id::unique(("nodes-row", three))
+}
+
+/// How tall a node's row is: its words as they were last drawn, and [`PAD`] over and
+/// under them. `three`: with a line for what it takes.
+fn tall(ui: &Ui, three: bool) -> f32 {
+    ui.data(|d| d.get_temp::<f32>(tall_id(three))).unwrap_or(44.0) + 2.0 * PAD
+}
+
 /// The first words of a node's row: its light, its name and what it does.
 fn who(ui: &mut Ui, cx: &Cx<'_>, id: &str, tag: Option<&str>, here: bool, takes: Option<&str>) {
     let t = cx.t;
@@ -104,7 +117,7 @@ fn who(ui: &mut Ui, cx: &Cx<'_>, id: &str, tag: Option<&str>, here: bool, takes:
     let (at, _) = ui.allocate_exact_size(vec2(26.0, 20.0), Sense::hover());
     ui.painter().circle_filled(at.center(), 5.0, if on { t.dot_good } else { t.edge_strong });
     ui.add_space(LEAD - 26.0);
-    centred(ui, |ui| {
+    let drawn = centred(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.add(Label::new(written(&short(id), &FontId::monospace(t.look.text), t.seal_ink, t.ink)).selectable(false));
@@ -118,6 +131,11 @@ fn who(ui: &mut Ui, cx: &Cx<'_>, id: &str, tag: Option<&str>, here: bool, takes:
             note(ui, RichText::new(takes).size(t.look.meta).color(t.dim));
         }
     });
+    let id = tall_id(takes.is_some());
+    if ui.data(|d| d.get_temp::<f32>(id)).is_none_or(|was| (was - drawn).abs() > 0.5) {
+        ui.data_mut(|d| d.insert_temp(id, drawn));
+        ui.ctx().request_discard("the height of a node's row is known now");
+    }
 }
 
 /// The small button that copies a node's name.
@@ -169,10 +187,10 @@ fn mine(ui: &mut Ui, cx: &Cx<'_>, id: &str, first: bool, wide: bool, figures: bo
     let takes = holds.filter(|_| !wide).map(|d| say(lang, "nodes.takes", &[&bytes(lang, d)]));
     let tag = first.then(|| tr(lang, "names.own"));
     let idle = ![grow::ADD, REMOVE, grow::MOVE].iter().any(|k| super::running(cx, k)) && stands(cx) != Stands::Between;
-    ui.add_space(6.0);
+    let height = tall(ui, takes.is_some());
     row(
         ui,
-        if takes.is_some() { 76.0 } else { 56.0 },
+        height,
         |ui| who(ui, cx, id, tag, true, takes.as_deref()),
         |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -191,7 +209,6 @@ fn mine(ui: &mut Ui, cx: &Cx<'_>, id: &str, first: bool, wide: bool, figures: bo
             }
         },
     );
-    ui.add_space(6.0);
 }
 
 /// This computer and its nodes.
@@ -324,11 +341,11 @@ pub(super) fn there(ui: &mut Ui, cx: &Cx<'_>) {
             }
             for id in &few {
                 divider(ui, &t);
-                ui.add_space(6.0);
                 let mut one = false;
+                let height = tall(ui, false);
                 row(
                     ui,
-                    56.0,
+                    height,
                     |ui| who(ui, cx, id, None, false, None),
                     |ui| {
                         ui.spacing_mut().item_spacing.x = 0.0;
@@ -339,7 +356,6 @@ pub(super) fn there(ui: &mut Ui, cx: &Cx<'_>) {
                     },
                 );
                 calling(ui, cx, id, one, name.as_deref(), |c, n| c.call(std::slice::from_ref(id), n));
-                ui.add_space(6.0);
             }
             divider(ui, &t);
             ui.add_space(12.0);
@@ -361,9 +377,8 @@ pub(super) fn board(ui: &mut Ui, cx: &mut Cx<'_>) {
             let about = say(lang, "nodes.board.chip", &["ESP32-S3", &b.build]);
             head(ui, cx, "cpu", tr(lang, "nodes.board"), &about, |_| ());
             divider(ui, &t);
-            ui.add_space(6.0);
-            row(ui, 56.0, |ui| who(ui, cx, &b.id, None, false, None), |ui| copies(ui, cx, &b.id));
-            ui.add_space(6.0);
+            let height = tall(ui, false);
+            row(ui, height, |ui| who(ui, cx, &b.id, None, false, None), |ui| copies(ui, cx, &b.id));
             divider(ui, &t);
             for (name, said) in [("machine.memory", &b.memory), ("nodes.board.storage", &b.storage)] {
                 Item::new(tr(lang, name)).value(said.as_deref().unwrap_or_else(|| tr(lang, "nodes.board.unsaid"))).show(ui, &t);
