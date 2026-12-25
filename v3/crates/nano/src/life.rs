@@ -82,6 +82,9 @@ fn launch(home: &Home) -> Result<String, String> {
     if ask(home, "status").is_some() {
         return Ok(say("start.running", &[]));
     }
+    if home.offline() {
+        return Err(say("start.offline", &[]));
+    }
     if home.identities().unwrap_or_default().is_empty() {
         return Err(say("no_identity", &[]));
     }

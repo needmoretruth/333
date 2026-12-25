@@ -48,6 +48,22 @@ pub(crate) fn restore(home: &Home, added: String, keep: Option<Place>) -> Result
     Ok(format!("{done}\n{kept}{added}{}", crate::direct::held_line(home)))
 }
 
+/// `restore --from FILE`: the same without the network, for a home kept without one
+/// (spec/offline.md): `document HEX GENERATION` lines name the documents, as a
+/// node with a network knew them. Only those the backup made are taken.
+pub(crate) fn from_file(home: &Home, file: &std::path::Path, keep: Option<Place>) -> Result<String, String> {
+    let found = documents(&std::fs::read_to_string(file).map_err(|e| io_error(file, &e))?);
+    let keeper = Keeper::of(home);
+    let backup = keeper.ask()?;
+    let sought = Sought::of(&backup);
+    if found.is_empty() || found.iter().any(|(d, _)| sought.owner(d).is_none()) {
+        let name = found.first().map(|(d, _)| d.identity().text()).unwrap_or_default();
+        return Err(say("backup.other", &[&name]));
+    }
+    let (name, done) = write(home, &backup, &sought, found)?;
+    Ok(format!("{done}\n{}", keeper.settle(&backup, &name.text(), keep)))
+}
+
 /// Runs a node without an identity until it holds the documents `sought`
 /// names and they stayed the same for [`SETTLE`], then stops it.
 fn look(home: &Home, sought: &Sought) -> Result<Vec<(Inception, u8)>, String> {
@@ -97,6 +113,10 @@ fn documents(lines: &str) -> Vec<(Inception, u8)> {
 fn write(home: &Home, backup: &Backup, sought: &Sought, found: Vec<(Inception, u8)>) -> Result<(Identity, String), String> {
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     let genesis = engine.genesis().ok_or_else(|| say("rotate.no_network", &[]))?;
+    if home.offline() {
+        let all: Vec<Inception> = found.iter().map(|(d, _)| *d).collect();
+        engine.watch_documents(&all);
+    }
     // The lost folder ran the name through Tor, as the address its records state
     // says: here too it goes out without Tor only when its owner chooses so.
     let ids: Vec<Identity> = found.iter().map(|(d, _)| d.identity()).collect();
@@ -128,6 +148,9 @@ fn write(home: &Home, backup: &Backup, sought: &Sought, found: Vec<(Inception, u
     let was = found.first().map(|(d, _)| d.identity()).unwrap_or(Identity([0; 32]));
     let now = files.first().map_or(was, |m| m.inc.identity());
     let count = found.len().to_string();
+    if home.offline() {
+        return Ok((now, say("restore.offline", &[&now.text()])));
+    }
     Ok((now, if now == was { say("restore.done", &[&was.text(), &count]) } else { say("restore.done_moved", &[&was.text(), &now.text(), &count]) }))
 }
 
