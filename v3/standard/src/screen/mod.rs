@@ -2,6 +2,7 @@
 //! name, the believers, the connection and the settings (`pages`).
 
 mod apart;
+mod apply;
 mod away;
 mod backup;
 mod board;
@@ -315,7 +316,7 @@ pub fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
     if first::has_foot(ui, cx) {
         first::foot(ui, cx);
     } else {
-        expert::foot(ui, cx);
+        apply::foot(ui, cx);
     }
 }
 

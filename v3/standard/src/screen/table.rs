@@ -36,6 +36,8 @@ pub(super) use part;
 const VALUE: f32 = 250.0;
 const FIRST: f32 = 168.0;
 const COLUMNS: f32 = 620.0;
+/// The widest control that stands beside its name without the columns: a number.
+const NUMBER: f32 = 130.0;
 /// The room a switch takes.
 const SWITCH: f32 = 56.0;
 
@@ -115,15 +117,16 @@ pub(super) fn value(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft, key: &'static str, 
     let t = cx.t;
     let untouched = untouched();
     let changed = !part.1(d, &untouched);
+    let bad = super::expert::trouble(cx, d, key);
     let mut back = false;
     place(ui, &t, key, |ui| {
         ui.add_space(13.0);
         let set = set(d);
         let whole = ui.available_width();
         if whole >= COLUMNS {
-            back = across(ui, cx, key, set, was, changed);
+            back = across(ui, cx, key, set, was, changed, bad.as_deref());
         } else {
-            back = stacked(ui, cx, key, set, was, changed);
+            back = stacked(ui, cx, key, set, was, changed, bad.as_deref());
         }
         manual::under(ui, cx, key);
         ui.add_space(13.0);
@@ -133,8 +136,16 @@ pub(super) fn value(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft, key: &'static str, 
     }
 }
 
+/// What is wrong with the value, right under its field.
+fn wrong(ui: &mut Ui, cx: &Cx<'_>, bad: Option<&str>) {
+    if let Some(text) = bad {
+        ui.add_space(6.0);
+        widgets::note(ui, RichText::new(text).size(cx.t.look.meta).color(cx.t.bad));
+    }
+}
+
 /// The three columns of a wide window.
-fn across(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed: bool) -> bool {
+fn across(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed: bool, bad: Option<&str>) -> bool {
     let whole = ui.available_width();
     let top = |ui: &mut Ui, width: f32, add: &mut dyn FnMut(&mut Ui)| {
         ui.vertical(|ui| {
@@ -154,6 +165,7 @@ fn across(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed:
                 let wide = s.wide();
                 s.draw(ui, cx, key, wide);
             }
+            wrong(ui, cx, bad);
         });
         ui.add_space(8.0);
         let place = vec2(FIRST, cx.t.look.control);
@@ -162,29 +174,36 @@ fn across(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed:
     .inner
 }
 
-/// The same under each other: a switch beside the name, a field across the card.
-fn stacked(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed: bool) -> bool {
+/// The same without columns: a switch or a number beside the name, a longer field across
+/// the card under it, and what a changed value was at first under both.
+fn stacked(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed: bool, bad: Option<&str>) -> bool {
     let whole = ui.available_width();
-    if set.is_switch() {
+    let wide = set.wide();
+    if wide <= NUMBER {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.vertical(|ui| {
-                ui.set_width(whole - SWITCH - 12.0);
+                ui.set_width(whole - wide - 16.0);
                 name(ui, cx, key, changed);
             });
-            ui.with_layout(Layout::right_to_left(Align::Min), |ui| set.draw(ui, cx, key, SWITCH));
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| set.draw(ui, cx, key, wide));
         });
     } else {
         name(ui, cx, key, changed);
         ui.add_space(8.0);
         set.draw(ui, cx, key, whole);
     }
+    wrong(ui, cx, bad);
     if !changed {
         return false;
     }
-    ui.horizontal(|ui| {
-        widgets::line(ui, RichText::new(tr(cx.lang, "set.first")).size(cx.t.look.meta).color(cx.t.faint));
-        first(ui, cx, key, was, changed)
+    let (lang, t) = (cx.lang, cx.t);
+    let was = if was.is_empty() { tr(lang, "set.empty") } else { was };
+    ui.add_space(4.0);
+    ui.allocate_ui_with_layout(vec2(whole, 40.0), Layout::left_to_right(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = tokens::GAP;
+        widgets::line(ui, RichText::new(format!("{}: {was}", tr(lang, "set.first"))).size(t.look.meta).color(t.dim)).on_hover_text(was);
+        icon_button(ui, &t, "undo-2", &say(lang, "set.back", &[tr(lang, key)])).clicked()
     })
     .inner
 }

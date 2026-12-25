@@ -5,7 +5,7 @@
 
 use super::super::pages::{self, Page};
 use super::super::settings::place;
-use super::super::update::{doing_it, look, looking, since, unheard};
+use super::super::update::{ask_look, doing_it, just_asked, looking, since, unheard};
 use super::super::{Cx, by_way, explained, setting, with_mark};
 use super::{gallery, tr};
 use crate::catalog::{count, say};
@@ -32,8 +32,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 pub(in crate::screen) fn kept(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "plugins.updates"));
-    let about = standing(cx);
-    let busy = doing_it(cx) || cx.snap.plugins.doing.is_some();
+    let fresh = just_asked(ui, What::Plugins);
+    let about = if fresh { tr(lang, "update.looking").to_string() } else { standing(cx) };
+    let busy = fresh || doing_it(cx) || cx.snap.plugins.doing.is_some();
     card(ui, &t, |ui| {
         if !cx.snap.plugins.plan.plugins.is_empty() {
             let item = Item::new(tr(lang, "plugins.updates.last")).icon("layout-grid").about(&about);
@@ -46,7 +47,7 @@ pub(in crate::screen) fn kept(ui: &mut Ui, cx: &mut Cx<'_>) {
                 pages::open(ui, Page::Plugins);
             }
             if press {
-                cx.orders.push(look(Some(What::Plugins)));
+                ask_look(ui, cx, What::Plugins);
             }
             divider(ui, &t);
         }

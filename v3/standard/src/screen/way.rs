@@ -446,6 +446,7 @@ fn stood(ui: &mut Ui, cx: &mut Cx<'_>, stage: &Stage) {
         s if s.alarm() == Some(true) => Work::Failed,
         _ => Work::Note,
     };
+    let under = if let Stage::Failed(why) = stage { super::apply::why_off(lang, why, &cx.snap.settings) } else { under };
     let go = press.as_ref().map_or("", |(key, _)| tr(lang, key));
     if widgets::stand(ui, &t, how, &title, &under, go)
         && let Some((_, order)) = press
@@ -557,10 +558,10 @@ pub(super) fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
             cx.orders.push(if on { Order::Stop } else { Order::Start });
         }
     });
-    if matches!(cx.snap.node, Node::Running | Node::Restarting) {
+    if on {
         divider(ui, &t);
         place(ui, &t, "button.restart", |ui| {
-            let busy = cx.snap.node == Node::Restarting;
+            let busy = !steady;
             let item = Item::new(tr(lang, "button.restart")).icon("refresh-cw").value(if busy { tr(lang, "restart.going") } else { "" });
             if busy {
                 item.show(ui, &t);
@@ -622,7 +623,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.add_space(10.0);
         widgets::note(ui, RichText::new(say(lang, "way.through", &[&vpn])).size(t.look.meta).color(t.dim));
     }
-    if let Some(Way::Tor(name)) = cx.snap.way.as_ref().map(|s| s.way.clone()) {
+    // What stops it was said at the top; these are the module's own lines, as it wrote them.
+    if let Some(Way::Tor(name)) = cx.snap.way.as_ref().map(|s| s.way.clone()).filter(|_| *cx.expert) {
+        ui.add_space(10.0);
         super::modules::problems(ui, cx, &name);
     }
     ui.add_space(tokens::GAP * 2.0);

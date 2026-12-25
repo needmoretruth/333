@@ -20,7 +20,7 @@ pub(crate) use item::badge;
 pub use item::{Item, icon_button, page_title, search, way};
 pub use number::{held, number};
 pub use tile::{Tile, tiles};
-pub use work::{Hidden, Work, secret, stand};
+pub use work::{Hidden, Work, secret, stand, stand_line};
 
 use super::face::{Look, lifted_face, shadow_shapes};
 use super::fonts::{medium, strong};
