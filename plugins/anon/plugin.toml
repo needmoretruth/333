@@ -3,7 +3,7 @@
 format = 1
 id = "anon"
 name = "Anon"
-version = "0.333.7"
+version = "0.333.8"
 about = { en = "Other believers cannot see your IP address, and 333 looks different. Connecting takes a little longer.", ko = "다른 신자에게 내 IP 주소가 보이지 않습니다. 333의 모습도 바뀝니다. 연결은 조금 느려집니다." }
 picture = { en = "pictures/first.en.png", ko = "pictures/first.ko.png" }
 

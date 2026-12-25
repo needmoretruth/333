@@ -25,7 +25,7 @@ resolver = "3"
 members = ["archive", "arti", "fetch", "mail", "offline", "plugin", "share", "update"]
 
 [workspace.package]
-version = "0.333.7"
+version = "0.333.8"
 edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"

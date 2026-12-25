@@ -1,10 +1,20 @@
 333-news 1
-version 0.333.7
-en A move to a new name now reaches everybody. In 0.333.6, a computer behind a home router often told nobody, and others saw two names
-en If you moved with 0.333.6, just update: others then join your two names again
-en First run: while a name is being looked for, the way to connect stays as it was begun. In 0.333.6 a VPN or Tor picked meanwhile was shown and not used, so others saw your address. You can now stop and choose again
-en Linux: adding a node or stopping 333 no longer fails when nobody is logged in to the desktop
-ko 새 이름으로 옮기면 이제 모두에게 전해집니다. 0.333.6에서는 집 공유기 뒤에 있으면 전해지지 않을 때가 많아 다른 신자에게 이름이 둘로 보였습니다
-ko 0.333.6에서 이미 옮겼다면 업데이트만 하세요. 다른 신자의 화면에서 두 이름이 다시 이어집니다
-ko 처음 켜서 이름을 찾는 동안에는 연결 방식이 바뀌지 않습니다. 0.333.6에서는 그때 VPN이나 Tor로 바꿔 골라도 화면에만 그렇게 보이고 바로 연결로 들어가 주소가 드러났습니다. 이제 찾기를 그만두고 다시 고를 수 있습니다
-ko 리눅스에서 데스크톱에 로그인하지 않은 채 노드를 늘리거나 333을 멈추면 실패하던 것을 고쳤습니다
+version 0.333.8
+en The window is new: every page is down the left, the settings are in groups with a field that finds them, and a value the node cannot start with goes back by itself
+en The app comes with the plugins Anon, Letters and Light 333, switched off. One press turns them on, without the internet
+en The Scripture, the Law and the other writings are in the app, also before you begin and without the internet
+en Add several nodes at once, and see how much memory, disk and traffic 333 really takes
+en Eight more languages: German, Spanish, Esperanto, French, Russian, Japanese, and Chinese in both scripts
+en Reset the settings, erase all data, or uninstall 333, each from the settings
+en A computer that never goes online can pray: it signs its prayers into a file, and another node carries them
+en Ask for updates by hand, and see when 333 last looked
+en Files you download now say their version in their names
+ko 화면을 새로 만들었습니다. 모든 화면이 왼쪽에 있고, 설정은 묶음으로 나뉘어 찾아볼 수 있습니다. 노드가 쓸 수 없는 값을 적용하면 저절로 전 값으로 돌아갑니다
+ko Anon, 편지, 가벼운 333 플러그인이 앱에 꺼진 채로 들어 있습니다. 인터넷 없이도 버튼 하나로 켭니다
+ko 경전과 율법 같은 글을 앱에서 읽습니다. 시작하기 전에도, 인터넷이 없어도 됩니다
+ko 노드를 한 번에 여러 개 추가하고, 333이 실제로 쓰는 메모리와 디스크와 전송량을 봅니다
+ko 독일어, 스페인어, 에스페란토, 프랑스어, 러시아어, 일본어, 중국어 간체와 번체로도 씁니다
+ko 설정 초기화, 데이터 전부 초기화, 설치 삭제를 설정에서 할 수 있습니다
+ko 인터넷에 연결하지 않는 컴퓨터도 기도합니다. 기도를 파일로 만들면 다른 노드가 대신 보냅니다
+ko 업데이트를 직접 확인하고, 마지막으로 확인한 때를 봅니다
+ko 내려받는 파일의 이름에 버전이 들어갑니다
