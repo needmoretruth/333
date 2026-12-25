@@ -88,15 +88,15 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
     let all = here.choice("all").and_then(|c| c.has.as_ref());
     let whole = all.is_some_and(|(_, _, lack)| *lack == 0);
     let text = match &here.copy {
-        Some(v) => say(lang, "share.kept.all", &[v, &size(here.keeps)]),
-        None if here.keeps > 0 => say(lang, "share.kept.some", &[&size(here.keeps)]),
+        Some(v) => say(lang, "share.kept.all", &[v, &size(lang, here.keeps)]),
+        None if here.keeps > 0 => say(lang, "share.kept.some", &[&size(lang, here.keeps)]),
         None => tr(lang, "share.kept.none").to_string(),
     };
     para(ui, &t, &text);
     let busy = [EXPORT, TAKE, FORGET].iter().any(|k| runs(cx, k));
     if !whole {
         ui.add_space(10.0);
-        let text = all.map_or_else(|| tr(lang, "share.get").to_string(), |(_, bytes, _)| say(lang, "share.get.size", &[&size(*bytes)]));
+        let text = all.map_or_else(|| tr(lang, "share.get").to_string(), |(_, bytes, _)| say(lang, "share.get.size", &[&size(lang, *bytes)]));
         if button(ui, &t, &text, false, !busy).clicked() {
             cx.orders.push(job(GET, &["get"]));
         }
@@ -116,7 +116,7 @@ fn delete(ui: &mut Ui, cx: &mut Cx<'_>, bytes: u64, busy: bool) {
     ui.add_space(8.0);
     if asking {
         panel(ui, &t, |ui| {
-            note(ui, RichText::new(say(lang, "share.forget.sure", &[&size(bytes)])).family(strong()).size(t.look.section).color(t.ink));
+            note(ui, RichText::new(say(lang, "share.forget.sure", &[&size(lang, bytes)])).family(strong()).size(t.look.section).color(t.ink));
             ui.add_space(6.0);
             para(ui, &t, tr(lang, "share.forget.about"));
             ui.add_space(16.0);

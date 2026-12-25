@@ -18,7 +18,7 @@ fn wrong_line(ui: &mut Ui, lang: Lang, t: &Tokens, wrong: &[Wrong], which: Wrong
         return;
     }
     let text = match which {
-        Wrong::Watch => say(lang, "set.bad_number", &[&count(WATCH_RANGE.0 as u64), &count(WATCH_RANGE.1 as u64)]),
+        Wrong::Watch => say(lang, "set.bad_number", &[&count(lang, WATCH_RANGE.0 as u64), &count(lang, WATCH_RANGE.1 as u64)]),
         Wrong::Neighbours => say(lang, "set.bad_number", &[&NEIGHBOURS_RANGE.0.to_string(), &NEIGHBOURS_RANGE.1.to_string()]),
         Wrong::History => say(lang, "set.bad_number", &[&HISTORY_RANGE.0.to_string(), &HISTORY_RANGE.1.to_string()]),
         _ => tr(lang, "set.bad_address").to_string(),
@@ -88,9 +88,9 @@ pub(super) fn figures(ui: &mut Ui, cx: &Cx<'_>) {
     let at = |age: Option<u64>| age.map_or_else(|| "–".to_string(), |a| clock::when(lang, s.now.saturating_sub(a), s.now));
     let most = u64::try_from(cx.snap.settings.neighbours).unwrap_or(u64::MAX);
     let rows = [
-        ("stat.leaf.took", say(lang, "stat.leaf.rounds", &[&count(s.took_leaf.0), &count(s.took_leaf.1)])),
-        ("stat.neighbours", format!("{} ({})", count(s.neighbours), say(lang, "stat.neighbours.of", &[&count(most)]))),
-        ("stat.praying.now", s.praying.map_or_else(|| "–".into(), count)),
+        ("stat.leaf.took", say(lang, "stat.leaf.rounds", &[&count(lang, s.took_leaf.0), &count(lang, s.took_leaf.1)])),
+        ("stat.neighbours", format!("{} ({})", count(lang, s.neighbours), say(lang, "stat.neighbours.of", &[&count(lang, most)]))),
+        ("stat.praying.now", s.praying.map_or_else(|| "–".into(), |n| count(lang, n))),
         ("touch.dialled", at(s.contact_age)),
         ("touch.reached", at(s.reached_age)),
         ("stat.next", clock::when(lang, (s.epoch + 1) * s.net, s.now)),
@@ -115,9 +115,9 @@ fn node_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "set.node"));
     let s = cx.snap.status.as_ref();
-    let epoch = s.map_or("–".to_string(), |s| count(s.epoch));
-    let watching = s.map_or("–".to_string(), |s| say(lang, "set.watching.value", &[&count(s.watched), &count(s.limit)]));
-    let connections = s.map_or("–".to_string(), |s| say(lang, "set.connections.value", &[&count(s.sealed), &count(s.plain)]));
+    let epoch = s.map_or("–".to_string(), |s| count(lang, s.epoch));
+    let watching = s.map_or("–".to_string(), |s| say(lang, "set.watching.value", &[&count(lang, s.watched), &count(lang, s.limit)]));
+    let connections = s.map_or("–".to_string(), |s| say(lang, "set.connections.value", &[&count(lang, s.sealed), &count(lang, s.plain)]));
     card(ui, &t, |ui| {
         for (key, value) in [("set.epoch", epoch), ("set.watching", watching), ("set.connections", connections)] {
             explained(ui, cx, key, tr(lang, key), about_of(lang, key), |ui| {
@@ -198,7 +198,7 @@ fn serving_card(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Draft) {
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "set.serving"));
     let window = say(lang, "set.period.value", &["333"]);
-    let caps = say(lang, "set.caps.value", &[&bytes(n333_engine::SERVE_NODE), &bytes(n333_engine::SERVE_PEER)]);
+    let caps = say(lang, "set.caps.value", &[&bytes(lang, n333_engine::SERVE_NODE), &bytes(lang, n333_engine::SERVE_PEER)]);
     card(ui, &t, |ui| {
         toggle(ui, cx, "set.serve", &mut d.serve, true);
         for (key, value) in [("set.period", window), ("set.caps", caps)] {

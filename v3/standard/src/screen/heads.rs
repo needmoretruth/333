@@ -71,7 +71,7 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, page: Page, key: &str) {
     let own = cx.snap.status.iter().flat_map(|s| s.names.iter()).find(|n| n.own);
     if let (Page::Name, Some(n)) = (page, own) {
         ui.add_space(12.0);
-        widgets::para(ui, &t, &say(cx.lang, "home.rounds", &[&count(n.present)]));
+        widgets::para(ui, &t, &say(cx.lang, "home.rounds", &[&count(cx.lang, n.present)]));
     }
 }
 

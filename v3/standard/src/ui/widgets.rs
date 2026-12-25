@@ -347,6 +347,45 @@ pub fn picker(ui: &mut Ui, t: &Tokens, text: &str, width: f32, open: bool) -> Re
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// One of a list too long to stand side by side: the current one as a quiet button with
+/// a chevron, `label` its name for who hears the window, and under it the whole list
+/// while it is open. The one picked, when another was.
+pub fn pick<T: Copy + PartialEq>(ui: &mut Ui, t: &Tokens, label: &str, items: &[(T, &str)], current: T) -> Option<T> {
+    const PAD: f32 = 12.0;
+    let here = items.iter().find(|(v, _)| *v == current).map_or("", |(_, name)| *name);
+    let line = |ui: &Ui, name: &str| ui.painter().layout_no_wrap(name.into(), FontId::new(t.look.label, FontFamily::Proportional), t.ink);
+    let g = line(ui, here);
+    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * PAD + 16.0, t.look.control_sm), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, format!("{label}: {here}")));
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
+    let p = ui.painter();
+    t.look.knob.fill(p, rect, if open || response.hovered() { t.raised_strong } else { t.raised });
+    let ink = t.ink;
+    let c = pos2(rect.right() - PAD - 4.0, rect.center().y);
+    p.galley(pos2(rect.left() + PAD, rect.center().y - g.size().y / 2.0), g, ink);
+    let (dy, w) = (if open { -2.0 } else { 2.0 }, 4.0);
+    p.add(egui::Shape::line(vec![pos2(c.x - w, c.y - dy), pos2(c.x, c.y + dy), pos2(c.x + w, c.y - dy)], Stroke::new(1.5, t.dim)));
+    focus_ring(ui, rect, &response, t, t.look.knob);
+    let widest = items.iter().map(|(_, name)| line(ui, name).size().x).fold(0.0, f32::max);
+    let frame = Frame::new().corner_radius(if t.look.round { 12.0 } else { 0.0 }).fill(t.surface).stroke(Stroke::new(1.0, t.edge_strong));
+    let mut picked = None;
+    // As tall as the window has room for, the rest a scroll away.
+    let room = (ui.ctx().content_rect().bottom() - rect.bottom() - 24.0).max(ui.ctx().content_rect().height() * 0.4);
+    egui::Popup::menu(&response).align(egui::RectAlign::BOTTOM_END).frame(frame.inner_margin(Margin::same(6))).show(|ui| {
+        ui.set_width((widest + 44.0).max(rect.width() - 12.0));
+        ui.spacing_mut().item_spacing.y = 2.0;
+        egui::ScrollArea::vertical().max_height(room).show(ui, |ui| {
+            for (value, name) in items {
+                if choice(ui, t, name, "", *value == current).clicked() {
+                    picked = Some(*value);
+                }
+            }
+        });
+    });
+    picked.filter(|v| *v != current)
+}
+
 /// One choice of a list, as the shared menu's item: its name, and a second
 /// word at the right (a code), across the width. Returns its response; clicked
 /// picks it.
@@ -688,8 +727,15 @@ pub fn ask(ui: &Ui, t: &Tokens, id: Id, title: &str, body: &str, go: &str, keep:
             ui.add_space(tokens::GAP);
             note(ui, RichText::new(body).size(t.look.text).color(t.dim));
             ui.add_space(20.0);
-            ui.allocate_ui_with_layout(vec2(width, t.look.control), Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = tokens::GAP;
+            // One over the other where a narrow window has no room for both in a row.
+            let stacked = button_width(ui, t, go) + tokens::GAP + button_width(ui, t, keep) > width;
+            let (tall, layout) = if stacked {
+                (2.0 * t.look.control + tokens::GAP, Layout::top_down(Align::Max))
+            } else {
+                (t.look.control, Layout::right_to_left(Align::Center))
+            };
+            ui.allocate_ui_with_layout(vec2(width, tall), layout, |ui| {
+                ui.spacing_mut().item_spacing = vec2(tokens::GAP, tokens::GAP);
                 let gone = danger_button(ui, t, go, true).clicked();
                 let kept = button(ui, t, keep, false, true).clicked();
                 if gone { Some(true) } else { kept.then_some(false) }
@@ -721,12 +767,13 @@ const FIELD_X: f32 = 14.0;
 /// A text field (one line or several), `width` wide, as the shared input.
 pub fn field(ui: &mut Ui, t: &Tokens, text: &mut String, hint: &str, width: f32, rows: usize) -> Response {
     // A short field is at least as wide as its hint, in every language
-    // ("번호" and "Number" alike), so the hint is never cut.
+    // ("번호" and "Number" alike), so the hint is not cut while the window has room for it.
     let font = FontId::new(t.look.text, FontFamily::Proportional);
     let width = if hint.chars().count() > 24 {
         width
     } else {
-        width.max(ui.fonts_mut(|f| f.layout_no_wrap(hint.into(), font.clone(), t.faint)).size().x + 2.0 * FIELD_X + 2.0)
+        let hint = ui.fonts_mut(|f| f.layout_no_wrap(hint.into(), font.clone(), t.faint)).size().x + 2.0 * FIELD_X + 2.0;
+        width.max(hint.min(ui.available_width()))
     };
     let edit = if rows > 1 { TextEdit::multiline(text).desired_rows(rows) } else { TextEdit::singleline(text) };
     let r = ui.add(dressed(edit, t, hint, font, width));

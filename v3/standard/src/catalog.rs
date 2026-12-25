@@ -1,11 +1,24 @@
-//! The words of the window, read from `catalog.txt`, so wording and new
+//! The words of the window, read from `catalog.txt` (English and Korean) and
+//! `words/CODE.txt` (one file for each other language), so wording and new
 //! languages never touch code. A plugin's words lie over them ([`lay_over`]).
+//!
+//! In a text `{}` is the next value. A language that says them in another order
+//! names them: `{2}` is the second. `{day|days}` is the form of a word that goes with
+//! the figure before it (the first figure when none stands before it), and
+//! `{2:day|days}` the one that goes with the second. Two forms are for one and for
+//! more, three as Russian has them: 1, 2 to 4, 5 and more.
+//!
+//! English and Korean say every key. The other languages are translated after them:
+//! `words/from.txt` is the English they were made from, and a key that is new or says
+//! something else since is in English until it is translated again.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
 
 const CATALOG: &str = include_str!("../catalog.txt");
+/// The English that the files in `words/` were made from.
+const FROM: &str = include_str!("../words/from.txt");
 
 /// A language of the window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,30 +27,101 @@ pub enum Lang {
     En,
     /// Korean.
     Ko,
+    /// German.
+    De,
+    /// Spanish.
+    Es,
+    /// Esperanto.
+    Eo,
+    /// French.
+    Fr,
+    /// Russian.
+    Ru,
+    /// Japanese.
+    Ja,
+    /// Chinese in simplified characters.
+    Hans,
+    /// Chinese in traditional characters.
+    Hant,
     /// One a plugin added, by its code: what it has no words for is in English.
     Added(&'static str),
 }
 
 impl Lang {
-    /// Every language the app comes with, in the order the switch shows them.
-    pub const ALL: [Self; 2] = [Self::En, Self::Ko];
+    /// Every language the app comes with, in the order the list shows them.
+    pub const ALL: [Self; 10] = [Self::En, Self::Ko, Self::De, Self::Es, Self::Eo, Self::Fr, Self::Ru, Self::Ja, Self::Hans, Self::Hant];
 
-    /// The section name in the catalogue and the word in the preferences file.
+    /// Its code: the name of its words' file, and the word in the preferences file.
     #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
             Self::En => "en",
             Self::Ko => "ko",
+            Self::De => "de",
+            Self::Es => "es",
+            Self::Eo => "eo",
+            Self::Fr => "fr",
+            Self::Ru => "ru",
+            Self::Ja => "ja",
+            Self::Hans => "zh-Hans",
+            Self::Hant => "zh-Hant",
             Self::Added(code) => code,
         }
+    }
+
+    /// Its name in itself; of one a plugin added, its code.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::En => "English",
+            Self::Ko => "한국어",
+            Self::De => "Deutsch",
+            Self::Es => "Español",
+            Self::Eo => "Esperanto",
+            Self::Fr => "Français",
+            Self::Ru => "Русский",
+            Self::Ja => "日本語",
+            Self::Hans => "简体中文",
+            Self::Hant => "繁體中文",
+            Self::Added(code) => code,
+        }
+    }
+
+    /// The text of its words: of English and Korean, their sections.
+    fn words(self) -> &'static str {
+        match self {
+            Self::En => section("[en]"),
+            Self::Ko => section("[ko]"),
+            Self::De => include_str!("../words/de.txt"),
+            Self::Es => include_str!("../words/es.txt"),
+            Self::Eo => include_str!("../words/eo.txt"),
+            Self::Fr => include_str!("../words/fr.txt"),
+            Self::Ru => include_str!("../words/ru.txt"),
+            Self::Ja => include_str!("../words/ja.txt"),
+            Self::Hans => include_str!("../words/zh-Hans.txt"),
+            Self::Hant => include_str!("../words/zh-Hant.txt"),
+            Self::Added(_) => "",
+        }
+    }
+
+    /// Whether its words are translated after those of English and Korean, so that some
+    /// may still be missing.
+    #[must_use]
+    pub const fn follows(self) -> bool {
+        !matches!(self, Self::En | Self::Ko | Self::Added(_))
+    }
+
+    /// Whether a space stands between its words.
+    #[must_use]
+    pub const fn spaced(self) -> bool {
+        !matches!(self, Self::Ja | Self::Hans | Self::Hant)
     }
 
     /// Every language there is, with its name in itself.
     #[must_use]
     pub fn all() -> Vec<(Self, &'static str)> {
-        let own = [(Self::En, tr(Self::En, "lang.en")), (Self::Ko, tr(Self::Ko, "lang.ko"))];
         let over = OVER.read().unwrap_or_else(PoisonError::into_inner);
-        own.into_iter().chain(over.names.iter().map(|(code, name)| (Self::Added(code), *name))).collect()
+        Self::ALL.into_iter().map(|l| (l, l.name())).chain(over.names.iter().map(|(code, name)| (Self::Added(code), *name))).collect()
     }
 
     /// The language with this code.
@@ -46,31 +130,58 @@ impl Lang {
         Self::all().into_iter().map(|l| l.0).find(|l| l.code() == code)
     }
 
-    /// The language the desktop asks for (`LANG`, `LC_ALL`, `LC_MESSAGES`), else English.
+    /// The language the desktop asks for, else English: what Windows and macOS say the
+    /// user prefers, and elsewhere `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` and `LANG`. Of
+    /// several, the first the app comes with.
     #[must_use]
     pub fn of_desktop() -> Self {
-        let wanted = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).unwrap_or_default();
-        Self::ALL.into_iter().find(|l| wanted.starts_with(l.code())).unwrap_or(Self::En)
+        sys_locale::get_locales().find_map(|l| Self::of_locale(&l)).unwrap_or(Self::En)
+    }
+
+    /// The language of a locale's name (`de-AT`, `zh_TW.UTF-8`, `zh-Hans-HK`), if the app
+    /// comes with it. Chinese is traditional where its name or place says so.
+    #[must_use]
+    pub fn of_locale(name: &str) -> Option<Self> {
+        let name = name.split(['.', '@']).next().unwrap_or_default().to_lowercase();
+        let mut parts = name.split(['-', '_']);
+        let language = parts.next().unwrap_or_default();
+        if matches!(language, "zh" | "yue") {
+            let parts: Vec<&str> = parts.collect();
+            let place = parts.iter().any(|p| ["tw", "hk", "mo"].contains(p)) || language == "yue" && !parts.contains(&"cn");
+            return Some(if parts.contains(&"hant") || place && !parts.contains(&"hans") { Self::Hant } else { Self::Hans });
+        }
+        Self::ALL.into_iter().find(|l| l.code() == language)
     }
 }
 
-type Table = HashMap<(&'static str, &'static str), &'static str>;
+/// The section `[CODE]` of the catalogue.
+fn section(name: &str) -> &'static str {
+    let from = CATALOG.split_once(name).map_or("", |(_, rest)| rest);
+    from.split_once("\n[").map_or(from, |(all, _)| all)
+}
 
-fn table() -> &'static Table {
-    static TABLE: OnceLock<Table> = OnceLock::new();
-    TABLE.get_or_init(|| {
-        let mut out = HashMap::new();
-        let mut section = "";
-        for line in CATALOG.lines() {
-            let line = line.trim();
-            if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-                section = name;
-            } else if let Some((key, text)) = line.split_once(" = ").filter(|_| !line.starts_with('#')) {
-                out.insert((section, key.trim()), text.trim());
-            }
+type Table = HashMap<&'static str, &'static str>;
+
+/// The words of `lang`, read when the first of them is asked for.
+fn table(lang: Lang) -> &'static Table {
+    static TABLES: [OnceLock<Table>; Lang::ALL.len()] = [const { OnceLock::new() }; Lang::ALL.len()];
+    static NONE: OnceLock<Table> = OnceLock::new();
+    let at = Lang::ALL.iter().position(|l| *l == lang).and_then(|i| TABLES.get(i)).unwrap_or(&NONE);
+    at.get_or_init(|| {
+        let mut words = read(lang.words());
+        if lang.follows() {
+            // Of a sentence that says something else since, the old words could mislead.
+            let from = read(FROM);
+            words.retain(|key, _| table(Lang::En).get(key).is_some_and(|now| from.get(key) == Some(now)));
         }
-        out
+        words
     })
+}
+
+/// The `key = words` lines of `text`.
+fn read(text: &'static str) -> Table {
+    let lines = text.lines().map(str::trim).filter(|l| !l.starts_with('#'));
+    lines.filter_map(|l| l.split_once(" = ")).map(|(key, text)| (key.trim(), text.trim())).collect()
 }
 
 /// The words of plugins, over the app's own.
@@ -117,7 +228,7 @@ pub struct Sheet {
 /// Lays the words of `sheets` over the app's own, the first over the others, in
 /// place of those laid before.
 pub fn lay_over(sheets: &[Sheet]) {
-    let own = table();
+    let own = table(Lang::En);
     let (mut words, mut names) = (HashMap::new(), Vec::<(&'static str, &'static str)>::new());
     for s in sheets.iter().rev() {
         let code = kept(&s.language);
@@ -125,9 +236,9 @@ pub fn lay_over(sheets: &[Sheet]) {
         let Ok(text) = std::fs::read_to_string(&s.file) else { continue };
         for (key, said) in text.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(|l| l.split_once('=')) {
             let (key, said) = (key.trim(), said.trim());
-            let Some(english) = own.get(&("en", key)) else { continue };
+            let Some(english) = own.get(key) else { continue };
             // A figure must not go missing, and what only 333 says it says itself.
-            let fits = english.matches("{}").count() == said.matches("{}").count();
+            let fits = slots(english) == slots(said);
             if !said.is_empty() && fits && (s.ours || !OWN.iter().any(|p| key.starts_with(p))) {
                 words.insert((code, kept(key)), kept(said));
             }
@@ -145,9 +256,8 @@ pub fn lay_over(sheets: &[Sheet]) {
 /// Every word a plugin may say another way, in English, a `key = words` line each.
 #[must_use]
 pub fn english() -> String {
-    let all = CATALOG.split_once("[en]").and_then(|(_, r)| r.split_once("\n[")).map_or("", |(en, _)| en);
     let may = |l: &&str| l.starts_with('#') || !OWN.iter().any(|p| l.starts_with(p));
-    all.trim_start().lines().filter(may).fold(String::new(), |out, l| out + l + "\n")
+    Lang::En.words().trim_start().lines().filter(may).fold(String::new(), |out, l| out + l + "\n")
 }
 
 /// The text of `key` in `lang`; English when the language lacks it, and the key
@@ -157,43 +267,119 @@ pub fn tr(lang: Lang, key: &str) -> &'static str {
     if let Some(w) = OVER.read().unwrap_or_else(PoisonError::into_inner).words.as_ref().and_then(|w| w.get(&(lang.code(), key))) {
         return w;
     }
-    let t = table();
     // An unknown key is shown itself, so the screen says what is missing.
-    t.get(&(lang.code(), key)).or_else(|| t.get(&("en", key))).copied().unwrap_or_else(|| kept(key))
+    table(lang).get(key).or_else(|| table(Lang::En).get(key)).copied().unwrap_or_else(|| kept(key))
 }
 
 /// The space a line does not break at.
 pub(crate) const NO_BREAK: char = '\u{a0}';
+/// The narrow one, which groups digits in French and Spanish.
+const NARROW: char = '\u{202f}';
 
-/// The text of `key` with each `{}` replaced by the next of `values`. A figure
-/// stays on one line with the word it belongs to: the word after it when one
-/// follows ("12 encrypted"), else the word before ("in 12 s"). A word (a
+/// A piece of a text of the catalogue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Piece<'a> {
+    /// Words as they are.
+    Text(&'a str),
+    /// The value with this place, from 0.
+    Value(usize),
+    /// The forms of a word, and the place of the figure it goes with.
+    Forms(usize, Vec<&'a str>),
+}
+
+fn pieces(text: &str) -> Vec<Piece<'_>> {
+    let mut out = Vec::new();
+    let (mut rest, mut next, mut last) = (text, 0, 0);
+    while let Some((before, (inside, after))) = rest.split_once('{').and_then(|(b, a)| Some((b, a.split_once('}')?))) {
+        if !before.is_empty() {
+            out.push(Piece::Text(before));
+        }
+        let place = |n: &str| n.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
+        if inside.is_empty() {
+            out.push(Piece::Value(next));
+            (last, next) = (next, next + 1);
+        } else if let Some(n) = place(inside) {
+            out.push(Piece::Value(n));
+            last = n;
+        } else if inside.contains('|') {
+            let (n, forms) = inside.split_once(':').and_then(|(n, f)| Some((place(n)?, f))).unwrap_or((last, inside));
+            out.push(Piece::Forms(n, forms.split('|').collect()));
+        } else {
+            out.extend([Piece::Text("{"), Piece::Text(inside), Piece::Text("}")]);
+        }
+        rest = after;
+    }
+    if !rest.is_empty() {
+        out.push(Piece::Text(rest));
+    }
+    out
+}
+
+/// The places of the values a text has.
+fn slots(text: &str) -> BTreeSet<usize> {
+    pieces(text).into_iter().filter_map(|p| if let Piece::Value(n) = p { Some(n) } else { None }).collect()
+}
+
+/// The whole number `value` says, however its digits are grouped.
+fn whole(value: &str) -> Option<u64> {
+    let mut parts = value.trim_start_matches('~').split([',', '.', ' ', NO_BREAK, NARROW]);
+    let first = parts.next()?;
+    let rest = parts.map(|p| Some(p).filter(|p| p.len() == 3)).collect::<Option<String>>()?;
+    format!("{first}{rest}").parse().ok()
+}
+
+/// Which of `forms` goes with the figure `n`; `None` is a figure that is not whole.
+fn form<'a>(lang: Lang, n: Option<u64>, forms: &[&'a str]) -> &'a str {
+    let at = match (forms.len(), n) {
+        (3, None) => 1,
+        (3, Some(n)) if n % 10 == 1 && n % 100 != 11 => 0,
+        (3, Some(n)) if (2..=4).contains(&(n % 10)) && !(12..=14).contains(&(n % 100)) => 1,
+        (_, Some(1)) => 0,
+        // French says none as it says one.
+        (_, Some(0)) if lang == Lang::Fr => 0,
+        (len, _) => len.saturating_sub(1),
+    };
+    forms.get(at).copied().unwrap_or_default()
+}
+
+/// The text of `key` with its values and the forms that go with them (see the top of
+/// this file). A figure stays on one line with the word it belongs to: the word after it
+/// when one follows ("12 encrypted"), else the word before ("in 12 s"). A word (a
 /// country, a name) breaks as the words around it do: glued to its neighbours
 /// it made a chunk that left half a line empty before it.
 #[must_use]
 pub fn say(lang: Lang, key: &str, values: &[&str]) -> String {
-    fill(tr(lang, key), values)
+    fill(lang, tr(lang, key), values)
 }
 
 /// [`say`], of the text itself.
-pub(crate) fn fill(text: &str, values: &[&str]) -> String {
-    let mut parts = text.split("{}");
-    let mut out = parts.next().unwrap_or("").to_string();
-    for (i, part) in parts.enumerate() {
-        let value = values.get(i).copied().unwrap_or("");
-        let figure = value.starts_with(|c: char| c.is_ascii_digit() || c == '~');
-        let joins_after = figure && part.strip_prefix(' ').is_some_and(|rest| rest.starts_with(char::is_alphabetic));
-        if figure && !joins_after && out.ends_with(' ') {
-            out.pop();
-            out.push(NO_BREAK);
-        }
-        out.push_str(&value.replace(' ', "\u{a0}"));
-        match part.strip_prefix(' ').filter(|_| joins_after) {
-            Some(rest) => {
-                out.push(NO_BREAK);
-                out.push_str(rest);
+pub(crate) fn fill(lang: Lang, text: &str, values: &[&str]) -> String {
+    let pieces = pieces(text);
+    let mut out = String::new();
+    let mut joined = false;
+    for (i, piece) in pieces.iter().enumerate() {
+        match piece {
+            Piece::Text(text) => {
+                let text = text.strip_prefix(' ').filter(|_| joined).inspect(|_| out.push(NO_BREAK)).unwrap_or(text);
+                out.push_str(text);
+                joined = false;
             }
-            None => out.push_str(part),
+            Piece::Forms(n, forms) => out.push_str(form(lang, values.get(*n).and_then(|v| whole(v)), forms)),
+            Piece::Value(n) => {
+                let value = values.get(*n).copied().unwrap_or("");
+                let figure = value.starts_with(|c: char| c.is_ascii_digit() || c == '~');
+                joined = figure
+                    && match (pieces.get(i + 1), pieces.get(i + 2)) {
+                        (Some(Piece::Text(" ")), Some(Piece::Forms(..))) => true,
+                        (Some(Piece::Text(after)), _) => after.strip_prefix(' ').is_some_and(|rest| rest.starts_with(char::is_alphabetic)),
+                        _ => false,
+                    };
+                if figure && !joined && out.ends_with(' ') {
+                    out.pop();
+                    out.push(NO_BREAK);
+                }
+                out.push_str(&value.replace(' ', "\u{a0}"));
+            }
         }
     }
     out
@@ -208,13 +394,13 @@ pub fn from_nano(lang: Lang, said: &str) -> String {
     let prompt = tr(Lang::En, "nano.backup.ask");
     // A sentence of several lines is known line by line; a line that is one blank
     // is a sentence of its own.
-    let keys = table().keys().filter(|(l, k)| *l == "en" && k.starts_with("nano.") && *k != "nano.backup.ask");
-    let known: Vec<(&str, &str)> = keys.flat_map(|(_, k)| tr(Lang::En, k).split("\\n").zip(tr(lang, k).split("\\n"))).filter(|(en, _)| *en != "{}").collect();
+    let keys = table(Lang::En).keys().filter(|k| k.starts_with("nano.") && **k != "nano.backup.ask");
+    let known: Vec<(&str, &str)> = keys.flat_map(|k| tr(Lang::En, k).split("\\n").zip(tr(lang, k).split("\\n"))).filter(|(en, _)| *en != "{}").collect();
     let line = |line: &str| {
         let line = line.trim_start_matches(prompt).trim_start();
         // Of two sentences that fit, the one that leaves less in its blanks.
         let fits = known.iter().filter_map(|(en, own)| blanks(en, line).map(|v| (own, v)));
-        fits.min_by_key(|(_, v)| v.iter().map(|x| x.len()).sum::<usize>()).map_or_else(|| line.to_string(), |(own, v)| fill(own, &v))
+        fits.min_by_key(|(_, v)| v.iter().map(|x| x.len()).sum::<usize>()).map_or_else(|| line.to_string(), |(own, v)| fill(lang, own, &v))
     };
     said.lines().map(line).collect::<Vec<_>>().join("\n")
 }
@@ -244,18 +430,51 @@ fn blanks<'a>(pattern: &str, line: &'a str) -> Option<Vec<&'a str>> {
     rest.is_empty().then_some(values)
 }
 
-/// A count as the language writes it: groups of three digits.
+/// A count as the language writes it: groups of three digits, with its own mark
+/// between them. Spanish leaves four digits whole.
 #[must_use]
-pub fn count(n: u64) -> String {
+pub fn count(lang: Lang, n: u64) -> String {
+    let mark = match lang {
+        Lang::De => '.',
+        Lang::Es | Lang::Fr => NARROW,
+        Lang::Ru | Lang::Eo => NO_BREAK,
+        _ => ',',
+    };
     let digits = n.to_string();
+    if lang == Lang::Es && digits.len() < 5 {
+        return digits;
+    }
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
+            out.push(mark);
         }
         out.push(c);
     }
     out
+}
+
+/// A figure with a decimal point, `12.5`, as the language writes it.
+#[must_use]
+pub fn decimal(lang: Lang, figure: &str) -> String {
+    let comma = matches!(lang, Lang::De | Lang::Es | Lang::Fr | Lang::Ru | Lang::Eo);
+    if comma { figure.replace('.', ",") } else { figure.into() }
+}
+
+/// The unit of a size (`MB`) as the language writes it.
+#[must_use]
+pub fn unit(lang: Lang, unit: &str) -> String {
+    match lang {
+        Lang::Fr => unit.replace('B', "o"),
+        Lang::Ru => unit.chars().map(|c| "BKMGTP".chars().zip("БКМГТП".chars()).find(|(l, _)| *l == c).map_or(c, |(_, r)| r)).collect(),
+        _ => unit.to_string(),
+    }
+}
+
+/// `figure` with its unit as the language writes the two together.
+pub fn sized(lang: Lang, figure: &str, of: &str) -> String {
+    let apart = !matches!(lang, Lang::En | Lang::Ko | Lang::Ja | Lang::Added(_));
+    format!("{}{}{}", decimal(lang, figure), if apart { "\u{a0}" } else { "" }, unit(lang, of))
 }
 
 /// A span of seconds as a person says it.
@@ -267,7 +486,7 @@ pub fn ago(lang: Lang, s: u64) -> String {
         7200..172_800 if s % 3600 < 60 => say(lang, "time.hours", &[&(s / 3600).to_string()]),
         7200..172_800 => say(lang, "time.h", &[&(s / 3600).to_string(), &(s % 3600 / 60).to_string()]),
         172_800..63_115_200 => say(lang, "time.d", &[&(s / 86_400).to_string()]),
-        _ => say(lang, "time.y", &[&count(s / 31_557_600)]),
+        _ => say(lang, "time.y", &[&count(lang, s / 31_557_600)]),
     }
 }
 
@@ -282,7 +501,7 @@ pub fn rough(lang: Lang, s: u64) -> String {
         60..5400 => say(lang, "time.m", &[&near(s, 60).div_ceil(60).to_string()]),
         5400..172_800 => say(lang, "time.hours", &[&near(s, 3600).div_ceil(3600).to_string()]),
         172_800..63_115_200 => say(lang, "time.d", &[&near(s, 86_400).div_ceil(86_400).to_string()]),
-        _ => say(lang, "time.y", &[&count(near(s, 31_557_600) / 31_557_600)]),
+        _ => say(lang, "time.y", &[&count(lang, near(s, 31_557_600) / 31_557_600)]),
     }
 }
 
@@ -293,24 +512,18 @@ pub fn exact(lang: Lang, seconds: f64) -> String {
     let parts = n333_run_std::naming::parts(seconds.max(1.0));
     let from = parts.iter().position(|p| *p > 0).unwrap_or(4);
     let units = ["time.y", "time.d", "time.hours", "time.m", "time.s"];
-    let one = |unit: &'static str, n: u64| match (unit, n) {
-        ("time.y", 1) => "time.y.one",
-        ("time.d", 1) => "time.d.one",
-        ("time.hours", 1) => "time.hours.one",
-        (unit, _) => unit,
-    };
-    let said = parts.iter().zip(units).skip(from).map(|(n, unit)| say(lang, one(unit, *n), &[&count(*n)]));
-    said.collect::<Vec<_>>().join(" ")
+    let said = parts.iter().zip(units).skip(from).map(|(n, unit)| say(lang, unit, &[&count(lang, *n)]));
+    said.collect::<Vec<_>>().join(if lang.spaced() { " " } else { "" })
 }
 
 /// Bytes as every NMT product writes a size (`~/nmt/ui/lang/format.ts`,
-/// `formatBytes`): the binary scale, one decimal above bytes, no space before
-/// the unit (`812B`, `64.0MB`, `5.2GB`).
+/// `formatBytes`): the binary scale, one decimal above bytes, and in English no space
+/// before the unit (`812B`, `64.0MB`, `5.2GB`; German `5,2 GB`, French `5,2 Go`).
 #[must_use]
-pub fn bytes(n: u64) -> String {
+pub fn bytes(lang: Lang, n: u64) -> String {
     const UNITS: [&str; 5] = ["KB", "MB", "GB", "TB", "PB"];
     if n < 1024 {
-        return format!("{}B", count(n));
+        return sized(lang, &count(lang, n), "B");
     }
     #[allow(clippy::cast_precision_loss, reason = "a size shown to one decimal")]
     let mut value = n as f64 / 1024.0;
@@ -324,13 +537,29 @@ pub fn bytes(n: u64) -> String {
         value /= 1024.0;
         unit += 1;
     }
-    format!("{value:.1}{}", UNITS.get(unit).unwrap_or(&"PB"))
+    sized(lang, &format!("{value:.1}"), UNITS.get(unit).unwrap_or(&"PB"))
 }
 
 /// Every text of the window in `lang` (the manual's test of what it quotes).
 #[cfg(test)]
 pub(crate) fn texts(lang: Lang) -> Vec<&'static str> {
-    table().iter().filter(|((l, _), _)| *l == lang.code()).map(|(_, text)| *text).collect()
+    table(lang).values().copied().collect()
+}
+
+/// Every key of the window with its text in `lang`.
+#[cfg(test)]
+pub(crate) fn every(lang: Lang) -> Vec<(&'static str, &'static str)> {
+    table(lang).iter().map(|(k, t)| (*k, *t)).collect()
+}
+
+/// Tells whoever runs the tests what `lang` has still to say; no test fails of it. Straight
+/// to the terminal: the words of a test that passes are not shown.
+#[cfg(test)]
+pub(crate) fn still(lang: Lang, what: &str, missing: &[&str]) {
+    use std::io::Write as _;
+    if !missing.is_empty() {
+        drop(writeln!(std::io::stderr(), "{} is in English still, {} {what}: {}", lang.code(), missing.len(), missing.join(" ")));
+    }
 }
 
 /// Whether Korean `text` has what marks a machine's: see the test below.
@@ -345,7 +574,7 @@ mod tests {
     use super::*;
 
     fn keys(lang: Lang) -> Vec<&'static str> {
-        let mut k: Vec<&str> = table().keys().filter(|(l, _)| *l == lang.code()).map(|(_, k)| *k).collect();
+        let mut k: Vec<&str> = table(lang).keys().copied().collect();
         k.sort_unstable();
         k
     }
@@ -394,14 +623,52 @@ mod tests {
         assert_eq!(from_nano(Lang::Ko, "The firmware is in, version 1.2."), say(Lang::Ko, "nano.board.flashed_named", &["1.2"]));
     }
 
+    /// Korean says every key; what the languages that follow lack is told, and is in
+    /// English until then. What they do say has the values of the English.
     #[test]
     fn every_language_has_every_key_with_the_same_blanks() {
         let english = keys(Lang::En);
+        assert_eq!(keys(Lang::Ko), english, "Korean lacks or adds keys");
         for lang in Lang::ALL {
-            assert_eq!(keys(lang), english, "{} lacks or adds keys", lang.code());
-            for k in &english {
-                assert_eq!(tr(lang, k).matches("{}").count(), tr(Lang::En, k).matches("{}").count(), "{k} in {}", lang.code());
+            let said = table(lang);
+            still(lang, "words", &english.iter().copied().filter(|k| !said.contains_key(k)).collect::<Vec<_>>());
+            for (k, text) in said {
+                assert_eq!(slots(text), slots(tr(Lang::En, k)), "{k} in {}", lang.code());
+                for p in pieces(text) {
+                    let Piece::Forms(n, forms) = p else { continue };
+                    assert!(slots(text).contains(&n), "{k} in {}: a form without its figure", lang.code());
+                    let has = if lang == Lang::Ru { 3 } else { 2 };
+                    assert_eq!(forms.len(), has, "{k} in {}: {forms:?}", lang.code());
+                }
             }
+        }
+    }
+
+    /// Run by hand once `words/` and `manual/` are translated again in every language that
+    /// follows (`cargo test -- --ignored they_follow_the_english_of_today`): what they say is
+    /// then taken for what the English says now. A key a language lacks stays in English.
+    #[test]
+    #[ignore = "writes words/from.txt and manual/from.txt"]
+    fn they_follow_the_english_of_today() -> std::io::Result<()> {
+        let root = env!("CARGO_MANIFEST_DIR");
+        let head = "# The English that the words of the other languages were made from (src/catalog.rs).\n";
+        std::fs::write(format!("{root}/words/from.txt"), format!("{head}{}\n", section("[en]").trim()))?;
+        std::fs::write(format!("{root}/manual/from.txt"), crate::manual::marks())
+    }
+
+    /// A sentence left in English is one nobody translated. A command is the same everywhere.
+    #[test]
+    fn no_sentence_is_left_in_english() {
+        for lang in Lang::ALL.into_iter().filter(|l| *l != Lang::En) {
+            let left: Vec<_> = keys(lang)
+                .into_iter()
+                .filter(|k| {
+                    let text = tr(Lang::En, k);
+                    let worded = text.split(' ').filter(|w| w.len() > 1 && w.chars().all(char::is_alphabetic)).count() > 2;
+                    worded && !text.starts_with("333-nano ") && *k != "tor.bridge.hint" && tr(lang, k) == text
+                })
+                .collect();
+            assert!(left.is_empty(), "{}: {left:?}", lang.code());
         }
     }
 
@@ -473,9 +740,39 @@ mod tests {
 
     #[test]
     fn numbers_read_as_people_write_them() {
-        assert_eq!((count(7), count(1_204), count(1_000_000)), ("7".into(), "1,204".into(), "1,000,000".into()));
+        let counts = |lang| [7, 1_204, 1_000_000].map(|n| count(lang, n).replace([NO_BREAK, NARROW], " "));
+        assert_eq!(counts(Lang::En), ["7", "1,204", "1,000,000"]);
+        assert_eq!([Lang::De, Lang::Es, Lang::Fr].map(|l| counts(l).join(" / ")), ["7 / 1.204 / 1.000.000", "7 / 1204 / 1 000 000", "7 / 1 204 / 1 000 000"]);
         assert_eq!(ago(Lang::Ko, 130), "2분");
-        assert_eq!([bytes(812), bytes(8 << 20), bytes(5_583_457_485), bytes(1_048_575)], ["812B", "8.0MB", "5.2GB", "1.0MB"]);
+        assert_eq!([812, 8 << 20, 5_583_457_485, 1_048_575].map(|n| bytes(Lang::En, n)), ["812B", "8.0MB", "5.2GB", "1.0MB"]);
+        assert_eq!([Lang::De, Lang::Fr, Lang::Ru, Lang::Ja].map(|l| bytes(l, 5_583_457_485).replace(NO_BREAK, " ")), ["5,2 GB", "5,2 Go", "5,2 ГБ", "5.2GB"]);
+    }
+
+    /// The forms of a word go with its figure as the language says them.
+    #[test]
+    fn a_word_goes_with_its_figure() {
+        let said = |lang, text: &str, n: &[&str]| fill(lang, text, n).replace(NO_BREAK, " ");
+        let days = |n: &str| said(Lang::Ru, "{} {день|дня|дней}", &[n]);
+        assert_eq!(
+            ["1", "2", "5", "11", "12", "21", "104", "1\u{a0}111", "1,5"].map(days),
+            ["1 день", "2 дня", "5 дней", "11 дней", "12 дней", "21 день", "104 дня", "1 111 дней", "1,5 дня"]
+        );
+        assert_eq!(["0", "1", "2"].map(|n| said(Lang::Fr, "{} {jour|jours}", &[n])), ["0 jour", "1 jour", "2 jours"]);
+        assert_eq!(["0", "1", "1.001"].map(|n| said(Lang::De, "{} {Tag|Tage}", &[n])), ["0 Tage", "1 Tag", "1.001 Tage"]);
+        assert_eq!(said(Lang::Ja, "{2}回のうち{1}回", &["3", "9"]), "9回のうち3回");
+        assert_eq!(said(Lang::De, "Von {} Gläubigen {2:hat|haben} bisher {2} gebetet", &["12", "1"]), "Von 12 Gläubigen hat bisher 1 gebetet");
+        assert_eq!(said(Lang::Es, "{2:Queda|Quedan} {2} de {1}", &["9", "1"]), "Queda 1 de 9");
+    }
+
+    /// The desktop's language is taken by its name, never by how it starts, and Chinese
+    /// by the characters of its place.
+    #[test]
+    fn a_locale_names_its_language() {
+        let of = |name: &str| Lang::of_locale(name).map(Lang::code);
+        assert_eq!(["de-AT", "es_419.UTF-8", "ru", "eo", "ja-JP"].map(of), [Some("de"), Some("es"), Some("ru"), Some("eo"), Some("ja")]);
+        assert_eq!(["zh-CN", "zh_SG", "zh", "zh-Hans-HK"].map(of), [Some("zh-Hans"); 4]);
+        assert_eq!(["zh-TW", "zh_HK.UTF-8", "zh-Hant", "zh-MO", "yue-HK"].map(of), [Some("zh-Hant"); 5]);
+        assert_eq!(["C", "est-EE", "kok-IN", "", "POSIX"].map(of), [None; 5]);
     }
 
     #[test]

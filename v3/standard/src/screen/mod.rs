@@ -38,7 +38,7 @@ use crate::catalog::{Lang, say, tr};
 use crate::link::{Order, Snapshot};
 use crate::ui::look::{Hold, Picture};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, card, para, row, segments, theme_switch};
+use crate::ui::widgets::{self, card, para, row, theme_switch};
 use draft::Draft;
 use egui::{Align, FontId, Id, Layout, RichText, Ui};
 pub use figures::FIGURES;
@@ -311,8 +311,7 @@ pub fn on_picture(ui: &mut Ui, cx: &Cx<'_>) -> bool {
 /// The language and the theme.
 fn look(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let choices = Lang::all();
-    if let Some(l) = segments(ui, &t, Id::unique("lang"), &choices, lang) {
+    if let Some(l) = widgets::pick(ui, &t, tr(lang, "home.lang"), &Lang::all(), lang) {
         cx.new_lang = Some(l);
     }
     ui.add_space(4.0);

@@ -17,6 +17,14 @@ pub(crate) mod files {
     pub(crate) const SPEC: &str = include_str!("../../packaging/333-standard.spec");
     pub(crate) const PKGBUILD: &str = include_str!("../../packaging/PKGBUILD");
     pub(crate) const ISS: &str = include_str!("../../packaging/333-standard.iss");
+    /// The installer's languages the compiler does not carry (`packaging/languages/README`).
+    pub(crate) const ISL: [(&str, &str); 3] = [
+        ("ChineseSimplified.isl", include_str!("../../packaging/languages/ChineseSimplified.isl")),
+        ("ChineseTraditional.isl", include_str!("../../packaging/languages/ChineseTraditional.isl")),
+        ("Esperanto.isl", include_str!("../../packaging/languages/Esperanto.isl")),
+    ];
+    /// Why the Mac app asks for the local network, per language: `code = words`.
+    pub(crate) const MAC_WORDS: &str = include_str!("../../packaging/mac-words.txt");
     pub(crate) const INFO_PLIST: &str = include_str!("../../packaging/Info.plist");
     pub(crate) const BOARD_RULES: &str = include_str!("../../packaging/70-333-boards.rules");
     pub(crate) const DEB_LOADED: &str = include_str!("../../packaging/deb-loaded.txt");

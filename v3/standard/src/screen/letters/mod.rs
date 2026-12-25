@@ -10,7 +10,7 @@ mod talk;
 
 use super::Cx;
 use super::pages::{self, Page};
-use crate::catalog::{count, name_fault, say, tr};
+use crate::catalog::{Lang, count, name_fault, say, tr};
 use crate::clock;
 use crate::letters::{Inside, MODULE, Talk, View};
 use crate::link::{Node, Order};
@@ -135,7 +135,7 @@ pub(super) fn way(cx: &Cx<'_>) -> String {
     let (known, others) = cx.letters.view().unread();
     match known + others {
         0 => tr(cx.lang, "letters.title").into(),
-        n => say(cx.lang, "letters.title.unread", &[&count(n as u64)]),
+        n => say(cx.lang, "letters.title.unread", &[&count(cx.lang, n as u64)]),
     }
 }
 
@@ -143,7 +143,7 @@ pub(super) fn way(cx: &Cx<'_>) -> String {
 pub(super) fn came(cx: &Cx<'_>) -> Option<String> {
     let (known, others) = if on(cx) { cx.letters.view().unread() } else { (0, 0) };
     let n = known + others;
-    (n > 0).then(|| say(cx.lang, "letters.came", &[&count(n as u64)]))
+    (n > 0).then(|| say(cx.lang, "letters.came", &[&count(cx.lang, n as u64)]))
 }
 
 /// Opens the letters with `name`, or whom to write to when it is empty.
@@ -224,7 +224,7 @@ fn answers(cx: &Cx<'_>, d: &mut Desk) {
 /// What came of writing the letters into a file (`out`), or reading them from one.
 fn moved(cx: &Cx<'_>, out: bool, said: &str) -> String {
     let n: Vec<u64> = said.split_whitespace().filter_map(|w| w.parse().ok()).collect();
-    let n: Vec<String> = n.into_iter().map(crate::catalog::count).collect();
+    let n: Vec<String> = n.into_iter().map(|n| count(cx.lang, n)).collect();
     let n: Vec<&str> = n.iter().map(String::as_str).collect();
     say(cx.lang, if out { "letters.export.done" } else { "letters.import.done" }, &n)
 }
@@ -240,7 +240,7 @@ fn why_not(cx: &Cx<'_>, why: &str) -> String {
         ("no room", "letters.no.room"),
     ];
     if let Some(most) = why.strip_prefix("too long: at most ").and_then(|r| r.split(' ').next()?.parse().ok()) {
-        return say(lang, "letters.no.long", &[&crate::catalog::bytes(most)]);
+        return say(lang, "letters.no.long", &[&crate::catalog::bytes(lang, most)]);
     }
     known.iter().find(|(start, _)| why.starts_with(start)).map_or_else(|| say(lang, "letters.no.other", &[why]), |(_, key)| tr(lang, key).into())
 }
@@ -396,9 +396,10 @@ fn list(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
     if !new.is_empty() {
         let unread = new.iter().map(|k| k.unread).sum();
         let shown = d.strangers;
-        let r = row(ui, &t, false, unread, |ui, rect, colour| {
+        let r = row(ui, (lang, &t), false, unread, |ui, rect, colour| {
             let g = cut(ui, tr(lang, "letters.new"), FontId::new(t.look.text, medium()), t.ink, rect.width() - 40.0);
-            let about = cut(ui, &say(lang, "letters.new.from", &[&count(new.len() as u64)]), FontId::proportional(t.look.meta), colour, rect.width() - 40.0);
+            let about =
+                cut(ui, &say(lang, "letters.new.from", &[&count(lang, new.len() as u64)]), FontId::proportional(t.look.meta), colour, rect.width() - 40.0);
             two(ui, rect, g, about, t.ink, colour);
         });
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{} {}", tr(lang, "letters.new"), new.len())));
@@ -455,7 +456,7 @@ fn flush(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 }
 
 /// The rows of a list a pointer can press.
-fn row(ui: &mut Ui, t: &Tokens, picked: bool, unread: usize, draw: impl FnOnce(&Ui, Rect, Color32)) -> egui::Response {
+fn row(ui: &mut Ui, (lang, t): (Lang, &Tokens), picked: bool, unread: usize, draw: impl FnOnce(&Ui, Rect, Color32)) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::click());
     if picked || r.hovered() {
         t.look.knob.fill(ui.painter(), rect, if picked { t.raised_strong } else { t.raised });
@@ -463,7 +464,7 @@ fn row(ui: &mut Ui, t: &Tokens, picked: bool, unread: usize, draw: impl FnOnce(&
     widgets::focus_ring(ui, rect.shrink(2.0), &r, t, t.look.knob);
     let inner = rect.shrink2(vec2(12.0, 9.0));
     if unread > 0 {
-        let g = ui.painter().layout_no_wrap(count(unread as u64), FontId::new(12.5, strong()), t.on_seal);
+        let g = ui.painter().layout_no_wrap(count(lang, unread as u64), FontId::new(12.5, strong()), t.on_seal);
         let pill = Rect::from_min_size(pos2(inner.right() - (g.size().x + 12.0).max(20.0), inner.bottom() - 20.0), vec2((g.size().x + 12.0).max(20.0), 20.0));
         if t.look.round {
             ui.painter().rect_filled(pill, 10.0, t.seal);
@@ -495,7 +496,7 @@ fn entry(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, k: &Talk, inset: f
     let begins = if last.out { say(lang, "letters.i", &[&begins]) } else { begins };
     let when = clock::when(lang, last.at, cx.now());
     let picked = d.open == Open::Talk(k.name.clone());
-    let r = row(ui, &t, picked, k.unread, |ui, rect, colour| {
+    let r = row(ui, (lang, &t), picked, k.unread, |ui, rect, colour| {
         let rect = rect.with_min_x(rect.left() + inset);
         let at = cut(ui, &when, FontId::proportional(12.5), t.faint, rect.width() * 0.5);
         let g = cut(

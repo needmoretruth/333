@@ -31,7 +31,7 @@ pub(super) fn named(cx: &Cx<'_>, what: &str, name: &str) -> &'static str {
 pub(super) fn valued(cx: &Cx<'_>, name: &str, value: &str) -> String {
     match names::setting(name).map(|s| s.values) {
         Some(names::Values::Switch) => tr(cx.lang, if value == "on" { "plugins.on" } else { "plugins.off" }).to_string(),
-        Some(names::Values::Number(..)) => value.parse().map_or_else(|_| value.to_string(), crate::catalog::count),
+        Some(names::Values::Number(..)) => value.parse().map_or_else(|_| value.to_string(), |n| crate::catalog::count(cx.lang, n)),
         _ if name == names::MESSAGE => super::tag::message(cx.lang, value),
         Some(names::Values::Words([])) => {
             crate::catalog::Lang::all().into_iter().find(|l| l.0.code() == value).map_or_else(|| value.to_string(), |l| l.1.to_string())
@@ -47,7 +47,7 @@ pub(super) fn valued(cx: &Cx<'_>, name: &str, value: &str) -> String {
 pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let on = cx.snap.plugins.plan.plugins.iter().filter(|p| p.entry.on).count();
-    let about = if on == 0 { tr(lang, "plugins.about").to_string() } else { say(lang, "plugins.about.on", &[&crate::catalog::count(on as u64)]) };
+    let about = if on == 0 { tr(lang, "plugins.about").to_string() } else { say(lang, "plugins.about.on", &[&crate::catalog::count(lang, on as u64)]) };
     ui.add_space(t.look.gap_card);
     // The first line of the card; under it the pages plugins bring.
     let pressed = card(ui, &t, |ui| {

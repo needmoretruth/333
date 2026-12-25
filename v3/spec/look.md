@@ -278,7 +278,7 @@ pixels a point. Where the picture would make text hard to read its strength is
 lowered, and said: a picture close to the colour of `page` can be strong, one of high
 contrast cannot.
 
-### 3.10 `[words.en]` and `[words.ko]`: what the picture is called
+### 3.10 `[words.en]`, `[words.ko]` and the others: what the picture is called
 
 A look whose picture is no longer what the app's sentence says of it says it itself.
 Each is one line of at most 240 letters, and has as many `{}`, for a number, as here.
@@ -293,7 +293,9 @@ Left out, the app's sentence stands.
 | `sample` | 1 | how many of the believers the picture shows |
 | `path` | 0 | what the line of this node's prayer is; `"pillars"` only |
 
-Give both languages. Say what is seen, not more: for lights that are square, "Each
+The name after the dot is the language: `en`, `ko`, `de`, `es`, `eo`, `fr`, `ru`, `ja`,
+`zh-Hans`, `zh-Hant`. In one that is left out the app's own sentence stands, so give at
+least English and Korean. Say what is seen, not more: for lights that are square, "Each
 square is the prayer of one believer this round."
 
 ## 4. A whole one

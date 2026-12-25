@@ -324,9 +324,7 @@ impl Tree {
         let mut sheaf = Sheaf::new(into, &name, zip, SystemTime::UNIX_EPOCH + Duration::from_secs(issued))?;
         let page = if self.node { Page::Node(&self.target) } else { Page::App(&self.target) };
         let mut put = |path: &str, bytes: &[u8], runs: bool| sheaf.put(path, bytes, How { runs, deflate: true });
-        for (n, text) in guide::pages(&self.version, page) {
-            put(n, text.as_bytes(), false)?;
-        }
+        put(guide::NAME, guide::text(&self.version, page).as_bytes(), false)?;
         put("LICENSE", crate::copy::LICENSE, false)?;
         put("NOTICE", crate::copy::NOTICE, false)?;
         if let Some(a) = &proof.app {

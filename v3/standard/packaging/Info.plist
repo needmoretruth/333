@@ -6,6 +6,8 @@
   <string>333 Standard</string>
   <key>CFBundleDisplayName</key>
   <string>333 Standard</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
   <key>CFBundleIdentifier</key>
   <string>dev.the333.standard</string>
   <key>CFBundleExecutable</key>

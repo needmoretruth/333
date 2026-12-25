@@ -13,6 +13,7 @@ use crate::ui::tokens::Tokens;
 use crate::ui::widgets::{self, button, card, choice, divider, field, picker, section};
 use egui::{FontFamily, Id, RichText, ScrollArea, Ui};
 use n333_tags::{List, affiliation_code, affiliation_name, parse_affiliation, parse_word, places, word_code, word_name, words};
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 /// How many entries of each ranking the card shows; `333-nano status` and the
@@ -23,6 +24,36 @@ const SHOWN: usize = 3;
 fn lists() -> &'static (List, List) {
     static LISTS: OnceLock<(List, List)> = OnceLock::new();
     LISTS.get_or_init(|| (places(), words()))
+}
+
+/// The two lists as `lang` says them. Those of the network name each entry in English and
+/// Korean; of the other languages the names are in `words/names`, in the place of the
+/// English ones, which a search still finds.
+fn said(lang: Lang) -> &'static (List, List) {
+    static SAID: [OnceLock<(List, List)>; 8] = [const { OnceLock::new() }; 8];
+    let (at, names) = match lang {
+        Lang::En | Lang::Ko | Lang::Added(_) => return lists(),
+        Lang::De => (0, include_str!("../../words/names/de.txt")),
+        Lang::Es => (1, include_str!("../../words/names/es.txt")),
+        Lang::Eo => (2, include_str!("../../words/names/eo.txt")),
+        Lang::Fr => (3, include_str!("../../words/names/fr.txt")),
+        Lang::Ru => (4, include_str!("../../words/names/ru.txt")),
+        Lang::Ja => (5, include_str!("../../words/names/ja.txt")),
+        Lang::Hans => (6, include_str!("../../words/names/zh-Hans.txt")),
+        Lang::Hant => (7, include_str!("../../words/names/zh-Hant.txt")),
+    };
+    let read = || {
+        let names: HashMap<&str, &str> = names.lines().filter_map(|l| l.split_once(" = ")).collect();
+        let (mut places, mut words) = lists().clone();
+        for e in &mut places.entries {
+            (e.ko, e.en) = (e.en, names.get(e.code).copied().unwrap_or(e.en));
+        }
+        for e in &mut words.entries {
+            (e.ko, e.en) = (e.en, names.get(format!("word.{}", e.code).as_str()).copied().unwrap_or(e.en));
+        }
+        (places, words)
+    };
+    SAID.get(at).map_or_else(lists, |s| s.get_or_init(read))
 }
 
 /// What the message `code` is called; the code itself where the list lacks it.
@@ -57,7 +88,7 @@ impl Typed {
         let (p, w) = lists();
         let (place, number) = parse_affiliation(&saved.0, p).unwrap_or((0, None));
         let word = parse_word(&saved.1, w).unwrap_or(0);
-        Self { place, number: number.map(|n| count(u64::from(n))).unwrap_or_default(), word, open: None, search: String::new(), from: saved }
+        Self { place, number: number.map(|n| n.to_string()).unwrap_or_default(), word, open: None, search: String::new(), from: saved }
     }
 
     /// The number typed, `Some(None)` when empty, `None` when it does not read.
@@ -150,7 +181,7 @@ fn group(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed) {
     let (lang, t) = (cx.lang, cx.t);
     // With no place picked, one everyone knows shows how it reads.
     let place = if typed.place == 0 { SHOWN_PLACE } else { typed.place };
-    let example = affiliation_name(place, Some(3), &lists().0, lang_of(lang));
+    let example = affiliation_name(place, Some(3), &said(lang).0, lang_of(lang));
     let about = say(lang, "tag.number.about", &[&example]);
     explained(ui, cx, /* i */ "tag.number", tr(lang, "tag.number"), &about, |ui| field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), NUMBER, 1));
 }
@@ -162,7 +193,7 @@ const SHOWN_PLACE: u32 = 254;
 /// number of a group.
 fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
     let (lang, t) = (cx.lang, cx.t);
-    let (p, w) = lists();
+    let (p, w) = said(lang);
     let (key, about, list, id) = match which {
         Open::Place => ("tag.affiliation", "tag.affiliation.about", p, typed.place),
         Open::Word => ("tag.message", "tag.message.about", w, typed.word),
@@ -202,13 +233,13 @@ fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
 /// One row of a ranking: the name at the left, how many believers show it at the
 /// right, in `expert` mode with the sample's own figures.
 fn rank_row(ui: &mut Ui, lang: Lang, t: &Tokens, r: &Rank, expert: bool) {
-    let (p, w) = lists();
+    let ((p, w), (places, words)) = (lists(), said(lang));
     let name = match r.kind.as_str() {
-        "message" => parse_word(&r.code, w).map(|id| word_name(id, w, lang_of(lang))),
-        _ => parse_affiliation(&r.code, p).map(|(place, n)| affiliation_name(place, n, p, lang_of(lang))),
+        "message" => parse_word(&r.code, w).map(|id| word_name(id, words, lang_of(lang))),
+        _ => parse_affiliation(&r.code, p).map(|(place, n)| affiliation_name(place, n, places, lang_of(lang))),
     }
     .unwrap_or_else(|_| r.code.clone());
-    let figures = if expert { say(lang, "tag.figures", &[&count(r.count), &r.share, &count(r.weight)]) } else { count(r.weight) };
+    let figures = if expert { say(lang, "tag.figures", &[&count(lang, r.count), &r.share, &count(lang, r.weight)]) } else { count(lang, r.weight) };
     let tall = widgets::tall(ui, 30.0, t.look.text, FontFamily::Proportional);
     widgets::row(
         ui,
@@ -242,7 +273,7 @@ fn ranks(ui: &mut Ui, cx: &Cx<'_>, s: &crate::status::Status) {
     let (counted, tagged) = s.tags;
     ui.add_space(10.0);
     if *cx.expert {
-        let head = if tagged == 0 { tr(lang, "tag.none_yet").to_string() } else { say(lang, "tag.sample", &[&count(counted), &count(tagged)]) };
+        let head = if tagged == 0 { tr(lang, "tag.none_yet").to_string() } else { say(lang, "tag.sample", &[&count(lang, counted), &count(lang, tagged)]) };
         widgets::para(ui, &t, &head);
         ui.add_space(6.0);
     }
@@ -309,6 +340,7 @@ pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::still;
 
     #[test]
     fn a_search_finds_what_it_names_first() {
@@ -324,5 +356,25 @@ mod tests {
         assert!(at("MOON").is_some() && at("KM") > at("MC"), "{mo:?}");
         assert_eq!(codes(w, "진실"), ["TRUTH"]);
         assert!(codes(p, "atlantis").is_empty());
+        assert_eq!(codes(&said(Lang::De).0, "deutschland").first(), Some(&"DE"));
+        assert_eq!(codes(&said(Lang::Ja).0, "germany").first(), Some(&"DE"));
+    }
+
+    /// Every place and word has a name in every language; one a language has not named yet
+    /// is told, and is in English until then.
+    #[test]
+    fn every_entry_has_a_name_in_every_language() {
+        for lang in Lang::ALL {
+            let (p, w) = said(lang);
+            if !lang.spaced() {
+                let left = p.entries.iter().chain(&w.entries).filter(|e| e.code.chars().count() > 1 && e.en.is_ascii());
+                still(lang, "places and messages", &left.map(|e| e.en).collect::<Vec<_>>());
+            }
+            for e in p.entries.iter().chain(&w.entries).filter(|e| e.code.chars().count() > 1) {
+                let name = if lang == Lang::Ko { e.ko } else { e.en };
+                assert!(!name.is_empty(), "{} in {}: {name}", e.code, lang.code());
+                assert_ne!(name, e.code.to_string(), "{} in {}", e.code, lang.code());
+            }
+        }
     }
 }

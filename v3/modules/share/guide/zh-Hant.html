@@ -1,0 +1,35 @@
+<h1 data-t="part">安裝 333</h1>
+<p class="lede">安裝 333 需要的東西都在這個資料夾裡。不需要網路。</p>
+<h1 data-t="app">馬上就能執行的 333</h1>
+<p class="lede">這是另一台電腦上的 333，裡面沒有主人的任何東西。它直接從這個資料夾執行，不需要網路，也不用安裝。</p>
+<div class="check">
+<h2>先確認這是不是真的 333</h2>
+<p><b>這台電腦上已經有 333？</b> 打開它，選<b>把應用程式匯出為檔案</b>，把你收到的東西拖到視窗上。333 會自己檢查每個檔案。</p>
+<p><b>這裡還沒有 333？</b> 比較編號。檔案只要被改動過，編號就會不同。</p>
+<pre><code>{hash}</code></pre>
+<p>用任何手機打開 <a href="https://github.com/needmoretruth/333/releases">github.com/needmoretruth/333/releases</a> 上 {version} 版的 <code>333-app.txt</code>。每個程式那一行裡的編號，都應該一樣。</p>
+<p class="quiet">不要相信給你檔案的人所提供的編號。如果檔案是假的，編號也可能是假的。</p>
+</div>
+<details data-os="app-windows" open><summary>Windows <i>10 或 11</i></summary><div><ol>
+<li>把這個資料夾移到以後一直放著的地方，例如「文件」。每次登入時，333 都會從那裡啟動。</li>
+<li>打開 <code>app</code> 資料夾，再打開 <b>333-standard</b>。<br>
+<span class="quiet">如果 Windows 說已保護您的電腦，依序選<b>其他資訊</b>、<b>仍要執行</b>。333 沒有開發者憑證，所以 Windows 會提醒。</span></li>
+</ol></div></details>
+<details data-os="app-mac" open><summary>Mac <i>{arch}</i></summary><div><ol>
+<li>把 <b>333 Standard</b> 拖到「應用程式」。</li>
+<li>打開它。<br>
+<span class="quiet">如果 Mac 說無法驗證，打開<b>系統設定</b>的<b>隱私權與安全性</b>，選<b>強制打開</b>。在 macOS 14 或更早的版本上，按住 Control 並按一下應用程式，再選<b>打開</b>。</span></li>
+</ol></div></details>
+<details data-os="app-linux" open><summary>Linux <i>{arch}</i></summary><div><ol>
+<li>在這個資料夾裡打開終端機，貼上下面這行，按 Enter。333 就會出現在你的應用程式清單裡，只對你有效，也不需要密碼。
+<pre><code>sh app/install.sh</code></pre></li>
+<li>從應用程式清單裡打開 <b>333 Standard</b>。<br><span class="quiet">不想這樣，只是試試，就打開 <code>app</code> 資料夾裡的 <code>333-standard</code>。</span></li>
+</ol></div></details>
+<details data-os="node" open><summary>終端機 <i>{target}</i></summary><div><ol>
+<li>在這個資料夾裡打開終端機，貼上下面幾行。
+<pre><code>chmod +x 333-nano 333-mod-share
+./333-nano enter
+./333-nano start</code></pre></li>
+<li>交給下一個人：
+<pre><code>./333-nano share export same FOLDER</code></pre></li>
+</ol></div></details>

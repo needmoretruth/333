@@ -65,8 +65,10 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
         if long * 4 > MOST * 3 {
             let colour = if long > MOST { t.bad } else { t.dim };
             ui.add(
-                Label::new(RichText::new(say(lang, "letters.post.size", &[&bytes(long as u64), &bytes(MOST as u64)])).size(t.look.meta).color(colour))
-                    .selectable(false),
+                Label::new(
+                    RichText::new(say(lang, "letters.post.size", &[&bytes(lang, long as u64), &bytes(lang, MOST as u64)])).size(t.look.meta).color(colour),
+                )
+                .selectable(false),
             );
         }
     });
@@ -97,7 +99,7 @@ fn all(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
         }
         one(ui, cx, d, view, p);
     }
-    if view.posts.len() > shown && quiet_button(ui, &t, &say(lang, "letters.post.more", &[&count((view.posts.len() - shown) as u64)])).clicked() {
+    if view.posts.len() > shown && quiet_button(ui, &t, &say(lang, "letters.post.more", &[&count(lang, (view.posts.len() - shown) as u64)])).clicked() {
         d.earlier += LAST;
     }
 }

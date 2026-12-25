@@ -5,7 +5,7 @@
 
 use super::pages::{self, Page};
 use super::{Cx, choose, section_explained, setting};
-use crate::catalog::{bytes, say, tr};
+use crate::catalog::{Lang, bytes, say, tr};
 use crate::link::{Node, Order};
 use crate::machine::{Ask, Machine, Part, Spare};
 use crate::ui::fonts::strong;
@@ -70,7 +70,7 @@ fn bar(ui: &mut Ui, parts: &[u64], shades: &[Color32]) {
 fn part(ui: &mut Ui, cx: &Cx<'_>, shade: Color32, [name, about]: [&str; 2], n: u64, see: Option<&str>) -> bool {
     let t = cx.t;
     ui.add_space(9.0);
-    let size = ui.painter().layout_no_wrap(bytes(n), egui::FontId::proportional(t.look.text), t.ink);
+    let size = ui.painter().layout_no_wrap(bytes(cx.lang, n), egui::FontId::proportional(t.look.text), t.ink);
     let word = see.map_or(0.0, |w| widgets::menu_width(ui, &t, w, tokens::PAD_SM));
     let (left, right, top) = (ui.cursor().left(), ui.cursor().left() + ui.available_width(), ui.cursor().top());
     ui.painter().rect_filled(Rect::from_min_size(egui::pos2(left, top + 6.0), vec2(12.0, 12.0)), 0.0, shade);
@@ -100,8 +100,10 @@ fn part(ui: &mut Ui, cx: &Cx<'_>, shade: Color32, [name, about]: [&str; 2], n: u
 }
 
 /// `n` to the whole megabyte or gigabyte: a guess, or what others change too.
-fn roughly(n: u64) -> String {
-    bytes(n).replace(".0", "")
+fn roughly(lang: Lang, n: u64) -> String {
+    let said = bytes(lang, n);
+    // Of a figure below a kilobyte the mark groups its digits.
+    if n < 1024 { said } else { said.replace(".0", "").replace(",0", "") }
 }
 
 /// The figure over a bar: how much, and of what.
@@ -110,7 +112,7 @@ fn sum(ui: &mut Ui, cx: &Cx<'_>, n: u64, of: &str) {
     ui.add_space(14.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        ui.add(Label::new(RichText::new(bytes(n)).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
+        ui.add(Label::new(RichText::new(bytes(cx.lang, n)).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
         if !of.is_empty() {
             ui.add(Label::new(RichText::new(of).size(t.look.label).color(t.dim)).wrap().selectable(false));
         }
@@ -129,7 +131,7 @@ fn memory(ui: &mut Ui, cx: &Cx<'_>, m: &Machine) {
     modules.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     parts.extend(modules.into_iter().map(|(name, n)| (super::modules::called(cx, &name), String::new(), n)));
     card(ui, &t, |ui| {
-        sum(ui, cx, m.uses(), &say(lang, "machine.memory.of", &[&roughly(m.memory)]));
+        sum(ui, cx, m.uses(), &say(lang, "machine.memory.of", &[&roughly(lang, m.memory)]));
         let sizes: Vec<u64> = parts.iter().map(|p| p.2).collect();
         let shades = shades(&t, &sizes);
         bar(ui, &sizes, &shades);
@@ -167,7 +169,7 @@ fn disk(ui: &mut Ui, cx: &Cx<'_>, m: &Machine) {
     section_explained(ui, cx, /* i */ "machine.disk");
     let mut to = None;
     card(ui, &t, |ui| {
-        let left = m.free.map(|f| say(lang, "machine.disk.free", &[&roughly(f)])).unwrap_or_default();
+        let left = m.free.map(|f| say(lang, "machine.disk.free", &[&roughly(lang, f)])).unwrap_or_default();
         sum(ui, cx, m.fills(), &left);
         let sizes: Vec<u64> = m.disk.iter().map(|p| p.1).collect();
         let shades = shades(&t, &sizes);
@@ -220,7 +222,7 @@ fn spare(ui: &mut Ui, cx: &mut Cx<'_>, m: &Machine) {
                 divider(ui, &t);
             }
             let about = tr(lang, &format!("{}.about", s.key()));
-            if setting(ui, cx, tr(lang, s.key()), about, |ui| button(ui, &t, &say(lang, "machine.spare.clear", &[&bytes(*n)]), false, true).clicked()) {
+            if setting(ui, cx, tr(lang, s.key()), about, |ui| button(ui, &t, &say(lang, "machine.spare.clear", &[&bytes(lang, *n)]), false, true).clicked()) {
                 press = Some(*s);
             }
         }
@@ -229,8 +231,9 @@ fn spare(ui: &mut Ui, cx: &mut Cx<'_>, m: &Machine) {
         ui.data_mut(|d| d.insert_temp(id, press));
     }
     if let Some((s, n)) = asked.and_then(|s| all.iter().find(|x| x.0 == s)) {
-        let (title, body) = (say(lang, "machine.spare.sure", &[tr(lang, s.key()), &bytes(*n)]), tr(lang, &format!("{}.about", s.key())));
-        if let Some(yes) = widgets::ask(ui, &t, id.with("ask"), &title, body, &say(lang, "machine.spare.clear", &[&bytes(*n)]), tr(lang, "machine.spare.keep"))
+        let (title, body) = (say(lang, "machine.spare.sure", &[tr(lang, s.key()), &bytes(lang, *n)]), tr(lang, &format!("{}.about", s.key())));
+        if let Some(yes) =
+            widgets::ask(ui, &t, id.with("ask"), &title, body, &say(lang, "machine.spare.clear", &[&bytes(lang, *n)]), tr(lang, "machine.spare.keep"))
         {
             ui.data_mut(|d| d.remove_temp::<Option<Spare>>(id));
             if yes {
@@ -262,13 +265,14 @@ pub(super) fn whole_history(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     section_explained(ui, cx, /* i */ "machine.history");
     let whole = on && full;
-    let free = cx.snap.machine.as_ref().and_then(|m| m.free).map(|f| format!(" {}", say(lang, "machine.history.free", &[&roughly(f)]))).unwrap_or_default();
+    let free =
+        cx.snap.machine.as_ref().and_then(|m| m.free).map(|f| format!(" {}", say(lang, "machine.history.free", &[&roughly(lang, f)]))).unwrap_or_default();
     let mut press = false;
     card(ui, &t, |ui| {
         ui.add_space(14.0);
         widgets::note(ui, RichText::new(tr(lang, if whole { "machine.history.on" } else { "machine.history.ask" })).size(t.look.text).color(t.ink));
         ui.add_space(6.0);
-        para(ui, &t, &format!("{}{free}", say(lang, "machine.history.takes", &[&roughly(year(cx) / MB * MB)])));
+        para(ui, &t, &format!("{}{free}", say(lang, "machine.history.takes", &[&roughly(lang, year(cx) / MB * MB)])));
         ui.add_space(14.0);
         press = if whole {
             quiet_button(ui, &t, tr(lang, "machine.history.stop")).clicked()

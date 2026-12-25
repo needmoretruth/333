@@ -657,8 +657,8 @@ impl<'a> Reader<'a> {
                 "image" => (look.backdrop, backs) = self.image(t, dir),
                 _ => {
                     let pillars = matches!(look.picture, Picture::Pillars(_));
-                    words = vec![self.inner(t, "en"), self.inner(t, "ko")];
-                    look.words = [&mut words[..]].into_iter().flatten().map(|w| self.words(w, pillars)).collect::<Vec<_>>().try_into().unwrap_or_default();
+                    words = Lang::ALL.map(|l| self.inner(t, l.code())).into();
+                    look.words = Lang::ALL.iter().zip(&mut words).map(|(l, w)| (l.code(), self.words(w, pillars))).collect();
                 }
             }
         }

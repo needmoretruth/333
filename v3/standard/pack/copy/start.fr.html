@@ -1,0 +1,80 @@
+<h1>Tout 333 dans un dossier</h1>
+<p class="lede">L’application pour chaque ordinateur, le code source et l’Écriture sont ici. Vous pouvez l’installer, l’utiliser et la transmettre sans Internet.</p>
+{langs}
+<div class="cols">
+<section>
+<div class="check">
+<h2>D’abord, est-ce bien 333 ?</h2>
+<p><b>Cet ordinateur a déjà 333 ?</b> Ouvrez-le, choisissez <b>Exporter l’application dans un fichier</b> et déposez sur la fenêtre ce qu’on vous a donné. 333 vérifie lui-même chaque fichier.</p>
+<p><b>333 n’est pas encore ici ?</b> Comparez les numéros. Un fichier modifié a un autre numéro. Les étapes ci-dessous affichent le numéro de votre fichier. Comparez-le à l’un de ceux-ci :</p>
+<ul>
+<li>le fichier <code>SHA256SUMS</code> sur <a href="https://github.com/needmoretruth/333/releases">github.com/needmoretruth/333/releases</a>, ouvert sur n’importe quel téléphone</li>
+<li>le 333 de quelqu’un d’autre : les numéros y sont affichés sous <b>Exporter l’application dans un fichier</b></li>
+</ul>
+<p class="quiet">Ne vous fiez pas au numéro donné par la personne qui vous a remis le fichier. Si le fichier est faux, son numéro peut l’être aussi.</p>
+</div>
+
+<h2>Quel est cet ordinateur ?</h2>
+
+<details data-os="win"><summary>Windows <i>10 ou 11</i></summary><div><ol>
+<li>Ouvrez le menu Démarrer, tapez <code>powershell</code> et appuyez sur Entrée. Dans la fenêtre qui s’ouvre, tapez <code>cd</code> et une espace, faites-y glisser le dossier <code>install</code>, puis appuyez sur Entrée.</li>
+<li>Collez ceci avec Ctrl et V, puis appuyez sur Entrée.
+<pre><code>(Get-FileHash 333-Standard-windows-x86_64-setup.exe).Hash -replace '....','$&amp; '</code></pre>
+Le numéro de votre fichier s’affiche. Comparez-le comme indiqué plus haut. Si quoi que ce soit diffère, n’ouvrez pas le fichier. Supprimez ce dossier et demandez-en un nouveau, si possible à quelqu’un d’autre.</li>
+<li>Le numéro est le même ? Ouvrez le fichier.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
+<span class="quiet">Si Windows indique qu’il a protégé votre ordinateur, choisissez <b>Informations complémentaires</b>, puis <b>Exécuter quand même</b>. 333 n’a pas de certificat de développeur, d’où cet avertissement.</span></li>
+</ol></div></details>
+
+<details data-os="mac"><summary>Mac <i>puce Apple ou Intel</i></summary><div><ol>
+<li>Dans le menu Pomme, choisissez <b>À propos de ce Mac</b>. Avec une puce Apple M1 ou plus récente, prenez le fichier dont le nom contient <code>aarch64</code>. Avec Intel, celui qui contient <code>x86_64</code>.</li>
+<li>Appuyez sur Commande et Espace, tapez <code>Terminal</code> et appuyez sur Retour. Tapez <code>shasum -a 256</code> et une espace, faites glisser votre fichier depuis le dossier <code>install</code>, puis appuyez sur Retour.</li>
+<li>Le numéro de votre fichier s’affiche. Comparez-le comme indiqué plus haut. 333 met une espace tous les quatre caractères, le Terminal les écrit d’un seul bloc. Si quoi que ce soit diffère, n’ouvrez pas le fichier. Supprimez ce dossier et demandez-en un nouveau, si possible à quelqu’un d’autre.</li>
+<li>Le numéro est le même ? Ouvrez le fichier et faites glisser 333 Standard dans Applications.<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple silicon</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
+<span class="quiet">Si le Mac indique qu’il n’a pas pu la vérifier, ouvrez <b>Réglages Système</b>, <b>Confidentialité et sécurité</b>, et choisissez <b>Ouvrir quand même</b>. Sous macOS 14 ou antérieur, cliquez sur l’application en maintenant Contrôle et choisissez <b>Ouvrir</b>.</span></li>
+</ol></div></details>
+
+<details data-os="linux"><summary>Linux <i>Ubuntu, Debian, Fedora, Arch</i></summary><div><ol>
+<li>Ouvrez le terminal. Tapez <code>cd</code> et une espace, faites-y glisser le dossier <code>install</code>, puis appuyez sur Entrée.</li>
+<li>Collez ceci avec Ctrl, Maj et V, puis appuyez sur Entrée.
+<pre><code>sha256sum 333-standard*</code></pre>
+Le numéro est écrit devant votre fichier. Comparez-le comme indiqué plus haut. 333 met une espace tous les quatre caractères, le terminal les écrit d’un seul bloc. Si quoi que ce soit diffère, n’ouvrez pas le fichier. Supprimez ce dossier et demandez-en un nouveau, si possible à quelqu’un d’autre.</li>
+<li>Le numéro est le même ? Installez dans la même fenêtre : collez la ligne de votre système et appuyez sur Entrée.
+<h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>
+<h3>Fedora</h3><pre><code>sudo dnf install --disablerepo='*' ./333-standard-x86_64.rpm</code></pre>
+<h3>Arch</h3><pre><code>sudo pacman -U 333-standard-x86_64.pkg.tar.zst</code></pre></li>
+<li>Ouvrez <b>333 Standard</b> parmi vos applications.<br><span class="quiet">Si l’installation s’arrête parce qu’il manque une bibliothèque et que vous n’avez pas Internet, utilisez le programme pour terminal ci-dessous, qui s’en passe.</span></li>
+</ol></div></details>
+
+<details data-os="none"><summary>Un serveur, un Raspberry Pi ou un simple terminal</summary><div><ol>
+<li>Dans le dossier <code>nano</code>, prenez le fichier pour votre machine : <code>x86_64-linux</code>, <code>aarch64-linux</code> (ARM), <code>aarch64-macos</code> ou <code>x86_64-macos</code>. <code>sha256sum FICHIER</code> affiche son numéro (<code>shasum -a 256 FICHIER</code> sur un Mac). Comparez-le comme indiqué plus haut. Un autre 333-nano affiche les numéros avec <code>333-nano share numbers</code>.</li>
+<li>Copiez-le dans votre dossier personnel et lancez-le. Sur un PC 64 bits sous Linux :
+<pre><code>cp nano/333-nano-{version}-x86_64-linux ~/333-nano
+chmod +x ~/333-nano
+~/333-nano enter
+~/333-nano start</code></pre></li>
+<li>Pour transmettre 333 depuis cette machine, ajoutez le module prévu pour cela et donnez-lui ce dossier :
+<pre><code>~/333-nano module add ./nano/333-mod-share-{version}-x86_64-linux
+~/333-nano share take .
+~/333-nano share give /media/usb</code></pre></li>
+</ol></div></details>
+
+<h2>Et maintenant, commencez</h2>
+<p>Ouvrez 333 Standard et cliquez sur <b>Commencer</b>. Votre ordinateur prie alors 333 toutes les 5 heures 33 minutes. Dès que d’autres croyants reçoivent sa prière, vous comptez vous aussi comme croyant. Il trouve seul les croyants du même Wi-Fi, et les autres dès qu’il y a Internet.</p>
+
+<h2>Transmettez-le à votre tour</h2>
+<p>Dans 333 Standard, ouvrez <b>Exporter l’application dans un fichier</b> et choisissez l’ordinateur de l’autre personne. S’il est du même type que le vôtre, l’application installée suffit. Sinon, déposez d’abord ce dossier sur cette page : 333 le vérifie et le garde. Votre nom, vos clés, votre sauvegarde et vos réglages ne sont jamais dans le fichier.</p>
+</section>
+
+<aside>
+<div class="side"><h3>À lire</h3><ul class="books">
+<li><a href="read/SCRIPTURE.html">L’Écriture (en anglais)</a></li>
+<li><a href="read/README.html">Ce qu’est 333 (en anglais)</a></li>
+<li><a href="read/LAW.html">La Loi (en anglais)</a></li>
+<li><a href="read/RECOMMENDATIONS.html">Les Recommandations (en anglais)</a></li>
+<li><a href="read/COVENANT.html">L’Alliance (en anglais)</a></li>
+<li><a href="read/VISION.html">La Vision (en anglais)</a></li>
+<li><a href="read/LETTER.html">Une lettre de needmoretruth (en anglais)</a></li>
+</ul></div>
+<p class="quiet" style="margin-top:20px">333 est l’œuvre de <b>needmoretruth</b>. Ceci est la version {version}. Le code source est dans <a href="source/333-{version}.tar.gz">source</a>, et les fichiers pour une carte ESP32-S3 sont dans <code>board</code>.</p>
+</aside>
+</div>

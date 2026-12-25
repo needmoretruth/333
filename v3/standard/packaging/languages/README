@@ -1,0 +1,4 @@
+Translations of Inno Setup's messages that its compiler does not carry, from
+https://github.com/jrsoftware/issrc, Files/Languages/Unofficial at the tag is-6_7_4,
+under the Inno Setup License (https://jrsoftware.org/files/is/license.txt). Each file
+names who wrote it. Changed here: a byte order mark at the start of ChineseSimplified.isl.

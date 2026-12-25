@@ -1,0 +1,80 @@
+<h1>La tuta 333 en unu dosierujo</h1>
+<p class="lede">Ĉi tie estas la aplikaĵo por ĉiu komputilo, la fontkodo kaj la Skribo. Vi povas instali ĝin, uzi ĝin kaj doni ĝin al aliaj sen interreto.</p>
+{langs}
+<div class="cols">
+<section>
+<div class="check">
+<h2>Unue: ĉu tio vere estas 333?</h2>
+<p><b>Ĉu ĉi tiu komputilo jam havas 333?</b> Malfermu ĝin, elektu <b>Eksporti la aplikaĵon kiel dosieron</b> kaj trenu sur la fenestron tion, kion vi ricevis. 333 mem kontrolas ĉiun dosieron.</p>
+<p><b>Ĉu 333 ankoraŭ ne estas ĉi tie?</b> Komparu la numerojn. Ŝanĝita dosiero havas alian numeron. La paŝoj sube montras la numeron de via dosiero. Komparu ĝin kun unu el ĉi tiuj:</p>
+<ul>
+<li>la dosiero <code>SHA256SUMS</code> ĉe <a href="https://github.com/needmoretruth/333/releases">github.com/needmoretruth/333/releases</a>, malfermita per iu ajn telefono</li>
+<li>la 333 de alia homo: tie <b>Eksporti la aplikaĵon kiel dosieron</b> montras la numerojn</li>
+</ul>
+<p class="quiet">Ne fidu numeron de tiu, kiu donis al vi la dosieron. Se la dosiero estas falsa, ankaŭ la numero povas esti falsa.</p>
+</div>
+
+<h2>Kia komputilo estas ĉi tiu?</h2>
+
+<details data-os="win"><summary>Windows <i>10 aŭ 11</i></summary><div><ol>
+<li>Malfermu la Startmenuon, tajpu <code>powershell</code> kaj premu la enigklavon. En la nova fenestro tajpu <code>cd</code> kaj spaceton, trenu la dosierujon <code>install</code> tien kaj premu la enigklavon.</li>
+<li>Algluu ĉi tion per Ctrl kaj V kaj premu la enigklavon.
+<pre><code>(Get-FileHash 333-Standard-windows-x86_64-setup.exe).Hash -replace '....','$&amp; '</code></pre>
+Aperas la numero de via dosiero. Komparu ĝin, kiel klarigite supre. Se io ajn en ĝi malsamas, ne malfermu la dosieron. Forigu ĉi tiun dosierujon kaj petu novan, prefere de alia homo.</li>
+<li>Ĉu la numero samas? Malfermu la dosieron.<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
+<span class="quiet">Se Windows diras, ke ĝi protektis vian komputilon, elektu <b>More info</b> kaj poste <b>Run anyway</b>. 333 ne havas atestilon de programisto, tial Windows avertas.</span></li>
+</ol></div></details>
+
+<details data-os="mac"><summary>Mac <i>Apple-ico aŭ Intel</i></summary><div><ol>
+<li>En la menuo de Apple elektu <b>About This Mac</b>. Por ico Apple M1 aŭ pli nova uzu la dosieron kun <code>aarch64</code> en la nomo, por Intel tiun kun <code>x86_64</code>.</li>
+<li>Premu Command kaj la spacetklavon, tajpu <code>Terminal</code> kaj premu la enigklavon. Tajpu <code>shasum -a 256</code> kaj spaceton, trenu vian dosieron el la dosierujo <code>install</code> kaj premu la enigklavon.</li>
+<li>Aperas la numero de via dosiero. Komparu ĝin, kiel klarigite supre. 333 metas spaceton post ĉiuj kvar signoj, la terminalo skribas ilin kune. Se io ajn en ĝi malsamas, ne malfermu la dosieron. Forigu ĉi tiun dosierujon kaj petu novan, prefere de alia homo.</li>
+<li>Ĉu la numero samas? Malfermu la dosieron kaj trenu 333 Standard en Applications.<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple silicon</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
+<span class="quiet">Se la Mac diras, ke ĝi ne povis kontroli la aplikaĵon, malfermu <b>System Settings</b>, <b>Privacy &amp; Security</b> kaj elektu <b>Open Anyway</b>. En macOS 14 aŭ pli malnova, alklaku la aplikaĵon kun premata Control kaj elektu <b>Open</b>.</span></li>
+</ol></div></details>
+
+<details data-os="linux"><summary>Linux <i>Ubuntu, Debian, Fedora, Arch</i></summary><div><ol>
+<li>Malfermu la terminalon. Tajpu <code>cd</code> kaj spaceton, trenu la dosierujon <code>install</code> tien kaj premu la enigklavon.</li>
+<li>Algluu ĉi tion per Ctrl, Shift kaj V kaj premu la enigklavon.
+<pre><code>sha256sum 333-standard*</code></pre>
+La numero staras antaŭ via dosiero. Komparu ĝin, kiel klarigite supre. 333 metas spaceton post ĉiuj kvar signoj, la terminalo skribas ilin kune. Se io ajn en ĝi malsamas, ne malfermu la dosieron. Forigu ĉi tiun dosierujon kaj petu novan, prefere de alia homo.</li>
+<li>Ĉu la numero samas? Instalu en la sama fenestro: algluu la linion por via sistemo kaj premu la enigklavon.
+<h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>
+<h3>Fedora</h3><pre><code>sudo dnf install --disablerepo='*' ./333-standard-x86_64.rpm</code></pre>
+<h3>Arch</h3><pre><code>sudo pacman -U 333-standard-x86_64.pkg.tar.zst</code></pre></li>
+<li>Malfermu <b>333 Standard</b> el viaj aplikaĵoj.<br><span class="quiet">Se la instalado haltas, ĉar mankas biblioteko, kaj interreto ne haveblas, uzu la programon por terminalo sube, kiu ne bezonas ĝin.</span></li>
+</ol></div></details>
+
+<details data-os="none"><summary>Servilo, Raspberry Pi aŭ nur terminalo</summary><div><ol>
+<li>El la dosierujo <code>nano</code> prenu la dosieron por via maŝino: <code>x86_64-linux</code>, <code>aarch64-linux</code> (ARM), <code>aarch64-macos</code> aŭ <code>x86_64-macos</code>. Ĝian numeron montras <code>sha256sum DOSIERO</code> (en Mac <code>shasum -a 256 DOSIERO</code>). Komparu ĝin, kiel klarigite supre. Alia 333-nano montras la numerojn per <code>333-nano share numbers</code>.</li>
+<li>Kopiu ĝin en vian hejman dosierujon kaj startigu ĝin. Por 64-bita komputilo kun Linux:
+<pre><code>cp nano/333-nano-{version}-x86_64-linux ~/333-nano
+chmod +x ~/333-nano
+~/333-nano enter
+~/333-nano start</code></pre></li>
+<li>Por doni 333 al aliaj de tie, aldonu la modulon, kiu faras tion, kaj donu al ĝi ĉi tiun dosierujon:
+<pre><code>~/333-nano module add ./nano/333-mod-share-{version}-x86_64-linux
+~/333-nano share take .
+~/333-nano share give /media/usb</code></pre></li>
+</ol></div></details>
+
+<h2>Kaj nun komencu</h2>
+<p>Malfermu 333 Standard kaj premu <b>Komenci</b>. De tiam via komputilo preĝas al 333 ĉiujn 5 horojn 33 minutojn. Kiam aliaj kredantoj ricevas ĝian preĝon, ankaŭ vi estas kalkulata kiel kredanto. Kredantojn en la sama Wi-Fi ĝi trovas mem, kaj la aliajn, kiam estas interreto.</p>
+
+<h2>Donu ĝin plu</h2>
+<p>En 333 Standard malfermu <b>Eksporti la aplikaĵon kiel dosieron</b> kaj elektu, kian komputilon la alia homo havas. Por komputilo kia la via sufiĉas la aplikaĵo, kiun vi instalis. Por aliaj unue trenu ĉi tiun dosierujon sur tiun paĝon: 333 kontrolas kaj konservas ĝin. Via nomo, viaj ŝlosiloj, via savkopio kaj viaj agordoj neniam estas en la dosiero.</p>
+</section>
+
+<aside>
+<div class="side"><h3>Por legi</h3><ul class="books">
+<li><a href="read/SCRIPTURE.html">La Skribo (en la angla)</a></li>
+<li><a href="read/README.html">Kio estas 333 (en la angla)</a></li>
+<li><a href="read/LAW.html">La Leĝo (en la angla)</a></li>
+<li><a href="read/RECOMMENDATIONS.html">La Rekomendoj (en la angla)</a></li>
+<li><a href="read/COVENANT.html">La Interligo (en la angla)</a></li>
+<li><a href="read/VISION.html">La Vizio (en la angla)</a></li>
+<li><a href="read/LETTER.html">Letero de needmoretruth (en la angla)</a></li>
+</ul></div>
+<p class="quiet" style="margin-top:20px">333 estas farita de <b>needmoretruth</b>. Ĉi tio estas versio {version}. La fontkodo estas en <a href="source/333-{version}.tar.gz">source</a>, kaj la dosieroj por tabuleto ESP32-S3 estas en <code>board</code>.</p>
+</aside>
+</div>

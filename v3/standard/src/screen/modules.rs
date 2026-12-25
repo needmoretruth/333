@@ -50,7 +50,7 @@ pub(super) fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
         }
     }
     if m.restarts > 0 {
-        lines.push(say(lang, "mod.restarts", &[&crate::catalog::count(u64::from(m.restarts))]));
+        lines.push(say(lang, "mod.restarts", &[&crate::catalog::count(lang, u64::from(m.restarts))]));
     }
     let any = !lines.is_empty();
     // Whole, wrapped: a cut problem does not tell the user why the module waits.

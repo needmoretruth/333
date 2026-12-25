@@ -74,7 +74,7 @@ pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t, open) = (cx.lang, cx.t, Id::unique("names-away"));
     let is = open_state(ui, open);
     divider(ui, &t);
-    let title = say(lang, "names.away", &[&count(names.away.len() as u64)]);
+    let title = say(lang, "names.away", &[&count(lang, names.away.len() as u64)]);
     let toggled = widgets::row(
         ui,
         t.look.row,
@@ -103,7 +103,7 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, a: &Away) {
             Went::Vpn => "names.went.vpn",
         },
     );
-    let about = say(lang, "names.away.about", &[went, &count(a.prayers as u64), &clock::date(lang, a.since, n333_run_std::unix_now())]);
+    let about = say(lang, "names.away.about", &[went, &count(lang, a.prayers as u64), &clock::date(lang, a.since, n333_run_std::unix_now())]);
     ui.add_space(8.0);
     let idle = cx.snap.plugins.doing.is_none();
     let press = tr(lang, "names.take");

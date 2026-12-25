@@ -73,9 +73,9 @@ fn whom(ui: &mut Ui, cx: &Cx<'_>, here: &Here) -> &'static str {
         }
         let more = match here.choice(w).and_then(|c| c.has.as_ref()) {
             Some((_, 0, _)) => String::new(),
-            Some((_, all, _)) if w == "same" => say(lang, "share.about.size", &[&size(*all)]),
-            Some((_, all, 0)) => say(lang, "share.here", &[&size(*all)]),
-            Some((_, all, _)) => say(lang, "share.fetch", &[&size(*all)]),
+            Some((_, all, _)) if w == "same" => say(lang, "share.about.size", &[&size(lang, *all)]),
+            Some((_, all, 0)) => say(lang, "share.here", &[&size(lang, *all)]),
+            Some((_, all, _)) => say(lang, "share.fetch", &[&size(lang, *all)]),
             None => tr(lang, "share.fetch.some").to_string(),
         };
         if option_beside(ui, &t, tr(lang, &format!("share.for.{w}")), &about, &more, picked == w).clicked() {
@@ -102,7 +102,7 @@ fn place(ui: &mut Ui, cx: &Cx<'_>, here: &Here) -> String {
             "drive" => p.path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(&p.path).to_string(),
             k => tr(lang, &format!("share.place.{k}")).to_string(),
         };
-        let free = p.free.map(|f| say(lang, "share.free", &[&size(f)])).unwrap_or_default();
+        let free = p.free.map(|f| say(lang, "share.free", &[&size(lang, f)])).unwrap_or_default();
         let beside = if p.kind == "drive" { format!("{} {free}", tr(lang, "share.place.drive")) } else { free };
         if option_beside(ui, &t, &name, "", beside.trim(), picked.as_deref() == Some(p.path.as_str())).clicked() {
             picked = Some(p.path.clone());
@@ -169,7 +169,7 @@ fn done(ui: &mut Ui, cx: &Cx<'_>) -> bool {
         let part = |p: Option<&std::ffi::OsStr>| p.unwrap_or_default().to_string_lossy().into_owned();
         ui.add(Label::new(RichText::new(part(at.file_name())).size(t.look.text).color(t.ink)).wrap());
         ui.add_space(2.0);
-        para(ui, &t, &format!("{} · {}", size(bytes), part(at.parent().map(std::path::Path::as_os_str))));
+        para(ui, &t, &format!("{} · {}", size(lang, bytes), part(at.parent().map(std::path::Path::as_os_str))));
         ui.add_space(12.0);
         para(ui, &t, tr(lang, if path.ends_with(".zip") { "share.done.zip" } else { "share.done.folder" }));
         if let Some(v) = value(&j.said, "older") {

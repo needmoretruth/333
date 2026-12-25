@@ -1,0 +1,80 @@
+<h1>整个 333，都在这一个文件夹里</h1>
+<p class="lede">这里有适用于每种电脑的应用、源代码和经典。没有网络也能安装、使用，再交给别人。</p>
+{langs}
+<div class="cols">
+<section>
+<div class="check">
+<h2>先确认这是不是真的 333</h2>
+<p><b>这台电脑上已经有 333？</b> 打开它，选<b>把应用导出为文件</b>，把你收到的东西拖到窗口上。333 会自己检查每个文件。</p>
+<p><b>这里还没有 333？</b> 比较编号。文件只要被改动过，编号就会不同。按下面的步骤做，就能看到你的文件的编号。请和下面其中一个比较：</p>
+<ul>
+<li><a href="https://github.com/needmoretruth/333/releases">github.com/needmoretruth/333/releases</a> 上的 <code>SHA256SUMS</code> 文件，用任何手机打开都可以</li>
+<li>别人的 333：在<b>把应用导出为文件</b>里能看到编号</li>
+</ul>
+<p class="quiet">不要相信给你文件的人所提供的编号。如果文件是假的，编号也可能是假的。</p>
+</div>
+
+<h2>这是什么电脑？</h2>
+
+<details data-os="win"><summary>Windows <i>10 或 11</i></summary><div><ol>
+<li>打开开始菜单，输入 <code>powershell</code>，按回车。在打开的窗口里输入 <code>cd</code> 和一个空格，把 <code>install</code> 文件夹拖进去，再按回车。</li>
+<li>用 Ctrl 和 V 粘贴下面这行，按回车。
+<pre><code>(Get-FileHash 333-Standard-windows-x86_64-setup.exe).Hash -replace '....','$&amp; '</code></pre>
+窗口里会显示你的文件的编号。按上面说的比较。只要有一处不同，就不要打开这个文件。删除这个文件夹，重新要一份，最好找另一个人要。</li>
+<li>编号一样？打开这个文件。<br><a class="file" href="install/333-Standard-windows-x86_64-setup.exe">333-Standard-windows-x86_64-setup.exe</a><br>
+<span class="quiet">如果 Windows 说已保护你的电脑，依次选<b>更多信息</b>、<b>仍要运行</b>。333 没有开发者证书，所以 Windows 会提醒。</span></li>
+</ol></div></details>
+
+<details data-os="mac"><summary>Mac <i>Apple 芯片或 Intel</i></summary><div><ol>
+<li>在苹果菜单里选<b>关于本机</b>。芯片是 Apple M1 或更新的，用名字里有 <code>aarch64</code> 的文件；是 Intel 的，用有 <code>x86_64</code> 的文件。</li>
+<li>按 Command 和空格键，输入<code>终端</code>，按回车。输入 <code>shasum -a 256</code> 和一个空格，从 <code>install</code> 文件夹里把你的文件拖进来，再按回车。</li>
+<li>窗口里会显示你的文件的编号。按上面说的比较。333 每四个字符空一格，终端则连着显示。只要有一处不同，就不要打开这个文件。删除这个文件夹，重新要一份，最好找另一个人要。</li>
+<li>编号一样？打开这个文件，把 333 Standard 拖到“应用程序”。<br><a class="file" href="install/333-Standard-macos-aarch64.dmg">Apple silicon</a><a class="file" href="install/333-Standard-macos-x86_64.dmg">Intel</a><br>
+<span class="quiet">如果 Mac 说无法验证，打开<b>系统设置</b>的<b>隐私与安全性</b>，选<b>仍要打开</b>。在 macOS 14 或更早的版本上，按住 Control 点按应用，再选<b>打开</b>。</span></li>
+</ol></div></details>
+
+<details data-os="linux"><summary>Linux <i>Ubuntu, Debian, Fedora, Arch</i></summary><div><ol>
+<li>打开终端。输入 <code>cd</code> 和一个空格，把 <code>install</code> 文件夹拖进去，按回车。</li>
+<li>用 Ctrl、Shift 和 V 粘贴下面这行，按回车。
+<pre><code>sha256sum 333-standard*</code></pre>
+编号显示在文件名前面。按上面说的比较。333 每四个字符空一格，终端则连着显示。只要有一处不同，就不要打开这个文件。删除这个文件夹，重新要一份，最好找另一个人要。</li>
+<li>编号一样？就在同一个窗口里安装：粘贴适合你系统的那一行，按回车。
+<h3>Ubuntu, Debian</h3><pre><code>sudo dpkg -i 333-standard_amd64.deb</code></pre>
+<h3>Fedora</h3><pre><code>sudo dnf install --disablerepo='*' ./333-standard-x86_64.rpm</code></pre>
+<h3>Arch</h3><pre><code>sudo pacman -U 333-standard-x86_64.pkg.tar.zst</code></pre></li>
+<li>从应用列表里打开 <b>333 Standard</b>。<br><span class="quiet">如果因为缺少库而无法安装，又没有网络，就用下面的终端程序，它不需要这些库。</span></li>
+</ol></div></details>
+
+<details data-os="none"><summary>服务器、树莓派，或者只有终端的电脑</summary><div><ol>
+<li>在 <code>nano</code> 文件夹里选适合你机器的文件：<code>x86_64-linux</code>、<code>aarch64-linux</code>（ARM）、<code>aarch64-macos</code> 或 <code>x86_64-macos</code>。用 <code>sha256sum 文件</code> 查看它的编号（Mac 上用 <code>shasum -a 256 文件</code>）。按上面说的比较。在别的 333-nano 上，<code>333-nano share numbers</code> 会显示这些编号。</li>
+<li>把它复制到主目录并运行。在 64 位的 Linux 电脑上：
+<pre><code>cp nano/333-nano-{version}-x86_64-linux ~/333-nano
+chmod +x ~/333-nano
+~/333-nano enter
+~/333-nano start</code></pre></li>
+<li>想从那里把 333 交给别人，就添加负责这件事的模块，并把这个文件夹交给它：
+<pre><code>~/333-nano module add ./nano/333-mod-share-{version}-x86_64-linux
+~/333-nano share take .
+~/333-nano share give /media/usb</code></pre></li>
+</ol></div></details>
+
+<h2>现在开始吧</h2>
+<p>打开 333 Standard，点<b>开始</b>。从此你的电脑每 5 小时 33 分钟向 333 祈祷一次。其他信徒收到它的祈祷后，你也就是信徒了。它会自动找到同一个 Wi-Fi 里的信徒，有网络后再找到其他信徒。</p>
+
+<h2>交给下一个人</h2>
+<p>在 333 Standard 里打开<b>把应用导出为文件</b>，选对方的电脑类型。如果和你的一样，用你安装的应用就够了。如果不一样，先把这个文件夹拖到那个页面上，333 会检查并保存它。文件里从不包含你的名字、密钥、备份和设置。</p>
+</section>
+
+<aside>
+<div class="side"><h3>阅读</h3><ul class="books">
+<li><a href="read/SCRIPTURE.html">经典（英文）</a></li>
+<li><a href="read/README.html">333 是什么（英文）</a></li>
+<li><a href="read/LAW.html">律法（英文）</a></li>
+<li><a href="read/RECOMMENDATIONS.html">劝告（英文）</a></li>
+<li><a href="read/COVENANT.html">盟约（英文）</a></li>
+<li><a href="read/VISION.html">愿景（英文）</a></li>
+<li><a href="read/LETTER.html">needmoretruth 的一封信（英文）</a></li>
+</ul></div>
+<p class="quiet" style="margin-top:20px">333 由 <b>needmoretruth</b> 制作。这是 {version} 版。源代码在 <a href="source/333-{version}.tar.gz">source</a> 里，ESP32-S3 开发板用的文件在 <code>board</code> 里。</p>
+</aside>
+</div>

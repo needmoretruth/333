@@ -3,7 +3,7 @@
 
 use super::super::{Cx, setting};
 use super::{named, valued};
-use crate::catalog::{count, say, tr};
+use crate::catalog::{Lang, count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::widgets::{card, divider, line, note, row, switch, tag};
 use egui::{Id, RichText, Sense, Ui, WidgetInfo};
@@ -91,7 +91,7 @@ impl Sum {
                 Kind::Remove(f) => f.iter().for_each(|f| put(&mut s.takes, named(cx, "feature", f).to_string(), String::new())),
                 Kind::Look(_) => put(&mut s.sets, named(cx, "does", "look").to_string(), own),
                 Kind::Words { name: called, language, .. } => {
-                    let known = crate::catalog::Lang::ALL.iter().any(|l| l.code() == language);
+                    let known = Lang::ALL.iter().any(|l| l.code() == language);
                     let what = if known {
                         named(cx, "does", "words").to_string()
                     } else {
@@ -110,7 +110,7 @@ impl Sum {
                     }
                     s.allows.extend(p.allow.iter().map(|a| allowed(cx, a)));
                     if p.folder > 0 {
-                        s.allows.insert(say(cx.lang, "plugins.allow.folder", &[&count(u64::from(p.folder))]));
+                        s.allows.insert(say(cx.lang, "plugins.allow.folder", &[&count(cx.lang, u64::from(p.folder))]));
                     }
                 }
                 Kind::Screen { .. } | Kind::Manual(_) => put(&mut s.adds, name, own),
@@ -142,7 +142,7 @@ fn grouped(cx: &Cx<'_>, all: &mut Vec<Said>) {
         if of < 3 {
             out.push(s.clone());
         } else if !out.iter().any(|o| o.group == s.group) {
-            let name = say(cx.lang, "plugins.group.of", &[&count(of as u64)]);
+            let name = say(cx.lang, "plugins.group.of", &[&count(cx.lang, of as u64)]);
             out.push(Said { what: s.group.clone(), name, group: s.group.clone() });
         }
     }
@@ -226,7 +226,7 @@ fn group(ui: &mut Ui, cx: &Cx<'_>, id: Id, name: &str, held: &[&Unit]) -> bool {
             let words = match on {
                 0 => tr(lang, "plugins.of.none").to_string(),
                 n if n == held.len() => tr(lang, "plugins.of.all").to_string(),
-                n => say(lang, "plugins.of", &[&count(n as u64), &count(held.len() as u64)]),
+                n => say(lang, "plugins.of", &[&count(lang, n as u64), &count(lang, held.len() as u64)]),
             };
             line(ui, RichText::new(words).size(t.look.meta).color(t.dim));
         },

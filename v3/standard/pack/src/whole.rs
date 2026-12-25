@@ -39,8 +39,23 @@ const WRITINGS: [(&str, &str, &str, &str); 15] = [
 
 const STYLE: &str = include_str!("../copy/page.css");
 const PAGE: &str = include_str!("../copy/page.html");
-const START: &str = include_str!("../copy/start.html");
-const START_KO: &str = include_str!("../copy/start.ko.html");
+/// The guide's words in each language: the one page holds them all.
+const STARTS: [(&str, &str); 10] = [
+    ("en", include_str!("../copy/start.html")),
+    ("de", include_str!("../copy/start.de.html")),
+    ("es", include_str!("../copy/start.es.html")),
+    ("eo", include_str!("../copy/start.eo.html")),
+    ("fr", include_str!("../copy/start.fr.html")),
+    ("ru", include_str!("../copy/start.ru.html")),
+    ("ja", include_str!("../copy/start.ja.html")),
+    ("ko", include_str!("../copy/start.ko.html")),
+    ("zh-Hans", include_str!("../copy/start.zh-Hans.html")),
+    ("zh-Hant", include_str!("../copy/start.zh-Hant.html")),
+];
+/// Its languages: code, own name, title.
+const LANGS: &str = include_str!("../copy/langs.txt");
+/// Shows the guide in the language of whoever opens it.
+const START_JS: &str = include_str!("../copy/start.js");
 /// The lockup of the window's header: the N, 333's candles, 333's name.
 const MARK: [&str; 3] = [include_str!("../../assets/n.svg"), include_str!("../../assets/three.svg"), include_str!("../../assets/name.svg")];
 const LATIN: &[u8] = include_bytes!("../../../../site/assets/fonts/plex/ibm-plex-sans-latin-wght-normal.woff2");
@@ -96,9 +111,7 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
     for (name, path) in [("LICENSE", "LICENSE"), ("NOTICE", "NOTICE"), ("THIRD-PARTY.md", "v3/THIRD-PARTY.md")] {
         put(&out.join(name), format!("{}\n", shown(path)?).as_bytes(), 0o644)?;
     }
-    for (name, body, lang, title) in [("START-HERE.html", START, "en", "Start here"), ("START-HERE.ko.html", START_KO, "ko", "여기서 시작하세요")] {
-        put(&out.join(name), page(&body.replace("{version}", version), title, lang, "").as_bytes(), 0o644)?;
-    }
+    put(&out.join("START-HERE.html"), page(&guide(), "Start here", "en", "").replace("{version}", version).as_bytes(), 0o644)?;
     let sums: String = files(&out)?.iter().map(|(p, b)| format!("{}  {p}\n", File::of(p, b).sha256())).collect();
     put(&out.join("SHA256SUMS"), sums.as_bytes(), 0o644)?;
     let list = List { version: version.into(), issued, files: files(&out)?.iter().map(|(p, b)| File::of(p, b)).collect() };
@@ -109,6 +122,24 @@ pub(crate) fn whole(release: &Path, repo: &Path, rev: &str, version: &str, issue
     put(&out.join(TEXT_NAME), text.as_bytes(), 0o644)?;
     n333_modkit::outln!("{}: {} files, {} bytes", out.display(), list.files.len(), list.size());
     Ok(())
+}
+
+/// The guide in every language, English last: it shows until another is chosen.
+fn guide() -> String {
+    let langs: Vec<Vec<&str>> = LANGS.lines().map(|l| l.split('|').collect()).collect();
+    let one = |(code, body): &(&str, &str)| {
+        let others: Vec<String> = langs
+            .iter()
+            .filter_map(|l| Some((l.first()?, l.get(1)?)))
+            .filter(|(c, _)| *c != code)
+            .map(|(c, name)| format!("<a href=\"#{c}\" lang=\"{c}\">{name}</a>"))
+            .collect();
+        let title = langs.iter().find(|l| l.first() == Some(code)).and_then(|l| l.get(2)).copied().unwrap_or_default();
+        let body = body.replace("{langs}", &format!("<p class=\"lang\">{}</p>", others.join(" ")));
+        format!("<div class=\"in\" id=\"{code}\" lang=\"{code}\" data-title=\"{title}\">\n{body}\n</div>\n")
+    };
+    let all: String = STARTS.iter().skip(1).chain(STARTS.first()).map(one).collect();
+    format!("{all}<script>{}</script>", START_JS.trim())
 }
 
 /// The plugins needmoretruth made, with the list the app reads and their pictures.
@@ -133,7 +164,7 @@ fn plugins(release: &Path, out: &Path) -> Result {
 /// guide, which needs no internet, in place of the README's section on it.
 fn in_the_folder(text: &str, lang: &str) -> Result<String> {
     let (head, says) = if lang == "ko" {
-        ("\n## 시작하기\n", "이 폴더에 다 들어 있습니다. [설치 안내](../START-HERE.ko.html)를 따라 하면 인터넷 없이도 설치하고 다른 사람에게 건넬 수 있습니다.")
+        ("\n## 시작하기\n", "이 폴더에 다 들어 있습니다. [설치 안내](../START-HERE.html#ko)를 따라 하면 인터넷 없이도 설치하고 다른 사람에게 건넬 수 있습니다.")
     } else {
         ("\n## Getting started\n", "This folder has everything. [The guide](../START-HERE.html) shows how to install 333 and hand it on, with no internet.")
     };
@@ -193,7 +224,7 @@ fn page(body: &str, title: &str, lang: &str, up: &str) -> String {
             },
         )
         .replace("{up}", up)
-        .replace("{start}", if lang == "ko" { "START-HERE.ko.html" } else { "START-HERE.html" })
+        .replace("{start}", if lang == "ko" { "START-HERE.html#ko" } else { "START-HERE.html" })
         .replace("{body}", body)
 }
 
@@ -310,12 +341,27 @@ mod tests {
     #[test]
     fn the_readme_in_the_folder_leads_to_the_guide_beside_it() {
         for (text, lang, guide) in
-            [(include_str!("../../../../README.md"), "en", "../START-HERE.html"), (include_str!("../../../../README.ko.md"), "ko", "../START-HERE.ko.html")]
+            [(include_str!("../../../../README.md"), "en", "../START-HERE.html"), (include_str!("../../../../README.ko.md"), "ko", "../START-HERE.html#ko")]
         {
             let p = writing(&in_the_folder(text, lang).unwrap_or_default(), "333", lang);
             assert!(p.matches(&format!("href=\"{guide}\"")).count() >= 3, "the header, the words and the foot lead back");
             assert!(!p.contains("install.sh") && p.contains("LAW.html"), "only that section is another");
             assert!(!text.contains("This repository") && !text.contains("이 저장소"), "it is read outside the repository too");
+        }
+    }
+
+    /// Every language has the guide's every step, file and command.
+    #[test]
+    fn the_guide_is_whole_in_every_language() {
+        let all = guide();
+        assert!(!all.contains("{langs}"));
+        assert_eq!(LANGS.lines().count(), STARTS.len());
+        let kept = |t: &str| {
+            ["<li>", "<details", "<h2>", "<h3>", "<pre>", "href=\"install/", "href=\"read/", "href=\"source/", "{version}"].map(|m| t.matches(m).count())
+        };
+        for (code, body) in STARTS {
+            assert_eq!(kept(body), kept(STARTS[0].1), "{code}");
+            assert!(LANGS.lines().any(|l| l.split('|').next() == Some(code) && l.split('|').count() == 4), "{code}");
         }
     }
 

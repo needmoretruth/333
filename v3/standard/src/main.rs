@@ -10,7 +10,7 @@
 //! `333-nano start` brings it back.
 //!
 //! ```text
-//! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang en|ko]
+//! 333-standard [--home DIR] [--nano PATH] [--no-start] [--lang CODE]
 //!              [--theme system|dark|light] [--expert on|off] [--size WxH]
 //!              [--manual PAGE] [--page PAGE] [--look DIR|standard] [--wear DIR]
 //!              [FILE.333plugin]

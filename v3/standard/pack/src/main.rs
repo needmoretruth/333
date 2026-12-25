@@ -46,11 +46,10 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
       the whole of 333 as one folder to hand on: every file attached to the
       release in the folder RELEASE, the source and writings of the checkout REPO
       at REV, and the list n333-sign copy signs
-  fonts SITE KOREAN MONO OUT
-      the window's fonts, the NMT ecosystem's: IBM Plex Sans from the site's
-      font folder SITE (site/assets/fonts), the Hangul faces from the folder
-      KOREAN holding the whole IBM Plex Sans KR (Regular, Medium, SemiBold), and
-      the monospace from MONO (LiberationMono-Regular.ttf)
+  fonts WHOLE OUT
+      the window's fonts, the NMT ecosystem's, cut from the whole ones in the
+      folder WHOLE: IBM Plex Sans and its KR, JP, SC and TC in three weights,
+      and Liberation Mono
   cut-font FONT LETTERS OUT
       a font for the folder of a look (spec/look.md): the letters of FONT the window
       shows, LETTERS being latin or hangul, as OUT";
@@ -80,7 +79,7 @@ fn main() -> ExitCode {
             whole::whole(p(release), p(repo), rev, version, now, p(out))
         }
         ["cut-font", font, letters @ ("latin" | "hangul"), out] => fonts::cut_one(p(font), letters == &"latin", p(out)),
-        ["fonts", site, korean, mono, out] => fonts::make(p(site), p(korean), p(mono), p(out)),
+        ["fonts", whole, out] => fonts::make(p(whole), p(out)),
         _ => Err(USAGE.to_string()),
     };
     match done {

@@ -6,7 +6,7 @@ use super::super::Cx;
 use super::super::parts::picture;
 use super::folded;
 use super::list::{self, NAMED, Sum};
-use crate::catalog::{Lang, count, say, tr};
+use crate::catalog::{count, say, tr};
 use crate::link::{Order, renames};
 use crate::plugins::{Answers, Ask, Found, Name, is_ours, pixels, short};
 use crate::ui::fonts::strong;
@@ -67,7 +67,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found) {
 /// Its modules, folded, each with its switch.
 fn modules(ui: &mut Ui, cx: &Cx<'_>, a: &mut Answers, (id, units): (Id, &[Unit])) {
     ui.add_space(14.0);
-    let see = say(cx.lang, "plugins.modules.see", &[&count(units.len() as u64)]);
+    let see = say(cx.lang, "plugins.modules.see", &[&count(cx.lang, units.len() as u64)]);
     if folded(ui, cx, id.with("modules"), &see, tr(cx.lang, "plugins.modules.hide")) {
         ui.add_space(8.0);
         if let Some((path, on)) = list::show(ui, cx, "found", units) {
@@ -185,7 +185,7 @@ fn changes(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
             ui.add_space(15.0);
             let first = RichText::new(tr(lang, key)).family(strong()).size(t.look.text).color(if *key == "plugins.unknowns" { t.quiet } else { t.seal_ink });
             ui.horizontal_top(|ui| {
-                let wide = if lang == Lang::Ko { 60.0 } else { 84.0 };
+                let wide = lines.iter().map(|(key, _)| crate::ui::widgets::text_width(ui, tr(lang, key), t.look.text, strong())).fold(44.0, f32::max) + 16.0;
                 ui.allocate_ui(egui::vec2(wide, 24.0), |ui| {
                     ui.set_min_width(wide);
                     ui.add(Label::new(first).selectable(false));
@@ -200,7 +200,7 @@ fn changes(ui: &mut Ui, cx: &Cx<'_>, sum: &Sum) {
                     }
                     if what.len() > NAMED {
                         ui.add_space(12.0);
-                        para(ui, &t, &say(lang, "plugins.more", &[&count((what.len() - NAMED) as u64)]));
+                        para(ui, &t, &say(lang, "plugins.more", &[&count(lang, (what.len() - NAMED) as u64)]));
                     }
                 });
             });

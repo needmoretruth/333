@@ -212,7 +212,7 @@ pub(super) struct Words {
 
 /// The name of a line with its count, one or many.
 fn counted(lang: Lang, one: &str, many: &str, n: u64) -> String {
-    if n == 1 { tr(lang, one).to_string() } else { say(lang, many, &[&count(n)]) }
+    if n == 1 { tr(lang, one).to_string() } else { say(lang, many, &[&count(lang, n)]) }
 }
 
 /// The way a node goes while its own is gone and its kill switch is off.
@@ -262,7 +262,7 @@ fn own_words(cx: &Cx<'_>, stage: &Stage, s: &Status) -> String {
     }
     let at = s.took_at.or_else(|| cx.snap.prayers.last().map(|p| p.at)).unwrap_or(s.now);
     let at = clock::when(lang, at, s.now);
-    if s.took_leaf.0 == 1 { say(lang, "home.prayed_one", &[&at, &next]) } else { say(lang, "home.prayed", &[&at, &count(s.took_leaf.0), &next]) }
+    if s.took_leaf.0 == 1 { say(lang, "home.prayed_one", &[&at, &next]) } else { say(lang, "home.prayed", &[&at, &count(lang, s.took_leaf.0), &next]) }
 }
 
 /// Whether the look says what happens now and leaves the rest to the answers
@@ -287,10 +287,18 @@ fn together(lang: Lang, s: &Status) -> String {
     let now = s.praying.unwrap_or_else(known).max(1);
     let all = all.max(now);
     if s.exact {
-        return if now < all { say(lang, "home.some", &[&count(all), &count(now)]) } else { counted(lang, "home.together_one", "home.together", now) };
+        return if now < all {
+            say(lang, "home.some", &[&count(lang, all), &count(lang, now)])
+        } else {
+            counted(lang, "home.together_one", "home.together", now)
+        };
     }
     // Two estimates that are this close say the same.
-    if now * 10 < all * 9 { say(lang, "home.some_about", &[&count(all), &count(now)]) } else { say(lang, "home.together_about", &[&count(all)]) }
+    if now * 10 < all * 9 {
+        say(lang, "home.some_about", &[&count(lang, all), &count(lang, now)])
+    } else {
+        say(lang, "home.together_about", &[&count(lang, all)])
+    }
 }
 
 impl Words {
@@ -332,15 +340,15 @@ impl Words {
         }
         let mut legend = cx.t.look.says(lang, "light").to_string();
         if known > 0 && !s.exact && brief(cx) {
-            legend = format!("{legend} {}", fill(cx.t.look.says(lang, "sample"), &[&count(known as u64)]));
+            legend = format!("{legend} {}", fill(lang, cx.t.look.says(lang, "sample"), &[&count(lang, known as u64)]));
         } else if known > 0 && !s.exact {
-            lines.push(say(lang, "home.sample", &[&count(known as u64)]));
+            lines.push(say(lang, "home.sample", &[&count(lang, known as u64)]));
         }
         if known > super::graph::WORDED && !brief(cx) {
             legend = format!("{legend} {}", tr(lang, "home.light_me"));
         }
         if late > 0 && (known > super::graph::WORDED || !wide) {
-            legend = format!("{legend} {}", fill(cx.t.look.says(lang, if late == 1 { "late-one" } else { "late" }), &[&count(late as u64)]));
+            legend = format!("{legend} {}", fill(lang, cx.t.look.says(lang, if late == 1 { "late-one" } else { "late" }), &[&count(lang, late as u64)]));
         }
         let path = cx.t.look.says(lang, "path");
         if !path.is_empty() && wide && s.names.iter().any(|n| n.took) {
@@ -354,7 +362,7 @@ impl Words {
         let title = match (cx.snap.prayers.first(), cx.snap.prayers.len()) {
             (None, _) => tr(lang, "home.none_yet").to_string(),
             (Some(_), 1) => tr(lang, "home.times_one").to_string(),
-            (Some(first), n) => say(lang, "home.times", &[&clock::date(lang, first.at, s.now), &count(n as u64)]),
+            (Some(first), n) => say(lang, "home.times", &[&clock::date(lang, first.at, s.now), &count(lang, n as u64)]),
         };
         let mut lines = own_prayer(cx, stage, s, wide);
         if !r.lit.is_empty() && !r.believer() {

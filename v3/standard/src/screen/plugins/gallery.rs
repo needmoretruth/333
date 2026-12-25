@@ -6,7 +6,7 @@ use super::super::Cx;
 use super::super::parts::cover;
 use super::super::share::{progress, size};
 use super::trouble;
-use crate::catalog::{say, tr};
+use crate::catalog::{Lang, say, tr};
 use crate::link::{GET_PLUGIN, Order};
 use crate::plugins::{Ask, Doing, Gallery, Offer};
 use crate::ui::fonts::strong;
@@ -106,7 +106,7 @@ pub(super) fn get(ui: &mut Ui, cx: &mut Cx<'_>, o: &Offer, press: &str) {
             Some((done, total)) if total > 0 => {
                 wait_bar(ui, &t, done as f32 / total as f32);
                 ui.add_space(10.0);
-                para(ui, &t, &say(lang, "plugins.getting.at", &[&size(done), &size(total)]));
+                para(ui, &t, &say(lang, "plugins.getting.at", &[&size(lang, done), &size(lang, total)]));
             }
             _ => {
                 wait_run(ui, &t);
@@ -124,12 +124,12 @@ pub(super) fn get(ui: &mut Ui, cx: &mut Cx<'_>, o: &Offer, press: &str) {
         }
         if ui.available_width() > 120.0 {
             ui.add_space(4.0);
-            para(ui, &t, &small(o.size));
+            para(ui, &t, &small(lang, o.size));
         }
     });
 }
 
 /// A size a person can read, down to kilobytes.
-fn small(bytes: u64) -> String {
-    if bytes < 1_000_000 { format!("{} KB", bytes.div_ceil(1000)) } else { size(bytes) }
+fn small(lang: Lang, bytes: u64) -> String {
+    if bytes < 1_000_000 { crate::catalog::sized(lang, &bytes.div_ceil(1000).to_string(), "KB") } else { size(lang, bytes) }
 }

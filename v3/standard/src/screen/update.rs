@@ -251,7 +251,7 @@ fn doing(ui: &mut Ui, cx: &Cx<'_>, stage: &Stage) {
         Some((done, total)) if total > 0 => {
             wait_bar(ui, &t, done as f32 / total as f32);
             ui.add_space(10.0);
-            para(ui, &t, &say(lang, "update.at", &[&size(done), &size(total)]));
+            para(ui, &t, &say(lang, "update.at", &[&size(lang, done), &size(lang, total)]));
         }
         _ => {
             wait_run(ui, &t);
