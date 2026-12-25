@@ -107,3 +107,25 @@ fn the_windows_startup_entry_runs_the_node_without_a_window_into_its_log() {
     let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     assert_eq!(p.steps, vec![run(&["reg.exe", "add", key, "/v", "333-nano", "/t", "REG_SZ", "/d", &windows::line(&j), "/f"])]);
 }
+
+// A systemd unit exists on Linux only.
+#[cfg(unix)]
+#[test]
+fn a_unit_goes_even_where_the_users_systemd_cannot_be_reached() {
+    let dir = std::env::temp_dir().join(format!("n333-unregister-{}", std::process::id()));
+    let j = Job { user_home: dir.clone(), ..job("333-nano-1a2b3c4d") };
+    assert_eq!(linux::unregister(&j, false), None, "nothing registered");
+    let unit = linux::unit_path(&j, false);
+    let wanted = unit.with_file_name("default.target.wants").join("333-nano-1a2b3c4d.service");
+    std::fs::create_dir_all(wanted.parent().unwrap()).unwrap();
+    std::fs::write(&unit, "unit").unwrap();
+    std::fs::write(&wanted, "link").unwrap();
+    let mut p = linux::unregister(&j, false).unwrap();
+    assert_eq!(p.steps[0], run(&["systemctl", "--user", "disable", "--now", "333-nano-1a2b3c4d.service"]));
+    // As where it cannot be reached; no test talks to the systemd of this machine.
+    p.steps[0] = run(&["n333-no-such-program"]);
+    p.steps[3] = run(&["n333-no-such-program"]);
+    assert_eq!(execute(&p).unwrap().len(), 2, "said, and gone on past");
+    assert!(!unit.exists() && !wanted.exists());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

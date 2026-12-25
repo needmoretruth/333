@@ -64,10 +64,14 @@ pub(super) fn unregister(job: &Job, system: bool) -> Option<Plan> {
         return None;
     }
     let unit_name = format!("{}.service", job.name);
+    // The link `enable` made: systemd takes it away itself, but where the user's
+    // systemd cannot be reached (`su`, a container without a login) nobody else
+    // does, and the node would come back at the next login.
+    let wanted = path.with_file_name(if system { "multi-user.target.wants" } else { "default.target.wants" }).join(&unit_name);
     Some(Plan {
         files: Vec::new(),
-        steps: vec![systemctl(system, &["disable", "--now", &unit_name]), Step::Remove(path), systemctl(system, &["daemon-reload"])],
-        optional: Vec::new(),
+        steps: vec![systemctl(system, &["disable", "--now", &unit_name]), Step::Remove(path), Step::Remove(wanted), systemctl(system, &["daemon-reload"])],
+        optional: vec![0, 3],
     })
 }
 

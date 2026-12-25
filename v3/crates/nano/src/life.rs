@@ -117,7 +117,12 @@ pub(crate) fn stop(home: &Home) -> Result<String, String> {
     let job = Job::here(&home.dir, is_default(home))?;
     let removed = match service::unregister(kind, &job)? {
         Some(p) => {
-            service::execute(&p)?;
+            let warnings = service::execute(&p)?;
+            // The node ended by itself when it was asked to; one that still answers
+            // is one the service manager was to stop and did not.
+            if !warnings.is_empty() && ask(home, "status").is_some() {
+                return Err(warnings.join("\n"));
+            }
             true
         }
         None => false,
@@ -134,8 +139,9 @@ pub(crate) fn stop(home: &Home) -> Result<String, String> {
 pub(crate) fn restart(home: &Home) -> Result<(), String> {
     let kind = service::kind();
     let job = Job::here(&home.dir, is_default(home))?;
-    if let Some(p) = service::restart(kind, &job)? {
-        return service::execute(&p).map(|_| ());
+    // A service manager that cannot be reached restarts nothing: this program does.
+    if service::restart(kind, &job)?.is_some_and(|p| service::execute(&p).is_ok()) {
+        return Ok(());
     }
     let _ = ask(home, "stop");
     wait_gone(home);
@@ -147,8 +153,10 @@ pub(crate) fn restart(home: &Home) -> Result<(), String> {
 /// again after; a node that was not running is to be started by the user.
 pub(crate) fn paused(home: &Home, f: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
     let running = ask(home, "status").is_some();
-    if running {
-        stop(home)?;
+    if running && let Err(e) = stop(home) {
+        // Whatever of it was stopped runs again: nothing was changed.
+        let _ = start(home);
+        return Err(e);
     }
     // Started again even when `f` failed: it changed nothing then.
     let done = f();
