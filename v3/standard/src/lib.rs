@@ -22,6 +22,7 @@ pub mod offline;
 pub mod plugins;
 pub mod prefs;
 pub mod programs;
+pub mod reset;
 pub mod screen;
 pub mod status;
 pub mod ui;

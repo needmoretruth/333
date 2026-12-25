@@ -2,8 +2,10 @@
 ; programs go to the person's own program folder, the node's home to their
 ; profile, and the node starts at login from a startup entry of theirs
 ; (333-nano start, which the window runs). An update stops the node while it
-; replaces the files and starts it again. The uninstaller stops the node and
-; removes that entry first, and leaves the home (identities, settings) alone.
+; replaces the files and starts it again. The uninstaller stops every node of the
+; app and removes their entries first, and leaves the home (identities, settings)
+; alone: `333-nano uninstall data`, which the window runs, empties it before it
+; starts the uninstaller.
 ; Compiled by `n333-pack windows`, which gives the paths and version in the environment.
 #define Version GetEnv("N333_VERSION")
 #define Source GetEnv("N333_SOURCE")
@@ -71,7 +73,11 @@ Filename: "{app}\333-nano.exe"; Parameters: "start"; Flags: runhidden; Check: No
 Filename: "{app}\333-standard.exe"; Description: "{cm:LaunchProgram,333 Standard}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{app}\333-nano.exe"; Parameters: "stop"; Flags: runhidden; RunOnceId: "StopNode"
+Filename: "{app}\333-nano.exe"; Parameters: "stop all"; Flags: runhidden; RunOnceId: "StopNode"
+
+[CustomMessages]
+en.CloseFirst=333 Standard is open. Close its window, then press OK.
+ko.CloseFirst=333 스탠다드가 열려 있습니다. 창을 닫은 뒤 확인을 누르십시오.
 
 [Code]
 // A running node holds 333-nano.exe and the bridge programs it started, and
@@ -94,4 +100,38 @@ end;
 function NodeWasOn: Boolean;
 begin
   Result := WasOn;
+end;
+
+// Whether a program of the app runs: Windows opens none that does for writing.
+function InUse(const Name: String): Boolean;
+var
+  F: TFileStream;
+begin
+  Result := False;
+  if not FileExists(ExpandConstant('{app}\') + Name) then
+    Exit;
+  try
+    F := TFileStream.Create(ExpandConstant('{app}\') + Name, fmOpenReadWrite or fmShareDenyNone);
+    F.Free;
+  except
+    Result := True;
+  end;
+end;
+
+// Started by the window (333-nano uninstall), both end on their own in a moment.
+// Started by its user, the window may be open, and its file would stay.
+function InitializeUninstall: Boolean;
+var
+  Tries: Integer;
+begin
+  Result := True;
+  if UninstallSilent then begin
+    for Tries := 1 to 150 do begin
+      if not (InUse('333-standard.exe') or InUse('333-nano.exe')) then
+        Break;
+      Sleep(200);
+    end;
+  end else
+    while Result and InUse('333-standard.exe') do
+      Result := MsgBox(CustomMessage('CloseFirst'), mbConfirmation, MB_OKCANCEL) = IDOK;
 end;

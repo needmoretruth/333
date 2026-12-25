@@ -321,6 +321,57 @@ impl<'a> Keeper<'a> {
     }
 }
 
+/// A name of a home, and where the backup behind it is on this computer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Behind {
+    pub name: String,
+    /// The home it is in: the home itself, or the folder of a name put away in it.
+    pub dir: PathBuf,
+    pub place: Place,
+    /// Every file that holds it.
+    pub files: Vec<PathBuf>,
+}
+
+/// The names of `home` and of those put away in it, each with its backup.
+pub(crate) fn behind(home: &Home) -> Vec<Behind> {
+    let away = std::fs::read_dir(home.dir.join("names")).into_iter().flatten().flatten().map(|e| e.path());
+    let mut away: Vec<PathBuf> = away.filter(|p| p.join("identities").is_dir()).collect();
+    away.sort();
+    std::iter::once(home.dir.clone()).chain(away).filter_map(|dir| backed(&Home::new(dir))).collect()
+}
+
+fn backed(home: &Home) -> Option<Behind> {
+    let first = home.stored().ok()?.into_iter().next()?;
+    let inc = open(home).map_or(first.inception, |e| e.newest_document(&first.inception));
+    let keeper = Keeper::of(home);
+    let kept = kept::read(&home.dir);
+    let inside = matches!(&kept, Some((Place::Folder, line)) if read(line).is_some_and(|b| fits(&b, &inc)));
+    let named = kept.filter(|(p, _)| *p == Place::Computer).and_then(|(_, at)| saved(Path::new(&at)).map(|b| (PathBuf::from(at), b)));
+    let mut files: Vec<PathBuf> = keeper.files().into_iter().chain(named).filter(|(_, b)| fits(b, &inc)).map(|(p, _)| p).collect();
+    files.sort();
+    files.dedup();
+    let place = match (files.is_empty(), inside) {
+        (false, _) => Place::Computer,
+        (true, true) => Place::Folder,
+        (true, false) => Place::Nowhere,
+    };
+    Some(Behind { name: inc.identity().text(), dir: home.dir.clone(), place, files })
+}
+
+/// Before the home is emptied: a backup kept in it alone goes to a file of its own.
+pub(crate) fn take_out(b: &Behind) -> Result<(), String> {
+    if b.place != Place::Folder {
+        return Ok(());
+    }
+    let home = Home::new(b.dir.clone());
+    let keeper = Keeper::of(&home);
+    let retired = home.stored().ok().and_then(|s| s.first().map(recover::retired)).unwrap_or_default();
+    match kept::read(&b.dir).and_then(|(_, line)| read(&line)) {
+        Some(backup) => keeper.keep(&backup, &filed(&b.name, retired), Some(Place::Computer)).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
 /// What the file of the backup of `id` is called.
 pub(crate) fn filed(id: &str, retired: bool) -> String {
     format!("{id}{}", if retired { RETIRED } else { "" })

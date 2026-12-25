@@ -83,6 +83,11 @@ impl Plugged {
         }
     }
 
+    /// Ends the programs of the plugins; the handle on them.
+    pub(super) fn end(&self) -> Option<Programs> {
+        self.programs.as_ref().inspect(|p| p.end()).cloned()
+    }
+
     /// What the plugins that are on want of the setting `name`.
     pub(super) fn wants(&self, name: &str) -> Option<String> {
         self.plan.wants.iter().find(|w| w.name == name).map(|w| w.value.clone())

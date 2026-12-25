@@ -14,11 +14,11 @@ use crate::prefs::Prefs;
 use n333_modkit::Registry;
 use n333_modkit::app::App;
 use n333_modkit::os;
-use n333_modkit::update::{Here, Kind, LINUX_DIR, Note, PROGRAM, State, WINDOW, dir, previous, version_dir, window_open};
+use n333_modkit::update::{Here, Kind, LINUX_DIR, Note, PROGRAM, State, WINDOW, as_root, dir, previous, trouble, version_dir, window_open};
 use n333_plugin::store::Store;
 use n333_plugin::updates::{Rule, Untold};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -184,17 +184,6 @@ pub fn hold_window(home: &Path) -> Option<std::fs::File> {
     f.try_lock().ok().map(|()| f)
 }
 
-/// The `trouble` line of a program that failed, else its last words as one.
-fn trouble(done: &Output) -> String {
-    let said = String::from_utf8_lossy(&done.stderr).replace('\r', "\n");
-    let line = said.lines().rev().find_map(|l| l.find("trouble ").and_then(|at| l.get(at..)));
-    // AppleScript puts the exit status after what it was told.
-    line.map_or_else(
-        || format!("trouble other {}", said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or_default().trim()),
-        |l| l.trim_end().trim_end_matches(" (1)").to_string(),
-    )
-}
-
 /// Runs a program of the installation and waits for it.
 fn run(cmd: &mut Command) -> Result<(), String> {
     let done = os::no_window(cmd.stdin(Stdio::null())).output().map_err(|e| format!("trouble other {}: {e}", cmd.get_program().to_string_lossy()))?;
@@ -305,31 +294,6 @@ impl<'a> Change<'a> {
         let _ = child.kill();
         let _ = child.wait();
         false
-    }
-}
-
-/// Runs `/usr/lib/333/<name> WORDS` as root, once the system's own window has
-/// asked who may: `update` for `333-install put`, which installs only what 333
-/// signed.
-fn as_root(name: &str, words: &[&std::ffi::OsStr]) -> Result<(), String> {
-    let program = Path::new(LINUX_DIR).join(name);
-    // What a person types where no such window can open.
-    let by_hand = || {
-        let quoted = |w: &std::ffi::OsStr| {
-            let w = w.to_string_lossy();
-            if w.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)) { w.into_owned() } else { format!("'{}'", w.replace('\'', "'\\''")) }
-        };
-        let words: Vec<String> = words.iter().map(|w| quoted(w)).collect();
-        format!("trouble no-agent sudo {} {}", program.display(), words.join(" "))
-    };
-    let mut c = Command::new("/usr/bin/pkexec");
-    c.arg("--disable-internal-agent").arg(&program).args(words).stdin(Stdio::null());
-    let Ok(done) = c.output() else { return Err(by_hand()) };
-    match done.status.code() {
-        Some(0) => Ok(()),
-        Some(126) => Err("trouble cancelled".into()),
-        Some(127) => Err(by_hand()),
-        _ => Err(trouble(&done)),
     }
 }
 
@@ -623,21 +587,6 @@ mod tests {
         assert_eq!(v.due(None, 0), []);
     }
     use n333_modkit::update::Found;
-
-    fn failed(stderr: &str) -> String {
-        #[cfg(unix)]
-        let status = std::os::unix::process::ExitStatusExt::from_raw(256);
-        #[cfg(windows)]
-        let status = std::os::windows::process::ExitStatusExt::from_raw(1);
-        trouble(&Output { status, stdout: Vec::new(), stderr: stderr.into() })
-    }
-
-    #[test]
-    fn a_failed_install_says_why() {
-        assert_eq!(failed("Nothing was installed: x.\ntrouble changed 333.rpm\n"), "trouble changed 333.rpm");
-        assert_eq!(failed("0:211: execution error: Nothing.\rtrouble unsigned (1)\n"), "trouble unsigned");
-        assert_eq!(failed("Segmentation fault\n"), "trouble other Segmentation fault");
-    }
 
     #[test]
     fn news_is_in_the_windows_language_or_english() {

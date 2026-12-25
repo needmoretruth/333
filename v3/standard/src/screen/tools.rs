@@ -137,7 +137,7 @@ const SETTINGS: [(&str, &str, &str, bool); 16] = [
 
 /// Where the window has each command `333-nano help` lists, for whoever looks for it.
 #[cfg(test)]
-const PLACES: [(&str, &str); 32] = [
+const PLACES: [(&str, &str); 35] = [
     ("offline", "Name: signing files, and a computer without the internet"),
     ("begin", "first screen: another network"),
     ("join", "first screen: an invitation"),
@@ -151,6 +151,9 @@ const PLACES: [(&str, &str); 32] = [
     ("vpn", "Connection"),
     ("kill-switch", "Connection"),
     ("direct", "Connection"),
+    ("reset settings", "Settings: the last row"),
+    ("reset all", "Settings: the last row"),
+    ("uninstall", "Settings: the last row"),
     ("help", "the manual"),
     ("version", "Settings: the version"),
     ("run", "Connection: the node's switch (the window has no terminal)"),

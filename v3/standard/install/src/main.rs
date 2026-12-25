@@ -13,6 +13,8 @@
 //!   333-install put NEW [OLD]      NEW, OLD: folders with an installer and its signed list
 //!   333-install back
 //!   333-install auto on|off        whether put may run without a password for this user
+//!   333-install remove             has the system take the app away, and what it leaves
+//!   333-install leave              as the package goes: its nodes stop (its own scripts run it)
 //! macOS:
 //!   333-install put NEW --app APP
 //!   333-install back OLD --app APP
@@ -86,10 +88,10 @@ impl std::fmt::Display for Trouble {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Refused(r) => write!(f, "Nothing was installed: {r}."),
-            Self::Manager(why) => write!(f, "The system could not install it: {why}"),
+            Self::Manager(why) => write!(f, "The system could not do it: {why}"),
             Self::Unfit(v) => write!(f, "{v} does not run on this computer, so the version before was put back."),
             Self::Busy => write!(f, "333 is being installed already."),
-            Self::NotRoot => write!(f, "Only an administrator can install: start this with sudo."),
+            Self::NotRoot => write!(f, "Only an administrator can do this: start it with sudo."),
             Self::NoPrevious => write!(f, "There is no version to go back to."),
         }
     }
@@ -164,7 +166,7 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
         None => {
-            n333_modkit::errln!("usage: 333-install put NEW [OLD] | back | auto on|off (333 Standard runs it: see spec/modules.md, section 8)");
+            n333_modkit::errln!("usage: 333-install put NEW [OLD] | back | auto on|off | remove (333 Standard runs it: see spec/modules.md, section 8)");
             ExitCode::from(2)
         }
     }
