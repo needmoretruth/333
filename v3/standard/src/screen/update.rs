@@ -362,6 +362,15 @@ pub(super) fn since(lang: Lang, checked: u64) -> String {
     if since < 60 { tr(lang, "update.checked.now").to_string() } else { say(lang, "update.checked", &[&ago(lang, since)]) }
 }
 
+/// `why` the last look failed, and when the one before it that did not was (0: none).
+pub(super) fn unheard(lang: Lang, why: &str, checked: u64) -> String {
+    if checked == 0 {
+        return why.into();
+    }
+    let since = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs()).saturating_sub(checked);
+    format!("{why}\n{}", say(lang, "update.checked.last", &[&ago(lang, since)]))
+}
+
 /// What is known of a newer version, in a line.
 fn standing(cx: &Cx<'_>) -> String {
     let (lang, s) = (cx.lang, &cx.snap.update.state);
@@ -374,8 +383,10 @@ fn standing(cx: &Cx<'_>) -> String {
     if s.checked == 0 {
         return if s.trouble.is_some() { unanswered(cx) } else { tr(lang, "update.never").into() };
     }
-    let when = since(lang, s.checked);
-    if s.trouble.is_some() { format!("{when}\n{}", unanswered(cx)) } else { format!("{} {when}", tr(lang, "update.newest")) }
+    if s.trouble.is_some() {
+        return unheard(lang, &unanswered(cx), s.checked);
+    }
+    format!("{} {}", tr(lang, "update.newest"), since(lang, s.checked))
 }
 
 /// Why the last look got no answer.

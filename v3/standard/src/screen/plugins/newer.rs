@@ -3,7 +3,7 @@
 //! for where its next versions come from. Looking, comparing and downloading are the
 //! module `update`'s and `link/plugged.rs`'s.
 
-use super::super::update::{doing_it, look, looking, since};
+use super::super::update::{doing_it, look, looking, since, unheard};
 use super::super::{Cx, by_way, explained, setting};
 use super::{gallery, tr};
 use crate::catalog::{count, say};
@@ -66,8 +66,7 @@ fn standing(cx: &Cx<'_>) -> String {
         out.push(say(lang, "plugins.updates.new", &[&count(newer as u64)]));
     }
     if let Some(w) = &v.looked.trouble {
-        out.extend((v.looked.checked > 0).then(|| since(lang, v.looked.checked)));
-        out.push(say(lang, &by_way(cx, why(&w.code, false)), &[&w.about]));
+        out.push(unheard(lang, &say(lang, &by_way(cx, why(&w.code, false)), &[&w.about]), v.looked.checked));
         return out.join("\n");
     }
     if v.looked.tried == 0 {
@@ -104,10 +103,13 @@ pub(super) fn row(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown) {
             cx.orders.push(Order::Plugin(Ask::Update(p.entry.id.clone())));
         }
     }
-    // Said with the button too: what is offered may be older than what is out.
-    let trouble = cx.snap.plugins.looked.plugins.get(&p.entry.id).and_then(|o| o.trouble.clone());
-    if let (Some(w), Some(Source::Site(_)), true) = (trouble, from(p), cx.has("update")) {
-        para(ui, &t, &say(lang, &by_way(cx, why(&w.code, true)), &[&w.about]));
+    // Said with the button too: what is offered may be older than what is out. What
+    // stopped the whole look is said once, on the card.
+    let looked = &cx.snap.plugins.looked;
+    let trouble = looked.plugins.get(&p.entry.id).and_then(|o| o.trouble.clone()).filter(|_| looked.trouble.is_none() && cx.has("update"));
+    if let Some(w) = trouble {
+        let site = matches!(from(p), Some(Source::Site(_)));
+        para(ui, &t, &say(lang, &by_way(cx, why(&w.code, site)), &[&w.about]));
         ui.add_space(12.0);
     }
 }

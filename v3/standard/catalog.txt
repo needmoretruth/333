@@ -1575,6 +1575,7 @@ plugins.refused.older = The plugin installed is a newer version than this file. 
 plugins.bad.not-maker = What came is not signed by the maker of the plugin you have, so it was not installed.
 plugins.bad.newest = You already have the newest version.
 plugins.bad.site = The maker's address did not answer. Try again in a while.
+update.checked.last = The last look that got an answer was {} ago.
 
 [ko]
 app.title = 333 Standard
@@ -3147,3 +3148,4 @@ plugins.refused.older = 설치된 플러그인이 이 파일보다 새 버전입
 plugins.bad.not-maker = 받은 파일이 설치된 플러그인을 만든 사람의 서명과 달라 설치하지 않았습니다.
 plugins.bad.newest = 이미 최신 버전입니다.
 plugins.bad.site = 만든 사람의 주소에서 답이 오지 않았습니다. 잠시 뒤에 다시 시도하세요.
+update.checked.last = 마지막으로 확인된 것은 {} 전입니다.
