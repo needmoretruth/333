@@ -8,6 +8,7 @@
 
 pub mod beside;
 pub mod carry;
+pub mod clear;
 pub mod control;
 mod door;
 pub mod egress;
@@ -32,6 +33,7 @@ pub mod prayers;
 mod proxy;
 pub mod punch;
 mod reach;
+pub mod reset;
 pub mod seal;
 pub mod serving;
 pub mod socks;

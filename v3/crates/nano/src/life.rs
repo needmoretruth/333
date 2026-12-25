@@ -3,6 +3,7 @@
 use crate::catalog::say;
 use crate::service::{self, Job, Kind};
 use n333_run_std::{Home, control};
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 /// Asks the running node.
@@ -109,6 +110,16 @@ fn launch(home: &Home) -> Result<String, String> {
 /// `stop`: stops the node and removes its registration, so it no longer starts
 /// with the machine.
 pub(crate) fn stop(home: &Home) -> Result<String, String> {
+    match end(home)? {
+        (_, true) => Ok(say("stop.unregistered", &[shown(service::kind())])),
+        (true, false) => Ok(say("stop.done", &[])),
+        (false, false) => Err(say("not_running", &[])),
+    }
+}
+
+/// Stops the node of `home` and takes its registration away; whether it ran, and
+/// whether it had one.
+pub(crate) fn end(home: &Home) -> Result<(bool, bool), String> {
     let was_running = ask(home, "stop").is_some();
     // Return once it is gone: an installer replaces or removes the program next,
     // which Windows refuses while it runs.
@@ -127,10 +138,99 @@ pub(crate) fn stop(home: &Home) -> Result<String, String> {
         }
         None => false,
     };
-    match (was_running, removed) {
-        (_, true) => Ok(say("stop.unregistered", &[shown(kind)])),
-        (true, false) => Ok(say("stop.done", &[])),
-        (false, false) => Err(say("not_running", &[])),
+    Ok((was_running, removed))
+}
+
+/// The homes whose nodes run with the program `exe` or start with the machine, and
+/// `here`, when its node does.
+pub(crate) fn homes(exe: &Path, here: &Home) -> Vec<Home> {
+    let mut all = service::run_by(service::kind(), exe);
+    all.extend(running(exe));
+    // Its registration may be one no list can be read from (a task of Windows).
+    let registered = || Job::here(&here.dir, is_default(here)).and_then(|j| service::unregister(service::kind(), &j)).is_ok_and(|p| p.is_some());
+    if answers(here) || registered() {
+        all.insert(0, here.dir.clone());
+    }
+    let mut out: Vec<Home> = Vec::new();
+    for h in all {
+        if out.iter().all(|o| n333_modkit::os::resolved(&o.dir) != n333_modkit::os::resolved(&h)) {
+            out.push(Home::new(h));
+        }
+    }
+    out
+}
+
+/// The homes of the user's running nodes of `exe`, from the list of processes: where no
+/// service manager runs them, nothing else names them.
+fn running(exe: &Path) -> Vec<PathBuf> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    let of = |p: PathBuf| {
+        // The kernel says so of a program an update replaced while it ran.
+        let program = std::fs::read_link(p.join("exe")).ok()?.display().to_string();
+        let program = Path::new(program.strip_suffix(" (deleted)").unwrap_or(&program));
+        let line = std::fs::read(p.join("cmdline")).ok()?;
+        let words: Vec<String> = line.split(|b| *b == 0).filter(|w| !w.is_empty()).map(|w| String::from_utf8_lossy(w).into_owned()).collect();
+        match words.as_slice() {
+            [_, home, dir, .., run] if program == exe && home == "--home" && run == "run" => Some(PathBuf::from(dir)),
+            _ => None,
+        }
+    };
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| of(e.path())).collect()
+}
+
+/// `stop all`: stops every node this program runs on this computer, and has none of
+/// them start with it.
+pub(crate) fn stop_all(here: &Home) -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for h in homes(&exe, here) {
+        end(&h)?;
+        out.push(say("stop.one", &[&h.dir.display().to_string()]));
+    }
+    if out.is_empty() { Err(say("not_running", &[])) } else { Ok(out.join("\n")) }
+}
+
+/// How often a node looks whether its program is still there, and how many times in a
+/// row it is gone before the node ends: an update takes it away for a moment.
+const LOOKS: (std::time::Duration, u32) = (std::time::Duration::from_secs(60), 3);
+
+/// Beside a node: ends it once its program was taken away (an app thrown in the bin, a
+/// package removed by hand), with what starts it again, so nothing of a 333 that was
+/// removed goes on. The home stays.
+pub(crate) fn watch_program(home: &Home) {
+    let Some(exe) = n333_modkit::os::this_program().filter(|p| p.is_file()) else { return };
+    let home = home.clone();
+    std::thread::spawn(move || {
+        let mut gone = 0;
+        while gone < LOOKS.1 {
+            std::thread::sleep(LOOKS.0);
+            gone = if exe.exists() { 0 } else { gone + 1 };
+        }
+        // The registration first: once told to stop, this process ends at any moment.
+        // Its files alone, for the service manager would end this process with it. A
+        // program on a disk that was taken out comes back with its disk.
+        if !exe.starts_with("/Volumes")
+            && let Ok(job) = Job::here(&home.dir, is_default(&home))
+            && let Ok(Some(p)) = service::unregister(service::kind(), &Job { exe, ..job })
+        {
+            for step in p.steps {
+                if let service::Step::Remove(file) = step {
+                    let _ = std::fs::remove_file(file);
+                }
+            }
+        }
+        let _ = n333_modkit::os::request(&home.control(), "stop", std::time::Duration::from_secs(10));
+    });
+}
+
+/// As a node starts: its registration says what this release's does, where a package
+/// manager put a new program in the place of the one that wrote it.
+pub(crate) fn freshen(home: &Home) {
+    let plan = Job::here(&home.dir, is_default(home)).ok().and_then(|j| service::freshen(service::kind(), &j));
+    if let Some(p) = plan {
+        let _ = service::execute(&p);
     }
 }
 

@@ -46,6 +46,42 @@ fn the_systemd_unit_runs_the_home_with_the_users_path_and_lingers() {
     assert_eq!(root.steps.len(), 3, "no linger for a system unit");
 }
 
+/// A unit whose program is gone is not tried again every ten seconds.
+#[cfg(unix)]
+#[test]
+fn a_unit_runs_only_while_its_program_is_there() {
+    let text = linux::unit(&Job { exe: "/opt/a 5%/333-nano".into(), ..job("333-nano") }, false);
+    assert!(text.split("[Service]").next().unwrap().contains("\nConditionPathExists=/opt/a 5%%/333-nano\n"), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_homes_a_program_runs_are_read_from_its_units_and_agents() {
+    let user = std::env::temp_dir().join(format!("n333-run-by-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let at = |name: &str, home: &str| Job { home: home.into(), user_home: user.clone(), ..job(name) };
+    let (a, b) = (at("333-nano", "/home/u/.333-nano"), at("333-nano-1a2b3c4d", "/home/u/my \"333\" 5%\\x & <y>"));
+    let other = Job { exe: "/usr/bin/333-nano".into(), ..at("333-nano-ffffffff", "/home/u/o") };
+    for j in [&a, &b, &other] {
+        for (path, bytes) in [(linux::unit_path(j, false), linux::unit(j, false)), (macos::plist_path(j), macos::plist(j))] {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        }
+    }
+    let homes: Vec<PathBuf> = linux::run_by(&user, &a.exe, false).into_iter().map(|(_, h)| h).collect();
+    assert_eq!(homes, [a.home.clone(), b.home.clone()]);
+    assert_eq!(macos::run_by(&user, &a.exe), [a.home.clone(), b.home]);
+    // One of an earlier release is written anew; one that is as it should be, or somebody's own, is not.
+    assert_eq!(linux::freshen(&a, false), None);
+    let path = linux::unit_path(&a, false);
+    let old = linux::unit(&a, false).replace("ConditionPathExists", "# ConditionPathExists");
+    std::fs::write(&path, &old).unwrap();
+    assert_eq!(linux::freshen(&a, false).unwrap().files, [(path.clone(), linux::unit(&a, false).into_bytes())]);
+    std::fs::write(&path, old.replace("# Written", "# Changed")).unwrap();
+    assert_eq!(linux::freshen(&a, false), None);
+    let _ = std::fs::remove_dir_all(&user);
+}
+
 #[test]
 fn the_test_bed_never_registers_a_service() {
     // Under `unshare -r` (the lab) the user ids are mapped, so a service would run

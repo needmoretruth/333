@@ -13,10 +13,12 @@ mod name;
 mod nodes;
 mod recover;
 mod rename;
+mod reset;
 mod restore;
 mod service;
 mod status;
 mod tag;
+mod uninstall;
 mod vpn;
 
 use catalog::say;
@@ -396,6 +398,8 @@ fn not_running(home: &Home) -> String {
 
 fn command(args: &Args) -> Result<String, String> {
     let words: Vec<&str> = args.command.iter().map(String::as_str).collect();
+    // A home that was being emptied as the computer went off is no home to run.
+    reset::go_on(&args.home())?;
     if matches!(words.as_slice(), ["run" | "start"]) {
         save_encrypt(args)?;
     }
@@ -426,15 +430,12 @@ fn command(args: &Args) -> Result<String, String> {
         ["retire"] => recover::turn(&args.home(), true),
         ["update"] => life::update(&args.home(), false),
         ["update", "rollback"] => life::update(&args.home(), true),
-        ["run"] => {
-            if args.home().identities().map_err(|e| io_error(&args.home().dir, &e))?.is_empty() {
-                return Err(say("no_identity", &[]));
-            }
-            runtime()?.block_on(run(args.home())).map_err(|e| io_error(&args.home().dir, &e))?;
-            Ok(say("stop.done", &[]))
-        }
+        ["run"] => run_here(&args.home()),
         ["start"] => life::start(&args.home()),
         ["stop"] => life::stop(&args.home()),
+        ["stop", "all"] => life::stop_all(&args.home()),
+        ["reset", rest @ ..] => reset::command(&args.home(), rest),
+        ["uninstall", rest @ ..] => uninstall::command(&args.home(), rest),
         ["status"] => life::ask(&args.home(), "status").ok_or_else(|| not_running(&args.home())).map(|lines| status::show(&lines)),
         ["invite"] => life::ask(&args.home(), "invite").ok_or_else(|| say("not_running", &[])).map(|l| match l.trim().strip_prefix("invite ") {
             Some(i) if i != "-" => i.to_string(),
@@ -444,6 +445,18 @@ fn command(args: &Args) -> Result<String, String> {
         ["version" | "--version" | "-V"] => Ok(format!("333-nano {}", env!("CARGO_PKG_VERSION"))),
         [name, rest @ ..] => module_command(&args.home(), name, rest).unwrap_or_else(|| Err(say("unknown", &[name]))),
     }
+}
+
+/// `run`: the node of `home`, until it is stopped.
+fn run_here(home: &Home) -> Result<String, String> {
+    let error = |e: std::io::Error| io_error(&home.dir, &e);
+    if home.identities().map_err(error)?.is_empty() {
+        return Err(say("no_identity", &[]));
+    }
+    life::freshen(home);
+    life::watch_program(home);
+    runtime()?.block_on(run(home.clone())).map_err(error)?;
+    Ok(say("stop.done", &[]))
 }
 
 fn main() -> ExitCode {

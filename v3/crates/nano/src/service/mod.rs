@@ -219,6 +219,28 @@ pub(crate) fn unregister(kind: Kind, job: &Job) -> Result<Option<Plan>, String> 
     })
 }
 
+/// The homes whose nodes this machine starts with the program `exe`.
+pub(crate) fn run_by(kind: Kind, exe: &Path) -> Vec<PathBuf> {
+    let Some(user) = n333_modkit::os::user_home() else { return Vec::new() };
+    let homes = |v: Vec<(String, PathBuf)>| v.into_iter().map(|(_, h)| h).collect();
+    match kind {
+        Kind::Systemd => homes(linux::run_by(&user, exe, false)),
+        Kind::SystemdRoot => homes(linux::run_by(&user, exe, true)),
+        Kind::Launchd => macos::run_by(&user, exe),
+        Kind::Windows => windows::run_by(exe),
+        Kind::Wsl | Kind::None => Vec::new(),
+    }
+}
+
+/// The plan that writes the registration of the running `job` as this release does.
+pub(crate) fn freshen(kind: Kind, job: &Job) -> Option<Plan> {
+    match kind {
+        Kind::Systemd => linux::freshen(job, false),
+        Kind::SystemdRoot => linux::freshen(job, true),
+        _ => None,
+    }
+}
+
 /// The plan that restarts a registered `job` (after `333-nano update`).
 pub(crate) fn restart(kind: Kind, job: &Job) -> Result<Option<Plan>, String> {
     Ok(match kind {
