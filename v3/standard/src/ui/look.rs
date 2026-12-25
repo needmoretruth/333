@@ -122,8 +122,8 @@ pub struct Look {
     pub three: Three,
     /// The first screen's picture.
     pub picture: Picture,
-    /// What the look says of its picture in its own words, English then Korean.
-    pub words: [Vec<(&'static str, String)>; 2],
+    /// What the look says of its picture in its own words, by the language's code.
+    pub words: Vec<(&'static str, Vec<(&'static str, String)>)>,
     /// The picture behind the pages, if it has one.
     pub backdrop: Option<Backdrop>,
 }
@@ -381,12 +381,9 @@ impl Look {
     /// What it says of its picture, `name` as in [`SAID`]; `{}` marks are not filled yet.
     #[must_use]
     pub fn says(&'static self, lang: Lang, name: &str) -> &'static str {
-        let [en, ko] = &self.words;
-        let own = match lang {
-            Lang::Ko => ko,
-            // One a plugin adds has no words for a look's own picture.
-            Lang::En | Lang::Added(_) => en,
-        };
+        // One a plugin adds has no words for a look's own picture.
+        let code = if let Lang::Added(_) = lang { "en" } else { lang.code() };
+        let own = self.words.iter().find(|(c, _)| *c == code).map_or(&[][..], |(_, own)| own);
         if let Some((_, said)) = own.iter().find(|(n, _)| *n == name) {
             return said;
         }

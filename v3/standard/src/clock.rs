@@ -9,28 +9,27 @@ fn zoned(unix: u64, tz: &TimeZone) -> Option<ZonedDateTime> {
     Timestamp::from_second(i64::try_from(unix).ok()?).ok().map(|t| t.to_zoned_datetime(tz.clone()))
 }
 
+/// The words of a language say how it tells the time: one whose morning is `{}` alone
+/// has a day of 24 hours, and one with a word for the hour says it alone on the hour.
 fn time_in(lang: Lang, unix: u64, tz: &TimeZone) -> String {
     let Some(z) = zoned(unix, tz) else { return String::new() };
-    let (half, hour) = (if z.hour() < 12 { "clock.am" } else { "clock.pm" }, (z.hour() + 11) % 12 + 1);
-    match lang {
-        Lang::En | Lang::Added(_) => say(lang, half, &[&say(lang, "clock.minute", &[&hour.to_string(), &format!("{:02}", z.minute())])]),
-        Lang::Ko if z.minute() == 0 => say(lang, half, &[&say(lang, "clock.hour", &[&hour.to_string()])]),
-        Lang::Ko => say(lang, half, &[&say(lang, "clock.minute", &[&hour.to_string(), &z.minute().to_string()])]),
-    }
+    let halves = tr(lang, "clock.am") != "{}";
+    let hour = if halves { (z.hour() + 11) % 12 + 1 } else { z.hour() };
+    let hour = if matches!(lang, Lang::De | Lang::Eo | Lang::Fr | Lang::Ru | Lang::Hans) { format!("{hour:02}") } else { hour.to_string() };
+    let time = if z.minute() == 0 && tr(lang, "clock.hour") != "{}" {
+        say(lang, "clock.hour", &[&hour])
+    } else {
+        let minute = if lang == Lang::Ko { z.minute().to_string() } else { format!("{:02}", z.minute()) };
+        say(lang, "clock.minute", &[&hour, &minute])
+    };
+    say(lang, if z.hour() < 12 { "clock.am" } else { "clock.pm" }, &[&time])
 }
 
 fn date_in(lang: Lang, unix: u64, now: u64, tz: &TimeZone) -> String {
     let (Some(z), Some(n)) = (zoned(unix, tz), zoned(now, tz)) else { return String::new() };
-    let day = match lang {
-        Lang::En | Lang::Added(_) => say(lang, "clock.date", &[&z.strftime("%b").to_string(), &z.day().to_string()]),
-        Lang::Ko => say(lang, "clock.date", &[&z.month().to_string(), &z.day().to_string()]),
-    };
-    if z.year() == n.year() {
-        day
-    } else {
-        let year = z.year().to_string();
-        say(lang, "clock.year", &if lang != Lang::Ko { [day.as_str(), &year] } else { [year.as_str(), &day] })
-    }
+    let month = usize::try_from(z.month()).ok().and_then(|m| tr(lang, "clock.months").split(' ').nth(m.checked_sub(1)?)).unwrap_or_default();
+    let day = say(lang, "clock.date", &[month, &z.day().to_string()]);
+    if z.year() == n.year() { day } else { say(lang, "clock.year", &[&day, &z.year().to_string()]) }
 }
 
 fn when_in(lang: Lang, unix: u64, now: u64, tz: &TimeZone) -> String {
@@ -80,11 +79,11 @@ pub fn span(lang: Lang, s: u64) -> String {
     }
     let (h, m) = (s / 3600, s % 3600 / 60);
     let hours = say(lang, "clock.hours", &[&h.to_string()]);
-    let minutes = if lang != Lang::Ko && m == 1 { tr(lang, "clock.one_minute").to_string() } else { say(lang, "clock.minutes", &[&m.to_string()]) };
+    let minutes = say(lang, "clock.minutes", &[&m.to_string()]);
     match (h, m) {
         (0, _) => minutes,
         (_, 0) => hours,
-        _ => format!("{hours} {minutes}"),
+        _ => [hours, minutes].join(if lang.spaced() { " " } else { "" }),
     }
 }
 
@@ -108,5 +107,18 @@ mod tests {
         assert_eq!(plain(date_in(Lang::En, t + 30 * 86_400, t, &tz)), "Jan 22, 2027");
         assert_eq!(plain(span(Lang::Ko, 19_980)), "5시간 33분");
         assert_eq!(plain(span(Lang::En, 19_980)), "5 hours 33 minutes");
+        assert_eq!(plain(span(Lang::En, 3660)), "1 hour 1 minute");
+        assert_eq!(plain(span(Lang::Ru, 19_980)), "5 часов 33 минуты");
+        assert_eq!(plain(span(Lang::Ja, 19_980)), "5時間33分");
+        let next = |lang| plain(date_in(lang, t + 30 * 86_400, t, &tz));
+        assert_eq!(next(Lang::De), "22. Januar 2027");
+        assert_eq!(next(Lang::Es), "22 de enero de 2027");
+        assert_eq!(next(Lang::Eo), "la 22-a de januaro 2027");
+        assert_eq!(next(Lang::Fr), "22 janvier 2027");
+        assert_eq!(next(Lang::Ru), "22 января 2027 г.");
+        assert_eq!([next(Lang::Ja), next(Lang::Hans), next(Lang::Ko)], ["2027年1月22日", "2027年1月22日", "2027년 1월 22일"]);
+        // The first of January, as French says it.
+        assert_eq!(plain(date_in(Lang::Fr, t + 9 * 86_400, t, &tz)), "1er janvier 2027");
+        assert_eq!([Lang::De, Lang::Hans, Lang::Hant].map(|l| plain(time_in(l, t, &tz))), ["19:12", "19:12", "下午7:12"]);
     }
 }

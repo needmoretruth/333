@@ -278,9 +278,7 @@ impl Copy {
             }
         }
         if what != What::All {
-            for (n, page) in guide::pages(&self.list.version, guide::Page::Part(what)) {
-                sheaf.put(n, page.as_bytes(), How::default())?;
-            }
+            sheaf.put(guide::NAME, guide::text(&self.list.version, guide::Page::Part(what)).as_bytes(), How::default())?;
         }
         let mut done = 0;
         for f in &files {

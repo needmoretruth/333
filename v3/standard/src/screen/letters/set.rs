@@ -98,11 +98,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, d: &mut Desk, view: &View) {
         choose(cx, d, "receipts", if receipts { "off" } else { "on" });
     }
     divider(ui, &t);
-    let held = say(lang, "letters.set.room.about", &[&bytes(f.held())]);
+    let held = say(lang, "letters.set.room.about", &[&bytes(lang, f.held())]);
     setting(ui, cx, tr(lang, "letters.set.room"), &held, |_| ());
     amounts(ui, cx, d, "room", ROOMS, f.number("room"));
     divider(ui, &t);
-    let went = say(lang, "letters.set.traffic.about", &[&bytes(f.number("sent") + f.number("taken"))]);
+    let went = say(lang, "letters.set.traffic.about", &[&bytes(lang, f.number("sent") + f.number("taken"))]);
     setting(ui, cx, tr(lang, "letters.set.traffic"), &went, |_| ());
     amounts(ui, cx, d, "traffic", DAYS, f.number("traffic"));
     divider(ui, &t);

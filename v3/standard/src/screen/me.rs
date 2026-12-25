@@ -93,7 +93,7 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
         t.look.control_sm,
         |ui| {
             if n.threes > n333_wire::MARK_STEP {
-                let tries = count(16_u64.saturating_pow(u32::from(n.threes)));
+                let tries = count(lang, 16_u64.saturating_pow(u32::from(n.threes)));
                 widgets::note(ui, RichText::new(say(lang, "name.rare", &[&tries])).size(t.look.meta).color(t.dim));
             }
         },

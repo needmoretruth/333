@@ -205,6 +205,12 @@ fn title(ui: &mut Ui, t: &Tokens, text: &str) {
     ui.add(Label::new(RichText::new(text).family(strong()).size(t.look.hero).color(t.ink)).wrap());
 }
 
+/// Whether a writing is in the window's own language: each is in English, some (`ko`) in
+/// Korean too.
+fn own(lang: Lang, ko: bool) -> bool {
+    lang == Lang::En || lang == Lang::Ko && ko
+}
+
 /// The page: the list, or the writing opened from it.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
@@ -223,10 +229,22 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         return;
     }
+    if let Some(o) = list(ui, cx) {
+        ui.data_mut(|d| d.insert_temp(open_id(), o));
+        to_top(ui);
+    }
+}
+
+/// The books of the Scripture and the other writings, and the one pressed.
+fn list(ui: &mut Ui, cx: &mut Cx<'_>) -> Option<Open> {
+    let (lang, t) = (cx.lang, cx.t);
     let mut pick = None;
     title(ui, &t, tr(lang, "read.scripture"));
     ui.add_space(8.0);
     para(ui, &t, tr(lang, "read.by"));
+    if !own(lang, true) {
+        para(ui, &t, tr(lang, "read.english"));
+    }
     ui.add_space(20.0);
     if let Some(all) = text(ui, cx, "scripture") {
         card(ui, &t, |ui| {
@@ -246,16 +264,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             if i > 0 {
                 divider(ui, &t);
             }
-            let second = if lang == Lang::Ko && !ko { tr(lang, "read.english") } else { "" };
+            let second = if own(lang, *ko) { "" } else { tr(lang, "read.english") };
             if entry(ui, &t, tr(lang, key), second) {
                 pick = Some(Open { word, part: None });
             }
         }
     });
-    if let Some(o) = pick {
-        ui.data_mut(|d| d.insert_temp(open_id(), o));
-        to_top(ui);
-    }
+    pick
 }
 
 /// One book of the Scripture, and the ways to the ones beside it.

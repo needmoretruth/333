@@ -303,7 +303,8 @@ pub(super) fn searching(ui: &mut Ui, cx: &Cx<'_>, quits: bool) -> bool {
     ui.add_space(8.0);
     wait_bar(ui, &t, share(&s));
     ui.add_space(8.0);
-    let tried = if s.tried == 0 { tr(lang, "name.starting").to_string() } else { say(lang, "name.tried", &[&count(s.tried), &super::me::threes(s.threes)]) };
+    let tried =
+        if s.tried == 0 { tr(lang, "name.starting").to_string() } else { say(lang, "name.tried", &[&count(lang, s.tried), &super::me::threes(s.threes)]) };
     ui.add(Label::new(RichText::new(tried).size(t.look.meta).color(t.dim)).wrap().selectable(false));
     // Begun again when the window opens next, where that needs nothing typed.
     let resumes = [crate::grow::SEARCH, crate::entry::SEARCH].iter().any(|f| cx.home.join(f).exists());

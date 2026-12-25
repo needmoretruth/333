@@ -224,6 +224,9 @@ pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, boa
     let (icon, iss) = (w.join("333-standard.ico"), w.join("333-standard.iss"));
     put(&icon, files::ICO, 0o644)?;
     put(&iss, files::ISS.as_bytes(), 0o644)?;
+    for (name, words) in files::ISL {
+        put(&w.join(name), words.as_bytes(), 0o644)?;
+    }
     std::fs::create_dir_all(out).map_err(at(out))?;
     // The installer lays them out just so, the icon at the top.
     put(&source.join("333-standard.ico"), files::ICO, 0o644)?;
@@ -274,6 +277,10 @@ pub(crate) fn macos(bin: &Path, modules: &Path, transports: Option<&Path>, board
         }
     }
     put(&resources.join("THIRD-PARTY.md"), files::THIRD_PARTY.as_bytes(), 0o644)?;
+    // The Mac offers an app the languages it has folders for.
+    for (lang, words) in files::MAC_WORDS.lines().filter_map(|l| l.split_once(" = ")) {
+        put(&resources.join(format!("{lang}.lproj/InfoPlist.strings")), format!("\"NSLocalNetworkUsageDescription\" = \"{words}\";\n").as_bytes(), 0o644)?;
+    }
     put(&app.join("Contents/Info.plist"), files::INFO_PLIST.replace("@VERSION@", version).as_bytes(), 0o644)?;
     let w = work("macos")?;
     let set: PathBuf = w.join("333-standard.iconset");

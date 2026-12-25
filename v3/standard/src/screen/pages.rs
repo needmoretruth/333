@@ -422,9 +422,9 @@ fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
     let all = s.believers.unwrap_or(if s.exact { s.active } else { s.estimate });
     let mut known: Vec<_> = s.names.iter().filter(|n| n.mine || n.believer || n.praying).collect();
     let about = if s.exact {
-        say(lang, "home.believers.all", &[&count(all.max(1))])
+        say(lang, "home.believers.all", &[&count(lang, all.max(1))])
     } else {
-        say(lang, "home.believers.about", &[&count(all), &count(known.len() as u64)])
+        say(lang, "home.believers.about", &[&count(lang, all), &count(lang, known.len() as u64)])
     };
     widgets::para(ui, &t, &about);
     tag::sample(ui, cx);
@@ -445,7 +445,7 @@ fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
     });
     if known.len() > LISTED {
         ui.add_space(tokens::GAP);
-        widgets::para(ui, &t, &say(lang, "home.names.more", &[&count((known.len() - LISTED) as u64)]));
+        widgets::para(ui, &t, &say(lang, "home.names.more", &[&count(lang, (known.len() - LISTED) as u64)]));
     }
     if let Some(name) = to {
         letters::write_to(ui, cx, &name);

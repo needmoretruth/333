@@ -35,6 +35,16 @@ CloseApplications=yes
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+; These three lie beside this script (languages/). Windows of another Chinese region
+; takes the first of the two, so the one Hong Kong and Macau read is first.
+Name: "zhHant"; MessagesFile: "ChineseTraditional.isl"
+Name: "zhHans"; MessagesFile: "ChineseSimplified.isl"
+Name: "eo"; MessagesFile: "Esperanto.isl"
 
 ; The modules of the version before, whose names carry its number.
 [InstallDelete]

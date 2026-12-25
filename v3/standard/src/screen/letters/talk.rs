@@ -135,9 +135,11 @@ fn call(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, name: &str) {
     let (lang, t) = (cx.lang, cx.t);
     let mut w = d.word.take().unwrap_or_default();
     let mut done = false;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = tokens::GAP;
-        let wide = (ui.available_width() - widgets::button_width(ui, &t, tr(lang, "letters.call.keep")) - tokens::GAP - 4.0).min(300.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(tokens::GAP, tokens::GAP);
+        // Beside the button where the hint has room there, over it where a narrow window has none.
+        let beside = ui.available_width() - widgets::button_width(ui, &t, tr(lang, "letters.call.keep")) - tokens::GAP - 4.0;
+        let wide = if beside < 260.0 { ui.available_width() } else { beside.min(320.0) };
         let r = widgets::field(ui, &t, &mut w, tr(lang, "letters.call.hint"), wide, 1);
         if std::mem::take(&mut d.focus) {
             r.request_focus();
@@ -266,7 +268,7 @@ fn stands(cx: &Cx<'_>, state: State, alone: bool) -> (String, String) {
         State::Waiting => of("letters.waiting"),
         State::Sending => of("letters.sending"),
         State::Carried(1) => (tr(lang, "letters.carried").into(), tr(lang, "letters.carried.one").into()),
-        State::Carried(n) => (tr(lang, "letters.carried").into(), say(lang, "letters.carried.full", &[&count(u64::from(n))])),
+        State::Carried(n) => (tr(lang, "letters.carried").into(), say(lang, "letters.carried.full", &[&count(lang, u64::from(n))])),
         // The word is all there is to say.
         State::Arrived => (tr(lang, "letters.arrived").into(), String::new()),
         State::GaveUp => of("letters.gave_up"),
@@ -341,7 +343,7 @@ fn words(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, l: &Letter, (text, more): (&str
 fn file(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, l: &Letter, (name, size): (&str, u64), whole: f32) {
     let t = cx.t;
     let label = |text: &str, size: f32, colour: Color32| super::cut(ui, text, FontId::proportional(size), colour, most(whole) - 2.0 * PAD.x - 34.0);
-    let (g, about) = (label(name, t.look.text, t.ink), label(&bytes(size), t.look.meta, t.dim));
+    let (g, about) = (label(name, t.look.text, t.ink), label(&bytes(cx.lang, size), t.look.meta, t.dim));
     let wide = 34.0 + g.size().x.max(about.size().x) + 2.0 * PAD.x;
     let tall = g.size().y + about.size().y + 2.0 * PAD.y + 2.0;
     let rect = boxed(ui, cx, l, whole, vec2(wide, tall)).shrink2(PAD);
@@ -397,7 +399,8 @@ fn under(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, l: &Letter, latest: bool, whole
         if dots(ui, &t, d.acts == Some(l.n), tr(lang, "letters.more")) {
             d.acts = if d.acts == Some(l.n) { None } else { Some(l.n) };
         }
-        ui.add(Label::new(RichText::new(said).size(12.5).color(t.dim)).selectable(false));
+        // A narrow window has room for two lines of it, not for one that long.
+        ui.add(Label::new(RichText::new(said).size(12.5).color(t.dim)).selectable(false).wrap());
     });
     if d.acts == Some(l.n) {
         side(ui, whole, l.out, |ui| {

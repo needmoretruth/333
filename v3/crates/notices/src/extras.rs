@@ -21,7 +21,7 @@ pub(crate) struct Extra {
 }
 
 /// Every work of [`Extra`], in the order the file lists them.
-pub(crate) const EXTRAS: [Extra; 9] = [
+pub(crate) const EXTRAS: [Extra; 14] = [
     Extra {
         name: "Galmuri",
         version: "glyphs at 13 rows",
@@ -45,10 +45,24 @@ pub(crate) const EXTRAS: [Extra; 9] = [
     },
     Extra {
         name: "IBM Plex Sans",
-        version: "Latin, instances at weight 400, 500 and 600",
+        version: "1.1.0 (github.com/IBM/plex); regular, medium, semibold",
         licence: "OFL-1.1",
-        carried: "333 Standard: the window's Latin text, the NMT ecosystem's face",
+        carried: "333 Standard: the window's Latin, Cyrillic and Greek text, the NMT ecosystem's face",
         text: "standard/fonts/LICENSE-IBMPlexSans.txt",
+    },
+    Extra {
+        name: "IBM Plex Sans Arabic, Hebrew, Thai, Devanagari",
+        version: "1.1.0 (github.com/IBM/plex); regular",
+        licence: "OFL-1.1",
+        carried: "333 Standard: letters and names believers write in these scripts",
+        text: "standard/fonts/LICENSE-IBMPlexSans.txt",
+    },
+    Extra {
+        name: "IBM Plex Sans JP",
+        version: "3.0.0 (github.com/IBM/plex); regular whole, medium and semibold with the letters of the window",
+        licence: "OFL-1.1",
+        carried: "333 Standard: the window's Japanese, and what believers write in it",
+        text: "standard/fonts/LICENSE-IBMPlexSansJP.txt",
     },
     Extra {
         name: "IBM Plex Sans KR",
@@ -58,11 +72,32 @@ pub(crate) const EXTRAS: [Extra; 9] = [
         text: "standard/fonts/LICENSE-IBMPlexSansKR.txt",
     },
     Extra {
+        name: "IBM Plex Sans SC",
+        version: "1.1.0 (github.com/IBM/plex); regular whole, medium and semibold with the letters of the window",
+        licence: "OFL-1.1",
+        carried: "333 Standard: the window's Simplified Chinese, and what believers write in it",
+        text: "standard/fonts/LICENSE-IBMPlexSansSC.txt",
+    },
+    Extra {
+        name: "IBM Plex Sans TC",
+        version: "1.1.1 (github.com/IBM/plex); regular whole, medium and semibold with the letters of the window",
+        licence: "OFL-1.1",
+        carried: "333 Standard: the window's Traditional Chinese, and what believers write in it",
+        text: "standard/fonts/LICENSE-IBMPlexSansTC.txt",
+    },
+    Extra {
         name: "Liberation Mono",
         version: "2.1.5, regular",
         licence: "OFL-1.1",
         carried: "333 Standard: node names and addresses",
         text: "standard/fonts/LICENSE-LiberationMono.txt",
+    },
+    Extra {
+        name: "Noto Emoji",
+        version: "3.002 (github.com/google/fonts, ofl/notoemoji); one weight",
+        licence: "OFL-1.1",
+        carried: "333 Standard: emoji in letters and names",
+        text: "standard/fonts/LICENSE-NotoEmoji.txt",
     },
     Extra {
         name: "Orbit",

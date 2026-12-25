@@ -312,7 +312,7 @@ fn facts(cx: &Cx<'_>, pick: &Pick, r: &Record) -> Option<(String, Vec<String>)> 
             let who = match p.nodes {
                 0 => String::new(),
                 1 => tr(lang, "home.took_one").to_string(),
-                n => say(lang, "home.took", &[&count(n)]),
+                n => say(lang, "home.took", &[&count(lang, n)]),
             };
             Some((clock::when(lang, p.at, now), vec![who]))
         }
@@ -333,7 +333,7 @@ fn facts(cx: &Cx<'_>, pick: &Pick, r: &Record) -> Option<(String, Vec<String>)> 
                 }
                 lines.push(say(lang, "home.known_for", &[&rough(lang, n.seen.max(1).saturating_mul(s.net))]));
             }
-            lines.push(say(lang, "home.rounds", &[&count(n.present)]));
+            lines.push(say(lang, "home.rounds", &[&count(lang, n.present)]));
             Some((n.id.clone(), lines))
         }
     }

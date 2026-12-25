@@ -10,7 +10,7 @@ mod kept;
 
 use super::Cx;
 use super::pages::MODULE;
-use crate::catalog::{say, tr};
+use crate::catalog::{Lang, decimal, say, tr, unit};
 use crate::jobs::{Done, Job, Step};
 use crate::link::Order;
 use crate::ui::fonts::strong;
@@ -107,15 +107,20 @@ impl Here {
     }
 }
 
+/// `n` of the unit `of`.
+fn whole(lang: Lang, n: u64, of: &str) -> String {
+    format!("{} {}", crate::catalog::count(lang, n), unit(lang, of))
+}
+
 /// Bytes as the window writes them.
-pub(super) fn size(bytes: u64) -> String {
+pub(super) fn size(lang: Lang, bytes: u64) -> String {
     if bytes >= 10_000_000_000 {
-        format!("{} GB", crate::catalog::count(bytes / 1_000_000_000))
+        whole(lang, bytes / 1_000_000_000, "GB")
     } else if bytes >= 1_000_000_000 {
         // Rounded down: it says how much room is left.
-        format!("{}.{} GB", bytes / 1_000_000_000, bytes / 100_000_000 % 10)
+        format!("{} {}", decimal(lang, &format!("{}.{}", bytes / 1_000_000_000, bytes / 100_000_000 % 10)), unit(lang, "GB"))
     } else {
-        format!("{} MB", crate::catalog::count(bytes.div_ceil(1_000_000)))
+        whole(lang, bytes.div_ceil(1_000_000), "MB")
     }
 }
 
@@ -139,7 +144,8 @@ pub(super) fn trouble(cx: &Cx<'_>, said: &str, own: bool) -> String {
     let (code, about) = rest.split_once(' ').unwrap_or((rest, ""));
     // The app here, about to be exported, is not as 333 released it.
     let code = if own && code == "changed" { "own" } else { code };
-    let values: Vec<String> = if code == "room" { about.split(' ').filter_map(|n| n.parse().ok()).map(size).collect() } else { vec![about.to_string()] };
+    let values: Vec<String> =
+        if code == "room" { about.split(' ').filter_map(|n| n.parse().ok()).map(|n| size(cx.lang, n)).collect() } else { vec![about.to_string()] };
     let values: Vec<&str> = values.iter().map(String::as_str).collect();
     say(cx.lang, &super::by_way(cx, &format!("share.bad.{code}")), &values)
 }
@@ -175,8 +181,11 @@ fn working(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
     ui.add_space(4.0);
     wait_bar(ui, &cx.t, if total == 0 { 0.0 } else { done as f32 / total as f32 });
     ui.add_space(10.0);
-    let text =
-        if total == 0 { tr(cx.lang, "share.starting").to_string() } else { say(cx.lang, &format!("{}.at", step(cx, kind)), &[&size(done), &size(total)]) };
+    let text = if total == 0 {
+        tr(cx.lang, "share.starting").to_string()
+    } else {
+        say(cx.lang, &format!("{}.at", step(cx, kind)), &[&size(cx.lang, done), &size(cx.lang, total)])
+    };
     para(ui, &cx.t, &text);
     ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
 }

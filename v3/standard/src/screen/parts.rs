@@ -118,7 +118,7 @@ fn fact(cx: &Cx<'_>, name: &str) -> Option<String> {
     }
     let v = cx.snap.plugins.facts.get(name)?;
     let counts = matches!(name, "believers" | "praying" | "taken" | "neighbours" | "encrypted");
-    Some(v.parse().ok().filter(|_| counts).map_or_else(|| v.clone(), crate::catalog::count))
+    Some(v.parse().ok().filter(|_| counts).map_or_else(|| v.clone(), |n| crate::catalog::count(cx.lang, n)))
 }
 
 /// The screens plugins have at `place`, one under the other.

@@ -46,7 +46,7 @@ pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
         |ui| {
             named(ui, cx, /* i */ "nodes.title", RichText::new(tr(lang, "nodes.title")).size(t.look.text));
             ui.add_space(tokens::GAP);
-            widgets::line(ui, RichText::new(say(lang, "nodes.count", &[&count(n as u64)])).size(t.look.meta).color(t.dim));
+            widgets::line(ui, RichText::new(say(lang, "nodes.count", &[&count(lang, n as u64)])).size(t.look.meta).color(t.dim));
         },
         |ui| quiet_button(ui, &t, tr(lang, "nodes.open")).clicked(),
     );
@@ -177,7 +177,7 @@ fn remove(ui: &Ui, cx: &mut Cx<'_>) {
 /// What one more takes, as measured.
 fn cost(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let [memory, disk, day] = COST.map(bytes);
+    let [memory, disk, day] = COST.map(|n| bytes(lang, n));
     note(ui, RichText::new(say(lang, "nodes.cost", &[&memory, &disk, &day])).size(t.look.text).color(t.ink));
     ui.add_space(4.0);
     para(ui, &t, tr(lang, "nodes.cost.about"));

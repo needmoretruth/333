@@ -8,8 +8,26 @@
   <action id="dev.the333.standard.update">
     <description>Update 333 Standard</description>
     <description xml:lang="ko">333 스탠다드 업데이트</description>
+    <description xml:lang="de">333 Standard aktualisieren</description>
+    <description xml:lang="es">Actualizar 333 Standard</description>
+    <description xml:lang="eo">Ĝisdatigi 333 Standard</description>
+    <description xml:lang="fr">Mettre à jour 333 Standard</description>
+    <description xml:lang="ru">Обновить 333 Standard</description>
+    <description xml:lang="ja">333 Standardの更新</description>
+    <description xml:lang="zh_CN">更新 333 Standard</description>
+    <description xml:lang="zh_TW">更新 333 Standard</description>
+    <description xml:lang="zh_HK">更新 333 Standard</description>
     <message>333 Standard is ready to install its new version</message>
     <message xml:lang="ko">333 스탠다드의 새 버전을 설치합니다</message>
+    <message xml:lang="de">Die neue Version von 333 Standard wird installiert</message>
+    <message xml:lang="es">Se va a instalar la nueva versión de 333 Standard</message>
+    <message xml:lang="eo">La nova versio de 333 Standard estos instalita</message>
+    <message xml:lang="fr">La nouvelle version de 333 Standard va être installée</message>
+    <message xml:lang="ru">Будет установлена новая версия 333 Standard</message>
+    <message xml:lang="ja">333 Standardの新しいバージョンをインストールします</message>
+    <message xml:lang="zh_CN">将安装 333 Standard 的新版本</message>
+    <message xml:lang="zh_TW">將安裝 333 Standard 的新版本</message>
+    <message xml:lang="zh_HK">將安裝 333 Standard 的新版本</message>
     <icon_name>333-standard</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
@@ -21,8 +39,26 @@
   <action id="dev.the333.standard.change">
     <description>Go back to the version before, or have updates installed by themselves</description>
     <description xml:lang="ko">이전 버전으로 되돌리거나 자동 설치를 켜고 끄기</description>
+    <description xml:lang="de">Zur vorigen Version zurückkehren oder Updates automatisch installieren lassen</description>
+    <description xml:lang="es">Volver a la versión anterior o instalar las actualizaciones automáticamente</description>
+    <description xml:lang="eo">Reveni al la antaŭa versio aŭ ŝalti aŭtomatan instaladon de ĝisdatigoj</description>
+    <description xml:lang="fr">Revenir à la version précédente ou installer les mises à jour automatiquement</description>
+    <description xml:lang="ru">Вернуть прошлую версию или включить автоматическую установку обновлений</description>
+    <description xml:lang="ja">前のバージョンに戻す、または更新の自動インストールを切り替える</description>
+    <description xml:lang="zh_CN">恢复到之前的版本，或开关自动安装更新</description>
+    <description xml:lang="zh_TW">恢復到之前的版本，或開關自動安裝更新</description>
+    <description xml:lang="zh_HK">恢復到之前的版本，或開關自動安裝更新</description>
     <message>333 Standard needs your permission to change how it is installed</message>
     <message xml:lang="ko">333 스탠다드의 설치 상태를 바꿉니다</message>
+    <message xml:lang="de">333 Standard braucht deine Erlaubnis, um die Installation zu ändern</message>
+    <message xml:lang="es">333 Standard necesita tu permiso para cambiar su instalación</message>
+    <message xml:lang="eo">333 Standard bezonas vian permeson por ŝanĝi sian instaladon</message>
+    <message xml:lang="fr">333 Standard a besoin de votre autorisation pour modifier son installation</message>
+    <message xml:lang="ru">333 Standard просит разрешения изменить способ установки</message>
+    <message xml:lang="ja">333 Standardのインストール状態を変更します</message>
+    <message xml:lang="zh_CN">333 Standard 需要你的许可才能更改安装方式</message>
+    <message xml:lang="zh_TW">333 Standard 需要你的許可才能更改安裝方式</message>
+    <message xml:lang="zh_HK">333 Standard 需要你的許可才能更改安裝方式</message>
     <icon_name>333-standard</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>

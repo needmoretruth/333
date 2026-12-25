@@ -252,7 +252,7 @@ first byte for byte.
 
 | path | what |
 |---|---|
-| `START-HERE.html`, `START-HERE.ko.html` | how to check, install, start and hand on |
+| `START-HERE.html` | how to check, install, start and hand on, in every language of the app (until 0.333.6 also `START-HERE.ko.html`) |
 | `install/` | 333 Standard for each system |
 | `nano/` | the node and its modules for each system, with the manifests of section 3 |
 | `board/` | the ESP32-S3 images |
@@ -309,7 +309,7 @@ file <size> <SHA-256> <SHA3-256> <BLAKE2s-256> <path>
 A computer with 333 Standard and no internet holds all another of its kind needs:
 the app itself. It is handed on as the folder or zip file
 `333-<version>-app-<linux|mac|windows>-<arch>`, holding `START-HERE.html`,
-`START-HERE.ko.html`, `LICENSE`, `NOTICE` and the app: in the folder `app/`, laid out
+`LICENSE`, `NOTICE` and the app: in the folder `app/`, laid out
 as the Windows installer lays it out on every system but the Mac, where it is
 `333 Standard.app`. It runs from there. On Linux `sh app/install.sh` puts it in the
 person's own folder and in their list of apps, without a password. A node alone is

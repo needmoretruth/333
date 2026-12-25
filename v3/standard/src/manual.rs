@@ -1,5 +1,7 @@
 //! The manual the window carries: one Markdown file a page and language
-//! (`manual/en`, `manual/ko`), each written for its readers, not translated.
+//! (`manual/CODE`), each written for its readers, not translated. `manual/from.txt`
+//! marks the English page each language wrote its own after; one that says something
+//! else since is shown in English until it is written again.
 //!
 //! A page is its title, what stands under it, and its sections. A heading that
 //! ends in `<!-- KEY -->` explains the row of the window named by the catalogue
@@ -17,12 +19,34 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 /// The repository's files on the web, for a link that leaves the manual.
 const REPOSITORY: &str = "https://github.com/needmoretruth/333/blob/main/v3/spec/";
 
-/// A page's file name without its ending, and its text in English and Korean.
-type Source = (&'static str, &'static str, &'static str);
+/// A page's file name without its ending, and its text in each language of [`Lang::ALL`].
+type Source = (&'static str, [&'static str; Lang::ALL.len()]);
+
+/// The mark of each English page that the other languages wrote theirs after.
+const FROM: &str = include_str!("../manual/from.txt");
+
+/// The mark of an English page's text.
+fn mark(text: &str) -> String {
+    n333_modkit::copy::File::of("", text.as_bytes()).sha256().chars().take(16).collect()
+}
+
+/// Whether `lang` has the page `id` as it is in `english` now.
+fn has(lang: Lang, id: &str, english: &str) -> bool {
+    !lang.follows() || FROM.lines().filter_map(|l| l.split_once(' ')).any(|(page, of)| page == id && of == mark(english))
+}
+
+/// `manual/from.txt` as the English pages are now.
+#[cfg(test)]
+pub(crate) fn marks() -> String {
+    PARTS.iter().flat_map(|(_, all)| all.iter()).map(|(id, texts)| format!("{id} {}\n", mark(texts[0]))).collect()
+}
 
 macro_rules! page {
     ($id:literal) => {
-        ($id, include_str!(concat!("../manual/en/", $id, ".md")), include_str!(concat!("../manual/ko/", $id, ".md")))
+        page!($id, "en" "ko" "de" "es" "eo" "fr" "ru" "ja" "zh-Hans" "zh-Hant")
+    };
+    ($id:literal, $($code:literal)*) => {
+        ($id, [$(include_str!(concat!("../manual/", $code, "/", $id, ".md"))),*])
     };
 }
 
@@ -267,20 +291,18 @@ fn read_added(lang: Lang, a: &Added) -> Option<Page> {
 
 /// The app's own manual in `lang`, read once.
 fn own_pages(lang: Lang) -> &'static [Page] {
-    static PAGES: OnceLock<[Vec<Page>; 2]> = OnceLock::new();
-    let [en, ko] = PAGES.get_or_init(|| {
-        let read = |ko: bool| {
-            let of = |part: &'static str, (id, e, k): &Source| Page {
-                id: (*id).into(),
-                part: part.into(),
-                added: false,
-                sections: sections(if ko { k } else { e }),
-            };
-            PARTS.iter().flat_map(|(part, all)| all.iter().map(move |s| of(part, s))).collect()
+    static PAGES: [OnceLock<Vec<Page>>; Lang::ALL.len()] = [const { OnceLock::new() }; Lang::ALL.len()];
+    // One a plugin adds has no pages of ours: they are in English.
+    let at = Lang::ALL.iter().position(|l| *l == lang).unwrap_or(0);
+    let read = || {
+        let of = |part: &'static str, (id, texts): &Source| {
+            let [english, ..] = *texts;
+            let own = texts.get(at).copied().filter(|t| !t.is_empty() && has(lang, id, english));
+            Page { id: (*id).into(), part: part.into(), added: false, sections: sections(own.unwrap_or(english)) }
         };
-        [read(false), read(true)]
-    });
-    if lang == Lang::Ko { ko } else { en }
+        PARTS.iter().flat_map(|(part, all)| all.iter().map(move |s| of(part, s))).collect()
+    };
+    PAGES.get(at).map_or(&[], |p| p.get_or_init(read))
 }
 
 /// Where the row of the window named by `key` is explained: the page and the section.
@@ -313,17 +335,23 @@ fn folded(text: &str) -> Vec<(char, usize)> {
     text.char_indices().filter(|(_, c)| !c.is_whitespace()).flat_map(|(i, c)| c.to_lowercase().map(move |l| (l, i))).collect()
 }
 
+/// Whether `c` is of a script that writes a word between spaces and says nothing within
+/// it: Latin, Greek or Cyrillic. Korean, Japanese and Chinese join words.
+fn of_word(c: char) -> bool {
+    c.is_alphanumeric() && c < '\u{1100}'
+}
+
 /// Where `what` stands in `text`, spaces and capitals aside, as bytes. With
 /// `whole`, the gaps between the words asked for, words in Latin letters are found
 /// as words: "Tor" is neither in "BitTorrent" nor in "to reveal".
 fn place(text: &str, what: &[(char, usize)], whole: Option<usize>) -> Option<(usize, usize)> {
     let all = folded(text);
-    let latin = what.first().is_some_and(|x| x.0.is_ascii_alphanumeric());
+    let latin = what.first().is_some_and(|x| of_word(x.0));
     let fits = |at: usize| {
         let Some(gaps) = whole.filter(|_| latin) else { return true };
         let (Some(a), Some(z)) = (all.get(at), all.get(at + what.len() - 1)) else { return false };
         let before = text.get(..a.1).and_then(|s| s.chars().next_back());
-        !before.is_some_and(|c| c.is_ascii_alphanumeric()) && text.get(a.1..z.1).is_some_and(|s| s.matches(char::is_whitespace).count() <= gaps)
+        !before.is_some_and(of_word) && text.get(a.1..z.1).is_some_and(|s| s.matches(char::is_whitespace).count() <= gaps)
     };
     let same = |w: &[(char, usize)]| w.iter().map(|x| x.0).eq(what.iter().map(|x| x.0));
     let at = all.windows(what.len().max(1)).enumerate().find(|(at, w)| same(w) && fits(*at))?.0;
@@ -374,10 +402,10 @@ fn holding(lang: Lang, what: &[(char, usize)], whole: Option<usize>) -> Vec<Hit>
                 let from = before.char_indices().rev().nth(AROUND.0).map_or(0, |(i, _)| i);
                 let short = before.get(from..)?;
                 // From the next whole word, so it does not start in the middle of one.
-                let short = if from == 0 { short } else { short.split_once(' ').map_or(short, |(_, s)| s) };
+                let short = if from == 0 || !lang.spaced() { short } else { short.split_once(' ').map_or(short, |(_, s)| s) };
                 let end = after.char_indices().nth(AROUND.1).map_or(after.len(), |(i, _)| i);
                 let rest = after.get(..end)?;
-                let rest = if end == after.len() { rest } else { rest.rsplit_once(' ').map_or(rest, |(s, _)| s) };
+                let rest = if end == after.len() || !lang.spaced() { rest } else { rest.rsplit_once(' ').map_or(rest, |(s, _)| s) };
                 Some([short.to_string(), it.to_string(), rest.to_string()])
             });
             if let Some(around) = found {
@@ -393,20 +421,25 @@ fn holding(lang: Lang, what: &[(char, usize)], whole: Option<usize>) -> Vec<Hit>
 #[allow(clippy::indexing_slicing, clippy::unwrap_used, clippy::panic)]
 mod tests {
     // The app's own pages: what a plugin brings is its maker's to look after.
-    use super::own_pages as pages;
     use super::*;
-    use crate::catalog::{bytes, count};
+    use crate::catalog::{bytes, count, still};
 
     /// Rows of the window that need no explanation of their own: the name and
     /// the line under it say all, or another task holds their screen.
     const PLAIN: [&str; 3] = ["mod.share", "mod.arti", "tor.vpn"];
 
+    /// The pages `lang` has of its own; the others are in English.
+    fn pages(lang: Lang) -> impl Iterator<Item = &'static Page> {
+        let english = PARTS.iter().flat_map(|(_, all)| all.iter());
+        own_pages(lang).iter().zip(english).filter(move |(_, (id, texts))| has(lang, id, texts[0])).map(|(p, _)| p)
+    }
+
     fn keys(lang: Lang) -> Vec<&'static str> {
-        pages(lang).iter().flat_map(|p| p.sections.iter().filter_map(|s| s.key.as_deref())).collect()
+        own_pages(lang).iter().flat_map(|p| p.sections.iter().filter_map(|s| s.key.as_deref())).collect()
     }
 
     fn all(lang: Lang) -> impl Iterator<Item = (&'static Page, &'static Section, &'static Block)> {
-        pages(lang).iter().flat_map(|p| p.sections.iter().flat_map(move |s| s.brief.iter().chain(&s.more).map(move |b| (p, s, b))))
+        pages(lang).flat_map(|p| p.sections.iter().flat_map(move |s| s.brief.iter().chain(&s.more).map(move |b| (p, s, b))))
     }
 
     fn links(b: &Block) -> Vec<(&str, &str)> {
@@ -429,12 +462,12 @@ mod tests {
         assert_eq!(words(&s[0].brief[0]), "Short strong code.");
     }
 
-    /// Both languages have the same pages explaining the same rows in the same
-    /// order, and a keyed heading is the row's own name.
+    /// Every language has the same pages explaining the same rows in the same order, and
+    /// a keyed heading is the row's own name.
     #[test]
-    fn both_languages_explain_the_same_rows_by_their_names() {
-        assert_eq!(keys(Lang::En), keys(Lang::Ko));
+    fn every_language_explains_the_same_rows_by_their_names() {
         for lang in Lang::ALL {
+            assert_eq!(keys(Lang::En), keys(lang), "{}", lang.code());
             for p in pages(lang) {
                 assert!(!p.title().is_empty(), "{} has no title in {}", p.id, lang.code());
                 for s in &p.sections {
@@ -445,8 +478,24 @@ mod tests {
                 }
             }
         }
-        for (en, ko) in pages(Lang::En).iter().zip(pages(Lang::Ko)) {
-            assert_eq!(en.sections.len(), ko.sections.len(), "{}: a section only one language has", en.id);
+        for lang in Lang::ALL {
+            let here: Vec<&str> = pages(lang).map(|p| &*p.id).collect();
+            still(lang, "pages of the manual", &own_pages(lang).iter().map(|p| &*p.id).filter(|id| !here.contains(id)).collect::<Vec<_>>());
+            for own in pages(lang) {
+                let en = own_pages(Lang::En).iter().find(|p| p.id == own.id).unwrap();
+                assert_eq!(en.sections.len(), own.sections.len(), "{} in {}: a section only one language has", en.id, lang.code());
+                for (e, o) in en.sections.iter().zip(&own.sections) {
+                    let pictures = |s: &Section| {
+                        s.brief.iter().chain(&s.more).filter_map(|b| if let Block::Figure(f, _) = b { Some(f.clone()) } else { None }).collect::<Vec<_>>()
+                    };
+                    assert_eq!(pictures(e), pictures(o), "{} in {}: {}", en.id, lang.code(), o.title);
+                    if lang != Lang::En {
+                        for text in o.brief.iter().chain(&o.more).map(words).filter(|t| t.split(' ').count() > 4 && !t.starts_with("333-nano ")) {
+                            assert!(!e.brief.iter().chain(&e.more).any(|b| words(b) == text), "{} in {}: still in English: {text}", en.id, lang.code());
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -506,21 +555,46 @@ mod tests {
         }
     }
 
-    /// What the manual quotes of the window (「」 in Korean, "" in English) stands
-    /// in the window's words.
+    /// What the manual quotes of the window, in the quotes of its language, stands in the
+    /// window's words.
     #[test]
     fn quoted_words_are_the_windows_own() {
-        for (lang, open, close) in [(Lang::Ko, '「', '」'), (Lang::En, '"', '"')] {
+        for lang in Lang::ALL {
+            let (open, close) = match lang {
+                Lang::En | Lang::Added(_) => ('"', '"'),
+                Lang::Ko | Lang::Ja | Lang::Hant => ('「', '」'),
+                Lang::Es | Lang::Fr | Lang::Ru => ('«', '»'),
+                Lang::De | Lang::Eo => ('„', '“'),
+                Lang::Hans => ('“', '”'),
+            };
             let table: Vec<&str> = crate::catalog::texts(lang);
             for (p, _, b) in all(lang) {
                 let text = words(b);
                 let mut rest = text.as_str();
                 while let Some((_, from)) = rest.split_once(open) {
                     let Some((quoted, after)) = from.split_once(close) else { panic!("{}: an open quote in {text}", p.id) };
-                    assert!(table.contains(&quoted), "{}: the window does not say {quoted}", p.id);
+                    // French sets its quotes apart from what they hold.
+                    let quoted = quoted.trim();
+                    assert!(table.contains(&quoted), "{} in {}: the window does not say {quoted}", p.id, lang.code());
                     rest = after;
                 }
             }
+        }
+    }
+
+    /// How the manual of `lang` says a setting is on until it is turned off.
+    fn from_the_start(lang: Lang) -> &'static str {
+        match lang {
+            Lang::En | Lang::Added(_) => "on from the start",
+            Lang::Ko => "처음부터 켜져 있습니다",
+            Lang::De => "von Anfang an",
+            Lang::Es => "desde el principio",
+            Lang::Eo => "de la komenco",
+            Lang::Fr => "dès le départ",
+            Lang::Ru => "с самого начала",
+            Lang::Ja => "最初からオン",
+            Lang::Hans => "默认开启",
+            Lang::Hant => "預設開啟",
         }
     }
 
@@ -530,24 +604,27 @@ mod tests {
         let d = n333_run_std::Settings::default();
         let minutes = n333_rules::MAIN_EPOCH_SECONDS / 60;
         let days = n333_rules::ATTENDANCE_WINDOW * u64::from(n333_rules::MAIN_EPOCH_SECONDS) / 86_400;
-        let said: Vec<(&str, String)> = vec![
-            ("prayer", minutes.to_string()),
-            ("believer", days.to_string()),
-            ("believer", n333_rules::ATTENDANCE_WINDOW.to_string()),
-            ("node", count(d.watch as u64)),
-            ("node", d.neighbours.to_string()),
-            ("connection", d.neighbours.to_string()),
-            ("archive", bytes(n333_engine::SERVE_NODE)),
-            ("archive", bytes(n333_engine::SERVE_PEER)),
-            ("archive", n333_engine::HISTORY_STANDARD.to_string()),
-            ("esp32", n333_engine::WATCH_SMALL.to_string()),
-        ];
         for lang in Lang::ALL {
+            let here: Vec<&str> = pages(lang).map(|p| &*p.id).collect();
+            let said: Vec<(&str, String)> = vec![
+                ("prayer", minutes.to_string()),
+                ("believer", days.to_string()),
+                ("believer", n333_rules::ATTENDANCE_WINDOW.to_string()),
+                ("node", count(lang, d.watch as u64)),
+                ("node", d.neighbours.to_string()),
+                ("connection", d.neighbours.to_string()),
+                ("archive", bytes(lang, n333_engine::SERVE_NODE)),
+                ("archive", bytes(lang, n333_engine::SERVE_PEER)),
+                ("archive", n333_engine::HISTORY_STANDARD.to_string()),
+                ("esp32", n333_engine::WATCH_SMALL.to_string()),
+            ];
             let text = |id: &str| all(lang).filter(|(p, ..)| p.id == id).map(|(_, _, b)| words(b)).collect::<Vec<_>>().join("\n");
-            for (page, figure) in &said {
-                assert!(text(page).contains(figure.as_str()), "{page} in {} does not say {figure}", lang.code());
+            for (page, figure) in said.iter().filter(|(page, _)| here.contains(page)) {
+                // A size may stand without its idle decimal.
+                let short = figure.replace(".0", "").replace(",0", "");
+                assert!(text(page).contains(figure.as_str()) || text(page).contains(&short), "{page} in {} does not say {figure}", lang.code());
             }
-            let on = if lang == Lang::Ko { "처음부터 켜져 있습니다" } else { "on from the start" };
+            let on = from_the_start(lang);
             for (key, is) in [
                 ("set.nearby", d.nearby),
                 ("set.mainline", d.mainline_dht),
@@ -564,7 +641,11 @@ mod tests {
                 ("mod.meet", crate::modules::default_on("meet")),
             ] {
                 let (p, s) = find(lang, key).unwrap();
-                let brief = pages(lang)[p].sections[s].brief.iter().map(words).collect::<Vec<_>>().join("\n");
+                let page = &own_pages(lang)[p];
+                if !here.contains(&&*page.id) {
+                    continue;
+                }
+                let brief = page.sections[s].brief.iter().map(words).collect::<Vec<_>>().join("\n");
                 assert_eq!(brief.contains(on), is, "{key} in {}: on from the start or not", lang.code());
             }
         }
@@ -585,10 +666,10 @@ mod tests {
     #[test]
     fn a_search_finds_headings_first_and_text_whatever_the_spaces() {
         let hits = search(Lang::Ko, "역사보관");
-        assert_eq!(pages(Lang::Ko)[hits[0].page].id, "archive");
+        assert_eq!(own_pages(Lang::Ko)[hits[0].page].id, "archive");
         assert_eq!(hits[0].section, 0);
         let hits = search(Lang::En, "ONION");
-        assert!(hits.iter().any(|h| pages(Lang::En)[h.page].id == "connection" && h.around[1].eq_ignore_ascii_case("onion")));
+        assert!(hits.iter().any(|h| own_pages(Lang::En)[h.page].id == "connection" && h.around[1].eq_ignore_ascii_case("onion")));
         let tor = search(Lang::En, "tor");
         assert!(!tor.is_empty() && tor.iter().all(|h| !h.around[0].ends_with(char::is_alphabetic) && !h.around[1].contains(' ')));
         assert!(!search(Lang::En, "kill switch").is_empty() && !search(Lang::En, "killswitch").is_empty());

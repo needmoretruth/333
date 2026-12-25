@@ -12,6 +12,7 @@ use crate::ui::theme::{apply, tokens_for};
 use crate::ui::tokens::{self, Tokens};
 use crate::wear::{Next, Start, Wardrobe};
 use egui::{CentralPanel, Color32, Frame, Margin, Panel, Rect, ScrollArea, TextureHandle, TextureOptions, Ui, pos2, vec2};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -32,6 +33,11 @@ pub struct App {
     /// The fonts plugins bring for letters no look has, and those of the look they stand behind.
     added: Vec<PathBuf>,
     fonts: egui::FontDefinitions,
+    /// The faces letters on the screen asked for, and the characters looked up so far.
+    taken: Vec<&'static str>,
+    letters: HashSet<char>,
+    /// What the fonts now drawn with were put together for.
+    dressed: Option<(crate::catalog::Lang, usize, Vec<PathBuf>)>,
     begun: bool,
     /// The expert fields, and the saved settings they started from.
     draft: Draft,
@@ -69,6 +75,9 @@ impl App {
             applied: None,
             added: Vec::new(),
             fonts: egui::FontDefinitions::empty(),
+            taken: Vec::new(),
+            letters: HashSet::new(),
+            dressed: None,
             begun: false,
             draft: empty.clone(),
             draft_base: empty,
@@ -98,22 +107,49 @@ impl App {
         if let Some(look) = self.next.take() {
             (self.look, self.applied) = (look, None);
         }
-        let added = crate::plugins::fonts(&self.link.snapshot().plugins.plan);
-        let more = added != self.added;
-        self.added = added;
+        self.added = crate::plugins::fonts(&self.link.snapshot().plugins.plan);
         let Some(Next { look, fonts, backs }) = self.wardrobe.take() else {
-            if more {
-                ctx.set_fonts(fonts::behind(self.fonts.clone(), &self.added));
-                ctx.request_repaint();
-            }
+            self.dress(ctx);
             return;
         };
-        ctx.set_fonts(fonts::behind(fonts.clone(), &self.added));
         self.fonts = fonts;
+        self.dressed = None;
+        self.dress(ctx);
         let how = if look.backdrop.is_some_and(|b| b.tile) { TextureOptions::LINEAR_REPEAT } else { TextureOptions::LINEAR };
         self.backs = backs.map(|image| Some(ctx.load_texture("behind", image?, how)));
         self.next = Some(look);
         ctx.request_repaint();
+    }
+
+    /// Puts the fonts together again when the language, the letters on the screen or the
+    /// plugins ask for others. They are there from the next frame on.
+    fn dress(&mut self, ctx: &egui::Context) {
+        let now = (self.prefs.lang, self.taken.len(), self.added.clone());
+        if self.fonts.families.is_empty() || self.dressed.as_ref() == Some(&now) {
+            return;
+        }
+        if self.dressed.as_ref().is_none_or(|d| d.0 != now.0) {
+            self.letters.clear();
+        }
+        ctx.set_fonts(fonts::dressed(self.fonts.clone(), self.prefs.lang, &self.taken, &self.added));
+        self.dressed = Some(now);
+        ctx.request_repaint();
+    }
+
+    /// Takes up the faces of the letters just drawn that no font had, and draws the frame
+    /// again with them: nobody sees the empty boxes.
+    fn letters(&mut self, ctx: &egui::Context) {
+        let more = fonts::wanted(ctx, self.prefs.lang, &mut self.letters);
+        let before = self.taken.len();
+        for face in more {
+            if !self.taken.contains(&face) {
+                self.taken.push(face);
+            }
+        }
+        if self.taken.len() > before {
+            self.dress(ctx);
+            ctx.request_discard("letters of another script");
+        }
     }
 
     /// Asks for the next frame: at once while something moves or a look waits, else in
@@ -346,6 +382,9 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         self.hand_on(orders, (expert, mine), new_lang, new_theme);
+        // The next frame is drawn in the language just picked, with its face.
+        self.dress(&ctx);
+        self.letters(&ctx);
         self.change_over(&ctx, &snap);
         self.wake(&ctx, ring.is_some(), again);
     }
@@ -484,18 +523,29 @@ mod tests {
         out
     }
 
+    /// A window for each language, in its own letters.
+    fn windows() -> Vec<(Lang, egui::Context)> {
+        let one = |lang| {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            ctx.set_fonts(crate::ui::fonts::dressed(crate::ui::fonts::own(), lang, &[], &[]));
+            (lang, ctx)
+        };
+        Lang::ALL.map(one).into()
+    }
+
     #[test]
     fn every_kind_goes_with_every_other() {
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        ctx.set_fonts(crate::ui::fonts::own());
+        let windows = windows();
+        let mut turn = windows.iter().cycle();
         for (i, text) in looks().iter().enumerate() {
             let look: &'static Look = Box::leak(Box::new(file::of_text(text)));
             for (j, size) in [[1100.0, 820.0], [410.0, 700.0], [320.0, 568.0], [760.0, 480.0]].into_iter().enumerate() {
                 for (k, (snap, words)) in states().iter().enumerate().filter(|(k, _)| (i + j + k) % 5 == 0) {
-                    let (lang, dark) = (if (i + k) % 2 == 0 { Lang::En } else { Lang::Ko }, (i / 2 + j) % 2 == 0);
-                    let nodes = drawn(&ctx, look, (snap, &crate::letters::Letters::none()), lang, dark, size);
-                    let at = format!("{size:?} state {k} in\n{text}");
+                    let Some((lang, ctx)) = turn.next().map(|(l, c)| (*l, c)) else { continue };
+                    let dark = (i / 2 + j) % 2 == 0;
+                    let nodes = drawn(ctx, look, (snap, &crate::letters::Letters::none()), lang, dark, size);
+                    let at = format!("{size:?} state {k} {lang:?} in\n{text}");
                     if let Some(key) = words {
                         assert!(nodes.iter().any(|(w, ..)| w.contains(tr(lang, key))), "{key} is not said: {at}");
                     }
@@ -565,21 +615,20 @@ mod tests {
     /// gets and with text half as large again.
     #[test]
     fn letters_fit_whatever_was_written() {
-        let ctx = egui::Context::default();
-        ctx.enable_accesskit();
-        ctx.set_fonts(crate::ui::fonts::own());
+        let windows = windows();
+        let mut turn = windows.iter().cycle();
         let people = ["333a07c4b1e95d2f86a0c3b7e418fd59260ab1c7e83f4d06b952ea8c1f700aaa", "333a07c4b1e95d2f86a0c3b7e418fd59260ab1c7e83f4d06b952ea8c1f700bbb"];
         let full = crate::letters::Letters::of(letters(people));
         let empty = crate::letters::Letters::of(crate::letters::View { on: true, ..Default::default() });
         let snap = Snapshot { installed: vec![("mail".into(), "0.333.4".into())], ..states().swap_remove(0).0 };
-        for (i, text) in looks().iter().enumerate().step_by(5) {
+        for text in looks().iter().step_by(5) {
             let look: &'static Look = Box::leak(Box::new(file::of_text(text)));
             for (j, size) in [[1100.0, 820.0], [410.0, 700.0], [320.0, 568.0], [273.0, 466.0]].into_iter().enumerate() {
-                for (k, place) in screen::letters::PLACES.iter().enumerate() {
-                    let lang = if (i + j + k) % 2 == 0 { Lang::Ko } else { Lang::En };
+                for place in screen::letters::PLACES {
+                    let Some((lang, ctx)) = turn.next().map(|(l, c)| (*l, c)) else { continue };
                     for (words, letters) in [("full", &full), ("empty", &empty)] {
-                        screen::letters::stand(&ctx, place, people);
-                        for (word, pressed, rect) in drawn(&ctx, look, (&snap, letters), lang, j % 2 == 0, size) {
+                        screen::letters::stand(ctx, place, people);
+                        for (word, pressed, rect) in drawn(ctx, look, (&snap, letters), lang, j % 2 == 0, size) {
                             let there = !pressed || rect.width() < 1.0 || (rect.left() > -1.0 && rect.right() < size[0] + 1.0);
                             let word: String = word.chars().take(60).collect();
                             assert!(there, "\"{word}\" is cut off at {rect:?}: {place} {words} {size:?} {lang:?} in\n{text}");

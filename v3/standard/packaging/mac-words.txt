@@ -1,0 +1,10 @@
+en = 333 Standard runs a node that talks to other nodes, some of them on this network.
+de = 333 Standard betreibt einen Knoten, der mit anderen Knoten spricht. Einige davon sind in diesem Netzwerk.
+es = 333 Standard usa un nodo que habla con otros nodos, y algunos están en esta red.
+eo = 333 Standard funkciigas nodon, kiu parolas kun aliaj nodoj. Kelkaj el ili estas en ĉi tiu reto.
+fr = 333 Standard fait tourner un nœud qui parle à d’autres nœuds, dont certains sont sur ce réseau.
+ru = В 333 Standard работает узел, который связывается с другими узлами. Некоторые из них в этой сети.
+ja = 333 Standardはノードを動かし、ほかのノードと通信します。その一部はこのネットワークにあります。
+ko = 333 Standard는 다른 노드와 통신하는 노드를 실행합니다. 같은 네트워크에 있는 노드도 찾습니다.
+zh-Hans = 333 Standard 运行一个节点，与其他节点通信，其中一些就在这个网络里。
+zh-Hant = 333 Standard 執行一個節點，與其他節點通訊，其中一些就在這個網路裡。
