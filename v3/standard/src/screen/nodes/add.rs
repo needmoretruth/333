@@ -304,7 +304,10 @@ fn done(ui: &mut Ui, cx: &mut Cx<'_>, m: Option<&Machine>) -> bool {
     // Measured again since: more on the disk than before is the sign that it was.
     let before = ui.data(|d| d.get_temp::<[u64; 2]>(before_id()));
     let grown = m.filter(|_| !off).and_then(|m| Some([m.node?, kept(m)])).zip(before).filter(|(now, was)| now[1] > was[1]);
-    let about = grown.map_or_else(|| tr(lang, about).to_string(), |(now, was)| say(lang, "nodes.added.grown", &[was[0], now[0], was[1], now[1]].map(|n| bytes(lang, n)).each_ref().map(String::as_str)));
+    let about = grown.map_or_else(
+        || tr(lang, about).to_string(),
+        |(now, was)| say(lang, "nodes.added.grown", &[was[0], now[0], was[1], now[1]].map(|n| bytes(lang, n)).each_ref().map(String::as_str)),
+    );
     if stand(ui, &t, Work::Done, &title, &about, tr(lang, go)) {
         cx.orders.push(if off { Order::Start } else { Order::Forget(ADD) });
     }

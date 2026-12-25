@@ -167,7 +167,7 @@ pub struct Name {
     pub was: Vec<String>,
     /// The last epoch this node saw a prayer of it in, when the node says it.
     pub last: Option<u64>,
-    /// For one of this node's own: the memory and the disk it alone takes, as the node
+    /// For one of this node's own: the disk it alone takes, as the node
     /// measured them (`node-holds`).
     pub holds: Option<u64>,
 }
