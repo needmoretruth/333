@@ -185,6 +185,14 @@ impl Store {
         f.lock().ok().map(|()| f)
     }
 
+    /// The key the plugins made in this home are signed with, as others see it; `None`
+    /// until one was saved.
+    #[must_use]
+    pub fn signer(&self) -> Option<String> {
+        let seed: [u8; 32] = std::fs::read(self.dir.join("key")).ok()?.try_into().ok()?;
+        Some(n333_modkit::SourceKey::of_seed(&n333_crypto::Seed::from_bytes(seed)).text())
+    }
+
     /// The folder its files are opened in.
     #[must_use]
     pub fn open(&self, id: &str) -> PathBuf {
@@ -651,6 +659,7 @@ pub fn bundle(plan: &Plan, b: &Bundle) -> Result<(String, Vec<(String, String)>)
         more.into_iter().for_each(|(k, v)| drop(t.insert(k.into(), v)));
         modules.push(t.into());
     };
+    let called = |en: &str, ko: &str| toml::Value::Table([("en", en), ("ko", ko)].into_iter().map(|(k, v)| (k.to_string(), v.into())).collect());
     let texts = |v: Vec<String>| toml::Value::Array(v.into_iter().map(Into::into).collect());
     // The modules the user's own features started go with them, unless set by hand.
     let mut own = b.own.clone();
@@ -659,13 +668,13 @@ pub fn bundle(plan: &Plan, b: &Bundle) -> Result<(String, Vec<(String, String)>)
     }
     if !own.is_empty() {
         let set: toml::Table = own.iter().map(|(k, v)| (k.clone(), v.clone().into())).collect();
-        put("own-settings".into(), "settings", vec![("name", "Settings".into()), ("set", set.into())]);
+        put("own-settings".into(), "settings", vec![("name", called("Settings of my own", "직접 바꾼 설정")), ("set", set.into())]);
     }
     if !plan.own_away.is_empty() {
-        put("own-less".into(), "remove", vec![("name", "Without".into()), ("features", texts(plan.own_away.iter().cloned().collect()))]);
+        put("own-less".into(), "remove", vec![("name", called("Features taken out", "뺀 기능")), ("features", texts(plan.own_away.iter().cloned().collect()))]);
     }
     if !plan.kept.is_empty() {
-        put("own-kept".into(), "keep", vec![("name", "With".into()), ("features", texts(plan.kept.iter().cloned().collect()))]);
+        put("own-kept".into(), "keep", vec![("name", called("Features left in", "남긴 기능")), ("features", texts(plan.kept.iter().cloned().collect()))]);
     }
     for p in plan.plugins.iter().filter(|p| p.entry.on) {
         let Ok(o) = &p.opened else { continue };

@@ -1,26 +1,36 @@
 # Plugins <!-- plugins.title -->
 
-A plugin is one file that changes 333. It can add or change the look, the settings, pages, tools and the manual, and take away what you do not use. You install plugins and turn them off on the Plugins page of the settings.
+A plugin is one file that changes 333. It can add or change the look, the settings, pages, tools and the manual, and take away what you do not use. Switch them on and off on the Plugins page of the menu.
 
 <!-- more -->
 
-## Installing one
+## Turning one on
 
-For a plugin needmoretruth made, press "Install and apply" on the page. 333 downloads it, checks its signature and puts it on at once. The window stays open.
+Three plugins needmoretruth made come with the app, switched off.
 
-If somebody gave you a `.333plugin` file, drop it anywhere on the window. Before it is installed you see what it adds, changes and takes away. You can also look at its modules one by one and switch off the ones you do not want. A module you switched off never runs, not even once.
+- **Anon** connects through Tor, so other believers cannot see your IP address, and gives 333 another look.
+- **Letters** adds a page for writing to other believers.
+- **Light 333** leaves only what praying needs.
+
+The switch works at once, with or without the internet. A plugin that changes how you connect shows you first what will happen. Press its card to see what is in it, piece by piece, and switch off only the pieces you do not want.
+
+## Adding a file you were given
+
+Drop the `.333plugin` file anywhere on the window. Before it is added you see what it adds, changes and takes away, and you can switch off the modules you do not want. A module you switched off never runs, not even once.
 
 What comes of a plugin somebody else made is your own responsibility. Take them from people and places you trust.
 
 ## Turning one off
 
-What it changed goes back to how it was. Settings you changed yourself stay. If it moved your connection to Tor, 333 stays on Tor, because going back would show other believers your IP address. The page of the plugins shows a button to go back. If you started with a new name, the name you had comes back with it. A name you do not use stays on this computer, and the [My name](name.md) page can bring it back at any time.
+What it changed goes back to how it was. Settings you changed yourself stay. If you remove a plugin that came with the app, "Put back" brings it back.
 
-When two plugins change the same thing, the one higher in the list decides.
+If a plugin moved your connection to Tor, 333 stays on Tor, because going back would show other believers your IP address. The page of the plugins shows a button to go back. If you started with a new name, the name you had comes back with it. A name you do not use stays on this computer, and the [My name](name.md) page can bring it back at any time.
+
+When several plugins change the same thing, the one you pressed "Put this one first" on decides.
 
 ## Plugin updates <!-- plugins.updates -->
 
-333 looks for new versions of the plugins you have on, when it starts and every 333 minutes. If there is one, the plugin shows it with an "Update" button. If the window is closed, your computer shows a notice.
+The plugins that came with the app get their new version with the app. For anything newer, and for plugins somebody else made, 333 looks when it starts and every 333 minutes. If there is a new version, the plugin shows an "Update" button. If the window is closed, your computer shows a notice.
 
 What you switched on and off stays as it was. If the new version uses a permission or a feature the old one did not, 333 shows you that first and asks.
 
@@ -28,7 +38,7 @@ Turn the switch off and 333 asks nobody about plugins by itself. "Check now" sti
 
 <!-- more -->
 
-A plugin somebody else made is looked for at the address its maker wrote in it. The owner of that address can see your IP address, unless you connect through Tor or a VPN. 333 tells you the address before you install the plugin. It takes only a version signed with the same key as the one you have. A plugin without an address says "Updates only from a file." To update it, drop the new file on the window.
+A plugin somebody else made is looked for at the address its maker wrote in it. The owner of that address can see your IP address, unless you connect through Tor or a VPN. 333 tells you the address before you add the plugin. It takes only a version signed with the same key as the one you have. A plugin without an address says "Updates only from a file." To update it, drop the new file on the window.
 
 ## Install automatically <!-- plugins.auto -->
 
@@ -36,7 +46,7 @@ New versions of plugins are installed while this window is closed, and a notice 
 
 ## Previous version <!-- plugins.back -->
 
-If a new version is not what you want, open "More" on the plugin and press "Go back". What you switched on and off stays. What the plugin saved also stays as it is now. 333 does not tell you of the version you left again, only of the next one.
+If a new version is not what you want, open the plugin's card and press "Go back". What you switched on and off stays. What the plugin saved also stays as it is now. 333 does not tell you of the version you left again, only of the next one.
 
 ## What no plugin can do
 
@@ -47,15 +57,17 @@ If a new version is not what you want, open "More" on the plugin and press "Go b
 
 A plugin with an ordinary program in it is different. Like any other program on this computer, that program can read your files and go around Tor. 333 asks about it separately.
 
-## Making 333 lighter
+## Take out what you do not use <!-- plugins.features -->
 
-A feature you turn off leaves the window and does not run. Turn them off one at a time under "What 333 comes with", at the end of the page, or install a plugin that takes several away at once.
+A feature you take out leaves the window and does not run. The row is under "General" in the settings, and it puts them back too. To take several out at once, turn on **Light 333**.
 
-## Giving yours to someone
+## Giving one to someone
 
-"Save what is on as one file" makes one file with every switch as you left it. The other person installs it without the internet. Your name, addresses, affiliation and message are not in it.
+Open a plugin's card and press "Save as a file" to get that plugin as one file. The other person adds it without the internet.
 
-## Making one
+Under "Make your own", "Save what is on as one file" makes one file with every switch as you left it. Your name, addresses, affiliation and message are not in it.
+
+## Make your own <!-- plugins.make.title -->
 
 "Make a plugin" saves a folder with a sample and a guide. Give the guide to an AI, say in a sentence what you want, and it makes the plugin for you. Each time a file in the folder is saved, the window changes.
 

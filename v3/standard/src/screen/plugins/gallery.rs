@@ -1,10 +1,11 @@
-//! The plugins needmoretruth made that are not installed: a picture of each, what it changes,
+//! The plugins needmoretruth made, for an app that carries none (built from its source): a picture of each, what it changes,
 //! and one button that downloads it over the way the node goes, checks it, installs
 //! it and applies it.
 
 use super::super::Cx;
 use super::super::parts::cover;
 use super::super::share::{progress, size};
+use super::cards::SHAPE;
 use super::trouble;
 use crate::catalog::{Lang, say, tr};
 use crate::link::{GET_PLUGIN, Order};
@@ -14,9 +15,6 @@ use crate::ui::look::Hold;
 use crate::ui::tokens;
 use crate::ui::widgets::{button, card, note, panel, para, section, tag, wait_bar, wait_run};
 use egui::{CornerRadius, Label, Rect, RichText, Sense, Ui, vec2};
-
-/// The shape of a plugin's picture: a window's.
-const SHAPE: f32 = 0.5;
 
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);

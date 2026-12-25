@@ -1,26 +1,28 @@
-//! The plugins: the ones 333 made with one button each, a file somebody handed
-//! over, what is installed with its switches, what the app comes with that can be
-//! switched off, and making and saving one. What was looked into takes the page
-//! until its user has answered ([`found`]). Nothing here can be changed or hidden
-//! by a plugin.
+//! The plugins: those 333 made and those their user put in, a card each with its switch;
+//! a file somebody handed over; and the ways to a plugin's own page ([`one`]) and to making
+//! one ([`make`]). What was looked into takes the page until its user has answered
+//! ([`found`]). Nothing here can be changed or hidden by a plugin.
 
+mod cards;
+mod features;
 mod found;
 mod gallery;
-mod installed;
 mod list;
+mod make;
 mod newer;
-mod own;
+mod one;
 
 use super::Cx;
 use super::choose::{self, Chosen};
 use super::pages::{self, Page};
 use crate::catalog::{say, tr};
 use crate::link::Order;
-use crate::plugins::{Ask, Doing, Trouble};
+use crate::plugins::{Ask, Doing, Trouble, is_ours};
 use crate::ui::fonts::strong;
-use crate::ui::widgets::{self, banner, button, note, panel, para, section, wait_run};
+use crate::ui::widgets::{self, Item, banner, button, card, divider, note, panel, para, section, wait_run};
 use egui::{Id, Label, Pos2, Rect, RichText, Ui};
 use n333_plugin::names;
+use n333_plugin::store::Shown;
 use std::path::PathBuf;
 
 /// The words of a module kind's, a setting's or a feature's name in the catalogue.
@@ -47,6 +49,14 @@ pub(super) fn valued(cx: &Cx<'_>, name: &str, value: &str) -> String {
 /// Newer versions of them, among the updates of the settings.
 pub(super) use newer::kept as updates;
 
+/// What the app comes with and can do without, a page of the settings.
+pub(super) use features::show as features;
+
+/// The number of the page of the plugin `id`.
+pub(super) fn number(id: &str) -> u64 {
+    Id::unique(("plugin-of", id)).value()
+}
+
 /// A file dropped anywhere on the window that is a plugin: looked into, on this page.
 pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) -> bool {
     let ours =
@@ -65,14 +75,19 @@ fn look(ui: &Ui, cx: &mut Cx<'_>, path: &str) {
     pages::open(ui, Page::Plugins);
 }
 
-/// The page.
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
+/// One of the pages: all of them, the one of the plugin `Plug` names, or making one.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, page: Page) {
     if let Some(f) = cx.snap.plugins.found.clone() {
         found::show(ui, cx, &f);
         return;
     }
-    para(ui, &t, tr(lang, "plugins.about"));
+    if page == Page::Make {
+        make::show(ui, cx);
+        return;
+    }
+    if page == Page::Plugins {
+        para(ui, &cx.t, tr(cx.lang, "plugins.about"));
+    }
     doing(ui, cx);
     went_wrong(ui, cx);
     let back = Id::unique("plugins-back");
@@ -80,18 +95,57 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Some(top) => bring(ui, back, top, "back"),
         None => unseen(ui, back),
     }
-    if !cx.snap.plugins.plan.plugins.is_empty() {
-        section(ui, &t, tr(lang, "plugins.installed"));
+    match page {
+        Page::Plug(n) => one::show(ui, cx, n),
+        _ => all(ui, cx),
     }
-    installed::show(ui, cx);
-    newer::show(ui, cx);
+}
+
+/// The cards, and what else there is to do.
+fn all(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    one::answer(ui, cx);
+    let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
+    let carried = std::sync::Arc::clone(&cx.snap.plugins.carried);
+    let ours = |p: &&Shown| p.entry.making.is_none() && is_ours(p.entry.key.as_deref());
+    let (mut official, other): (Vec<&Shown>, Vec<&Shown>) = plan.plugins.iter().partition(ours);
+    // As the app shows them, whichever is over the other.
+    official.sort_by_key(|p| carried.iter().position(|c| c.id == p.entry.id).unwrap_or(usize::MAX));
+    let gone: Vec<_> = carried.iter().filter(|c| !plan.plugins.iter().any(|p| p.entry.id == c.id)).collect();
+    if !official.is_empty() || !gone.is_empty() {
+        section(ui, &t, tr(lang, "plugins.gallery"));
+        cards::show(ui, cx, &official);
+        if !gone.is_empty() {
+            ui.add_space(if official.is_empty() { 0.0 } else { 16.0 });
+            card(ui, &t, |ui| {
+                for (i, c) in gone.iter().enumerate() {
+                    if i > 0 {
+                        divider(ui, &t);
+                    }
+                    let item = Item::new(c.name.get(lang.code())).icon("layout-grid").about(tr(lang, "plugins.gone"));
+                    let free = cx.snap.plugins.doing.is_none();
+                    if item.with(ui, &t, |ui| button(ui, &t, tr(lang, "plugins.restore"), false, free).clicked()) {
+                        cx.orders.push(Order::Plugin(Ask::Restore(c.id.clone())));
+                    }
+                }
+            });
+        }
+    }
     // A computer kept without the internet downloads nothing: its plugins come as files.
-    if !cx.snap.offline {
+    if carried.is_empty() && !cx.snap.offline {
         gallery::show(ui, cx);
     }
+    if !other.is_empty() {
+        section(ui, &t, tr(lang, "plugins.installed"));
+        cards::show(ui, cx, &other);
+    }
     hand_over(ui, cx);
-    own::features(ui, cx);
-    own::make(ui, cx);
+    ui.add_space(16.0);
+    let made = card(ui, &t, |ui| Item::new(tr(lang, "plugins.make.title")).icon("pencil").about(tr(lang, "plugins.make.title.about")).open(ui, &t));
+    if made {
+        pages::open(ui, Page::Make);
+    }
+    newer::show(ui, cx);
 }
 
 /// What goes on now because of a plugin: in the words of what it does, never as

@@ -1,5 +1,5 @@
-//! The modules of a plugin by their groups, folded until somebody wants to see
-//! them, each with its switch, and what goes with one that is off.
+//! The modules of a plugin by their groups, those of a large one folded until somebody
+//! wants to see them, each with its switch, and what goes with one that is off.
 
 use super::super::{Cx, setting};
 use super::{named, valued};
@@ -193,7 +193,7 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, salt: &str, units: &[Unit]) -> Opti
                 divider(ui, &t);
             }
             let id = Id::unique(("plugin-group", salt, name));
-            if !(alone || group(ui, cx, id, name, held)) {
+            if !(alone || group(ui, cx, (id, units.len() <= NAMED), name, held)) {
                 continue;
             }
             for (n, u) in held.iter().enumerate() {
@@ -209,10 +209,11 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, salt: &str, units: &[Unit]) -> Opti
     out
 }
 
-/// The line that folds a group: its name, and how many of it are on.
-fn group(ui: &mut Ui, cx: &Cx<'_>, id: Id, name: &str, held: &[&Unit]) -> bool {
+/// The line that folds a group: its name, and how many of it are on. The groups of a
+/// plugin of a `few` modules are open until somebody folds them.
+fn group(ui: &mut Ui, cx: &Cx<'_>, (id, few): (Id, bool), name: &str, held: &[&Unit]) -> bool {
     let (lang, t) = (cx.lang, cx.t);
-    let open = super::super::open_state(ui, id);
+    let open = ui.data(|d| d.get_temp(id)).unwrap_or(few);
     let on = held.iter().filter(|u| u.off.is_none()).count();
     let from = ui.cursor().min;
     let wide = ui.available_width();

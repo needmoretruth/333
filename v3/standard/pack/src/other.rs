@@ -32,6 +32,43 @@ pub(crate) fn board_images(board: Option<&Path>, dest: &Path) -> Result {
     Ok(())
 }
 
+/// What a package is made of: folders, some of them left out of a package for a test.
+pub(crate) struct Carried {
+    /// The programs.
+    pub(crate) bin: PathBuf,
+    /// The signed modules.
+    pub(crate) modules: PathBuf,
+    /// The Tor bridge programs.
+    pub(crate) transports: Option<PathBuf>,
+    /// The board images.
+    pub(crate) board: Option<PathBuf>,
+    /// The signed plugins.
+    pub(crate) plugins: Option<PathBuf>,
+}
+
+/// Copies the plugins 333 made from `from` (when given), a release's folder or one `333-plugin
+/// release` made, into `dest`, the folder `plugins` beside the modules folder: their list and
+/// each plugin it names. Their pictures are inside them.
+///
+/// # Errors
+/// When the list, or a plugin it names, is missing.
+pub(crate) fn plugins(from: Option<&Path>, dest: &Path) -> Result {
+    let Some(from) = from else { return Ok(()) };
+    let list = from.join(PLUGINS);
+    let text = std::fs::read_to_string(&list).map_err(at(&list))?;
+    install(&list, &dest.join(PLUGINS), 0o644)?;
+    for id in text.lines().filter_map(|l| l.split_once(' ')).map(|(id, _)| id) {
+        let name = format!("{id}.{PLUGIN}");
+        install(&from.join(&name), &dest.join(&name), 0o644)?;
+    }
+    Ok(())
+}
+
+/// The end of a plugin's file.
+const PLUGIN: &str = "333plugin";
+/// The list of the plugins needmoretruth made (`333-plugin release`).
+pub(crate) const PLUGINS: &str = "333-plugins.txt";
+
 /// The bridge programs, each at a release tag and the commit it must be.
 const TRANSPORTS: [(&str, &str, &str); 2] = [("lyrebird", "0.10.0", "59ac7e400c38"), ("snowflake", "v2.15.4", "1c644981fb56")];
 const TRANSPORT_HOME: &str = "https://gitlab.torproject.org/tpo/anti-censorship/pluggable-transports";
@@ -199,19 +236,20 @@ fn for_compiler(path: &Path, wine: bool) -> Result<String> {
 ///
 /// # Errors
 /// When a program is missing or the compiler fails.
-pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, board: Option<&Path>, version: &str, out: &Path, iscc: &[&str]) -> Result {
+pub(crate) fn windows(of: &Carried, version: &str, out: &Path, iscc: &[&str]) -> Result {
     let w = work("windows")?;
     let source = w.join("source");
     for p in ["333-standard", "333-nano", n333_modkit::update::PROGRAM, n333_modkit::update::PLUGIN] {
-        install(&bin.join(format!("{p}.exe")), &source.join(format!("{p}.exe")), 0o755)?;
+        install(&of.bin.join(format!("{p}.exe")), &source.join(format!("{p}.exe")), 0o755)?;
     }
-    board_images(board, &source.join("esp32"))?;
-    for m in starting(modules, "333-")? {
+    board_images(of.board.as_deref(), &source.join("esp32"))?;
+    plugins(of.plugins.as_deref(), &source.join("plugins"))?;
+    for m in starting(&of.modules, "333-")? {
         if let Some(name) = m.file_name() {
             install(&m, &source.join("modules").join(name), 0o644)?;
         }
     }
-    if let Some(t) = transports {
+    if let Some(t) = &of.transports {
         for p in ["lyrebird.exe", "snowflake-client.exe"] {
             install(&t.join(p), &source.join(p), 0o755)?;
         }
@@ -254,20 +292,21 @@ pub(crate) fn windows(bin: &Path, modules: &Path, transports: Option<&Path>, boa
 ///
 /// # Errors
 /// When a program is missing or Apple's tools fail.
-pub(crate) fn macos(bin: &Path, modules: &Path, transports: Option<&Path>, board: Option<&Path>, version: &str, out: &Path) -> Result {
+pub(crate) fn macos(of: &Carried, version: &str, out: &Path) -> Result {
     std::fs::create_dir_all(out).map_err(at(out))?;
     let app = fresh(&out.join("333 Standard.app"))?;
     let (programs, resources) = (app.join("Contents/MacOS"), app.join("Contents/Resources"));
     for p in ["333-standard", "333-nano", n333_modkit::update::PROGRAM, n333_modkit::update::PLUGIN] {
-        install(&bin.join(p), &programs.join(p), 0o755)?;
+        install(&of.bin.join(p), &programs.join(p), 0o755)?;
     }
-    board_images(board, &resources.join("esp32"))?;
-    for m in starting(modules, "333-")? {
+    board_images(of.board.as_deref(), &resources.join("esp32"))?;
+    plugins(of.plugins.as_deref(), &resources.join("plugins"))?;
+    for m in starting(&of.modules, "333-")? {
         if let Some(name) = m.file_name() {
             install(&m, &resources.join("modules").join(name), 0o644)?;
         }
     }
-    if let Some(t) = transports {
+    if let Some(t) = &of.transports {
         for p in ["lyrebird", "snowflake-client"] {
             install(&t.join(p), &resources.join(p), 0o755)?;
         }
@@ -325,6 +364,28 @@ mod tests {
         for m in n333_plugin::names::modules() {
             assert!(MODULES.contains(&m), "{m} is in no package");
         }
+    }
+
+    /// The three are in every package, switched on without the internet.
+    #[test]
+    #[allow(clippy::unwrap_used, reason = "a test")]
+    fn a_package_carries_every_plugin_its_list_names() {
+        let dir = std::env::temp_dir().join(format!("n333-pack-plugins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (from, to) = (dir.join("release"), dir.join("app"));
+        std::fs::create_dir_all(&from).unwrap();
+        assert!(plugins(Some(&from), &to).is_err(), "no list");
+        std::fs::write(from.join(PLUGINS), "anon {}\nlight {}\n").unwrap();
+        for f in ["anon.333plugin", "anon.png"] {
+            std::fs::write(from.join(f), f).unwrap();
+        }
+        assert!(plugins(Some(&from), &to).is_err(), "one is missing");
+        std::fs::write(from.join("light.333plugin"), "l").unwrap();
+        plugins(Some(&from), &to).unwrap();
+        let mut names: Vec<_> = std::fs::read_dir(&to).unwrap().flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+        names.sort();
+        assert_eq!(names, [PLUGINS, "anon.333plugin", "light.333plugin"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -76,8 +76,9 @@ pub fn stand(ui: &mut Ui, t: &Tokens, how: Work, title: &str, about: &str, go: &
     })
 }
 
-/// The same in one line, for a bar: how what its buttons do goes.
-pub fn stand_line(ui: &mut Ui, t: &Tokens, how: Work, text: &str) {
+/// The same in one line, for a bar: how what its buttons do goes. `go`, underlined after
+/// it, leads to what it speaks of (empty for none): whether the line was pressed.
+pub fn stand_line(ui: &mut Ui, t: &Tokens, how: Work, text: &str, go: &str) -> bool {
     ui.spacing_mut().item_spacing.x = 10.0;
     let (at, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
     let ink = match how {
@@ -94,7 +95,20 @@ pub fn stand_line(ui: &mut Ui, t: &Tokens, how: Work, text: &str) {
         };
         logo::icon(&mut ui.new_child(UiBuilder::new().max_rect(at)), icon, 20.0, colour);
     }
-    note(ui, RichText::new(text).size(t.look.label).color(ink));
+    if go.is_empty() {
+        note(ui, RichText::new(text).size(t.look.label).color(ink));
+        return false;
+    }
+    let mut job = egui::text::LayoutJob::default();
+    let format = egui::TextFormat { font_id: egui::FontId::new(t.look.label, FontFamily::Proportional), color: ink, ..Default::default() };
+    if !text.is_empty() {
+        job.append(&format!("{text} "), 0.0, format.clone());
+    }
+    job.append(go, 0.0, egui::TextFormat { underline: egui::Stroke::new(1.0, ink), ..format });
+    let r = ui.add(egui::Label::new(job).wrap().selectable(false).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
+    super::focus_ring(ui, r.rect.expand(3.0), &r, t, t.look.small);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{text} {go}").trim()));
+    r.clicked()
 }
 
 /// A ring with a part of it lit, going round while something is being done.

@@ -279,8 +279,8 @@ until they choose it, and addresses, the affiliation and the message never do.
 
 ## 9. The plugins 333 makes (protocol)
 
-They are plugins like any other and are not in the app. Their source is `plugins/`.
-A release carries, beside the installers and named by its signed list (`modules.md`,
+They are plugins like any other: the app knows nothing of what is in them. Their source is
+`plugins/`. A release carries, beside the installers and named by its signed list (`modules.md`,
 section 6):
 
 | file | what |
@@ -289,8 +289,16 @@ section 6):
 | `ID.333plugin` | the plugin, signed with 333's first release key |
 | `ID.png`, `ID.ko.png` | its picture, and the one shown in another language |
 
-In the whole copy they are in `plugins/`, so a copy handed on brings them along. The app
-reads the list when it looks for newer versions and when its page of plugins is opened, over
-the way the node goes, and gets a plugin when its user presses the button. Both are checked against the signed list before
-the app opens them, and the plugin's own signature again after it. With no internet the
-page says how to install from a file.
+Since 0.333.8 every app carries them too, in the folder `plugins/` beside its modules: the
+list and each `ID.333plugin`, the same bytes. The app puts them into a home **switched off**,
+so one press turns one on without the internet, and:
+
+- one that is already there keeps its switches, and becomes the app's version when that is
+  the newer one; the version before stays to go back to, as after any update (section 7);
+- one its user removed is not put back by itself; the page offers to;
+- one with the same id and another maker's key is left as it is (section 2).
+
+In the whole copy they are in `plugins/` as well. The app reads the release's list when it
+looks for newer versions, over the way the node goes, and gets a newer one when its user
+presses the button or let it update by itself. List and plugin are checked against the
+signed list before the app opens them, and the plugin's own signature again after it.

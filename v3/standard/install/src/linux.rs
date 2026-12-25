@@ -88,7 +88,7 @@ fn whole(kind: Kind, version: &str) -> bool {
 /// back for them.
 fn sweep_rpm() {
     let half = |name: &str| name.rsplit_once(';').is_some_and(|(_, id)| id.len() == 8 && id.bytes().all(|b| b.is_ascii_hexdigit()));
-    for (dir, ours) in [("/usr/bin", "333-"), (LINUX_DIR, ""), ("/usr/lib/333/modules", "")] {
+    for (dir, ours) in [("/usr/bin", "333-"), (LINUX_DIR, ""), ("/usr/lib/333/modules", ""), ("/usr/lib/333/plugins", "")] {
         for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             if name.starts_with(ours) && half(&name) {

@@ -79,17 +79,17 @@ pack)
     rm -rf "$v/out"; mkdir -p "$v/out"
     # In the place of the Tor bridge programs, which nothing here runs.
     mkdir -p "$v/bridges"; for f in lyrebird snowflake-client LICENSE.lyrebird NOTICES.lyrebird; do printf "#!/bin/sh\n" > "$v/bridges/$f"; done
-    "$pack" tree "$v/bin" "$v/modules" "$v/bridges" - "$v/tree"
+    "$pack" tree "$v/bin" "$v/modules" "$v/bridges" - - "$v/tree"
     if [ "$other" = deb ]; then "$pack" deb "$v/tree" "$version" "$v/out/333.deb"; else "$pack" "$other" "$v/tree" "$version" "$v/out"; fi
     case $other in deb) name=333-standard_amd64.deb ;; rpm) name=333-standard-x86_64.rpm ;; arch) name=333-standard-x86_64.pkg.tar.zst ;; esac
     mv "$v"/out/*333* "$into/$name"
     ;;
   windows)
-    "$pack" windows "$v/bin" "$v/modules" - - "$version" "$v/out" "${ISCC:-C:/Program Files (x86)/Inno Setup 6/ISCC.exe}"
+    "$pack" windows "$v/bin" "$v/modules" - - - "$version" "$v/out" "${ISCC:-C:/Program Files (x86)/Inno Setup 6/ISCC.exe}"
     mv "$v"/out/*setup.exe "$into/333-Standard-windows-x86_64-setup.exe"
     ;;
   macos)
-    "$pack" macos "$v/bin" "$v/modules" - - "$version" "$v/app"
+    "$pack" macos "$v/bin" "$v/modules" - - - "$version" "$v/app"
     hdiutil create -volname "333 Standard" -srcfolder "$v/app" -ov -format UDZO "$into/333-Standard-macos-$arch.dmg"
     ;;
   esac

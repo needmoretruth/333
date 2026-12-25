@@ -19,8 +19,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 /// FROZEN: every installer of a release: its kind, the target it is for and its
-/// name there. The site links them by these names and the signed list holds them
-/// under `install/`.
+/// name there. An installed app finds its next version by these names, and the signed
+/// list holds them under `install/`. A release has the same files under names with the
+/// version too, for a person who downloads one (`packages.yml`).
 pub const INSTALLERS: [(Kind, &str, &str); 6] = [
     (Kind::Windows, "x86_64-windows", "333-Standard-windows-x86_64-setup.exe"),
     (Kind::Mac, "aarch64-macos", "333-Standard-macos-aarch64.dmg"),

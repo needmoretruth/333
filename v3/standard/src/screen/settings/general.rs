@@ -1,6 +1,7 @@
 //! The settings everyone looks for first: the language, the theme, keeping 333 on,
 //! and what it tells.
 
+use super::super::pages::{self, Page};
 use super::super::{Cx, letters, modules, parts, way};
 use super::place;
 use crate::catalog::{Lang, say, tr};
@@ -54,6 +55,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             }
         });
     }
+    ui.add_space(tokens::GAP * 2.0);
+    card(ui, &t, |ui| {
+        let item = Item::new(tr(lang, "plugins.features")).icon("package").about(tr(lang, "settings.features.about"));
+        if place(ui, &t, "plugins.features", |ui| item.open(ui, &t)) {
+            pages::open(ui, Page::Features);
+        }
+    });
     parts::at(ui, cx, "settings");
     if cx.has("maker") {
         super::super::maker(ui, cx);

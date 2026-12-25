@@ -1,12 +1,13 @@
-//! `n333-sign release TAG SEED DIR`: the one step of a release that needs the source
+//! `n333-sign release TAG SEED DIR PLUGINS`: the one step of a release that needs the source
 //! key, run on the machine that holds it.
 //!
 //! The release workflow (`.github/workflows/release.yml`) builds every program for
 //! every system and attaches them to a draft release. This takes them, checks that
 //! each one is a file that workflow built from that tag (GitHub's build provenance,
 //! through `gh attestation verify`) and that none is missing or extra, signs the
-//! manifest that lists them, checks it as a node would, attaches it, and starts the
-//! packages workflow, which puts the signed modules into 333 Standard; the release
+//! manifest that lists them, checks it as a node would, attaches it with the
+//! plugins 333 made (the folder PLUGINS, by `333-plugin release`), and starts the packages
+//! workflow, which puts the signed modules and plugins into 333 Standard; the release
 //! stays a draft until it is published by hand. The key never leaves this machine.
 
 use n333_crypto::Seed;
@@ -21,6 +22,9 @@ const REPO: &str = "needmoretruth/333";
 const BUILDER: &str = "needmoretruth/333/.github/workflows/release.yml";
 /// The workflow that packages 333 Standard once the manifest is signed.
 const PACKAGES: &str = "packages.yml";
+
+/// The list of the plugins 333 made, beside them.
+const PLUGINS: &str = "333-plugins.txt";
 
 /// The systems a release is built for, as manifests name them.
 pub(crate) const TARGETS: [&str; 5] = ["x86_64-linux", "aarch64-linux", "x86_64-macos", "aarch64-macos", "x86_64-windows"];
@@ -59,6 +63,29 @@ pub(crate) fn wrong(names: &[String], version: &str) -> Vec<String> {
     out
 }
 
+/// The files of the plugins 333 made in the folder `dir`: their list, each plugin it names
+/// and their pictures. The packages carry them, so they are signed before those are made.
+pub(crate) fn plugins(dir: &Path) -> Result<Vec<String>, String> {
+    let list = dir.join(PLUGINS);
+    let text = std::fs::read_to_string(&list).map_err(|e| format!("{}: {e}; packaging/release.sh makes it", list.display()))?;
+    let named: Vec<String> = text.lines().filter_map(|l| l.split_once(' ')).map(|(id, _)| format!("{id}.333plugin")).collect();
+    if named.is_empty() {
+        return Err(format!("{} names no plugin", list.display()));
+    }
+    if let Some(gone) = named.iter().find(|n| !dir.join(n).is_file()) {
+        return Err(format!("missing: {gone}"));
+    }
+    let mut out = vec![list.display().to_string()];
+    for e in std::fs::read_dir(dir).map_err(|e| e.to_string())?.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if named.contains(&name) || name.ends_with(".png") {
+            out.push(e.path().display().to_string());
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
 /// Runs `gh` with `args`; its output on success.
 fn gh(args: &[&str]) -> Result<String, String> {
     let out = Command::new("gh").args(args).output().map_err(|e| format!("gh: {e}"))?;
@@ -70,7 +97,7 @@ fn gh(args: &[&str]) -> Result<String, String> {
 }
 
 /// The whole step; what it did, line by line.
-pub(crate) fn release(tag: &str, seed: &str, dir: &str) -> Result<String, String> {
+pub(crate) fn release(tag: &str, seed: &str, dir: &str, plugins_dir: &str) -> Result<String, String> {
     let version = tag.strip_prefix('v').filter(|v| !v.is_empty()).ok_or("a tag looks like v0.11.0")?;
     let bytes = std::fs::read(seed).map_err(|e| format!("{seed}: {e}"))?;
     let seed_bytes: [u8; 32] = bytes.try_into().map_err(|_| format!("{seed}: a seed file is 32 bytes"))?;
@@ -79,6 +106,7 @@ pub(crate) fn release(tag: &str, seed: &str, dir: &str) -> Result<String, String
     if key != official {
         return Err(format!("{seed} is the seed of {}, not of the official key {}", key.short(), official.short()));
     }
+    let plugins = plugins(Path::new(plugins_dir))?;
     let folder = Path::new(dir);
     if folder.exists() && std::fs::read_dir(folder).map_err(|e| format!("{dir}: {e}"))?.next().is_some() {
         return Err(format!("{dir} is not empty; give a new folder"));
@@ -108,10 +136,10 @@ pub(crate) fn release(tag: &str, seed: &str, dir: &str) -> Result<String, String
     }
     let files: Vec<String> = [TEXT_NAME, SIG_NAME, TEXT_NAME_2, SIG_NAME_2].iter().map(|n| folder.join(n).display().to_string()).collect();
     let mut upload = vec!["release", "upload", tag];
-    upload.extend(files.iter().map(String::as_str));
+    upload.extend(files.iter().chain(&plugins).map(String::as_str));
     upload.extend(["--repo", REPO]);
     gh(&upload)?;
-    said.push(format!("{TEXT_NAME}, {SIG_NAME}, {TEXT_NAME_2} and {SIG_NAME_2} are on the release"));
+    said.push(format!("{TEXT_NAME}, {SIG_NAME}, {TEXT_NAME_2} and {SIG_NAME_2} are on the release, with {} files of the plugins", plugins.len()));
     // The workflow is taken from main and the code from the tag it is given: a fix to the
     // workflow made after the tag then still applies to this release (v0.11.0's first run
     // could not see its own draft).
@@ -132,6 +160,23 @@ mod tests {
         assert!(e.contains(&"333-nano-0.11.0-aarch64-linux".to_string()));
         assert!(e.contains(&"333-mod-tor-0.11.0-x86_64-macos".to_string()));
         assert!(!e.contains(&"333-mod-tor-0.11.0-x86_64-windows".to_string()));
+    }
+
+    #[test]
+    fn the_plugins_go_with_the_modules_and_none_is_left_out() {
+        let dir = std::env::temp_dir().join(format!("n333-sign-plugins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(plugins(&dir).is_err(), "no list");
+        std::fs::write(dir.join(PLUGINS), "anon {}\nlight {}\n").unwrap();
+        std::fs::write(dir.join("anon.333plugin"), "a").unwrap();
+        assert_eq!(plugins(&dir), Err("missing: light.333plugin".into()));
+        for f in ["light.333plugin", "anon.ko.png", "notes"] {
+            std::fs::write(dir.join(f), "x").unwrap();
+        }
+        let names: Vec<String> = plugins(&dir).unwrap().iter().map(|p| p.rsplit(['/', '\\']).next().unwrap().to_string()).collect();
+        assert_eq!(names, [PLUGINS, "anon.333plugin", "anon.ko.png", "light.333plugin"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

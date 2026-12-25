@@ -48,9 +48,10 @@ Name: "zhHant"; MessagesFile: "ChineseTraditional.isl"
 Name: "zhHans"; MessagesFile: "ChineseSimplified.isl"
 Name: "eo"; MessagesFile: "Esperanto.isl"
 
-; The modules of the version before, whose names carry its number.
+; The modules of the version before, whose names carry its number, and its plugins.
 [InstallDelete]
 Type: files; Name: "{app}\modules\*"
+Type: files; Name: "{app}\plugins\*"
 
 [Files]
 Source: "{#Source}\333-standard.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -59,6 +60,7 @@ Source: "{#Source}\333-install.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\333-plugin.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\esp32\*"; DestDir: "{app}\esp32"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#Source}\modules\*"; DestDir: "{app}\modules"; Flags: ignoreversion
+Source: "{#Source}\plugins\*"; DestDir: "{app}\plugins"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#Source}\lyrebird.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#Source}\snowflake-client.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#Source}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion skipifsourcedoesntexist
