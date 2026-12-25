@@ -1575,7 +1575,7 @@ plugins.refused.older = The plugin installed is a newer version than this file. 
 plugins.bad.not-maker = What came is not signed by the maker of the plugin you have, so it was not installed.
 plugins.bad.newest = You already have the newest version.
 plugins.bad.site = The maker's address did not answer. Try again in a while.
-update.checked.last = The last look that got an answer was {} ago.
+update.checked.last = The last check that worked was {} ago.
 
 [ko]
 app.title = 333 Standard
