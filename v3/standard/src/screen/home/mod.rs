@@ -694,7 +694,10 @@ fn presses(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words) {
             super::pages::go(ui, cx, super::pages::Page::Letters);
         }
         for (i, press) in words.presses.iter().enumerate() {
-            let (Press::Do(name, _) | Press::Ways(name)) = press;
+            let name = match press {
+                Press::Do(name, _) | Press::Ways(name) => name,
+                Press::Value(_) => "home.mend",
+            };
             if button(ui, &t, tr(lang, name), i == 0 && !words.waits, !doing).clicked() {
                 pressed(ui, cx, press);
             }
@@ -735,7 +738,9 @@ fn facts_row(ui: &mut Ui, cx: &Cx<'_>, facts: &[(&str, String)], wide: bool) {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let (place, _) = ui.allocate_exact_size(vec2(column, 24.0), Sense::hover());
-            ui.put(place, |ui: &mut Ui| ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(name(n)).selectable(false))).inner);
+            // On its own, so that the value begins where the column ends and not the word.
+            let at = UiBuilder::new().max_rect(place).layout(Layout::left_to_right(Align::Center));
+            ui.new_child(at).add(Label::new(name(n)).selectable(false));
             ui.add(Label::new(value(v)).wrap().selectable(false));
         });
     }
@@ -811,6 +816,7 @@ fn pressed(ui: &Ui, cx: &mut Cx<'_>, press: &Press) {
             cx.orders.extend(again(order));
         }
         Press::Ways(_) => way::seek(ui),
+        Press::Value(key) => super::settings::value(ui, cx, key),
     }
 }
 

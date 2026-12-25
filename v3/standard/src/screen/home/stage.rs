@@ -6,6 +6,7 @@ use super::record::Record;
 use crate::catalog::{Lang, count, fill, say, tr};
 use crate::clock;
 use crate::entry::Pick;
+use crate::link::apply::Fault;
 use crate::link::{Node, Order};
 use crate::status::{Round, Status, Touch};
 use egui::Ui;
@@ -199,6 +200,8 @@ pub(super) enum Press {
     Do(&'static str, Order),
     /// Opens the ways to connect, under this name.
     Ways(&'static str),
+    /// Goes to the node's own value of this key, which keeps it from starting.
+    Value(&'static str),
 }
 
 /// The words of the screen.
@@ -501,10 +504,23 @@ impl Words {
             Stage::NoWay => Self { presses: vec![Press::Ways("way.pick")], ..words("home.no_way", "home.no_way.under") },
             Stage::Off => Self { presses: vec![Press::Do("home.on", Order::Start)], ..words("home.off", "home.off.under") },
             Stage::Stopping => words("home.stopping", ""),
-            Stage::Failed(why) => Self { lines: vec![why.clone()], presses: vec![Press::Do("home.on", Order::Start)], ..words("home.failed", "") },
+            Stage::Failed(why) => ended(cx, why),
             Stage::Empty => words("home.empty", "home.empty.under"),
         })
     }
+}
+
+/// The words of a node that ended by itself with the last words `why`: which value does
+/// not work and the way to it, else the way to begin again and the ways to connect.
+fn ended(cx: &Cx<'_>, why: &str) -> Words {
+    let on = Press::Do("home.on", Order::Start);
+    let presses = match Fault::of(why, &cx.snap.settings) {
+        Some(Fault::File) => vec![Press::Value("set.contacts"), on],
+        Some(_) => vec![Press::Value("set.listen"), on],
+        None => vec![on, Press::Ways("home.ways")],
+    };
+    let lines = vec![super::super::apply::why_off(cx.lang, why, &cx.snap.settings)];
+    Words { title: tr(cx.lang, "home.failed").into(), lines, presses, ..Words::default() }
 }
 
 /// What stands in the way: its name, what to know of it, and the press that mends it.

@@ -449,7 +449,6 @@ fn stood(ui: &mut Ui, cx: &mut Cx<'_>, stage: &Stage) {
         s if s.alarm() == Some(true) => Work::Failed,
         _ => Work::Note,
     };
-    let under = if let Stage::Failed(why) = stage { super::apply::why_off(lang, why, &cx.snap.settings) } else { under };
     let go = press.as_ref().map_or("", |(key, _)| tr(lang, key));
     if widgets::stand(ui, &t, how, &title, &under, go)
         && let Some((_, order)) = press

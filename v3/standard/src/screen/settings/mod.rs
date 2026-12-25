@@ -293,6 +293,11 @@ fn lead(ui: &Ui, cx: &Cx<'_>, p: &Place) {
     seek(ui, p.group, if p.expert && !*cx.expert { "expert" } else { p.key });
 }
 
+/// Goes to one of the node's own values, `key`.
+pub(super) fn value(ui: &Ui, cx: &Cx<'_>, key: &'static str) {
+    seek(ui, Group::Expert, if *cx.expert { key } else { "expert" });
+}
+
 /// Draws the row where `key` is set: the field that finds things leads here, and the row
 /// is lit for a moment when it did.
 pub(super) fn place<R>(ui: &mut Ui, t: &tokens::Tokens, key: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
