@@ -876,20 +876,20 @@ mod tests {
         let mut held = Held::new(true, false);
         screen::pages::open_at(&ctx, "expert");
         let mut time = 0.0;
-        let mut frame = |held: &mut Held, snap: &Snapshot| {
+        let mut frame_in = |held: &mut Held, snap: &Snapshot, high: f32| {
             time += 0.1;
-            held.frame(&ctx, look, (snap, &letters), Lang::En, false, [1100.0, 2400.0], time, Vec::new());
+            held.frame(&ctx, look, (snap, &letters), Lang::En, false, [1100.0, high], time, Vec::new());
             time += 0.1;
-            held.frame(&ctx, look, (snap, &letters), Lang::En, false, [1100.0, 2400.0], time, Vec::new())
+            held.frame(&ctx, look, (snap, &letters), Lang::En, false, [1100.0, high], time, Vec::new())
         };
         let says = |seen: &[(String, bool, Rect)], key: &str| seen.iter().any(|w| w.0.contains(tr(Lang::En, key)));
         let at = |seen: &[(String, bool, Rect)], key: &str| seen.iter().find(|w| w.0 == tr(Lang::En, key)).map(|w| w.2.top());
-        let runs = frame(&mut held, &snap);
+        let runs = frame_in(&mut held, &snap, 2400.0);
         let place = at(&runs, "set.lookups");
         assert!(place.is_some() && says(&runs, "set.none"));
         for (applied, key) in [(Applied::Going, "set.applying"), (Applied::Back, "set.putting_back"), (Applied::Done(std::time::Instant::now()), "set.applied")]
         {
-            let seen = frame(&mut held, &Snapshot { applied, node: Node::Restarting, status: None, ..snap.clone() });
+            let seen = frame_in(&mut held, &Snapshot { applied, node: Node::Restarting, status: None, ..snap.clone() }, 2400.0);
             assert!(says(&seen, key), "{key}");
             assert_eq!(at(&seen, "set.lookups"), place, "{key}");
         }
@@ -897,11 +897,15 @@ mod tests {
         let tried = held.draft.to_settings(&snap.settings, std::path::Path::new("/h")).unwrap_or_default();
         let refused = Refused { tried, fault: Some(Fault::Elsewhere), why: String::new(), runs: true };
         let refused = Snapshot { applied: Applied::Refused(Box::new(refused)), ..snap };
-        let seen = frame(&mut held, &refused);
+        // In a window that holds only a part of the page, it is brought out from under the bar.
+        frame_in(&mut held, &refused, 820.0);
+        let seen = frame_in(&mut held, &refused, 820.0);
+        let red = seen.iter().find(|w| w.0.contains(tr(Lang::En, "set.listen.elsewhere"))).map(|w| w.2);
+        assert!(red.is_some_and(|r| r.top() > 60.0 && r.bottom() < 740.0), "{red:?}");
         assert!(says(&seen, "set.refused") && says(&seen, "set.listen.elsewhere"));
         assert!(seen.iter().any(|w| w.1 && w.0 == tr(Lang::En, "set.apply")), "and it can be tried again");
         held.draft.listen = "10.0.0.2:3333".into();
-        let seen = frame(&mut held, &refused);
+        let seen = frame_in(&mut held, &refused, 820.0);
         assert!(says(&seen, "set.undo") && !says(&seen, "set.refused") && !says(&seen, "set.listen.elsewhere"), "another value is not at fault");
     }
 }

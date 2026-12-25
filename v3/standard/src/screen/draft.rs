@@ -91,6 +91,21 @@ fn number(text: &str, (low, high): (usize, usize)) -> Option<usize> {
 }
 
 impl Wrong {
+    /// The value it is the field of.
+    #[must_use]
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Watch => "set.watch",
+            Self::Neighbours => "set.neighbours",
+            Self::History => "set.history",
+            Self::Listen => "set.listen",
+            Self::Seeds => "set.seeds",
+            Self::Mainline => "set.mainline_nodes",
+            Self::Meets => "set.meet",
+            Self::Direct => "set.direct",
+        }
+    }
+
     /// What its field should look like, for one that takes addresses: each in its own form.
     #[must_use]
     pub const fn form(self) -> &'static str {

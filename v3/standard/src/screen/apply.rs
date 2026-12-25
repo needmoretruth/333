@@ -8,7 +8,7 @@ use crate::catalog::{Lang, count, from_nano, say, tr};
 use crate::link::apply::{Applied, Fault, Refused, port};
 use crate::link::{Node, Order};
 use crate::ui::widgets::{self, Work, button};
-use egui::{Rect, Sense, Ui, UiBuilder, vec2};
+use egui::{Id, Rect, Sense, Ui, UiBuilder, vec2};
 use n333_run_std::Settings;
 
 /// How long the bar says that the values were applied, in seconds.
@@ -89,34 +89,63 @@ fn unsaved(d: &Draft, saved: &Draft) -> usize {
     .count()
 }
 
-/// What the bar says, with `n` values that are not applied.
-fn words(ui: &Ui, cx: &Cx<'_>, n: usize) -> (Option<Work>, String) {
+/// The value that stands in the way of applying them, where one is known to: it does not
+/// read, or the node did not start with it.
+fn at_fault(cx: &Cx<'_>) -> Option<&'static str> {
+    let of = |f: Fault| if f == Fault::File { "set.contacts" } else { "set.listen" };
+    cx.draft.wrong().first().map(|w| w.key()).or_else(|| refused(cx)?.fault.map(of))
+}
+
+/// Goes to the value the node did not start with, once for every time it was tried: it may
+/// stand under the bar that speaks of it.
+fn bring(ui: &Ui, cx: &Cx<'_>) {
+    let id = Id::unique("apply-brought");
+    let there = refused(cx).is_some_and(|r| r.fault.is_some());
+    let before = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(id), there));
+    if there
+        && !before
+        && let Some(key) = at_fault(cx)
+    {
+        super::settings::point(ui, key);
+    }
+}
+
+/// What the bar says, with `n` values that are not applied: how it goes, the words, and
+/// those that lead to the value at fault.
+fn words(ui: &Ui, cx: &Cx<'_>, n: usize) -> (Option<Work>, String, &'static str) {
     let lang = cx.lang;
     let said = |key: &str| tr(lang, key).to_string();
     match &cx.snap.applied {
-        Applied::Going => return (Some(Work::Running), said("set.applying")),
-        Applied::Back => return (Some(Work::Running), said("set.putting_back")),
+        Applied::Going => return (Some(Work::Running), said("set.applying"), ""),
+        Applied::Back => return (Some(Work::Running), said("set.putting_back"), ""),
         _ => {}
     }
     if let Some(r) = refused(cx) {
-        let first = tr(lang, if r.runs { "set.refused" } else { "set.refused.off" });
-        let then = if r.fault.is_some() { said("set.refused.see") } else { say(lang, "set.refused.why", &[&from_nano(lang, &r.why)]) };
-        return (Some(Work::Failed), format!("{first} {then}"));
+        let first = said(if r.runs { "set.refused" } else { "set.refused.off" });
+        if r.fault.is_some() {
+            return (Some(Work::Failed), first, tr(lang, "set.refused.see"));
+        }
+        return (Some(Work::Failed), format!("{first} {}", say(lang, "set.refused.why", &[&from_nano(lang, &r.why)])), "");
     }
     if n > 0 {
-        return if cx.draft.wrong().is_empty() { (None, say(lang, "set.unsaved", &[&count(lang, n as u64)])) } else { (Some(Work::Failed), said("set.wrong")) };
+        let all_read = cx.draft.wrong().is_empty();
+        return if all_read {
+            (None, say(lang, "set.unsaved", &[&count(lang, n as u64)]), "")
+        } else {
+            (Some(Work::Failed), String::new(), tr(lang, "set.wrong"))
+        };
     }
     if let Node::Failed(why) = &cx.snap.node {
-        return (Some(Work::Failed), format!("{} {}", tr(lang, "set.node_off"), why_off(lang, why, &cx.snap.settings)));
+        return (Some(Work::Failed), format!("{} {}", tr(lang, "set.node_off"), why_off(lang, why, &cx.snap.settings)), "");
     }
     if let Applied::Done(at) = &cx.snap.applied {
         let left = SAID - at.elapsed().as_secs_f64();
         if left > 0.0 {
             ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
-            return (Some(Work::Done), said("set.applied"));
+            return (Some(Work::Done), said("set.applied"), "");
         }
     }
-    (None, said("set.none"))
+    (None, said("set.none"), "")
 }
 
 /// The bar: what waits or goes on, and the buttons that apply the values or take them back.
@@ -126,8 +155,9 @@ pub(super) fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
     let going = cx.snap.applied.going();
     let n = if going { 0 } else { unsaved(cx.draft, &saved) };
     let ready = cx.draft.to_settings(&cx.snap.settings, cx.home).filter(|_| n > 0);
-    let (how, words) = words(ui, cx, n);
-    let (mut undo, mut apply) = (false, false);
+    bring(ui, cx);
+    let (how, words, see) = words(ui, cx, n);
+    let (mut undo, mut apply, mut seen) = (false, false, false);
     let (whole, _) = ui.allocate_exact_size(vec2(ui.available_width(), t.look.control), Sense::hover());
     let place = Rect::from_x_y_ranges(super::settings::under(ui), whole.y_range());
     let mut ui = ui.new_child(UiBuilder::new().max_rect(place));
@@ -135,7 +165,7 @@ pub(super) fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
         &mut ui,
         t.look.control,
         |ui| match how {
-            Some(how) => widgets::stand_line(ui, &t, how, &words),
+            Some(how) => seen = widgets::stand_line(ui, &t, how, &words, see),
             None => drop(widgets::note(ui, egui::RichText::new(&words).size(t.look.label).color(if n > 0 { t.ink } else { t.faint }))),
         },
         |ui| {
@@ -143,6 +173,9 @@ pub(super) fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
             undo = n > 0 && button(ui, &t, tr(lang, "set.undo"), false, true).clicked();
         },
     );
+    if seen && let Some(key) = at_fault(cx) {
+        super::settings::point(&ui, key);
+    }
     if undo {
         *cx.draft = saved;
     }

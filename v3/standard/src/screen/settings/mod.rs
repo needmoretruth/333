@@ -281,11 +281,14 @@ struct Sought {
 
 /// Goes to where `key` is set, in the group `group`, and lights it.
 pub(super) fn seek(ui: &Ui, group: Group, key: &'static str) {
-    ui.data_mut(|d| {
-        d.insert_temp(sought_id(), Sought { key, frames: 4, since: None });
-        d.remove_temp::<String>(query_id());
-    });
+    point(ui, key);
+    ui.data_mut(|d| d.remove_temp::<String>(query_id()));
     pages::open(ui, Page::Set(group));
+}
+
+/// Goes to where `key` is set on the page that is open, and lights it.
+pub(super) fn point(ui: &Ui, key: &'static str) {
+    ui.data_mut(|d| d.insert_temp(sought_id(), Sought { key, frames: 4, since: None }));
 }
 
 /// Goes to what was found: to the switch of expert mode while it is behind that.

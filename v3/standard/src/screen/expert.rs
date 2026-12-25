@@ -18,17 +18,8 @@ use egui::{Id, RichText, Ui, vec2};
 /// did not start with it.
 pub(super) fn trouble(cx: &Cx<'_>, d: &Draft, key: &str) -> Option<String> {
     let lang = cx.lang;
-    let which = match key {
-        "set.watch" => Wrong::Watch,
-        "set.neighbours" => Wrong::Neighbours,
-        "set.history" => Wrong::History,
-        "set.listen" => Wrong::Listen,
-        "set.seeds" => Wrong::Seeds,
-        "set.mainline_nodes" => Wrong::Mainline,
-        "set.meet" => Wrong::Meets,
-        "set.direct" => Wrong::Direct,
-        "set.contacts" => return apply::fault(cx, d, true),
-        _ => return None,
+    let Some(which) = d.wrong().into_iter().find(|w| w.key() == key) else {
+        return if matches!(key, "set.listen" | "set.contacts") { apply::fault(cx, d, key == "set.contacts") } else { None };
     };
     let (low, high) = match which {
         Wrong::Watch => WATCH_RANGE,
@@ -36,9 +27,6 @@ pub(super) fn trouble(cx: &Cx<'_>, d: &Draft, key: &str) -> Option<String> {
         Wrong::History => HISTORY_RANGE,
         _ => (0, 0),
     };
-    if !d.wrong().contains(&which) {
-        return if which == Wrong::Listen { apply::fault(cx, d, false) } else { None };
-    }
     Some(if high > 0 { say(lang, "set.bad_number", &[&count(lang, low as u64), &count(lang, high as u64)]) } else { tr(lang, which.form()).into() })
 }
 
