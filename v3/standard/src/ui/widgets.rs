@@ -2,8 +2,25 @@
 //! not how each thing is drawn. Each is drawn as the NMT ecosystem's shared
 //! part of the same name is on its sites (`~/nmt/ui`, `components.css`): the
 //! button, the switch, the field, the tray of choices, the list and the card.
+//!
+//! What to take when making a page:
+//! - the page's own thing to do: [`button`] with `main`; any other: [`button`]; one that
+//!   cannot be undone: [`danger_button`], and [`ask`] before it goes on
+//! - beside a value or under a list: [`quiet_button`], [`copy`], [`icon_button`]
+//! - a row of a list: [`Item`], inside a [`card`] under a [`section`]
+//! - the ways down a side: [`way`]; a field to find things: [`search`]
+//! - how a piece of work goes: [`stand`]; a value nobody should see over a shoulder:
+//!   [`secret`]; the name of a page: [`page_title`]
 
-use super::face::{Look, face, lifted_face, shadow_shapes};
+mod item;
+mod tile;
+mod work;
+pub(crate) use item::badge;
+pub use item::{Item, icon_button, page_title, search, way};
+pub use tile::{Tile, tiles};
+pub use work::{Hidden, Work, secret, stand};
+
+use super::face::{Look, lifted_face, shadow_shapes};
 use super::fonts::{medium, strong};
 use super::look::{Corner, Fill, Hold};
 use super::tokens::{self, Tokens};
@@ -80,21 +97,20 @@ pub fn switch(ui: &mut Ui, t: &Tokens, id: Id, on: bool, enabled: bool, label: &
     let p = ui.painter();
     // Towards the ink, so the white knob stays seen on it in both themes.
     let off_track = if response.hovered() && enabled { t.raised_strong.lerp_to_gamma(t.ink, 0.12) } else { t.raised_strong };
-    // Off a grey track; on the N's face edged with its deep facet, fading in as the knob slides.
+    // Off a grey track; on the ecosystem's orange, fading in as the knob slides. A part this
+    // small takes one flat colour: the N's planes read as a chipped corner on it.
     round.fill(p, rect, faded(off_track, share));
-    if how_far > 0.0 && t.look.fill == Fill::Flat {
+    if how_far > 0.0 {
         round.fill(p, rect, faded(t.seal, how_far * share));
-    } else if how_far > 0.0 {
-        let mut on = *t;
-        on.facets = t.facets.map(|c| faded(c, how_far * share));
-        on.ground = faded(t.ground, how_far * share);
-        face(p, rect, 14.0, &on, if enabled { Look::Rest } else { Look::Off });
     }
     round.line(p, rect, Stroke::new(t.look.line, faded(lerp_colour(t.control, t.seal_edge, how_far), share)), StrokeKind::Inside);
     let knob = pos2(egui::lerp(rect.left() + 14.0..=rect.right() - 14.0, how_far), rect.center().y);
     if t.look.round {
         p.circle_filled(knob + vec2(0.0, 1.0), 11.5, faded(Color32::from_black_alpha(36), share));
         p.circle_filled(knob, 11.0, faded(Color32::WHITE, share));
+        if !enabled {
+            p.circle_stroke(knob, 11.0, Stroke::new(t.look.line, faded(t.control, share)));
+        }
     } else {
         // A bar that stands at one end or the other, dark on the light of a switch that is on.
         let bar = Rect::from_center_size(knob, vec2(12.0, 18.0));
@@ -254,24 +270,33 @@ pub fn danger_button(ui: &mut Ui, t: &Tokens, text: &str, enabled: bool) -> Resp
     if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
 }
 
-/// A small quiet button, as the shared ghost button of size sm: words on no
-/// fill, the fill showing under the pointer. For a second action beside a
-/// list (show more, show fewer).
+/// A small button for a second action beside a list or a value (show more, copy,
+/// change). It stands on a ground of its own, so it reads as a button before it is
+/// pointed at: words alone do not.
 pub fn quiet_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
     let g = ui.painter().layout_no_wrap(text.into(), FontId::new(t.look.label, medium()), t.ink);
-    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * tokens::PAD_SM, t.look.control_sm), Sense::click());
-    if response.hovered() {
-        t.look.small.fill(ui.painter(), rect, t.raised);
-    }
+    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + 2.0 * SMALL_X, t.look.control_sm), Sense::click());
+    small_ground(ui, t, rect, response.hovered());
     ui.painter().galley(rect.center() - g.size() / 2.0, g, t.ink);
     focus_ring(ui, rect, &response, t, t.look.small);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// How wide [`menu_word`] draws `text`.
-pub fn menu_width(ui: &Ui, t: &Tokens, text: &str, pad: f32) -> f32 {
-    ui.painter().layout_no_wrap(text.into(), FontId::new(t.look.label, medium()), Color32::PLACEHOLDER).size().x + 2.0 * pad
+/// The room beside the words of a small button.
+const SMALL_X: f32 = 14.0;
+
+/// What a small button stands on.
+pub(crate) fn small_ground(ui: &Ui, t: &Tokens, rect: Rect, hovered: bool) {
+    t.look.small.fill(ui.painter(), rect, if hovered { t.raised_strong } else { t.raised });
+    if !t.look.round {
+        t.look.small.line(ui.painter(), rect, Stroke::new(t.look.line, t.edge_strong), StrokeKind::Inside);
+    }
+}
+
+/// How wide [`quiet_button`] draws `text`.
+pub fn quiet_width(ui: &Ui, t: &Tokens, text: &str) -> f32 {
+    ui.painter().layout_no_wrap(text.into(), FontId::new(t.look.label, medium()), Color32::PLACEHOLDER).size().x + 2.0 * SMALL_X
 }
 
 /// A word of the header that leads to a page, brighter while its page is open.
@@ -307,21 +332,6 @@ pub fn copy_by(ui: &mut Ui, what: &str, words: (&str, &str), draw: impl FnOnce(&
         ui.ctx().copy_text(what.into());
         ui.data_mut(|d| d.insert_temp(id, now));
     }
-}
-
-/// A quiet button whose words start at the edge of the text around it: its
-/// padding stands out into the margin, where only the pointer shows it.
-pub fn edge_button(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
-    let g = ui.painter().layout_no_wrap(text.into(), FontId::new(t.look.label, medium()), t.ink);
-    let (rect, response) = ui.allocate_exact_size(vec2(g.size().x + tokens::PAD_SM, t.look.control_sm), Sense::click());
-    let shown = rect.with_min_x(rect.left() - tokens::PAD_SM);
-    if response.hovered() {
-        t.look.small.fill(ui.painter(), shown, t.raised);
-    }
-    ui.painter().galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, t.ink);
-    focus_ring(ui, shown, &response, t, t.look.small);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A box that opens a list to pick from, as the shared select: the current
@@ -444,9 +454,7 @@ pub fn option_beside(ui: &mut Ui, t: &Tokens, name: &str, about: &str, beside: &
             p.rect_filled(slot.shrink(5.0), 0.0, t.seal);
         }
     } else if picked {
-        // The N's face in a round mark, edged with the deep facet (`.nmt-radio:checked`).
-        let r = Rect::from_center_size(centre, vec2(dot, dot));
-        face(p, r, dot / 2.0, t, Look::Rest);
+        p.circle_filled(centre, dot / 2.0, t.seal);
         p.circle_stroke(centre, dot / 2.0 - 0.5, Stroke::new(1.0, t.seal_edge));
         p.circle_filled(centre, 4.0, t.on_seal);
     } else {
@@ -515,6 +523,10 @@ pub fn segments<T: Copy + PartialEq>(ui: &mut Ui, t: &Tokens, id: Id, items: &[(
         })
         .collect();
     let total = galleys.iter().map(|g| g.size().x + 24.0 + gap).sum::<f32>() - gap + 2.0 * pad;
+    // More than the window is wide, they are picked from a list.
+    if total > ui.clip_rect().width() - 2.0 * f32::from(tokens::PAGE) {
+        return pick(ui, t, "", items, current);
+    }
     let (tray, _) = ui.allocate_exact_size(vec2(total, t.look.control_sm), Sense::hover());
     t.look.knob.fill(ui.painter(), tray, t.raised);
     let inner = t.look.small;
@@ -778,6 +790,15 @@ pub fn field(ui: &mut Ui, t: &Tokens, text: &mut String, hint: &str, width: f32,
     let edit = if rows > 1 { TextEdit::multiline(text).desired_rows(rows) } else { TextEdit::singleline(text) };
     let r = ui.add(dressed(edit, t, hint, font, width));
     // A long hint (a path) is cut in the field; the pointer shows it whole.
+    if text.is_empty() && hint.chars().count() > 24 { r.on_hover_text_at_pointer(hint) } else { r }
+}
+
+/// A [`field`] with an identity of its own, for a page whose rows come and go: it goes on
+/// being typed in whatever is drawn before it.
+pub fn entry(ui: &mut Ui, t: &Tokens, id: Id, text: &mut String, hint: &str, width: f32, rows: usize) -> Response {
+    let font = FontId::new(t.look.text, FontFamily::Proportional);
+    let edit = if rows > 1 { TextEdit::multiline(text).desired_rows(rows) } else { TextEdit::singleline(text) };
+    let r = ui.add(dressed(edit.id(id), t, hint, font, width));
     if text.is_empty() && hint.chars().count() > 24 { r.on_hover_text_at_pointer(hint) } else { r }
 }
 

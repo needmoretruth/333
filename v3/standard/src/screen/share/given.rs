@@ -7,7 +7,7 @@ use super::{EXPORT, GET, Here, TAKE, find, job, refuses, runs, trouble, value, w
 use crate::catalog::{say, tr};
 use crate::jobs::Done;
 use crate::ui::fonts::strong;
-use crate::ui::widgets::{button, edge_button, field, note, panel, para, section};
+use crate::ui::widgets::{button, field, note, panel, para, quiet_button, section};
 use egui::{Id, Label, RichText, Ui};
 
 /// Checks what lies at `path` and keeps what is genuine.
@@ -80,7 +80,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, here: &Here) {
             typed(ui, cx);
         } else {
             ui.add_space(6.0);
-            by_hand = edge_button(ui, &t, tr(lang, "share.by_hand")).clicked();
+            by_hand = quiet_button(ui, &t, tr(lang, "share.by_hand")).clicked();
         }
         ui.min_rect()
     });

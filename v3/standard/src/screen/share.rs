@@ -13,7 +13,6 @@ use super::pages::MODULE;
 use crate::catalog::{Lang, decimal, say, tr, unit};
 use crate::jobs::{Done, Job, Step};
 use crate::link::Order;
-use crate::ui::fonts::strong;
 use crate::ui::tokens;
 use crate::ui::widgets::{card, para, wait_bar};
 use egui::{Id, Label, RichText, Ui};
@@ -237,8 +236,6 @@ fn look(ui: &Ui, cx: &mut Cx<'_>) -> Option<Here> {
 /// The page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add(Label::new(RichText::new(tr(lang, "share.title")).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
-    ui.add_space(8.0);
     para(ui, &t, tr(lang, "share.lede"));
     let Some(here) = look(ui, cx) else {
         failed(ui, cx, LOOK);

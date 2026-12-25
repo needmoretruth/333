@@ -4,12 +4,13 @@
 //! helps the network most and is the user's to turn on.
 
 use super::pages::{self, Page};
+use super::settings::{Group, place};
 use super::{Cx, choose, section_explained, setting};
 use crate::catalog::{Lang, bytes, say, tr};
 use crate::link::{Node, Order};
 use crate::machine::{Ask, Machine, Part, Spare};
 use crate::ui::fonts::strong;
-use crate::ui::tokens::{self, Tokens};
+use crate::ui::tokens::Tokens;
 use crate::ui::widgets::{self, button, card, divider, para, quiet_button};
 use egui::{Color32, Id, Label, Rect, RichText, Ui, vec2};
 use std::sync::Arc;
@@ -30,16 +31,6 @@ const YEAR: u64 = 24 * MB;
 /// And for each name in its first year, the copy too: 27 bytes for the rounds it
 /// prayed in, 200 for its keys and its newest value, which do not grow.
 const YEAR_OF_A_NAME: u64 = 460;
-
-/// The row of the settings that leads here.
-pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(t.look.gap_card);
-    let press = |ui: &mut Ui| button(ui, &t, tr(lang, "machine.open"), false, true).clicked();
-    if card(ui, &t, |ui| setting(ui, cx, tr(lang, "machine.title"), tr(lang, "machine.about"), press)) {
-        pages::open(ui, Page::Machine);
-    }
-}
 
 /// The colours of `parts`, the largest first: the oranges from the deepest for those
 /// the bar shows, and one grey for the rest, too thin to be told apart in it.
@@ -71,7 +62,7 @@ fn part(ui: &mut Ui, cx: &Cx<'_>, shade: Color32, [name, about]: [&str; 2], n: u
     let t = cx.t;
     ui.add_space(9.0);
     let size = ui.painter().layout_no_wrap(bytes(cx.lang, n), egui::FontId::proportional(t.look.text), t.ink);
-    let word = see.map_or(0.0, |w| widgets::menu_width(ui, &t, w, tokens::PAD_SM));
+    let word = see.map_or(0.0, |w| widgets::quiet_width(ui, &t, w) + 10.0);
     let (left, right, top) = (ui.cursor().left(), ui.cursor().left() + ui.available_width(), ui.cursor().top());
     ui.painter().rect_filled(Rect::from_min_size(egui::pos2(left, top + 6.0), vec2(12.0, 12.0)), 0.0, shade);
     let wide = right - left - 22.0 - size.size().x - word - 14.0;
@@ -91,7 +82,7 @@ fn part(ui: &mut Ui, cx: &Cx<'_>, shade: Color32, [name, about]: [&str; 2], n: u
     let middle = top + size.size().y / 2.0;
     ui.painter().galley(at, size, t.ink);
     let pressed = see.is_some_and(|w| {
-        let place = Rect::from_center_size(egui::pos2(at.x - word / 2.0 - 2.0, middle), vec2(word, t.look.control_sm));
+        let place = Rect::from_center_size(egui::pos2(at.x - word / 2.0 - 5.0, middle), vec2(word - 10.0, t.look.control_sm));
         // Beside the row, not after it: the parent's cursor stays under the words.
         quiet_button(&mut ui.new_child(egui::UiBuilder::new().max_rect(place)), &t, w).clicked()
     });
@@ -155,10 +146,10 @@ fn memory(ui: &mut Ui, cx: &Cx<'_>, m: &Machine) {
 /// The page a part of the disk is decided on, when there is one.
 fn page_of(cx: &Cx<'_>, p: Part) -> Option<Page> {
     match p {
-        Part::Share => (pages::carried(cx) && cx.has("share")).then_some(Page::Share),
+        Part::Share => (pages::carried(cx) && cx.has("share")).then_some(Page::Set(Group::Share)),
         Part::Letters => super::letters::on(cx).then_some(Page::Letters),
         Part::Plugins => Some(Page::Plugins),
-        Part::Updates => cx.has("update").then_some(Page::Update),
+        Part::Updates => cx.has("update").then_some(Page::Set(Group::Updates)),
         Part::Own => Some(Page::Backup).filter(|_| cx.snap.has_identity),
         _ => None,
     }
@@ -291,10 +282,7 @@ pub(super) fn whole_history(ui: &mut Ui, cx: &mut Cx<'_>) {
 
 /// The page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    let title = RichText::new(tr(lang, "machine.title")).family(strong()).size(t.look.hero).color(t.ink);
-    ui.add(Label::new(title).selectable(false));
-    ui.add_space(tokens::GAP);
+    let t = cx.t;
     let (id, now) = (Id::unique("machine-looked"), ui.input(|i| i.time));
     if now - ui.data(|d| d.get_temp::<f64>(id)).unwrap_or(f64::MIN) >= EVERY {
         ui.data_mut(|d| d.insert_temp(id, now));
@@ -306,8 +294,14 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         widgets::wait_run(ui, &t);
         return;
     };
-    memory(ui, cx, &m);
-    disk(ui, cx, &m);
-    spare(ui, cx, &m);
-    whole_history(ui, cx);
+    place(ui, &t, "machine.memory", |ui| memory(ui, cx, &m));
+    place(ui, &t, "machine.disk", |ui| disk(ui, cx, &m));
+    place(ui, &t, "machine.spare", |ui| spare(ui, cx, &m));
+    place(ui, &t, "mod.archive", |ui| {
+        whole_history(ui, cx);
+        if cx.has("archive") && cx.snap.installed.iter().any(|(n, _)| n == "archive") {
+            ui.add_space(t.look.gap_card);
+            card(ui, &t, |ui| super::modules::module_row(ui, cx, "archive"));
+        }
+    });
 }

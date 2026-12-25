@@ -113,7 +113,7 @@ fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, [are
         Pick::Prayer(i) => board.prayer(&own, shown, *i),
     });
     board.draw(&scene.graph, &own, shown);
-    if response.has_focus() && scene.picked.is_none() {
+    if super::framed(ui, &response, scene) {
         t.look.card.line(&p, area.shrink(3.0), egui::Stroke::new(1.0, t.ring.gamma_multiply(0.5)), egui::StrokeKind::Inside);
     }
     if let (Some(pick), Some(at)) = (&pick, board.pointed) {
@@ -199,7 +199,7 @@ fn wide(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, r: &Rec
     let top = foot - scene.words;
     let wide = 344.0_f32.min(whole * 0.34);
     let legend = ui.painter().layout(words.legend.clone(), FontId::proportional(cx.t.look.meta), cx.t.dim, wide);
-    let beside = chrome::beside(ui, cx);
+    let beside = chrome::strokes(ui, cx);
     let mut over = 0.0;
     if !beside {
         // No way down the left says whose prayers these are.
@@ -232,7 +232,7 @@ fn wide(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, r: &Rec
 /// The screen, in the window under the line of the connection.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, r: &Record, words: &Words) {
     let whole = ui.max_rect().width();
-    let clip = ui.clip_rect().height() - chrome::header_height(cx);
+    let clip = ui.clip_rect().height();
     if pages::aside(ui.ctx()) {
         wide(ui, cx, scene, look, r, words, clip);
         return;

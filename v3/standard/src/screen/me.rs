@@ -73,7 +73,7 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
     // Under a title of its own the page has said what this is.
     let first = t.look.heads == crate::ui::look::Heads::Card;
     if first {
-        let tall = widgets::tall(ui, 30.0, t.look.meta, FontFamily::Proportional);
+        let tall = widgets::tall(ui, t.look.control_sm, t.look.meta, FontFamily::Proportional);
         widgets::row(
             ui,
             tall,
@@ -81,24 +81,20 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
                 widgets::line(ui, RichText::new(tr(lang, "names.own")).size(t.look.meta).color(t.faint));
                 ask(ui, cx);
             },
-            |_| (),
+            |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
         );
     } else {
         ui.add_space(14.0);
     }
     whole(ui, cx, &n.id);
-    ui.add_space(4.0);
-    widgets::row(
-        ui,
-        t.look.control_sm,
-        |ui| {
-            if n.threes > n333_wire::MARK_STEP {
-                let tries = count(lang, 16_u64.saturating_pow(u32::from(n.threes)));
-                widgets::note(ui, RichText::new(say(lang, "name.rare", &[&tries])).size(t.look.meta).color(t.dim));
-            }
-        },
-        |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
-    );
+    if n.threes > n333_wire::MARK_STEP {
+        let tries = count(lang, 16_u64.saturating_pow(u32::from(n.threes)));
+        ui.add_space(4.0);
+        widgets::note(ui, RichText::new(say(lang, "name.rare", &[&tries])).size(t.look.meta).color(t.dim));
+    }
+    if !first {
+        widgets::row(ui, t.look.control_sm, |_| (), |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))));
+    }
     if let Some(was) = was(cx, n) {
         widgets::note(ui, RichText::new(was).size(t.look.meta).color(t.dim));
     }
@@ -107,12 +103,23 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
     }
 }
 
-/// The card, over the node's state.
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let t = cx.t;
+/// This node's name in a card of its own, where the settings of the name begin.
+pub(super) fn card(ui: &mut Ui, cx: &Cx<'_>) {
     // The first is the name; the others are its nodes ([`super::nodes`]).
+    let Some(n) = cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.own).cloned()) else { return };
+    widgets::card(ui, &cx.t, |ui| {
+        ui.add_space(10.0);
+        name(ui, cx, &n);
+        ui.add_space(14.0);
+    });
+}
+
+/// The name over its nodes: the name, what it shows the others, and the way to its backup.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
     let own = cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.own).cloned());
-    ui.add_space(f32::from(t.look.card_x));
+    ui.add_space(8.0);
+    let mut keep = false;
     widgets::card(ui, &t, |ui| {
         if let Some(n) = own {
             ui.add_space(10.0);
@@ -122,12 +129,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         if cx.has("tags") {
             super::tag::rows(ui, cx);
+            divider(ui, &t);
         }
-        super::nodes::door(ui, cx);
-        super::moving::door(ui, cx);
-        super::backup::door(ui, cx);
-        super::away::rows(ui, cx);
+        keep = widgets::Item::new(tr(lang, "settings.name")).icon("key-round").open(ui, &t);
     });
+    if keep {
+        super::pages::open(ui, super::pages::Page::Set(super::settings::Group::Name));
+    }
     super::plugins::name_trouble(ui, cx);
 }
 

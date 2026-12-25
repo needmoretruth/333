@@ -3,6 +3,7 @@
 //! it never holds the window's painter.
 
 use super::pages::{self, Page};
+use super::settings::Group;
 use super::{Cx, setting};
 use crate::link::Order;
 use crate::plugins::Ask;
@@ -207,16 +208,16 @@ fn press(ui: &Ui, cx: &mut Cx<'_>, s: &Screen, what: &str) {
 /// Opens the page of the app a button names.
 fn open(ui: &Ui, cx: &Cx<'_>, door: &str) {
     let page = match door {
-        "name" => Page::Name,
+        "name" => Page::Set(Group::Name),
         "believers" if cx.has("believers") => Page::Believers,
-        "connection" => Page::Way,
+        "connection" => Page::Set(Group::Connection),
         "settings" => Page::Settings,
         "manual" => {
             return if cx.has("manual") {
                 super::manual::go(ui.ctx(), None, 0)
             };
         }
-        _ => Page::Main,
+        _ => pages::called(door).filter(|p| pages::there(cx, *p)).unwrap_or(Page::Main),
     };
     pages::open(ui, page);
 }

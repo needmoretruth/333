@@ -8,7 +8,7 @@ It suits someone who has a server that is always on and wants 333 to depend less
 
 ## Opening one
 
-You need a fixed IP address and a port that can be reached from outside. A rented server fits better than a computer behind a home router. Set the address in expert mode, under "All commands": press "Manage" beside this module. On a server that runs only 333-nano, do it like this.
+You need a fixed IP address and a port that can be reached from outside. A rented server fits better than a computer behind a home router. Set the address in expert mode, under "All commands": press the row of this module. On a server that runs only 333-nano, do it like this.
 
 `333-nano module set meet listen IP:PORT`
 

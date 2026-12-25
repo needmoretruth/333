@@ -522,7 +522,7 @@ fn network(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<Network> {
     let id = Id::unique("first-network");
     ui.add_space(24.0);
     let mut open = super::open_state(ui, id);
-    if widgets::edge_button(ui, &t, tr(lang, "first.network")).clicked() {
+    if widgets::quiet_button(ui, &t, tr(lang, "first.network")).clicked() {
         open = !open;
         ui.data_mut(|d| d.insert_temp(id, open));
     }

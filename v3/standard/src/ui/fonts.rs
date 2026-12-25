@@ -1,7 +1,7 @@
 //! The fonts, carried inside the program (all SIL Open Font License 1.1, see
 //! `fonts/`): the NMT ecosystem's faces, as the333.dev and every NMT site draw
 //! them. IBM Plex Sans for Latin, Cyrillic and Greek text, IBM Plex Sans KR for
-//! Hangul, Liberation Mono for node names and addresses. `n333-pack fonts` builds
+//! Hangul, IBM Plex Mono for node names and addresses. `n333-pack fonts` builds
 //! them. No system font is read, so the window looks the same on every desktop.
 //!
 //! These stand in every window. The large faces of Japanese and Chinese and those of

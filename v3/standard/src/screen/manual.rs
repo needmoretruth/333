@@ -7,13 +7,13 @@
 //! and a search; the way back leaves the page where it was, since each has its
 //! own scroll.
 
+use super::Cx;
 use super::figures;
-use super::{Cx, header};
 use crate::catalog::{Lang, tr};
 use crate::manual::{self, Block, Page, Section, Span};
 use crate::ui::fonts::{medium, strong};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, button, card, divider, edge_button, field, info, quiet_button};
+use crate::ui::widgets::{self, button, card, divider, info, quiet_button};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
     Align, Context, CornerRadius, FontFamily, FontId, Frame, Id, Key, Label, Margin, Modifiers, Rect, RichText, ScrollArea, Sense, Stroke, Ui, UiBuilder,
@@ -238,6 +238,11 @@ pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
     }
 }
 
+/// Whether what it says of a row stands open beside the page.
+pub(super) fn explains(ctx: &Context) -> bool {
+    opened(ctx).is_some()
+}
+
 /// Shuts the manual, for a page of the header.
 pub(super) fn leave(ctx: &Context) {
     if reading(ctx) {
@@ -271,6 +276,7 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
     let Some(r) = ctx.data(|d| d.get_temp::<Reader>(reader_id())) else { return };
     let Some(at) = r.been.last().copied() else { return };
+    ui.spacing_mut().item_spacing.y = 0.0;
     let edge = f32::from(tokens::PAGE);
     // Beside the ways down the left it begins where every page does.
     let begin = super::chrome::beside(ui, cx).then(|| f32::from(super::side(ctx.content_rect().width())));
@@ -278,16 +284,9 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
     if room >= if begin.is_some() { BOTH - 20.0 } else { BOTH } {
         let whole = (CONTENTS + 56.0 + LINE).min(room);
         let left = ui.max_rect().left() + begin.unwrap_or((ui.available_width() - whole) / 2.0);
-        let (top, bottom) = (ui.max_rect().top(), ui.max_rect().bottom());
-        // The header stands where it does on every other page.
-        let side = f32::from(super::side(ui.available_width()));
-        let span = Rect::from_min_max(pos2(ui.max_rect().left() + side, top), pos2(ui.max_rect().right() - side, bottom));
-        let mut head = ui.new_child(UiBuilder::new().id_salt("manual-head").max_rect(span));
-        head.spacing_mut().item_spacing.y = 0.0;
-        if super::chrome::has_header(cx) {
-            header(&mut head, cx);
-        }
-        let under = head.min_rect().bottom();
+        let bottom = ui.max_rect().bottom();
+        out(ui, cx, &r, at, true);
+        let under = ui.cursor().top();
         let list = Rect::from_min_max(pos2(left - 12.0, under), pos2(left + CONTENTS, bottom));
         let text = Rect::from_min_max(pos2(left + CONTENTS + 56.0, under), pos2(left + whole, bottom));
         let mut side = ui.new_child(UiBuilder::new().id_salt("manual-list").max_rect(list));
@@ -295,17 +294,11 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
             Frame::new().inner_margin(Margin { left: 12, right: 12, top: 0, bottom: 0 }).show(ui, |ui| contents(ui, cx, at, false));
         });
         let mut main = ui.new_child(UiBuilder::new().id_salt("manual-text").max_rect(text));
-        out(&mut main, cx, &r, at, true);
         scroll(&mut main, ("page", at.visit), |ui| page(ui, cx, at, true));
     } else {
-        let sides = Frame::new().inner_margin(Margin { left: tokens::PAGE, right: tokens::PAGE, top: 0, bottom: 0 });
-        ui.spacing_mut().item_spacing.y = 0.0;
-        sides.show(ui, |ui| {
-            if super::chrome::has_header(cx) {
-                header(ui, cx);
-            }
-            out(ui, cx, &r, at, false);
-        });
+        let side = super::side(ctx.content_rect().width());
+        let sides = Frame::new().inner_margin(Margin { left: side, right: side, top: 0, bottom: 0 });
+        out(ui, cx, &r, at, false);
         scroll(ui, ("page", at.visit), |ui| {
             sides.show(ui, |ui| page(ui, cx, at, false));
         });
@@ -319,32 +312,27 @@ fn scroll(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, add: impl F
     });
 }
 
-/// The ways back, over the page and still when it scrolls: a link from the window
-/// opens a page far down, where a way back at its top would be out of sight.
+/// The bar of every page, with the ways out of the manual.
 fn out(ui: &mut Ui, cx: &Cx<'_>, r: &Reader, at: At, listed: bool) {
-    let (lang, t) = (cx.lang, cx.t);
-    ui.spacing_mut().item_spacing.y = 0.0;
-    ui.add_space(12.0);
-    widgets::row(
-        ui,
-        t.look.control,
-        |ui| {
-            if edge_button(ui, &t, tr(lang, "page.back")).clicked() {
-                back(ui.ctx(), false);
-            }
-        },
-        |ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            // With one step back already leading out, a second way out says nothing.
-            if r.been.len() > 1 && quiet_button(ui, &t, tr(lang, "manual.leave")).clicked() {
-                back(ui.ctx(), true);
-            }
-            if !listed && at.page.is_some() && quiet_button(ui, &t, tr(lang, "manual.contents")).clicked() {
-                go(ui.ctx(), None, 0);
-            }
-        },
-    );
-    ui.add_space(4.0);
+    let mut to = None;
+    let right = |ui: &mut Ui, cx: &Cx<'_>| {
+        ui.spacing_mut().item_spacing.x = tokens::GAP;
+        // With one step back already leading out, a second way out says nothing.
+        if r.been.len() > 1 && quiet_button(ui, &cx.t, tr(cx.lang, "manual.leave")).clicked() {
+            to = Some(true);
+        }
+        if !listed && at.page.is_some() && quiet_button(ui, &cx.t, tr(cx.lang, "manual.contents")).clicked() {
+            to = Some(false);
+        }
+    };
+    if super::pages::bar_with(ui, cx, tr(cx.lang, "manual.title"), |_, _| (), right) {
+        back(ui.ctx(), false);
+    }
+    match to {
+        Some(true) => back(ui.ctx(), true),
+        Some(false) => go(ui.ctx(), None, 0),
+        None => {}
+    }
 }
 
 /// The page (`listed`: its contents stand beside it).
@@ -383,7 +371,7 @@ fn text(ui: &mut Ui, cx: &Cx<'_>, n: usize, at: At) {
     ui.add_space(12.0);
     for (i, key) in [(n.checked_sub(1), "read.before"), (Some(n + 1), "read.next")] {
         if let Some((i, p)) = i.and_then(|i| Some((i, all.get(i)?)))
-            && edge_button(ui, &t, &crate::catalog::say(lang, key, &[p.title()])).clicked()
+            && quiet_button(ui, &t, &crate::catalog::say(lang, key, &[p.title()])).clicked()
         {
             go(ui.ctx(), Some(i), 0);
         }
@@ -405,17 +393,22 @@ fn sought(ctx: &Context) {
 /// found. `whole` when they are the page, not a column beside it.
 fn contents(ui: &mut Ui, cx: &Cx<'_>, at: At, whole: bool) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(if whole { 4.0 } else { 24.0 });
-    let size = if whole { t.look.page_title } else { t.look.hero };
-    ui.add(Label::new(RichText::new(tr(lang, "manual.title")).family(strong()).size(size).color(t.ink)).selectable(false));
-    ui.add_space(14.0);
+    ui.add_space(8.0);
     let mut query = ui.data(|d| d.get_temp::<Reader>(reader_id())).unwrap_or_default().query;
-    if field(ui, &t, &mut query, tr(lang, "manual.search"), ui.available_width(), 1).changed() {
+    let width = ui.available_width().min(LINE);
+    if widgets::search(ui, &t, Id::unique("manual-search"), &mut query, tr(lang, "manual.search"), width).changed() {
         ui.data_mut(|d| d.get_temp_mut_or_default::<Reader>(reader_id()).query.clone_from(&query));
     }
     if !query.trim().is_empty() {
         ui.add_space(12.0);
-        found(ui, cx, &query, whole);
+        ui.scope(|ui| {
+            ui.set_max_width(ui.available_width().min(LINE));
+            found(ui, cx, &query, whole);
+        });
+        return;
+    }
+    if whole {
+        parts(ui, cx);
         return;
     }
     let all = manual::pages(lang);
@@ -427,14 +420,48 @@ fn contents(ui: &mut Ui, cx: &Cx<'_>, at: At, whole: bool) {
             ui.add(Label::new(RichText::new(p.part_in(lang)).size(t.look.meta).color(t.faint)).selectable(false));
             ui.add_space(6.0);
         }
-        let here = !whole && at.page.unwrap_or(0) == i;
-        if entry(ui, &t, p.title(), here, whole) {
+        let here = at.page.unwrap_or(0) == i;
+        if entry(ui, &t, p.title(), here) {
             go(ui.ctx(), Some(i), 0);
         }
         if here {
             inside(ui, &t, p, i);
         }
     }
+}
+
+/// The parts of the manual where the contents are the page: a card for each, side by
+/// side where there is room, the next one always in the shorter column.
+fn parts(ui: &mut Ui, cx: &Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let pages = manual::pages(lang);
+    let all: Vec<(usize, &Page)> = pages.iter().enumerate().collect();
+    let groups: Vec<_> = all.chunk_by(|a, b| a.1.part == b.1.part).collect();
+    let two = ui.available_width() >= 640.0;
+    let wide = if two { (ui.available_width() - 20.0) / 2.0 } else { ui.available_width() };
+    let (left, top) = (ui.cursor().left(), ui.cursor().top());
+    let mut tall = (0.0_f32, 0.0_f32);
+    for group in groups {
+        let Some((first, page)) = group.first() else { continue };
+        let second = two && tall.1 < tall.0;
+        let (x, column) = if second { (wide + 20.0, &mut tall.1) } else { (0.0, &mut tall.0) };
+        let place = Rect::from_min_size(pos2(left + x, top + *column), vec2(wide, f32::INFINITY));
+        let mut ui = ui.new_child(UiBuilder::new().id_salt(("manual-part", first)).max_rect(place));
+        ui.spacing_mut().item_spacing.y = 0.0;
+        widgets::section(&mut ui, &t, page.part_in(lang));
+        card(&mut ui, &t, |ui| {
+            for (i, (page, p)) in group.iter().enumerate() {
+                if i > 0 {
+                    divider(ui, &t);
+                }
+                if widgets::Item::new(p.title()).open(ui, &t) {
+                    go(ui.ctx(), Some(*page), 0);
+                }
+            }
+        });
+        *column += ui.min_rect().height();
+    }
+    ui.allocate_space(vec2(ui.available_width(), tall.0.max(tall.1)));
 }
 
 /// The open page's sections under its line in the contents.
@@ -453,8 +480,8 @@ fn inside(ui: &mut Ui, t: &Tokens, p: &Page, page: usize) {
 }
 
 /// A line of the contents. Pressed: `true`.
-fn entry(ui: &mut Ui, t: &Tokens, name: &str, here: bool, whole: bool) -> bool {
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), if whole { t.look.control + 4.0 } else { 38.0 }), Sense::click());
+fn entry(ui: &mut Ui, t: &Tokens, name: &str, here: bool) -> bool {
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
     let out = rect.expand2(vec2(12.0, 0.0));
     if here || r.hovered() {
         t.look.small.fill(ui.painter(), out, t.raised);

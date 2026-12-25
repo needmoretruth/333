@@ -21,7 +21,7 @@ pub(crate) struct Extra {
 }
 
 /// Every work of [`Extra`], in the order the file lists them.
-pub(crate) const EXTRAS: [Extra; 14] = [
+pub(crate) const EXTRAS: [Extra; 13] = [
     Extra {
         name: "Galmuri",
         version: "glyphs at 13 rows",
@@ -40,8 +40,8 @@ pub(crate) const EXTRAS: [Extra; 14] = [
         name: "IBM Plex Mono",
         version: "regular",
         licence: "OFL-1.1",
-        carried: "the look in `plugins/anon/look`, in no program: node names and addresses",
-        text: "../plugins/anon/look/LICENSE-IBMPlexMono.txt",
+        carried: "333 Standard, and the look in `plugins/anon/look`: node names and addresses",
+        text: "standard/fonts/LICENSE-IBMPlexMono.txt",
     },
     Extra {
         name: "IBM Plex Sans",
@@ -84,13 +84,6 @@ pub(crate) const EXTRAS: [Extra; 14] = [
         licence: "OFL-1.1",
         carried: "333 Standard: the window's Traditional Chinese, and what believers write in it",
         text: "standard/fonts/LICENSE-IBMPlexSansTC.txt",
-    },
-    Extra {
-        name: "Liberation Mono",
-        version: "2.1.5, regular",
-        licence: "OFL-1.1",
-        carried: "333 Standard: node names and addresses",
-        text: "standard/fonts/LICENSE-LiberationMono.txt",
     },
     Extra {
         name: "Noto Emoji",

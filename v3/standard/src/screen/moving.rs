@@ -3,15 +3,16 @@
 //! folder moves nothing, and what others know of it goes along.
 
 use super::first::{ended, running};
-use super::nodes::{failed, heading};
+use super::nodes::failed;
 use super::pages::{self, Page};
-use super::{Cx, manual, name, named};
+use super::settings::Group;
+use super::{Cx, name};
 use crate::catalog::tr;
 use crate::grow::{ADD, Ask, MOVE, What};
 use crate::jobs::Secret;
 use crate::link::Order;
 use crate::ui::fonts::strong;
-use crate::ui::widgets::{self, ask, button, card, divider, field, note, para, quiet_button, row, section};
+use crate::ui::widgets::{self, ask, button, card, divider, field, note, para, row, section};
 use egui::{FontId, Id, Label, RichText, Ui};
 use n333_modkit::kept::Place;
 
@@ -28,30 +29,9 @@ fn from() -> Id {
     Id::unique("moving-from")
 }
 
-/// The way to the page, a row of the name's card; while a new name is looked for it
-/// says so.
-pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    if cx.snap.names.own.is_empty() {
-        return;
-    }
-    divider(ui, &t);
-    let going = running(cx, MOVE);
-    let pressed = row(
-        ui,
-        t.look.row,
-        |ui| {
-            named(ui, cx, /* i */ "move.title", RichText::new(tr(lang, "move.title")).size(t.look.text));
-            if going {
-                widgets::line(ui, RichText::new(tr(lang, "move.looking")).size(t.look.meta).color(t.seal_ink));
-            }
-        },
-        |ui| quiet_button(ui, &t, tr(lang, "move.open")).clicked(),
-    );
-    if pressed {
-        pages::open(ui, Page::Move);
-    }
-    manual::under(ui, cx, "move.title");
+/// Whether a new name is looked for.
+pub(super) fn going(cx: &Cx<'_>) -> bool {
+    running(cx, MOVE)
 }
 
 /// The user leaves the page: a typed backup does not stay in the window.
@@ -82,7 +62,7 @@ fn one(ui: &mut Ui, cx: &Cx<'_>, key: &str, id: &str) {
 /// The page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    heading(ui, cx, /* i */ "move.title");
+    super::manual::under(ui, cx, "move.title");
     let Some(own) = cx.snap.names.own.first().cloned() else { return };
     let before = ui.data(|d| d.get_temp::<String>(from()));
     if let Some(old) = before.filter(|old| *old != own && ended(cx, MOVE).is_some_and(|d| d.ok)) {
@@ -190,6 +170,6 @@ fn moved(ui: &mut Ui, cx: &mut Cx<'_>, old: &str, new: &str) {
     if done {
         ui.data_mut(|d| d.remove_temp::<String>(from()));
         cx.orders.push(Order::Forget(MOVE));
-        pages::open(ui, Page::Name);
+        pages::open(ui, Page::Set(Group::Name));
     }
 }

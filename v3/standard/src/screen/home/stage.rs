@@ -436,6 +436,19 @@ impl Words {
     }
 }
 
+/// What stands in the way: its name, what to know of it, and the press that mends it.
+pub(in crate::screen) type Stood = (String, String, Option<(&'static str, Order)>);
+
+/// What is in the way of the node at `stage`, for a page that is not the first screen.
+/// None while it is among the others.
+pub(in crate::screen) fn stood(cx: &Cx<'_>, stage: &Stage) -> Option<Stood> {
+    let words = Words::trouble(cx, stage)?;
+    let about = tr(cx.lang, "home.about");
+    let under: Vec<String> = words.lines.into_iter().filter(|l| l != about).collect();
+    let press = words.presses.into_iter().find_map(|p| if let Press::Do(key, order) = p { Some((key, order)) } else { None });
+    Some((words.title, under.join(" "), press))
+}
+
 /// What there is to say of a Tor that cannot start: its folder, when others can change
 /// it (`folder`), or that nothing is sent without it.
 pub(in crate::screen) fn tor_failed(cx: &Cx<'_>, folder: bool) -> String {

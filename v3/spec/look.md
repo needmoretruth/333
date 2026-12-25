@@ -189,7 +189,7 @@ of a variable font; `shift`, -0.5 to 0.5, how far down its letters are moved for
 their size. The app sets the letters of all fonts of a list on one line, so `shift` is
 hardly ever needed. `"app:text"`, `"app:medium"`,
 `"app:strong"` and `"app:mono"` are the app's own (IBM Plex Sans with IBM Plex Sans
-KR, and Liberation Mono). A font is at most 24 MB, all together 48 MB. WOFF is not
+KR, and IBM Plex Mono). A font is at most 24 MB, all together 48 MB. WOFF is not
 read.
 
 The window is in English or Korean. Without Hangul of your own, Korean shows in the

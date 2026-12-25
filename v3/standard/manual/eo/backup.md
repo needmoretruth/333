@@ -23,8 +23,8 @@ Povas daŭri kelkajn minutojn, ĝis la registroj pri via nomo troviĝas en la re
 333 funkcias sen la sekurkopio. Via nodo preĝas kiel antaŭe kaj restas kredanto. Tri aferoj ne plu eblas:
 
 - rericevi la nomon en alia komputilo
-- ŝanĝi la ŝlosilon de la nomo, se iu akiras la dosierojn de la nodo (en la sperta reĝimo, ĉe „Ĉiuj komandoj“)
-- fini la nomon por ĉiam (en la sama loko)
+- ŝanĝi la ŝlosilon de la nomo, se iu akiras la dosierojn de la nodo
+- fini la nomon por ĉiam
 
 Dum ĉi tiu komputilo funkcias kaj la sekurkopio estas konservita, vi povas relegi ĝin ĉe „Via sekurkopio“.
 

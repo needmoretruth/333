@@ -1,50 +1,42 @@
-//! The pages behind the first screen, by the header: this node's name, the
-//! believers, the connection and the settings; from the settings on to handing
-//! 333 on ([`super::share`]), its writings ([`super::read`]) and the version
-//! ([`super::update`]), and from the name to its backup ([`super::backup`]). Each takes the window over, with a way
-//! back at its top.
+//! Where the user is, and how they move: the pages of the menu ([`super::chrome`]),
+//! those under them, and the way back, which leads to where the user really came
+//! from, scrolled as they left it.
 
-use super::{Cx, backup, chrome, explained, heads, letters, machine, manual, me, moving, names, nodes, parts, plugins, read, share, tag, tools, update, way};
+use super::settings::Group;
+use super::{Cx, backup, chrome, heads, letters, manual, me, moving, names, nodes, parts, plugins, read, tag, tools};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
-use crate::ui::logo;
 use crate::ui::look::{Heads, Picture};
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, card, divider, edge_button, section};
-use egui::{Align, FontFamily, Id, Rect, RichText, Ui, vec2};
+use crate::ui::widgets::{self, card, divider, section};
+use egui::{FontFamily, Id, Key, Modifiers, RichText, Ui, UiBuilder, vec2};
 
 /// What the window shows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) enum Page {
     /// The first screen.
     #[default]
     Main,
-    /// This node's name, what it says of itself and the way to the backup.
-    Name,
+    /// The nodes of the name, here and on other computers, and what they say.
+    Nodes,
     /// The believers this node knows, and what they say of themselves.
     Believers,
     /// The letters, and what is written to everyone.
     Letters,
-    /// How the node connects, and the node's switch.
-    Way,
-    /// The language and the look, the modules, handing 333 on, expert mode.
-    Settings,
-    /// Handing 333 on.
-    Share,
-    /// The writings.
+    /// The Scripture and the other writings.
     Read,
-    /// The name's backup.
-    Backup,
-    /// The nodes of the name, here and on other computers.
-    Nodes,
-    /// Going on under a new name.
-    Move,
-    /// The version, and newer ones.
-    Update,
+    /// One of them: the share module's word for it, and the book of the Scripture.
+    Text(&'static str, Option<usize>),
     /// The plugins.
     Plugins,
-    /// What 333 takes of this computer.
-    Machine,
+    /// The settings: in a narrow window their groups alone.
+    Settings,
+    /// One group of the settings.
+    Set(Group),
+    /// The name's backup.
+    Backup,
+    /// Going on under a new name.
+    Move,
     /// The commands behind expert mode.
     Tools,
     /// A page a plugin brings, by a number of its path ([`own`]).
@@ -53,147 +45,327 @@ pub(super) enum Page {
 
 /// The number of the plugin's page at `path`.
 fn own(path: &str) -> u64 {
-    egui::Id::unique(("plugin-page", path)).value()
+    Id::unique(("plugin-page", path)).value()
+}
+
+/// The module the writings and handing 333 on speak through.
+pub(super) const MODULE: &str = "share";
+
+/// One visit to a page: what it was scrolled to is kept under its number.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Visit {
+    page: Page,
+    number: u64,
+}
+
+/// The visits that lead back from here, the one of now last.
+#[derive(Clone, Debug, Default)]
+struct Trail {
+    been: Vec<Visit>,
+    count: u64,
+}
+
+/// How many steps back are kept.
+const STEPS: usize = 60;
+
+impl Trail {
+    fn now(&self) -> Visit {
+        self.been.last().copied().unwrap_or_default()
+    }
+
+    fn go(&mut self, page: Page) {
+        if self.been.is_empty() {
+            self.been.push(Visit::default());
+        }
+        self.count += 1;
+        self.been.push(Visit { page, number: self.count });
+        if self.been.len() > STEPS {
+            self.been.remove(0);
+        }
+    }
+
+    /// One step back: `false` when there is none.
+    fn back(&mut self) -> bool {
+        self.been.len() > 1 && self.been.pop().is_some()
+    }
+
+    /// The page of now from its top.
+    fn again(&mut self) {
+        self.count += 1;
+        let number = self.count;
+        match self.been.last_mut() {
+            Some(v) => v.number = number,
+            None => self.been.push(Visit { page: Page::Main, number }),
+        }
+    }
 }
 
 fn id() -> Id {
     Id::unique("page")
 }
 
-/// The module the first two pages speak through.
-pub(super) const MODULE: &str = "share";
+fn trail<R>(ctx: &egui::Context, f: impl FnOnce(&mut Trail) -> R) -> R {
+    ctx.data_mut(|d| f(d.get_temp_mut_or_default::<Trail>(id())))
+}
 
 /// The page last opened.
 pub(super) fn open_now(ctx: &egui::Context) -> Page {
-    ctx.data(|d| d.get_temp(id())).unwrap_or_default()
+    trail(ctx, |t| t.now().page)
 }
 
-/// Opens `page` from its top.
+/// The number of the visit of now: the page's scroll is kept under it.
+pub fn visit(ctx: &egui::Context) -> u64 {
+    trail(ctx, |t| t.now().number)
+}
+
+/// Opens `page` from its top; back leads here.
 pub(super) fn open(ui: &Ui, page: Page) {
-    ui.data_mut(|d| {
-        d.insert_temp(id(), page);
-        d.insert_temp(id().with("top"), true);
-    });
+    trail(ui.ctx(), |t| t.go(page));
     ui.ctx().request_repaint();
 }
 
-/// Shows the next frame from its top (another writing on the same page).
+/// Shows the page of now from its top.
 pub(super) fn to_top(ui: &Ui) {
-    ui.data_mut(|d| d.insert_temp(id().with("top"), true));
+    trail(ui.ctx(), Trail::again);
     ui.ctx().request_repaint();
 }
 
-/// The page open now: the first screen again when the module a page speaks through was removed.
-fn current(ui: &Ui, cx: &Cx<'_>) -> Page {
-    let page: Page = ui.data(|d| d.get_temp(id())).unwrap_or_default();
-    let there = match page {
-        Page::Share => carried(cx) && cx.has("share"),
-        Page::Read => carried(cx) && cx.has("scripture"),
-        Page::Believers => cx.has("believers"),
-        Page::Update => cx.has("update"),
-        Page::Letters => letters::on(cx),
-        Page::Tools => *cx.expert && cx.has("expert"),
-        Page::Own(n) => cx.snap.plugins.plan.screens.iter().any(|s| s.place == "page" && own(&s.path) == n),
-        _ => true,
-    };
-    if there { page } else { Page::Main }
-}
-
-/// Whether the open page takes more of a wide window than rows do.
-pub(super) fn wide(ui: &Ui, cx: &Cx<'_>) -> bool {
-    current(ui, cx) == Page::Letters
-}
-
-/// Whether the first screen shows; brings the next one to its top when asked.
-pub(super) fn is_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
-    if ui.data_mut(|d| d.remove_temp::<bool>(id().with("top"))).is_some() {
-        let top = Rect::from_min_size(ui.min_rect().min, vec2(1.0, 1.0));
-        ui.scroll_to_rect_animation(top, Some(Align::TOP), egui::style::ScrollAnimation::none());
-    }
-    current(ui, cx) == Page::Main
-}
-
-/// The way of the menu the open page belongs to.
-pub(super) fn section_of(ui: &Ui, cx: &Cx<'_>) -> Page {
-    match current(ui, cx) {
-        Page::Share | Page::Read | Page::Update | Page::Machine | Page::Tools => Page::Settings,
-        Page::Backup | Page::Nodes | Page::Move => Page::Name,
+/// The menu's page `page` is under.
+pub(super) const fn root(page: Page) -> Page {
+    match page {
+        Page::Text(..) => Page::Read,
+        Page::Set(_) | Page::Backup | Page::Move | Page::Tools => Page::Settings,
         page => page,
     }
 }
 
-/// Goes to `page` from wherever the user is, the manual too.
+/// The page over `page` where nothing else says where the user came from.
+const fn over(page: Page) -> Page {
+    match page {
+        Page::Backup | Page::Move => Page::Set(Group::Name),
+        Page::Tools => Page::Set(Group::Expert),
+        Page::Text(..) => Page::Read,
+        Page::Set(_) => Page::Settings,
+        _ => Page::Main,
+    }
+}
+
+/// Whether `page` can be opened: a plugin or the user may have taken it away.
+pub(super) fn there(cx: &Cx<'_>, page: Page) -> bool {
+    match page {
+        Page::Read | Page::Text(..) => carried(cx) && cx.has("scripture"),
+        Page::Believers => cx.has("believers"),
+        Page::Letters => letters::on(cx),
+        Page::Tools => *cx.expert && cx.has("expert"),
+        Page::Set(g) => g.there(cx),
+        Page::Own(n) => cx.snap.plugins.plan.screens.iter().any(|s| s.place == "page" && own(&s.path) == n),
+        _ => true,
+    }
+}
+
+/// The page open now: the first screen when what it needs is gone.
+pub(super) fn current(ui: &Ui, cx: &Cx<'_>) -> Page {
+    let page = open_now(ui.ctx());
+    if there(cx, page) { page } else { Page::Main }
+}
+
+/// How wide the open page may get: rows end where the eye still finds their other end,
+/// and a text at a line that reads.
+pub(super) fn widest(ui: &Ui, cx: &Cx<'_>) -> f32 {
+    match current(ui, cx) {
+        Page::Letters => ROWS.max(letters::WIDTH),
+        Page::Text(..) => cx.t.look.page_width,
+        Page::Settings | Page::Set(_) => super::settings::WIDTH,
+        _ => ROWS,
+    }
+}
+
+/// The widest a page of rows gets.
+const ROWS: f32 = 1120.0;
+
+/// Whether the first screen shows.
+pub(super) fn is_home(ui: &Ui, cx: &Cx<'_>) -> bool {
+    current(ui, cx) == Page::Main
+}
+
+/// Goes to the menu's `page` from wherever the user is, the manual too: to its top,
+/// and from a page under it to itself.
 pub(super) fn go(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
-    left(ui, cx, current(ui, cx));
+    let reading = manual::reading(ui.ctx());
     manual::leave(ui.ctx());
+    let now = current(ui, cx);
+    if now == page {
+        if !reading {
+            to_top(ui);
+        }
+        return;
+    }
+    left(ui, cx, now);
     open(ui, page);
 }
 
-/// Whether the window has room for the ways to the pages down its left.
+/// Whether the window has room for the menu down its left.
 pub(super) fn aside(ctx: &egui::Context) -> bool {
     let whole = ctx.content_rect().size();
-    whole.x >= 820.0 && whole.y >= 600.0
+    whole.x >= 780.0 && whole.y >= 460.0
 }
 
 /// Lets go of what `page` holds of the backup as the user leaves it.
 fn left(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
     match page {
-        Page::Backup => backup::close(ui, cx),
+        Page::Backup | Page::Set(Group::Name) => backup::close(ui, cx),
         Page::Move => moving::close(ui),
         _ => {}
     }
 }
 
-/// Goes to what `page` is under.
-fn back(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
+/// Goes back to where the user came from: out of the letter that stands over the list,
+/// else to the visit before, scrolled as it was.
+pub(super) fn back(ui: &Ui, cx: &mut Cx<'_>) {
+    let page = current(ui, cx);
+    if page == Page::Letters && letters::close(ui) {
+        return;
+    }
     left(ui, cx, page);
-    let back = match page {
-        Page::Backup | Page::Nodes | Page::Move => Page::Name,
-        Page::Share | Page::Read | Page::Update | Page::Plugins | Page::Machine | Page::Tools => Page::Settings,
-        _ => Page::Main,
+    let there = trail(ui.ctx(), Trail::back);
+    if !there && page != Page::Main {
+        trail(ui.ctx(), |t| *t = Trail { been: vec![Visit { page: over(page), number: t.count + 1 }], count: t.count + 1 });
+    }
+    ui.ctx().request_repaint();
+}
+
+/// The keys that move between the pages: Alt+Left, Escape and the mouse's back button
+/// go back, Ctrl and a number open a page of the menu. Asked before the page is drawn,
+/// so a window over it, a list or a field takes its Escape first.
+pub fn keys(ui: &Ui, cx: &mut Cx<'_>) {
+    let ctx = ui.ctx();
+    // Escape takes the focus from a field before this frame began: what was typed in at
+    // the end of the last one says whether it was for the field.
+    let id = Id::unique("typed-in");
+    let typing = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(id), false)) || ctx.text_edit_focused();
+    if ctx.text_edit_focused() {
+        ctx.data_mut(|d| d.insert_temp(id, true));
+    }
+    if chrome::before(cx) || !ctx.memory(|m| m.allows_interaction(egui::LayerId::background())) {
+        return;
+    }
+    let ways = chrome::ways(cx);
+    let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+    let to = numbers.iter().zip(&ways).find(|(k, _)| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, **k))).map(|(_, w)| w.to);
+    if let Some(to) = to {
+        chrome::go(ui, cx, to);
+        return;
+    }
+    // The manual goes back through its own pages.
+    if manual::reading(ctx) {
+        return;
+    }
+    let busy = typing || egui::Popup::is_any_open(ctx) || manual::explains(ctx);
+    let gone = ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::ArrowLeft) || i.pointer.button_clicked(egui::PointerButton::Extra1))
+        || !busy && open_now(ctx) != Page::Main && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+    if gone {
+        back(ui, cx);
+    }
+}
+
+/// How tall the bar over a page is.
+const BAR: f32 = 64.0;
+
+/// The name of the open page, and the catalogue key of what the manual says of it.
+fn title(ui: &Ui, cx: &Cx<'_>, page: Page) -> (String, &'static str) {
+    let lang = cx.lang;
+    let key = match page {
+        Page::Main => return (String::new(), ""),
+        Page::Nodes => "nodes.title",
+        Page::Believers => "home.believers",
+        Page::Letters => "letters.title",
+        Page::Read => "menu.read",
+        Page::Text(word, part) => return (read::name(ui, cx, word, part), ""),
+        Page::Plugins => "plugins.title",
+        Page::Settings => "home.settings",
+        // Beside its list the group has its name over what it holds.
+        Page::Set(_) if super::settings::listed(ui) => "home.settings",
+        Page::Set(g) => g.name(),
+        Page::Backup => "backup.title",
+        Page::Move => "move.title",
+        Page::Tools => "tools.title",
+        Page::Own(n) => {
+            let plan = &cx.snap.plugins.plan;
+            let name = plan.screens.iter().find(|s| s.place == "page" && own(&s.path) == n).map(|s| s.name.get(lang.code()).to_string());
+            return (name.unwrap_or_default(), "");
+        }
     };
-    open(ui, back);
+    (tr(lang, key).to_string(), key)
+}
+
+/// The bar over every page but the first screen: the arrow back, always at the same
+/// place, and the page's name. It stays while the page scrolls.
+pub fn bar(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let page = current(ui, cx);
+    let (name, key) = title(ui, cx, page);
+    // A look with large heads has the name on the page itself.
+    let name = if cx.t.look.heads != Heads::Card && headed(page).is_some() { String::new() } else { name };
+    let mark = |ui: &mut Ui, cx: &Cx<'_>| manual::mark(ui, cx, key);
+    if bar_with(ui, cx, &name, mark, |_, _| ()) {
+        back(ui, cx);
+    }
+}
+
+/// The bar with `name`, what `mark` puts after it and `right` at its other end; whether
+/// its arrow was pressed.
+pub(super) fn bar_with(ui: &mut Ui, cx: &Cx<'_>, name: &str, mark: impl FnOnce(&mut Ui, &Cx<'_>), right: impl FnOnce(&mut Ui, &Cx<'_>)) -> bool {
+    let t = cx.t;
+    let side = f32::from(super::side(ui.ctx().content_rect().width()));
+    let (whole, _) = ui.allocate_exact_size(vec2(ui.available_width(), if side > 30.0 { BAR + 8.0 } else { BAR - 6.0 }), egui::Sense::hover());
+    let mut inner = ui.new_child(UiBuilder::new().max_rect(whole.shrink2(vec2(side, 0.0))));
+    let mut pressed = false;
+    widgets::row(
+        &mut inner,
+        whole.height(),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            pressed = widgets::icon_button(ui, &t, "arrow-left", tr(cx.lang, "page.back")).clicked();
+            ui.add_space(14.0);
+            if !name.is_empty() {
+                widgets::page_title(ui, &t, name, 40.0);
+                ui.add_space(tokens::GAP);
+                mark(ui, cx);
+            }
+        },
+        |ui| right(ui, cx),
+    );
+    pressed
+}
+
+/// The key of the name `page` has in the look's large heads, where it has one.
+const fn headed(page: Page) -> Option<&'static str> {
+    match page {
+        Page::Nodes => Some("nodes.title"),
+        Page::Believers => Some("home.believers"),
+        Page::Letters => Some("letters.title"),
+        Page::Settings => Some("home.settings"),
+        Page::Set(Group::Connection) => Some("way.title"),
+        _ => None,
+    }
 }
 
 /// Draws the open page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
-    let line = !chrome::has_header(cx);
-    // The ways that are always there lead back from a page of their own.
     let over = page == Page::Letters && letters::deep(ui);
-    let deep =
-        over || matches!(page, Page::Share | Page::Read | Page::Backup | Page::Nodes | Page::Move | Page::Update | Page::Plugins | Page::Machine | Page::Tools);
-    ui.add_space(if line && !deep { 20.0 } else { 12.0 });
-    // The writings have a page of their own under the list: back leads there first.
-    if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui) || over && letters::close(ui)) {
-        back(ui, cx, page);
-    }
-    ui.add_space(8.0);
-    if let Some((_, key)) = DOORS.iter().find(|(p, _)| *p == page && !over) {
+    if let Some(key) = headed(page).filter(|_| !over) {
         heads::show(ui, cx, page, key);
     }
     match page {
-        Page::Name => {
-            me::show(ui, cx);
-        }
+        Page::Nodes => nodes::show(ui, cx),
         Page::Believers => believers(ui, cx),
         Page::Letters => letters::show(ui, cx),
-        Page::Way => way::show(ui, cx),
-        Page::Settings => {
-            heads::title(ui, cx, "home.settings");
-            if cx.t.look.heads != Heads::Card {
-                ui.add_space(f32::from(cx.t.look.card_x) + 8.0);
-            }
-            super::settings(ui, cx);
-        }
-        Page::Share => share::show(ui, cx),
+        Page::Settings | Page::Set(_) => super::settings::show(ui, cx, page),
         Page::Backup => backup::show(ui, cx),
-        Page::Nodes => nodes::show(ui, cx),
         Page::Move => moving::show(ui, cx),
-        Page::Update => update::show(ui, cx),
-        Page::Read => read::show(ui, cx),
+        Page::Read => read::list(ui, cx),
+        Page::Text(word, part) => read::show(ui, cx, word, part),
         Page::Plugins => plugins::show(ui, cx),
-        Page::Machine => machine::show(ui, cx),
         Page::Tools => tools::show(ui, cx),
         Page::Own(n) => {
             let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
@@ -202,7 +374,6 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
                 if s.path.split('/').next().is_some_and(|id| plan.plugins.iter().any(|p| p.entry.id == id && p.entry.making.is_some())) {
                     plugins::went_wrong(ui, cx);
                 }
-                section(ui, &cx.t, s.name.get(cx.lang.code()));
                 parts::one(ui, cx, s);
             }
         }
@@ -210,165 +381,35 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
-/// The header's ways to the pages.
-const DOORS: [(Page, &str); 5] = [
-    (Page::Name, "names.own"),
-    (Page::Believers, "home.believers"),
-    (Page::Letters, "letters.title"),
-    (Page::Way, "home.way"),
-    (Page::Settings, "home.settings"),
-];
-
-/// The ways to the pages that are there, by their names: those plugins bring stand
-/// after the app's own.
-pub(super) fn ways(cx: &Cx<'_>) -> Vec<(Page, String)> {
-    let there = |p: Page| match p {
-        Page::Believers => cx.has("believers"),
-        Page::Letters => letters::on(cx),
-        _ => true,
-    };
-    let name = |p: Page, key: &str| if p == Page::Letters { letters::way(cx) } else { tr(cx.lang, key).to_string() };
-    let own_ones = DOORS.iter().filter(|d| there(d.0)).map(|(p, key)| (*p, name(*p, key)));
-    let brought = cx.snap.plugins.plan.screens.iter().filter(|s| s.place == "page");
-    own_ones.chain(brought.map(|s| (Page::Own(own(&s.path)), s.name.get(cx.lang.code()).chars().take(24).collect()))).collect()
+/// The pages plugins bring, by their names.
+pub(super) fn brought(cx: &Cx<'_>) -> Vec<(Page, String)> {
+    let all = cx.snap.plugins.plan.screens.iter().filter(|s| s.place == "page");
+    all.map(|s| (Page::Own(own(&s.path)), s.name.get(cx.lang.code()).chars().take(24).collect())).collect()
 }
 
-/// Keeps whether the ways of the window had room for the pages plugins bring: those
-/// they had none for are in the settings ([`added`]).
-pub(super) fn had_room(ui: &Ui, fits: bool) {
-    ui.data_mut(|d| d.insert_temp(id().with("fits"), fits));
-}
-
-/// How wide the mark is that the ways without room are behind.
-pub(super) const FOLDED: f32 = 36.0;
-
-/// How many of ways this `wide` have room, from the first; the rest are behind a mark.
-pub(super) fn fitting(wide: &[f32], room: f32) -> usize {
-    if wide.iter().sum::<f32>() <= room {
-        return wide.len();
-    }
-    let mut left = room - FOLDED;
-    let fits = wide.iter().take_while(|w| {
-        left -= **w;
-        left >= 0.0
-    });
-    fits.count().max(1)
-}
-
-/// The ways a narrow window has no room for, behind the mark `r` drawn in `ink`: the
-/// one chosen. A dot says that there are letters to read among them.
-pub(super) fn more<T: Copy>(ui: &mut Ui, cx: &Cx<'_>, r: &egui::Response, ink: egui::Color32, folded: &[(T, String)], on: impl Fn(T) -> bool) -> Option<T> {
-    let t = cx.t;
-    let mark = Rect::from_center_size(r.rect.center(), vec2(18.0, 18.0));
-    logo::icon(&mut ui.new_child(egui::UiBuilder::new().max_rect(mark)), "ellipsis", 18.0, ink);
-    let news = letters::on(cx) && folded.iter().any(|(_, word)| *word == letters::way(cx) && word != tr(cx.lang, "letters.title"));
-    if news {
-        ui.painter().circle_filled(mark.right_top() + vec2(1.0, 1.0), 3.5, t.seal);
-    }
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tr(cx.lang, "home.more")));
-    let round = if t.look.round { 12.0 } else { 0.0 };
-    let frame = egui::Frame::new().corner_radius(round).fill(t.surface).stroke(egui::Stroke::new(1.0, t.edge_strong));
-    let frame = frame.inner_margin(egui::Margin::symmetric(8, 6));
-    let mut to = None;
-    egui::Popup::menu(&r.clone().on_hover_cursor(egui::CursorIcon::PointingHand)).frame(frame).show(|ui| {
-        for (way, word) in folded {
-            if widgets::menu_word(ui, &t, word, on(*way), 12.0).clicked() {
-                to = Some(*way);
-            }
-        }
-    });
-    to
-}
-
-/// The words of the header that lead to the pages, from the right.
-pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let reading = manual::reading(ui.ctx());
-    let open_page = current(ui, cx);
-    let doors = ways(cx);
-    let the_manual = cx.has("manual").then(|| tr(cx.lang, "manual.title"));
-    let need = |ui: &Ui, pad: f32| {
-        let words = doors.iter().map(|d| d.1.as_str()).chain(the_manual);
-        words.map(|word| widgets::menu_width(ui, &cx.t, word, pad)).sum::<f32>() + tokens::GAP * 1.5 + logo::LOCKUP
-    };
-    let room = ui.available_width();
-    let pad = if need(ui, 13.0) <= room { 13.0 } else { 4.0 };
-    // Where even close together the words and the lockup have no room for it, the
-    // manual is among the answers of the first screen.
-    let fits = need(ui, pad) <= room;
-    let between = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
-    if fits && the_manual.is_some() && widgets::menu_word(ui, &cx.t, tr(cx.lang, "manual.title"), reading, pad).clicked() {
-        if reading {
-            manual::leave(ui.ctx());
-        } else {
-            manual::go(ui.ctx(), None, 0);
-        }
-    }
-    // Those a narrow window has no room for are in its settings ([`added`]).
-    had_room(ui, fits);
-    let mut doors = doors;
-    doors.retain(|d| fits || !matches!(d.0, Page::Own(_)));
-    // The app's own that still have no room are behind one more word, the last ones first.
-    let wide: Vec<f32> = doors.iter().map(|d| widgets::menu_width(ui, &cx.t, &d.1, pad)).collect();
-    let folded = doors.split_off(if fits { doors.len() } else { fitting(&wide, room - tokens::GAP * 1.5 - logo::LOCKUP) });
-    let on = |page: Page| {
-        !reading
-            && (page == open_page
-                || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins | Page::Machine | Page::Tools) && page == Page::Settings
-                || matches!(open_page, Page::Backup | Page::Nodes | Page::Move) && page == Page::Name)
-    };
-    let mut to = None;
-    if !folded.is_empty() {
-        let here = folded.iter().any(|d| on(d.0));
-        let (rect, r) = ui.allocate_exact_size(vec2(FOLDED, cx.t.look.control), egui::Sense::click());
-        let ink = if here || r.hovered() { cx.t.ink } else { cx.t.dim };
-        widgets::focus_ring(ui, rect, &r, &cx.t, cx.t.look.small);
-        to = more(ui, cx, &r, ink, &folded, on);
-    }
-    for (page, word) in doors.into_iter().rev() {
-        if widgets::menu_word(ui, &cx.t, &word, on(page), pad).clicked() {
-            to = Some(page);
-        }
-    }
-    if let Some(page) = to {
-        go(ui, cx, if page == open_page && !reading { Page::Main } else { page });
-    }
-    ui.spacing_mut().item_spacing.x = between;
-}
-
-/// The pages plugins bring, where the header had no room for them.
-pub(super) fn added(ui: &mut Ui, cx: &Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    if ui.data(|d| d.get_temp::<bool>(id().with("fits"))).unwrap_or(true) {
-        return;
-    }
-    for s in cx.snap.plugins.plan.screens.iter().filter(|s| s.place == "page") {
-        ui.add_space(t.look.gap_card);
-        let name: String = s.name.get(lang.code()).chars().take(60).collect();
-        let press = |ui: &mut Ui| button(ui, &t, tr(lang, "plugins.open"), false, true).clicked();
-        let open_it = card(ui, &t, |ui| widgets::row(ui, t.look.row, |ui| drop(widgets::line(ui, RichText::new(name).size(t.look.text))), press));
-        if open_it {
-            open(ui, Page::Own(own(&s.path)));
-        }
-    }
-}
-
-/// Opens the page called `word` as the window opens (`--page`).
-pub fn open_at(ctx: &egui::Context, word: &str) {
-    let page = match word {
+/// Opens the page called `word` as the window opens (`--page`), and for a plugin's
+/// button: the names pages had before are known too.
+pub(super) fn called(word: &str) -> Option<Page> {
+    Some(match word {
+        "home" => Page::Main,
         "plugins" => Page::Plugins,
         "settings" => Page::Settings,
-        "connection" => Page::Way,
         "believers" => Page::Believers,
-        "name" => Page::Name,
-        "nodes" => Page::Nodes,
-        "move" => Page::Move,
+        "nodes" | "node" => Page::Nodes,
         "letters" => Page::Letters,
-        "update" => Page::Update,
-        "machine" => Page::Machine,
+        "read" | "scripture" => Page::Read,
+        "backup" => Page::Backup,
+        "move" => Page::Move,
         "tools" => Page::Tools,
-        _ => return,
-    };
-    ctx.data_mut(|d| d.insert_temp(id(), page));
+        _ => Page::Set(Group::called(word)?),
+    })
+}
+
+/// Opens the page called `word` ([`called`]) as the window opens.
+pub fn open_at(ctx: &egui::Context, word: &str) {
+    if let Some(page) = called(word) {
+        trail(ctx, |t| t.go(page));
+    }
 }
 
 /// How many names the page lists.
@@ -410,7 +451,6 @@ fn known_name(ui: &mut Ui, cx: &Cx<'_>, n: &crate::status::Name, first: bool) ->
 /// this node knows.
 fn believers(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    heads::title(ui, cx, "home.believers");
     if t.look.heads != Heads::Card {
         ui.add_space(16.0);
     }
@@ -457,24 +497,52 @@ pub(super) fn carried(cx: &Cx<'_>) -> bool {
     cx.snap.installed.iter().any(|(n, _)| n == MODULE)
 }
 
-/// The card that leads to handing 333 on and its writings.
-pub(super) fn doors(ui: &mut Ui, cx: &Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    let ways = [(Page::Share, "share", "share.title", "share.about", "share.open"), (Page::Read, "scripture", "read.scripture", "read.by", "read.open")];
-    let ways: Vec<_> = ways.into_iter().filter(|w| cx.has(w.1)).collect();
-    if ways.is_empty() {
-        return;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn back_leads_through_every_page_that_was_open() {
+        let mut t = Trail::default();
+        t.go(Page::Settings);
+        let first = t.now();
+        t.go(Page::Set(Group::Connection));
+        t.go(Page::Believers);
+        assert!(t.back());
+        assert_eq!(t.now().page, Page::Set(Group::Connection));
+        assert!(t.back());
+        assert_eq!(t.now(), first, "with the number its scroll is kept under");
+        assert!(t.back());
+        assert_eq!(t.now().page, Page::Main);
+        assert!(!t.back());
     }
-    section(ui, &t, tr(lang, "section.whole"));
-    card(ui, &t, |ui| {
-        for (i, (page, _, name, about, press)) in ways.into_iter().enumerate() {
-            if i > 0 {
-                divider(ui, &t);
-            }
-            let pressed = explained(ui, cx, name, tr(lang, name), tr(lang, about), |ui| button(ui, &t, tr(lang, press), false, true).clicked());
-            if pressed {
-                open(ui, page);
-            }
+
+    #[test]
+    fn a_page_opened_anew_begins_at_its_top() {
+        let mut t = Trail::default();
+        t.go(Page::Tools);
+        let first = t.now();
+        t.back();
+        t.go(Page::Tools);
+        assert_ne!(t.now().number, first.number);
+        let second = t.now();
+        t.again();
+        assert_ne!(t.now().number, second.number);
+    }
+
+    #[test]
+    fn old_names_of_pages_lead_where_they_are_now() {
+        for (word, page) in [
+            ("name", Page::Set(Group::Name)),
+            ("connection", Page::Set(Group::Connection)),
+            ("way", Page::Set(Group::Connection)),
+            ("machine", Page::Set(Group::Space)),
+            ("update", Page::Set(Group::Updates)),
+            ("share", Page::Set(Group::Share)),
+            ("settings", Page::Settings),
+            ("backup", Page::Backup),
+        ] {
+            assert_eq!(called(word), Some(page), "{word}");
         }
-    });
+    }
 }

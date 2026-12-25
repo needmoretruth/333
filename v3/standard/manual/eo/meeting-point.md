@@ -8,7 +8,7 @@ Malfermas en ĉi tiu komputilo servilon, kiu helpas novajn nodojn trovi aliajn. 
 
 ## Malfermi unu
 
-Necesas konstanta IP-adreso kaj pordo atingebla de ekstere. Luita servilo taŭgas pli bone ol komputilo malantaŭ hejma enkursigilo. La adreson vi agordas en la sperta reĝimo, ĉe „Ĉiuj komandoj“: premu „Administri“ apud ĉi tiu modulo. En servilo, kie funkcias nur 333-nano, faru jene.
+Necesas konstanta IP-adreso kaj pordo atingebla de ekstere. Luita servilo taŭgas pli bone ol komputilo malantaŭ hejma enkursigilo. La adreson vi agordas en la sperta reĝimo, ĉe „Ĉiuj komandoj“: premu la linion de ĉi tiu modulo. En servilo, kie funkcias nur 333-nano, faru jene.
 
 `333-nano module set meet listen IP:PORT`
 

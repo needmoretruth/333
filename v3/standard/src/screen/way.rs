@@ -8,16 +8,18 @@
 //! A way through Tor or a VPN has a kill switch in the card, on unless its user
 //! turns it off: what happens while Tor or the VPN is gone.
 //!
-//! The Connection card also switches the node itself off, on and on again.
+//! The node itself is switched off, on and on again in the general settings ([`node`]).
 
-use super::{BESIDE, Cx, explained, explained_from, manual, named, section_explained, setting, tor, vpn};
+use super::home::Stage;
+use super::settings::place;
+use super::{Cx, section_explained, tor, vpn, with_mark};
 use crate::catalog::{say, tr};
 use crate::entry::Pick;
 use crate::link::{Node, Order};
 use crate::status::Round;
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, card, divider, option, para, quiet_button, row, switch};
+use crate::ui::widgets::{self, Item, Tile, Work, button, card, divider, option, para, quiet_button};
 use egui::{Id, RichText, Ui};
 use n333_modkit::way::{State, Way};
 
@@ -52,27 +54,18 @@ fn vpn_id(key: &str) -> Id {
     Id::unique(("way-vpn", key))
 }
 
-/// The key of the Connection card's choices.
+/// The key of the choices in the settings.
 const CARD: &str = "card";
 
-fn open_id() -> Id {
-    Id::unique("way-open")
-}
-
-fn is_open(ui: &Ui) -> bool {
-    ui.data(|d| d.get_temp::<bool>(open_id())).unwrap_or(false)
-}
-
-/// Opens the connection's page with its choices.
+/// Opens the connection's page with nothing picked.
 pub(super) fn seek(ui: &Ui) {
-    set_open(ui, true);
-    super::pages::open(ui, super::pages::Page::Way);
+    unpick(ui);
+    super::pages::open(ui, super::pages::Page::Set(super::settings::Group::Connection));
 }
 
-/// Opens the Connection card's choices, with nothing picked, or closes them.
-fn set_open(ui: &Ui, open: bool) {
+/// Takes back what was picked in the settings.
+fn unpick(ui: &Ui) {
     ui.data_mut(|d| {
-        d.insert_temp(open_id(), open);
         d.insert_temp(kind_id(CARD), None::<Kind>);
         d.insert_temp(vpn_id(CARD), None::<vpn::Picked>);
     });
@@ -84,16 +77,21 @@ fn has_tor(cx: &Cx<'_>) -> bool {
     cx.snap.can_tor || cx.snap.installed.iter().any(|(n, _)| tor::is_tor(n))
 }
 
-/// Draws the three choices under `key`, and what the picked one asks; `save` is
-/// the catalogue key of the bridge page's button, `warn` what to say under the
-/// picked one before the user goes on.
-fn choices(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str, warn: impl Fn(&mut Ui, Kind)) -> Asked {
+/// The three ways: the key of each one's name, its sentence and its icon.
+const WAYS: [(Kind, &str, &str, &str); 3] = [
+    (Kind::Direct, "way.direct", "way.direct.about", "globe"),
+    (Kind::Tor, "way.tor", "way.tor.about", "lock"),
+    (Kind::Vpn, "way.vpn", "way.vpn.about", "shield"),
+];
+
+/// The three choices of the first run under `key`, each with what it asks under it;
+/// `save` is the catalogue key of the bridge page's button.
+fn choices(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str) -> Asked {
     let (lang, t) = (cx.lang, cx.t);
     let id = kind_id(key);
     let mut kind: Option<Kind> = ui.data(|d| d.get_temp::<Option<Kind>>(id)).flatten();
     let mut asked = Asked::Nothing;
-    for (k, name, about) in [(Kind::Direct, "way.direct", "way.direct.about"), (Kind::Tor, "way.tor", "way.tor.about"), (Kind::Vpn, "way.vpn", "way.vpn.about")]
-    {
+    for (k, name, about, _) in WAYS {
         if k == Kind::Tor && !has_tor(cx) {
             continue;
         }
@@ -106,16 +104,7 @@ fn choices(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str, warn: impl Fn(&mut U
             continue;
         }
         let from = ui.cursor().top();
-        warn(ui, k);
-        asked = match k {
-            Kind::Direct => Asked::Ready(Pick::Direct),
-            Kind::Tor => match tor::under(ui, cx, key, save) {
-                tor::Under::Closed => Asked::Ready(Pick::Tor(Vec::new())),
-                tor::Under::Open => Asked::Panel,
-                tor::Under::Go(bridges) => Asked::Now(Pick::Tor(bridges)),
-            },
-            Kind::Vpn => which_vpn(ui, cx, key),
-        };
+        asked = details(ui, cx, key, k, save);
         // Something came under it: the next choice stands clear of that too.
         if ui.cursor().top() > from {
             ui.add_space(tokens::GAP);
@@ -123,6 +112,19 @@ fn choices(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str, warn: impl Fn(&mut U
     }
     ui.data_mut(|d| d.insert_temp(id, kind));
     asked
+}
+
+/// What the way `kind` asks before it can be taken: a bridge, or which VPN.
+fn details(ui: &mut Ui, cx: &Cx<'_>, key: &str, kind: Kind, save: &str) -> Asked {
+    match kind {
+        Kind::Direct => Asked::Ready(Pick::Direct),
+        Kind::Tor => match tor::under(ui, cx, key, save) {
+            tor::Under::Closed => Asked::Ready(Pick::Tor(Vec::new())),
+            tor::Under::Open => Asked::Panel,
+            tor::Under::Go(bridges) => Asked::Now(Pick::Tor(bridges)),
+        },
+        Kind::Vpn => which_vpn(ui, cx, key),
+    }
 }
 
 /// The VPNs to pick from, under the VPN choice.
@@ -152,20 +154,23 @@ pub(super) fn first(ui: &mut Ui, cx: &Cx<'_>, making: bool) -> Asked {
     if making {
         begun(ui, cx);
     }
-    ui.add_enabled_ui(!making, |ui| choices(ui, cx, FIRST, "first.bridge.save", |_, _| ())).inner
+    ui.add_enabled_ui(!making, |ui| choices(ui, cx, FIRST, "first.bridge.save")).inner
+}
+
+const fn kind_of(pick: &Pick) -> Kind {
+    match pick {
+        Pick::Direct => Kind::Direct,
+        Pick::Tor(_) => Kind::Tor,
+        Pick::Vpn(_) => Kind::Vpn,
+    }
 }
 
 /// Picks the way the search under way was begun with, also when an earlier window began it.
 fn begun(ui: &Ui, cx: &Cx<'_>) {
     let kept = std::fs::read_to_string(cx.home.join(crate::entry::SEARCH)).ok();
     let Some(pick) = kept.as_deref().and_then(crate::entry::Entry::from_kept).map(|e| e.pick) else { return };
-    let kind = match &pick {
-        Pick::Direct => Kind::Direct,
-        Pick::Tor(_) => Kind::Tor,
-        Pick::Vpn(_) => Kind::Vpn,
-    };
     ui.data_mut(|d| {
-        d.insert_temp(kind_id(FIRST), Some(kind));
+        d.insert_temp(kind_id(FIRST), Some(kind_of(&pick)));
         if let Pick::Vpn(name) = pick {
             d.insert_temp(vpn_id(FIRST), Some(vpn::Picked { name, looks_vpn: true }));
         }
@@ -225,12 +230,64 @@ fn same(cx: &Cx<'_>, pick: &Pick) -> bool {
     }
 }
 
-/// The choices of a node that has its name, and the button that takes the picked one.
-fn change(ui: &mut Ui, cx: &mut Cx<'_>) {
+/// The least width the three ways stand beside each other in.
+const THREE: f32 = 640.0;
+
+/// The three ways of a node that has its name: the one it goes marked, one that cannot
+/// be taken with the reason, and under them what the picked one asks and the button that
+/// takes it. Picking connects nothing.
+///
+/// What a tile says of itself is what is so: a picked one is not the one in use until the
+/// node goes that way.
+fn ways(ui: &mut Ui, cx: &mut Cx<'_>, now: Option<Kind>) -> Option<Pick> {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(4.0);
-    let asked = choices(ui, cx, CARD, "tor.bridge.go", |ui, k| warn(ui, cx, k));
-    let pick = match asked {
+    let id = kind_id(CARD);
+    let mut kind: Option<Kind> = ui.data(|d| d.get_temp::<Option<Kind>>(id)).flatten();
+    let changing = ui.data(|d| d.get_temp::<Going>(going_id())).filter(|g| !g.done).map(|g| kind_of(&g.pick));
+    let real = match meanwhile(cx) {
+        Some(Meanwhile::Direct) => Some(Kind::Direct),
+        Some(Meanwhile::Vpn) => Some(Kind::Vpn),
+        None => now,
+    };
+    let tag = |k: Kind| match (changing, kind) {
+        (Some(c), _) if c == k => "way.changing",
+        (Some(_), _) => "",
+        _ if real == Some(k) => "way.used",
+        _ if now == Some(k) => "way.waits",
+        (_, Some(picked)) if picked == k => "way.unapplied",
+        _ => "",
+    };
+    let tiles: Vec<Tile<'_>> = WAYS
+        .iter()
+        .map(|(k, name, about, icon)| {
+            let there = *k != Kind::Tor || has_tor(cx);
+            Tile {
+                icon,
+                name: tr(lang, name),
+                about: tr(lang, if there { about } else { "way.tor.missing" }),
+                tag: Some(tag(*k)).filter(|key| !key.is_empty()).map_or("", |key| tr(lang, key)),
+                picked: kind.or(changing).or(now) == Some(*k),
+                enabled: there,
+            }
+        })
+        .collect();
+    let columns = if ui.available_width() >= THREE { 3 } else { 1 };
+    if let Some((k, ..)) = widgets::tiles(ui, &t, columns, &tiles).and_then(|n| WAYS.get(n)) {
+        // The one that is used already is picked to change its bridge or its VPN.
+        kind = if kind == Some(*k) && now == Some(*k) { None } else { Some(*k) };
+        tor::close(ui, CARD);
+    }
+    ui.data_mut(|d| d.insert_temp(id, kind));
+    let k = kind?;
+    ui.add_space(16.0);
+    asks(ui, cx, k)
+}
+
+/// What the picked way asks, and the button that takes it: the way to take, once pressed.
+fn asks(ui: &mut Ui, cx: &mut Cx<'_>, k: Kind) -> Option<Pick> {
+    let (lang, t) = (cx.lang, cx.t);
+    warn(ui, cx, k);
+    let pick = match details(ui, cx, CARD, k, "tor.bridge.go") {
         Asked::Now(p) => Some(p),
         Asked::Ready(p) if !same(cx, &p) => {
             let mut label = match p {
@@ -244,20 +301,165 @@ fn change(ui: &mut Ui, cx: &mut Cx<'_>) {
             {
                 label = "names.direct.keep";
                 if back {
-                    set_open(ui, false);
+                    unpick(ui);
                 }
             }
             // Leaving Tor or the VPN is not what the screen asks for.
             let main = leaving(cx, Kind::Direct).is_none() || p != Pick::Direct;
-            button(ui, &t, tr(lang, label), main, true).clicked().then_some(p)
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = tokens::GAP;
+                let go = button(ui, &t, tr(lang, label), main, true).clicked();
+                if button(ui, &t, tr(lang, "kill.ask.keep"), false, true).clicked() {
+                    unpick(ui);
+                }
+                go
+            })
+            .inner
+            .then_some(p)
         }
         _ => None,
     };
-    ui.add_space(12.0);
-    if let Some(p) = pick {
-        set_open(ui, false);
-        cx.orders.push(Order::Way(p));
+    if pick.is_some() {
+        unpick(ui);
     }
+    pick
+}
+
+/// A change of the way that was asked for here: which one, when, and whether the node
+/// went that way since. It is shown until the page is left.
+#[derive(Clone, Debug)]
+struct Going {
+    pick: Pick,
+    since: f64,
+    seen: f64,
+    done: bool,
+}
+
+fn going_id() -> Id {
+    Id::unique("way-going")
+}
+
+/// How long the page may be away before a change that is done is not told any more, and
+/// how long an order may take to show in what the node says, in seconds.
+const LEFT: f64 = 1.0;
+const TAKEN: f64 = 2.0;
+
+/// How the change asked for here goes, or how the node is connected now, and the button
+/// that helps where it is not.
+fn standing(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let now = ui.input(|i| i.time);
+    let status = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running);
+    let stage = super::home::stage_of(ui, cx, status);
+    let mut going = ui.data(|d| d.get_temp::<Going>(going_id())).filter(|g| !(g.done && now - g.seen > LEFT));
+    let mut retry = None;
+    if let Some(g) = going.as_mut() {
+        g.seen = now;
+        match told(ui, cx, g, &stage) {
+            Told::Going => {}
+            Told::Retry => retry = Some(g.pick.clone()),
+            Told::Elsewhere => going = None,
+        }
+    }
+    if going.is_none() {
+        stood(ui, cx, &stage);
+    }
+    ui.data_mut(|d| {
+        if let Some(g) = going {
+            d.insert_temp(going_id(), g);
+        } else {
+            d.remove::<Going>(going_id());
+        }
+    });
+    if let Some(p) = retry {
+        take(ui, cx, p);
+    }
+    ui.add_space(16.0);
+}
+
+/// What came of telling how a change goes.
+enum Told {
+    /// It was told.
+    Going,
+    /// It failed, and the user wants it tried again.
+    Retry,
+    /// It went that way, and something is in the way since: the node's own words tell it.
+    Elsewhere,
+}
+
+/// How the change `g` goes: being done, done, or not done and why.
+fn told(ui: &mut Ui, cx: &Cx<'_>, g: &mut Going, stage: &Stage) -> Told {
+    let (lang, t) = (cx.lang, cx.t);
+    let arrived = if let Pick::Tor(_) = &g.pick { now(cx).0 == "way.tor" } else { same(cx, &g.pick) };
+    let fresh = g.seen - g.since < TAKEN;
+    if let Some(why) = cx.snap.problem.as_ref().filter(|_| !fresh && !arrived) {
+        let why = crate::catalog::from_nano(lang, why);
+        let again = widgets::stand(ui, &t, Work::Failed, tr(lang, "way.failed"), &why, tr(lang, "button.retry"));
+        return if again { Told::Retry } else { Told::Going };
+    }
+    let (doing, about, did) = match g.pick {
+        Pick::Direct => ("way.going.direct", "", "way.done.direct"),
+        Pick::Tor(_) => ("way.going.tor", "home.tor.under", "way.done.tor"),
+        Pick::Vpn(_) => ("way.going.vpn", "", "way.done.vpn"),
+    };
+    if !fresh && arrived && stage.connected() {
+        g.done = true;
+        widgets::stand(ui, &t, Work::Done, tr(lang, did), "", "");
+        return Told::Going;
+    }
+    if fresh || !arrived || (stage.seeking() && !g.done) {
+        widgets::stand(ui, &t, Work::Running, tr(lang, doing), if about.is_empty() { "" } else { tr(lang, about) }, "");
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
+        return Told::Going;
+    }
+    Told::Elsewhere
+}
+
+/// Asks the node to go the way `pick`, and tells here how it goes.
+fn take(ui: &Ui, cx: &mut Cx<'_>, pick: Pick) {
+    let now = ui.input(|i| i.time);
+    ui.data_mut(|d| d.insert_temp(going_id(), Going { pick: pick.clone(), since: now, seen: now, done: false }));
+    cx.orders.push(Order::Way(pick));
+}
+
+/// How the node is connected at this moment.
+fn stood(ui: &mut Ui, cx: &mut Cx<'_>, stage: &Stage) {
+    let (lang, t) = (cx.lang, cx.t);
+    let Some((title, under, press)) = super::home::stood(cx, stage) else {
+        let (title, under) = match (super::chrome::goes(cx, stage).0, meanwhile(cx)) {
+            (_, Some(Meanwhile::Direct)) => ("way.now.direct", "way.is.direct.about"),
+            (_, Some(Meanwhile::Vpn)) => ("way.now.vpn", ""),
+            ("way.tor", _) => ("way.is.tor", "way.is.tor.about"),
+            ("way.vpn", _) => ("way.is.vpn", "way.is.vpn.about"),
+            _ => ("way.is.direct", "way.is.direct.about"),
+        };
+        widgets::stand(ui, &t, Work::Done, tr(lang, title), if under.is_empty() { "" } else { tr(lang, under) }, "");
+        return;
+    };
+    let how = match stage {
+        s if s.seeking() || *s == Stage::Stopping => Work::Running,
+        s if s.alarm() == Some(true) => Work::Failed,
+        _ => Work::Note,
+    };
+    let go = press.as_ref().map_or("", |(key, _)| tr(lang, key));
+    if widgets::stand(ui, &t, how, &title, &under, go)
+        && let Some((_, order)) = press
+    {
+        match order {
+            Order::Way(pick) => take(ui, cx, pick),
+            order => cx.orders.push(order),
+        }
+    }
+}
+
+/// The key of the way the node goes, for the list of the settings.
+pub(super) fn now_named(cx: &Cx<'_>) -> String {
+    tr(cx.lang, chosen(cx)).to_string()
+}
+
+/// The way the user chose: Tor stays that while it is off and its kill switch too.
+fn chosen(cx: &Cx<'_>) -> &'static str {
+    let loose = cx.snap.way.as_ref().is_some_and(|s| s.has_kill_switch() && !s.kill_switch && matches!(s.way, Way::Held(_)));
+    if loose { "way.tor" } else { now(cx).0 }
 }
 
 /// Tor through a VPN, for whoever wants both: a switch, and which VPN.
@@ -268,7 +470,8 @@ fn tor_vpn(ui: &mut Ui, cx: &mut Cx<'_>, vpn: &str) {
     let on = !vpn.is_empty() || open;
     divider(ui, &t);
     let (name, about) = (tr(lang, "tor.vpn"), tr(lang, "tor.vpn.about"));
-    if explained(ui, cx, /* i */ "tor.vpn", name, about, |ui| switch(ui, &t, Id::unique(("set", "tor.vpn")), on, true, name).clicked()) {
+    let item = Item::new(name).icon("layout-grid").about(about);
+    if with_mark(ui, cx, "tor.vpn", item, |item, ui| item.switch(ui, &t, Id::unique(("set", "tor.vpn")), on, true)) {
         open = !on;
         if !vpn.is_empty() {
             cx.orders.push(Order::TorVpn(None));
@@ -304,10 +507,8 @@ fn kill_switch(ui: &mut Ui, cx: &mut Cx<'_>, state: &State) {
             (false, false) => "kill.vpn.off",
         },
     );
-    divider(ui, &t);
-    // The node's row under it has a button more before its switch.
-    let pressed =
-        explained_from(ui, cx, BESIDE + 110.0, /* i */ "kill", name, about, |ui| switch(ui, &t, Id::unique("kill-switch"), on, true, name).clicked());
+    let item = Item::new(name).icon("shield-check").about(about);
+    let pressed = with_mark(ui, cx, "kill", item, |item, ui| item.switch(ui, &t, Id::unique("kill-switch"), on, true));
     if pressed && on && tor {
         ui.data_mut(|d| d.insert_temp(asking_id(), true));
     } else if pressed {
@@ -324,31 +525,43 @@ fn kill_switch(ui: &mut Ui, cx: &mut Cx<'_>, state: &State) {
     }
 }
 
-/// The way the node goes at this moment, where that is not the one its user chose.
-fn meanwhile(cx: &Cx<'_>) -> Option<&'static str> {
+/// The way the node goes while its own is gone and its kill switch is off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Meanwhile {
+    Direct,
+    Vpn,
+}
+
+fn meanwhile(cx: &Cx<'_>) -> Option<Meanwhile> {
     match cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running)?.round? {
         Round::Soon => None,
-        Round::Direct => Some("way.now.direct"),
-        Round::Vpn => Some("way.now.vpn"),
+        Round::Direct => Some(Meanwhile::Direct),
+        Round::Vpn => Some(Meanwhile::Vpn),
     }
 }
 
 /// The node itself: off, on, and on again.
-fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
+pub(super) fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let (name, about) = (tr(lang, "way.node"), tr(lang, "way.node.about"));
     let on = !matches!(cx.snap.node, Node::Stopped | Node::Stopping | Node::Failed(_));
     let steady = matches!(cx.snap.node, Node::Running | Node::Stopped | Node::Failed(_));
-    let running = cx.snap.node == Node::Running;
-    let (off_on, again) = explained(ui, cx, /* i */ "way.node", name, about, |ui| {
-        let r = switch(ui, &t, Id::unique("node-switch"), on, steady, name).clicked();
-        ui.add_space(4.0);
-        (r, running && quiet_button(ui, &t, tr(lang, "button.restart")).clicked())
+    place(ui, &t, "way.node", |ui| {
+        let item = Item::new(tr(lang, "way.node")).icon("zap").about(tr(lang, "way.node.about"));
+        if with_mark(ui, cx, "way.node", item, |item, ui| item.switch(ui, &t, Id::unique("node-switch"), on, steady)) {
+            cx.orders.push(if on { Order::Stop } else { Order::Start });
+        }
     });
-    if off_on {
-        cx.orders.push(if on { Order::Stop } else { Order::Start });
-    } else if again {
-        cx.orders.push(Order::Restart);
+    if matches!(cx.snap.node, Node::Running | Node::Restarting) {
+        divider(ui, &t);
+        place(ui, &t, "button.restart", |ui| {
+            let busy = cx.snap.node == Node::Restarting;
+            let item = Item::new(tr(lang, "button.restart")).icon("refresh-cw").value(if busy { tr(lang, "restart.going") } else { "" });
+            if busy {
+                item.show(ui, &t);
+            } else if item.about(tr(lang, "restart.about")).with(ui, &t, |ui| quiet_button(ui, &t, tr(lang, "restart.go")).clicked()) {
+                cx.orders.push(Order::Restart);
+            }
+        });
     }
 }
 
@@ -363,10 +576,10 @@ fn invite(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
     let (lang, t) = (cx.lang, cx.t);
     let job = cx.snap.jobs.iter().find(|j| j.kind == INVITE).cloned();
-    divider(ui, &t);
     let word = tr(lang, "way.invite.go");
     let busy = job.as_ref().is_some_and(|j| j.running);
-    if setting(ui, cx, tr(lang, "way.invite"), tr(lang, "way.invite.about"), |ui| button(ui, &t, word, false, !busy).clicked()) {
+    let item = Item::new(tr(lang, "way.invite")).icon("mail").about(tr(lang, "way.invite.about"));
+    if item.with(ui, &t, |ui| button(ui, &t, word, false, !busy).clicked()) {
         cx.orders.push(super::tools::order(INVITE, vec![INVITE.into()], None));
     }
     let Some(j) = job.filter(|j| !j.running) else { return };
@@ -386,57 +599,42 @@ fn invite(ui: &mut Ui, cx: &mut Cx<'_>) {
     ui.add_space(14.0);
 }
 
-/// The Connection card.
+/// The connection: how it is now, the three ways, what holds everything back while the
+/// way is gone, and the invitation.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let (mut key, vpn) = now(cx);
-    let state = cx.snap.way.clone().filter(State::has_kill_switch);
-    // Tor off and its kill switch too: Tor is still the way the user chose.
-    if state.as_ref().is_some_and(|s| !s.kill_switch && matches!(s.way, Way::Held(_))) {
-        key = "way.tor";
+    ui.add_space(12.0);
+    standing(ui, cx);
+    let used = chosen(cx);
+    let kind = WAYS.iter().find(|w| w.1 == used).map(|w| w.0);
+    let vpn = now(cx).1;
+    let pick =
+        place(ui, &t, "way.title", |ui| place(ui, &t, "way.direct", |ui| place(ui, &t, "way.tor", |ui| place(ui, &t, "way.vpn", |ui| ways(ui, cx, kind)))));
+    if let Some(p) = pick {
+        take(ui, cx, p);
     }
-    let meanwhile = meanwhile(cx).map(|k| tr(lang, k));
-    let open = is_open(ui);
-    if t.look.heads != crate::ui::look::Heads::Card {
-        ui.add_space(f32::from(t.look.card_x));
-    } else {
-        section_explained(ui, cx, /* i */ "way.title");
+    if !vpn.is_empty() {
+        ui.add_space(10.0);
+        widgets::note(ui, RichText::new(say(lang, "way.through", &[&vpn])).size(t.look.meta).color(t.dim));
     }
+    if let Some(Way::Tor(name)) = cx.snap.way.as_ref().map(|s| s.way.clone()) {
+        super::modules::problems(ui, cx, &name);
+    }
+    ui.add_space(tokens::GAP * 2.0);
     card(ui, &t, |ui| {
-        let pressed = row(
-            ui,
-            t.look.row,
-            |ui| {
-                named(ui, cx, key, RichText::new(tr(lang, key)).size(t.look.text));
-                if !vpn.is_empty() {
-                    ui.add_space(8.0);
-                    widgets::line(ui, RichText::new(&vpn).size(t.look.meta).color(t.dim));
-                }
-                if let Some(m) = meanwhile {
-                    ui.add_space(4.0);
-                    widgets::line(ui, RichText::new(m).size(t.look.meta).color(t.quiet));
-                }
-            },
-            |ui| quiet_button(ui, &t, tr(lang, if open { "way.close" } else { "way.change" })).clicked(),
-        );
-        if pressed {
-            set_open(ui, !open);
-        }
-        manual::under(ui, cx, key);
-        if let Some(Way::Tor(name)) = cx.snap.way.as_ref().map(|s| s.way.clone()) {
-            super::modules::problems(ui, cx, &name);
-        }
-        if open {
-            change(ui, cx);
-        }
-        if *cx.expert && !open && now(cx).0 == "way.tor" {
+        place(ui, &t, "kill", |ui| match cx.snap.way.clone().filter(State::has_kill_switch) {
+            Some(s) => kill_switch(ui, cx, &s),
+            None => {
+                let item = Item::new(tr(lang, "kill")).icon("shield-check").about(tr(lang, "kill.direct"));
+                with_mark(ui, cx, "kill", item, |item, ui| item.switch(ui, &t, Id::unique("kill-switch"), false, false));
+            }
+        });
+        if *cx.expert && now(cx).0 == "way.tor" {
             tor_vpn(ui, cx, &vpn);
         }
-        if let Some(s) = state.filter(|_| !open) {
-            kill_switch(ui, cx, &s);
+        if cx.snap.node == Node::Running {
+            divider(ui, &t);
+            place(ui, &t, "way.invite", |ui| invite(ui, cx));
         }
-        divider(ui, &t);
-        node(ui, cx);
-        invite(ui, cx);
     });
 }

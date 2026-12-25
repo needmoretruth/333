@@ -8,7 +8,7 @@ Das passt für jemanden, der einen Server hat, der immer an ist, und der will, d
 
 ## Einen eröffnen
 
-Du brauchst eine feste IP-Adresse und einen Port, der von außen erreichbar ist. Ein gemieteter Server passt besser als ein Computer hinter einem Router zu Hause. Die Adresse stellst du im Expertenmodus unter „Alle Befehle“ ein: Drücke neben diesem Modul „Verwalten“. Auf einem Server, auf dem nur 333-nano läuft, geht es so.
+Du brauchst eine feste IP-Adresse und einen Port, der von außen erreichbar ist. Ein gemieteter Server passt besser als ein Computer hinter einem Router zu Hause. Die Adresse stellst du im Expertenmodus unter „Alle Befehle“ ein: Drücke auf die Zeile dieses Moduls. Auf einem Server, auf dem nur 333-nano läuft, geht es so.
 
 `333-nano module set meet listen IP:PORT`
 

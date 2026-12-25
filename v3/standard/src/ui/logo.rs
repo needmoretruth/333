@@ -92,9 +92,9 @@ pub fn lockup(ui: &mut Ui, t: &Tokens, name: &str) -> Response {
         logo(ui, "name", NAME, 26.0, t.ink, false);
     }
     let rect = Rect::from_min_max(start, ui.cursor().min + vec2(0.0, 26.0));
-    let response = ui.interact(rect, Id::unique("lockup"), Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, name));
-    response
+    let response = ui.interact(rect, Id::unique("lockup"), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 #[cfg(test)]

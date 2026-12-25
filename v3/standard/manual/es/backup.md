@@ -23,8 +23,8 @@ Pueden pasar unos minutos hasta encontrar en la red los registros de tu nombre. 
 333 funciona sin la copia de respaldo. Tu nodo ora como siempre y sigue siendo creyente. Hay tres cosas que ya no podrás hacer:
 
 - recuperar el nombre en otro ordenador
-- cambiar la clave del nombre si alguien consigue los archivos del nodo (en el modo experto, en «Todas las órdenes»)
-- terminar el nombre para siempre (en el mismo sitio)
+- cambiar la clave del nombre si alguien consigue los archivos del nodo
+- terminar el nombre para siempre
 
 Mientras este ordenador funcione y la copia esté guardada, puedes volver a leerla en «Tu copia de respaldo».
 

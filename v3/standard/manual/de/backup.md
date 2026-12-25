@@ -23,8 +23,8 @@ Bis die Aufzeichnungen zu deinem Namen im Netzwerk gefunden sind, können ein pa
 333 läuft auch ohne die Sicherung. Dein Knoten betet wie bisher und gilt weiter als Gläubiger. Drei Dinge gehen dann nicht mehr:
 
 - den Namen auf einen anderen Computer zurückbringen
-- den Schlüssel des Namens wechseln, falls die Dateien des Knotens in fremde Hände geraten (im Expertenmodus unter „Alle Befehle“)
-- den Namen für immer beenden (am selben Ort)
+- den Schlüssel des Namens wechseln, falls die Dateien des Knotens in fremde Hände geraten
+- den Namen für immer beenden
 
 Solange dieser Computer läuft und die Sicherung gespeichert ist, kannst du sie unter „Deine Sicherung“ wieder lesen.
 

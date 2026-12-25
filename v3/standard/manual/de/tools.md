@@ -22,7 +22,7 @@ Für eine Pause ist das nicht gedacht. Schalte dafür den Knoten aus, dann kanns
 
 ## Module
 
-Jedes Modul lässt sich aktualisieren, neu installieren, auf seine frühere Version zurücksetzen oder entfernen. „Verwalten“ öffnet seine Einstellungen. Eine geänderte Einstellung gilt, sobald du daneben „Speichern“ drückst.
+Jedes Modul lässt sich aktualisieren, neu installieren, auf seine frühere Version zurücksetzen oder entfernen. Ein Klick auf seine Zeile öffnet seine Einstellungen. Eine geänderte Einstellung gilt, sobald du daneben „Speichern“ drückst.
 
 <!-- more -->
 

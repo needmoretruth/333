@@ -22,7 +22,7 @@ Ce n’est pas fait pour une pause. Désactivez plutôt le nœud, et vous pourre
 
 ## Modules
 
-Chaque module peut être mis à jour, réinstallé, ramené à sa version précédente ou retiré. « Gérer » ouvre ses réglages. Un réglage modifié s’applique quand vous cliquez sur « Enregistrer » à côté.
+Chaque module peut être mis à jour, réinstallé, ramené à sa version précédente ou retiré. Cliquez sur sa ligne pour ouvrir ses réglages. Un réglage modifié s’applique quand vous cliquez sur « Enregistrer » à côté.
 
 <!-- more -->
 

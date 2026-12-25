@@ -23,8 +23,8 @@ Finding your name's records in the network can take a few minutes. The computer 
 Without the backup, 333 keeps running. Your node prays as before and is still recognised as a believer. Three things are no longer possible:
 
 - bringing the name back on another computer
-- changing the name's key if the node's files leak (in expert mode, "All commands")
-- ending the name for good (in the same place)
+- changing the name's key if the node's files leak
+- ending the name for good
 
 While this computer works and has the backup saved, you can read it again under "Your backup".
 

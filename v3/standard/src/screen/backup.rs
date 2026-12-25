@@ -7,12 +7,11 @@
 
 use super::first::{ended, running};
 use super::pages::{self, Page};
-use super::{Cx, manual, named, open_state, section_explained};
+use super::{Cx, manual, open_state, section_explained};
 use crate::catalog::{from_nano, tr};
 use crate::entry::KIND;
 use crate::jobs::{Job, Secret, Step};
 use crate::link::Order;
-use crate::ui::fonts::strong;
 use crate::ui::tokens;
 use crate::ui::widgets::{self, button, card, field, option, para, row, section};
 use egui::text::LayoutJob;
@@ -113,25 +112,10 @@ pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
-/// The way to the page, the last row of the name's card.
-pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    if !cx.snap.has_identity || just_made(cx).is_some() {
-        return;
-    }
-    widgets::divider(ui, &t);
-    let pressed = row(
-        ui,
-        t.look.row,
-        |ui| {
-            named(ui, cx, /* i */ "backup.title", RichText::new(tr(lang, "backup.title")).size(t.look.text));
-        },
-        |ui| widgets::quiet_button(ui, &t, tr(lang, "backup.open")).clicked(),
-    );
-    if pressed {
-        pages::open(ui, Page::Backup);
-    }
-    manual::under(ui, cx, "backup.title");
+/// Whether this computer keeps the backup, for the row that leads here.
+pub(super) fn kept(cx: &Cx<'_>) -> (&'static str, egui::Color32) {
+    let here = matches!(cx.snap.backup, Some(Place::Computer | Place::Folder));
+    (tr(cx.lang, if here { "backup.here" } else { "backup.away" }), if here { cx.t.dim } else { cx.t.bad })
 }
 
 /// The user leaves the page: nothing of the backup stays in the window.
@@ -147,17 +131,13 @@ pub(super) fn close(ui: &Ui, cx: &mut Cx<'_>) {
 /// have it, a field that takes the one the user wrote down.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let title = RichText::new(tr(lang, "backup.title")).family(strong()).size(t.look.hero).color(t.ink);
-    // A look with larger names needs more than the window's own row.
-    let tall = widgets::tall(ui, 30.0, t.look.hero, strong());
-    row(ui, tall, |ui| named(ui, cx, "backup.title", title), |_| ());
-    ui.add_space(16.0);
     manual::under(ui, cx, "backup.title");
     let here = matches!(cx.snap.backup, Some(Place::Computer | Place::Folder));
     let text = ended(cx, SHOW).filter(|d| d.ok).and_then(|d| backup_in(&d.said));
-    if here && ended(cx, SHOW).is_none() && !running(cx, SHOW) && !open_state(ui, asked()) {
-        ui.data_mut(|d| d.insert_temp(asked(), true));
-        cx.orders.push(job(SHOW, &["backup"], None));
+    // Covered until it is asked for: whoever looks on would have the name.
+    if here && !open_state(ui, asked()) {
+        hidden(ui, cx);
+        return;
     }
     let Some(text) = text else {
         if here && ended(cx, SHOW).is_none() {
@@ -173,8 +153,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     };
     // Taken: a wrong one stays in the field to be corrected.
     ui.data_mut(|d| d.remove_temp::<String>(typed()));
+    let mut cover = false;
     card(ui, &t, |ui| {
         code(ui, cx, &text, true);
+        if here {
+            ui.add_space(12.0);
+            cover = widgets::quiet_button(ui, &t, tr(lang, "backup.hide")).clicked();
+        }
         // Off this computer now, but still in front of the user.
         if !here {
             ui.add_space(12.0);
@@ -182,7 +167,35 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         ui.add_space(16.0);
     });
+    if cover {
+        close(ui, cx);
+        return;
+    }
     places(ui, cx, &text);
+}
+
+/// The backup covered, with the button that shows it and where it is kept.
+fn hidden(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let id = Id::unique("backup-covered");
+    para(ui, &t, tr(lang, "backup.about"));
+    ui.add_space(16.0);
+    if widgets::secret(ui, &t, id, None, covered(lang)) == Some(true) {
+        ui.data_mut(|d| {
+            d.insert_temp(asked(), true);
+            d.remove_temp::<bool>(id);
+        });
+        cx.orders.push(Order::Forget(SHOW));
+        cx.orders.push(job(SHOW, &["backup"], None));
+    }
+    ui.add_space(16.0);
+    widgets::warning(ui, &t, tr(lang, "backup.look"));
+    section_explained(ui, cx, /* i */ "backup.where");
+    file(ui, cx);
+}
+
+fn covered(lang: crate::catalog::Lang) -> widgets::Hidden<'static> {
+    widgets::Hidden { show: tr(lang, "backup.open"), hide: tr(lang, "backup.hide"), copy: (tr(lang, "copy"), tr(lang, "copied")) }
 }
 
 /// The places to keep it, the one it is in picked.

@@ -8,7 +8,7 @@ C’est pour quelqu’un qui a un serveur toujours allumé et qui veut que 333 d
 
 ## En ouvrir un
 
-Il faut une adresse IP fixe et un port accessible de l’extérieur. Un serveur loué convient mieux qu’un ordinateur derrière la box de la maison. L’adresse se règle en mode expert, dans « Toutes les commandes » : cliquez sur « Gérer » à côté de ce module. Sur un serveur où seul 333-nano fonctionne, faites ainsi.
+Il faut une adresse IP fixe et un port accessible de l’extérieur. Un serveur loué convient mieux qu’un ordinateur derrière la box de la maison. L’adresse se règle en mode expert, dans « Toutes les commandes » : cliquez sur la ligne de ce module. Sur un serveur où seul 333-nano fonctionne, faites ainsi.
 
 `333-nano module set meet listen IP:PORT`
 

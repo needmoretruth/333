@@ -7,14 +7,15 @@
 //! itself, and the way back to the version before.
 
 use super::pages::{self, Page};
+use super::settings::{Group, place};
 use super::share::{progress, size};
-use super::{Cx, backup, explained, setting};
+use super::{Cx, backup, with_mark};
 use crate::catalog::{ago, say, tr};
 use crate::jobs::{Job, Step};
 use crate::link::Order;
 use crate::ui::fonts::strong;
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, button, copy, divider, para, section, switch, wait_bar, wait_run};
+use crate::ui::widgets::{self, Item, button, copy, divider, para, wait_bar, wait_run};
 use crate::update::{Ask, GET, LOOK, MODULE, Stage, VERSION, news};
 use egui::{Align, Color32, CornerRadius, Frame, Id, Label, Layout, Margin, Panel, Rect, RichText, Sense, Stroke, Ui, UiBuilder, WidgetText, pos2, vec2};
 use n333_modkit::update::Here;
@@ -84,7 +85,7 @@ fn says(cx: &Cx<'_>) -> Option<Says> {
 /// page over it stands on.
 pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>, ground: Color32) {
     // The settings and the version's page say a newer version themselves, with its button.
-    let told = matches!(pages::open_now(ui.ctx()), Page::Settings | Page::Update);
+    let told = matches!(pages::open_now(ui.ctx()), Page::Settings | Page::Set(Group::Updates));
     if !cx.has("update") || says(cx).is_none_or(|s| told && matches!(s, Says::New(_))) {
         return;
     }
@@ -168,7 +169,7 @@ fn better(ui: &mut Ui, cx: &Cx<'_>, version: &str, wide: bool) {
         at.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, l));
     };
     // A small window has room for the prayer or for these; the version's page has them.
-    if lines.is_empty() || !wide && ui.ctx().content_rect().height() < LOW && pages::open_now(ui.ctx()) != Page::Update {
+    if lines.is_empty() || !wide && ui.ctx().content_rect().height() < LOW && pages::open_now(ui.ctx()) != Page::Set(Group::Updates) {
         return;
     }
     ui.add_space(if wide { 8.0 } else { 2.0 });
@@ -330,6 +331,11 @@ fn standing(cx: &Cx<'_>) -> String {
     if s.trouble.is_some() { format!("{when}\n{}", unanswered(cx)) } else { format!("{} {when}", tr(lang, "update.newest")) }
 }
 
+/// The newer version there is, or this one, for the list of the settings.
+pub(super) fn now(cx: &Cx<'_>) -> String {
+    found(cx).map_or_else(|| VERSION.to_string(), |v| say(cx.lang, "settings.newer", &[&v]))
+}
+
 /// Why the last look got no answer.
 fn unanswered(cx: &Cx<'_>) -> String {
     let (code, about) = cx.snap.update.state.trouble.clone().unwrap_or_default();
@@ -341,76 +347,64 @@ fn offered(cx: &Cx<'_>) -> bool {
     found(cx).is_some() && matches!(cx.snap.update.here, Some(Here::Kind(_)))
 }
 
-/// The settings' row: this version, a newer one with the button that installs it,
-/// and the page.
-pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
-    if cx.snap.update.here.is_none() {
-        return;
-    }
-    let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(t.look.gap_card);
-    let about = standing(cx);
-    let name = say(lang, "update.version", &[VERSION]);
-    let (offered, busy) = (offered(cx), cx.snap.update.busy());
-    let (now, page) = widgets::card(ui, &t, |ui| {
-        setting(ui, cx, &name, &about, |ui| {
-            let now = offered && button(ui, &t, tr(lang, "update.now"), true, !busy).clicked();
-            (now, button(ui, &t, tr(lang, "update.open"), false, true).clicked())
-        })
-    });
-    if now {
-        cx.orders.push(asks(Ask::Update));
-    }
-    if page {
-        pages::open(ui, Page::Update);
-    }
-}
-
 /// The page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add(Label::new(RichText::new(say(lang, "update.version", &[VERSION])).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
-    ui.add_space(8.0);
-    para(ui, &t, &standing(cx));
-    if let Some(version) = found(cx) {
-        ui.add_space(6.0);
-        better(ui, cx, &version, false);
-    }
-    ui.add_space(16.0);
+    ui.add_space(12.0);
     let busy = cx.snap.update.busy();
     let offered = offered(cx);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = tokens::GAP;
-        if offered && button(ui, &t, tr(lang, "update.now"), true, !busy).clicked() {
-            cx.orders.push(asks(Ask::Update));
-        }
-        if button(ui, &t, tr(lang, "update.look"), false, !busy && !looking(cx)).clicked() {
-            cx.orders.push(look());
+    let (name, about) = (say(lang, "update.version", &[VERSION]), standing(cx));
+    widgets::card(ui, &t, |ui| {
+        Item::new(&name).icon("refresh-cw").about(&about).with(ui, &t, |ui| {
+            // From the right: what matters now stands at the end of the row.
+            if offered && button(ui, &t, tr(lang, "update.now"), true, !busy).clicked() {
+                cx.orders.push(asks(Ask::Update));
+            }
+            if button(ui, &t, tr(lang, "update.look"), false, !busy && !looking(cx)).clicked() {
+                cx.orders.push(look());
+            }
+        });
+        if let Some(version) = found(cx) {
+            better(ui, cx, &version, false);
+            ui.add_space(12.0);
         }
     });
-    section(ui, &t, tr(lang, "update.section"));
+    kept(ui, cx, busy);
+}
+
+/// What it does by itself, and the way back to the version before.
+fn kept(ui: &mut Ui, cx: &mut Cx<'_>, busy: bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    ui.add_space(t.look.gap_card);
     let on = !cx.snap.off.iter().any(|n| n == MODULE);
     let on = cx.snap.pending.iter().find(|(n, _)| n == MODULE).map_or(on, |(_, o)| *o);
     let by_itself = matches!(cx.snap.update.here, Some(Here::Kind(_)));
     widgets::card(ui, &t, |ui| {
-        let name = tr(lang, "mod.update");
-        if explained(ui, cx, "mod.update", name, tr(lang, "update.tell.about"), |ui| switch(ui, &t, Id::unique("update-tell"), on, true, name).clicked()) {
+        let item = Item::new(tr(lang, "mod.update")).icon("bell").about(tr(lang, "update.tell.about"));
+        let tell = place(ui, &t, "mod.update", |ui| with_mark(ui, cx, "mod.update", item, |item, ui| item.switch(ui, &t, Id::unique("update-tell"), on, true)));
+        if tell {
             cx.orders.push(Order::Switch(MODULE.into(), !on));
         }
         // What needs no asking still needs the look the first switch stands for.
         if on && by_itself {
             divider(ui, &t);
-            let (name, auto) = (tr(lang, "update.auto"), cx.snap.update.auto);
-            if explained(ui, cx, "update.auto", name, tr(lang, "update.auto.about"), |ui| {
-                switch(ui, &t, Id::unique("update-auto"), auto, !busy, name).clicked()
-            }) {
+            let auto = cx.snap.update.auto;
+            let item = Item::new(tr(lang, "update.auto")).icon("download").about(tr(lang, "update.auto.about"));
+            let press = place(ui, &t, "update.auto", |ui| {
+                with_mark(ui, cx, "update.auto", item, |item, ui| item.switch(ui, &t, Id::unique("update-auto"), auto, !busy))
+            });
+            if press {
                 cx.orders.push(asks(Ask::Auto(!auto)));
             }
         }
         if let Some(v) = cx.snap.update.previous.clone() {
             divider(ui, &t);
             let about = say(lang, "update.back.about", &[&v]);
-            if explained(ui, cx, "update.back", tr(lang, "update.back"), &about, |ui| button(ui, &t, tr(lang, "update.back.press"), false, !busy).clicked()) {
+            let item = Item::new(tr(lang, "update.back")).icon("undo-2").about(&about);
+            let press = place(ui, &t, "update.back", |ui| {
+                with_mark(ui, cx, "update.back", item, |item, ui| item.with(ui, &t, |ui| button(ui, &t, tr(lang, "update.back.press"), false, !busy).clicked()))
+            });
+            if press {
                 cx.orders.push(asks(Ask::Back));
             }
         }
