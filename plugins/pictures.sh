@@ -13,9 +13,11 @@
 set -Eeuo pipefail
 [ $# -ge 1 ] || { sed -n 6p "$0"; exit 2; }
 if [ -z "${ALONE:-}" ]; then
-  ALONE=1 exec unshare --user --map-root-user --net --pid --fork --kill-child --mount-proc "$0" "$@"
+  ALONE=1 exec unshare --user --map-root-user --net --mount --pid --fork --kill-child --mount-proc "$0" "$@"
 fi
 app=$(realpath "$1") root=$(realpath "$(dirname "$0")/..") out=$(realpath -m "${2:-$root/plugins}")
+# Nor through a program of this computer: a name asked of its resolver would go out.
+mount -t tmpfs none /run
 [ -z "$(ip -o route)" ] || { echo "this network has a way out" >&2; exit 1; }
 trap 'echo "stopped at line $LINENO" >&2; tail -n 20 "${work:-/dev/null}/log" >&2' ERR
 ip link set lo up
