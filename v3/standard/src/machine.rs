@@ -76,7 +76,7 @@ impl Part {
             w => w,
         };
         match words {
-            ["identities" | "prayers" | "backup" | "naming", ..] => Self::Own,
+            ["identities" | "prayers" | "backup" | "naming" | "offline", ..] | ["modules", "offline", ..] => Self::Own,
             ["journal", ..] => Self::Others,
             ["archive", ..] | ["modules", "archive", ..] => Self::Archive,
             ["modules", "mail", ..] => Self::Letters,

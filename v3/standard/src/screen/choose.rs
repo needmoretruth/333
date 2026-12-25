@@ -97,6 +97,12 @@ pub(super) fn dropped(ui: &Ui) -> Option<String> {
     (!p.as_os_str().is_empty()).then(|| p.display().to_string())
 }
 
+/// Everything dropped on the window in this frame.
+pub(super) fn all_dropped(ui: &Ui) -> Vec<String> {
+    let all: Vec<_> = ui.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+    all.into_iter().filter(|p| !p.as_os_str().is_empty()).map(|p| p.display().to_string()).collect()
+}
+
 /// Whether something is held over the window.
 pub(super) fn held_over(ui: &Ui) -> bool {
     ui.input(|i| !i.raw.hovered_files.is_empty())

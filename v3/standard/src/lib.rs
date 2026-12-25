@@ -18,6 +18,7 @@ pub mod machine;
 pub mod manual;
 pub mod modules;
 pub mod motion;
+pub mod offline;
 pub mod plugins;
 pub mod prefs;
 pub mod programs;

@@ -137,7 +137,8 @@ const SETTINGS: [(&str, &str, &str, bool); 16] = [
 
 /// Where the window has each command `333-nano help` lists, for whoever looks for it.
 #[cfg(test)]
-const PLACES: [(&str, &str); 31] = [
+const PLACES: [(&str, &str); 32] = [
+    ("offline", "Name: signing files, and a computer without the internet"),
     ("begin", "first screen: another network"),
     ("join", "first screen: an invitation"),
     ("enter", "first screen"),

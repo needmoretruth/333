@@ -120,7 +120,8 @@ fn listed(cx: &Cx<'_>) -> Vec<String> {
 pub(super) fn list(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     let names = listed(cx);
-    if names.is_empty() && !*cx.expert {
+    // They run beside a node, which a computer kept without a network has none of.
+    if cx.snap.offline || names.is_empty() && !*cx.expert {
         return;
     }
     section(ui, &t, tr(cx.lang, "section.modules"));

@@ -59,14 +59,16 @@ pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
 }
 
 /// A file dropped anywhere on the window that is a plugin: looked into, on this page.
-pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) {
+pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) -> bool {
     let ours =
         |p: &str| p.to_ascii_lowercase().ends_with(&format!(".{}", n333_plugin::ENDING)) || std::path::Path::new(p).join(n333_plugin::MANIFEST).is_file();
     if cx.snap.has_identity
         && let Some(p) = choose::dropped(ui).filter(|p| ours(p))
     {
         look(ui, cx, &p);
+        return true;
     }
+    false
 }
 
 fn look(ui: &Ui, cx: &mut Cx<'_>, path: &str) {

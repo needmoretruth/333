@@ -197,6 +197,7 @@ fn same(cx: &Cx<'_>, pick: &Pick) -> bool {
     let (key, vpn) = now(cx);
     match pick {
         Pick::Direct => key == "way.direct",
+        Pick::Offline => false,
         Pick::Tor(bridges) => key == "way.tor" && bridges.is_empty(),
         Pick::Vpn(name) => key == "way.vpn" && *name == vpn,
     }
@@ -211,7 +212,7 @@ fn change(ui: &mut Ui, cx: &mut Cx<'_>) {
         Asked::Now(p) => Some(p),
         Asked::Ready(p) if !same(cx, &p) => {
             let mut label = match p {
-                Pick::Direct => "way.go.direct",
+                Pick::Direct | Pick::Offline => "way.go.direct",
                 Pick::Tor(_) => "way.go.tor",
                 Pick::Vpn(_) => "way.go.vpn",
             };

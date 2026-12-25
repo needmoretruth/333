@@ -41,11 +41,13 @@ pub enum Pick {
     Tor(Vec<String>),
     /// Through the VPN of this network interface alone.
     Vpn(String),
+    /// Not at all: a home kept without the internet (spec/offline.md).
+    Offline,
 }
 
 /// What the user chose on the first run.
 ///
-/// Kept in [`SEARCH`] as lines `threes N`, `direct`, `tor` or `vpn NAME`, `invite TEXT`, `node FILE` and
+/// Kept in [`SEARCH`] as lines `threes N`, `direct`, `offline`, `tor` or `vpn NAME`, `invite TEXT`, `node FILE` and
 /// `bridge LINE` while its search runs; never with a backup, which takes no search.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -99,6 +101,7 @@ pub fn job(e: &Entry, tor_file: Option<&Path>) -> Option<Job> {
     let step = |w: &[&str]| Step::Nano(w.iter().map(|w| (*w).to_string()).collect());
     let (first, mut words) = match &e.pick {
         Pick::Direct => (None, vec!["--direct".to_string()]),
+        Pick::Offline => (None, vec!["--offline".to_string()]),
         Pick::Tor(_) => (Some(step(&["direct", "yes"])), vec!["--with".to_string(), tor_file?.display().to_string()]),
         Pick::Vpn(name) => (Some(step(&["vpn", name, "yes"])), Vec::new()),
     };
@@ -156,6 +159,7 @@ impl Entry {
         let mut out = format!("threes {}\n", self.threes);
         match &self.pick {
             Pick::Direct => out.push_str("direct\n"),
+            Pick::Offline => out.push_str("offline\n"),
             Pick::Tor(_) => out.push_str("tor\n"),
             Pick::Vpn(name) => out.push_str(&format!("vpn {name}\n")),
         }
@@ -189,6 +193,7 @@ impl Entry {
             match key {
                 "threes" => threes = rest.trim().parse().ok()?,
                 "direct" => pick = Some(Pick::Direct),
+                "offline" => pick = Some(Pick::Offline),
                 "tor" => pick = Some(Pick::Tor(Vec::new())),
                 "vpn" => pick = Some(Pick::Vpn(rest.to_string())),
                 "invite" => invite = Some(rest.trim().to_string()).filter(|i| !i.is_empty()),

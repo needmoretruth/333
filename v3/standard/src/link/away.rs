@@ -35,6 +35,9 @@ impl Worker {
             let names = Names::read(&self.home.dir);
             self.with(|s| s.names = names.into());
         }
+        if let Some(names) = self.peek(|s| s.status.as_ref().and_then(|now| s.names.as_said(&now.names))) {
+            self.with(|s| s.names = names.into());
+        }
         // Gone directly since, by hand or on the way back: there is nothing to go back to.
         if self.peek(|s| s.names.back().is_some() && s.way.as_ref().is_some_and(|w| w.way == Way::Direct)) {
             away::forget_before(&self.home.dir);
