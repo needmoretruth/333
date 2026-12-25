@@ -297,9 +297,11 @@ fn lead(ui: &Ui, cx: &Cx<'_>, p: &Place) {
     seek(ui, p.group, if p.expert && !*cx.expert { "expert" } else { p.key });
 }
 
-/// Goes to one of the node's own values, `key`.
-pub(super) fn value(ui: &Ui, cx: &Cx<'_>, key: &'static str) {
-    seek(ui, Group::Expert, if *cx.expert { key } else { "expert" });
+/// Goes to one of the node's own values, `key`, where a button says that it is mended. They
+/// are drawn in expert mode only, so it comes on: its switch alone would mend nothing.
+pub(super) fn value(ui: &Ui, cx: &mut Cx<'_>, key: &'static str) {
+    *cx.expert = true;
+    seek(ui, Group::Expert, key);
 }
 
 /// Draws the row where `key` is set: the field that finds things leads here, and the row
