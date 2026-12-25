@@ -137,6 +137,7 @@ impl Said {
                 "answered" => out.push(format!("Done: {}.", wish(v))),
                 "node" if v == "off" => out.push("The node is off. It takes this in when it starts: 333-nano start".into()),
                 "module" if v == "missing" => out.push("The node needs the module for it: 333-nano module add offline".into()),
+                "ended" => out.push(format!("{v} was ended for good. Nobody prays or signs under it any more.")),
                 "own" => out.push("This computer can no longer sign for its name. Once the backup is safe on the other computer, take it off this one: 333-nano backup keep none".into()),
                 "offline" => out.push(match v.split_once(' ') {
                     _ if v.is_empty() => "This folder is kept without the internet. No prayers were made here yet: 333-nano offline prayers".into(),

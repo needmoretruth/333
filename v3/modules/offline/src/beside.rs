@@ -190,7 +190,9 @@ pub(crate) async fn list(home: &Path) -> Result<Said, Trouble> {
         let now = line.or(by_clock(&k, epoch_at(unix_now(), net))).unwrap_or("off");
         said.push("prayers", format!("{} {now} {}", id.text(), k.end().saturating_mul(u64::from(net))));
     }
-    if Home::new(home.to_path_buf()).offline() {
+    if let Some(own) = Own::of(home).await.ok().filter(Own::ended) {
+        said.push("ended", own.name().text());
+    } else if Home::new(home.to_path_buf()).offline() {
         said.push("offline", answer::until(home).map_or_else(String::new, |(until, of_now)| format!("{until}{}", if of_now { "" } else { " old" })));
     }
     Ok(said)
