@@ -38,6 +38,7 @@ mod errand;
 mod find;
 mod gather;
 mod guest;
+mod held;
 mod journal;
 mod keep;
 mod leaf;
@@ -80,6 +81,7 @@ pub use engine::{Config, Engine, HISTORY_STANDARD, RELEASED_SWITCH, Switch, WATC
 pub use entry::Source;
 pub use find::FOUND_PEERS;
 pub use guest::{Prayer, Unprayed};
+pub use held::Held;
 pub use journal::{Journal, Log, MemJournal};
 pub use local::{Local, Pledge, Unnamed};
 pub use making::{Making, Ready, next_move};

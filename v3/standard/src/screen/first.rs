@@ -284,7 +284,7 @@ fn offline(ui: &mut Ui, cx: &mut Cx<'_>) -> Option<Entry> {
         }
     }
     let entry = go.then(|| Entry { threes, ..Entry::by(Pick::Offline) });
-    name::agreed(ui, cx, Id::unique("first-agreed"), threes, entry)
+    name::agreed(ui, cx, Id::unique("first-agreed"), (threes, 1), entry)
 }
 
 /// What the bar at the window's foot says on this step: the button that goes on is
@@ -507,7 +507,7 @@ fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool, title: &str) -> Option<Entry> {
     if entry.as_ref().is_some_and(|e| e.backup.is_some()) {
         return entry;
     }
-    name::agreed(ui, cx, Id::unique("first-agreed"), threes, entry)
+    name::agreed(ui, cx, Id::unique("first-agreed"), (threes, 1), entry)
 }
 
 /// While a restore looks for the name: which one, and that it goes on.

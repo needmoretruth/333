@@ -8,6 +8,7 @@ pub mod app;
 pub mod away;
 pub mod catalog;
 pub mod clock;
+pub mod computers;
 pub mod country;
 pub mod entry;
 pub mod grow;

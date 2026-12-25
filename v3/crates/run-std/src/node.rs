@@ -333,6 +333,7 @@ pub async fn run_until(home: Home, until: Option<u64>) -> io::Result<()> {
 impl Running {
     /// Runs until it is told to stop or, given one, until Unix time `until`.
     async fn run(mut self, mut rx: tokio::sync::mpsc::UnboundedReceiver<Input>, mut sources: Sources, until: Option<u64>) -> io::Result<()> {
+        crate::traffic::begin(unix_now());
         let mut tick = tokio::time::interval(Duration::from_millis(500));
         loop {
             let woke = tokio::select! {
@@ -616,7 +617,9 @@ impl Running {
         match what {
             "status" => {
                 let mut out = crate::status::status_lines(&self.engine);
+                out.push_str(&crate::status::holds_lines(&self.engine, &self.home.identity_sizes()));
                 out.push_str(&self.counts.lines(self.sealing.mode));
+                out.push_str(&crate::traffic::line());
                 out.push_str(&self.reach.lines());
                 if let Some(l) = &self.lock {
                     out.push_str(&l.line());

@@ -66,6 +66,20 @@ impl Parts {
     }
 }
 
+/// What the board's `status` says of its memory and storage, as the one line the
+/// window shows it from (the state value `board-holds`): free memory now and at the
+/// start, inside the chip and beside it, and the blocks of its journal.
+#[must_use]
+pub(crate) fn holds(status: &[(String, String)]) -> String {
+    let line = |key: &str| status.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str());
+    let kept = |words: &str, keys: &[&str]| -> Vec<String> {
+        words.split(' ').filter(|w| w.split_once('=').is_some_and(|(k, n)| keys.contains(&k) && n.parse::<u64>().is_ok())).map(String::from).collect()
+    };
+    let mut out = kept(line("heap").unwrap_or_default(), &["free", "psram", "boot", "boot-psram"]);
+    out.extend(kept(line("journal").unwrap_or_default(), &["blocks", "of"]));
+    if out.is_empty() { "-".into() } else { out.join(" ") }
+}
+
 /// The modules added to the boards of the computer at `dir`, one a line.
 fn list_file(dir: &Path) -> PathBuf {
     dir.join("parts.txt")
@@ -166,6 +180,14 @@ mod tests {
         assert_eq!(said("panel=1 language=Pack pack=ko").word(), "screen,ko");
         assert_eq!(said("panel=0 language=English pack=en").word(), "screen");
         assert_eq!(Parts::said(&[]).word(), "-");
+    }
+
+    #[test]
+    fn the_board_says_what_it_holds() {
+        let said = |lines: &[(&str, &str)]| holds(&lines.iter().map(|(k, v)| ((*k).into(), (*v).into())).collect::<Vec<_>>());
+        let all = said(&[("heap", "free=90112 psram=8000000 low=3 boot=120000 boot-psram=8300000"), ("journal", "blocks=9 of=206"), ("uptime", "77")]);
+        assert_eq!(all, "free=90112 psram=8000000 boot=120000 boot-psram=8300000 blocks=9 of=206");
+        assert_eq!(said(&[("heap", "free=x\nready 0")]), "-", "only numbers go on");
     }
 
     #[test]

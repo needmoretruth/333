@@ -186,7 +186,11 @@ impl Source {
     async fn read_exact(&mut self, out: &mut [u8], wait: Duration) -> io::Result<()> {
         let idle = |e| io::Error::new(io::ErrorKind::TimedOut, e);
         let (r, opener, plain, at) = match self {
-            Self::Plain(r) => return tokio::time::timeout(wait, r.read_exact(out)).await.map_err(idle)?.map(|_| ()),
+            Self::Plain(r) => {
+                tokio::time::timeout(wait, r.read_exact(out)).await.map_err(idle)??;
+                crate::traffic::received(out.len());
+                return Ok(());
+            }
             Self::Sealed { r, opener, plain, at } => (r, opener, plain, at),
         };
         let mut filled = 0;
@@ -196,6 +200,7 @@ impl Source {
                 tokio::time::timeout(wait, r.read_exact(&mut prefix)).await.map_err(idle)??;
                 let mut chunk = vec![0u8; chunk_len(prefix).ok_or(io::ErrorKind::InvalidData)?];
                 tokio::time::timeout(wait, r.read_exact(&mut chunk)).await.map_err(idle)??;
+                crate::traffic::received(prefix.len() + chunk.len());
                 // A chunk that does not open ends the connection.
                 *plain = opener.open(&chunk).map_err(|_| io::ErrorKind::InvalidData)?;
                 *at = 0;
@@ -247,11 +252,14 @@ async fn read_frames(conn: ConnId, mut r: Source, first: Option<Frame>, to_node:
 /// of what the engine handed over would double the writer's memory.
 pub(crate) async fn write_out(w: &mut OwnedWriteHalf, sealer: Option<&mut Sealer>, b: &[u8]) -> io::Result<()> {
     let Some(sealer) = sealer else {
-        return w.write_all(b).await;
+        w.write_all(b).await?;
+        crate::traffic::sent(b.len());
+        return Ok(());
     };
     for part in b.chunks(CHUNK_PLAIN) {
         let sealed = sealer.seal(part).map_err(|_| io::ErrorKind::InvalidData)?;
         w.write_all(&sealed).await?;
+        crate::traffic::sent(sealed.len());
     }
     Ok(())
 }

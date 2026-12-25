@@ -280,16 +280,21 @@ pub(super) fn whole_history(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
-/// The page.
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let t = cx.t;
+/// What was measured last, and an order to measure again while the page is open.
+pub(super) fn looked(ui: &Ui, cx: &mut Cx<'_>) -> Option<Arc<Machine>> {
     let (id, now) = (Id::unique("machine-looked"), ui.input(|i| i.time));
     if now - ui.data(|d| d.get_temp::<f64>(id)).unwrap_or(f64::MIN) >= EVERY {
         ui.data_mut(|d| d.insert_temp(id, now));
         cx.orders.push(Order::Machine(Ask::Look));
     }
     ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(EVERY));
-    let Some(m) = cx.snap.machine.as_ref().map(Arc::clone) else {
+    cx.snap.machine.as_ref().map(Arc::clone)
+}
+
+/// The page.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let t = cx.t;
+    let Some(m) = looked(ui, cx) else {
         ui.add_space(16.0);
         widgets::wait_run(ui, &t);
         return;

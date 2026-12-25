@@ -136,7 +136,7 @@ impl Snapshot {
             let mut s = s.clone();
             let touch = s.status.as_ref().map(|s| std::mem::discriminant(&s.touch()));
             if let Some(s) = &mut s.status {
-                (s.now, s.served) = (0, 0);
+                (s.now, s.served, s.traffic) = (0, 0, None);
                 (s.contact_age, s.reached_age) = (s.contact_age.map(|_| 0), s.reached_age.map(|_| 0));
             }
             (touch, s)
@@ -588,6 +588,8 @@ impl Worker {
         let mut status = request(&self.home.control(), "status").map(|t| Status::parse(&t));
         if let Some(s) = &mut status {
             s.in_order(&self.peek(|s| s.names.clone()).own);
+            let removed = self.home.dir.join(crate::grow::REMOVED);
+            s.without(|id| removed.join(id).exists());
         }
         let reg = Registry::of_home(&self.home.dir);
         let installed = reg.modules().unwrap_or_default().into_iter().map(|m| (m.name, m.version)).collect();

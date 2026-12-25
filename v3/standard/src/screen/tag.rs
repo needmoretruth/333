@@ -5,13 +5,16 @@
 //! its own. Empty by default. The window has no word for a tag: it is what a
 //! believer says of itself, and both parts have names of their own.
 
-use super::{Cx, explained};
+mod find;
+
+use self::find::matches;
+use super::{Cx, explained, pages};
 use crate::catalog::{Lang, count, say, tr};
 use crate::link::Order;
 use crate::status::Rank;
 use crate::ui::tokens::Tokens;
-use crate::ui::widgets::{self, button, card, choice, divider, field, picker, section};
-use egui::{FontFamily, Id, RichText, ScrollArea, Ui};
+use crate::ui::widgets::{self, button, card, choice, divider, entry, picker, search, section};
+use egui::{FontFamily, Id, Key, Modifiers, RichText, ScrollArea, Ui};
 use n333_tags::{List, affiliation_code, affiliation_name, parse_affiliation, parse_word, places, word_code, word_name, words};
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -70,7 +73,8 @@ enum Open {
 }
 
 /// What the card holds while edited: the place and word picked (ids, 0 for
-/// none), the number as typed, the list open and its search, and the saved
+/// none), the number as typed, the list open, its search and which line of it the
+/// keyboard is at, whether something was saved since it was last changed, and the saved
 /// codes they were filled from.
 #[derive(Clone, Default)]
 struct Typed {
@@ -79,6 +83,10 @@ struct Typed {
     word: u32,
     open: Option<Open>,
     search: String,
+    at: usize,
+    /// Whether the list opened this frame: the search is typed in at once.
+    fresh: bool,
+    saved: bool,
     from: (String, String),
 }
 
@@ -88,7 +96,7 @@ impl Typed {
         let (p, w) = lists();
         let (place, number) = parse_affiliation(&saved.0, p).unwrap_or((0, None));
         let word = parse_word(&saved.1, w).unwrap_or(0);
-        Self { place, number: number.map(|n| n.to_string()).unwrap_or_default(), word, open: None, search: String::new(), from: saved }
+        Self { place, number: number.map(|n| n.to_string()).unwrap_or_default(), word, from: saved, ..Self::default() }
     }
 
     /// The number typed, `Some(None)` when empty, `None` when it does not read.
@@ -110,53 +118,79 @@ fn lang_of(lang: Lang) -> n333_tags::Lang {
 /// A list entry's name in `lang`, or "none" for 0.
 fn name_of(id: u32, list: &List, lang: Lang) -> String {
     match list.get(id) {
-        Some(e) => (if lang == Lang::Ko { e.ko } else { e.en }).to_string(),
+        Some(e) => find::name(e, lang).to_string(),
         None if id == 0 => tr(lang, "tag.none").to_string(),
         None => format!("#{id}"),
     }
 }
 
-/// The entries whose code or a name holds `search` (any case): those it
-/// names exactly first, then those that start with it, then the rest, each in
-/// list order. All of them for an empty search.
-fn matches<'a>(list: &'a List, search: &str) -> Vec<&'a n333_tags::Entry> {
-    let s = search.trim().to_lowercase();
-    let rank = |e: &n333_tags::Entry| {
-        let names = [e.code, e.en, e.ko].map(str::to_lowercase);
-        if names.contains(&s) {
-            Some(0)
-        } else if names.iter().any(|n| n.starts_with(&s)) {
-            Some(1)
-        } else {
-            names.iter().any(|n| n.contains(&s)).then_some(2)
-        }
-    };
-    let mut hits: Vec<(u8, &n333_tags::Entry)> = list.entries.iter().filter_map(|e| rank(e).map(|r| (r, e))).collect();
-    hits.sort_by_key(|(r, e)| (*r, e.id));
-    hits.into_iter().map(|(_, e)| e).collect()
+/// The field a list is searched with.
+fn search_id() -> Id {
+    Id::unique("tags-search")
+}
+
+/// The keys of the open list: the arrows go through its `lines`, Enter takes the one they
+/// are at, Escape closes it. Read before the field takes them.
+fn keys(ui: &Ui, typed: &mut Typed, lines: usize) -> bool {
+    pages::keep_escape(ui.ctx());
+    let pressed = |key| ui.input_mut(|i| i.consume_key(Modifiers::NONE, key));
+    let last = lines.saturating_sub(1);
+    if pressed(Key::ArrowDown) {
+        typed.at = (typed.at + 1).min(last);
+    }
+    if pressed(Key::ArrowUp) {
+        typed.at = typed.at.saturating_sub(1);
+    }
+    typed.at = typed.at.min(last);
+    // Escape has taken the focus from the field before the frame began.
+    if ui.input(|i| i.key_pressed(Key::Escape)) {
+        typed.open = None;
+    }
+    lines > 0 && ui.ctx().memory(|m| m.has_focus(search_id())) && pressed(Key::Enter)
 }
 
 /// The open list: a search field, "none", and the entries [`matches`] finds.
 /// Returns the id picked.
 fn list_panel(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, list: &List, picked: u32) -> Option<u32> {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(4.0);
-    let r = field(ui, &t, &mut typed.search, tr(lang, "tag.search"), ui.available_width(), 1);
-    if !r.has_focus() && typed.search.is_empty() {
-        r.request_focus();
+    // The lines: none, while nothing is searched for, and what the search finds.
+    let lines = |search: &str| -> Vec<(u32, &str, &str)> {
+        let none = search.trim().is_empty().then(|| (0, tr(lang, "tag.none"), ""));
+        none.into_iter().chain(matches(list, search, lang).into_iter().map(|e| (e.id, find::name(e, lang), e.code))).collect()
+    };
+    let mut shown = lines(&typed.search);
+    if typed.fresh {
+        typed.at = shown.iter().position(|l| l.0 == picked).unwrap_or(0);
+        ui.memory_mut(|m| m.request_focus(search_id()));
     }
-    let empty = typed.search.trim().is_empty();
-    let hits = matches(list, &typed.search);
-    let mut out = None;
+    let before = typed.at;
+    let mut out = keys(ui, typed, shown.len()).then(|| shown.get(typed.at).map(|l| l.0)).flatten();
     ui.add_space(4.0);
-    ScrollArea::vertical().min_scrolled_height(220.0).max_height(220.0).id_salt(("tags-list", list.entries.len())).show(ui, |ui| {
-        if empty && choice(ui, &t, tr(lang, "tag.none"), "", picked == 0).clicked() {
-            out = Some(0);
-        }
-        for e in hits {
-            let name = if lang == Lang::Ko { e.ko } else { e.en };
-            if choice(ui, &t, name, e.code, picked == e.id).clicked() {
-                out = Some(e.id);
+    let width = ui.available_width();
+    if search(ui, &t, search_id(), &mut typed.search, tr(lang, "tag.search"), width).changed() {
+        typed.at = 0;
+        shown = lines(&typed.search);
+    }
+    let moved = typed.fresh || typed.at != before;
+    typed.fresh = false;
+    ui.add_space(8.0);
+    if shown.is_empty() {
+        let none = say(lang, "tag.nothing", &[typed.search.trim()]);
+        widgets::note(ui, RichText::new(none).size(t.look.text).color(t.dim));
+        ui.add_space(12.0);
+        return out;
+    }
+    ScrollArea::vertical().min_scrolled_height(260.0).max_height(260.0).id_salt(("tags-list", list.entries.len())).show(ui, |ui| {
+        for (i, (id, name, code)) in shown.iter().enumerate() {
+            let r = choice(ui, &t, name, code, picked == *id);
+            if i == typed.at {
+                t.look.small.line(ui.painter(), r.rect.shrink(1.0), egui::Stroke::new(1.5, t.ring), egui::StrokeKind::Inside);
+                if moved {
+                    r.scroll_to_me(None);
+                }
+            }
+            if r.clicked() {
+                out = Some(*id);
             }
         }
     });
@@ -183,7 +217,9 @@ fn group(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed) {
     let place = if typed.place == 0 { SHOWN_PLACE } else { typed.place };
     let example = affiliation_name(place, Some(3), &said(lang).0, lang_of(lang));
     let about = say(lang, "tag.number.about", &[&example]);
-    explained(ui, cx, /* i */ "tag.number", tr(lang, "tag.number"), &about, |ui| field(ui, &t, &mut typed.number, tr(lang, "tag.number.hint"), NUMBER, 1));
+    explained(ui, cx, /* i */ "tag.number", tr(lang, "tag.number"), &about, |ui| {
+        entry(ui, &t, Id::unique("tags-number"), &mut typed.number, tr(lang, "tag.number.hint"), NUMBER, 1)
+    });
 }
 
 /// The place the example of a group shows while none is picked: the Earth.
@@ -208,20 +244,17 @@ fn pick_row(ui: &mut Ui, cx: &Cx<'_>, typed: &mut Typed, which: Open) {
     };
     let width = picker_width(ui, &cx.t, lang);
     if explained(ui, cx, key, tr(lang, key), tr(lang, about), |ui| picker(ui, &t, &shown, width, open).clicked()) {
-        typed.open = if open { None } else { Some(which) };
+        (typed.open, typed.fresh) = if open { (None, false) } else { (Some(which), true) };
         typed.search.clear();
     }
-    if typed.open != Some(which) {
-        return;
+    if typed.open == Some(which)
+        && let Some(picked) = list_panel(ui, cx, typed, list, id)
+    {
+        *(if which == Open::Place { &mut typed.place } else { &mut typed.word }) = picked;
+        typed.open = None;
     }
-    let picked = list_panel(ui, cx, typed, list, id);
-    match (which, picked) {
-        // The list of places stays: a number can go with the one picked.
-        (Open::Place, Some(picked)) => typed.place = picked,
-        (Open::Word, Some(picked)) => (typed.word, typed.open) = (picked, None),
-        _ => {}
-    }
-    if which == Open::Place {
+    // A group is one of a place: its number is asked for once there is one.
+    if which == Open::Place && (typed.place != 0 || !typed.number.is_empty()) {
         group(ui, cx, typed);
         if typed.number().is_none() {
             widgets::note(ui, RichText::new(tr(lang, "tag.bad_number")).size(t.look.meta).color(t.bad));
@@ -300,6 +333,16 @@ fn ranks(ui: &mut Ui, cx: &Cx<'_>, s: &crate::status::Status) {
     ui.add_space(4.0);
 }
 
+/// How tall the row with the button that saves is, and what it says once it did.
+const SAVE: f32 = 64.0;
+
+fn said_so(ui: &mut Ui, cx: &Cx<'_>) {
+    let t = cx.t;
+    let at = ui.allocate_exact_size(egui::vec2(28.0, 20.0), egui::Sense::hover()).0;
+    crate::ui::logo::icon(&mut ui.new_child(egui::UiBuilder::new().max_rect(at)), "circle-check", 20.0, t.dot_good);
+    widgets::note(ui, RichText::new(tr(cx.lang, "tag.saved")).size(t.look.meta).color(t.ink));
+}
+
 /// The rows that set this node's own tags.
 pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
@@ -307,7 +350,7 @@ pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
     let saved = (cx.snap.settings.affiliation.clone(), cx.snap.settings.message.clone());
     let mut typed: Typed = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     if typed.from != saved {
-        typed = Typed::of(saved.clone());
+        typed = Typed { saved: typed.saved, ..Typed::of(saved.clone()) };
     }
     ui.scope(|ui| {
         pick_row(ui, cx, &mut typed, Open::Place);
@@ -317,18 +360,18 @@ pub(super) fn rows(ui: &mut Ui, cx: &mut Cx<'_>) {
         let (p, w) = lists();
         if let Some(number) = number {
             let codes = (affiliation_code(typed.place, number, p), word_code(typed.word, w));
-            if codes != saved {
+            if codes == saved {
+                if typed.saved {
+                    // In the place of the button, so that nothing else comes under the pointer.
+                    widgets::row(ui, SAVE, |ui| said_so(ui, cx), |_| ());
+                }
+            } else {
+                typed.saved = false;
                 let mut save = false;
-                widgets::row(
-                    ui,
-                    52.0,
-                    |ui| {
-                        widgets::note(ui, RichText::new(tr(lang, "tag.save.note")).size(t.look.meta).color(t.dim));
-                    },
-                    |ui| save = button(ui, &t, tr(lang, "tag.save"), true, true).clicked(),
-                );
+                let about = |ui: &mut Ui| drop(widgets::note(ui, RichText::new(tr(lang, "tag.save.note")).size(t.look.meta).color(t.dim)));
+                widgets::row(ui, SAVE, about, |ui| save = button(ui, &t, tr(lang, "tag.save"), true, true).clicked());
                 if save {
-                    typed.open = None;
+                    (typed.open, typed.saved) = (None, true);
                     cx.orders.push(Order::Tag(codes.0, codes.1));
                 }
             }
@@ -345,7 +388,7 @@ mod tests {
     #[test]
     fn a_search_finds_what_it_names_first() {
         let (p, w) = lists();
-        let codes = |list: &List, s: &str| matches(list, s).iter().map(|e| e.code).collect::<Vec<_>>();
+        let codes = |list: &List, s: &str| matches(list, s, Lang::En).iter().map(|e| e.code).collect::<Vec<_>>();
         assert_eq!(codes(p, "").len(), p.entries.len());
         assert_eq!(codes(p, "moon").first(), Some(&"MOON"));
         assert_eq!(codes(p, "달").first(), Some(&"MOON"));
@@ -356,8 +399,24 @@ mod tests {
         assert!(at("MOON").is_some() && at("KM") > at("MC"), "{mo:?}");
         assert_eq!(codes(w, "진실"), ["TRUTH"]);
         assert!(codes(p, "atlantis").is_empty());
+        // What people call a place, with or without its marks and spaces.
+        for (said, code) in [("한국", "KR"), ("usa", "US"), ("영국", "GB"), ("터키", "TR"), ("turkiye", "TR"), ("cote d'ivoire", "CI"), ("남아공", "ZA")]
+        {
+            assert_eq!(codes(p, said).first(), Some(&code), "{said}");
+        }
         assert_eq!(codes(&said(Lang::De).0, "deutschland").first(), Some(&"DE"));
         assert_eq!(codes(&said(Lang::Ja).0, "germany").first(), Some(&"DE"));
+    }
+
+    #[test]
+    fn a_list_stands_in_the_order_of_its_names() {
+        let (p, _) = lists();
+        let names = |lang| matches(&said(lang).0, "", lang).iter().map(|e| find::name(e, lang)).collect::<Vec<_>>();
+        let ko = names(Lang::Ko);
+        assert_eq!((ko.first(), ko.len()), (Some(&"가나"), p.entries.len()));
+        assert_eq!(names(Lang::En).get(..3), Some(["Afghanistan", "Africa", "Åland Islands"].as_slice()));
+        // The letters come after every word.
+        assert_eq!(ko.last(), Some(&"Z"));
     }
 
     /// Every place and word has a name in every language; one a language has not named yet

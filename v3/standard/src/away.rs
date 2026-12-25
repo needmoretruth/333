@@ -28,9 +28,22 @@ const UNMADE: &str = "unmade";
 /// rest is no one's. The keys of its onion address are among it, and the address: the
 /// same one under two names says they are one. So are its letters: answered under
 /// another name, they say the same. A name kept without a network stays so wherever it
-/// goes (`offline`), and the names it prays for from a file go with it.
-const OF_A_NAME: [&str; 10] =
-    ["identities", "offline", "journal", "backup", "prayers", "modules/arti/state", "modules/arti/onion", "modules/tor", "modules/mail", "modules/offline"];
+/// goes (`offline`), and the names it prays for from a file go with it. So do what its
+/// computers are called, and its nodes that were removed.
+const OF_A_NAME: [&str; 12] = [
+    "identities",
+    "offline",
+    "journal",
+    "backup",
+    "prayers",
+    "modules/arti/state",
+    "modules/arti/onion",
+    "modules/tor",
+    "modules/mail",
+    "modules/offline",
+    crate::computers::FILE,
+    crate::grow::REMOVED,
+];
 
 /// How a name connected when it was put away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

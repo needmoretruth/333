@@ -137,9 +137,9 @@ fn pick(ui: &mut Ui, cx: &mut Cx<'_>, own: String) {
         && let Some(yes) = ask(ui, &t, sure(), tr(lang, "move.ask"), tr(lang, "move.ask.body"), tr(lang, "move.ask.go"), tr(lang, "plugins.cancel"))
     {
         ui.data_mut(|d| d.remove_temp::<bool>(sure()));
-        asked = yes.then_some(Ask { what: What::Move, threes, backup });
+        asked = yes.then_some(Ask { what: What::Move, threes, nodes: 1, backup });
     }
-    if let Some(a) = name::agreed(ui, cx, sure(), threes, asked) {
+    if let Some(a) = name::agreed(ui, cx, sure(), (threes, 1), asked) {
         ui.data_mut(|d| {
             d.remove_temp::<String>(typed());
             d.insert_temp(from(), own);

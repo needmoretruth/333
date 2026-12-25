@@ -8,7 +8,6 @@
 //! the node's VPN lock it opens nothing: the local network is outside the VPN.
 
 use crate::cable::{Cable, Writer};
-use crate::parts::Parts;
 use crate::setup::unix_now;
 use n333_zero::cable::{CHUNK, Line};
 use std::collections::BTreeMap;
@@ -29,6 +28,9 @@ const HUNG: Duration = Duration::from_secs(90);
 /// How often the board is told the time: it also tells it that this computer's
 /// 333 is there, which its screen shows.
 const BEAT: Duration = Duration::from_secs(5);
+
+/// How often the board is asked how much memory and storage it uses.
+const ASK: Duration = Duration::from_secs(60);
 
 /// Whether the node's VPN lock is on (`n333_modkit::VPN_PROXY` in the Setup).
 static LOCKED: AtomicBool = AtomicBool::new(false);
@@ -72,13 +74,16 @@ fn open(conn: u64, addr: &str, cable: &Writer) -> Option<TcpStream> {
     Some(stream)
 }
 
+/// Given the lines, key and value, of each `status` answer of the board.
+type Has<'a> = &'a dyn Fn(&[(String, String)]);
+
 /// Runs the bridge until the cable fails or the board hangs. Prints the board's log with the
-/// time, and its status every `every` (none for zero), and tells `has` what the
-/// firmware has beside the node, once the board says it.
+/// time, and its status every `every` (none for zero), and gives `has` the lines of each
+/// of the board's `status` answers, one a minute at least.
 ///
 /// # Errors
 /// When the cable fails or the board says nothing for [`HUNG`].
-pub(crate) fn run(mut cable: Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<()> {
+pub(crate) fn run(mut cable: Cable, every: Duration, has: Has<'_>) -> io::Result<()> {
     let ended = carry(&mut cable, every, has);
     cable.drop_unread();
     ended
@@ -109,25 +114,35 @@ fn relay(line: Line, conns: &mut BTreeMap<u64, TcpStream>, writer: &crate::cable
     Ok(())
 }
 
-fn carry(cable: &mut Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<()> {
+/// Asks the board for its status every `every`, on a thread of its own; not at all for zero.
+fn ask_every(writer: &crate::cable::Writer, every: Duration) {
+    if every.is_zero() {
+        return;
+    }
+    let w = writer.clone();
+    std::thread::spawn(move || {
+        while w.send(&Line::Do("status".into())).is_ok() {
+            std::thread::sleep(every);
+        }
+    });
+}
+
+fn carry(cable: &mut Cable, every: Duration, has: Has<'_>) -> io::Result<()> {
     let writer = cable.writer();
     writer.send(&Line::Time(unix_now()))?;
     writer.send(&Line::Do("status".into()))?;
     let mut said = Vec::new();
-    if !every.is_zero() {
-        let w = writer.clone();
-        std::thread::spawn(move || {
-            while w.send(&Line::Do("status".into())).is_ok() {
-                std::thread::sleep(every);
-            }
-        });
-    }
+    ask_every(&writer, every);
     let mut conns: BTreeMap<u64, TcpStream> = BTreeMap::new();
-    let (mut heard, mut asked, mut beat) = (Instant::now(), Instant::now(), Instant::now());
+    let (mut heard, mut asked, mut beat, mut status) = (Instant::now(), Instant::now(), Instant::now(), Instant::now());
     loop {
         if beat.elapsed() > BEAT {
             beat = Instant::now();
             writer.send(&Line::Time(unix_now()))?;
+        }
+        if status.elapsed() > ASK {
+            status = Instant::now();
+            writer.send(&Line::Do("status".into()))?;
         }
         let Some(text) = cable.line(Instant::now() + Duration::from_secs(1))? else {
             if heard.elapsed() > HUNG {
@@ -144,7 +159,7 @@ fn carry(cable: &mut Cable, every: Duration, has: &dyn Fn(Parts)) -> io::Result<
             Some(l @ (Line::Open { .. } | Line::Data { .. } | Line::Close(_))) => relay(l, &mut conns, &writer)?,
             Some(Line::Reply { key, value }) => {
                 if key == "end" {
-                    has(Parts::said(&std::mem::take(&mut said)));
+                    has(&std::mem::take(&mut said));
                 }
                 if !every.is_zero() {
                     n333_modkit::errln!("{} status {key} {value}", unix_now());

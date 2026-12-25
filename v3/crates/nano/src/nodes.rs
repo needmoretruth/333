@@ -53,7 +53,8 @@ pub(crate) fn number() -> u32 {
 
 /// Makes `n` nodes of the identity in `from`, each with its document and first
 /// chain, and a name with `threes` threes when asked: the slow part, which
-/// needs nothing of the running node. A search for more threes starts at the
+/// needs nothing of the running node. Told to stop (`adding.stop` in the home),
+/// it returns those made so far. A search for more threes starts at the
 /// node's number and goes on into the next ones (spec/stable.md 4.4).
 fn build(home: &Home, from: &Stored, n: u32, threes: Option<u8>) -> Result<Vec<(Local, Vec<u8>)>, String> {
     let s = home.settings().map_err(|e| io_error(&home.dir, &e))?;
@@ -67,19 +68,86 @@ fn build(home: &Home, from: &Stored, n: u32, threes: Option<u8>) -> Result<Vec<(
     // to a document with bridges (`Local::upgraded`).
     let own = || n333_crypto::Backup::from_bytes(*from.seed.as_bytes()).recovery_roots().commitments();
     let recovery = from.inception.recovery.unwrap_or_else(own);
-    (0..n)
-        .map(|_| {
-            // Each node's bridges are its own and fresh: no other secret of the
-            // identity reaches them (spec/stable.md 12).
-            let roots = Roots::from_random(os.random(), os.random());
-            let unnamed = Local::unnamed_node(from.seed.clone(), recovery, epoch, s.height, number(), roots, suite).ok_or_else(|| say("no_identity", &[]))?;
-            let (nonce, found) = crate::name::find(&home.dir, &unnamed, epoch, threes.unwrap_or(0))?;
-            if !found.is_empty() {
-                n333_modkit::errln!("{}", found.trim());
-            }
-            unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))
-        })
-        .collect()
+    let _ = std::fs::remove_file(stop_file(home));
+    let progress = Progress::of(home, n);
+    let mut made = Vec::new();
+    for _ in 0..n {
+        progress.tell(made.len());
+        if stop_file(home).exists() {
+            break;
+        }
+        let one = named(home, from, (recovery, epoch, s.height, suite), os.random(), os.random(), threes);
+        match one {
+            Ok(node) => made.push(node),
+            // Ended while it looked for a name (told to, or the window closed): those
+            // made before it stay.
+            Err(_) if !made.is_empty() || stop_file(home).exists() => break,
+            Err(e) => return Err(e),
+        }
+    }
+    let _ = std::fs::remove_file(stop_file(home));
+    if made.is_empty() { Err(say("node.none_added", &[])) } else { Ok(made) }
+}
+
+/// What the document of a new node commits to and signs in: the recovery bridges, the
+/// epoch it begins in, the height of its chains and the suite.
+type Terms = ([n333_crypto::Digest; 2], u64, u8, n333_crypto::Suite);
+
+/// One node of the identity in `from`: its key and bridges, `terms` being what its
+/// document commits to and when it begins, and the search for its name.
+fn named(
+    home: &Home,
+    from: &Stored,
+    (recovery, epoch, height, suite): Terms,
+    out: [u8; 32],
+    back: [u8; 32],
+    threes: Option<u8>,
+) -> Result<(Local, Vec<u8>), String> {
+    // Each node's bridges are its own and fresh: no other secret of the
+    // identity reaches them (spec/stable.md 12).
+    let roots = Roots::from_random(out, back);
+    let unnamed = Local::unnamed_node(from.seed.clone(), recovery, epoch, height, number(), roots, suite).ok_or_else(|| say("no_identity", &[]))?;
+    let (nonce, found) = crate::name::find(&home.dir, &unnamed, epoch, threes.unwrap_or(0))?;
+    if !found.is_empty() {
+        n333_modkit::errln!("{}", found.trim());
+    }
+    unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))
+}
+
+/// The file whose presence ends `node add` with the nodes made so far; one it
+/// is making is finished first, unless a search for its name is to `quit`.
+fn stop_file(home: &Home) -> std::path::PathBuf {
+    home.dir.join("adding.stop")
+}
+
+/// How far `node add` is, for the terminal and, in the file `adding` of the home
+/// (`want N`, `made N`), for the window.
+struct Progress {
+    file: std::path::PathBuf,
+    want: u32,
+}
+
+impl Progress {
+    fn of(home: &Home, want: u32) -> Self {
+        Self { file: home.dir.join("adding"), want }
+    }
+
+    fn tell(&self, made: usize) {
+        let next = self.file.with_extension("new");
+        let _ = std::fs::write(&next, format!("want {}\nmade {made}\n", self.want)).and_then(|()| std::fs::rename(&next, &self.file));
+        if self.want > 1 && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+            n333_modkit::err!("\r{}", say("node.making", &[&(made + 1).to_string(), &self.want.to_string()]));
+        }
+    }
+}
+
+impl Drop for Progress {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.file);
+        if self.want > 1 && std::io::IsTerminal::is_terminal(&std::io::stderr()) {
+            n333_modkit::errln!();
+        }
+    }
 }
 
 /// Stores nodes `build` made in `home` (no node running there): their files,
@@ -111,7 +179,12 @@ fn add(home: &Home, n: u32, threes: Option<u8>) -> Result<String, String> {
     life::paused(home, || {
         let ids = store(home, &made)?;
         let all = home.stored().map_err(|e| io_error(&home.dir, &e))?.len();
-        Ok(say("node.added", &[&first.inception.identity().text(), &ids.join("\n"), &all.to_string()]))
+        let mut out = say("node.added", &[&first.inception.identity().text(), &ids.join("\n"), &all.to_string()]);
+        if ids.len() < usize::try_from(n).unwrap_or(0) {
+            out.push('\n');
+            out.push_str(&say("node.stopped", &[&ids.len().to_string(), &n.to_string()]));
+        }
+        Ok(out)
     })
 }
 
