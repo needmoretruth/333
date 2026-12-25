@@ -62,7 +62,9 @@ fn change(ui: &Ui, cx: &Cx<'_>, how: impl FnOnce(&mut Computers)) {
     let mut c = Computers::read(cx.home);
     how(&mut c);
     let _ = c.save(cx.home);
-    ui.data_mut(|d| d.insert_temp(computers_id(), (ui.input(|i| i.time), c)));
+    // Asked before: the window's state is locked while its data is written.
+    let now = ui.input(|i| i.time);
+    ui.data_mut(|d| d.insert_temp(computers_id(), (now, c)));
 }
 
 /// Why the job of kind `kind` did not do it, if it did not. A search the user ended

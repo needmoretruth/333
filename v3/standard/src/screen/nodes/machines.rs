@@ -99,14 +99,14 @@ fn does(cx: &Cx<'_>, n: Option<&Name>, here: bool) -> (String, bool) {
 /// The room over and under the words of a node's row.
 const PAD: f32 = 12.0;
 
-fn tall_id(three: bool) -> Id {
-    Id::unique(("nodes-row", three))
+fn tall_id(tag: bool, takes: bool) -> Id {
+    Id::unique(("nodes-row", tag, takes))
 }
 
 /// How tall a node's row is: its words as they were last drawn, and [`PAD`] over and
-/// under them. `three`: with a line for what it takes.
-fn tall(ui: &Ui, three: bool) -> f32 {
-    ui.data(|d| d.get_temp::<f32>(tall_id(three))).unwrap_or(44.0) + 2.0 * PAD
+/// under them; with a `tag`, and with a line for what it `takes`.
+fn tall(ui: &Ui, tag: bool, takes: bool) -> f32 {
+    ui.data(|d| d.get_temp::<f32>(tall_id(tag, takes))).unwrap_or(44.0) + 2.0 * PAD
 }
 
 /// The first words of a node's row: its light, its name and what it does.
@@ -117,21 +117,26 @@ fn who(ui: &mut Ui, cx: &Cx<'_>, id: &str, tag: Option<&str>, here: bool, takes:
     let (at, _) = ui.allocate_exact_size(vec2(26.0, 20.0), Sense::hover());
     ui.painter().circle_filled(at.center(), 5.0, if on { t.dot_good } else { t.edge_strong });
     ui.add_space(LEAD - 26.0);
+    // With no room beside the name, what is said of it goes under it.
+    let narrow = ui.available_width() < 300.0;
     let drawn = centred(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.add(Label::new(written(&short(id), &FontId::monospace(t.look.text), t.seal_ink, t.ink)).selectable(false));
-            if let Some(tag) = tag {
+            if let Some(tag) = tag.filter(|_| !narrow) {
                 widgets::tag(ui, &t, tag, t.dim);
             }
         });
         ui.add_space(3.0);
+        if let Some(tag) = tag.filter(|_| narrow) {
+            note(ui, RichText::new(tag).size(t.look.meta).color(t.dim));
+        }
         note(ui, RichText::new(does).size(t.look.meta).color(t.dim));
         if let Some(takes) = takes {
             note(ui, RichText::new(takes).size(t.look.meta).color(t.dim));
         }
     });
-    let id = tall_id(takes.is_some());
+    let id = tall_id(tag.is_some(), takes.is_some());
     if ui.data(|d| d.get_temp::<f32>(id)).is_none_or(|was| (was - drawn).abs() > 0.5) {
         ui.data_mut(|d| d.insert_temp(id, drawn));
         ui.ctx().request_discard("the height of a node's row is known now");
@@ -187,7 +192,7 @@ fn mine(ui: &mut Ui, cx: &Cx<'_>, id: &str, first: bool, wide: bool, figures: bo
     let takes = holds.filter(|_| !wide).map(|d| say(lang, "nodes.takes", &[&bytes(lang, d)]));
     let tag = first.then(|| tr(lang, "names.own"));
     let idle = ![grow::ADD, REMOVE, grow::MOVE].iter().any(|k| super::running(cx, k)) && stands(cx) != Stands::Between;
-    let height = tall(ui, takes.is_some());
+    let height = tall(ui, tag.is_some(), takes.is_some());
     row(
         ui,
         height,
@@ -342,7 +347,7 @@ pub(super) fn there(ui: &mut Ui, cx: &Cx<'_>) {
             for id in &few {
                 divider(ui, &t);
                 let mut one = false;
-                let height = tall(ui, false);
+                let height = tall(ui, false, false);
                 row(
                     ui,
                     height,
@@ -377,7 +382,7 @@ pub(super) fn board(ui: &mut Ui, cx: &mut Cx<'_>) {
             let about = say(lang, "nodes.board.chip", &["ESP32-S3", &b.build]);
             head(ui, cx, "cpu", tr(lang, "nodes.board"), &about, |_| ());
             divider(ui, &t);
-            let height = tall(ui, false);
+            let height = tall(ui, false, false);
             row(ui, height, |ui| who(ui, cx, &b.id, None, false, None), |ui| copies(ui, cx, &b.id));
             divider(ui, &t);
             for (name, said) in [("machine.memory", &b.memory), ("nodes.board.storage", &b.storage)] {
