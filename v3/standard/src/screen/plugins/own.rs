@@ -63,7 +63,7 @@ pub(super) fn make(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         from = from.take().or_else(|| written(ui, cx, folder, "share.path"));
         divider(ui, &t);
-        let any = cx.snap.plugins.plan.plugins.iter().any(|p| p.entry.on) || !cx.snap.plugins.plan.own_away.is_empty();
+        let any = cx.snap.plugins.plan.plugins.iter().any(|p| p.entry.on) || !cx.snap.plugins.plan.own_away.is_empty() || !cx.snap.plugins.plan.kept.is_empty();
         let open = open_state(ui, save);
         if setting(ui, cx, tr(lang, "plugins.save"), tr(lang, "plugins.save.about"), |ui| {
             let word = if open { "plugins.cancel" } else { "plugins.save.go" };

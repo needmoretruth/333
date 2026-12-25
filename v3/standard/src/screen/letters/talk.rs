@@ -27,6 +27,7 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &s
     let none = Vec::new();
     let letters = talk.map_or(&none, |k| &k.letters);
     // What is written on takes what it needed the last time; the letters have the rest.
+    d.alone = view.alone();
     let foot = Id::unique("letters-foot");
     let under = ui.data(|m| m.get_temp::<f32>(foot)).unwrap_or(150.0);
     let room = (ui.available_height() - under).max(90.0);
@@ -185,8 +186,10 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &str, went: 
         return;
     }
     // Before the first is written (the letter itself says it after): it waits until they turn letters on.
+    // Alone, this computer cannot know whether they did.
     if view.on && !went && !view.readers.contains(name) {
-        widgets::note(ui, RichText::new(tr(lang, "letters.not_on")).size(t.look.label).color(t.quiet));
+        let key = if view.alone() { "letters.alone" } else { "letters.not_on" };
+        widgets::note(ui, RichText::new(tr(lang, key)).size(t.look.label).color(t.quiet));
         ui.add_space(6.0);
     }
     let asked = Id::unique("letters-file");
@@ -253,11 +256,13 @@ fn given(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, name: &str, asked: Id) {
     }
 }
 
-/// How a letter from here stands: in a few words, and in full.
-fn stands(cx: &Cx<'_>, state: State) -> (String, String) {
+/// How a letter from here stands: in a few words, and in full. `alone`: no computer
+/// that carries letters is connected ([`View::alone`]).
+fn stands(cx: &Cx<'_>, state: State, alone: bool) -> (String, String) {
     let lang = cx.lang;
     let of = |key: &str| (tr(lang, key).to_string(), tr(lang, &format!("{key}.full")).to_string());
     match state {
+        State::Waiting if alone => (tr(lang, "letters.waiting").into(), tr(lang, "letters.alone.full").into()),
         State::Waiting => of("letters.waiting"),
         State::Sending => of("letters.sending"),
         State::Carried(1) => (tr(lang, "letters.carried").into(), tr(lang, "letters.carried.one").into()),
@@ -382,7 +387,7 @@ fn save(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, l: &Letter, name: &str) {
 /// When it was written, how it stands, and what can be done with it.
 fn under(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, l: &Letter, latest: bool, whole: f32) {
     let (lang, t) = (cx.lang, cx.t);
-    let (short, full) = stands(cx, l.state);
+    let (short, full) = stands(cx, l.state, d.alone);
     let when = clock::time(lang, l.at);
     let mut said = if short.is_empty() { when } else { format!("{when}  {short}") };
     if l.state == State::Unchecked {

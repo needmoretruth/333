@@ -432,6 +432,11 @@ impl Plan {
         for name in &list.away {
             plan.take_away(name, "");
         }
+        // A feature that is away until somebody has it: its user switching it on is what
+        // starts its module, as a plugin that brings it does.
+        for m in list.kept.iter().filter_map(|name| names::feature_of(name)).filter(|f| f.apart).filter_map(|f| f.module) {
+            plan.wants.push(Want { name: format!("module.{m}"), value: "on".into(), by: String::new(), over: false });
+        }
         for entry in list.plugins {
             let opened = Opened::read(&store.open(&entry.id));
             let units = opened.as_ref().map(|o| o.units(&entry)).unwrap_or_default();
@@ -589,8 +594,13 @@ pub fn bundle(plan: &Plan, b: &Bundle) -> Result<(String, Vec<(String, String)>)
         modules.push(t.into());
     };
     let texts = |v: Vec<String>| toml::Value::Array(v.into_iter().map(Into::into).collect());
-    if !b.own.is_empty() {
-        let set: toml::Table = b.own.iter().map(|(k, v)| (k.clone(), v.clone().into())).collect();
+    // The modules the user's own features started go with them, unless set by hand.
+    let mut own = b.own.clone();
+    for w in plan.wants.iter().filter(|w| w.by.is_empty() && !w.over) {
+        own.entry(w.name.clone()).or_insert_with(|| w.value.clone());
+    }
+    if !own.is_empty() {
+        let set: toml::Table = own.iter().map(|(k, v)| (k.clone(), v.clone().into())).collect();
         put("own-settings".into(), "settings", vec![("name", "Settings".into()), ("set", set.into())]);
     }
     if !plan.own_away.is_empty() {
@@ -759,6 +769,26 @@ set = { neighbours = 3 }
         let on: Vec<&str> = p.plugins.first().unwrap().units.iter().filter(|u| u.off.is_none()).map(|u| u.path.as_str()).collect();
         assert_eq!(on, ["own-settings", "own-less", "one", "one/tor", "one/extra"]);
         assert!(!p.has("update") && p.has("archive"));
+        for x in [s, t] {
+            let _ = std::fs::remove_dir_all(x.dir.parent().unwrap());
+        }
+    }
+
+    #[test]
+    fn a_feature_its_user_switched_on_starts_its_module_and_goes_into_a_plugin_whole() {
+        let s = store("kept");
+        let mail = |p: &Plan| p.wants_with(&BTreeMap::new()).iter().find(|w| w.name == "module.mail").map(|w| w.value.clone());
+        assert_eq!(mail(&Plan::of(&s, List::default())), None, "away until somebody has it, and nobody's setting");
+        let p = Plan::of(&s, List { kept: ["letters".to_string(), "archive".to_string()].into(), ..List::default() });
+        assert!(p.has("letters"));
+        assert_eq!(mail(&p).as_deref(), Some("on"));
+        assert_eq!(p.wants.len(), 1, "a feature that is there anyway starts nothing");
+        let (text, _) = bundle(&p, &Bundle { id: "mine".into(), name: "Mine".into(), ..Bundle::default() }).unwrap();
+        let t = store("kept-there");
+        put(&t, Path::new("mine"), &text);
+        let there = Plan::of(&t, List { plugins: vec![entry("mine")], ..List::default() });
+        assert!(there.has("letters"));
+        assert_eq!(mail(&there).as_deref(), Some("on"));
         for x in [s, t] {
             let _ = std::fs::remove_dir_all(x.dir.parent().unwrap());
         }

@@ -75,6 +75,8 @@ struct Desk {
     open: Open,
     /// Whether the list is folded away under what is open.
     narrow: bool,
+    /// Whether no computer that carries letters is connected ([`View::alone`]).
+    alone: bool,
     strangers: bool,
     to: String,
     drafts: HashMap<String, String>,
@@ -179,9 +181,10 @@ fn called(view: &View, name: &str) -> (String, FontFamily) {
     view.called(name).map_or_else(|| (super::home::short(name), FontFamily::Monospace), |w| (w.into(), medium()))
 }
 
-/// Whether `name` is a believer by this node's record, else what the letters' module said.
-fn believes(cx: &Cx<'_>, name: &str, said: bool) -> bool {
-    cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.id == name)).map_or(said, |n| n.believer)
+/// Whether `name` is a believer by this node's record, else what the letters' module
+/// said. `None` for a name neither has heard of: it may have come this round.
+fn believes(cx: &Cx<'_>, name: &str, said: bool) -> Option<bool> {
+    cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.id == name)).map(|n| n.believer).or_else(|| said.then_some(true))
 }
 
 fn own(cx: &Cx<'_>, name: &str) -> bool {
@@ -607,7 +610,7 @@ fn who(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View) {
             widgets::focus_ring(ui, rect.shrink(2.0), &r, &t, t.look.knob);
             let g = cut(ui, &word, FontId::new(t.look.meta, family), t.ink, rect.width() - 120.0);
             ui.painter().galley(pos2(rect.left() + 12.0, rect.center().y - g.size().y / 2.0), g, t.ink);
-            if believes(cx, name, false) {
+            if believes(cx, name, false) == Some(true) {
                 let g = cut(ui, tr(lang, "home.believer"), FontId::proportional(t.look.meta), t.dim, 100.0);
                 ui.painter().galley(pos2(rect.right() - 12.0 - g.size().x, rect.center().y - g.size().y / 2.0), g, t.dim);
             }
@@ -685,10 +688,15 @@ fn dots(ui: &mut Ui, t: &Tokens, on: bool, name: &str) -> bool {
     r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
-/// The word that a name is a believer, or that it is not.
-fn mark(ui: &mut Ui, cx: &Cx<'_>, believer: bool) {
+/// The word that a name is a believer, that it is not, or that this node has not heard
+/// of it yet.
+fn mark(ui: &mut Ui, cx: &Cx<'_>, believer: Option<bool>) {
     let t = cx.t;
-    let (key, colour) = if believer { ("home.believer", t.seal_ink) } else { ("letters.other", t.quiet) };
+    let (key, colour) = match believer {
+        Some(true) => ("home.believer", t.seal_ink),
+        Some(false) => ("letters.other", t.quiet),
+        None => ("letters.unknown", t.quiet),
+    };
     widgets::tag(ui, &t, tr(cx.lang, key), colour);
 }
 

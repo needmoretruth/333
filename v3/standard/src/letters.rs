@@ -213,6 +213,13 @@ impl View {
     pub fn ready(&self) -> bool {
         self.on && self.figures.word("ready") == "1"
     }
+
+    /// Whether letters are on and no other computer that carries them is connected:
+    /// nothing goes out or comes in, whatever the other person does.
+    #[must_use]
+    pub fn alone(&self) -> bool {
+        self.on && self.figures.word("links") == "0"
+    }
 }
 
 /// The name `name` goes by now, after its moves.
