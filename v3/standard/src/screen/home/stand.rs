@@ -127,7 +127,13 @@ fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, [are
 /// The figure with nobody in it but the place that waits, over the first step.
 pub(in crate::screen) fn threshold(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
-    let Picture::Pillars(look) = &t.look.picture else { return };
+    let look = match &t.look.picture {
+        Picture::Pillars(look) => look,
+        Picture::Lights(lights) => {
+            super::waiting(ui, cx, lights);
+            return;
+        }
+    };
     let wide = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(wide, (wide * 0.4).min(220.0)), Sense::hover());
     let own = super::figure(t.look);

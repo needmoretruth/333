@@ -34,6 +34,10 @@ const LIMIT: Duration = Duration::from_secs(600);
 /// reconciliations, seconds apart.
 const SETTLE: Duration = Duration::from_secs(30);
 
+/// The file in the home that ends the look while it goes on: whoever started it (the
+/// window of 333 Standard) writes it, and the home stays as it was.
+const STOP: &str = "restore.stop";
+
 /// `restore`: `added` is what adding the `--with` modules said.
 pub(crate) fn restore(home: &Home, added: String, keep: Option<Place>) -> Result<String, String> {
     let keeper = Keeper::of(home);
@@ -68,6 +72,8 @@ pub(crate) fn from_file(home: &Home, file: &std::path::Path, keep: Option<Place>
 /// names and they stayed the same for [`SETTLE`], then stops it.
 fn look(home: &Home, sought: &Sought) -> Result<Vec<(Inception, u8)>, String> {
     let until = unix_now() + LIMIT.as_secs();
+    let halt = home.dir.join(STOP);
+    let _ = std::fs::remove_file(&halt);
     life::spawn(home, &["seek", &until.to_string()])?;
     n333_modkit::outln!("{}", say("restore.looking", &[]));
     let request = format!("seek {}", sought.to_text());
@@ -75,6 +81,9 @@ fn look(home: &Home, sought: &Sought) -> Result<Vec<(Inception, u8)>, String> {
     let mut found: Vec<(Inception, u8)> = Vec::new();
     while started.elapsed() < LIMIT {
         std::thread::sleep(Duration::from_secs(1));
+        if halt.exists() {
+            break;
+        }
         // A node that ended by itself (its time ran out) answers nothing.
         let Some(lines) = life::ask(home, &request) else { break };
         let now = documents(&lines);
@@ -91,6 +100,11 @@ fn look(home: &Home, sought: &Sought) -> Result<Vec<(Inception, u8)>, String> {
     }
     let _ = life::ask(home, "stop");
     life::wait_gone(home);
+    // Also when it was written after the last look: whoever wrote it wants nothing made.
+    if halt.exists() {
+        let _ = std::fs::remove_file(&halt);
+        return Err(say("restore.quit", &[]));
+    }
     Ok(found)
 }
 

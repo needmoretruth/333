@@ -217,6 +217,20 @@ impl<'a> Item<'a> {
         r.clicked()
     }
 
+    /// A row that opens what is under it, and closes it again: `open` is how it stands.
+    /// Whether it was pressed.
+    pub fn unfold(self, ui: &mut Ui, t: &Tokens, open: bool) -> bool {
+        let id = ui.next_auto_id().with(self.title);
+        let laid = self.lay(ui, t, vec2(18.0, 0.0));
+        let r = self.pressed(ui, t, &laid, id);
+        let at = Rect::from_center_size(laid.end.center(), vec2(18.0, 18.0));
+        let ink = if open || r.hovered() { t.ink } else { t.faint };
+        logo::icon(&mut ui.new_child(UiBuilder::new().max_rect(at)), if open { "chevron-up" } else { "chevron-down" }, 18.0, ink);
+        let said = [self.title, self.value].join(" ");
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, said.trim()));
+        r.clicked()
+    }
+
     /// A row that is on or off: pressed anywhere, it asks to turn over.
     pub fn switch(self, ui: &mut Ui, t: &Tokens, id: Id, on: bool, enabled: bool) -> bool {
         let laid = self.lay(ui, t, vec2(48.0, 0.0));

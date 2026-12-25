@@ -26,7 +26,7 @@ mod identity;
 mod inception;
 mod kind;
 
-pub use backup::{BACKUP_HRP, backup_grouped, backup_text, parse_backup};
+pub use backup::{BACKUP_HRP, BackupFault, backup_fault, backup_grouped, backup_text, parse_backup};
 pub use caps::{
     CAP_BRIDGE, CAP_BUNDLE, CAP_CARRY, CAP_DOOR, CAP_HISTORY, CAP_RANGE, CAP_RECENT, CAP_RECONCILE, CAP_RENAME, CAP_SHOW, CAP_SNAPSHOT, CAP_TAGS, Caps, grease,
     is_grease,

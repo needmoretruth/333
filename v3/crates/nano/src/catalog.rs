@@ -98,6 +98,7 @@ mod tests {
         "restore.looking",
         "restore.found",
         "restore.not_found",
+        "restore.quit",
         "restore.done",
         "restore.done_moved",
         "rotate.moved",

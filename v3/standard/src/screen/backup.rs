@@ -5,18 +5,20 @@
 //! the page opens. Nothing holds it after: closing the page lets go of what the
 //! nano said ([`Order::Forget`]).
 
+use super::choose;
 use super::first::{ended, running};
 use super::pages::{self, Page};
-use super::{Cx, manual, open_state, section_explained};
+use super::{Cx, manual, open_state, plugins, section_explained};
 use crate::catalog::{from_nano, tr};
 use crate::entry::KIND;
 use crate::jobs::{Job, Secret, Step};
 use crate::link::Order;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, card, field, option, para, row, section};
+use crate::ui::widgets::{self, Work, button, card, field, option, para, quiet_button, row, section};
 use egui::text::LayoutJob;
 use egui::{FontFamily, FontId, Id, Label, RichText, Ui};
-use n333_modkit::kept::Place;
+use n333_modkit::kept::{self, Place};
+use std::path::{Path, PathBuf};
 
 /// The job that reads the backup.
 const SHOW: &str = "backup";
@@ -79,8 +81,8 @@ pub(super) fn fresh(cx: &Cx<'_>) -> bool {
     just_made(cx).is_some()
 }
 
-/// After the name is made: starts the node once, and shows the backup and where
-/// it is kept until the user is done with it.
+/// After the name is made: starts the node once, says so, and shows the backup, covered,
+/// and where it is kept until the user is done with it.
 pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {
     let Some(text) = just_made(cx) else { return };
     let (lang, t) = (cx.lang, cx.t);
@@ -89,11 +91,18 @@ pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.data_mut(|d| d.insert_temp(started, true));
         cx.orders.push(Order::Start);
     }
+    let [title, about] = if cx.snap.offline { ["first.made.offline", "first.made.offline.about"] } else { ["first.made", "first.made.about"] };
+    widgets::stand(ui, &t, Work::Done, tr(lang, title), tr(lang, about), "");
+    ui.add_space(6.0);
     section(ui, &t, tr(lang, "backup.title"));
     let mut chosen = None;
     card(ui, &t, |ui| {
-        code(ui, cx, &text, false);
-        ui.add_space(12.0);
+        ui.add_space(16.0);
+        para(ui, &t, tr(lang, "backup.about"));
+        ui.add_space(14.0);
+        // Whoever stands beside the user as they begin would have the name.
+        widgets::secret(ui, &t, Id::unique("backup-made"), Some(&text), covered(lang));
+        ui.add_space(14.0);
         let (words, ink) = match cx.snap.backup {
             Some(Place::Computer) => ("backup.kept.computer", t.ink),
             Some(Place::Folder) => ("backup.kept.folder", t.ink),
@@ -101,15 +110,56 @@ pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {
         };
         widgets::note(ui, RichText::new(tr(lang, words)).size(t.look.label).color(ink));
         ui.add_space(12.0);
+        elsewhere(ui, cx, &text);
+        ui.add_space(20.0);
         chosen = widgets::choices(ui, &t, Some(tr(lang, "backup.done")), tr(lang, "backup.change"));
         ui.add_space(16.0);
     });
     if chosen.is_some() {
         cx.orders.push(Order::Forget(KIND));
+        ui.data_mut(|d| d.remove::<Result<String, String>>(elsewhere_id().with("done")));
     }
     if chosen == Some(false) {
         pages::open(ui, Page::Backup);
     }
+}
+
+fn elsewhere_id() -> Id {
+    Id::unique("backup-elsewhere")
+}
+
+/// Puts `text` in a file of its own in the folder `dir`, for its owner to read; where it
+/// is. A file that is there already is another one's, or this one: never written over.
+fn put(dir: &Path, text: &str) -> std::io::Result<PathBuf> {
+    let names = std::iter::once("333-backup.txt".to_string()).chain((2..100).map(|n| format!("333-backup-{n}.txt")));
+    for at in names.map(|n| dir.join(n)) {
+        match std::fs::read_to_string(&at) {
+            Ok(own) if own.trim() == text => return Ok(at),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return kept::save(&at, &format!("{text}\n")).map(|()| at),
+            _ => {}
+        }
+    }
+    Err(std::io::ErrorKind::AlreadyExists.into())
+}
+
+/// The button that saves the backup `text` in a folder the user picks too (a USB stick),
+/// and under it where it went or why it did not.
+fn elsewhere(ui: &mut Ui, cx: &Cx<'_>, text: &str) {
+    let (lang, t, id) = (cx.lang, cx.t, elsewhere_id());
+    if quiet_button(ui, &t, tr(lang, "backup.elsewhere")).clicked() {
+        ui.data_mut(|d| d.remove::<Result<String, String>>(id.with("done")));
+        choose::ask(ui, id, tr(lang, "backup.elsewhere"), false);
+    }
+    if let Some(dir) = plugins::picked(ui, id).or_else(|| plugins::written(ui, cx, id, "backup.elsewhere.hint")) {
+        let done = put(Path::new(&dir), text).map(|at| at.display().to_string()).map_err(|e| e.to_string());
+        ui.data_mut(|d| d.insert_temp(id.with("done"), done));
+    }
+    let Some(done) = ui.data(|d| d.get_temp::<Result<String, String>>(id.with("done"))) else { return };
+    ui.add_space(12.0);
+    match done {
+        Ok(at) => widgets::stand(ui, &t, Work::Done, tr(lang, "backup.elsewhere.done"), &at, ""),
+        Err(why) => widgets::stand(ui, &t, Work::Failed, tr(lang, "backup.elsewhere.failed"), &why, ""),
+    };
 }
 
 /// Whether this computer keeps the backup, for the row that leads here.
@@ -123,6 +173,7 @@ pub(super) fn close(ui: &Ui, cx: &mut Cx<'_>) {
     ui.data_mut(|d| {
         d.remove_temp::<bool>(asked());
         d.remove_temp::<String>(typed());
+        d.remove::<Result<String, String>>(elsewhere_id().with("done"));
     });
     cx.orders.extend([Order::Forget(SHOW), Order::Forget(KEEP)]);
 }
@@ -158,8 +209,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         code(ui, cx, &text, true);
         if here {
             ui.add_space(12.0);
-            cover = widgets::quiet_button(ui, &t, tr(lang, "backup.hide")).clicked();
+            cover = quiet_button(ui, &t, tr(lang, "backup.hide")).clicked();
         }
+        ui.add_space(12.0);
+        elsewhere(ui, cx, &text);
         // Off this computer now, but still in front of the user.
         if !here {
             ui.add_space(12.0);
@@ -296,6 +349,7 @@ fn missing(ui: &mut Ui, cx: &mut Cx<'_>, here: bool) {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -305,6 +359,18 @@ mod tests {
         assert_eq!(backup_in(said).as_deref(), Some("333backup1 qqqq wwww eeee rrrr"));
         assert_eq!(backup_in("백업: 333backup1 qqqq wwww eeee rrrr\n적어 두세요."), Some("333backup1 qqqq wwww eeee rrrr".into()));
         assert_eq!(backup_in("no backup here"), None);
+    }
+
+    #[test]
+    fn a_copy_elsewhere_writes_over_nothing() {
+        let dir = std::env::temp_dir().join(format!("n333-elsewhere-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(put(&dir, "a b").unwrap(), dir.join("333-backup.txt"));
+        assert_eq!(put(&dir, "a b").unwrap(), dir.join("333-backup.txt"));
+        assert_eq!(put(&dir, "c d").unwrap(), dir.join("333-backup-2.txt"));
+        assert_eq!(std::fs::read_to_string(dir.join("333-backup.txt")).unwrap(), "a b\n");
+        assert!(put(&dir.join("gone"), "a b").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

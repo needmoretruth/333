@@ -401,9 +401,8 @@ fn prayers(ui: &mut Ui, cx: &mut Cx<'_>, last: &Said, first: bool) {
 }
 
 /// What the first screen says when prayers from a file end soon.
-pub(super) fn soon(ui: &Ui, cx: &mut Cx<'_>) -> Option<String> {
+pub(super) fn soon(ui: &Ui, cx: &mut Cx<'_>) -> Option<(String, String)> {
     let now = cx.now();
     let k = kits(ui, cx).into_iter().filter(|k| k.wants(now)).min_by_key(|k| k.until)?;
-    let (title, body) = offline::ends(cx.lang, &k, now);
-    Some(format!("{title}. {body}"))
+    Some(offline::ends(cx.lang, &k, now))
 }

@@ -280,7 +280,7 @@ impl<'a> Change<'a> {
     /// Opens the window of the version now installed; whether it showed itself.
     fn open(&self) -> bool {
         Note::Opened.clear(self.home);
-        let Ok(mut child) = os::apart(Command::new(&self.window).arg("--home").arg(self.home)).spawn() else { return false };
+        let Ok(mut child) = os::apart(crate::second::next(Command::new(&self.window).arg("--home").arg(self.home))).spawn() else { return false };
         let until = Instant::now() + OPENS;
         while Instant::now() < until {
             if Note::Opened.read(self.home).is_some() {
@@ -522,7 +522,7 @@ pub(crate) fn notice(home: &Path, title: &str, body: &str, page: Option<&'static
         let _ = shown.wait_for_response(|r: &notify_rust::NotificationResponse| {
             use notify_rust::NotificationResponse::{Action, Default};
             if matches!(r, Action(_) | Default)
-                && !window_open(&home)
+                // One that is open comes to the front.
                 && let Some(me) = os::this_program()
             {
                 let _ = os::apart(Command::new(me).arg("--home").arg(&home).args(page.iter().flat_map(|p| ["--page", p]))).spawn();

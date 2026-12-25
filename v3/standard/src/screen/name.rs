@@ -1,14 +1,14 @@
 //! How many 3s a new name starts with, wherever one is made: on the first run, for
 //! one more node ([`super::nodes`]) and when the name moves ([`super::moving`]).
 //! Every name starts with three; more are looked for, which takes time
-//! (`333-nano --threes N`, spec/stable.md 4.4): said to the second at the speed
-//! this computer measured, louder the longer it is, asked again over a day and
+//! (`333-nano --threes N`, spec/stable.md 4.4): said in the two largest
+//! units at the speed this computer measured, louder the longer it is, asked again over a day and
 //! once more over a week, and never refused. While the search runs its place shows
 //! how it stands, with a button that ends it and takes the best name found. The 3s
 //! give no power.
 
 use super::{Cx, section_explained};
-use crate::catalog::{count, exact, rough, say, tr};
+use crate::catalog::{count, rough, say, span, tr};
 use crate::grow::MOST;
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
@@ -157,7 +157,7 @@ pub(super) fn choose(ui: &mut Ui, cx: &Cx<'_>, id: Id, start: u8) -> u8 {
     picked
 }
 
-/// How long that takes here, to the second, and what it asks of the user.
+/// How long that takes here, and what it asks of the user.
 fn time(ui: &mut Ui, cx: &Cx<'_>, threes: u8) {
     let (lang, t) = (cx.lang, cx.t);
     let measured = rate(ui, cx).map(|r| naming::expected_seconds(threes, r));
@@ -165,7 +165,7 @@ fn time(ui: &mut Ui, cx: &Cx<'_>, threes: u8) {
         _ if threes == LEAST => tr(lang, "name.plain").to_string(),
         None => tr(lang, "name.measuring").to_string(),
         Some(s) if s < 1.0 => tr(lang, "name.soon").to_string(),
-        Some(s) => say(lang, "name.takes", &[&exact(lang, s)]),
+        Some(s) => say(lang, "name.takes", &[&span(lang, s)]),
     };
     note(ui, RichText::new(said).family(strong()).size(t.look.section).color(t.ink));
     ui.add_space(4.0);
@@ -202,9 +202,9 @@ pub(super) fn agreed<T: Clone + Send + Sync + 'static>(ui: &Ui, cx: &Cx<'_>, id:
         done(ui);
         return Some(held.what);
     }
-    let (number, takes) = (threes.to_string(), exact(lang, seconds));
+    let (number, takes) = (threes.to_string(), span(lang, seconds));
     let [title, body, go] = if held.again {
-        let fewer = exact(lang, naming::expected_seconds(threes - 1, speed));
+        let fewer = span(lang, naming::expected_seconds(threes - 1, speed));
         [say(lang, "name.week.title", &[&takes]), say(lang, "name.week.body", &[&fewer]), tr(lang, "name.week.go").into()]
     } else {
         [say(lang, "name.day.title", &[&takes]), say(lang, "name.day.body", &[&number]), tr(lang, "name.day.go").into()]
@@ -308,7 +308,7 @@ pub(super) fn searching(ui: &mut Ui, cx: &Cx<'_>, foot: bool) -> bool {
     let tried =
         if s.tried == 0 { tr(lang, "name.starting").to_string() } else { say(lang, "name.tried", &[&count(lang, s.tried), &super::me::threes(s.threes)]) };
     ui.add(Label::new(RichText::new(tried).size(t.look.meta).color(t.dim)).wrap().selectable(false));
-    // Begun again when the window opens next, where that needs nothing typed.
+    // Begun again, from nothing, when the window opens next, where that needs nothing typed.
     let resumes = [crate::grow::SEARCH, crate::entry::SEARCH].iter().any(|f| cx.home.join(f).exists());
     para(ui, &t, tr(lang, if resumes { "name.window" } else { "name.window.ends" }));
     ui.add_space(14.0);

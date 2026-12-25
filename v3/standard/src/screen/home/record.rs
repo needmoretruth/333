@@ -42,6 +42,23 @@ impl Record {
         (2 * self.rounds()).div_ceil(3)
     }
 
+    /// How many prayers in a row from here on make it a believer again. Each new one
+    /// takes the place of the oldest round once the rule looks at no more.
+    pub(super) fn more(&self) -> usize {
+        let mut rounds: Vec<(u64, bool)> = self.lit.iter().map(|p| (p.epoch, true)).chain(self.missed.iter().map(|e| (*e, false))).collect();
+        rounds.sort_unstable();
+        let mut rounds: std::collections::VecDeque<bool> = rounds.into_iter().map(|(_, lit)| lit).collect();
+        let mut more = 0;
+        while rounds.iter().filter(|lit| **lit).count() < (2 * rounds.len()).div_ceil(3) {
+            rounds.push_back(true);
+            if rounds.len() > SEATS {
+                rounds.pop_front();
+            }
+            more += 1;
+        }
+        more
+    }
+
     /// Whether this computer is a believer by it.
     pub(super) const fn believer(&self) -> bool {
         !self.lit.is_empty() && self.lit.len() >= self.need()
@@ -66,6 +83,10 @@ mod tests {
         assert_eq!((two.lit.len(), two.missed.clone(), two.need(), two.believer()), (3, vec![101], 3, true), "103 may still arrive");
         let off = Record::of(&at(&[100, 101]), 106);
         assert_eq!((off.missed.len(), off.need(), off.believer()), (3, 4, false));
+        assert_eq!((off.more(), two.more()), (4, 0), "6 of 9");
+        let gone = Record::of(&at(&[1]), 5_000);
+        assert_eq!((gone.believer(), gone.rounds()), (false, 331));
+        assert_eq!(Record::of(&at(&[4_999]), 5_001).more(), 0);
         let long: Vec<u64> = (0..1000).collect();
         let full = Record::of(&at(&long), 999);
         assert_eq!((full.lit.len(), full.rounds(), full.need()), (333, 333, 222), "two of the three 3s");

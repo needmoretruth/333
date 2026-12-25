@@ -40,9 +40,80 @@ pub fn parse_backup(text: &str) -> Option<[u8; 32]> {
     bytes.try_into().ok()
 }
 
+/// What is wrong with a backup somebody typed ([`backup_fault`]). Groups are counted
+/// from 1, as [`backup_grouped`] writes them after `333backup1`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BackupFault {
+    /// It does not begin with `333backup1`.
+    Start,
+    /// It holds this character, which no backup has, in this group.
+    Letter(char, usize),
+    /// So many characters are missing.
+    Short(usize),
+    /// So many are too many.
+    Long(usize),
+    /// Its characters do not go together: the group with the wrong one, where one other
+    /// character alone makes it whole.
+    Typo(Option<usize>),
+}
+
+/// The characters of a backup after its name and `1`.
+const TAIL: usize = 58;
+
+/// What is wrong with `text` as a backup, `None` when it is one. Upper case, lower case
+/// and spaces are all the same here. It says where to look and never what belongs there:
+/// a correction of its own could be another backup than the one written down.
+#[must_use]
+pub fn backup_fault(text: &str) -> Option<BackupFault> {
+    let joined: String = text.chars().filter(|c| !c.is_whitespace()).flat_map(char::to_lowercase).collect();
+    if parse_backup(&joined).is_some() {
+        return None;
+    }
+    let Some(rest) = joined.strip_prefix(BACKUP_HRP).and_then(|r| r.strip_prefix('1')) else { return Some(BackupFault::Start) };
+    let letters: &str = bech32::LETTERS;
+    if let Some((n, c)) = rest.chars().enumerate().find(|(_, c)| !letters.contains(*c)) {
+        return Some(BackupFault::Letter(c, n / 4 + 1));
+    }
+    if rest.len() != TAIL {
+        return Some(if rest.len() < TAIL { BackupFault::Short(TAIL - rest.len()) } else { BackupFault::Long(rest.len() - TAIL) });
+    }
+    let from = joined.len() - TAIL;
+    let whole = |at: usize, c: char| {
+        let other: String = joined.chars().enumerate().map(|(n, own)| if n == from + at { c } else { own }).collect();
+        parse_backup(&other).is_some()
+    };
+    let at = (0..TAIL).find(|at| letters.chars().any(|c| whole(*at, c)));
+    Some(BackupFault::Typo(at.map(|at| at / 4 + 1)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wrong_backup_says_where_to_look() {
+        let whole = backup_grouped(&[0x5a; 32]);
+        assert_eq!((backup_fault(&whole), backup_fault(&whole.to_uppercase())), (None, None));
+        let groups: Vec<&str> = whole.split(' ').collect();
+        let with = |n: usize, group: &str| {
+            let mut g = groups.clone();
+            g[n] = group;
+            g.join(" ")
+        };
+        for n in 1..groups.len() {
+            let own = groups[n];
+            let other = if own.ends_with('q') { 'p' } else { 'q' };
+            let wrong = alloc::format!("{}{other}", &own[..own.len() - 1]);
+            assert_eq!(backup_fault(&with(n, &wrong)), Some(BackupFault::Typo(Some(n))));
+        }
+        assert_eq!(backup_fault(&with(3, "qqbq")), Some(BackupFault::Letter('b', 3)));
+        assert_eq!(backup_fault(&groups[..groups.len() - 1].join(" ")), Some(BackupFault::Short(2)));
+        assert_eq!(backup_fault(&alloc::format!("{whole}qqq")), Some(BackupFault::Long(3)));
+        assert_eq!(backup_fault(&groups[1..].join(" ")), Some(BackupFault::Start));
+        assert_eq!(backup_fault("333backup1"), Some(BackupFault::Short(58)));
+        let two = with(2, "qqqq").replace(groups[9], "pppp");
+        assert!(matches!(backup_fault(&two), Some(BackupFault::Typo(_))));
+    }
 
     #[test]
     fn a_backup_reads_back_and_refuses_identities_and_typos() {

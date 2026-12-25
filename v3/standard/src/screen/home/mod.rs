@@ -23,7 +23,7 @@ use crate::motion;
 use crate::ui::fonts::{medium, strong};
 use crate::ui::look::{Lights, Look, Picture};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, button, copy, note, quiet_button};
+use crate::ui::widgets::{self, Work, button, copy, note, quiet_button};
 use egui::{
     Align, Color32, FontFamily, FontId, Id, Key, Label, Layout, Order as Layer, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
@@ -345,12 +345,26 @@ fn facts(cx: &Cx<'_>, pick: &Pick, r: &Record) -> Option<(String, Vec<String>)> 
                 if n.took {
                     lines.push(tr(lang, "home.took_mine").to_string());
                 }
-                lines.push(say(lang, "home.known_for", &[&rough(lang, n.seen.max(1).saturating_mul(s.net))]));
+                // The round it was first seen in is counted, and may have begun a moment ago.
+                lines.push(match n.seen.saturating_sub(1) {
+                    0 => tr(lang, "home.known_new").to_string(),
+                    before => say(lang, "home.known_for", &[&rough(lang, before.saturating_mul(s.net).max(1))]),
+                });
             }
-            lines.push(say(lang, "home.rounds", &[&count(lang, n.present)]));
+            lines.push(of_rounds(lang, n));
             Some((n.id.clone(), lines))
         }
     }
+}
+
+/// How often `n` prayed of the rounds this node knows of: three of three is not three
+/// of the last 333.
+pub(in crate::screen) fn of_rounds(lang: crate::catalog::Lang, n: &crate::status::Name) -> String {
+    let rounds = n.seen.clamp(1, 333).max(n.present);
+    if rounds == n.present {
+        return if rounds == 1 { tr(lang, "home.rounds.first").into() } else { say(lang, "home.rounds.all", &[&count(lang, rounds)]) };
+    }
+    say(lang, "home.rounds", &[&count(lang, rounds), &count(lang, n.present)])
 }
 
 /// What another believer is called beside its light: the word the user gave it, that
@@ -531,6 +545,49 @@ fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, lights: &'static Lig
     }
 }
 
+/// The figure with nobody in it but this computer's own place, over the first step where
+/// the window has room for both: what the first screen shows from the first prayer on.
+fn waiting(ui: &mut Ui, cx: &mut Cx<'_>, lights: &'static Lights) {
+    let t = cx.t;
+    let whole = ui.available_width();
+    if !cx.has("picture") || whole < 640.0 || ui.clip_rect().height() < 700.0 {
+        return;
+    }
+    let tall = 136.0;
+    ui.add_space(20.0);
+    let (area, _) = ui.allocate_exact_size(vec2(whole, tall + 32.0), Sense::hover());
+    let own = figure(t.look);
+    let scene = &mut *cx.scene;
+    if scene.of != Some(t.look) {
+        scene.of = Some(t.look);
+        scene.graph.sit(own.clone());
+        paint::forget(ui.ctx());
+    }
+    scene.graph.me.light = 0.0;
+    let (glow, ground) = paint::textures(ui.ctx(), &t);
+    let p = ui.painter().clone();
+    let brush = Brush {
+        p: &p,
+        t: Tokens { ground: self::ground(&t), ..t },
+        lang: cx.lang,
+        lights,
+        lamp: paint::lamp(lights, t.dark),
+        within: ui.clip_rect(),
+        motion: lights.motion,
+        // Over the first letters of the title under it.
+        middle: area.left_center() + vec2(tall * t.look.three.ratio() / 2.0, 0.0),
+        tall,
+        mine: 0.0,
+        search: None,
+        wide: true,
+        few: 1.0,
+        pointed: None,
+        glow: glow.id(),
+        ground: ground.id(),
+    };
+    brush.draw(&scene.graph, &own, 0);
+}
+
 /// A line of words `tall` high after a small light.
 fn after_light(ui: &mut Ui, round: bool, colour: Color32, tall: f32, words: impl FnOnce(&mut Ui)) {
     ui.horizontal_top(|ui| {
@@ -578,14 +635,43 @@ fn said(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, wide: bool) {
         ui.add_space(6.0);
         note(ui, RichText::new(tr(lang, "home.prayer")).family(medium()).size(if wide { 18.0 } else { 16.0 }).color(quote));
     }
+    if !words.facts.is_empty() {
+        ui.add_space(if wide { 16.0 } else { 14.0 });
+        facts_row(ui, cx, &words.facts, wide);
+        ui.add_space(4.0);
+    }
     for (i, l) in words.lines.iter().enumerate() {
         ui.add_space(if i == 0 { 10.0 } else { 3.0 });
         note(ui, RichText::new(l).size(15.0).line_height(Some(23.0)).color(t.dim));
     }
+    way_line(ui, cx, words);
+    ending(ui, cx, words);
+    presses(ui, cx, words);
+}
+
+/// The way picked before, with the way to change it beside it.
+fn way_line(ui: &mut Ui, cx: &Cx<'_>, words: &Words) {
+    let (lang, t) = (cx.lang, cx.t);
+    if let Some(way) = words.way {
+        ui.add_space(10.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+            ui.add(Label::new(RichText::new(way).size(t.look.label).color(t.dim)).wrap().selectable(false));
+            if widgets::word_link(ui, &t, tr(lang, "home.way.change")).clicked() {
+                way::seek(ui);
+            }
+        });
+    }
+}
+
+/// What to press, and under it what the button pressed last does or came to.
+fn presses(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words) {
+    let (lang, t) = (cx.lang, cx.t);
     let letters = super::letters::came(cx);
     if words.presses.is_empty() && letters.is_none() {
         return;
     }
+    let (tried, doing) = tried(ui, words);
     ui.add_space(16.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(tokens::GAP, tokens::GAP);
@@ -595,19 +681,123 @@ fn said(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, wide: bool) {
             super::pages::go(ui, cx, super::pages::Page::Letters);
         }
         for (i, press) in words.presses.iter().enumerate() {
-            let (Press::Do(name, _) | Press::Ways(name) | Press::Page(name, _)) = press;
-            if button(ui, &t, tr(lang, name), i == 0 && !words.waits, true).clicked() {
+            let (Press::Do(name, _) | Press::Ways(name)) = press;
+            if button(ui, &t, tr(lang, name), i == 0 && !words.waits, !doing).clicked() {
                 pressed(ui, cx, press);
             }
         }
     });
+    if let Some(name) = tried {
+        ui.add_space(12.0);
+        if doing {
+            widgets::stand(ui, &t, Work::Running, tr(lang, name), "", "");
+        } else {
+            let why = cx.snap.problem.as_deref().map(|w| crate::catalog::from_nano(lang, w)).unwrap_or_default();
+            widgets::stand(ui, &t, Work::Failed, tr(lang, "home.try.failed"), &why, "");
+        }
+    }
+}
+
+/// How this node stands: beside each other where there is room, else under each other
+/// with their names in a column.
+fn facts_row(ui: &mut Ui, cx: &Cx<'_>, facts: &[(&str, String)], wide: bool) {
+    let t = cx.t;
+    let name = |text: &str| RichText::new(text).size(t.look.label).color(t.dim);
+    let value = |text: &str| RichText::new(text).family(medium()).size(t.look.text).color(t.ink);
+    if wide {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing = vec2(36.0, 2.0);
+            for (n, v) in facts {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.add(Label::new(name(n)).extend().selectable(false));
+                    ui.add(Label::new(value(v)).extend().selectable(false));
+                });
+            }
+        });
+        return;
+    }
+    let column = facts.iter().map(|(n, _)| widgets::text_width(ui, n, t.look.label, egui::FontFamily::Proportional)).fold(0.0, f32::max) + 16.0;
+    for (n, v) in facts {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let (place, _) = ui.allocate_exact_size(vec2(column, 24.0), Sense::hover());
+            ui.put(place, |ui: &mut Ui| ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(Label::new(name(n)).selectable(false))).inner);
+            ui.add(Label::new(value(v)).wrap().selectable(false));
+        });
+    }
+}
+
+/// That prayers made ahead end soon, with the page that makes more; gone once it is
+/// closed or more were made.
+fn ending(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words) {
+    let Some((title, body)) = &words.ending else { return };
+    let (lang, t) = (cx.lang, cx.t);
+    ui.add_space(16.0);
+    let (mut open, mut close) = (false, false);
+    widgets::panel(ui, &t, |ui| {
+        close = widgets::row(
+            ui,
+            t.look.control_sm + 4.0,
+            |ui| drop(widgets::line(ui, RichText::new(title).family(strong()).size(t.look.text).color(t.ink))),
+            |ui| widgets::icon_button(ui, &t, "x", tr(lang, "home.close")).clicked(),
+        );
+        note(ui, RichText::new(body).size(t.look.label).color(t.dim));
+        ui.add_space(10.0);
+        open = button(ui, &t, tr(lang, "apart.open"), false, true).clicked();
+    });
+    if close {
+        ui.data_mut(|d| d.insert_temp(closed_id(), title.clone()));
+    }
+    if open {
+        super::pages::go(ui, cx, super::pages::Page::Apart);
+    }
+}
+
+fn closed_id() -> Id {
+    Id::unique("ending-closed")
+}
+
+/// How long an order may take to show in what the node does, and how long what came of
+/// one that did nothing is told, in seconds.
+const TAKEN: f64 = 3.0;
+const TOLD: f64 = 30.0;
+
+/// The button pressed last with when that was.
+type Tried = (&'static str, f64);
+
+fn tried_id() -> Id {
+    Id::unique("home-tried")
+}
+
+/// What the button pressed here last does, and whether it still does it. None once the
+/// node goes on: what the node does is said in the title then.
+fn tried(ui: &Ui, words: &Words) -> (Option<&'static str>, bool) {
+    let Some((name, since)) = ui.data(|d| d.get_temp::<Tried>(tried_id())) else { return (None, false) };
+    let gone = ui.input(|i| i.time) - since;
+    let doing = gone < TAKEN || (words.seeks && gone < 5.0 * TOLD);
+    // A title that already says what the node does is not said again under it.
+    if !doing && (gone > TAKEN + TOLD || words.facts.len() > 2) {
+        ui.data_mut(|d| d.remove::<Tried>(tried_id()));
+        return (None, false);
+    }
+    ui.ctx().request_repaint_after(Duration::from_millis(500));
+    if words.seeks { (None, false) } else { (Some(name), doing) }
 }
 
 fn pressed(ui: &Ui, cx: &mut Cx<'_>, press: &Press) {
     match press {
-        Press::Do(_, order) => cx.orders.extend(again(order)),
+        Press::Do(name, order) => {
+            let doing = match *name {
+                "way.tor_on" => "home.try.tor",
+                "home.on" => "home.try.on",
+                _ => "home.try.again",
+            };
+            let now = ui.input(|i| i.time);
+            ui.data_mut(|d| d.insert_temp::<Tried>(tried_id(), (doing, now)));
+            cx.orders.extend(again(order));
+        }
         Press::Ways(_) => way::seek(ui),
-        Press::Page(_, page) => super::pages::go(ui, cx, *page),
     }
 }
 
@@ -673,6 +863,8 @@ fn what_is(ui: &mut Ui, cx: &Cx<'_>) -> Option<egui::Response> {
 pub(super) fn again_press(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, ask: &egui::Response) {
     if ask.clicked() {
         scene.about = !scene.about;
+        // One thing at a time stands over the picture.
+        scene.picked = None;
     } else if scene.about {
         about(ui, cx, scene, ask);
     }
@@ -718,11 +910,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let drawn = cx.has("picture");
     let shown = scene.shown(ui, cx, &stage, drawn);
     let mut words = Words::of(cx, &stage, &record, *cx.mine && drawn, shown, wide);
-    if words.alarm.is_none()
-        && let Some(line) = super::apart::soon(ui, cx)
-    {
-        words.lines.push(line);
-        words.presses.push(Press::Page("apart.open", super::pages::Page::Apart));
+    words.patient(cx.lang, &stage, stage::seeking(ui, &stage));
+    words.seeks = stage.seeking();
+    if words.alarm.is_none() {
+        let closed = ui.data(|d| d.get_temp::<String>(closed_id()));
+        words.ending = super::apart::soon(ui, cx).filter(|(title, _)| closed.as_ref() != Some(title));
     }
     let lights = match &cx.t.look.picture {
         _ if !drawn => None,
