@@ -610,7 +610,7 @@ fn table(ui: &mut Ui, t: &Tokens, rows: &[[Vec<Span>; 2]]) -> Option<String> {
 }
 
 /// Words in their styles, wrapped; the link pressed in them, if one was.
-fn rich(ui: &mut Ui, t: &Tokens, spans: &[Span], (size, leading): (f32, f32), ink: egui::Color32) -> Option<String> {
+pub(super) fn rich(ui: &mut Ui, t: &Tokens, spans: &[Span], (size, leading): (f32, f32), ink: egui::Color32) -> Option<String> {
     let mut job = LayoutJob::default();
     // Where each link's letters are.
     let mut links: Vec<(usize, usize, &str, &str)> = Vec::new();

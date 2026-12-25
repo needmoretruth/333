@@ -28,3 +28,4 @@ pub mod status;
 pub mod ui;
 pub mod update;
 pub mod wear;
+pub mod writings;

@@ -26,7 +26,7 @@ pub(super) enum Page {
     Letters,
     /// The Scripture and the other writings.
     Read,
-    /// One of them: the share module's word for it, and the book of the Scripture.
+    /// One of them by its word ([`crate::writings`]), and the page of the Scripture.
     Text(&'static str, Option<usize>),
     /// The plugins.
     Plugins,
@@ -161,7 +161,7 @@ const fn over(page: Page) -> Page {
 /// Whether `page` can be opened: a plugin or the user may have taken it away.
 pub(super) fn there(cx: &Cx<'_>, page: Page) -> bool {
     match page {
-        Page::Read | Page::Text(..) => carried(cx) && cx.has("scripture"),
+        Page::Read | Page::Text(..) => cx.has("scripture"),
         // A computer kept without the internet has no node, and signs on its first screen.
         Page::Nodes => !cx.snap.offline,
         Page::Believers => cx.has("believers") && !cx.snap.offline,
@@ -185,7 +185,7 @@ pub(super) fn current(ui: &Ui, cx: &Cx<'_>) -> Page {
 pub(super) fn widest(ui: &Ui, cx: &Cx<'_>) -> f32 {
     match current(ui, cx) {
         Page::Letters => ROWS.max(letters::WIDTH),
-        Page::Text(..) => cx.t.look.page_width,
+        Page::Read | Page::Text(..) => read::WIDTH,
         Page::Settings | Page::Set(_) => super::settings::WIDTH,
         _ => ROWS,
     }
@@ -235,7 +235,7 @@ fn left(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
 /// else to the visit before, scrolled as it was.
 pub(super) fn back(ui: &Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
-    if page == Page::Letters && letters::close(ui) {
+    if page == Page::Letters && letters::close(ui) || matches!(page, Page::Text(..)) && read::close(ui) {
         return;
     }
     left(ui, cx, page);
@@ -291,8 +291,9 @@ fn title(ui: &Ui, cx: &Cx<'_>, page: Page) -> (String, &'static str) {
         Page::Nodes => "nodes.title",
         Page::Believers => "home.believers",
         Page::Letters => "letters.title",
-        Page::Read => "menu.read",
-        Page::Text(word, part) => return (read::name(ui, cx, word, part), ""),
+        // Beside the contents the text has its name over it.
+        Page::Text(word, part) if !read::listed(ui) => return (read::name(cx, word, part), ""),
+        Page::Read | Page::Text(..) => "menu.read",
         Page::Plugins => "plugins.title",
         Page::Settings => "home.settings",
         // Beside its list the group has its name over what it holds.
@@ -321,7 +322,12 @@ pub fn bar(ui: &mut Ui, cx: &mut Cx<'_>) {
     // A look with large heads has the name on the page itself.
     let name = if cx.t.look.heads != Heads::Card && headed(page).is_some() { String::new() } else { name };
     let mark = |ui: &mut Ui, cx: &Cx<'_>| manual::mark(ui, cx, key);
-    if bar_with(ui, cx, &name, mark, |_, _| ()) {
+    let right = |ui: &mut Ui, cx: &Cx<'_>| {
+        if matches!(page, Page::Text(..)) {
+            read::door(ui, cx);
+        }
+    };
+    if bar_with(ui, cx, &name, mark, right) {
         back(ui, cx);
     }
 }
@@ -385,8 +391,8 @@ fn body(ui: &mut Ui, cx: &mut Cx<'_>, page: Page) {
         Page::Files => files::show(ui, cx),
         Page::Apart => apart::show(ui, cx),
         Page::Reset(which) => reset::show(ui, cx, which),
-        Page::Read => read::list(ui, cx),
-        Page::Text(word, part) => read::show(ui, cx, word, part),
+        Page::Read => read::show(ui, cx, None),
+        Page::Text(word, part) => read::show(ui, cx, Some((word, part.unwrap_or(0)))),
         Page::Plugins => plugins::show(ui, cx),
         Page::Tools => tools::show(ui, cx),
         Page::Own(n) => added(ui, cx, n),
