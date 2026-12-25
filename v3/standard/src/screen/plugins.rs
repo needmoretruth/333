@@ -8,6 +8,7 @@ mod found;
 mod gallery;
 mod installed;
 mod list;
+mod newer;
 mod own;
 
 use super::Cx;
@@ -43,15 +44,20 @@ pub(super) fn valued(cx: &Cx<'_>, name: &str, value: &str) -> String {
     }
 }
 
+/// Newer versions of them, among the updates of the settings.
+pub(super) use newer::kept as updates;
+
 /// A file dropped anywhere on the window that is a plugin: looked into, on this page.
-pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) {
+pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) -> bool {
     let ours =
         |p: &str| p.to_ascii_lowercase().ends_with(&format!(".{}", n333_plugin::ENDING)) || std::path::Path::new(p).join(n333_plugin::MANIFEST).is_file();
     if cx.snap.has_identity
         && let Some(p) = choose::dropped(ui).filter(|p| ours(p))
     {
         look(ui, cx, &p);
+        return true;
     }
+    false
 }
 
 fn look(ui: &Ui, cx: &mut Cx<'_>, path: &str) {
@@ -78,7 +84,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         section(ui, &t, tr(lang, "plugins.installed"));
     }
     installed::show(ui, cx);
-    gallery::show(ui, cx);
+    newer::show(ui, cx);
+    // A computer kept without the internet downloads nothing: its plugins come as files.
+    if !cx.snap.offline {
+        gallery::show(ui, cx);
+    }
     hand_over(ui, cx);
     own::features(ui, cx);
     own::make(ui, cx);

@@ -80,6 +80,7 @@ impl Group {
     /// Whether it is there: a plugin or the user may have taken it away.
     pub(super) fn there(self, cx: &Cx<'_>) -> bool {
         match self {
+            Self::Connection => !cx.snap.offline,
             Self::Updates => cx.has("update"),
             Self::Share => pages::carried(cx) && cx.has("share"),
             Self::Expert => cx.has("expert"),
@@ -159,7 +160,7 @@ const fn deep(key: &'static str) -> Place {
 
 /// Everything that can be set, in the order it is found in. The other words people have
 /// for one are in the catalogue under `find.` and its key.
-const PLACES: [Place; 47] = [
+const PLACES: [Place; 54] = [
     at(Group::General, "home.lang"),
     at(Group::General, "theme"),
     at(Group::General, "way.node"),
@@ -175,6 +176,8 @@ const PLACES: [Place; 47] = [
     at(Group::Name, "names.own"),
     at(Group::Name, "backup.title"),
     at(Group::Name, "move.title"),
+    at(Group::Name, "files.title"),
+    at(Group::Name, "apart.title"),
     at(Group::Name, "tools.rotate"),
     at(Group::Name, "tools.retire"),
     at(Group::Space, "machine.memory"),
@@ -182,11 +185,16 @@ const PLACES: [Place; 47] = [
     at(Group::Space, "machine.spare"),
     at(Group::Space, "mod.archive"),
     at(Group::Updates, "settings.updates"),
-    at(Group::Updates, "mod.update"),
+    at(Group::Updates, "update.by_itself"),
     at(Group::Updates, "update.auto"),
     at(Group::Updates, "update.back"),
+    at(Group::Updates, "plugins.updates"),
+    at(Group::Updates, "plugins.auto"),
     at(Group::Share, "settings.share"),
     at(Group::Reset, "settings.reset"),
+    at(Group::Reset, "reset.settings"),
+    at(Group::Reset, "reset.all"),
+    at(Group::Reset, "reset.app"),
     at(Group::Expert, "expert"),
     deep("stat.title"),
     deep("set.watch"),
@@ -271,15 +279,18 @@ struct Sought {
     since: Option<f64>,
 }
 
-/// Goes to where `p` is set, and lights it: the switch of expert mode while what was
-/// looked for is behind it.
-fn seek(ui: &Ui, cx: &Cx<'_>, p: &Place) {
-    let (group, key) = (p.group, if p.expert && !*cx.expert { "expert" } else { p.key });
+/// Goes to where `key` is set, in the group `group`, and lights it.
+pub(super) fn seek(ui: &Ui, group: Group, key: &'static str) {
     ui.data_mut(|d| {
         d.insert_temp(sought_id(), Sought { key, frames: 4, since: None });
         d.remove_temp::<String>(query_id());
     });
     pages::open(ui, Page::Set(group));
+}
+
+/// Goes to what was found: to the switch of expert mode while it is behind that.
+fn lead(ui: &Ui, cx: &Cx<'_>, p: &Place) {
+    seek(ui, p.group, if p.expert && !*cx.expert { "expert" } else { p.key });
 }
 
 /// Draws the row where `key` is set: the field that finds things leads here, and the row
@@ -326,15 +337,28 @@ fn finder(ui: &mut Ui, cx: &Cx<'_>) -> String {
         && ui.input(|i| i.key_pressed(egui::Key::Enter))
         && let Some(p) = Some(query.trim()).filter(|q| !q.is_empty()).and_then(|q| found(cx, q).into_iter().next())
     {
-        seek(ui, cx, p);
+        lead(ui, cx, p);
         return String::new();
     }
     query.trim().to_string()
 }
 
+/// Whether `p` can be set here now.
+fn there(cx: &Cx<'_>, p: &Place) -> bool {
+    let offline = cx.snap.offline;
+    let row = match p.key {
+        "files.title" | "apart.title" => super::files::there(cx) && !offline,
+        "way.node" | "button.restart" => !offline,
+        "mod.mail" | "letters.set.tell" => cx.has("letters") && !offline,
+        "section.modules" => !offline,
+        _ => true,
+    };
+    row && p.group.there(cx)
+}
+
 fn found(cx: &Cx<'_>, query: &str) -> Vec<&'static Place> {
     let mut hits = find(cx.lang, query);
-    hits.retain(|p| p.group.there(cx));
+    hits.retain(|p| there(cx, p));
     hits
 }
 
@@ -362,7 +386,7 @@ fn hits(ui: &mut Ui, cx: &Cx<'_>, query: &str) {
         widgets::focus_ring(ui, rect, &r, &t, t.look.small);
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{name}, {group}")));
         if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            seek(ui, cx, p);
+            lead(ui, cx, p);
         }
     }
 }
@@ -486,6 +510,10 @@ mod tests {
             ("백업", Group::Name, "backup.title"),
             ("버전", Group::Updates, "settings.updates"),
             ("알림", Group::General, "letters.set.tell"),
+            ("서명", Group::Name, "files.title"),
+            ("오프라인", Group::Name, "apart.title"),
+            ("공장 초기화", Group::Reset, "reset.all"),
+            ("플러그인 업데이트", Group::Updates, "plugins.updates"),
         ] {
             assert!(find(Lang::Ko, words).iter().any(|p| (p.group, p.key) == (group, key)), "{words}: {:?}", first(Lang::Ko, words));
         }

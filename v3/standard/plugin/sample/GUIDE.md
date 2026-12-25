@@ -62,6 +62,9 @@ Say what they will notice, in two or three short sentences with no names of sett
 Optional at the top: `picture = "pictures/one.png"`, shown before it is installed. One for each
 language: `picture = { en = "pictures/one.png", ko = "pictures/one.ko.png" }`.
 
+Optional too: `updates = "https://example.org/333/my-plugin.txt"`, where 333 finds your next
+versions. See "New versions" at the end.
+
 Every module has `id` and `kind`, and can have:
 
 | | |
@@ -432,3 +435,28 @@ off = ["less"]
 4. A program answers `start` with a `show` at once, also when it waits for the internet, and says
    in words when something did not come.
 5. The version is higher than the last one you handed out.
+6. With `updates`, the plugin is signed and both files are at its address.
+
+## New versions
+
+Without `updates`, whoever has your plugin gets the next version as a file from you, and 333
+says so ("Updates only from a file"). With it, 333 finds the next version by itself:
+
+1. Make a key once and keep it safe. 333 takes a new version only when the same key
+   signed it. `333-plugin` comes with 333 Standard (on Linux it is in `/usr/lib/333`):
+   `333-plugin key my.key`
+2. Choose an `https` address you can put files at, and write the address of a text file there
+   at the top of `plugin.toml`: `updates = "https://example.org/333/my-plugin.txt"`. The
+   file does not have to exist yet.
+3. Pack it: `333-plugin pack my-plugin my-plugin.{ENDING} my.key`. This makes the plugin's
+   file and `my-plugin.txt` beside it.
+4. Put both files at that address, under the names they have.
+
+For the next version raise `version`, then do steps 3 and 4 again. 333 looks every 333
+minutes and tells the user. What they switched on and off stays. When the new version has
+a module, an `allow` word or a removed feature the last one did not have, 333 shows that and
+asks first, so add only what you need.
+
+The address sees the IP address of everyone who checks for updates without Tor or a VPN, and
+333 tells the user that before they install. 333 Standard 0.333.7 and older does not know
+`updates` and refuses a plugin that has it.

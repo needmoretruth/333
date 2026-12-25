@@ -208,8 +208,8 @@ before 0.12 read it.
 - An update keeps the version it replaced; `module rollback NAME` and
   `update rollback` put it back (and keep the replaced one, so a second
   rollback goes forward again). A rollback is the user's command too.
-- The module `update` looks for new versions on its own schedule (every 24
-  hours by default) at each trusted source and at mirrors the user lists
+- The module `update` looks for new versions on its own schedule (every 333
+  minutes by default, `module set update minutes N`; a home may still say `every HOURS`) at each trusted source and at mirrors the user lists
   (`module set update mirror URL`), checks each manifest as in section 3,
   downloads newer files into `modules/staged/` (resuming a part an earlier try
   left) and states a `notice` naming the command that installs them. It never
@@ -257,7 +257,7 @@ first byte for byte.
 | `nano/` | the node and its modules for each system, with the manifests of section 3 |
 | `board/` | the ESP32-S3 images |
 | `read/` | the Scripture and the other writings, as pages and as text, and from 0.333.2 `333-news.txt`, what the version made better (section 8) |
-| `plugins/` | the plugins 333 makes, with the list the app shows them from (`plugins.md`, section 8) |
+| `plugins/` | the plugins 333 makes, with the list the app shows them from (`plugins.md`, section 9) |
 | `source/333-<version>.tar.gz` | the source of the release |
 | `app/` | the signed list of installed apps (section 7), from 0.333.2 |
 | `LICENSE`, `NOTICE`, `THIRD-PARTY.md`, `SHA256SUMS` | as in the release |
@@ -376,8 +376,14 @@ ko <the same in Korean>
 
 The words are shown only when the signed list names this very file. What was found
 lies in `modules/update/app/` in the home (`state`), where the window reads it. With the window
-closed the system shows one notice for each version. Switching the module `update`
-off ends the looking and the notices.
+closed the system shows one notice for each version. The same look asks for newer plugins
+(`plugins.md`, section 7), and one notice tells of both. `module set update app no` and
+`plugins no` (two switches in the window) end the looking by itself for each, and with
+the app's that at other trusted sources; `333-nano update look` still asks. Switching the
+module `update` off ends all of it.
+
+A look that gets no answer is made again after 10 minutes, then after twice as long each
+time, up to the usual time.
 
 **Downloading.** `333-nano update --lines get` fetches the installer for this system
 into `modules/update/app/<version>/`, resumed where it stopped, and beside it the one of the
@@ -449,3 +455,52 @@ Linux switching it on asks for the password once and writes a polkit rule that l
 this user alone run `/usr/lib/333/update` without one; switching it off, or removing
 the package, takes the rule away. An update that fails this way is told of and not
 tried again by itself.
+
+## 9. Putting 333 back, and taking it away (default)
+
+Three commands, which the window's page runs too, with `--lines` for one fact a line.
+Without `yes` each says what it would do, by name, folder and size, and does nothing.
+
+**`333-nano reset settings`** sets the lines of `settings` back to their first values,
+the kill switch to on among them. What is no setting stays: `net`, `genesis` and the
+rest that say which network the name is known in, what the name says of itself, and
+where the history this home keeps lies. How the home connects stays too, since a name
+used through Tor or a VPN that went over to a direct connection would be seen together
+with this computer's address. In a network of one's own the lines that lead there stay
+(`seed`, `listen`, `nearby`). `crates/run-std/src/reset.rs` has the whole table.
+
+**`333-nano reset all [backups]`** stops the node and empties the home. What goes is
+told by name: a file whose name 333 never gives is somebody's own and is left, a link
+is removed itself and never followed, and a folder that is no home, or that holds the
+user's own folder, is refused. The file `clearing` is written first and goes last:
+
+```
+clearing 1
+backup <file>      one line for each backup that goes too
+```
+
+Whoever finds it, the nano or the window, goes on emptying before anything else. A
+backup kept inside the home alone is put into `333-backups` first, unless it goes too.
+What the network keeps of the name stays with the network: other believers see it fall
+silent. `333-nano retire` ends a name.
+
+**`333-nano uninstall [data [backups]]`** stops every node that runs on this program,
+takes their registrations with the system away, and removes the app the way it came:
+
+| came as | removed by | who allows it |
+|---|---|---|
+| rpm, deb, Arch package | `333-install remove`: `rpm -e`, `apt-get purge` or `pacman -R`, then the polkit rule and `/var/lib/333-standard` | polkit's window, `sudo` in a terminal |
+| Windows installer | its own uninstaller, once the window has closed | nobody |
+| macOS app | the folder of the app | macOS's window, only where the folder is not the user's |
+| `install.sh`, a program alone | its own files | nobody |
+| anything else | nothing: what to type or delete is said | |
+
+The home goes only after the app is gone, so a window for the password that is closed
+leaves everything as it was. On Windows it goes first, because the uninstaller ends the
+program that would do it.
+
+**Removed by the system instead.** The packages' scripts run `333-install leave`, which
+stops each running node as its own user; the Windows uninstaller runs `333-nano stop
+all`. Should that fail, a node looks for its own program every minute and, when it was
+not there three times, takes its registration away and ends. The unit of systemd says
+`ConditionPathExists` of the program, so one that stayed starts nothing.

@@ -426,7 +426,13 @@ pub enum Out {
     Proxy(SocketAddr),
     /// Not at all: the way of this state is not there.
     Wait(State),
+    /// Never: the home is kept without a network ([`OFFLINE`]).
+    Never,
 }
+
+/// The file that marks a home kept without a network (spec/offline.md): its names sign
+/// there, no node of it runs, and no program beside it goes out.
+pub const OFFLINE: &str = "offline";
 
 /// The `socks=` address of the line of `status` that starts with `start` and also
 /// says `word`.
@@ -444,6 +450,9 @@ fn socks(status: &str, start: &str, word: &str) -> Option<SocketAddr> {
 /// # Errors
 /// As [`state`].
 pub fn out(home: &Path, status: impl FnOnce() -> String) -> io::Result<Out> {
+    if home.join(OFFLINE).exists() {
+        return Ok(Out::Never);
+    }
     let s = state(home)?;
     if s.way == Way::Direct {
         return Ok(Out::Direct);

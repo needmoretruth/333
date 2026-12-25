@@ -89,6 +89,9 @@ pub(super) fn goes(cx: &Cx<'_>, stage: &Stage) -> (&'static str, String) {
 
 fn said(cx: &Cx<'_>, stage: &Stage) -> Said {
     let lang = cx.lang;
+    if cx.snap.offline {
+        return Said { broken: false, state: tr(lang, "status.offline").into(), seen: String::new(), alarm: None, seeking: false };
+    }
     let s = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running);
     let nothing = || tr(lang, "line.nothing").to_string();
     let (key, seen) = match stage {
@@ -299,7 +302,11 @@ pub(super) fn ways(cx: &Cx<'_>) -> Vec<Way> {
         icon,
         foot,
         first,
-        waits: if page == Page::Letters { super::letters::unread(cx) } else { 0 },
+        waits: match page {
+            Page::Letters => super::letters::unread(cx),
+            Page::Plugins if cx.has("update") => cx.snap.plugins.news().len(),
+            _ => 0,
+        },
     };
     let mut all = vec![
         page(Page::Main, "menu.home", "house", false, 0),
@@ -429,19 +436,24 @@ fn standing(ui: &mut Ui, cx: &Cx<'_>) -> Option<To> {
     let (rule, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().hline(rule.shrink2(vec2(10.0, 0.0)).x_range(), rule.center().y, Stroke::new(1.0, t.edge));
     ui.add_space(8.0);
-    for (n, (key, leads)) in [(key, To::Page(Page::Main)), (way, To::Page(Page::Set(Group::Connection)))].into_iter().enumerate() {
+    let mut lines = vec![(key, To::Page(Page::Main)), (way, To::Page(Page::Set(Group::Connection)))];
+    if cx.snap.offline {
+        lines = vec![("status.offline", To::Page(Page::Main))];
+    }
+    for (n, (key, leads)) in lines.into_iter().enumerate() {
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 29.0), Sense::click());
         if r.hovered() {
             t.look.small.fill(ui.painter(), rect, t.raised);
         }
         let ink = if r.hovered() { t.ink } else { t.dim };
         let mark = pos2(rect.left() + 22.0, rect.center().y);
-        if n == 0 {
+        if n == 0 && !cx.snap.offline {
             t.look.dot(ui.painter(), mark, 4.5, light);
         } else {
             let icon = match key {
                 "status.tor" => "lock",
                 "status.vpn" => "shield",
+                "status.offline" => "wifi-off",
                 _ => "globe",
             };
             let at = Rect::from_center_size(mark, vec2(15.0, 15.0));
@@ -466,12 +478,13 @@ fn standing(ui: &mut Ui, cx: &Cx<'_>) -> Option<To> {
 pub(super) fn aside(ui: &Ui, cx: &mut Cx<'_>, at: Pos2) {
     let (lang, t) = (cx.lang, cx.t);
     let now = match here(ui, cx) {
-        To::Page(Page::Main) if cx.has("picture") => To::Picture(*cx.mine),
+        To::Page(Page::Main) if cx.has("picture") && !cx.snap.offline => To::Picture(*cx.mine),
         to => to,
     };
     let mut top = at.y;
     let (under, mut all) = (ui.painter().add(egui::Shape::Noop), Rect::NOTHING);
-    let picture: Vec<(To, String)> = PICTURE.iter().filter(|_| cx.has("picture")).map(|(to, key)| (*to, tr(lang, key).to_string())).collect();
+    let picture: Vec<(To, String)> =
+        PICTURE.iter().filter(|_| cx.has("picture") && !cx.snap.offline).map(|(to, key)| (*to, tr(lang, key).to_string())).collect();
     let pages: Vec<(To, String)> = ways(cx)
         .into_iter()
         .filter(|w| picture.is_empty() || w.to != To::Page(Page::Main))

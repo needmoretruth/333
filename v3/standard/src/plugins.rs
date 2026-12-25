@@ -1,23 +1,18 @@
 //! The plugins of 333 Standard as the window sees them (`spec/plugins.md`): what
 //! is installed, a file being looked into before it is, the ones 333 made, and
-//! what their user asks for. The library `n333-plugin` says what a plugin is; the
-//! program `333-plugin` opens its file in a process of its own; `link/plugged.rs`
-//! carries it out.
+//! what their user asks for. The library `n333-plugin` says what a plugin is and puts
+//! it in; the program `333-plugin` opens its file in a process of its own; the module
+//! `update` looks for newer versions; `link/plugged.rs` carries it out.
 
 use n333_plugin::layers::Record;
 use n333_plugin::manifest::Text;
-use n333_plugin::store::{Ask as Question, Entry, Opened, Plan, Refused, Store, Unit, asks};
+use n333_plugin::store::{Plan, Shown, Store, Unit};
+use n333_plugin::updates::{Looked, New, One};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
-/// The program that opens and runs plugins, beside the nano.
-pub const PROGRAM: &str = n333_modkit::update::PLUGIN;
-
-/// The longest a look into a file may take.
-const LONGEST: Duration = Duration::from_secs(90);
+pub use n333_plugin::install::{Found, open, program, tool};
 
 /// What the user asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +45,12 @@ pub enum Ask {
     Gallery,
     /// Download the plugin `id` 333 made, and install it.
     Get(String),
+    /// Download the newest version of the plugin `id` from its maker, and install it.
+    Update(String),
+    /// Put back the version of the plugin `id` its last update replaced.
+    Back(String),
+    /// Leave the newer versions there are for later: they are not told of again.
+    Later,
     /// Write the sample plugin and the guide for an AI into this folder.
     Sample(PathBuf),
     /// Start a program that ended again.
@@ -92,36 +93,22 @@ pub struct Save {
     pub to: PathBuf,
 }
 
-/// A plugin looked into and not installed yet.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Found {
-    /// The folder it is opened in.
-    pub dir: PathBuf,
-    /// Its file, as it will be kept; `None` for one that is being made.
-    pub file: Option<PathBuf>,
-    /// What it is.
-    pub opened: Opened,
-    /// The key it is signed with.
-    pub key: Option<String>,
-    /// The folder it is being made in.
-    pub making: Option<PathBuf>,
-    /// The one with its id that is installed now.
-    pub old: Option<Entry>,
-    /// Why it cannot take the place of that one.
-    pub refused: Option<Refused>,
-}
-
-impl Found {
-    /// Its modules when its user switched these.
-    #[must_use]
-    pub fn units(&self, switched: &BTreeMap<String, bool>) -> Vec<Unit> {
-        self.opened.units(&Entry { on: true, switched: switched.clone(), ..Entry::default() })
-    }
-
-    /// What has to be asked on its own with these switched.
-    #[must_use]
-    pub fn questions(&self, switched: &BTreeMap<String, bool>) -> BTreeSet<Question> {
-        asks(&self.units(switched))
+/// The key of the sentence for the trouble `code` of the module `update` with a plugin;
+/// `site`: one that comes from its maker's own address.
+#[must_use]
+pub fn why(code: &str, site: bool) -> &'static str {
+    match code {
+        "held" => "plugins.bad.held",
+        "room" => "plugins.bad.room",
+        "busy" => "plugins.bad.busy",
+        "none" => "plugins.bad.none",
+        "newest-plugin" => "plugins.bad.newest",
+        "offline" | "download" | "file" if site => "plugins.bad.site",
+        "offline" => "plugins.bad.offline",
+        "download" => "plugins.bad.download",
+        "changed" | "unsigned" | "replayed" if !site => "plugins.bad.not-ours",
+        "changed" | "unsigned" | "replayed" | "key" | "older" => "plugins.bad.not-maker",
+        _ => "plugins.bad.other",
     }
 }
 
@@ -218,6 +205,8 @@ pub struct View {
     pub saved: Option<PathBuf>,
     /// Those 333 made.
     pub gallery: Gallery,
+    /// What the last look for newer versions found.
+    pub looked: Arc<Looked>,
     /// What every setting is now.
     pub values: Arc<BTreeMap<String, String>>,
     /// What the app shows of the node, by the names a plugin uses.
@@ -229,6 +218,24 @@ impl View {
     #[must_use]
     pub fn has(&self, name: &str) -> bool {
         self.plan.has(name)
+    }
+
+    /// The newer version of `p` there is.
+    #[must_use]
+    pub fn newer(&self, p: &Shown) -> Option<&One> {
+        let version = &p.opened.as_ref().ok()?.manifest.version;
+        self.looked.newer_than(&p.entry.id, version).filter(|_| p.entry.making.is_none())
+    }
+
+    /// The newer versions of the plugins that are on, without those put off.
+    #[must_use]
+    pub fn news(&self) -> Vec<New> {
+        let one = |p: &Shown| {
+            let (o, m) = (self.newer(p)?, &p.opened.as_ref().ok()?.manifest);
+            let new = p.entry.on && p.entry.later.as_ref() != Some(&o.version);
+            new.then(|| New { id: p.entry.id.clone(), name: m.name.clone(), here: m.version.clone(), version: o.version.clone(), size: o.size })
+        };
+        self.plan.plugins.iter().filter_map(one).collect()
     }
 
     /// The name of the plugin the module `path` is of, in the language `code`.
@@ -280,56 +287,6 @@ pub fn is_ours(key: Option<&str>) -> bool {
 pub fn short(key: &str) -> String {
     let hex = key.rsplit(':').next().unwrap_or(key);
     hex.get(..16).unwrap_or(hex).as_bytes().chunks(4).map(|c| String::from_utf8_lossy(c).into_owned()).collect::<Vec<_>>().join(" ")
-}
-
-/// The program [`PROGRAM`]: beside the nano, where the Linux packages put it, or on
-/// the PATH.
-#[must_use]
-pub fn program(nano: &Path) -> PathBuf {
-    let name = n333_modkit::os::program_name(PROGRAM);
-    let dir = nano.parent();
-    let places = [dir.map(|d| d.join(&name)), dir.map(|d| d.join("../lib/333").join(&name))];
-    places.into_iter().flatten().find(|p| p.is_file()).unwrap_or_else(|| PathBuf::from(name))
-}
-
-/// Runs [`PROGRAM`] with `words`, ended when it takes too long; what it said.
-///
-/// # Errors
-/// What it said was wrong.
-pub fn tool(nano: &Path, words: &[&std::ffi::OsStr]) -> Result<String, String> {
-    let mut c = Command::new(program(nano));
-    c.args(words).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = n333_modkit::os::no_window(&mut c).spawn().map_err(|e| format!("{PROGRAM}: {e}"))?;
-    // It says one short line, which a pipe holds: nothing to read meanwhile.
-    let from = Instant::now();
-    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
-        if from.elapsed() > LONGEST {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!("it took more than {} s to open", LONGEST.as_secs()));
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    let done = child.wait_with_output().map_err(|e| e.to_string())?;
-    let text = |b: &[u8]| String::from_utf8_lossy(b).trim().to_string();
-    if done.status.success() {
-        return Ok(text(&done.stdout));
-    }
-    let said = text(&done.stderr);
-    Err(if said.is_empty() { format!("{PROGRAM}: {}", done.status) } else { said })
-}
-
-/// Opens the plugin `from` into the new folder `to`; the key it is signed with.
-///
-/// # Errors
-/// Why it is not a plugin.
-pub fn open(nano: &Path, from: &Path, to: &Path) -> Result<Option<String>, String> {
-    let said = tool(nano, &["open".as_ref(), from.as_os_str(), to.as_os_str()])?;
-    let v: serde_json::Value = serde_json::from_str(&said).map_err(|e| e.to_string())?;
-    match v.get("why").and_then(|w| w.as_str()) {
-        Some(why) => Err(why.to_string()),
-        None => Ok(v.get("key").and_then(|k| k.as_str()).map(str::to_string)),
-    }
 }
 
 /// The plain pixels of the picture `name` of the plugin opened in `dir`.

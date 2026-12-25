@@ -595,15 +595,20 @@ fn said(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, wide: bool) {
             super::pages::go(ui, cx, super::pages::Page::Letters);
         }
         for (i, press) in words.presses.iter().enumerate() {
-            let (Press::Do(name, _) | Press::Ways(name)) = press;
+            let (Press::Do(name, _) | Press::Ways(name) | Press::Page(name, _)) = press;
             if button(ui, &t, tr(lang, name), i == 0 && !words.waits, true).clicked() {
-                match press {
-                    Press::Do(_, order) => cx.orders.extend(again(order)),
-                    Press::Ways(_) => way::seek(ui),
-                }
+                pressed(ui, cx, press);
             }
         }
     });
+}
+
+fn pressed(ui: &Ui, cx: &mut Cx<'_>, press: &Press) {
+    match press {
+        Press::Do(_, order) => cx.orders.extend(again(order)),
+        Press::Ways(_) => way::seek(ui),
+        Press::Page(_, page) => super::pages::go(ui, cx, *page),
+    }
 }
 
 /// The orders the first screen gives, made anew for the press.
@@ -712,7 +717,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     // Without it none of its lights are placed, and nothing moves.
     let drawn = cx.has("picture");
     let shown = scene.shown(ui, cx, &stage, drawn);
-    let words = Words::of(cx, &stage, &record, *cx.mine && drawn, shown, wide);
+    let mut words = Words::of(cx, &stage, &record, *cx.mine && drawn, shown, wide);
+    if words.alarm.is_none()
+        && let Some(line) = super::apart::soon(ui, cx)
+    {
+        words.lines.push(line);
+        words.presses.push(Press::Page("apart.open", super::pages::Page::Apart));
+    }
     let lights = match &cx.t.look.picture {
         _ if !drawn => None,
         Picture::Lights(l) => Some(l),

@@ -166,6 +166,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         looking(ui, cx);
         return;
     }
+    if without(ui, cx) {
+        let entry = offline(ui, cx);
+        enter(ui, cx, entry);
+        return;
+    }
     let making = running(cx, KIND);
     let Some(saved) = (if making { Some(Saved::default()) } else { saved(ui, cx) }) else {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
@@ -175,6 +180,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let mut choice = saved.picked(ui.data(|d| d.get_temp::<Choice>(choice_id())));
     if saved.names.is_empty() {
         heading(ui, cx, "first.title", "first.about");
+        no_way_out(ui, cx, making);
         damaged(ui, cx, &saved);
     } else {
         heading(ui, cx, "first.saved.title", "first.saved.about");
@@ -196,6 +202,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             type_backup(ui);
         }
     }
+    enter(ui, cx, entry);
+}
+
+/// Begins what was asked for.
+fn enter(ui: &Ui, cx: &mut Cx<'_>, entry: Option<Entry>) {
     if let Some(e) = entry {
         // The node starts once for each name made or restored.
         ui.data_mut(|d| {
@@ -204,6 +215,76 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         });
         cx.orders.push(Order::Enter(Box::new(e)));
     }
+}
+
+fn without_id() -> Id {
+    Id::unique("first-without-internet")
+}
+
+/// Turns the step to the one for a computer kept without the internet.
+pub(super) fn without_internet(ui: &Ui) {
+    ui.data_mut(|d| d.insert_temp(without_id(), true));
+    ui.ctx().request_repaint();
+}
+
+/// Whether the step is that one.
+fn without(ui: &Ui, cx: &Cx<'_>) -> bool {
+    super::files::there(cx) && super::open_state(ui, without_id())
+}
+
+/// Whether this computer has a way to anywhere. The system is asked for its routes; not
+/// a packet leaves (these addresses are kept for documents, RFC 5737 and RFC 3849).
+fn has_way_out() -> bool {
+    let route = |from: &str, to: &str| std::net::UdpSocket::bind(from).and_then(|s| s.connect(to)).is_ok();
+    route("0.0.0.0:0", "192.0.2.1:9") || route("[::]:0", "[2001:db8::1]:9")
+}
+
+/// On a computer that is on no network, 333 without the internet is offered first.
+fn no_way_out(ui: &mut Ui, cx: &Cx<'_>, making: bool) {
+    let id = without_id().with("way out");
+    let now = ui.input(|i| i.time);
+    let (at, out) = ui.data(|d| d.get_temp::<(f64, bool)>(id)).filter(|(at, _)| now - at < 5.0).unwrap_or_else(|| (now, has_way_out()));
+    ui.data_mut(|d| d.insert_temp(id, (at, out)));
+    if out || making || !super::files::there(cx) {
+        return;
+    }
+    let (lang, t) = (cx.lang, cx.t);
+    ui.add_space(20.0);
+    widgets::panel(ui, &t, |ui| {
+        super::files::head(ui, &t, "wifi-off", t.dim, tr(lang, "first.offline.none"));
+        para(ui, &t, tr(lang, "first.offline.none.about"));
+        ui.add_space(12.0);
+        if button(ui, &t, tr(lang, "first.offline"), false, true).clicked() {
+            without_internet(ui);
+        }
+    });
+}
+
+/// The step for a computer kept without the internet: a new name, or a file that came
+/// from the user's other computer.
+fn offline(ui: &mut Ui, cx: &mut Cx<'_>) -> Option<Entry> {
+    let (lang, t) = (cx.lang, cx.t);
+    heading(ui, cx, "first.offline", "first.offline.about");
+    if super::files::busy(ui) {
+        // A name of its own is another way on: not beside this one.
+        ui.add_space(10.0);
+        super::files::zone(ui, cx, "first.offline.file.about", false);
+        return None;
+    }
+    let making = running(cx, KIND);
+    let threes = name::pick(ui, cx, "name.title");
+    let key = if making { "first.offline.making" } else { "first.offline.go" };
+    let go = go(ui, Foot { key, ready: !making, hint: false });
+    if !making {
+        section(ui, &t, tr(lang, "first.offline.file"));
+        super::files::zone(ui, cx, "first.offline.file.about", false);
+        ui.add_space(24.0);
+        if button(ui, &t, tr(lang, "first.offline.back"), false, true).clicked() {
+            ui.data_mut(|d| d.insert_temp(without_id(), false));
+        }
+    }
+    let entry = go.then(|| Entry { threes, ..Entry::by(Pick::Offline) });
+    name::agreed(ui, cx, Id::unique("first-agreed"), threes, entry)
 }
 
 /// What the bar at the window's foot says on this step: the button that goes on is
@@ -475,6 +556,14 @@ fn others(ui: &mut Ui, cx: &Cx<'_>, making: bool, pick: Option<Pick>) -> Option<
     let invite = Some(text.trim().to_string()).filter(|i| !i.is_empty());
     let file = node_file(ui, cx, making || pick.is_none());
     let backup = restore(ui, cx, making || pick.is_none());
+    if super::files::there(cx) {
+        section(ui, &t, tr(lang, "first.offline"));
+        para(ui, &t, tr(lang, "first.offline.about"));
+        ui.add_space(12.0);
+        if button(ui, &t, tr(lang, "first.offline"), false, !making).clicked() {
+            without_internet(ui);
+        }
+    }
     let network = network(ui, cx, making || pick.is_none());
     if let Some(pick) = pick {
         if let Some(file) = file {

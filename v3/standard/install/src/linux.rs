@@ -6,6 +6,7 @@
 use crate::store::{Hands, Machine, write};
 use crate::{Trouble, VERSION, at, keys, says};
 use n333_modkit::update::{Kind, LINUX_DIR, LINUX_STORE, PACMAN, Refused, noted_by_pacman};
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -13,6 +14,8 @@ use std::process::{Command, Stdio};
 const RULES: &str = "/etc/polkit-1/rules.d";
 /// The same before polkit 0.106 (Ubuntu 22.04).
 const OLD_RULES: &str = "/etc/polkit-1/localauthority/50-local.d";
+/// How the names of those rules begin; the number of the user follows.
+const RULE: &str = "49-333-standard-";
 /// What `put` is to polkit (`packaging/dev.the333.standard.policy`).
 const ACTION: &str = "dev.the333.standard.update";
 
@@ -23,6 +26,8 @@ pub(crate) fn run(args: &[&str]) -> Option<Result<String, Trouble>> {
         ["put", new, old] => put(Path::new(new), Some(Path::new(old))),
         ["back"] => with_machine(|m, h| m.back(h)),
         ["auto", on @ ("on" | "off")] => auto(*on == "on"),
+        ["remove"] => remove(),
+        ["leave"] => leave(),
         _ => return None,
     };
     Some(done)
@@ -37,12 +42,16 @@ fn root() -> bool {
     std::fs::metadata("/proc/self").is_ok_and(|m| std::os::unix::fs::MetadataExt::uid(&m) == 0)
 }
 
-fn with_machine(f: impl FnOnce(&Machine<'_>, &mut Hands<'_>) -> Result<String, Trouble>) -> Result<String, Trouble> {
+/// Which package this is: it comes from the package, not from who runs this.
+fn kind() -> Result<Kind, Trouble> {
     if !root() {
         return Err(Trouble::NotRoot);
     }
-    // Which package this is comes from the package, not from who runs this.
-    let kind = Kind::installed(Path::new(LINUX_DIR), Path::new(PACMAN)).ok_or(Trouble::Refused(Refused::NoInstaller))?;
+    Kind::installed(Path::new(LINUX_DIR), Path::new(PACMAN)).ok_or(Trouble::Refused(Refused::NoInstaller))
+}
+
+fn with_machine(f: impl FnOnce(&Machine<'_>, &mut Hands<'_>) -> Result<String, Trouble>) -> Result<String, Trouble> {
+    let kind = kind()?;
     let (keys, target) = (keys()?, n333_modkit::target_here());
     let machine = Machine { store: Path::new(LINUX_STORE), version: VERSION, kind, target: &target, keys: &keys };
     f(&machine, &mut Hands { install: &mut |file| install(kind, file), works: &mut works, whole: &mut |v| whole(kind, v) })
@@ -137,6 +146,24 @@ fn done(cmd: &mut Command) -> Result<(), Trouble> {
     Err(Trouble::Manager(why.join(" ").chars().take(400).collect()))
 }
 
+/// Runs apt with `words` on `what`, a package's file or name, with no repository asked.
+fn apt(words: &[&str], what: &OsStr) -> Result<(), Trouble> {
+    let options = [
+        "Dir::Etc::SourceList=/dev/null",
+        "Dir::Etc::SourceParts=/dev/null",
+        "APT::Sandbox::User=root",
+        "DPkg::Lock::Timeout=120",
+        "Dpkg::Options::=--force-confold",
+    ];
+    let run = || done(system("/usr/bin/apt-get").args(options.iter().flat_map(|o| ["-o", o])).args(["-y", "-q"]).args(words).arg(what));
+    // A computer that went off with packages half set up needs that finished
+    // first, whatever words apt has for it.
+    run().or_else(|_| {
+        let _ = done(system("/usr/bin/dpkg").args(["--force-confold", "--configure", "-a"]));
+        run()
+    })
+}
+
 /// Hands the package `file` to the package manager: an update or the version
 /// before, or the same again where it is half in, with no repository asked.
 fn install(kind: Kind, file: &Path) -> Result<(), Trouble> {
@@ -147,29 +174,7 @@ fn install(kind: Kind, file: &Path) -> Result<(), Trouble> {
             sweep_rpm();
             done(system("/usr/bin/rpm").args(["-U", "--oldpackage", "--replacepkgs", "--nosignature"]).arg(file))
         }
-        Kind::Deb => {
-            let apt = || {
-                let options = [
-                    "Dir::Etc::SourceList=/dev/null",
-                    "Dir::Etc::SourceParts=/dev/null",
-                    "APT::Sandbox::User=root",
-                    "DPkg::Lock::Timeout=120",
-                    "Dpkg::Options::=--force-confold",
-                ];
-                done(
-                    system("/usr/bin/apt-get")
-                        .args(options.iter().flat_map(|o| ["-o", o]))
-                        .args(["-y", "-q", "--allow-downgrades", "--reinstall", "install"])
-                        .arg(file),
-                )
-            };
-            // A computer that went off with packages half set up needs that finished
-            // first, whatever words apt has for it.
-            apt().or_else(|_| {
-                let _ = done(system("/usr/bin/dpkg").args(["--force-confold", "--configure", "-a"]));
-                apt()
-            })
-        }
+        Kind::Deb => apt(&["--allow-downgrades", "--reinstall", "install"], file.as_os_str()),
         // Its own settings name repositories; these name none.
         Kind::Arch => {
             let conf = Path::new(LINUX_STORE).join("pacman.conf");
@@ -183,19 +188,96 @@ fn install(kind: Kind, file: &Path) -> Result<(), Trouble> {
     }
 }
 
-/// The user who asked, as `pkexec` or `sudo` says: their number and name.
-fn asker() -> Option<(u32, String)> {
-    let uid: u32 = ["PKEXEC_UID", "SUDO_UID"].iter().find_map(|k| std::env::var(k).ok())?.parse().ok().filter(|u| *u != 0)?;
+/// Has the package manager take 333 Standard off this computer, and takes away what
+/// it leaves of the app: what [`Machine`] kept, the rules [`auto`] wrote and files of
+/// a change cut short. The home of a node is its user's, and is not touched.
+fn remove() -> Result<String, Trouble> {
+    let kind = kind()?;
+    let (keys, target) = (keys()?, n333_modkit::target_here());
+    let machine = Machine { store: Path::new(LINUX_STORE), version: VERSION, kind, target: &target, keys: &keys };
+    let held = machine.hold()?;
+    let name = "333-standard";
+    match kind {
+        // Every version of it: a change cut short leaves two listed.
+        Kind::Rpm => done(system("/usr/bin/rpm").args(["-e", "--allmatches", name]))?,
+        // dpkg itself where apt cannot, for a trouble between other packages.
+        Kind::Deb => apt(&["purge"], OsStr::new(name)).or_else(|e| done(system("/usr/bin/dpkg").args(["--purge", name])).map_err(|_| e))?,
+        Kind::Arch => {
+            mend_pacman();
+            done(system("/usr/bin/pacman").args(["-R", "--noconfirm", "--noprogressbar", name]))?;
+        }
+        Kind::Mac | Kind::Windows => return Err(Trouble::Refused(Refused::NoInstaller)),
+    }
+    sweep_rpm();
+    for (dir, end) in [(RULES, ".rules"), (OLD_RULES, ".pkla")] {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let file = e.file_name().to_string_lossy().into_owned();
+            if file.strip_prefix(RULE).and_then(|n| n.strip_suffix(end)).is_some_and(|uid| uid.bytes().all(|b| b.is_ascii_digit())) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(LINUX_STORE);
+    drop(held);
+    Ok("removed".into())
+}
+
+/// The nodes of `program` that run in `proc`, each by its folder there, its user's
+/// number and its home.
+fn nodes(proc: &Path, program: &Path) -> Vec<(PathBuf, u32, OsString)> {
+    let of = |dir: PathBuf| {
+        let exe = std::fs::read_link(dir.join("exe")).ok()?;
+        let line = std::fs::read(dir.join("cmdline")).ok()?;
+        let words: Vec<&[u8]> = line.split(|b| *b == 0).filter(|w| !w.is_empty()).collect();
+        let [_, b"--home", home, .., b"run"] = words.as_slice() else { return None };
+        let uid = std::fs::metadata(&dir).map(|m| std::os::unix::fs::MetadataExt::uid(&m)).ok()?;
+        let home: &OsStr = std::os::unix::ffi::OsStrExt::from_bytes(home);
+        // One started before the last update says its file is gone.
+        let own = exe == program || exe.to_str().and_then(|e| e.strip_suffix(" (deleted)")).is_some_and(|e| Path::new(e) == program);
+        own.then(|| (dir, uid, home.to_owned()))
+    };
+    std::fs::read_dir(proc).into_iter().flatten().flatten().filter_map(|e| of(e.path())).collect()
+}
+
+/// As the package goes, however it goes: every node of it stops, and no longer starts
+/// with its user's session. Each is asked by its own program, run as its user. What
+/// cannot be done here is no reason to keep the package: a node whose program is gone
+/// ends by itself, and its unit does not start.
+fn leave() -> Result<String, Trouble> {
+    if !root() {
+        return Err(Trouble::NotRoot);
+    }
+    let program = Path::new("/usr/bin/333-nano");
+    for (proc, uid, home) in nodes(Path::new("/proc"), program) {
+        let Some(name) = name_of(uid) else { continue };
+        let env = std::fs::read(proc.join("environ")).unwrap_or_default();
+        let own = env.split(|b| *b == 0).find_map(|e| e.strip_prefix(b"HOME=")).map(|h| -> &OsStr { std::os::unix::ffi::OsStrExt::from_bytes(h) });
+        let mut c = system("/usr/bin/timeout");
+        c.args(["40", "runuser", "-u", &name, "--"]).arg(program).arg("--home").arg(home).arg("stop");
+        c.env("XDG_RUNTIME_DIR", format!("/run/user/{uid}")).env("HOME", own.unwrap_or(OsStr::new("/")));
+        let _ = c.stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+    Ok("left".into())
+}
+
+/// The name of the user `uid`, where it is one a program can be given.
+fn name_of(uid: u32) -> Option<String> {
     let out = system("/usr/bin/id").args(["-nu", &uid.to_string()]).output().ok()?;
     let name = String::from_utf8(out.stdout).ok()?.trim().to_string();
     let plain = !name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-@+".contains(&b));
-    plain.then_some((uid, name))
+    plain.then_some(name)
+}
+
+/// The user who asked, as `pkexec` or `sudo` says: their number and name.
+fn asker() -> Option<(u32, String)> {
+    let uid: u32 = ["PKEXEC_UID", "SUDO_UID"].iter().find_map(|k| std::env::var(k).ok())?.parse().ok().filter(|u| *u != 0)?;
+    Some((uid, name_of(uid)?))
 }
 
 /// The rules that let `name` have a newer 333 installed without a password, in
 /// both forms polkit has had: each file and its text.
 fn rules(uid: u32, name: &str) -> [(PathBuf, String); 2] {
-    let file = format!("49-333-standard-{uid}");
+    let file = format!("{RULE}{uid}");
     [
         (
             Path::new(RULES).join(format!("{file}.rules")),
@@ -246,6 +328,31 @@ mod tests {
         assert!(pkla.contains("Identity=unix-user:sun\nAction=dev.the333.standard.update\n"));
         let policy = include_str!("../../packaging/dev.the333.standard.policy");
         assert!(policy.contains(&format!("<action id=\"{ACTION}\">")), "polkit knows the action by this name");
+        assert!(policy.contains(">/usr/lib/333/remove</annotate>"));
+    }
+
+    #[test]
+    fn a_node_is_known_by_its_program_and_what_it_was_told() {
+        let proc = std::env::temp_dir().join(format!("333-install-proc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&proc);
+        let program = Path::new("/usr/bin/333-nano");
+        let nano = |n: &str, exe: &Path, line: &str| {
+            let d = proc.join(n);
+            std::fs::create_dir_all(&d).unwrap();
+            std::os::unix::fs::symlink(exe, d.join("exe")).unwrap();
+            std::fs::write(d.join("cmdline"), line).unwrap();
+        };
+        nano("10", program, "/usr/bin/333-nano\0--home\0/home/sun/my 333\0run\0");
+        // The one that is taking the app away, a node alone, and another program.
+        nano("11", program, "/usr/bin/333-nano\0--home\0/home/sun/.333-nano\0uninstall\0yes\0");
+        nano("12", Path::new("/home/sun/333-nano"), "333-nano\0--home\0/home/sun/.333-nano\0run\0");
+        nano("13", Path::new("/usr/bin/sh"), "sh\0--home\0/\0run\0");
+        // One that still runs the version before an update.
+        nano("14", Path::new("/usr/bin/333-nano (deleted)"), "/usr/bin/333-nano\0--home\0/home/sun/old\0run\0");
+        let mut found: Vec<OsString> = nodes(&proc, program).into_iter().map(|(_, _, home)| home).collect();
+        found.sort();
+        assert_eq!(found, ["/home/sun/my 333", "/home/sun/old"]);
+        std::fs::remove_dir_all(&proc).unwrap();
     }
 
     #[test]
@@ -255,7 +362,9 @@ mod tests {
         }
         if !root() {
             assert_eq!(run(&["back"]), Some(Err(Trouble::NotRoot)));
-            assert_eq!(run(&["auto", "on"]), Some(Err(Trouble::NotRoot)));
+            for only_root in [&["auto", "on"][..], &["remove"], &["leave"]] {
+                assert_eq!(run(only_root), Some(Err(Trouble::NotRoot)));
+            }
         }
     }
 }

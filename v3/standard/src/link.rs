@@ -9,6 +9,7 @@
 
 pub mod away;
 mod plugged;
+mod reset;
 
 use crate::programs::Programs;
 use crate::status::Status;
@@ -89,6 +90,11 @@ pub struct Snapshot {
     pub jobs: Vec<crate::jobs::Done>,
     /// Whether the app carries the Tor module a new node can enter through.
     pub can_tor: bool,
+    /// Whether it carries what signs files and works without the internet.
+    pub can_offline: bool,
+    /// Whether the home is one kept without the internet, whose node never runs
+    /// (spec/offline.md).
+    pub offline: bool,
     /// How the home's node connects, `None` while that cannot be read
     /// (`n333_modkit::way`).
     pub way: Option<State>,
@@ -108,6 +114,8 @@ pub struct Snapshot {
     pub plugins: crate::plugins::View,
     /// What 333 took of this computer when the window last asked ([`crate::machine`]).
     pub machine: Option<Arc<crate::machine::Machine>>,
+    /// Setting back and taking away ([`crate::reset`]).
+    pub reset: crate::reset::View,
 }
 
 impl Snapshot {
@@ -186,6 +194,8 @@ pub enum Order {
     Update(crate::update::Ask),
     /// Measure what 333 takes of this computer, or make room ([`crate::machine`]).
     Machine(crate::machine::Ask),
+    /// Set settings back, or take data or the app away ([`crate::reset`]).
+    Reset(crate::reset::Ask),
     /// The user has read what the last change of version came to.
     Read,
     /// Another name of this home, or the way from before a plugin.
@@ -217,25 +227,28 @@ impl Link {
         let home = Home::new(home);
         // A change of the name that was cut short with the window, not one another
         // window is making.
-        if !crate::update::window_open(&home.dir) {
+        if !n333_modkit::update::window_open(&home.dir) {
             let _ = crate::away::undo(&home.dir);
         }
         // Known before the first frame: a window that is about to start its node
         // says so, and not for a blink that the node is off.
-        let starts = auto_start && !home.dir.join(OFF).exists() && named(&home);
+        let offline = home.offline();
+        let starts = auto_start && !offline && !home.dir.join(OFF).exists() && named(&home);
         let node = if starts { Node::Starting } else { Node::default() };
-        let shared = Arc::new(Mutex::new(Snapshot { node, has_identity: named(&home), ..Snapshot::default() }));
+        let shared = Arc::new(Mutex::new(Snapshot { node, offline, has_identity: named(&home), ..Snapshot::default() }));
         let (orders, rx) = channel();
         let repaint: Arc<dyn Fn() + Send + Sync> = Arc::from(repaint);
         let programs = Programs::new(orders.clone(), Arc::clone(&repaint));
         let letters = crate::letters::Letters::start(&home.dir, Arc::clone(&repaint));
         let mut worker = Worker {
             plugged: plugged::Plugged::new(&home.dir, Some(programs.clone())),
+            asked: None,
             orders: orders.clone(),
             home,
             nano,
             names: Default::default(),
             started: starts.then(Instant::now),
+            held: false,
             bundled_done: false,
             window: None,
             shared: shared.clone(),
@@ -265,11 +278,13 @@ pub(crate) fn settle(home: &Path, nano: &Path) {
     let shared = Arc::new(Mutex::new(Snapshot::default()));
     let mut w = Worker {
         plugged: plugged::Plugged::new(home, None),
+        asked: None,
         orders: channel().0,
         home: Home::new(home.to_path_buf()),
         nano: nano.to_path_buf(),
         names: Default::default(),
         started: None,
+        held: false,
         bundled_done: false,
         window: None,
         shared,
@@ -330,6 +345,11 @@ fn carried(nano: &Path) -> Vec<Carried> {
         .collect()
 }
 
+/// Whether the module for files lies beside the nano, as where it was built.
+fn beside(nano: &Path) -> bool {
+    nano.with_file_name(os::program_name(&format!("{}{}", n333_modkit::PROGRAM_PREFIX, crate::offline::MODULE))).is_file()
+}
+
 /// Adds `name` to the list file `file` in the home unless it is there.
 fn note(home: &Path, file: &str, name: &str) {
     let path = home.join(file);
@@ -348,6 +368,8 @@ struct Worker {
     names: [Option<std::time::SystemTime>; 2],
     /// When the window last started the node, until it answers.
     started: Option<Instant>,
+    /// Whether the home is half emptied: nothing is done with it but to go on.
+    held: bool,
     /// Whether the bundled modules were looked at since the home had an identity.
     bundled_done: bool,
     /// Held while this window is open ([`crate::update::hold_window`]).
@@ -358,6 +380,9 @@ struct Worker {
     orders: Sender<Order>,
     /// The plugins ([`plugged`]).
     plugged: plugged::Plugged,
+    /// When this window last looked for newer versions by itself (Unix seconds); `None`
+    /// until it has seen whether to as it opened.
+    asked: Option<u64>,
     /// The prayers' file as last read: when it was changed and what it said.
     prayers: (Option<(std::time::SystemTime, u64)>, Arc<Vec<Prayer>>),
     /// What the screen showed after the last look ([`Snapshot::shows_as`]).
@@ -367,11 +392,12 @@ struct Worker {
 impl Worker {
     /// What a window does once, as it opens; `starts` when its node goes on with it.
     fn open(&mut self, starts: bool) {
-        let can_tor = carried(&self.nano).iter().any(|c| c.name == crate::entry::TOR);
+        let has = |name: &str| carried(&self.nano).iter().any(|c| c.name == name);
+        let (can_tor, can_offline) = (has(crate::entry::TOR), has(crate::offline::MODULE) || beside(&self.nano));
         // Said once, by the first window that opens after a change of version.
         let after = Note::After.read(&self.home.dir);
         Note::After.clear(&self.home.dir);
-        self.with(|s| (s.can_tor, s.update.after) = (can_tor, after));
+        self.with(|s| (s.can_tor, s.can_offline, s.update.after) = (can_tor, can_offline, after));
         self.refresh();
         self.names();
         self.set_up();
@@ -382,60 +408,75 @@ impl Worker {
         }
         self.resume_search();
         self.resume_growing();
-        if self.with(|s| s.has_identity && s.update.due(!s.off.iter().any(|n| n == crate::update::MODULE))) {
-            self.look();
-        }
+        self.look_when_due();
     }
 
     fn run(&mut self, rx: &Receiver<Order>, starts: bool) {
         self.open(starts);
         loop {
             match rx.recv_timeout(EVERY) {
-                Ok(Order::Start) => self.start(),
-                Ok(Order::Restart) => self.restart(),
-                Ok(Order::Stop) => self.off(),
-                Ok(Order::Switch(name, on)) => self.switch(&name, on),
-                Ok(Order::Way(pick)) => {
-                    self.moving();
-                    self.go(&pick);
-                    // The button said "connect": it does, also from a node that is off.
-                    if self.peek(|s| s.problem.is_none() && matches!(s.node, Node::Stopped | Node::Failed(_))) {
-                        self.start();
+                Ok(Order::Reset(ask)) => {
+                    if self.reset(ask) {
+                        return;
                     }
                 }
-                Ok(Order::TorVpn(vpn)) => {
-                    self.moving();
-                    let words = vpn.as_ref().map_or(vec!["vpn", "off"], |name| vec!["vpn", name.as_str(), "yes"]);
-                    self.ordered(&words);
-                }
-                Ok(Order::KillSwitch(on)) => self.ordered(if on { &["kill-switch", "on"] } else { &["kill-switch", "off", "yes"] }),
-                Ok(Order::Apply(settings, contacts)) => self.apply(&settings, &contacts),
-                Ok(Order::Bridges(name, lines)) => self.bridges(&name, &lines),
-                Ok(Order::Set(name, key, values)) => {
-                    self.set(&name, &key, &values);
-                }
-                Ok(Order::Tag(affiliation, message)) => self.tag(&affiliation, &message),
-                Ok(Order::Job(job)) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
-                Ok(Order::Forget(kind)) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
-                Ok(Order::Enter(entry)) => self.enter(&entry),
-                Ok(Order::Grow(ask)) => self.grow(&ask),
-                Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
-                Ok(Order::Machine(ask)) => self.measure(ask),
-                Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
-                Ok(Order::Name(ask)) => self.name(&ask),
-                Ok(Order::Plugin(ask)) => self.plugin(ask),
-                Ok(Order::NewCircuits) => self.new_circuits(),
-                Ok(Order::Said(path, name, value)) => self.plugin_said(&path, name, value),
-                Ok(Order::Notice(whose, title, text)) => crate::update::notice_of(&self.home.dir, &whose, &title, &text),
-                Err(RecvTimeoutError::Timeout) => {}
+                Ok(order) if !self.held => self.order(order),
+                Ok(_) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
+            }
+            if self.held {
+                continue;
             }
             self.refresh();
             self.install_bundled();
             self.apply_defaults();
             self.forget_searches();
             self.plug();
+            self.look_when_due();
             self.names();
+        }
+    }
+
+    /// Carries out one order; a [`Order::Reset`] is the loop's own, which it can end.
+    fn order(&mut self, order: Order) {
+        match order {
+            Order::Reset(_) => {}
+            Order::Start => self.start(),
+            Order::Restart => self.restart(),
+            Order::Stop => self.off(),
+            Order::Switch(name, on) => self.switch(&name, on),
+            Order::Way(pick) => {
+                self.moving();
+                self.go(&pick);
+                // The button said "connect": it does, also from a node that is off.
+                if self.peek(|s| s.problem.is_none() && matches!(s.node, Node::Stopped | Node::Failed(_))) {
+                    self.start();
+                }
+            }
+            Order::TorVpn(vpn) => {
+                self.moving();
+                let words = vpn.as_ref().map_or(vec!["vpn", "off"], |name| vec!["vpn", name.as_str(), "yes"]);
+                self.ordered(&words);
+            }
+            Order::KillSwitch(on) => self.ordered(if on { &["kill-switch", "on"] } else { &["kill-switch", "off", "yes"] }),
+            Order::Apply(settings, contacts) => self.apply(&settings, &contacts),
+            Order::Bridges(name, lines) => self.bridges(&name, &lines),
+            Order::Set(name, key, values) => {
+                self.set(&name, &key, &values);
+            }
+            Order::Tag(affiliation, message) => self.tag(&affiliation, &message),
+            Order::Job(job) => self.job(job),
+            Order::Forget(kind) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
+            Order::Enter(entry) => self.enter(&entry),
+            Order::Grow(ask) => self.grow(&ask),
+            Order::Update(ask) => self.update(ask),
+            Order::Machine(ask) => self.measure(ask),
+            Order::Read => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
+            Order::Name(ask) => self.name(&ask),
+            Order::Plugin(ask) => self.plugin(ask),
+            Order::NewCircuits => self.new_circuits(),
+            Order::Said(path, name, value) => self.plugin_said(&path, name, value),
+            Order::Notice(whose, title, text) => crate::update::notice_of(&self.home.dir, &whose, &title, &text),
         }
     }
 
@@ -539,7 +580,7 @@ impl Worker {
         let backup = kept::place(&self.home.dir);
         self.window = self.window.take().or_else(|| crate::update::hold_window(&self.home.dir));
         let contacts = settings.contacts.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        let has_identity = named(&self.home);
+        let (has_identity, offline) = (named(&self.home), self.home.offline());
         let waiting = self.started.map(|t| t.elapsed() < ANSWER_WITHIN);
         if status.is_some() || waiting == Some(false) {
             self.started = None;
@@ -563,6 +604,7 @@ impl Worker {
             };
             (s.status, s.installed, s.off, s.settings, s.contacts, s.has_identity) = (status, installed, off, settings, contacts, has_identity);
             s.way = way;
+            s.offline = offline;
             s.update.refresh(&self.nano, &self.home.dir);
             (s.backup, s.backup_file) = backup.map_or((None, None), |(p, at)| (Some(p), at));
         }
@@ -638,10 +680,63 @@ impl Worker {
         self.refresh();
     }
 
-    /// Looks for a newer version now, on a thread of its own.
-    fn look(&self) {
-        if let Order::Job(job) = crate::screen::update::look() {
+    /// Looks for newer versions, on a thread of its own, when the user has that done by
+    /// itself and it is time.
+    fn look_when_due(&mut self) {
+        let asked = self.asked;
+        let due = self.peek(|s| if s.has_identity && !s.offline { s.update.due(asked, s.plugins.looked.tried) } else { Vec::new() });
+        let what = match due.as_slice() {
+            [] => {
+                // Opened, and nothing to ask: from here on its time counts.
+                self.asked = asked.or(Some(0)).filter(|_| self.peek(|s| s.has_identity));
+                return;
+            }
+            [one] => Some(*one),
+            _ => None,
+        };
+        self.asked = Some(std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs()));
+        if let Order::Job(job) = crate::screen::update::look(what) {
             crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared);
+        }
+    }
+
+    /// What was asked of the versions: a setting of the module, or a change of version.
+    fn update(&mut self, ask: crate::update::Ask) {
+        use crate::update::{Ask, MODULE};
+        match ask {
+            Ask::By(what, on) => self.look_by_itself(what, on),
+            Ask::AutoPlugins(on) => {
+                self.with(|s| s.update.rule.plugins_auto = on);
+                self.set(MODULE, "plugins-auto", &[if on { "yes" } else { "no" }.into()]);
+            }
+            ask => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
+        }
+    }
+
+    /// Has newer versions of `what` looked for by itself, or no longer.
+    fn look_by_itself(&mut self, what: crate::update::What, on: bool) {
+        use crate::update::{MODULE, What};
+        let off = self.with(|s| {
+            let off = !s.update.on;
+            match what {
+                What::App => s.update.rule.app = on,
+                What::Plugins => s.update.rule.plugins = on,
+            }
+            off
+        });
+        if off && on {
+            // The whole module was switched off, which meant both: the other stays off.
+            let other = if what == What::App { What::Plugins } else { What::App };
+            self.with(|s| match other {
+                What::App => s.update.rule.app = false,
+                What::Plugins => s.update.rule.plugins = false,
+            });
+            if !self.set(MODULE, other.word(), &["no".into()]) {
+                return;
+            }
+        }
+        if self.set(MODULE, what.word(), &[if on { "yes" } else { "no" }.into()]) && off && on {
+            self.switch(MODULE, true);
         }
     }
 
@@ -728,6 +823,9 @@ impl Worker {
         self.install_bundled();
         self.apply_defaults();
         self.keep_history();
+        if self.home.offline() {
+            return;
+        }
         let _ = std::fs::remove_file(self.home.dir.join(OFF));
         self.with(|s| (s.node, s.problem) = (Node::Starting, None));
         let done = self.nano(&["start"]);
@@ -735,6 +833,28 @@ impl Worker {
             None => self.started = Some(Instant::now()),
             Some(why) => self.with(|s| s.node = Node::Failed(last_words(&why))),
         }
+    }
+
+    fn job(&self, job: crate::jobs::Job) {
+        if crate::offline::is_ours(&job) {
+            self.bring_offline();
+        }
+        crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared);
+    }
+
+    /// Files are signed and looked at before there is a name too: the module for it,
+    /// which the app carries, is put in the home first, off as it always arrives.
+    fn bring_offline(&self) {
+        use crate::offline::MODULE;
+        let reg = Registry::of_home(&self.home.dir);
+        if self.peek(|s| s.has_identity) || reg.modules().is_ok_and(|m| m.iter().any(|m| m.name == MODULE)) {
+            return;
+        }
+        let Some(file) = carried(&self.nano).into_iter().find(|c| c.name == MODULE).map(|c| c.file) else { return };
+        note(&self.home.dir, "standard-seen", MODULE);
+        note(&self.home.dir, "standard-bundled", MODULE);
+        let _ = reg.set_off(MODULE, true);
+        let _ = self.nano(&["module", "add", &file.display().to_string()]);
     }
 
     /// Makes the identity the way the first run chose. Through Tor the module the
@@ -791,6 +911,8 @@ impl Worker {
         use crate::entry::Pick;
         match pick {
             Pick::Direct => self.ordered(&["direct", "yes"]),
+            // Chosen only where a name is made.
+            Pick::Offline => {}
             Pick::Tor(bridges) => self.tor_on(bridges),
             Pick::Vpn(name) => {
                 let reg = Registry::of_home(&self.home.dir);

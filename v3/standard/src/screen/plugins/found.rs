@@ -4,8 +4,8 @@
 
 use super::super::Cx;
 use super::super::parts::picture;
-use super::folded;
 use super::list::{self, NAMED, Sum};
+use super::{folded, newer};
 use crate::catalog::{count, say, tr};
 use crate::link::{Order, renames};
 use crate::plugins::{Answers, Ask, Found, Name, is_ours, pixels, short};
@@ -39,6 +39,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found) {
             name(ui, cx, &mut a);
             ui.add_space(cx.t.look.gap_card);
         }
+        added(ui, cx, f, &a);
         press_and_ask(ui, cx, f, &mut a, (id.with("asking"), press, named));
         ui.add_space(14.0);
         if folded(ui, cx, id.with("what"), tr(cx.lang, "plugins.what"), tr(cx.lang, "plugins.details.hide")) {
@@ -50,18 +51,40 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, f: &Found) {
     } else {
         // What a program of somebody else may use, and whose risk it is, are never
         // behind a press.
+        if added(ui, cx, f, &a) {
+            section(ui, &cx.t, tr(cx.lang, "plugins.whole"));
+        }
         changes(ui, cx, &sum);
         allows(ui, cx, &sum);
         modules(ui, cx, &mut a, (id, &units));
         if named {
             name(ui, cx, &mut a);
         }
+        newer::before(ui, cx, f);
         ui.add_space(cx.t.look.gap_card);
         para(ui, &cx.t, tr(cx.lang, "plugins.own_risk"));
         ui.add_space(14.0);
         press_and_ask(ui, cx, f, &mut a, (id.with("asking"), press, named));
     }
     ui.data_mut(|d| d.insert_temp(id, a));
+}
+
+/// What an update does that the version installed does not, before anything else of it;
+/// whether there is any.
+fn added(ui: &mut Ui, cx: &Cx<'_>, f: &Found, a: &Answers) -> bool {
+    let Some(more) = f.more(&a.switched).filter(|m| !m.is_empty()) else { return false };
+    section(ui, &cx.t, tr(cx.lang, "plugins.updates.adds"));
+    if !more.units.is_empty() {
+        let sum = Sum::of(cx, &more.units);
+        changes(ui, cx, &sum);
+        allows(ui, cx, &sum);
+    }
+    if let Some(host) = &more.site {
+        ui.add_space(8.0);
+        para(ui, &cx.t, &say(cx.lang, "plugins.updates.site.new", &[host]));
+    }
+    ui.add_space(cx.t.look.gap_card);
+    true
 }
 
 /// Its modules, folded, each with its switch.
@@ -158,6 +181,7 @@ fn refused(ui: &mut Ui, cx: &mut Cx<'_>, why: Refused) {
     let key = match why {
         Refused::Unsigned => "plugins.refused.unsigned",
         Refused::OtherMaker => "plugins.refused.other",
+        Refused::Older => "plugins.refused.older",
     };
     banner(ui, &t, |ui| {
         note(ui, RichText::new(tr(lang, key)).size(t.look.text).color(t.ink));

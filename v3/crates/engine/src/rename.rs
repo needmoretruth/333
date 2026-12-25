@@ -120,17 +120,19 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Sends a node this one pushed to the moves to a new name that made the
-    /// names it runs, once each run, for as long as somebody may still list the
+    /// names it runs or prays for, once each run, for as long as somebody may still list the
     /// old name ([`RECORD_LIFE`]). A push goes out before the other side says it
     /// takes them, and a node behind a router is seldom asked for its records, so
     /// without this whether anybody hears of its move is luck.
     pub(crate) fn tell_moves(&mut self, conn: ConnId) {
         let peer = self.conns.get(&conn).and_then(|c| c.peer.as_ref()).and_then(|h| h.identity);
         let Some(peer) = peer.filter(|p| self.takes_renames(conn) && !self.told.contains(p)) else { return };
+        let mut ids: Vec<Identity> = self.locals.iter().map(|l| l.id).collect();
+        ids.extend(self.praying_guests());
         let mut news = Vec::new();
-        for l in &self.locals {
+        for id in ids {
             // Oldest first: a node that knows the first name follows them all.
-            let moves = self.made_by(&l.id).into_iter().rev().filter(|(_, c)| c.renames() && self.epoch <= c.epoch + RECORD_LIFE);
+            let moves = self.made_by(&id).into_iter().rev().filter(|(_, c)| c.renames() && self.epoch <= c.epoch + RECORD_LIFE);
             news.extend(moves.filter_map(|(_, c)| self.journal.read(Log::Crossing, c.at)));
         }
         if news.is_empty() {

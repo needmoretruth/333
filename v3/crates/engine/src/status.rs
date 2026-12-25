@@ -19,6 +19,8 @@ pub struct IdentityStatus {
     pub id: Identity,
     /// Whether this process holds its seed.
     pub local: bool,
+    /// Whether this node prays for it from a kit, without its key (`crate::guest`).
+    pub guest: bool,
     /// My seen period: the epochs this node has seen it in, from the first (or
     /// from the age it inherited) to the current one, both counted, so that it is
     /// never smaller than the present count.
@@ -123,6 +125,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             .map(|(_, l)| IdentityStatus {
                 id: l.id,
                 local: true,
+                guest: false,
                 seen_for: 0,
                 present: 0,
                 absent: 0,
@@ -146,6 +149,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         IdentityStatus {
             id: e.id,
             local: self.local_index(&e.id).is_some(),
+            guest: self.guests.contains_key(&e.id),
             seen_for: epoch.saturating_sub(u64::from(e.first_seen)) + 1,
             present,
             absent,

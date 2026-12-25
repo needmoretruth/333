@@ -159,7 +159,8 @@ pub(super) fn first(ui: &mut Ui, cx: &Cx<'_>, making: bool) -> Asked {
 
 const fn kind_of(pick: &Pick) -> Kind {
     match pick {
-        Pick::Direct => Kind::Direct,
+        // Without the internet there is a page of its own, with no choice of a way.
+        Pick::Direct | Pick::Offline => Kind::Direct,
         Pick::Tor(_) => Kind::Tor,
         Pick::Vpn(_) => Kind::Vpn,
     }
@@ -168,7 +169,7 @@ const fn kind_of(pick: &Pick) -> Kind {
 /// Picks the way the search under way was begun with, also when an earlier window began it.
 fn begun(ui: &Ui, cx: &Cx<'_>) {
     let kept = std::fs::read_to_string(cx.home.join(crate::entry::SEARCH)).ok();
-    let Some(pick) = kept.as_deref().and_then(crate::entry::Entry::from_kept).map(|e| e.pick) else { return };
+    let Some(pick) = kept.as_deref().and_then(crate::entry::Entry::from_kept).map(|e| e.pick).filter(|p| *p != Pick::Offline) else { return };
     ui.data_mut(|d| {
         d.insert_temp(kind_id(FIRST), Some(kind_of(&pick)));
         if let Pick::Vpn(name) = pick {
@@ -225,6 +226,7 @@ fn same(cx: &Cx<'_>, pick: &Pick) -> bool {
     let (key, vpn) = now(cx);
     match pick {
         Pick::Direct => key == "way.direct",
+        Pick::Offline => false,
         Pick::Tor(bridges) => key == "way.tor" && bridges.is_empty(),
         Pick::Vpn(name) => key == "way.vpn" && *name == vpn,
     }
@@ -295,7 +297,7 @@ fn asks(ui: &mut Ui, cx: &mut Cx<'_>, k: Kind) -> Option<Pick> {
         Asked::Now(p) => Some(p),
         Asked::Ready(p) if !same(cx, &p) => {
             let mut label = match p {
-                Pick::Direct => "way.go.direct",
+                Pick::Direct | Pick::Offline => "way.go.direct",
                 Pick::Tor(_) => "way.go.tor",
                 Pick::Vpn(_) => "way.go.vpn",
             };
@@ -401,7 +403,7 @@ fn told(ui: &mut Ui, cx: &Cx<'_>, g: &mut Going, stage: &Stage) -> Told {
         return if again { Told::Retry } else { Told::Going };
     }
     let (doing, about, did) = match g.pick {
-        Pick::Direct => ("way.going.direct", "", "way.done.direct"),
+        Pick::Direct | Pick::Offline => ("way.going.direct", "", "way.done.direct"),
         Pick::Tor(_) => ("way.going.tor", "home.tor.under", "way.done.tor"),
         Pick::Vpn(_) => ("way.going.vpn", "", "way.done.vpn"),
     };
@@ -612,8 +614,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let used = chosen(cx);
     let kind = WAYS.iter().find(|w| w.1 == used).map(|w| w.0);
     let vpn = now(cx).1;
-    let pick =
-        place(ui, &t, "way.title", |ui| ways(ui, cx, kind));
+    let pick = place(ui, &t, "way.title", |ui| ways(ui, cx, kind));
     if let Some(p) = pick {
         take(ui, cx, p);
     }

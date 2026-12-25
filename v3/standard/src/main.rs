@@ -103,6 +103,7 @@ fn args() -> Result<Args, String> {
             "--wear" => a.look = Start::Try(PathBuf::from(value()?)),
             "--tell" => a.unseen = Some(update::tell),
             "--letters" => a.unseen = Some(n333_standard::letters::tell),
+            "--prayers" => a.unseen = Some(n333_standard::offline::tell),
             "--update-now" => a.unseen = Some(update::unseen),
             "--settle" => a.unseen = Some(update::settle),
             "--manual" => a.manual = Some(value()?),
@@ -176,6 +177,11 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    // A home that was being emptied as the computer went off is emptied first. What
+    // stands in the way the nano says again, whatever it is asked.
+    if n333_run_std::clear::pending(&a.home) {
+        let _ = n333_run_std::clear::resume(&a.home);
+    }
     if let Some(f) = a.unseen {
         f(&a.nano, &a.home);
         return ExitCode::SUCCESS;

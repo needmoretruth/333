@@ -1,7 +1,7 @@
 //! macOS: a launchd agent of the user.
 
 use super::{Job, Plan, Step, run};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The agent's label: `dev.the333.nano`, plus the home's digits for another home.
 fn label(job: &Job) -> String {
@@ -18,6 +18,28 @@ pub(super) fn plist_path(job: &Job) -> PathBuf {
 /// Text for an XML element.
 fn xml(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// The homes of the nodes of `exe` that the user's agents run.
+pub(super) fn run_by(user_home: &Path, exe: &Path) -> Vec<PathBuf> {
+    let plain = |s: &str| s.replace("&quot;", "\"").replace("&gt;", ">").replace("&lt;", "<").replace("&amp;", "&");
+    let mut all: Vec<PathBuf> = std::fs::read_dir(user_home.join("Library/LaunchAgents"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("dev.the333.nano"))
+        .filter_map(|e| {
+            let text = std::fs::read_to_string(e.path()).ok()?;
+            let words = text.split_once("<array>")?.1.split_once("</array>")?.0;
+            let words: Vec<String> = words.split("<string>").skip(1).filter_map(|w| Some(plain(w.split_once("</string>")?.0))).collect();
+            match words.as_slice() {
+                [program, _, home, ..] if n333_modkit::os::resolved(Path::new(program)) == n333_modkit::os::resolved(exe) => Some(PathBuf::from(home)),
+                _ => None,
+            }
+        })
+        .collect();
+    all.sort();
+    all
 }
 
 /// The agent: runs at login and again whenever it ends with an error.

@@ -18,6 +18,8 @@ pub enum Held {
     /// The node ran through this Tor module, which is off or gone, and its user
     /// has chosen no other way since: nothing leaves (`n333_modkit::way`).
     Off(String),
+    /// The home is kept without a network (spec/offline.md): nothing ever leaves.
+    Offline,
     /// The home's files do not say how the node connects.
     Unknown(String),
 }
@@ -31,6 +33,7 @@ impl std::fmt::Display for Held {
                 f,
                 "Tor ({t}) is off, and this node connected through it: nothing is downloaded until it is on again or you choose another way (333-nano status)"
             ),
+            Self::Offline => write!(f, "this computer is kept without the internet, so nothing is downloaded: bring a file on a USB stick instead"),
             Self::Unknown(e) => write!(f, "cannot read how the node connects: {e}"),
         }
     }
@@ -49,6 +52,7 @@ pub fn route(home: &Path, vpn: Option<SocketAddr>) -> Result<Via, Held> {
     let state = match way::out(home, status).map_err(|e| Held::Unknown(e.to_string()))? {
         Out::Direct => return Ok(vpn.map_or(Via::Direct, Via::Socks)),
         Out::Proxy(p) => return Ok(Via::Socks(p)),
+        Out::Never => return Err(Held::Offline),
         Out::Wait(s) => s,
     };
     Err(match state.way {
@@ -83,6 +87,10 @@ mod tests {
         assert!(matches!(route(&home, Some(proxy)), Err(Held::Off(_))), "nor through the VPN, which would tie the name to it");
         way::choose_direct(&home).unwrap();
         assert_eq!(route(&home, None), Ok(Via::Direct), "chosen by its user");
+        std::fs::write(home.join(way::OFFLINE), "").unwrap();
+        assert_eq!(route(&home, None), Err(Held::Offline), "kept without a network");
+        assert_eq!(route(&home, Some(proxy)), Err(Held::Offline));
+        std::fs::remove_file(home.join(way::OFFLINE)).unwrap();
         std::fs::write(home.join("way"), "dire").unwrap();
         assert!(matches!(route(&home, None), Err(Held::Unknown(_))), "a line cut short is no choice");
         let _ = std::fs::remove_dir_all(&home);

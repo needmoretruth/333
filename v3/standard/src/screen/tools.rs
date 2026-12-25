@@ -122,7 +122,7 @@ const SETTINGS: [(&str, &str, &str, bool); 16] = [
     ("archive", "bucket", "https://s3.example.com NAME REGION", false),
     ("archive", "upload", "1", false),
     ("meet", "listen", "0.0.0.0:3330", false),
-    ("update", "every", "24", false),
+    ("update", "minutes", "333", false),
     ("update", "mirror", "https://", true),
     ("share", "every", "24", false),
     ("tor", "tor", "/usr/bin/tor", false),
@@ -135,7 +135,8 @@ const SETTINGS: [(&str, &str, &str, bool); 16] = [
 
 /// Where the window has each command `333-nano help` lists, for whoever looks for it.
 #[cfg(test)]
-const PLACES: [(&str, &str); 31] = [
+const PLACES: [(&str, &str); 35] = [
+    ("offline", "Name: signing files, and a computer without the internet"),
     ("begin", "first screen: another network"),
     ("join", "first screen: an invitation"),
     ("enter", "first screen"),
@@ -148,6 +149,9 @@ const PLACES: [(&str, &str); 31] = [
     ("vpn", "Connection"),
     ("kill-switch", "Connection"),
     ("direct", "Connection"),
+    ("reset settings", "Settings: Reset and delete"),
+    ("reset all", "Settings: Reset and delete"),
+    ("uninstall", "Settings: Reset and delete"),
     ("help", "the manual"),
     ("version", "Settings: the version"),
     ("run", "Connection: the node's switch (the window has no terminal)"),
@@ -419,6 +423,12 @@ fn modules(ui: &mut Ui, cx: &mut Cx<'_>) {
     });
 }
 
+/// The example under the setting `of` (its module and key): `hint`, but how often it
+/// looks as it is now, which a home of 0.333.7 and before may have said in hours.
+fn example(cx: &Cx<'_>, of: (&str, &str), hint: &str) -> String {
+    if of == ("update", "minutes") { cx.snap.update.rule.minutes.to_string() } else { hint.into() }
+}
+
 /// One module: its name and version, and open, its settings and what can be done.
 fn one(ui: &mut Ui, cx: &mut Cx<'_>, shelf: &Shelf, busy: bool, name: &str, version: &str) {
     let (lang, t) = (cx.lang, cx.t);
@@ -433,7 +443,7 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, shelf: &Shelf, busy: bool, name: &str, vers
         return;
     }
     for (_, key, hint, many) in SETTINGS.iter().filter(|s| s.0 == name) {
-        let hint = say(cx.lang, "tools.example", &[hint]);
+        let hint = say(cx.lang, "tools.example", &[&example(cx, (name, key), hint)]);
         value(ui, cx, name, key, &hint, *many);
     }
     if name == "archive" {

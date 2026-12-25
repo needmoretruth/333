@@ -13,11 +13,13 @@ use crate::prefs::Prefs;
 use crate::programs::Programs;
 use crate::ui::theme::Theme;
 use n333_modkit::installed::Registry;
-use n333_modkit::{Way, circuits, os};
+use n333_modkit::{Way, circuits};
+use n333_plugin::install;
 use n333_plugin::layers::{Record, Values, Want};
 use n333_plugin::names::{self, CONNECTION, KILL_SWITCH, LANGUAGE, THEME};
 use n333_plugin::store::{self, Bundle, Entry, List, Opened, Plan, Store, TAG_AFFILIATION, TAG_MESSAGE, Unit};
 use n333_plugin::talk::Circuit;
+use n333_plugin::updates::Looked;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -36,6 +38,10 @@ pub(super) struct Plugged {
     programs: Option<Programs>,
     /// The list's file as last read.
     seen: Option<(SystemTime, u64)>,
+    /// What the last look for newer versions wrote, as last read.
+    looked: Option<(SystemTime, u64)>,
+    /// The folder of each plugin's files as last read.
+    opens: BTreeMap<String, Option<SystemTime>>,
     plan: Plan,
     rev: u64,
     /// The version of each plugin's files.
@@ -64,6 +70,8 @@ impl Plugged {
             store,
             programs,
             seen: None,
+            looked: None,
+            opens: BTreeMap::new(),
             plan: Plan::default(),
             rev: 0,
             revs: BTreeMap::new(),
@@ -73,6 +81,11 @@ impl Plugged {
             facts: BTreeMap::new(),
             opened: None,
         }
+    }
+
+    /// Ends the programs of the plugins; the handle on them.
+    pub(super) fn end(&self) -> Option<Programs> {
+        self.programs.as_ref().inspect(|p| p.end()).cloned()
     }
 
     /// What the plugins that are on want of the setting `name`.
@@ -164,6 +177,12 @@ impl Worker {
             self.plugged.seen = at;
             self.replan();
         }
+        let at = stamp(&self.plugged.store.dir.join("updates.toml"));
+        if at != self.plugged.looked {
+            self.plugged.looked = at;
+            let looked = Looked::load(&self.plugged.store);
+            self.plugins(|v| v.looked = looked.into());
+        }
         // Settings that cannot be read now say nothing of what their user chose.
         if self.peek(|s| s.has_identity) && self.home.settings().is_ok() {
             self.settle();
@@ -197,9 +216,22 @@ impl Worker {
         self.plugged.rev += 1;
         self.plugged.failed.clear();
         self.plugged.plan = Plan::read(&self.plugged.store);
+        self.follow_files();
         plugins::show_words(&self.plugged.plan);
         let (plan, rev, record) = (self.plugged.plan.clone(), self.plugged.rev, self.plugged.record.clone());
         self.plugins(|v| (v.plan, v.rev, v.record) = (plan.into(), rev, record.into()));
+    }
+
+    /// Has the programs start again of a plugin whose files are others now: this window
+    /// put them there, or a command of the nano did.
+    fn follow_files(&mut self) {
+        for p in &self.plugged.plan.plugins {
+            let id = &p.entry.id;
+            let at = std::fs::metadata(self.plugged.store.open(id)).and_then(|m| m.created().or_else(|_| m.modified())).ok();
+            if self.plugged.opens.insert(id.clone(), at).is_some_and(|was| was != at) {
+                *self.plugged.revs.entry(id.clone()).or_default() += 1;
+            }
+        }
     }
 
     /// Gives every setting the value it should have now.
@@ -414,7 +446,7 @@ impl Worker {
             if self.plugged.making.insert(id.clone(), look).is_none_or(|l| l == look) {
                 continue;
             }
-            let to = self.staging();
+            let to = self.plugged.store.staging();
             match plugins::open(&self.nano, &dir, &to) {
                 Ok(_) if Opened::read(&to).is_ok_and(|o| o.manifest.id == id) => {
                     let _ = self.put_open(&id, &to);
@@ -428,40 +460,28 @@ impl Worker {
         }
     }
 
-    /// A folder that is not there yet, for files that are being looked into.
-    fn staging(&self) -> PathBuf {
-        let dir = self.plugged.store.dir.join("look");
-        let _ = std::fs::create_dir_all(&dir);
-        let _ = os::make_private_dir(&self.plugged.store.dir);
-        let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        dir.join(now.to_string())
+    /// Lets go of the programs of `id`, whose files are about to be others: Windows does
+    /// not move a folder in use.
+    fn free(&self, id: &str) {
+        if let Some(p) = &self.plugged.programs {
+            self.plugged.plan.programs.iter().filter(|r| r.path.starts_with(&format!("{id}/"))).for_each(|r| p.forget(&r.path));
+        }
     }
 
     /// Puts the opened files `from` in the place of those of `id`.
-    fn put_open(&mut self, id: &str, from: &Path) -> std::io::Result<()> {
-        let to = self.plugged.store.open(id);
-        if let Some(d) = to.parent() {
-            std::fs::create_dir_all(d)?;
-        }
-        *self.plugged.revs.entry(id.to_string()).or_default() += 1;
-        if to.exists() {
-            // Its programs may hold files of the folder, which Windows then does not move.
-            if let Some(p) = &self.plugged.programs {
-                self.plugged.plan.programs.iter().filter(|r| r.path.starts_with(&format!("{id}/"))).for_each(|r| p.forget(&r.path));
-            }
-            let old = self.staging();
-            std::fs::rename(&to, &old)?;
-            let _ = std::fs::remove_dir_all(old);
-        }
-        std::fs::rename(from, to)
+    fn put_open(&self, id: &str, from: &Path) -> std::io::Result<()> {
+        self.free(id);
+        install::put_open(&self.plugged.store, id, from)
     }
 
     fn edit(&mut self, f: impl FnOnce(&mut List)) {
+        let held = self.plugged.store.hold();
         let mut l = self.plugged.store.list();
         f(&mut l);
         if let Err(e) = self.plugged.store.save_list(&l) {
             self.plugins(|v| v.trouble = Some(trouble("plugins.bad.disk", e.to_string())));
         }
+        drop(held);
         self.replan();
     }
 
@@ -540,6 +560,16 @@ impl Worker {
             Ask::Save(save) => self.save(&save),
             Ask::Gallery => self.gallery(),
             Ask::Get(id) => self.get(&id),
+            Ask::Update(id) => self.update_one(&id),
+            Ask::Back(id) => self.go_back(&id),
+            Ask::Later => {
+                let news = self.peek(|s| s.plugins.news());
+                self.edit(|l| {
+                    for n in news {
+                        l.plugins.iter_mut().filter(|p| p.id == n.id).for_each(|p| p.later = Some(n.version.clone()));
+                    }
+                });
+            }
             Ask::Sample(dir) => self.sample(&dir),
             Ask::Again(path) => {
                 if let Some(p) = &self.plugged.programs {
@@ -551,25 +581,20 @@ impl Worker {
 
     fn forget_found(&self) {
         if let Some(f) = self.plugins(|v| v.found.take()) {
-            let _ = std::fs::remove_dir_all(&f.dir);
-            let _ = f.file.as_ref().map(std::fs::remove_file);
+            f.forget();
         }
     }
 
     /// Looks into `path` on a thread of its own: what it finds goes to the window.
     fn look_into(&self, path: &Path, making: Option<PathBuf>) {
-        let (nano, store, to, shared, path) = (self.nano.clone(), self.plugged.store.clone(), self.staging(), self.shared.clone(), path.to_path_buf());
+        let (nano, store, shared, path) = (self.nano.clone(), self.plugged.store.clone(), self.shared.clone(), path.to_path_buf());
         std::thread::spawn(move || {
-            let done = look_into(&nano, &store, &path, &to, making);
-            if done.is_err() {
-                let _ = std::fs::remove_dir_all(&to);
-                let _ = std::fs::remove_file(to.with_extension(n333_plugin::ENDING));
-            }
+            let done = install::look_into(&nano, &store, &path, making);
             let mut s = shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             s.plugins.doing = None;
             match done {
                 Ok(f) => s.plugins.found = Some(f.into()),
-                Err(t) => s.plugins.trouble = Some(t),
+                Err(e) => s.plugins.trouble = Some(wrong(e)),
             }
         });
     }
@@ -577,30 +602,31 @@ impl Worker {
     /// Installs what was looked into.
     fn put(&mut self, answers: &Answers) {
         let Some(f) = self.plugins(|v| v.found.take()).filter(|f| f.refused.is_none()) else { return };
+        self.change(&f.opened.manifest.id, &answers.name, |store| install::put(store, &f, &answers.switched, &answers.yes));
+    }
+
+    /// Goes back to the version of `id` its last update replaced.
+    fn go_back(&mut self, id: &str) {
+        self.forget_found();
+        match install::look_back(&self.nano, &self.plugged.store, id) {
+            Ok(f) => self.change(id, &crate::plugins::Name::Keep, |store| install::back(store, &f)),
+            Err(e) => self.plugins(|v| v.trouble = Some(wrong(e))),
+        }
+    }
+
+    /// Has `put` change the files of the plugin `id`, then gives the settings what the
+    /// plugins want now; `name` is the one the node goes on under when that is Tor.
+    fn change(&mut self, id: &str, name: &crate::plugins::Name, put: impl FnOnce(&Store) -> std::io::Result<()>) {
         self.plugins(|v| (v.doing, v.trouble) = (Some(Doing::Put), None));
-        let id = f.opened.manifest.id.clone();
         let going = Going::of(&self.home.dir);
-        let kept = self.plugged.store.file(&id);
-        let moved = f.file.as_ref().map_or(Ok(()), |from| {
-            kept.parent().map_or(Ok(()), std::fs::create_dir_all)?;
-            std::fs::rename(from, &kept)
-        });
-        let done = moved.and_then(|()| self.put_open(&id, &f.dir));
+        self.free(id);
+        let done = put(&self.plugged.store);
+        self.replan();
         if let Err(e) = done {
             self.plugins(|v| (v.doing, v.trouble) = (None, Some(trouble("plugins.bad.disk", e.to_string()))));
             return;
         }
-        let entry =
-            Entry { id: id.clone(), on: true, switched: answers.switched.clone(), yes: answers.yes.clone(), key: f.key.clone(), making: f.making.clone() };
-        // Over the others: what is installed last is what its user wants to see.
-        self.edit(|l| {
-            let at = l.plugins.iter().position(|p| p.id == id);
-            if let Some(at) = at {
-                l.plugins.remove(at);
-            }
-            l.plugins.insert(at.unwrap_or(0), entry);
-        });
-        self.settle_as(&answers.name, &going);
+        self.settle_as(name, &going);
         self.plugins(|v| v.doing = None);
     }
 
@@ -613,6 +639,7 @@ impl Worker {
         let _ = std::fs::remove_dir_all(s.open(id));
         let _ = std::fs::remove_dir_all(s.data(id));
         let _ = std::fs::remove_file(s.file(id));
+        let _ = std::fs::remove_file(s.before(id));
         self.plugged.making.remove(id);
     }
 
@@ -635,7 +662,7 @@ impl Worker {
         let id = id_of(&save.name);
         let b = Bundle { id: id.clone(), name: save.name.trim().into(), version: version_now(), about: save.about.trim().into(), own };
         let (text, files) = store::bundle(&self.plugged.plan, &b).map_err(|e| e.0)?;
-        let dir = self.staging();
+        let dir = self.plugged.store.staging();
         std::fs::create_dir_all(dir.join("plugins")).map_err(bad)?;
         let made = (|| {
             std::fs::write(dir.join(n333_plugin::MANIFEST), text).map_err(bad)?;
@@ -691,28 +718,54 @@ impl Worker {
     /// Brings the plugin `id` needmoretruth made, then looks into it; one that asks nothing is
     /// installed at once.
     fn get(&self, id: &str) {
+        let ours = |f: &Found| if plugins::is_ours(f.key.as_deref()) { Ok(()) } else { Err(trouble("plugins.bad.not-ours", String::new())) };
+        self.bring(id, &["share", "--lines", "plugin", id], from_share, ours, |f| f.questions(&BTreeMap::new()).is_empty());
+    }
+
+    /// Brings the newest version of the installed plugin `id` from its maker; one that
+    /// does nothing new is put in at once, else what is new is shown first.
+    fn update_one(&self, id: &str) {
+        let list = self.plugged.store.list();
+        let site = list.plugins.iter().find(|p| p.id == id).is_some_and(|p| !plugins::is_ours(p.key.as_deref()));
+        let maker = |f: &Found| if f.refused.is_none() { Ok(()) } else { Err(trouble("plugins.bad.not-maker", String::new())) };
+        self.bring(id, &["update", "--lines", "get", id], if site { from_site } else { from_share }, maker, Found::is_quiet);
+    }
+
+    /// Runs the nano's command `words`, which downloads the plugin `id`, and looks into
+    /// what came: installed at once when it is `quiet`, else shown. `why` reads what the
+    /// command said went wrong; `whose` says whether it is of the one it should be.
+    fn bring(
+        &self,
+        id: &str,
+        words: &[&str],
+        why: fn(&str) -> Trouble,
+        whose: impl Fn(&Found) -> Result<(), Trouble> + Send + 'static,
+        quiet: impl Fn(&Found) -> bool + Send + 'static,
+    ) {
         self.forget_found();
         self.plugins(|v| (v.doing, v.trouble) = (Some(Doing::Get(id.into())), None));
-        let (nano, home, shared, store, to) = (self.nano.clone(), self.home.dir.clone(), self.shared.clone(), self.plugged.store.clone(), self.staging());
-        let (id, orders) = (id.to_string(), self.orders.clone());
+        let (nano, home, shared, store) = (self.nano.clone(), self.home.dir.clone(), self.shared.clone(), self.plugged.store.clone());
+        let (id, orders, words) = (id.to_string(), self.orders.clone(), words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>());
         std::thread::spawn(move || {
-            let got = crate::jobs::nano(&nano, &home, &["share", "--lines", "plugin", &id], &[], None, false, &crate::jobs::stem(GET));
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            let got = crate::jobs::nano(&nano, &home, &words, &[], None, false, &crate::jobs::stem(GET));
             let file = match got {
                 Ok(o) if o.status.success() => {
                     let said = String::from_utf8_lossy(&o.stdout).into_owned();
                     said.lines().rev().find_map(|l| l.strip_prefix("got ")).map(PathBuf::from).ok_or_else(|| trouble("plugins.bad.other", said))
                 }
-                Ok(o) => Err(from_share(&String::from_utf8_lossy(&o.stderr))),
+                Ok(o) => Err(why(&String::from_utf8_lossy(&o.stderr))),
                 Err(e) => Err(trouble("plugins.bad.other", e.to_string())),
             };
-            let found = file.and_then(|f| look_into(&nano, &store, &f, &to, None)).and_then(|f| {
-                if plugins::is_ours(f.key.as_deref()) && f.opened.manifest.id == id { Ok(f) } else { Err(trouble("plugins.bad.not-ours", String::new())) }
+            let found = file.and_then(|f| install::look_into(&nano, &store, &f, None).map_err(wrong)).and_then(|f| {
+                let done = if f.opened.manifest.id == id { whose(&f) } else { Err(trouble("plugins.bad.not-maker", String::new())) };
+                done.inspect_err(|_| f.forget()).map(|()| f)
             });
             let mut s = shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             s.plugins.doing = None;
             match found {
                 Ok(f) => {
-                    let ask = !f.questions(&BTreeMap::new()).is_empty() || renames(&s, &f.units(&BTreeMap::new()));
+                    let ask = !quiet(&f) || (f.old.is_none() && renames(&s, &f.units(&BTreeMap::new())));
                     s.plugins.found = Some(f.into());
                     if !ask {
                         s.plugins.doing = Some(Doing::Put);
@@ -761,41 +814,28 @@ fn f_once<'a>(f: impl FnOnce(&mut Entry)) -> impl FnMut(&'a mut Entry) {
 
 /// What the module `share` said went wrong, by the sentences of the update.
 fn from_share(said: &str) -> Trouble {
+    said_of(said, false)
+}
+
+/// [`from_share`], for the module `update` and a plugin of another maker.
+fn from_site(said: &str) -> Trouble {
+    said_of(said, true)
+}
+
+fn said_of(said: &str, site: bool) -> Trouble {
     let line = said.lines().rev().find_map(|l| l.strip_prefix("trouble ")).unwrap_or_default();
     let (code, about) = line.split_once(' ').unwrap_or((line, ""));
-    let key = match code {
-        "held" => "plugins.bad.held",
-        "download" => "plugins.bad.download",
-        "room" => "plugins.bad.room",
-        "changed" | "unsigned" => "plugins.bad.not-ours",
-        "offline" => "plugins.bad.offline",
-        "busy" => "plugins.bad.busy",
-        "none" => "plugins.bad.none",
-        _ => "plugins.bad.other",
-    };
+    let key = plugins::why(code, site);
     trouble(key, if key == "plugins.bad.other" { said.trim() } else { about })
 }
 
-/// Copies the file `path` where it is kept, and opens the copy: what is checked is
-/// what is installed.
-fn look_into(nano: &Path, store: &Store, path: &Path, to: &Path, making: Option<PathBuf>) -> Result<Found, Trouble> {
-    let folder = path.is_dir();
-    let file = to.with_extension(n333_plugin::ENDING);
-    if !folder {
-        let size = std::fs::metadata(path).map_err(|e| trouble("plugins.bad.read", e.to_string()))?.len();
-        if size > n333_plugin::limits::PACKED {
-            return Err(trouble("plugins.bad.file", format!("larger than {} MB", n333_plugin::limits::PACKED >> 20)));
-        }
-        std::fs::copy(path, &file).map_err(|e| trouble("plugins.bad.disk", e.to_string()))?;
+/// The sentence for a file that could not be opened.
+fn wrong(e: install::Wrong) -> Trouble {
+    match e {
+        install::Wrong::Read(e) => trouble("plugins.bad.read", e),
+        install::Wrong::File(e) => trouble("plugins.bad.file", e),
+        install::Wrong::Disk(e) => trouble("plugins.bad.disk", e),
     }
-    let key = plugins::open(nano, if folder { path } else { &file }, to).map_err(|e| trouble("plugins.bad.file", e))?;
-    let opened = Opened::read(to).map_err(|e| trouble("plugins.bad.file", e.0))?;
-    let old = store.list().plugins.into_iter().find(|p| p.id == opened.manifest.id);
-    let said = old.as_ref().and_then(|o| Opened::read(&store.open(&o.id)).ok());
-    let refused = old.as_ref().filter(|_| making.is_none()).and_then(|o| store::may_follow(o, said.as_ref().map(|s| &s.manifest), key.as_deref()).err());
-    // A folder that was dropped is worked in: it has no file that could be kept.
-    let making = making.or_else(|| folder.then(|| path.to_path_buf()));
-    Ok(Found { dir: to.to_path_buf(), file: (!folder).then_some(file), opened, key, making, old, refused })
 }
 
 const fn way_word(w: &Way) -> &'static str {

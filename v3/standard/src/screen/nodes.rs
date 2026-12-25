@@ -50,8 +50,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     section(ui, &t, tr(lang, "nodes.here"));
     here(ui, cx);
     there(ui, cx);
-    more(ui, cx);
-    elsewhere(ui, cx);
+    // A node of the name is signed by its keys, which may be on the other computer.
+    if !super::apart::away(ui, cx) {
+        more(ui, cx);
+        elsewhere(ui, cx);
+    }
+    super::apart::among_nodes(ui, cx);
     remove(ui, cx);
     if cx.has("esp32") && cx.snap.installed.iter().any(|(n, _)| n == "esp32") {
         section(ui, &t, tr(lang, "nodes.board"));

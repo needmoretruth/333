@@ -80,6 +80,9 @@ pub struct Manifest {
     pub maker: String,
     /// The keys (`333key:...`) that may sign its next versions besides its own.
     pub next: Vec<String>,
+    /// Where its maker says which version is the newest ([`crate::fresh`]); empty
+    /// for one that is updated only with a file.
+    pub updates: String,
     /// A picture of what it looks like, or one for each language; empty for none.
     pub picture: Text,
     /// What it is made of.
@@ -264,6 +267,16 @@ pub fn is_host(host: &str) -> bool {
         && !["localhost", "local", "internal", "lan", "home", "arpa"].contains(&last.to_ascii_lowercase().as_str())
 }
 
+/// The site an `updates` address is on, when it is one: https on its usual port, a
+/// site of the internet, a file there, and nothing that names who asks.
+#[must_use]
+pub fn site_of(url: &str) -> Option<&str> {
+    let (host, path) = url.strip_prefix("https://")?.split_once('/')?;
+    let fine = url.len() <= 500 && path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/-._~%+".contains(&b));
+    let file = path.rsplit('/').next().unwrap_or_default();
+    (fine && is_host(host) && is_inside(file)).then_some(host)
+}
+
 /// Whether `at` is `HOST:PORT` of this computer or of this home.
 fn is_near(at: &str) -> bool {
     let Some((host, port)) = at.rsplit_once(':') else { return false };
@@ -332,7 +345,7 @@ pub fn is_inside(path: &str) -> bool {
 }
 
 /// Every key of [`Raw`].
-const KEYS: [&str; 9] = ["format", "id", "name", "version", "about", "maker", "next", "picture", "module"];
+const KEYS: [&str; 10] = ["format", "id", "name", "version", "about", "maker", "next", "updates", "picture", "module"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -348,6 +361,8 @@ struct Raw {
     maker: String,
     #[serde(default)]
     next: Vec<String>,
+    #[serde(default)]
+    updates: String,
     #[serde(default)]
     picture: Text,
     #[serde(default)]
@@ -573,6 +588,7 @@ impl Manifest {
             about: raw.about,
             maker: raw.maker,
             next: raw.next,
+            updates: raw.updates,
             picture: raw.picture,
             modules,
         };
@@ -584,6 +600,9 @@ impl Manifest {
     fn check(&self) -> Result<(), Bad> {
         if self.version.is_empty() || self.version.len() > 32 || !self.version.bytes().all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b)) {
             return Err(bad("plugin.toml: `version` is such as `1.0.0`"));
+        }
+        if !self.updates.is_empty() && site_of(&self.updates).is_none() {
+            return Err(bad("plugin.toml: `updates` is such as `https://example.org/my-plugin.txt`: https, the name of a site, and a file"));
         }
         for m in &self.modules {
             for n in &m.needs {
@@ -750,6 +769,26 @@ beam = 3
         for no in ["", "/etc/passwd", "../a", "a/../b", "a//b", "C:/x", "a\\b", ".ssh/x", "a/.b", "nul", "aux.txt", "com1", "a.", "a\nb"] {
             assert!(!is_inside(no), "{no:?}");
         }
+    }
+
+    #[test]
+    fn an_address_for_updates_is_a_file_of_a_site() {
+        assert_eq!(site_of("https://example.org/a/b.txt"), Some("example.org"));
+        for no in [
+            "http://example.org/a.txt",
+            "https://example.org/",
+            "https://example.org",
+            "https://10.0.0.1/a.txt",
+            "https://a.org:8443/a.txt",
+            "https://u@a.org/a",
+            "https://a.org/a?id=1",
+            "https://router.lan/a.txt",
+            "",
+        ] {
+            assert_eq!(site_of(no), None, "{no}");
+        }
+        assert!(Manifest::parse("format = 1\nid = \"a\"\nname = \"A\"\nupdates = \"https://a.org/a.txt\"").is_ok());
+        assert!(Manifest::parse("format = 1\nid = \"a\"\nname = \"A\"\nupdates = \"a.org\"").is_err_and(|e| e.0.contains("updates")));
     }
 
     #[test]

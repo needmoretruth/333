@@ -41,10 +41,9 @@ pub(crate) fn pack(from: &Path, to: &Path, key: Option<&Path>) -> Result<String,
         files.insert(name.clone(), (n333_crypto::Family::Sha2.digest(&b), u64::try_from(b.len()).unwrap_or(u64::MAX)));
         bytes.push((name, b));
     }
-    if let Some(key) = key {
-        let seed: [u8; 32] =
-            fs::read(key).map_err(|e| format!("{}: {e}", key.display()))?.try_into().map_err(|_| format!("{}: not a maker's key", key.display()))?;
-        let sig = mark::sign(&Seed::from_bytes(seed), &files, random()?).ok_or("the signature could not be made")?;
+    let seed = key.map(seed_of).transpose()?;
+    if let Some(seed) = &seed {
+        let sig = mark::sign(seed, &files, random()?).ok_or("the signature could not be made")?;
         bytes.push((mark::FILE.into(), sig.into_bytes()));
     }
     // Written beside it and checked there, so a plugin that does not work never has the name.
@@ -59,13 +58,38 @@ pub(crate) fn pack(from: &Path, to: &Path, key: Option<&Path>) -> Result<String,
     match made {
         Ok(f) => {
             fs::rename(&next, to).map_err(|e| wrong(&e))?;
-            Ok(format!("{} {} -> {}", f.manifest.id, f.manifest.version, to.display()))
+            let said = format!("{} {} -> {}", f.manifest.id, f.manifest.version, to.display());
+            match seed.filter(|_| !f.manifest.updates.is_empty()) {
+                Some(seed) => fresh(&f.manifest, to, &seed).map(|at| format!("{said}\nput it with {} where `updates` says", at.display())),
+                None => Ok(said),
+            }
         }
         Err(e) => {
             let _ = fs::remove_file(&next);
             Err(e)
         }
     }
+}
+
+fn seed_of(key: &Path) -> Result<Seed, String> {
+    let bytes: [u8; 32] =
+        fs::read(key).map_err(|e| format!("{}: {e}", key.display()))?.try_into().map_err(|_| format!("{}: not a maker's key", key.display()))?;
+    Ok(Seed::from_bytes(bytes))
+}
+
+/// Writes beside the file `to` of the plugin `m` what its address for newer versions
+/// answers (`n333_plugin::fresh`), under the name `updates` ends in; where it is.
+fn fresh(m: &Manifest, to: &Path, seed: &Seed) -> Result<std::path::PathBuf, String> {
+    let name = to.file_name().and_then(|n| n.to_str()).ok_or_else(|| format!("{}: not a name a site can have", to.display()))?;
+    let at = to.with_file_name(m.updates.rsplit('/').next().unwrap_or_default());
+    if at == to {
+        return Err(format!("{}: `updates` names a text beside the plugin's file, not the file", at.display()));
+    }
+    let bytes = fs::read(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let text = n333_plugin::fresh::Fresh::make(m, name, &bytes, seed, random()?).ok_or("the signature could not be made")?;
+    n333_plugin::fresh::Fresh::read(text.as_bytes()).map_err(|_| format!("{name}: not a name a site can have"))?;
+    fs::write(&at, text).map_err(|e| format!("{}: {e}", at.display()))?;
+    Ok(at)
 }
 
 /// What a release carries of the plugins in `folders`: each as `ID.333plugin`
@@ -152,6 +176,11 @@ mod tests {
         let to = d.join("a.333plugin");
         pack(&d.join("src"), &to, Some(&d.join("key"))).unwrap();
         assert_eq!(open::open(&to, &d.join("o")).unwrap().key.as_deref(), Some(key.as_str()));
+        assert_eq!(fs::read_dir(&d).unwrap().count(), 4, "no text for newer versions without an address: src, key, a.333plugin, o");
+        fs::write(d.join("src/plugin.toml"), "format = 1\nid = \"a\"\nname = \"A\"\nupdates = \"https://a.org/b/a.txt\"\n").unwrap();
+        assert!(pack(&d.join("src"), &to, Some(&d.join("key"))).unwrap().contains("a.txt"));
+        let said = n333_plugin::fresh::Fresh::read(&fs::read(d.join("a.txt")).unwrap()).unwrap();
+        assert!(said.key == key && said.file == "a.333plugin" && said.matches(&fs::read(&to).unwrap()));
         // One more file in the archive, the signature as it was.
         let sig = fs::read_to_string(d.join("o").join(mark::FILE)).unwrap();
         let toml = fs::read(d.join("src/plugin.toml")).unwrap();

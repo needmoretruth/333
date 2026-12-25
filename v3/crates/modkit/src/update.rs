@@ -16,6 +16,7 @@ use crate::keyset::KeySet;
 use crate::manifest::newer;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
 
 /// FROZEN: every installer of a release: its kind, the target it is for and its
 /// name there. The site links them by these names and the signed list holds them
@@ -336,6 +337,15 @@ pub struct State {
     pub found: Option<Found>,
 }
 
+/// The file a window holds locked in its home while it is open.
+pub const WINDOW: &str = "standard-window";
+
+/// Whether a window is open on the home `home`.
+#[must_use]
+pub fn window_open(home: &Path) -> bool {
+    std::fs::File::open(home.join(WINDOW)).is_ok_and(|f| f.try_lock().is_err())
+}
+
 /// What the parts of an app say to each other in a file of [`dir`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Note {
@@ -499,6 +509,47 @@ pub fn previous_in(store: &Path, version: &str) -> Option<String> {
     List::parse(&text).map(|l| l.version).filter(|v| newer(version, v))
 }
 
+/// The `trouble` line of a program that failed, else its last words as one.
+#[must_use]
+pub fn trouble(done: &Output) -> String {
+    let said = String::from_utf8_lossy(&done.stderr).replace('\r', "\n");
+    let line = said.lines().rev().find_map(|l| l.find("trouble ").and_then(|at| l.get(at..)));
+    // AppleScript puts the exit status after what it was told.
+    line.map_or_else(
+        || format!("trouble other {}", said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or_default().trim()),
+        |l| l.trim_end().trim_end_matches(" (1)").to_string(),
+    )
+}
+
+/// Runs `/usr/lib/333/<name> WORDS` as root, once the system's own window has
+/// asked who may: `update` for `333-install put`, which installs only what 333
+/// signed, `remove` for `333-install remove`.
+///
+/// # Errors
+/// `trouble CODE ABOUT` ([`trouble`]): `cancelled` where who was asked said no, and
+/// `no-agent COMMAND` where no window can ask: what a person types instead.
+pub fn as_root(name: &str, words: &[&std::ffi::OsStr]) -> Result<(), String> {
+    let program = Path::new(LINUX_DIR).join(name);
+    // What a person types where no such window can open.
+    let by_hand = || {
+        let quoted = |w: &std::ffi::OsStr| {
+            let w = w.to_string_lossy();
+            if w.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)) { w.into_owned() } else { format!("'{}'", w.replace('\'', "'\\''")) }
+        };
+        let words: Vec<String> = words.iter().map(|w| quoted(w)).collect();
+        format!("trouble no-agent sudo {} {}", program.display(), words.join(" ")).trim_end().to_string()
+    };
+    let mut c = Command::new("/usr/bin/pkexec");
+    c.arg("--disable-internal-agent").arg(&program).args(words).stdin(Stdio::null());
+    let Ok(done) = c.output() else { return Err(by_hand()) };
+    match done.status.code() {
+        Some(0) => Ok(()),
+        Some(126) => Err("trouble cancelled".into()),
+        Some(127) => Err(by_hand()),
+        _ => Err(trouble(&done)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -613,5 +664,19 @@ mod tests {
         assert_eq!(Here::of_app(&App::of_folder(&d, TARGET), false, &noted), Here::Handed);
         assert_eq!(Here::of(Path::new("/nowhere/333-nano")), None);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_program_of_the_installation_that_failed_says_why() {
+        let failed = |stderr: &str| {
+            #[cfg(unix)]
+            let status = std::os::unix::process::ExitStatusExt::from_raw(256);
+            #[cfg(windows)]
+            let status = std::os::windows::process::ExitStatusExt::from_raw(1);
+            trouble(&Output { status, stdout: Vec::new(), stderr: stderr.into() })
+        };
+        assert_eq!(failed("Nothing was installed: x.\ntrouble changed 333.rpm\n"), "trouble changed 333.rpm");
+        assert_eq!(failed("0:211: execution error: Nothing.\rtrouble unsigned (1)\n"), "trouble unsigned");
+        assert_eq!(failed("Segmentation fault\n"), "trouble other Segmentation fault");
     }
 }

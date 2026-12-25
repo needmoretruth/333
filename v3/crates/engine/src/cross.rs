@@ -457,7 +457,13 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// it goes to with the new name's records need it to move the old name.
     /// `renames`: they take a move to a new name.
     pub(crate) fn fresh_crossing(&self, id: &Identity, renames: bool) -> Option<Item> {
-        let c = self.crossings.get(id).filter(|c| self.epoch <= c.epoch + 1 && (renames || !c.renames()))?;
+        self.crossings.get(id).filter(|c| self.epoch <= c.epoch + 1)?;
+        self.held_crossing(id, renames)
+    }
+
+    /// The crossing that made `id`, however long ago.
+    pub(crate) fn held_crossing(&self, id: &Identity, renames: bool) -> Option<Item> {
+        let c = self.crossings.get(id).filter(|c| renames || !c.renames())?;
         Some(Item { kind: Kind::Crossing.number(), bytes: self.journal.read(Log::Crossing, c.at)? })
     }
 

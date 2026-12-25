@@ -28,7 +28,7 @@ pub(super) fn written(id: &str, font: &FontId, orange: Color32, rest: Color32) -
 const ROWS: f32 = 2.0;
 
 /// A whole name over two rows, as large as the width allows up to a figure's size.
-fn whole(ui: &mut Ui, cx: &Cx<'_>, id: &str) {
+pub(super) fn whole(ui: &mut Ui, cx: &Cx<'_>, id: &str) {
     let t = cx.t;
     let font = |size| FontId::new(size, FontFamily::Monospace);
     let digit = ui.fonts_mut(|f| f.glyph_width(&font(t.look.figure), '3')) / t.look.figure;
@@ -103,10 +103,21 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
     }
 }
 
+/// The name of a computer kept without a network: no node runs there that says it.
+fn unsaid(cx: &Cx<'_>) -> Option<Name> {
+    let id = cx.snap.names.own.first().filter(|_| cx.snap.offline)?.clone();
+    let threes = u8::try_from(id.bytes().take_while(|b| *b == b'3').count()).unwrap_or(u8::MAX);
+    Some(Name { id, threes, own: true, ..Name::default() })
+}
+
+/// This node's own name; the others of its home are its nodes ([`super::nodes`]).
+fn own(cx: &Cx<'_>) -> Option<Name> {
+    cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.own).cloned()).or_else(|| unsaid(cx))
+}
+
 /// This node's name in a card of its own, where the settings of the name begin.
 pub(super) fn card(ui: &mut Ui, cx: &Cx<'_>) {
-    // The first is the name; the others are its nodes ([`super::nodes`]).
-    let Some(n) = cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.own).cloned()) else { return };
+    let Some(n) = own(cx) else { return };
     widgets::card(ui, &cx.t, |ui| {
         ui.add_space(10.0);
         name(ui, cx, &n);
@@ -117,7 +128,7 @@ pub(super) fn card(ui: &mut Ui, cx: &Cx<'_>) {
 /// The name over its nodes: the name, what it shows the others, and the way to its backup.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let own = cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.own).cloned());
+    let own = own(cx);
     ui.add_space(8.0);
     let mut keep = false;
     widgets::card(ui, &t, |ui| {
@@ -129,6 +140,9 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         if cx.has("tags") {
             super::tag::rows(ui, cx);
+            divider(ui, &t);
+        }
+        if super::files::door(ui, cx) {
             divider(ui, &t);
         }
         keep = widgets::Item::new(tr(lang, "settings.name")).icon("key-round").open(ui, &t);

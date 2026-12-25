@@ -18,6 +18,26 @@ What it changed goes back to how it was. Settings you changed yourself stay. If 
 
 When two plugins change the same thing, the one higher in the list decides.
 
+## Plugin updates <!-- plugins.updates -->
+
+333 looks for new versions of the plugins you have on, when it starts and every 333 minutes. If there is one, the plugin shows it with an "Update" button. If the window is closed, your computer shows a notice.
+
+What you switched on and off stays as it was. If the new version uses a permission or a feature the old one did not, 333 shows you that first and asks.
+
+Turn the switch off and 333 asks nobody about plugins by itself. "Check now" still works.
+
+<!-- more -->
+
+A plugin somebody else made is looked for at the address its maker wrote in it. The owner of that address can see your IP address, unless you connect through Tor or a VPN. 333 tells you the address before you install the plugin. It takes only a version signed with the same key as the one you have. A plugin without an address says "Updates only from a file." To update it, drop the new file on the window.
+
+## Install automatically <!-- plugins.auto -->
+
+New versions of plugins are installed while this window is closed, and a notice tells you afterwards. It is off from the start. A version that adds a permission or a feature is never installed this way, and neither is a plugin with an ordinary program in it. Those wait for you.
+
+## Previous version <!-- plugins.back -->
+
+If a new version is not what you want, open "More" on the plugin and press "Go back". What you switched on and off stays. What the plugin saved also stays as it is now. 333 does not tell you of the version you left again, only of the next one.
+
 ## What no plugin can do
 
 - Read the keys or the backup of your name.

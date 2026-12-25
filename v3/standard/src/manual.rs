@@ -53,7 +53,10 @@ macro_rules! page {
 /// The pages in reading order, under the catalogue key of their part.
 const PARTS: [(&str, &[Source]); 4] = [
     ("manual.part.start", &[page!("what"), page!("prayer"), page!("believer")]),
-    ("manual.part.computer", &[page!("connection"), page!("running"), page!("name"), page!("backup"), page!("tags"), page!("machine")]),
+    (
+        "manual.part.computer",
+        &[page!("connection"), page!("running"), page!("name"), page!("backup"), page!("offline"), page!("tags"), page!("machine"), page!("reset")],
+    ),
     (
         "manual.part.extras",
         &[page!("update"), page!("export"), page!("letters"), page!("archive"), page!("esp32"), page!("meeting-point"), page!("plugins"), page!("modules")],
@@ -426,7 +429,7 @@ mod tests {
 
     /// Rows of the window that need no explanation of their own: the name and
     /// the line under it say all, or another task holds their screen.
-    const PLAIN: [&str; 3] = ["mod.share", "mod.arti", "tor.vpn"];
+    const PLAIN: [&str; 4] = ["mod.share", "mod.update", "mod.arti", "tor.vpn"];
 
     /// The pages `lang` has of its own; the others are in English.
     fn pages(lang: Lang) -> impl Iterator<Item = &'static Page> {
@@ -511,6 +514,7 @@ mod tests {
             include_str!("screen/names.rs"),
             include_str!("screen/name.rs"),
             include_str!("screen/machine.rs"),
+            include_str!("screen/reset.rs"),
         ];
         let mut seen = 0;
         for text in source {
@@ -635,7 +639,7 @@ mod tests {
                 ("set.lookups", d.lookups),
                 ("set.serve", d.serve),
                 ("kill", true),
-                ("mod.update", crate::modules::default_on("update")),
+                ("update.by_itself", crate::modules::default_on("update")),
                 ("mod.archive", crate::modules::default_on("archive")),
                 ("mod.esp32", crate::modules::default_on("esp32")),
                 ("mod.meet", crate::modules::default_on("meet")),

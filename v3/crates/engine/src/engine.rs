@@ -49,6 +49,8 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) keys: BTreeMap<Identity, [u8; 32]>,
     /// Where each local identity is in `locals`.
     pub(crate) local_ids: BTreeMap<Identity, usize>,
+    /// The names prayed for without their keys (`crate::guest`).
+    pub(crate) guests: BTreeMap<Identity, crate::guest::Guest>,
     /// The watched nodes of a pinned or local identity that are neither
     /// (`crate::nodes`): kept past K like those.
     pub(crate) kin: BTreeSet<Identity>,
@@ -135,6 +137,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             reachable: BTreeMap::new(),
             keys: BTreeMap::new(),
             local_ids: BTreeMap::new(),
+            guests: BTreeMap::new(),
             kin: BTreeSet::new(),
             own_addr: BTreeMap::new(),
             own_key: BTreeMap::new(),
@@ -176,8 +179,10 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Takes identities that fell out of the sample (after a restart, a new
     /// centre or a smaller K) off the table.
     pub(crate) fn trim_sample(&mut self) {
-        let Self { watch, cfg, local_ids, kin, nb, .. } = self;
-        let left = watch.trim(self.epoch, |id| cfg.pinned.contains(id) || local_ids.contains_key(id) || kin.contains(id) || nb.kept.contains(id));
+        let Self { watch, cfg, local_ids, guests, kin, nb, .. } = self;
+        let left = watch.trim(self.epoch, |id| {
+            cfg.pinned.contains(id) || local_ids.contains_key(id) || guests.contains_key(id) || kin.contains(id) || nb.kept.contains(id)
+        });
         for e in &left {
             self.forget_entry(e);
         }

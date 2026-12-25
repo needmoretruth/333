@@ -29,6 +29,12 @@ cp -a %{_tree}/usr %{buildroot}/
 # How this 333 was installed, and so how it is updated (333-install).
 echo rpm > %{buildroot}/usr/lib/333/package
 
+%preun
+# Its nodes stop as it goes, and no longer start with the computer.
+if [ "$1" = 0 ]; then
+  /usr/lib/333/333-install leave >/dev/null 2>&1 || :
+fi
+
 %postun
 # What 333-install keeps goes with the package; a node's home stays.
 if [ "$1" = 0 ]; then
@@ -37,6 +43,7 @@ if [ "$1" = 0 ]; then
 fi
 
 %files
+%dir /usr/share/doc/333-standard
 %license /usr/share/doc/333-standard/copyright
 %license /usr/share/doc/333-standard/LICENSE.*
 %license /usr/share/doc/333-standard/NOTICES.*

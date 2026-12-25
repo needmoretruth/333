@@ -13,10 +13,12 @@ mod name;
 mod nodes;
 mod recover;
 mod rename;
+mod reset;
 mod restore;
 mod service;
 mod status;
 mod tag;
+mod uninstall;
 mod vpn;
 
 use catalog::say;
@@ -57,6 +59,10 @@ struct Args {
     /// Where the backup of a name made or restored here is kept
     /// (`--backup computer|folder|none`).
     backup: Option<Place>,
+    /// The new home is one kept without a network (spec/offline.md).
+    offline: bool,
+    /// `restore`: the documents of the name, from a file instead of the network.
+    from: Option<PathBuf>,
     command: Vec<String>,
 }
 
@@ -110,6 +116,8 @@ fn parse() -> Result<Args, String> {
             "--threes" => a.threes = Some(it.next().as_deref().and_then(name::parse).ok_or_else(|| say("name.bad_threes", &[]))?),
             "--vpn" => a.vpn = Some(it.next().ok_or_else(usage)?),
             "--direct" => a.direct = true,
+            "--offline" => a.offline = true,
+            "--from" => a.from = Some(it.next().map(PathBuf::from).ok_or_else(usage)?),
             "--backup" => a.backup = Some(it.next().as_deref().and_then(Place::parse).ok_or_else(|| say("backup.places", &[]))?),
             _ => a.command.push(w),
         }
@@ -118,7 +126,9 @@ fn parse() -> Result<Args, String> {
         return Err(say("direct.one_way", &[]));
     }
     // Only a new name takes them: elsewhere they would be read and do nothing.
-    if (a.direct || a.vpn.is_some() || a.backup.is_some()) && !matches!(a.command.first().map(String::as_str), Some("begin" | "join" | "enter" | "restore")) {
+    if (a.direct || a.vpn.is_some() || a.backup.is_some() || a.offline || a.from.is_some())
+        && !matches!(a.command.first().map(String::as_str), Some("begin" | "join" | "enter" | "restore"))
+    {
         return Err(usage());
     }
     Ok(a)
@@ -160,6 +170,13 @@ fn prepare(args: &Args, join: Option<String>, used: bool) -> Result<String, Stri
     s.encrypt = args.encrypt.unwrap_or(s.encrypt);
     home.save_settings(&s).map_err(|e| io_error(&home.dir, &e))?;
     let _ = n333_modkit::os::make_private_dir(&home.dir);
+    if args.offline {
+        // Before anything else is made: no node of it ever starts.
+        home.set_offline(true).map_err(|e| io_error(&home.dir, &e))?;
+    }
+    if home.offline() {
+        return with_modules(args);
+    }
     if args.direct {
         direct::choose(home)?;
     }
@@ -194,7 +211,7 @@ fn new_identity(args: &Args, join: Option<String>, file: Option<&[u8]>) -> Resul
     let (nonce, found) = name::find(&home.dir, &unnamed, epoch, args.threes.unwrap_or(0))?;
     let (local, upper) = unnamed.named(nonce).ok_or_else(|| say("no_identity", &[]))?;
     // Its way before its name: a name in a home that says no way is one brought there.
-    let said = direct::first_way(home)?;
+    let said = if home.offline() { String::new() } else { direct::first_way(home)? };
     // Before the name is: a name whose backup went nowhere could not be shown it again.
     let kept = Keeper::of(home).settle(&backup, &local.id.text(), args.backup);
     home.save_identity(local.seed(), &local.inception, local.roots()).map_err(|e| io_error(&home.dir, &e))?;
@@ -255,7 +272,8 @@ pub(crate) fn name_fault(e: NameFault) -> String {
 fn enter(args: &Args) -> Result<String, String> {
     check_entry(args)?;
     let earlier = earlier(args);
-    new_identity(args, None, None).map(|(id, added)| say("enter.done", &[&id]) + &added + &earlier)
+    let done = if args.offline || args.home().offline() { "enter.offline" } else { "enter.done" };
+    new_identity(args, None, None).map(|(id, added)| say(done, &[&id]) + &added + &earlier)
 }
 
 /// The names whose backup this computer already had when a new one was asked
@@ -377,7 +395,12 @@ fn restoring(args: &Args, rest: &[&str]) -> Result<String, String> {
         [invite] => Some(invitation(invite)?),
         _ => return Err(say("usage", &[])),
     };
-    restore::restore(&args.home(), prepare(args, join, true)?, args.backup)
+    let added = prepare(args, join, true)?;
+    match &args.from {
+        Some(file) => restore::from_file(&args.home(), file, args.backup),
+        None if args.home().offline() => Err(say("start.offline", &[])),
+        None => restore::restore(&args.home(), added, args.backup),
+    }
 }
 
 /// The node `restore` starts to look with: no identity, and an end of its own
@@ -390,12 +413,17 @@ fn seek(args: &Args, until: &str) -> Result<String, String> {
 
 /// Why no node answers, with what holds it back or keeps it from starting.
 fn not_running(home: &Home) -> String {
+    if home.offline() {
+        return say("start.offline", &[]);
+    }
     let broken = home.settings().err().map(|e| format!("\n{}", io_error(&home.dir.join("settings"), &e))).unwrap_or_default();
     say("not_running", &[]) + &broken + &direct::held_line(home)
 }
 
 fn command(args: &Args) -> Result<String, String> {
     let words: Vec<&str> = args.command.iter().map(String::as_str).collect();
+    // A home that was being emptied as the computer went off is no home to run.
+    reset::go_on(&args.home())?;
     if matches!(words.as_slice(), ["run" | "start"]) {
         save_encrypt(args)?;
     }
@@ -426,15 +454,12 @@ fn command(args: &Args) -> Result<String, String> {
         ["retire"] => recover::turn(&args.home(), true),
         ["update"] => life::update(&args.home(), false),
         ["update", "rollback"] => life::update(&args.home(), true),
-        ["run"] => {
-            if args.home().identities().map_err(|e| io_error(&args.home().dir, &e))?.is_empty() {
-                return Err(say("no_identity", &[]));
-            }
-            runtime()?.block_on(run(args.home())).map_err(|e| io_error(&args.home().dir, &e))?;
-            Ok(say("stop.done", &[]))
-        }
+        ["run"] => run_here(&args.home()),
         ["start"] => life::start(&args.home()),
         ["stop"] => life::stop(&args.home()),
+        ["stop", "all"] => life::stop_all(&args.home()),
+        ["reset", rest @ ..] => reset::command(&args.home(), rest),
+        ["uninstall", rest @ ..] => uninstall::command(&args.home(), rest),
         ["status"] => life::ask(&args.home(), "status").ok_or_else(|| not_running(&args.home())).map(|lines| status::show(&lines)),
         ["invite"] => life::ask(&args.home(), "invite").ok_or_else(|| say("not_running", &[])).map(|l| match l.trim().strip_prefix("invite ") {
             Some(i) if i != "-" => i.to_string(),
@@ -444,6 +469,18 @@ fn command(args: &Args) -> Result<String, String> {
         ["version" | "--version" | "-V"] => Ok(format!("333-nano {}", env!("CARGO_PKG_VERSION"))),
         [name, rest @ ..] => module_command(&args.home(), name, rest).unwrap_or_else(|| Err(say("unknown", &[name]))),
     }
+}
+
+/// `run`: the node of `home`, until it is stopped.
+fn run_here(home: &Home) -> Result<String, String> {
+    let error = |e: std::io::Error| io_error(&home.dir, &e);
+    if home.identities().map_err(error)?.is_empty() {
+        return Err(say("no_identity", &[]));
+    }
+    life::freshen(home);
+    life::watch_program(home);
+    runtime()?.block_on(run(home.clone())).map_err(error)?;
+    Ok(say("stop.done", &[]))
 }
 
 fn main() -> ExitCode {

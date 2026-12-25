@@ -126,6 +126,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             .locals
             .iter()
             .filter_map(|l| self.watch.find(&l.id).map(|(_, m)| m.key).or_else(|| self.fresh_rotation(&l.id, true).and(self.turns.get(&l.id)).map(|t| t.key)))
+            .chain(self.praying_guests().iter().filter_map(|id| self.watch.find(id).map(|(_, m)| m.key)))
             .collect();
         if !self.cfg.push || self.genesis.is_none() || !self.has_file || keys.is_empty() {
             return;

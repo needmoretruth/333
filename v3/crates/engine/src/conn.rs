@@ -288,7 +288,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         // it: the peer took this node's leaf once it shows the identity pushed to.
         if let Some(Purpose::Push(target)) = purpose
             && shown == Some(*target)
-            && self.locals.iter().any(|l| self.holds_leaf(&l.id, self.epoch))
+            && (self.locals.iter().any(|l| self.holds_leaf(&l.id, self.epoch)) || !self.praying_guests().is_empty())
         {
             self.took_leaf(conn);
             self.tell_moves(conn);

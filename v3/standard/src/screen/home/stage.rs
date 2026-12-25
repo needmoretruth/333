@@ -184,6 +184,8 @@ pub(super) enum Press {
     Do(&'static str, Order),
     /// Opens the ways to connect, under this name.
     Ways(&'static str),
+    /// Opens this page.
+    Page(&'static str, crate::screen::pages::Page),
 }
 
 /// The words of the screen.

@@ -52,6 +52,8 @@ pub struct App {
     opened: bool,
     /// The change of the window's own choices for a plugin last read.
     window: u64,
+    /// How often the settings had been set back when the choices were last read.
+    settled: u32,
 }
 
 impl App {
@@ -86,6 +88,7 @@ impl App {
             guess: crate::country::guess(),
             opened: false,
             window: 0,
+            settled: 0,
         }
     }
 
@@ -190,6 +193,11 @@ impl App {
     /// Reads the window's own choices again when a plugin changed them. A language
     /// whose plugin went is drawn as the desktop asks.
     fn follow_plugins(&mut self, snap: &Snapshot) {
+        if snap.reset.settled != self.settled {
+            self.settled = snap.reset.settled;
+            self.prefs = Prefs::load(&self.prefs_path);
+            self.wardrobe.ask(crate::wear::Ask::On(false));
+        }
         if snap.plugins.window != self.window {
             self.window = snap.plugins.window;
             self.prefs = Prefs::load(&self.prefs_path);
@@ -225,6 +233,10 @@ impl App {
     ) {
         for o in orders {
             self.link.send(o);
+        }
+        // The home is being emptied, or is: nothing is written into it.
+        if self.link.snapshot().reset.let_go() {
+            return;
         }
         let look = self.wardrobe.saved();
         let mut changed = (expert, mine) != (self.prefs.expert, self.prefs.mine);
@@ -263,7 +275,7 @@ impl App {
                 let _ = n333_modkit::update::Note::Opened.write(&self.home, crate::update::VERSION);
             }
         }
-        if snap.update.stage == Some(crate::update::Stage::Leave) {
+        if snap.update.stage == Some(crate::update::Stage::Leave) || snap.reset.over == Some(crate::reset::Over::Leave) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
@@ -286,12 +298,22 @@ fn behind(ui: &Ui, t: &Tokens, back: &TextureHandle) {
     ui.painter().image(back.id(), room, uv, tint);
 }
 
+/// The window while the data or 333 itself goes, and after: nothing else can be done.
+fn leaving(ui: &mut Ui, cx: &mut Cx<'_>, page: Margin) {
+    let frame = Frame::new().fill(cx.t.ground).inner_margin(page);
+    CentralPanel::default().frame(frame).show(ui, |ui| ScrollArea::vertical().auto_shrink(false).show(ui, |ui| screen::reset::alone(ui, cx)));
+}
+
 /// The window of the first screen, a page, or the manual over them.
 fn window(ui: &mut Ui, cx: &mut Cx<'_>, back: Option<&TextureHandle>) {
     let t = cx.t;
     screen::pages::keys(ui, cx);
     let side = screen::side(ui.available_width());
     let page = Margin { left: side, right: side, top: 0, bottom: 0 };
+    if cx.snap.reset.let_go() {
+        leaving(ui, cx, page);
+        return;
+    }
     // The picture stands in the dark, its own light in the middle.
     let reading = screen::manual::reading(ui.ctx());
     let picture = !reading && screen::on_picture(ui, cx);
@@ -688,7 +710,7 @@ mod tests {
     fn every_page_fits() {
         let windows = windows();
         let mut turn = windows.iter().cycle();
-        let mods = ["mail", "share", "update", "archive", "esp32", "meet"].map(|m| (m.to_string(), "0.333.7".to_string()));
+        let mods = ["mail", "share", "update", "archive", "esp32", "meet", "offline"].map(|m| (m.to_string(), "0.333.7".to_string()));
         let snap = Snapshot { installed: mods.into(), names: Arc::new(names()), ..states().swap_remove(0).0 };
         let letters = crate::letters::Letters::none();
         let pages = [
@@ -708,6 +730,11 @@ mod tests {
             "backup",
             "move",
             "tools",
+            "files",
+            "offline",
+            "reset-settings",
+            "reset-all",
+            "uninstall",
         ];
         for (i, text) in looks().iter().enumerate().step_by(5) {
             let look: &'static Look = Box::leak(Box::new(file::of_text(text)));
@@ -745,10 +772,11 @@ mod tests {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
         let look: &'static Look = Box::leak(Box::new(file::of_text("format = 1\n")));
-        let snap = states().swap_remove(0).0;
+        let snap = Snapshot { installed: vec![("offline".into(), "0.333.7".into())], names: Arc::new(names()), ..states().swap_remove(0).0 };
         let letters = crate::letters::Letters::none();
-        for (page, size) in
-            ["general", "connection", "name", "space", "updates", "reset", "expert"].iter().flat_map(|p| [(p, [1100.0, 2400.0]), (p, [420.0, 2400.0])])
+        for (page, size) in ["general", "connection", "name", "space", "updates", "reset", "expert", "nodes", "files", "offline"]
+            .iter()
+            .flat_map(|p| [(p, [1100.0, 2400.0]), (p, [420.0, 2400.0])])
         {
             let mut held = Held::new(true, false);
             screen::pages::open_at(&ctx, page);
@@ -760,6 +788,31 @@ mod tests {
                 } else if n == 29 {
                     assert_eq!(seen, now.iter().map(|x| (x.0.clone(), x.2)).collect::<Vec<_>>(), "{page} {size:?}");
                 }
+            }
+        }
+    }
+
+    /// A computer kept without the internet has no way to what needs a node, and its first
+    /// screen is where files are put in and signed.
+    #[test]
+    fn a_computer_without_the_internet_shows_what_it_can_do() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let look: &'static Look = Box::leak(Box::new(file::of_text("format = 1\n")));
+        let mods = ["mail", "share", "offline"].map(|m| (m.to_string(), "0.333.7".to_string()));
+        let snap = Snapshot { offline: true, installed: mods.into(), names: Arc::new(names()), ..states().swap_remove(0).0 };
+        let letters = crate::letters::Letters::none();
+        let mut held = Held::new(true, false);
+        for page in ["home", "nodes", "believers", "letters", "files", "offline", "connection", "updates"] {
+            screen::pages::open_at(&ctx, page);
+            let mut words = Vec::new();
+            for n in 0..3_u8 {
+                words = held.frame(&ctx, look, (&snap, &letters), Lang::En, false, [1100.0, 820.0], f64::from(n), Vec::new());
+            }
+            let said = |key: &str| words.iter().any(|w| w.0 == tr(Lang::En, key));
+            assert!(said("desk.title") && said("desk.put") && said("home.settings"), "{page}");
+            for key in ["nodes.title", "home.believers", "letters.title", "status.direct"] {
+                assert!(!said(key), "{key} on {page}");
             }
         }
     }

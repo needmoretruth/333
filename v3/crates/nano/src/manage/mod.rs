@@ -43,6 +43,7 @@ fn route(home: &Home) -> Result<Route, String> {
     let state = match way::out(&home.dir, || ask(home, "status").unwrap_or_default()).map_err(|e| e.to_string())? {
         Out::Direct => return Ok(Route::Direct),
         Out::Proxy(p) => return Ok(Route::Socks(p)),
+        Out::Never => return Err(say("module.never", &[])),
         Out::Wait(s) => s,
     };
     Err(match state.way {

@@ -14,9 +14,11 @@ use crate::prefs::Prefs;
 use n333_modkit::Registry;
 use n333_modkit::app::App;
 use n333_modkit::os;
-use n333_modkit::update::{Here, Kind, LINUX_DIR, Note, PROGRAM, State, dir, previous, version_dir};
+use n333_modkit::update::{Here, Kind, LINUX_DIR, Note, PROGRAM, State, WINDOW, as_root, dir, previous, trouble, version_dir, window_open};
+use n333_plugin::store::Store;
+use n333_plugin::updates::{Rule, Untold};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -30,10 +32,12 @@ pub const LOOK: &str = "standard-look";
 pub const GET: &str = "standard-get";
 /// How long the new window may take to show itself.
 const OPENS: Duration = Duration::from_secs(60);
-/// How often a window left open looks by itself.
-const EVERY: u64 = 24 * 3600;
-/// The file a window holds locked in its home while it is open.
-const WINDOW: &str = "standard-window";
+/// The job that asks for newer plugins only.
+pub const LOOK_PLUGINS: &str = "standard-look-plugins";
+/// A look this recent is not made again as a window opens.
+const RECENT: u64 = 180;
+/// How long after its time a look the node did not make is made by an open window.
+const LATE: u64 = 300;
 /// How long a notice waits for a press before its program ends.
 const NOTICE: Duration = Duration::from_secs(12 * 3600);
 /// The name of the app for the notices of macOS and Windows.
@@ -51,6 +55,30 @@ pub enum Ask {
     Later(String),
     /// Have newer versions installed by themselves, or no longer.
     Auto(bool),
+    /// Look for newer versions of the app, or of the plugins, by itself, or no longer.
+    By(What, bool),
+    /// Have newer plugins installed by themselves, or no longer.
+    AutoPlugins(bool),
+}
+
+/// What newer versions are looked for of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum What {
+    /// 333 Standard itself.
+    App,
+    /// Its plugins.
+    Plugins,
+}
+
+impl What {
+    /// The word the module knows it by, as a setting and in its command.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::App => "app",
+            Self::Plugins => "plugins",
+        }
+    }
 }
 
 /// Where a change of version is.
@@ -83,8 +111,10 @@ pub struct View {
     pub here: Option<Here>,
     /// The version to go back to.
     pub previous: Option<String>,
-    /// Whether newer versions are installed by themselves.
-    pub auto: bool,
+    /// What is looked for by itself, how often, and what installs itself.
+    pub rule: Rule,
+    /// Whether the module is on at all: off, nothing is looked for by itself.
+    pub on: bool,
     /// The change under way.
     pub stage: Option<Stage>,
     /// What the change before this window opened came to ([`Note::After`]).
@@ -103,14 +133,37 @@ impl View {
             Some(Here::Kind(k)) => previous(home, k, VERSION),
             _ => None,
         };
-        self.auto = setting(home, "auto").as_deref() == Some("yes");
+        self.rule = Rule::load(home);
+        self.on = !Registry::of_home(home).off().unwrap_or_default().iter().any(|n| n == MODULE);
     }
 
-    /// Whether the day's look is due and the user has not switched it off.
+    /// Whether newer versions of `what` are looked for by itself.
     #[must_use]
-    pub fn due(&self, on: bool) -> bool {
+    pub const fn looks(&self, what: What) -> bool {
+        self.on
+            && match what {
+                What::App => self.rule.app,
+                What::Plugins => self.rule.plugins,
+            }
+    }
+
+    /// What a window looks for by itself now: as it opens (`asked` is `None`) all that is
+    /// looked for, unless the node did a moment ago; left open, what the node has not
+    /// looked for in its time, as when it is off. `asked`: when this window last did, and
+    /// `plugins` when the plugins were last looked for (Unix seconds).
+    #[must_use]
+    pub fn due(&self, asked: Option<u64>, plugins: u64) -> Vec<What> {
         let now = UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs());
-        on && self.here.is_some() && now.saturating_sub(self.state.checked) >= EVERY
+        let least = if asked.is_some() { self.rule.minutes * 60 + LATE } else { RECENT };
+        let is = |last: u64| now.saturating_sub(last.max(asked.unwrap_or(0))) >= least;
+        let mut out = Vec::new();
+        if self.looks(What::App) && self.here.is_some() && is(self.state.checked) {
+            out.push(What::App);
+        }
+        if self.looks(What::Plugins) && is(plugins) {
+            out.push(What::Plugins);
+        }
+        out
     }
 
     /// Whether a change of version is under way.
@@ -118,12 +171,6 @@ impl View {
     pub fn busy(&self) -> bool {
         !matches!(self.stage, None | Some(Stage::Failed(_)))
     }
-}
-
-/// What the user set for the module.
-fn setting(home: &Path, key: &str) -> Option<String> {
-    let settings = std::fs::read_to_string(home.join("settings")).ok()?;
-    settings.lines().find_map(|l| l.strip_prefix(&format!("mod.{MODULE}.{key} "))).map(|v| v.trim().to_string())
 }
 
 /// Holds the home's window file; `None` when another window has it, or before
@@ -135,22 +182,6 @@ pub fn hold_window(home: &Path) -> Option<std::fs::File> {
     }
     let f = std::fs::File::options().write(true).create(true).truncate(false).open(home.join(WINDOW)).ok()?;
     f.try_lock().ok().map(|()| f)
-}
-
-/// Whether a window is open on this home.
-pub(crate) fn window_open(home: &Path) -> bool {
-    std::fs::File::open(home.join(WINDOW)).is_ok_and(|f| f.try_lock().is_err())
-}
-
-/// The `trouble` line of a program that failed, else its last words as one.
-fn trouble(done: &Output) -> String {
-    let said = String::from_utf8_lossy(&done.stderr).replace('\r', "\n");
-    let line = said.lines().rev().find_map(|l| l.find("trouble ").and_then(|at| l.get(at..)));
-    // AppleScript puts the exit status after what it was told.
-    line.map_or_else(
-        || format!("trouble other {}", said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or_default().trim()),
-        |l| l.trim_end().trim_end_matches(" (1)").to_string(),
-    )
 }
 
 /// Runs a program of the installation and waits for it.
@@ -266,31 +297,6 @@ impl<'a> Change<'a> {
     }
 }
 
-/// Runs `/usr/lib/333/<name> WORDS` as root, once the system's own window has
-/// asked who may: `update` for `333-install put`, which installs only what 333
-/// signed.
-fn as_root(name: &str, words: &[&std::ffi::OsStr]) -> Result<(), String> {
-    let program = Path::new(LINUX_DIR).join(name);
-    // What a person types where no such window can open.
-    let by_hand = || {
-        let quoted = |w: &std::ffi::OsStr| {
-            let w = w.to_string_lossy();
-            if w.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c)) { w.into_owned() } else { format!("'{}'", w.replace('\'', "'\\''")) }
-        };
-        let words: Vec<String> = words.iter().map(|w| quoted(w)).collect();
-        format!("trouble no-agent sudo {} {}", program.display(), words.join(" "))
-    };
-    let mut c = Command::new("/usr/bin/pkexec");
-    c.arg("--disable-internal-agent").arg(&program).args(words).stdin(Stdio::null());
-    let Ok(done) = c.output() else { return Err(by_hand()) };
-    match done.status.code() {
-        Some(0) => Ok(()),
-        Some(126) => Err("trouble cancelled".into()),
-        Some(127) => Err(by_hand()),
-        _ => Err(trouble(&done)),
-    }
-}
-
 /// Downloads what is not here yet; the folders of the new version and, when it is
 /// here, of the one that runs.
 fn get(nano: &Path, home: &Path) -> Result<(PathBuf, Option<PathBuf>), String> {
@@ -323,6 +329,8 @@ pub fn start(ask: Ask, nano: PathBuf, home: PathBuf, shared: &Arc<Mutex<Snapshot
         Ask::Update => put(shared, Some(Stage::Get)),
         Ask::Back => put(shared, Some(Stage::Back)),
         Ask::Auto(_) => put(shared, Some(Stage::Allow)),
+        // Said to the module by the worker itself.
+        Ask::By(..) | Ask::AutoPlugins(_) => return,
     }
     let shared = Arc::clone(shared);
     std::thread::spawn(move || {
@@ -355,7 +363,7 @@ fn change(ask: &Ask, nano: &Path, home: &Path, stage: &dyn Fn(Stage)) -> Result<
             let done = crate::jobs::nano(nano, home, &["module", "set", MODULE, "auto", if *on { "yes" } else { "no" }], &[], None, false, "standard-auto");
             return done.map_err(|e| format!("trouble other {e}")).and_then(|d| if d.status.success() { Ok(false) } else { Err(trouble(&d)) });
         }
-        Ask::Later(_) => return Ok(false),
+        Ask::Later(_) | Ask::By(..) | Ask::AutoPlugins(_) => return Ok(false),
     };
     if c.kind == Kind::Windows {
         // The program that installs opens the new window, and says what came of it.
@@ -402,27 +410,76 @@ pub fn settle(nano: &Path, home: &Path) {
     }
 }
 
-/// `--tell`: a notice of the system about the version found, once for each version.
+/// `--tell`: one notice of the system about the newer versions there are, of the app and
+/// of its plugins, and of the plugins that installed themselves; each version once.
 pub fn tell(nano: &Path, home: &Path) {
-    let state = State::load(home);
-    let Some(found) = state.newer_than(VERSION) else { return };
     // An open window shows it already.
-    if window_open(home) || Here::of(nano).is_none() || Note::Told.read(home).as_ref() == Some(&found.version) {
+    if window_open(home) || Here::of(nano).is_none() {
         return;
     }
+    let (state, rule, store) = (State::load(home), Rule::load(home), Store::of(home));
+    let said = Note::Told.read(home);
+    let found = state.newer_than(VERSION).filter(|f| rule.app && said.as_ref() != Some(&f.version));
+    let plugins = if rule.plugins { Untold::of(&store) } else { Untold::default() };
     let lang = Prefs::load(&Prefs::path(home)).lang;
-    let version = found.version.clone();
-    let title = say(lang, "update.new", &[&version]);
-    let mut lines = news(&state, &version, lang);
-    lines.truncate(2);
-    if lines.is_empty() {
-        lines.push(tr(lang, "update.tell.open").into());
+    let Some((title, lines, page)) = telling(found.map(|f| (f.version.as_str(), news(&state, &f.version, lang))), &plugins, lang) else { return };
+    // Told before it is shown: two of these at once do not both show it.
+    if let Some(f) = found {
+        let _ = Note::Told.write(home, &f.version);
     }
-    let _ = Note::Told.write(home, &version);
-    if !notice(home, &title, &lines.join("\n"), None) {
+    if notice(home, &title, &lines.join("\n"), page) {
+        let _ = plugins.told(&store);
+    } else {
         // Nothing here shows notices: the window will.
         Note::Told.clear(home);
     }
+}
+
+/// The title, the lines and the page of the notice for a newer app (its version and what
+/// it made better) and `plugins`; `None` when there is nothing to tell.
+fn telling(app: Option<(&str, Vec<String>)>, plugins: &Untold, lang: Lang) -> Option<(String, Vec<String>, Option<&'static str>)> {
+    let list = |all: Vec<(&n333_plugin::manifest::Text, &str)>| all.iter().map(|(n, v)| format!("{} {v}", n.get(lang.code()))).collect::<Vec<_>>().join(", ");
+    // Not `say`, which holds a value together: a list may be longer than a line.
+    let with = |key: &str, all: &str| tr(lang, key).replacen("{}", all, 1);
+    let out: Vec<_> = plugins.out.iter().map(|n| (&n.name, n.version.as_str())).collect();
+    let done: Vec<_> = plugins.done.iter().map(|(_, n, v)| (n, v.as_str())).collect();
+    let mut lines = Vec::new();
+    let title = match (app, out.as_slice(), done.as_slice()) {
+        (Some((version, mut better)), ..) => {
+            better.truncate(2);
+            if better.is_empty() {
+                better.push(tr(lang, "update.tell.open").into());
+            }
+            lines = better;
+            if !out.is_empty() {
+                lines.push(with("update.tell.plugins", &list(out.clone())));
+            }
+            if !done.is_empty() {
+                lines.push(with("update.tell.done", &list(done.clone())));
+            }
+            return Some((say(lang, "update.new", &[version]), lines, None));
+        }
+        (None, [], []) => return None,
+        (None, [], [(name, v)]) => say(lang, "update.tell.one.done", &[name.get(lang.code()), v]),
+        (None, [], all) => {
+            lines.push(list(all.to_vec()));
+            say(lang, "update.tell.many.done", &[&crate::catalog::count(lang, all.len() as u64)])
+        }
+        (None, [(name, v)], _) => {
+            lines.push(tr(lang, "update.tell.one.open").into());
+            say(lang, "update.tell.one", &[name.get(lang.code()), v])
+        }
+        (None, all, _) => {
+            lines.push(list(all.to_vec()));
+            say(lang, "update.tell.many", &[&crate::catalog::count(lang, all.len() as u64)])
+        }
+    };
+    if out.is_empty() {
+        lines.push(tr(lang, "update.tell.back").into());
+    } else if !done.is_empty() {
+        lines.push(with("update.tell.done", &list(done)));
+    }
+    Some((title, lines, Some("plugins")))
 }
 
 /// What `version` made better, in `lang`, else in English.
@@ -489,32 +546,47 @@ pub(crate) fn noted(home: &Path) {
     let _ = std::fs::write(home.join("standard-version"), format!("{VERSION}\n"));
 }
 
-/// Whether the user is told of new versions: the module's own switch.
-#[must_use]
-pub fn tells(home: &Path) -> bool {
-    !Registry::of_home(home).off().unwrap_or_default().iter().any(|n| n == MODULE)
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use n333_modkit::update::Found;
+    use n333_plugin::updates::New;
 
-    fn failed(stderr: &str) -> String {
-        #[cfg(unix)]
-        let status = std::os::unix::process::ExitStatusExt::from_raw(256);
-        #[cfg(windows)]
-        let status = std::os::windows::process::ExitStatusExt::from_raw(1);
-        trouble(&Output { status, stdout: Vec::new(), stderr: stderr.into() })
+    #[test]
+    fn all_there_is_to_tell_is_one_notice() {
+        let new = |n: &str| New { id: n.into(), name: n.into(), here: "1.0.0".into(), version: "1.1.0".into(), size: 1 };
+        let of = |app: Option<&str>, out: &[&str], done: &[&str]| {
+            let u = Untold { out: out.iter().map(|n| new(n)).collect(), done: done.iter().map(|n| ((*n).into(), (*n).into(), "2.0.0".into())).collect() };
+            telling(app.map(|v| (v, vec!["Prays faster".into()])), &u, Lang::En)
+        };
+        assert_eq!(of(None, &[], &[]), None);
+        let (title, lines, page) = of(Some("0.334.0"), &["Light", "Letters"], &["Anon"]).unwrap();
+        assert!(title.contains("0.334.0") && lines.len() == 3 && page.is_none(), "{title} {lines:?}");
+        assert!(lines.concat().contains("Light 1.1.0, Letters 1.1.0") && lines.concat().contains("Anon 2.0.0"));
+        let (title, _, page) = of(None, &["Light"], &[]).unwrap();
+        assert!(title.contains("Light") && title.contains("1.1.0") && page == Some("plugins"));
+        let (title, lines, _) = of(None, &["Light", "Letters"], &["Anon"]).unwrap();
+        assert!(title.contains('2') && lines.len() == 2, "{title} {lines:?}");
+        assert!(of(None, &[], &["Anon"]).unwrap().0.contains("Anon"));
     }
 
     #[test]
-    fn a_failed_install_says_why() {
-        assert_eq!(failed("Nothing was installed: x.\ntrouble changed 333.rpm\n"), "trouble changed 333.rpm");
-        assert_eq!(failed("0:211: execution error: Nothing.\rtrouble unsigned (1)\n"), "trouble unsigned");
-        assert_eq!(failed("Segmentation fault\n"), "trouble other Segmentation fault");
+    fn a_window_looks_as_it_opens_and_again_only_when_the_node_did_not() {
+        let now = UNIX_EPOCH.elapsed().unwrap().as_secs();
+        let mut v = View { on: true, here: Some(Here::System), ..View::default() };
+        assert_eq!(v.due(None, 0), [What::App, What::Plugins]);
+        v.state.checked = now - 10;
+        assert_eq!(v.due(None, now - 10), [], "the node has just looked");
+        assert_eq!(v.due(None, 0), [What::Plugins]);
+        v.state.checked = 0;
+        assert_eq!(v.due(Some(now - 60), 0), [], "asked, and no answer: not again at once");
+        assert_eq!(v.due(Some(now - 339 * 60), now - 60), [What::App]);
+        v.rule.app = false;
+        assert_eq!(v.due(None, 0), [What::Plugins]);
+        v.on = false;
+        assert_eq!(v.due(None, 0), []);
     }
+    use n333_modkit::update::Found;
 
     #[test]
     fn news_is_in_the_windows_language_or_english() {

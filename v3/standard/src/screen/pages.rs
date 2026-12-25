@@ -3,8 +3,9 @@
 //! from, scrolled as they left it.
 
 use super::settings::Group;
-use super::{Cx, backup, chrome, heads, letters, manual, me, moving, names, nodes, parts, plugins, read, tag, tools};
+use super::{Cx, apart, backup, chrome, files, heads, letters, manual, me, moving, names, nodes, parts, plugins, read, reset, tag, tools};
 use crate::catalog::{count, say, tr};
+use crate::reset::Which;
 use crate::ui::fonts::strong;
 use crate::ui::look::{Heads, Picture};
 use crate::ui::tokens;
@@ -37,6 +38,12 @@ pub(super) enum Page {
     Backup,
     /// Going on under a new name.
     Move,
+    /// Signing any file, and the place one that came is put in.
+    Files,
+    /// The names whose keys are on a computer without the internet.
+    Apart,
+    /// Setting back or taking away, one of the three.
+    Reset(Which),
     /// The commands behind expert mode.
     Tools,
     /// A page a plugin brings, by a number of its path ([`own`]).
@@ -134,7 +141,7 @@ pub(super) fn to_top(ui: &Ui) {
 pub(super) const fn root(page: Page) -> Page {
     match page {
         Page::Text(..) => Page::Read,
-        Page::Set(_) | Page::Backup | Page::Move | Page::Tools => Page::Settings,
+        Page::Set(_) | Page::Backup | Page::Move | Page::Files | Page::Apart | Page::Reset(_) | Page::Tools => Page::Settings,
         page => page,
     }
 }
@@ -142,7 +149,8 @@ pub(super) const fn root(page: Page) -> Page {
 /// The page over `page` where nothing else says where the user came from.
 const fn over(page: Page) -> Page {
     match page {
-        Page::Backup | Page::Move => Page::Set(Group::Name),
+        Page::Backup | Page::Move | Page::Files | Page::Apart => Page::Set(Group::Name),
+        Page::Reset(_) => Page::Set(Group::Reset),
         Page::Tools => Page::Set(Group::Expert),
         Page::Text(..) => Page::Read,
         Page::Set(_) => Page::Settings,
@@ -154,8 +162,11 @@ const fn over(page: Page) -> Page {
 pub(super) fn there(cx: &Cx<'_>, page: Page) -> bool {
     match page {
         Page::Read | Page::Text(..) => carried(cx) && cx.has("scripture"),
-        Page::Believers => cx.has("believers"),
-        Page::Letters => letters::on(cx),
+        // A computer kept without the internet has no node, and signs on its first screen.
+        Page::Nodes => !cx.snap.offline,
+        Page::Believers => cx.has("believers") && !cx.snap.offline,
+        Page::Letters => letters::on(cx) && !cx.snap.offline,
+        Page::Files | Page::Apart => files::there(cx) && !cx.snap.offline,
         Page::Tools => *cx.expert && cx.has("expert"),
         Page::Set(g) => g.there(cx),
         Page::Own(n) => cx.snap.plugins.plan.screens.iter().any(|s| s.place == "page" && own(&s.path) == n),
@@ -215,6 +226,7 @@ fn left(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
     match page {
         Page::Backup | Page::Set(Group::Name) => backup::close(ui, cx),
         Page::Move => moving::close(ui),
+        Page::Files | Page::Apart | Page::Main => files::found::close(ui, cx),
         _ => {}
     }
 }
@@ -288,6 +300,9 @@ fn title(ui: &Ui, cx: &Cx<'_>, page: Page) -> (String, &'static str) {
         Page::Set(g) => g.name(),
         Page::Backup => "backup.title",
         Page::Move => "move.title",
+        Page::Files => "files.title",
+        Page::Apart => "apart.title",
+        Page::Reset(which) => reset::key(which),
         Page::Tools => "tools.title",
         Page::Own(n) => {
             let plan = &cx.snap.plugins.plan;
@@ -356,6 +371,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if let Some(key) = headed(page).filter(|_| !over) {
         heads::show(ui, cx, page, key);
     }
+    body(ui, cx, page);
+}
+
+fn body(ui: &mut Ui, cx: &mut Cx<'_>, page: Page) {
     match page {
         Page::Nodes => nodes::show(ui, cx),
         Page::Believers => believers(ui, cx),
@@ -363,21 +382,28 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Page::Settings | Page::Set(_) => super::settings::show(ui, cx, page),
         Page::Backup => backup::show(ui, cx),
         Page::Move => moving::show(ui, cx),
+        Page::Files => files::show(ui, cx),
+        Page::Apart => apart::show(ui, cx),
+        Page::Reset(which) => reset::show(ui, cx, which),
         Page::Read => read::list(ui, cx),
         Page::Text(word, part) => read::show(ui, cx, word, part),
         Page::Plugins => plugins::show(ui, cx),
         Page::Tools => tools::show(ui, cx),
-        Page::Own(n) => {
-            let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
-            if let Some(s) = plan.screens.iter().find(|s| s.place == "page" && own(&s.path) == n) {
-                // Whoever is making it looks here, not at the page of the plugins.
-                if s.path.split('/').next().is_some_and(|id| plan.plugins.iter().any(|p| p.entry.id == id && p.entry.making.is_some())) {
-                    plugins::went_wrong(ui, cx);
-                }
-                parts::one(ui, cx, s);
-            }
+        Page::Own(n) => added(ui, cx, n),
+        // The first screen of a computer without the internet is a page of rows.
+        Page::Main => apart::desk(ui, cx),
+    }
+}
+
+/// The page a plugin brought.
+fn added(ui: &mut Ui, cx: &mut Cx<'_>, n: u64) {
+    let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
+    if let Some(s) = plan.screens.iter().find(|s| s.place == "page" && own(&s.path) == n) {
+        // Whoever is making it looks here, not at the page of the plugins.
+        if s.path.split('/').next().is_some_and(|id| plan.plugins.iter().any(|p| p.entry.id == id && p.entry.making.is_some())) {
+            plugins::went_wrong(ui, cx);
         }
-        Page::Main => {}
+        parts::one(ui, cx, s);
     }
 }
 
@@ -400,6 +426,11 @@ pub(super) fn called(word: &str) -> Option<Page> {
         "read" | "scripture" => Page::Read,
         "backup" => Page::Backup,
         "move" => Page::Move,
+        "files" => Page::Files,
+        "offline" => Page::Apart,
+        "reset-settings" => Page::Reset(Which::Settings),
+        "reset-all" => Page::Reset(Which::All),
+        "uninstall" => Page::Reset(Which::App),
         "tools" => Page::Tools,
         _ => Page::Set(Group::called(word)?),
     })

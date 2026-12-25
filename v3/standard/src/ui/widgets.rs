@@ -726,11 +726,22 @@ pub fn word_link(ui: &mut Ui, t: &Tokens, text: &str) -> Response {
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// Whether what is drawn as `id` has stood long enough to be read: the second press of
+/// a double click, meant for what stood there before, does not answer it or close it.
+fn settled(ctx: &egui::Context, id: Id) -> bool {
+    let (pass, now) = (ctx.cumulative_pass_nr(), ctx.input(|i| i.time));
+    let before: Option<(u64, f64)> = ctx.data(|d| d.get_temp(id));
+    let since = before.filter(|b| b.0 + 1 >= pass).map_or(now, |b| b.1);
+    ctx.data_mut(|d| d.insert_temp(id, (pass, since)));
+    now - since >= 0.5
+}
+
 /// A window over the page that asks one thing, as the shared dialog: `go` does it,
 /// `keep`, Escape and a press beside it leave everything as it is. What was
 /// answered (`true`: go), or `None` while it is open.
 pub fn ask(ui: &Ui, t: &Tokens, id: Id, title: &str, body: &str, go: &str, keep: &str) -> Option<bool> {
     let width = (ui.ctx().content_rect().width() - 2.0 * f32::from(t.look.card_x)).min(420.0) - 2.0 * f32::from(t.look.card_x);
+    let settled = settled(ui.ctx(), id.with("since"));
     let shown = egui::Modal::new(id.with("window")).frame(Frame::NONE).show(ui.ctx(), |ui| {
         boxed(ui, t, t.look.card, [t.surface, t.edge], Margin::same(t.look.card_x), false, |ui| {
             ui.set_width(width);
@@ -748,14 +759,14 @@ pub fn ask(ui: &Ui, t: &Tokens, id: Id, title: &str, body: &str, go: &str, keep:
             };
             ui.allocate_ui_with_layout(vec2(width, tall), layout, |ui| {
                 ui.spacing_mut().item_spacing = vec2(tokens::GAP, tokens::GAP);
-                let gone = danger_button(ui, t, go, true).clicked();
+                let gone = danger_button(ui, t, go, true).clicked() && settled;
                 let kept = button(ui, t, keep, false, true).clicked();
                 if gone { Some(true) } else { kept.then_some(false) }
             })
             .inner
         })
     });
-    shown.inner.or_else(|| shown.should_close().then_some(false))
+    shown.inner.or_else(|| (settled && shown.should_close()).then_some(false))
 }
 
 /// Text in one line, cut with an ellipsis when it does not fit.
@@ -860,5 +871,24 @@ pub fn light(ui: &mut Ui, colour: Color32, ring: Option<f32>) {
     if let Some(r) = ring {
         let eased = 1.0 - (1.0 - r).powi(3);
         ui.painter().circle_stroke(c, 5.0 + 13.0 * eased, Stroke::new(1.5, colour.gamma_multiply(1.0 - r)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_takes_no_answer_in_its_first_half_second_each_time_it_opens() {
+        let ctx = egui::Context::default();
+        let at = |time: f64, open: bool| {
+            let mut said = false;
+            let input = egui::RawInput { time: Some(time), ..egui::RawInput::default() };
+            ctx.run_ui(input, |ui| said = open && settled(ui.ctx(), Id::unique("asked"))).textures_delta.clear();
+            said
+        };
+        // It opens, is drawn once more long after, closes, and opens again.
+        let seen = [(1.0, true), (1.2, true), (9.0, true), (9.1, false), (9.2, true), (9.8, true)].map(|(t, open)| at(t, open));
+        assert_eq!(seen, [false, false, true, false, false, true]);
     }
 }

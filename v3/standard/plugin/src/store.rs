@@ -4,6 +4,8 @@
 //! <home>/plugins/list.toml          the plugins, the highest first, their switches
 //! <home>/plugins/record.toml        whose value each setting has (layers)
 //! <home>/plugins/file/ID.333plugin  each plugin's file as it came, to hand on
+//! <home>/plugins/before/ID.333plugin  the file an update replaced, to go back to
+//! <home>/plugins/updates.toml       what the last look for newer ones found (updates)
 //! <home>/plugins/open/ID/           its files, opened and checked by 333-plugin
 //! <home>/plugins/data/ID/MODULE/    the folder of its program
 //! ```
@@ -57,6 +59,23 @@ pub struct Entry {
     /// The folder it is being made in: read from there, and again when it changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub making: Option<PathBuf>,
+    /// The version the last update replaced, kept to go back to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Before>,
+    /// A newer version its user put off or went back from: they are not told of it
+    /// again, and it does not install itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub later: Option<String>,
+}
+
+/// A version that was installed before the one that is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Before {
+    /// Its version.
+    pub version: String,
+    /// The key its file was signed with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 /// The plugins of a home, the highest first.
@@ -80,7 +99,7 @@ pub struct Store {
     pub dir: PathBuf,
 }
 
-fn read<T: Default + serde::de::DeserializeOwned>(path: &Path) -> T {
+pub(crate) fn read<T: Default + serde::de::DeserializeOwned>(path: &Path) -> T {
     std::fs::read_to_string(path).ok().and_then(|t| toml::from_str(&t).ok()).unwrap_or_default()
 }
 
@@ -103,7 +122,7 @@ impl Store {
         read(&self.dir.join("record.toml"))
     }
 
-    fn write(&self, name: &str, text: Result<String, toml::ser::Error>) -> io::Result<()> {
+    pub(crate) fn write(&self, name: &str, text: Result<String, toml::ser::Error>) -> io::Result<()> {
         std::fs::create_dir_all(&self.dir)?;
         n333_modkit::os::make_private_dir(&self.dir)?;
         replace(&self.dir.join(name), text.map_err(io::Error::other)?.as_bytes())
@@ -129,6 +148,31 @@ impl Store {
     #[must_use]
     pub fn file(&self, id: &str) -> PathBuf {
         self.dir.join("file").join(format!("{id}.{ENDING}"))
+    }
+
+    /// The file the last update of plugin `id` replaced.
+    #[must_use]
+    pub fn before(&self, id: &str) -> PathBuf {
+        self.dir.join("before").join(format!("{id}.{ENDING}"))
+    }
+
+    /// A folder that is not there yet, for files that are being looked into.
+    #[must_use]
+    pub fn staging(&self) -> PathBuf {
+        let dir = self.dir.join("look");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = n333_modkit::os::make_private_dir(&self.dir);
+        let now = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_nanos());
+        dir.join(format!("{now}-{}", std::process::id()))
+    }
+
+    /// Holds the list while it is changed: the window and a command of the nano may
+    /// both be at it. Free again when what this gives is dropped.
+    #[must_use]
+    pub fn hold(&self) -> Option<std::fs::File> {
+        std::fs::create_dir_all(&self.dir).ok()?;
+        let f = std::fs::File::options().write(true).create(true).truncate(false).open(self.dir.join("lock")).ok()?;
+        f.lock().ok().map(|()| f)
     }
 
     /// The folder its files are opened in.
@@ -546,19 +590,23 @@ pub enum Refused {
     Unsigned,
     /// It is signed with a key the one there does not name.
     OtherMaker,
+    /// Its version is lower than that of the one there.
+    Older,
 }
 
-/// Whether a file signed with `key` may take the place of the plugin `old`,
-/// which says `said`: with the same key, or one the old one named for this.
+/// Whether the file of `now`, signed with `key`, may take the place of the plugin
+/// `old`, which says `said`: signed with the same key, or one the old one named for
+/// this, and no older.
 ///
 /// # Errors
 /// Why it may not.
-pub fn may_follow(old: &Entry, said: Option<&Manifest>, key: Option<&str>) -> Result<(), Refused> {
+pub fn may_follow(old: &Entry, said: Option<&Manifest>, now: &Manifest, key: Option<&str>) -> Result<(), Refused> {
+    let older = said.is_some_and(|m| n333_modkit::manifest::newer(&m.version, &now.version));
     match (&old.key, key) {
-        (None, _) => Ok(()),
         (Some(_), None) => Err(Refused::Unsigned),
-        (Some(was), Some(is)) if was == is || said.is_some_and(|m| m.next.iter().any(|n| n == is)) => Ok(()),
-        _ => Err(Refused::OtherMaker),
+        (Some(was), Some(is)) if was != is && !said.is_some_and(|m| m.next.iter().any(|n| n == is)) => Err(Refused::OtherMaker),
+        _ if older => Err(Refused::Older),
+        _ => Ok(()),
     }
 }
 
@@ -816,10 +864,14 @@ set = { neighbours = 3 }
     fn only_the_same_maker_replaces_a_signed_plugin() {
         let signed = Entry { key: Some("333key:1:aa".into()), ..entry("a") };
         let said = Manifest { next: vec!["333key:1:bb".into()], ..Manifest::default() };
-        assert_eq!(may_follow(&entry("a"), None, None), Ok(()));
-        assert_eq!(may_follow(&signed, Some(&said), Some("333key:1:aa")), Ok(()));
-        assert_eq!(may_follow(&signed, Some(&said), Some("333key:1:bb")), Ok(()), "the key it named");
-        assert_eq!(may_follow(&signed, Some(&said), Some("333key:1:cc")), Err(Refused::OtherMaker));
-        assert_eq!(may_follow(&signed, Some(&said), None), Err(Refused::Unsigned));
+        assert_eq!(may_follow(&entry("a"), None, &said, None), Ok(()));
+        assert_eq!(may_follow(&signed, Some(&said), &said, Some("333key:1:aa")), Ok(()));
+        assert_eq!(may_follow(&signed, Some(&said), &said, Some("333key:1:bb")), Ok(()), "the key it named");
+        assert_eq!(may_follow(&signed, Some(&said), &said, Some("333key:1:cc")), Err(Refused::OtherMaker));
+        assert_eq!(may_follow(&signed, Some(&said), &said, None), Err(Refused::Unsigned));
+        let of = |v: &str| Manifest { version: v.into(), ..said.clone() };
+        assert_eq!(may_follow(&signed, Some(&of("1.10.0")), &of("1.9.0"), Some("333key:1:aa")), Err(Refused::Older));
+        assert_eq!(may_follow(&signed, Some(&of("1.9.0")), &of("1.10.0"), Some("333key:1:aa")), Ok(()));
+        assert_eq!(may_follow(&signed, Some(&of("1.9.0")), &of("1.10.0"), Some("333key:1:cc")), Err(Refused::OtherMaker));
     }
 }

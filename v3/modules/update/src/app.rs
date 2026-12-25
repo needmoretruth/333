@@ -21,7 +21,7 @@ pub(crate) struct Trouble(pub &'static str, pub String);
 
 impl Trouble {
     /// A download that did not finish.
-    fn download(why: &str) -> Self {
+    pub(crate) fn download(why: &str) -> Self {
         let full = ["(os error 28)", "(os error 112)"].iter().any(|e| why.contains(e));
         Self(
             if full {
@@ -37,12 +37,20 @@ impl Trouble {
 
     /// This trouble of one source, then `next` of another: that something came and was
     /// not 333's says more than that the next source did not answer.
-    fn then(self, next: Self) -> Self {
+    pub(crate) fn then(self, next: Self) -> Self {
         if matches!(self.0, "unsigned" | "changed" | "replayed") && matches!(next.0, "offline" | "download") { self } else { next }
     }
 
     pub(crate) fn line(&self) -> String {
         format!("trouble {} {}", self.0, self.1.replace('\n', " ")).trim_end().to_string()
+    }
+}
+
+impl Trouble {
+    /// The sentence for one that was noted as `code` and `about`.
+    pub(crate) fn line_of(code: &str, about: &str) -> String {
+        const CODES: [&str; 9] = ["offline", "room", "download", "held", "unsigned", "changed", "replayed", "key", "none"];
+        CODES.iter().find(|c| **c == code).map_or_else(|| format!("{code} {about}"), |c| Self(c, about.into()).to_string())
     }
 }
 
@@ -59,6 +67,15 @@ impl std::fmt::Display for Trouble {
             "move" => write!(f, "Move 333 Standard to the Applications folder first."),
             "no-app" => write!(f, "This is a node alone. Bring it to a newer version with: 333-nano update"),
             "busy" => write!(f, "Another download is under way."),
+            "none" => write!(f, "There is no plugin {} here.", self.1),
+            "file" => write!(f, "{} has no address for newer versions: it is updated with a file its maker gives, in 333 Standard.", self.1),
+            "newest-plugin" => write!(f, "{} is the newest version.", self.1),
+            "key" => write!(f, "What came is not signed by the maker of the plugin here ({}). Nothing was changed.", self.1),
+            "older" => write!(f, "What came is older than the version here ({}). Nothing was changed.", self.1),
+            "no-before" => write!(f, "There is no version of {} to go back to.", self.1),
+            "unsigned" => write!(f, "What came is not signed by its maker ({}).", self.1),
+            "changed" => write!(f, "What came is not the file that was signed ({}).", self.1),
+            "replayed" => write!(f, "An older list came than one seen before ({}).", self.1),
             _ => write!(f, "{}", self.1),
         }
     }
@@ -76,6 +93,9 @@ impl From<Held> for Trouble {
         Self("held", h.to_string())
     }
 }
+
+/// What the sources gave: the newest list and where it came from.
+pub(crate) type Asked = Result<(List, String), Trouble>;
 
 /// The app of one home.
 pub(crate) struct AppUpdate {
@@ -114,16 +134,33 @@ impl AppUpdate {
         }
     }
 
-    /// Asks every source for its newest list and notes what came of it: the state
-    /// it left. A list made before one already seen is passed over.
+    /// Asks every source for its newest list, made no earlier than one already seen:
+    /// the list and the source it came from. One question for the app and the plugins.
     ///
     /// # Errors
-    /// When no source gave a list the release keys signed; that is noted too.
+    /// When no source gave a list the release keys signed.
+    pub(crate) fn ask(&self, via: &Result<Via, Held>) -> Asked {
+        self.newest(via.clone()?, State::load(&self.home).seen)
+    }
+
+    /// Asks, and notes what came of it: the state it left.
+    ///
+    /// # Errors
+    /// When nothing could be asked.
+    #[cfg(test)]
     pub(crate) fn look(&self, via: Result<Via, Held>) -> Result<State, Trouble> {
+        self.note(&self.ask(&via), via)
+    }
+
+    /// Notes what the sources said ([`Self::ask`]) of the app: the state it left.
+    ///
+    /// # Errors
+    /// When they gave no list; that is noted too.
+    pub(crate) fn note(&self, asked: &Asked, via: Result<Via, Held>) -> Result<State, Trouble> {
         let mut state = State::load(&self.home);
-        let asked = via.map_err(Trouble::from).and_then(|via| self.newest(via, state.seen).map(|(list, base)| (list, base, via)));
-        let (list, base, via) = match asked {
-            Ok(a) => a,
+        let got = via.map_err(Trouble::from).and_then(|via| asked.as_ref().map(|(list, base)| (list, base, via)).map_err(Trouble::clone));
+        let (list, base, via) = match got {
+            Ok(g) => g,
             Err(t) => {
                 state.trouble = Some((t.0.into(), t.1.clone()));
                 let _ = state.save(&self.home);
@@ -135,7 +172,7 @@ impl AppUpdate {
         state.seen = state.seen.max(list.issued);
         state.trouble = None;
         if newer(&list.version, &self.version) {
-            let news = had.map_or_else(|| self.news(&list, &base, via), |f| f.news);
+            let news = had.map_or_else(|| self.news(list, base, via), |f| f.news);
             let name = self.kind().ok().and_then(|k| k.file(&self.target)).map(|n| format!("install/{n}"));
             let size = list.files.iter().find(|f| Some(&f.path) == name.as_ref()).map_or(0, |f| f.size);
             state.found = Some(Found { version: list.version.clone(), issued: list.issued, size, news });
@@ -213,7 +250,7 @@ impl AppUpdate {
         }
         let via = via?;
         if found.is_none() {
-            state = self.look(Ok(via))?;
+            state = self.note(&self.ask(&Ok(via)), Ok(via))?;
         }
         let found = state.newer_than(&self.version).ok_or(Trouble("newest", self.version.clone()))?;
         let new = self.list_of(kind, &found.version, via)?;
@@ -293,24 +330,32 @@ impl AppUpdate {
         Err(errors.iter().map(why).reduce(Trouble::then).unwrap_or_else(|| Trouble::download("no source is set")))
     }
 
-    /// The day's look beside a running node: tells the user once of a version, or
-    /// has it installed when they chose that and no window is open. What the node
-    /// then shows of it.
-    pub(crate) fn daily(&self, via: Result<Via, Held>, by_itself: bool, app: &Path) -> Option<String> {
-        let state = match self.look(via.clone()) {
-            Ok(s) => s,
-            Err(e) => return Some(format!("the last look for a newer 333 Standard failed: {e}")),
-        };
+    /// What a look by itself, beside a running node, comes to: whether the user is to
+    /// be told of the version it found, or it installs itself, as they chose; and what
+    /// the node shows of it.
+    pub(crate) fn after(&self, state: &State, via: Result<Via, Held>, by_itself: bool) -> Option<(Then, String)> {
         let f = state.newer_than(&self.version)?;
         let said = |n: Note| n.read(&self.home).as_deref() == Some(f.version.as_str());
-        if !said(Note::Later) {
-            let unasked = by_itself && matches!(self.here, Here::Kind(_)) && self.get(via).is_ok();
-            if unasked {
-                n333_modkit::os::outlive(app, &self.home, "--update-now");
-            } else if !said(Note::Told) {
-                n333_modkit::os::outlive(app, &self.home, "--tell");
-            }
-        }
-        Some(format!("333 Standard {} is out; open 333 Standard to install it", f.version))
+        let then = if said(Note::Later) {
+            Then::Nothing
+        } else if by_itself && matches!(self.here, Here::Kind(_)) && self.get(via).is_ok() {
+            Then::Install
+        } else if said(Note::Told) {
+            Then::Nothing
+        } else {
+            Then::Tell
+        };
+        Some((then, format!("333 Standard {} is out; open 333 Standard to install it", f.version)))
     }
+}
+
+/// What a version that was found is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Then {
+    /// Its user knows of it.
+    Nothing,
+    /// They are to be told.
+    Tell,
+    /// It installs itself.
+    Install,
 }

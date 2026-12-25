@@ -86,7 +86,7 @@ impl Machine<'_> {
     }
 
     /// One run at a time, on folders in order.
-    fn hold(&self) -> Result<File, Trouble> {
+    pub(crate) fn hold(&self) -> Result<File, Trouble> {
         if !self.store.is_dir() {
             folder(self.store)?;
         }

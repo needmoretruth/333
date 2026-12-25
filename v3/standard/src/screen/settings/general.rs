@@ -39,9 +39,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             }
         }
     });
-    ui.add_space(tokens::GAP * 2.0);
-    card(ui, &t, |ui| way::node(ui, cx));
-    if cx.has("letters") && cx.snap.installed.iter().any(|(n, _)| n == "mail") {
+    // A computer kept without the internet runs no node and gets no letters.
+    if !cx.snap.offline {
+        ui.add_space(tokens::GAP * 2.0);
+        card(ui, &t, |ui| way::node(ui, cx));
+    }
+    if !cx.snap.offline && cx.has("letters") && cx.snap.installed.iter().any(|(n, _)| n == "mail") {
         ui.add_space(tokens::GAP * 2.0);
         card(ui, &t, |ui| {
             place(ui, &t, "mod.mail", |ui| modules::module_row(ui, cx, "mail"));
