@@ -52,8 +52,12 @@ fn reader<R>(ui: &Ui, f: impl FnOnce(&mut Reader) -> R) -> R {
     ui.data_mut(|d| f(d.get_temp_mut_or_default::<Reader>(Id::unique("reader"))))
 }
 
-/// Whether the contents stand beside the text.
-pub(super) fn listed(ui: &Ui) -> bool {
+/// Whether the contents stand beside the text: there are none where a plugin took the
+/// writings away.
+pub(super) fn listed(ui: &Ui, cx: &Cx<'_>) -> bool {
+    if !cx.has("scripture") {
+        return false;
+    }
     let whole = ui.ctx().content_rect().width();
     let menu = if pages::aside(ui.ctx()) { super::chrome::MENU } else { 0.0 };
     whole - menu - 2.0 * f32::from(super::side(whole)) >= LIST + APART + BESIDE
@@ -86,11 +90,11 @@ fn open_at(ui: &Ui, at: Place, lit: bool) {
 
 /// The button of the bar that opens and closes the contents in a narrow window.
 pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
-    if listed(ui) {
+    if listed(ui, cx) || !cx.has("scripture") {
         return;
     }
     let listing = reader(ui, |r| r.listing);
-    if quiet_button(ui, &cx.t, tr(cx.lang, if listing { "read.contents.close" } else { "read.contents" })).clicked() && !close(ui) {
+    if quiet_button(ui, &cx.t, tr(cx.lang, if listing { "read.contents.close" } else { "read.contents" })).clicked() && !close(ui, cx) {
         reader(ui, |r| r.listing = true);
         pages::to_top(ui);
     }
@@ -98,7 +102,7 @@ pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
 
 /// Closes the contents that stand over a text in a narrow window, back to where the
 /// text was; `false` when they are not open.
-pub(super) fn close(ui: &Ui) -> bool {
+pub(super) fn close(ui: &Ui, cx: &Cx<'_>) -> bool {
     let open = reader(ui, |r| {
         let open = std::mem::take(&mut r.listing);
         if let Some(at) = r.places.as_ref().and_then(|p| p.first()).filter(|_| open) {
@@ -109,13 +113,13 @@ pub(super) fn close(ui: &Ui) -> bool {
     if open {
         pages::to_top(ui);
     }
-    open && !listed(ui)
+    open && !listed(ui, cx)
 }
 
 /// The writings, or one page `at` of them.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, at: Option<(&'static str, usize)>) {
     places(ui, cx);
-    if !listed(ui) {
+    if !listed(ui, cx) {
         match at {
             Some(_) if reader(ui, |r| r.listing) => contents::show(ui, cx, at, true),
             Some((word, n)) => text::show(ui, cx, word, n, false),
@@ -206,15 +210,19 @@ fn front(ui: &mut Ui, cx: &mut Cx<'_>, beside: bool) {
     }
     let mut to = None;
     widgets::section(ui, &t, tr(lang, "read.new"));
-    card(ui, &t, |ui| row(ui, cx, "readme", "circle-help", &mut to));
+    card(ui, &t, |ui| {
+        row(ui, cx, "readme", "circle-help", &mut to);
+        divider(ui, &t);
+        row(ui, cx, writings::MAKER, "user", &mut to);
+    });
     if !beside {
-        widgets::section(ui, &t, tr(lang, "read.scripture"));
+        widgets::section(ui, &t, tr(lang, "read.books"));
         card(ui, &t, |ui| contents::books(ui, cx, None));
     }
     widgets::section(ui, &t, tr(lang, "read.doctrine"));
     card(ui, &t, |ui| {
         let icons = ["atom", "scroll-text", "list", "link", "flag", "mail"];
-        for (i, (word, icon)) in writings::others().skip(1).zip(icons).enumerate() {
+        for (i, (word, icon)) in writings::others().skip(2).zip(icons).enumerate() {
             if i > 0 {
                 divider(ui, &t);
             }
@@ -228,9 +236,12 @@ fn front(ui: &mut Ui, cx: &mut Cx<'_>, beside: bool) {
 
 /// The row of the writing `word`; pressed, it goes into `to`.
 fn row(ui: &mut Ui, cx: &Cx<'_>, word: &'static str, icon: &str, to: &mut Option<&'static str>) {
-    let (lang, about) = (cx.lang, tr(cx.lang, &format!("read.{word}.about")));
-    let other = if writings::own(lang, word) { "" } else { tr(lang, "read.english") };
-    if Item::new(named(lang, word)).icon(icon).about(about).value(other).open(ui, &cx.t) {
+    let lang = cx.lang;
+    let mut about = tr(lang, &format!("read.{word}.about")).to_string();
+    if !writings::own(lang, word) {
+        about = format!("{about}\n{}", tr(lang, "read.english"));
+    }
+    if Item::new(named(lang, word)).icon(icon).about(&about).open(ui, &cx.t) {
         *to = Some(word);
     }
 }

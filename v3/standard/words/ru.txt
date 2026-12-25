@@ -1241,7 +1241,6 @@ plugins.feature.maker = Разработчик
 plugins.feature.maker.about = Строки о needmoretruth в конце настроек.
 maker.name = Разработчик: needmoretruth
 maker.about = Разработал эту программу и Anon, а ещё он основатель, который распространил 333. На needmoretruth.com есть также мессенджер, хранилище файлов и игры.
-maker.open = Открыть needmoretruth.com
 machine.title = 333 на этом компьютере
 machine.see = Открыть
 machine.memory = Память

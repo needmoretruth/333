@@ -14,7 +14,7 @@ struct Writing {
     ko: Option<&'static str>,
 }
 
-const WRITINGS: [Writing; 8] = [
+const WRITINGS: [Writing; 9] = [
     Writing {
         word: "scripture",
         title: "The Scripture of Three Hundred Thirty and Three",
@@ -33,6 +33,12 @@ const WRITINGS: [Writing; 8] = [
     Writing { word: "covenant", title: "The Covenant", en: include_str!("../../../../COVENANT.md"), ko: None },
     Writing { word: "vision", title: "The Vision", en: include_str!("../../../../VISION.md"), ko: None },
     Writing { word: "letter", title: "A letter from the founder", en: include_str!("../../../../LETTER.md"), ko: None },
+    Writing {
+        word: "needmoretruth",
+        title: "About NeedMoreTruth",
+        en: include_str!("../../../../NEEDMORETRUTH.md"),
+        ko: Some(include_str!("../../../../NEEDMORETRUTH.ko.md")),
+    },
 ];
 
 /// Prints the writing `words` name (the Scripture when they name none), or the

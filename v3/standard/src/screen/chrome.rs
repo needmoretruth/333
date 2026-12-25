@@ -200,6 +200,7 @@ pub(super) fn line(ui: &mut Ui, cx: &mut Cx<'_>) {
         super::look(&mut right, cx);
         if !narrow {
             manual::door(&mut right, cx);
+            pages::read_door(&mut right, cx);
         }
     } else if !narrow {
         let ask = widgets::menu_word(&mut right, &t, tr(lang, "home.what"), false, 0.0);
@@ -369,9 +370,9 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     if named {
         let at = Rect::from_min_size(inner.min + vec2(10.0, 0.0), vec2(inner.width() - 10.0, head - 4.0));
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        match logo::lockup(&mut ui, &t, super::MAKER_NAME, tr(lang, "app.name")) {
+        match logo::lockup(&mut ui, &t, tr(lang, "read.needmoretruth"), tr(lang, "app.name")) {
             Some(logo::Mark::Three) => to = Some(To::Page(Page::Main)),
-            Some(logo::Mark::Maker) => super::open_maker(ui.ctx()),
+            Some(logo::Mark::Maker) => to = Some(To::Page(Page::Text(crate::writings::MAKER, None))),
             None => {}
         }
     }

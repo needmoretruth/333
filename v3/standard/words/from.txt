@@ -1251,7 +1251,6 @@ plugins.feature.maker = Developer
 plugins.feature.maker.about = The lines about needmoretruth at the end of the settings.
 maker.name = Developer: needmoretruth
 maker.about = Developed this program and Anon, and is also the founder who spread 333. At needmoretruth.com there are also a messenger, file storage and games.
-maker.open = Open needmoretruth.com
 machine.title = 333 on this computer
 machine.see = Open
 machine.memory = Memory

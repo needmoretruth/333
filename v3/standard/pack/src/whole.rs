@@ -17,7 +17,7 @@ const NEWS: &str = "packaging/copy/333-news.txt";
 
 /// The writings: the page's name, where its text lies in the source, its title
 /// and language.
-const WRITINGS: [(&str, &str, &str, &str); 15] = [
+const WRITINGS: [(&str, &str, &str, &str); 17] = [
     ("SCRIPTURE", "SCRIPTURE.md", "The Scripture", "en"),
     ("SCRIPTURE.ko", "SCRIPTURE.ko.md", "경전", "ko"),
     ("ABSOLUTE", "ABSOLUTE.md", "333 is the absolute", "en"),
@@ -29,6 +29,8 @@ const WRITINGS: [(&str, &str, &str, &str); 15] = [
     ("COVENANT", "COVENANT.md", "The Covenant", "en"),
     ("VISION", "VISION.md", "The Vision", "en"),
     ("LETTER", "LETTER.md", "A letter", "en"),
+    ("NEEDMORETRUTH", "NEEDMORETRUTH.md", "About NeedMoreTruth", "en"),
+    ("NEEDMORETRUTH.ko", "NEEDMORETRUTH.ko.md", "NeedMoreTruth에 대해서", "ko"),
     ("110100", "docs/public/110100.md", "110100", "en"),
     ("110100.ko", "docs/public/110100.ko.md", "110100", "ko"),
     ("trials", "docs/public/trials.md", "Trials", "en"),

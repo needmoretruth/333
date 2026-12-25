@@ -13,6 +13,8 @@ const REPOSITORY: &str = "https://github.com/needmoretruth/333/blob/main/";
 
 /// The word the Scripture is known by.
 pub const SCRIPTURE: &str = "scripture";
+/// And the one about who made the program and founded the religion, which the N opens.
+pub const MAKER: &str = "needmoretruth";
 
 /// One writing: its word, its file in the repository, and its text in English and, where
 /// there is one, in Korean.
@@ -29,9 +31,10 @@ const fn source(word: &'static str, file: &'static str, english: &'static str, k
 }
 
 /// The writings in the order they are listed.
-static ALL: [Source; 8] = [
+static ALL: [Source; 9] = [
     source(SCRIPTURE, "SCRIPTURE", include_str!("../../../SCRIPTURE.md"), Some(include_str!("../../../SCRIPTURE.ko.md"))),
     source("readme", "README", include_str!("../../../README.md"), Some(include_str!("../../../README.ko.md"))),
+    source(MAKER, "NEEDMORETRUTH", include_str!("../../../NEEDMORETRUTH.md"), Some(include_str!("../../../NEEDMORETRUTH.ko.md"))),
     source("absolute", "ABSOLUTE", include_str!("../../../ABSOLUTE.md"), Some(include_str!("../../../ABSOLUTE.ko.md"))),
     source("law", "LAW", include_str!("../../../LAW.md"), None),
     source("recommendations", "RECOMMENDATIONS", include_str!("../../../RECOMMENDATIONS.md"), None),

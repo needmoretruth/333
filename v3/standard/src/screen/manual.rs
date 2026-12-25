@@ -524,8 +524,10 @@ enum Door {
 fn doors(cx: &Cx<'_>, query: &str) -> Vec<(String, String, Door)> {
     let lang = cx.lang;
     let mut out = Vec::new();
+    // Before there is a name only the writings can be opened.
+    let begun = !super::chrome::before(cx);
     for (page, key) in MENU {
-        if super::pages::there(cx, page) && settings::answered(lang, key, query) {
+        if (begun || page == super::pages::Page::Read) && super::pages::there(cx, page) && settings::answered(lang, key, query) {
             out.push((tr(lang, key).to_string(), String::new(), Door::Menu(page)));
         }
     }
@@ -537,7 +539,7 @@ fn doors(cx: &Cx<'_>, query: &str) -> Vec<(String, String, Door)> {
             }
         }
     }
-    for (key, group) in settings::known(cx, query) {
+    for (key, group) in if begun { settings::known(cx, query) } else { Vec::new() } {
         let (name, of) = (tr(lang, key), tr(lang, group.name()));
         let under = if name == of { tr(lang, "home.settings").to_string() } else { format!("{} > {of}", tr(lang, "home.settings")) };
         out.push((name.to_string(), under, Door::Set(group, key)));

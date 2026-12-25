@@ -82,7 +82,7 @@ pub fn candles(p: &Painter, at: Pos2, height: f32, ink: Color32) {
 /// Which mark of the [`lockup`] was pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
-    /// The N: its maker's site, as on every NMT site.
+    /// The N: who made it.
     Maker,
     /// The candles and the name: home.
     Three,

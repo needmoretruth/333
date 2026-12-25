@@ -1241,7 +1241,6 @@ plugins.feature.maker = Programisto
 plugins.feature.maker.about = La linioj pri needmoretruth ĉe la fino de la agordoj.
 maker.name = Programisto: needmoretruth
 maker.about = Programis ĉi tiun programon kaj Anon, kaj estas ankaŭ la fondinto, kiu disvastigis 333. Ĉe needmoretruth.com estas ankaŭ mesaĝilo, dosierkonservejo kaj ludoj.
-maker.open = Malfermi needmoretruth.com
 machine.title = 333 en ĉi tiu komputilo
 machine.see = Malfermi
 machine.memory = Memoro

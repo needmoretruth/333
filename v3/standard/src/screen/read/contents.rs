@@ -74,10 +74,10 @@ fn all(ui: &mut Ui, cx: &Cx<'_>, at: Option<(&'static str, usize)>) {
     let fresh = reader(ui, |r| r.seen.replace(visit) != Some(visit));
     let from = ui.cursor().top();
     let mut others = writings::others();
-    if let Some(word) = others.next() {
+    for word in others.by_ref().take(2) {
         other(ui, cx, word, at);
     }
-    head(ui, "read.scripture", 20.0);
+    head(ui, "read.books", 20.0);
     books(ui, cx, at.filter(|a| a.0 == SCRIPTURE).map(|a| a.1));
     head(ui, "read.doctrine", 20.0);
     for word in others {

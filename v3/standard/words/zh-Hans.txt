@@ -1241,7 +1241,6 @@ plugins.feature.maker = 开发者
 plugins.feature.maker.about = 设置最后关于 needmoretruth 的几行。
 maker.name = 开发者：needmoretruth
 maker.about = 开发了这个程序和 Anon，也是传播 333 的创始人。needmoretruth.com 上还有即时通讯、文件存储和游戏。
-maker.open = 打开 needmoretruth.com
 machine.title = 这台电脑上的 333
 machine.see = 打开
 machine.memory = 内存

@@ -46,6 +46,7 @@ use crate::ui::logo;
 use crate::ui::look::{Hold, Picture};
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, card, row, theme_switch};
+use crate::writings;
 use draft::Draft;
 use egui::{Align, Id, Layout, RichText, Ui};
 pub use figures::FIGURES;
@@ -244,10 +245,13 @@ fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
     let right = |ui: &mut Ui| {
         look(ui, cx);
         manual::door(ui, cx);
+        if ui.ctx().content_rect().width() >= pages::HEADED {
+            pages::read_door(ui, cx);
+        }
     };
     let start = |ui: &mut Ui| {
-        if logo::lockup(ui, &t, MAKER_NAME, tr(lang, "app.name")) == Some(logo::Mark::Maker) {
-            open_maker(ui.ctx());
+        if logo::lockup(ui, &t, tr(lang, "read.needmoretruth"), tr(lang, "app.name")) == Some(logo::Mark::Maker) {
+            read::open(ui, writings::MAKER, 0);
         }
     };
     row(ui, t.look.header, start, right);
@@ -256,34 +260,26 @@ fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
 /// Whether the bar with the way back and the page's name is over the page.
 #[must_use]
 pub fn barred(ui: &Ui, cx: &Cx<'_>) -> bool {
-    !chrome::before(cx) && !pages::is_home(ui, cx)
+    pages::early(ui, cx) || !chrome::before(cx) && !pages::is_home(ui, cx)
 }
 
-/// The founder's own site.
-const MAKER: &str = "https://needmoretruth.com";
-/// What it is called where there is room for a name alone.
-const MAKER_NAME: &str = "needmoretruth.com";
-
-/// Opens it in the user's browser.
-fn open_maker(ctx: &egui::Context) {
-    ctx.open_url(egui::OpenUrl::new_tab(MAKER));
-}
-
-/// Who made the app, and the way to the rest of what they make.
+/// Who made the app, and the way to what is written about them.
 fn maker(ui: &mut Ui, cx: &Cx<'_>) {
     let (t, lang) = (cx.t, cx.lang);
     ui.add_space(t.look.gap_card);
-    let pressed = card(ui, &t, |ui| widgets::Item::new(tr(lang, "maker.name")).icon("info").about(tr(lang, "maker.about")).leads(ui, &t, "arrow-up-right"));
+    let pressed = card(ui, &t, |ui| widgets::Item::new(tr(lang, "maker.name")).icon("info").about(tr(lang, "maker.about")).open(ui, &t));
     if pressed {
-        open_maker(ui.ctx());
+        read::open(ui, writings::MAKER, 0);
     }
 }
 
 /// The same way as a link, beside what the founder made.
 fn maker_link(ui: &mut Ui, cx: &Cx<'_>) {
     ui.add_space(4.0);
-    let label = RichText::new(tr(cx.lang, "maker.open")).size(cx.t.look.meta).color(cx.t.seal_ink).underline();
-    ui.hyperlink_to(label, MAKER).on_hover_text(MAKER);
+    let label = RichText::new(tr(cx.lang, "read.needmoretruth")).size(cx.t.look.meta).color(cx.t.seal_ink).underline();
+    if ui.link(label).clicked() {
+        read::open(ui, writings::MAKER, 0);
+    }
     ui.add_space(6.0);
 }
 
@@ -321,7 +317,7 @@ pub fn follows_clock(ctx: &egui::Context) -> bool {
 /// Whether the foot bar shows: the button of the first step.
 #[must_use]
 pub fn has_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
-    first::has_foot(ui, cx) || expert::has_foot(ui, cx)
+    first::has_foot(ui, cx) && !pages::early(ui, cx) || expert::has_foot(ui, cx)
 }
 
 /// The foot bar: going on with the first step, or what was changed in the node's values.
@@ -350,10 +346,11 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     let mut right = 0.0;
     // Beside the ways down the left a page begins at them, not in the middle.
     let asides = chrome::beside(ui, cx);
-    // A home without an identity makes one here first.
-    let first = first::wanted(cx);
+    // A home without an identity makes one here first, once what is read meanwhile is closed.
+    let early = pages::early(ui, cx);
+    let first = first::wanted(cx) && !early;
     // The backup of a name just made comes before everything else.
-    let made = !first && backup::fresh(cx);
+    let made = !first && !early && backup::fresh(cx);
     let seat = if first || made { first::seat(ui, &t) } else { None };
     let mut column = |ui: &mut Ui, most: f32, add: &mut dyn FnMut(&mut Ui)| {
         let width = whole.min(most);
@@ -375,7 +372,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
         if !letters::takes(ui, cx) && !plugins::dropped(ui, cx) {
             files::dropped(ui, cx);
         }
-        if made || chrome::has_header(cx) {
+        if (made || chrome::has_header(cx)) && !early {
             column(ui, f32::INFINITY, &mut |ui| header(ui, cx));
         }
         if on_home(ui, cx) {
@@ -389,6 +386,7 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
         column(ui, most, &mut |ui| {
             if first {
                 first::show(ui, cx);
+                pages::read_row(ui, cx);
             } else if made {
                 backup::made(ui, cx);
             } else {

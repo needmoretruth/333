@@ -1241,7 +1241,6 @@ plugins.feature.maker = Entwickler
 plugins.feature.maker.about = Die Zeilen über needmoretruth am Ende der Einstellungen.
 maker.name = Entwickler: needmoretruth
 maker.about = Hat dieses Programm und Anon entwickelt und ist auch der Gründer, der 333 verbreitet hat. Auf needmoretruth.com gibt es außerdem einen Messenger, einen Dateispeicher und Spiele.
-maker.open = needmoretruth.com öffnen
 machine.title = 333 auf diesem Computer
 machine.see = Öffnen
 machine.memory = Arbeitsspeicher

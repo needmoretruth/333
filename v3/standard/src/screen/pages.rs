@@ -170,6 +170,8 @@ const fn over(page: Page) -> Page {
 /// Whether `page` can be opened: a plugin or the user may have taken it away.
 pub(super) fn there(cx: &Cx<'_>, page: Page) -> bool {
     match page {
+        // Who made the app is told whatever a plugin takes away.
+        Page::Text(crate::writings::MAKER, _) => true,
         Page::Read | Page::Text(..) => cx.has("scripture"),
         // A computer kept without the internet has no node, and signs on its first screen.
         Page::Nodes => !cx.snap.offline,
@@ -182,6 +184,11 @@ pub(super) fn there(cx: &Cx<'_>, page: Page) -> bool {
         Page::Own(n) => cx.snap.plugins.plan.screens.iter().any(|s| s.place == "page" && own(&s.path) == n),
         _ => true,
     }
+}
+
+/// Whether a writing is read before the pages are there: it needs no name and no internet.
+pub(super) fn early(ui: &Ui, cx: &Cx<'_>) -> bool {
+    chrome::before(cx) && matches!(current(ui, cx), Page::Read | Page::Text(..))
 }
 
 /// The page open now: the first screen when what it needs is gone.
@@ -208,6 +215,28 @@ const ROWS: f32 = 1120.0;
 pub(super) fn is_home(ui: &Ui, cx: &Cx<'_>) -> bool {
     current(ui, cx) == Page::Main
 }
+
+/// The way to the Scripture before there is a name, where the menu is not there yet.
+pub(super) fn read_door(ui: &mut Ui, cx: &Cx<'_>) {
+    if there(cx, Page::Read) && widgets::quiet_button(ui, &cx.t, tr(cx.lang, "menu.read")).clicked() {
+        open(ui, Page::Read);
+    }
+}
+
+/// The same way as a row under the first step, in a window whose header has no room for it.
+pub(super) fn read_row(ui: &mut Ui, cx: &Cx<'_>) {
+    if !there(cx, Page::Read) || ui.ctx().content_rect().width() >= HEADED {
+        return;
+    }
+    ui.add_space(cx.t.look.gap_card);
+    let about = tr(cx.lang, "first.read");
+    if card(ui, &cx.t, |ui| widgets::Item::new(tr(cx.lang, "menu.read")).icon("book-open").about(about).open(ui, &cx.t)) {
+        open(ui, Page::Read);
+    }
+}
+
+/// The least window whose header has the way to the Scripture.
+pub(super) const HEADED: f32 = 560.0;
 
 /// Goes to the menu's `page` from wherever the user is, the manual too: to its top,
 /// and from a page under it to itself.
@@ -245,7 +274,7 @@ fn left(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
 /// else to the visit before, scrolled as it was.
 pub(super) fn back(ui: &Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
-    if page == Page::Letters && letters::close(ui) || matches!(page, Page::Text(..)) && read::close(ui) {
+    if page == Page::Letters && letters::close(ui) || matches!(page, Page::Text(..)) && read::close(ui, cx) {
         return;
     }
     left(ui, cx, page);
@@ -277,12 +306,13 @@ pub fn keys(ui: &Ui, cx: &mut Cx<'_>) {
     if ctx.text_edit_focused() {
         ctx.data_mut(|d| d.insert_temp(id, true));
     }
-    if chrome::before(cx) || !ctx.memory(|m| m.allows_interaction(egui::LayerId::background())) {
+    let early = early(ui, cx);
+    if chrome::before(cx) && !early || !ctx.memory(|m| m.allows_interaction(egui::LayerId::background())) {
         return;
     }
     let ways = chrome::ways(cx);
     let numbers = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
-    let to = numbers.iter().zip(&ways).find(|(k, _)| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, **k))).map(|(_, w)| w.to);
+    let to = numbers.iter().filter(|_| !early).zip(&ways).find(|(k, _)| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, **k))).map(|(_, w)| w.to);
     if let Some(to) = to {
         chrome::go(ui, cx, to);
         return;
@@ -311,7 +341,7 @@ fn title(ui: &Ui, cx: &Cx<'_>, page: Page) -> (String, &'static str) {
         Page::Believers => "home.believers",
         Page::Letters => "letters.title",
         // Beside the contents the text has its name over it.
-        Page::Text(word, part) if !read::listed(ui) => return (read::name(cx, word, part), ""),
+        Page::Text(word, part) if !read::listed(ui, cx) => return (read::name(cx, word, part), ""),
         Page::Read | Page::Text(..) => "menu.read",
         Page::Plugins => "plugins.title",
         Page::Plug(n) => {
