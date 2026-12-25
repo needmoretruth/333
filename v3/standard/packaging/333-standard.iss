@@ -89,21 +89,6 @@ ko.CloseFirst=333 스탠다드가 열려 있습니다. 창을 닫은 뒤 확인�
 var
   WasOn: Boolean;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Code: Integer;
-begin
-  WasOn := RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '333-nano');
-  if FileExists(ExpandConstant('{app}\333-nano.exe')) then
-    Exec(ExpandConstant('{app}\333-nano.exe'), 'stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  Result := '';
-end;
-
-function NodeWasOn: Boolean;
-begin
-  Result := WasOn;
-end;
-
 // Whether a program of the app runs: Windows opens none that does for writing.
 function InUse(const Name: String): Boolean;
 var
@@ -118,6 +103,30 @@ begin
   except
     Result := True;
   end;
+end;
+
+// An update nobody saw goes on for some seconds after its installer: the new version
+// (333-standard --settle) stops the node and starts it again. Another one that begins
+// meanwhile, with no user to close anything, waits until that has ended.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code, Tries: Integer;
+begin
+  if WizardSilent then
+    for Tries := 1 to 100 do begin
+      if not InUse('333-standard.exe') then
+        Break;
+      Sleep(200);
+    end;
+  WasOn := RegValueExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '333-nano');
+  if FileExists(ExpandConstant('{app}\333-nano.exe')) then
+    Exec(ExpandConstant('{app}\333-nano.exe'), 'stop', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
+
+function NodeWasOn: Boolean;
+begin
+  Result := WasOn;
 end;
 
 // Started by the window (333-nano uninstall), both end on their own in a moment.
