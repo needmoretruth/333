@@ -232,7 +232,9 @@ fn nodes(proc: &Path, program: &Path) -> Vec<(PathBuf, u32, OsString)> {
         let [_, b"--home", home, .., b"run"] = words.as_slice() else { return None };
         let uid = std::fs::metadata(&dir).map(|m| std::os::unix::fs::MetadataExt::uid(&m)).ok()?;
         let home: &OsStr = std::os::unix::ffi::OsStrExt::from_bytes(home);
-        (exe == program).then(|| (dir, uid, home.to_owned()))
+        // One started before the last update says its file is gone.
+        let own = exe == program || exe.to_str().and_then(|e| e.strip_suffix(" (deleted)")).is_some_and(|e| Path::new(e) == program);
+        own.then(|| (dir, uid, home.to_owned()))
     };
     std::fs::read_dir(proc).into_iter().flatten().flatten().filter_map(|e| of(e.path())).collect()
 }
@@ -345,8 +347,11 @@ mod tests {
         nano("11", program, "/usr/bin/333-nano\0--home\0/home/sun/.333-nano\0uninstall\0yes\0");
         nano("12", Path::new("/home/sun/333-nano"), "333-nano\0--home\0/home/sun/.333-nano\0run\0");
         nano("13", Path::new("/usr/bin/sh"), "sh\0--home\0/\0run\0");
-        let found: Vec<OsString> = nodes(&proc, program).into_iter().map(|(_, _, home)| home).collect();
-        assert_eq!(found, ["/home/sun/my 333"]);
+        // One that still runs the version before an update.
+        nano("14", Path::new("/usr/bin/333-nano (deleted)"), "/usr/bin/333-nano\0--home\0/home/sun/old\0run\0");
+        let mut found: Vec<OsString> = nodes(&proc, program).into_iter().map(|(_, _, home)| home).collect();
+        found.sort();
+        assert_eq!(found, ["/home/sun/my 333", "/home/sun/old"]);
         std::fs::remove_dir_all(&proc).unwrap();
     }
 

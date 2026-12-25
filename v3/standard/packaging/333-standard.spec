@@ -43,6 +43,7 @@ if [ "$1" = 0 ]; then
 fi
 
 %files
+%dir /usr/share/doc/333-standard
 %license /usr/share/doc/333-standard/copyright
 %license /usr/share/doc/333-standard/LICENSE.*
 %license /usr/share/doc/333-standard/NOTICES.*

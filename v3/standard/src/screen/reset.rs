@@ -10,7 +10,7 @@ use crate::link::Order;
 use crate::reset::{Ask, Change, Facts, Name, Over, Which};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, banner, button, card, copy, danger_button, divider, note, option, para, quiet_button, section, wait_run};
+use crate::ui::widgets::{self, banner, button, card, danger_button, divider, edge_button, note, option, para, quiet_button, section, wait_run};
 use egui::{FontFamily, FontId, Id, Label, RichText, Ui, text::LayoutJob};
 use n333_modkit::Way;
 use n333_modkit::kept::Place;
@@ -27,6 +27,8 @@ struct Picked {
     backups: bool,
     /// The question that is up: the first or the second.
     asking: u8,
+    /// How often the settings had been set back when the page was opened.
+    settled: u32,
 }
 
 fn id() -> Id {
@@ -90,7 +92,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
                 }
                 let about = format!("{}.about", key(which));
                 if setting(ui, cx, tr(lang, key(which)), tr(lang, &about), |ui| button(ui, &t, tr(lang, "reset.see"), false, true).clicked()) {
-                    pick(ui, Picked { which: Some(which), ..Picked::default() });
+                    pick(ui, Picked { which: Some(which), settled: cx.snap.reset.settled, ..Picked::default() });
                     pages::to_top(ui);
                 }
             }
@@ -172,16 +174,16 @@ fn named(cx: &Cx<'_>, key: &str) -> String {
     if !own.is_empty() {
         return tr(cx.lang, own).into();
     }
-    if let Some((module, of)) = key.strip_prefix("mod.").and_then(|k| k.split_once('.')) {
-        return format!("{}: {of}", super::modules::called(cx, module));
-    }
-    key.into()
+    let Some((module, of)) = key.strip_prefix("mod.").and_then(|k| k.split_once('.')) else { return key.into() };
+    let own = if (module, of) == ("update", "auto") { "update.auto".into() } else { format!("tools.set.{module}.{of}") };
+    let word = tr(cx.lang, &own);
+    format!("{}: {}", super::modules::called(cx, module), if word == own { of } else { word })
 }
 
-/// A value as the window says it.
-fn value(lang: Lang, v: &str) -> String {
+/// A value of `key` as the window says it: a module without one has its own.
+fn value(lang: Lang, key: &str, v: &str) -> String {
     match v {
-        "" => tr(lang, "reset.none").into(),
+        "" => tr(lang, if key.starts_with("mod.") { "reset.default" } else { "reset.none" }).into(),
         "on" | "true" | "yes" => tr(lang, "reset.on").into(),
         "off" | "false" | "no" => tr(lang, "reset.off").into(),
         v => v.replace('\n', ", "),
@@ -190,19 +192,22 @@ fn value(lang: Lang, v: &str) -> String {
 
 fn settings(ui: &mut Ui, cx: &mut Cx<'_>, f: &Facts, p: Picked) {
     let (lang, t) = (cx.lang, cx.t);
-    let done = cx.snap.reset.settled > 0 && f.changes.is_empty();
+    let done = cx.snap.reset.settled > p.settled;
     if done {
         ui.add_space(16.0);
-        banner(ui, &t, |ui| note(ui, RichText::new(tr(lang, "reset.settings.done")).size(t.look.text).color(t.ink)));
+        note(ui, RichText::new(tr(lang, "reset.settings.done")).family(strong()).size(t.look.text).color(t.ink));
+    } else {
+        section(ui, &t, tr(lang, "reset.goes_back"));
+        card(ui, &t, |ui| {
+            for [key, now, first] in &f.changes as &[Change] {
+                fact(ui, cx, &named(cx, key), "", |ui| {
+                    para(ui, &t, &say(lang, "reset.change", &[&value(lang, key, now), &value(lang, key, first)]));
+                });
+                divider(ui, &t);
+            }
+            fact(ui, cx, tr(lang, "reset.look"), "", |ui| para(ui, &t, tr(lang, "reset.look.about")));
+        });
     }
-    section(ui, &t, tr(lang, "reset.goes_back"));
-    card(ui, &t, |ui| {
-        for [key, now, first] in &f.changes as &[Change] {
-            fact(ui, cx, &named(cx, key), "", |ui| para(ui, &t, &say(lang, "reset.change", &[&value(lang, now), &value(lang, first)])));
-            divider(ui, &t);
-        }
-        fact(ui, cx, tr(lang, "reset.look"), "", |ui| para(ui, &t, tr(lang, "reset.look.about")));
-    });
     section(ui, &t, tr(lang, "reset.stays"));
     let way = match cx.snap.way.as_ref().map(|w| &w.way) {
         Some(Way::Tor(_) | Way::Held(Some(_))) => "way.tor",
@@ -219,6 +224,9 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>, f: &Facts, p: Picked) {
         pages::open(ui, Page::Way);
     }
     ui.add_space(24.0);
+    if done {
+        return;
+    }
     let words = ["reset.settings.sure", "reset.settings.sure.about", "reset.settings.go"].map(|k| tr(lang, k).to_string());
     press(ui, cx, p, "reset.settings", &words, Ask::Settings);
 }
@@ -230,19 +238,21 @@ fn all(ui: &mut Ui, cx: &mut Cx<'_>, f: &Facts, p: Picked) {
     section(ui, &t, tr(lang, "reset.goes"));
     card(ui, &t, |ui| folder(ui, cx, f));
     let p = data(ui, cx, f, p);
-    let place = f.folder.as_ref().map(|d| d.1.display().to_string()).unwrap_or_default();
-    let words = [tr(lang, "reset.all.sure").to_string(), say(lang, lost(f, p, "reset.all.sure"), &[&place]), tr(lang, "reset.all.go").into()];
+    let words = ["reset.all.sure", lost(f, p, true), "reset.all.go"].map(|k| tr(lang, k).to_string());
     press(ui, cx, p, "reset.all", &words, Ask::All { backups: p.backups });
 }
 
-/// The key of what a person loses: with a name nothing brings back, or not.
-fn lost(f: &Facts, p: Picked, key: &str) -> &'static str {
-    let gone = !f.names.is_empty() && (p.backups || !f.backed());
-    match (key, gone) {
-        ("reset.all.sure", false) => "reset.all.sure.about",
-        ("reset.all.sure", true) => "reset.all.sure.lost",
-        (_, false) => "reset.app.sure.data",
-        (_, true) => "reset.app.sure.lost",
+/// The key of what a person loses with the data, `all` of it or with the app: a name
+/// that nothing on this computer brings back, one whose backup stays, or none.
+fn lost(f: &Facts, p: Picked, all: bool) -> &'static str {
+    let gone = p.backups || f.names.iter().any(|n| n.place == Place::Nowhere);
+    match (f.names.is_empty(), gone, all) {
+        (true, _, true) => "reset.all.sure.none",
+        (true, _, false) => "reset.app.sure.none",
+        (_, true, true) => "reset.all.sure.lost",
+        (_, true, false) => "reset.app.sure.lost",
+        (_, false, true) => "reset.all.sure.kept",
+        (_, false, false) => "reset.app.sure.kept",
     }
 }
 
@@ -418,7 +428,7 @@ fn app(ui: &mut Ui, cx: &mut Cx<'_>, f: &Facts, mut p: Picked) {
 
 fn sure(ui: &mut Ui, cx: &mut Cx<'_>, f: &Facts, p: Picked) {
     let lang = cx.lang;
-    let body = if p.data { lost(f, p, "reset.app.sure") } else { "reset.app.sure.about" };
+    let body = if p.data { lost(f, p, false) } else { "reset.app.sure.about" };
     let words = ["reset.app.sure", body, "reset.app.go"].map(|k| tr(lang, k).to_string());
     press(ui, cx, p, "reset.app", &words, Ask::App { data: p.data, backups: p.backups });
 }
@@ -443,7 +453,8 @@ fn code(ui: &mut Ui, cx: &Cx<'_>, what: &str) {
     ui.add_space(8.0);
     ui.add(Label::new(RichText::new(what).monospace().size(t.look.meta).color(t.ink)).wrap());
     ui.add_space(8.0);
-    copy(ui, &t, what, (tr(lang, "copy"), tr(lang, "copied")));
+    // Its word stands under the text, not a button's width in.
+    widgets::copy_by(ui, what, (tr(lang, "copy"), tr(lang, "copied")), |ui, text| edge_button(ui, &t, text));
 }
 
 // ---- asking, and what came of it ----
@@ -500,10 +511,24 @@ fn failed(ui: &mut Ui, cx: &Cx<'_>, which: Which) {
     });
 }
 
-/// The whole window while the home or the app goes, and after.
+/// The whole window while the home or the app goes, and after: where the page stood.
 pub fn alone(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let whole = ui.available_width();
+    let width = whole.min(cx.t.look.page_width);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space((whole - width) / 2.0);
+        ui.vertical(|ui| {
+            ui.set_width(width);
+            ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, 0.0);
+            ui.add_space(if whole > width { 108.0 } else { 40.0 });
+            gone(ui, cx);
+        });
+    });
+}
+
+fn gone(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(40.0);
     let Some(over) = cx.snap.reset.over.clone() else {
         let app = cx.snap.reset.doing == Some(Which::App);
         title(ui, cx, tr(lang, if app { "reset.app.doing" } else { "reset.all.doing" }));
