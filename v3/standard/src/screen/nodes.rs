@@ -196,7 +196,7 @@ fn more(ui: &mut Ui, cx: &mut Cx<'_>) {
     card(ui, &t, |ui| {
         ui.add_space(16.0);
         if adding {
-            if !name::searching(ui, cx, true) {
+            if !name::searching(ui, cx, false) {
                 para(ui, &t, tr(lang, "nodes.adding"));
                 ui.add_space(12.0);
                 widgets::wait_run(ui, &t);

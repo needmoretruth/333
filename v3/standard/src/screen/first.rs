@@ -270,10 +270,10 @@ pub(super) fn foot(ui: &mut Ui, cx: &Cx<'_>) {
 
 fn bar(ui: &mut Ui, cx: &Cx<'_>, foot: Foot) {
     let (lang, t) = (cx.lang, cx.t);
-    if running(cx, KIND) && name::searching(ui, cx, false) {
+    if running(cx, KIND) && name::searching(ui, cx, true) {
         return;
     }
-    if !running(cx, KIND) && ended(cx, KIND).is_some_and(|d| !d.ok) {
+    if !running(cx, KIND) && wrong(cx, KIND).is_some() {
         failed(ui, cx, KIND, "first.failed");
         ui.add_space(4.0);
     }
@@ -353,7 +353,7 @@ fn names(ui: &mut Ui, cx: &Cx<'_>, saved: &Saved, choice: &mut Option<Choice>) {
 /// Going on with the saved name `name`: the way to connect and the button.
 fn go_on(ui: &mut Ui, cx: &Cx<'_>, name: &str) -> Option<Entry> {
     let (lang, t) = (cx.lang, cx.t);
-    let asked = way::first(ui, cx);
+    let asked = way::first(ui, cx, false);
     let mut invite = String::new();
     if ended(cx, RESTORE).is_some_and(|d| !d.ok) {
         failed(ui, cx, RESTORE, "first.restore.failed");
@@ -394,7 +394,7 @@ fn given(ui: &Ui, pick: Pick) -> Entry {
 /// buttons of Tor's own panel), the name under `title`; an invitation and a backup under it.
 fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool, title: &str) -> Option<Entry> {
     let (lang, t) = (cx.lang, cx.t);
-    let asked = way::first(ui, cx);
+    let asked = way::first(ui, cx, making);
     let threes = name::pick(ui, cx, title);
     let mut entry = None;
     if making {
@@ -418,7 +418,7 @@ fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool, title: &str) -> Option<Entry> {
         if button(ui, &t, tr(lang, "first.other"), false, true).clicked() {
             ui.data_mut(|d| d.insert_temp(other_id(), true));
         }
-    } else if let Some(e) = others(ui, cx, making, picked(&asked)) {
+    } else if let Some(e) = ui.add_enabled_ui(!making, |ui| others(ui, cx, making, picked(&asked))).inner {
         entry = Some(e);
     }
     let entry = entry.map(|e| Entry { threes: if e.backup.is_some() { 0 } else { threes }, ..e });
@@ -580,10 +580,15 @@ fn network_fields(ui: &mut Ui, cx: &Cx<'_>, busy: bool, texts: &mut [String; 4],
     (enter, begin)
 }
 
+/// The job of kind `kind` that failed; a search its user left did not.
+fn wrong<'a>(cx: &'a Cx<'_>, kind: &str) -> Option<&'a Done> {
+    ended(cx, kind).filter(|d| !d.ok && !d.said.contains(tr(Lang::En, "nano.name.quit")))
+}
+
 /// Why the job of kind `kind` failed, under the heading `title`, if it did.
 fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str, title: &str) {
     let (lang, t) = (cx.lang, cx.t);
-    if let Some(d) = ended(cx, kind).filter(|d| !d.ok) {
+    if let Some(d) = wrong(cx, kind) {
         ui.add_space(12.0);
         ui.add(Label::new(RichText::new(tr(lang, title)).family(strong()).size(t.look.meta).color(t.bad)).selectable(false));
         ui.add(Label::new(RichText::new(crate::catalog::from_nano(lang, &d.said)).size(t.look.meta).color(t.bad)).wrap());

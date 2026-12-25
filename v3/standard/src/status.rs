@@ -279,9 +279,15 @@ impl Status {
     }
 
     /// Puts this node's own names in the order its home has them, `own`: the first is
-    /// the one the window calls its user by.
+    /// the one the window calls its user by. While a name moves, the home and the node
+    /// know it by different names for a moment: it keeps its place, so that no other
+    /// node's name is shown, and copied, as the user's.
     pub fn in_order(&mut self, own: &[String]) {
-        let at = |n: &Name| own.iter().position(|o| *o == n.id).unwrap_or(own.len());
+        let moved: Vec<String> = self.names.iter().filter(|n| n.own && !own.contains(&n.id)).map(|n| n.id.clone()).collect();
+        let gone = |id: &String| !self.names.iter().any(|n| n.own && n.id == *id);
+        let free: Vec<usize> = own.iter().enumerate().filter(|(_, id)| gone(id)).map(|(i, _)| i).collect();
+        let place = |id: &String| own.iter().position(|o| o == id).or_else(|| free.get(moved.iter().position(|m| m == id)?).copied());
+        let at = |n: &Name| place(&n.id).unwrap_or(own.len());
         if own.len() > 1 && !self.names.iter().filter(|n| n.own).map(at).is_sorted() {
             Arc::make_mut(&mut self.names).sort_by_key(|n| if n.own { at(n) } else { own.len() });
         }
@@ -401,6 +407,22 @@ mod tests {
         module-problem meet cannot listen\nmodule-notice meet listening\nmodule-value meet listening 10.0.0.1:3330\nsomething-new 1\n\
         tags counted=40 tagged=12 estimate=4000 places=1 words=1\ntag-affiliation CN-3 count=5 share=12.5 weight=500\n\
         tag-affiliation none count=35 share=87.5 weight=3500\ntag-message TRUTH count=7 share=17.5 weight=700\n";
+
+    #[test]
+    fn the_first_name_stays_first_while_it_moves() {
+        let first = |ids: &[&str], own: &[&str]| {
+            let lines: String = ids.iter().map(|id| format!("identity {id} local=1 standing=1\n")).collect();
+            let mut s = Status::parse(&lines);
+            s.in_order(&own.iter().map(ToString::to_string).collect::<Vec<_>>());
+            s.names.iter().map(|n| n.id.clone()).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(first(&["333b", "333a"], &["333a", "333b"]), "333a 333b");
+        // The node goes by the new name already, the home was read before; and the other way round.
+        assert_eq!(first(&["333b", "333new", "333c"], &["333a", "333b", "333c"]), "333new 333b 333c");
+        assert_eq!(first(&["333b", "333a", "333c"], &["333new", "333b", "333c"]), "333a 333b 333c");
+        // One more node comes last.
+        assert_eq!(first(&["333new", "333b", "333a"], &["333a", "333b"]), "333a 333b 333new");
+    }
 
     #[test]
     fn an_answer_reads_into_its_parts() {
