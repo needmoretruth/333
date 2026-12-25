@@ -477,8 +477,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, page: Page) {
     let right = Rect::from_min_max(pos2(all.left() + LIST + APART, all.top()), all.max);
     let mut main = ui.new_child(UiBuilder::new().id_salt(("settings-group", now)).max_rect(right).layout(Layout::top_down(Align::Min)));
     main.spacing_mut().item_spacing = vec2(tokens::GAP, 0.0);
-    // A look with large heads has said the connection's name already.
-    if t.look.heads == Heads::Card || now != Group::Connection || open.is_none() {
+    if t.look.heads != Heads::Card && now == Group::Connection {
+        super::heads::show(&mut main, cx, Page::Set(now), now.name());
+        main.add_space(tokens::GAP);
+    } else {
         main.add_space(3.0);
         let title = RichText::new(tr(cx.lang, now.name())).family(strong()).size(22.0).color(t.ink);
         widgets::row(&mut main, 36.0, |ui| super::named(ui, cx, now.explained(), title), |_| ());

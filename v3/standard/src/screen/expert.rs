@@ -244,7 +244,8 @@ pub(super) fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
         n => format!("{} {}", say(lang, "set.unsaved", &[&count(lang, n as u64)]), tr(lang, "set.apply.note")),
     };
     let (mut undo, mut apply) = (false, false);
-    let place = egui::Rect::from_x_y_ranges(super::settings::under(ui), ui.available_rect_before_wrap().y_range());
+    let (whole, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), t.look.control), egui::Sense::hover());
+    let place = egui::Rect::from_x_y_ranges(super::settings::under(ui), whole.y_range());
     let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(place));
     widgets::row(
         &mut ui,
