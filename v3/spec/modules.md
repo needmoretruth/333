@@ -316,7 +316,8 @@ person's own folder and in their list of apps, without a password. A node alone 
 handed on as `333-<version>-nano-linux-<arch>`: `333-nano` and its released modules.
 
 What goes in is chosen by name, never by leaving things out: the programs, the
-modules of the signed manifest, the board images, the notices. A file of any other
+modules of the signed manifest, the board images, the plugins 333 makes (`plugins.md`,
+section 9), the notices. A file of any other
 name in the app's folder is not read, and nothing of the node's home is. The same
 app makes the same bytes on every computer, and an app that was handed on makes
 them again.

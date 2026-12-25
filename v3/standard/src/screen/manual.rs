@@ -9,6 +9,7 @@
 
 use super::Cx;
 use super::figures;
+use super::settings::{self, Group};
 use crate::catalog::{Lang, tr};
 use crate::manual::{self, Block, Page, Section, Span};
 use crate::ui::fonts::{medium, strong};
@@ -285,20 +286,26 @@ pub fn window(ui: &mut Ui, cx: &mut Cx<'_>) {
         let whole = (CONTENTS + 56.0 + LINE).min(room);
         let left = ui.max_rect().left() + begin.unwrap_or((ui.available_width() - whole) / 2.0);
         let bottom = ui.max_rect().bottom();
-        out(ui, cx, &r, at, true);
+        out(ui, cx, at, true);
         let under = ui.cursor().top();
         let list = Rect::from_min_max(pos2(left - 12.0, under), pos2(left + CONTENTS, bottom));
         let text = Rect::from_min_max(pos2(left + CONTENTS + 56.0, under), pos2(left + whole, bottom));
         let mut side = ui.new_child(UiBuilder::new().id_salt("manual-list").max_rect(list));
+        // The field stands still over what it found.
+        let sides = Frame::new().inner_margin(Margin { left: 12, right: 12, top: 0, bottom: 0 });
+        sides.show(&mut side, |ui| finder(ui, cx));
         scroll(&mut side, "contents", |ui| {
-            Frame::new().inner_margin(Margin { left: 12, right: 12, top: 0, bottom: 0 }).show(ui, |ui| contents(ui, cx, at, false));
+            sides.show(ui, |ui| contents(ui, cx, at, false));
         });
         let mut main = ui.new_child(UiBuilder::new().id_salt("manual-text").max_rect(text));
         scroll(&mut main, ("page", at.visit), |ui| page(ui, cx, at, true));
     } else {
         let side = super::side(ctx.content_rect().width());
         let sides = Frame::new().inner_margin(Margin { left: side, right: side, top: 0, bottom: 0 });
-        out(ui, cx, &r, at, false);
+        out(ui, cx, at, false);
+        if at.page.is_none() {
+            sides.show(ui, |ui| finder(ui, cx));
+        }
         scroll(ui, ("page", at.visit), |ui| {
             sides.show(ui, |ui| page(ui, cx, at, false));
         });
@@ -312,31 +319,22 @@ fn scroll(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, add: impl F
     });
 }
 
-/// The bar of every page, with the ways out of the manual.
-fn out(ui: &mut Ui, cx: &Cx<'_>, r: &Reader, at: At, listed: bool) {
-    let mut to = None;
+/// The bar of every page: the way back, and to the contents where they are not beside it.
+fn out(ui: &mut Ui, cx: &Cx<'_>, at: At, listed: bool) {
+    let mut contents = false;
     let right = |ui: &mut Ui, cx: &Cx<'_>| {
-        ui.spacing_mut().item_spacing.x = tokens::GAP;
-        // With one step back already leading out, a second way out says nothing.
-        if r.been.len() > 1 && quiet_button(ui, &cx.t, tr(cx.lang, "manual.leave")).clicked() {
-            to = Some(true);
-        }
-        if !listed && at.page.is_some() && quiet_button(ui, &cx.t, tr(cx.lang, "manual.contents")).clicked() {
-            to = Some(false);
-        }
+        contents = !listed && at.page.is_some() && quiet_button(ui, &cx.t, tr(cx.lang, "manual.contents")).clicked();
     };
     if super::pages::bar_with(ui, cx, tr(cx.lang, "manual.title"), |_, _| (), right) {
         back(ui.ctx(), false);
     }
-    match to {
-        Some(true) => back(ui.ctx(), true),
-        Some(false) => go(ui.ctx(), None, 0),
-        None => {}
+    if contents {
+        go(ui.ctx(), None, 0);
     }
 }
 
 /// The page (`listed`: its contents stand beside it).
-fn page(ui: &mut Ui, cx: &Cx<'_>, at: At, listed: bool) {
+fn page(ui: &mut Ui, cx: &mut Cx<'_>, at: At, listed: bool) {
     ui.add_space(4.0);
     let shown = if listed { Some(at.page.unwrap_or(0)) } else { at.page };
     match shown {
@@ -389,18 +387,23 @@ fn sought(ctx: &Context) {
     ctx.request_repaint();
 }
 
-/// The contents: a search, and the pages by their part, or what the search
-/// found. `whole` when they are the page, not a column beside it.
-fn contents(ui: &mut Ui, cx: &Cx<'_>, at: At, whole: bool) {
-    let (lang, t) = (cx.lang, cx.t);
+/// The field that searches the manual.
+fn finder(ui: &mut Ui, cx: &Cx<'_>) {
     ui.add_space(8.0);
     let mut query = ui.data(|d| d.get_temp::<Reader>(reader_id())).unwrap_or_default().query;
     let width = ui.available_width().min(LINE);
-    if widgets::search(ui, &t, Id::unique("manual-search"), &mut query, tr(lang, "manual.search"), width).changed() {
+    if widgets::search(ui, &cx.t, Id::unique("manual-search"), &mut query, tr(cx.lang, "manual.search"), width).changed() {
         ui.data_mut(|d| d.get_temp_mut_or_default::<Reader>(reader_id()).query.clone_from(&query));
     }
+    ui.add_space(8.0);
+}
+
+/// The contents: the pages by their part, or what the search found. `whole` when they are
+/// the page, not a column beside it.
+fn contents(ui: &mut Ui, cx: &mut Cx<'_>, at: At, whole: bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    let query = ui.data(|d| d.get_temp::<Reader>(reader_id())).unwrap_or_default().query;
     if !query.trim().is_empty() {
-        ui.add_space(12.0);
         ui.scope(|ui| {
             ui.set_max_width(ui.available_width().min(LINE));
             found(ui, cx, &query, whole);
@@ -496,9 +499,93 @@ fn entry(ui: &mut Ui, t: &Tokens, name: &str, here: bool) -> bool {
     r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
-/// What the search found: the heading, its page, and the words around it.
-fn found(ui: &mut Ui, cx: &Cx<'_>, query: &str, whole: bool) {
+/// The pages of the menu the search knows, by their names there.
+const MENU: [(super::pages::Page, &str); 6] = [
+    (super::pages::Page::Read, "menu.read"),
+    (super::pages::Page::Plugins, "plugins.title"),
+    (super::pages::Page::Letters, "letters.title"),
+    (super::pages::Page::Believers, "home.believers"),
+    (super::pages::Page::Nodes, "nodes.title"),
+    (super::pages::Page::Settings, "home.settings"),
+];
+
+/// Where a line of the search leads out of the manual.
+#[derive(Clone, Copy)]
+enum Door {
+    /// A page of the menu.
+    Menu(super::pages::Page),
+    /// A writing beside the Scripture.
+    Writing(&'static str),
+    /// Where something is set.
+    Set(Group, &'static str),
+}
+
+/// What of the window itself is called `query`: its name, the line under it, and the way.
+fn doors(cx: &Cx<'_>, query: &str) -> Vec<(String, String, Door)> {
+    let lang = cx.lang;
+    let mut out = Vec::new();
+    for (page, key) in MENU {
+        if super::pages::there(cx, page) && settings::answered(lang, key, query) {
+            out.push((tr(lang, key).to_string(), String::new(), Door::Menu(page)));
+        }
+    }
+    if cx.has("scripture") {
+        for word in crate::writings::others() {
+            let key = format!("read.{word}");
+            if settings::answered(lang, &key, query) {
+                out.push((tr(lang, &key).to_string(), tr(lang, "menu.read").to_string(), Door::Writing(word)));
+            }
+        }
+    }
+    for (key, group) in settings::known(cx, query) {
+        let (name, of) = (tr(lang, key), tr(lang, group.name()));
+        let under = if name == of { tr(lang, "home.settings").to_string() } else { format!("{} > {of}", tr(lang, "home.settings")) };
+        out.push((name.to_string(), under, Door::Set(group, key)));
+    }
+    out
+}
+
+/// The ways out of the manual to what is itself called `query`: who looks for the Scripture
+/// wants to read it.
+fn ways(ui: &mut Ui, cx: &mut Cx<'_>, all: Vec<(String, String, Door)>) {
     let (lang, t) = (cx.lang, cx.t);
+    if all.is_empty() {
+        return;
+    }
+    let mut to = None;
+    widgets::section(ui, &t, tr(lang, "manual.go"));
+    card(ui, &t, |ui| {
+        for (i, (name, under, door)) in all.iter().enumerate() {
+            if i > 0 {
+                divider(ui, &t);
+            }
+            let item = widgets::Item::new(name);
+            if (if under.is_empty() { item } else { item.about(under) }).open(ui, &t) {
+                to = Some(*door);
+            }
+        }
+    });
+    widgets::section(ui, &t, tr(lang, "manual.title"));
+    match to {
+        Some(Door::Menu(page)) => super::pages::go(ui, cx, page),
+        Some(Door::Writing(word)) => {
+            leave(ui.ctx());
+            super::read::open(ui, word, 0);
+        }
+        Some(Door::Set(group, key)) => {
+            leave(ui.ctx());
+            settings::seek(ui, group, key);
+        }
+        None => {}
+    }
+}
+
+/// What the search found: what of the window is called so, then in the manual the heading,
+/// its page, and the words around it.
+fn found(ui: &mut Ui, cx: &mut Cx<'_>, query: &str, whole: bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    let all = doors(cx, query);
+    ways(ui, cx, all);
     let hits = manual::search(lang, query);
     let all = manual::pages(lang);
     if hits.is_empty() {
@@ -610,7 +697,7 @@ fn table(ui: &mut Ui, t: &Tokens, rows: &[[Vec<Span>; 2]]) -> Option<String> {
 }
 
 /// Words in their styles, wrapped; the link pressed in them, if one was.
-fn rich(ui: &mut Ui, t: &Tokens, spans: &[Span], (size, leading): (f32, f32), ink: egui::Color32) -> Option<String> {
+pub(super) fn rich(ui: &mut Ui, t: &Tokens, spans: &[Span], (size, leading): (f32, f32), ink: egui::Color32) -> Option<String> {
     let mut job = LayoutJob::default();
     // Where each link's letters are.
     let mut links: Vec<(usize, usize, &str, &str)> = Vec::new();

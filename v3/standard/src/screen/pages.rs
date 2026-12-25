@@ -26,10 +26,16 @@ pub(super) enum Page {
     Letters,
     /// The Scripture and the other writings.
     Read,
-    /// One of them: the share module's word for it, and the book of the Scripture.
+    /// One of them by its word ([`crate::writings`]), and the page of the Scripture.
     Text(&'static str, Option<usize>),
     /// The plugins.
     Plugins,
+    /// One of them, by a number of its id ([`plugins::number`]).
+    Plug(u64),
+    /// Making one.
+    Make,
+    /// What the app comes with and can do without.
+    Features,
     /// The settings: in a narrow window their groups alone.
     Settings,
     /// One group of the settings.
@@ -141,7 +147,8 @@ pub(super) fn to_top(ui: &Ui) {
 pub(super) const fn root(page: Page) -> Page {
     match page {
         Page::Text(..) => Page::Read,
-        Page::Set(_) | Page::Backup | Page::Move | Page::Files | Page::Apart | Page::Reset(_) | Page::Tools => Page::Settings,
+        Page::Plug(_) | Page::Make => Page::Plugins,
+        Page::Features | Page::Set(_) | Page::Backup | Page::Move | Page::Files | Page::Apart | Page::Reset(_) | Page::Tools => Page::Settings,
         page => page,
     }
 }
@@ -153,6 +160,8 @@ const fn over(page: Page) -> Page {
         Page::Reset(_) => Page::Set(Group::Reset),
         Page::Tools => Page::Set(Group::Expert),
         Page::Text(..) => Page::Read,
+        Page::Plug(_) | Page::Make => Page::Plugins,
+        Page::Features => Page::Set(Group::General),
         Page::Set(_) => Page::Settings,
         _ => Page::Main,
     }
@@ -161,7 +170,7 @@ const fn over(page: Page) -> Page {
 /// Whether `page` can be opened: a plugin or the user may have taken it away.
 pub(super) fn there(cx: &Cx<'_>, page: Page) -> bool {
     match page {
-        Page::Read | Page::Text(..) => carried(cx) && cx.has("scripture"),
+        Page::Read | Page::Text(..) => cx.has("scripture"),
         // A computer kept without the internet has no node, and signs on its first screen.
         Page::Nodes => !cx.snap.offline,
         Page::Believers => cx.has("believers") && !cx.snap.offline,
@@ -169,6 +178,7 @@ pub(super) fn there(cx: &Cx<'_>, page: Page) -> bool {
         Page::Files | Page::Apart => files::there(cx) && !cx.snap.offline,
         Page::Tools => *cx.expert && cx.has("expert"),
         Page::Set(g) => g.there(cx),
+        Page::Plug(n) => cx.snap.plugins.plan.plugins.iter().any(|p| plugins::number(&p.entry.id) == n),
         Page::Own(n) => cx.snap.plugins.plan.screens.iter().any(|s| s.place == "page" && own(&s.path) == n),
         _ => true,
     }
@@ -185,7 +195,7 @@ pub(super) fn current(ui: &Ui, cx: &Cx<'_>) -> Page {
 pub(super) fn widest(ui: &Ui, cx: &Cx<'_>) -> f32 {
     match current(ui, cx) {
         Page::Letters => ROWS.max(letters::WIDTH),
-        Page::Text(..) => cx.t.look.page_width,
+        Page::Read | Page::Text(..) => read::WIDTH,
         Page::Settings | Page::Set(_) => super::settings::WIDTH,
         _ => ROWS,
     }
@@ -235,7 +245,7 @@ fn left(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
 /// else to the visit before, scrolled as it was.
 pub(super) fn back(ui: &Ui, cx: &mut Cx<'_>) {
     let page = current(ui, cx);
-    if page == Page::Letters && letters::close(ui) {
+    if page == Page::Letters && letters::close(ui) || matches!(page, Page::Text(..)) && read::close(ui) {
         return;
     }
     left(ui, cx, page);
@@ -300,9 +310,17 @@ fn title(ui: &Ui, cx: &Cx<'_>, page: Page) -> (String, &'static str) {
         Page::Nodes => "nodes.title",
         Page::Believers => "home.believers",
         Page::Letters => "letters.title",
-        Page::Read => "menu.read",
-        Page::Text(word, part) => return (read::name(ui, cx, word, part), ""),
+        // Beside the contents the text has its name over it.
+        Page::Text(word, part) if !read::listed(ui) => return (read::name(cx, word, part), ""),
+        Page::Read | Page::Text(..) => "menu.read",
         Page::Plugins => "plugins.title",
+        Page::Plug(n) => {
+            let p = cx.snap.plugins.plan.plugins.iter().find(|p| plugins::number(&p.entry.id) == n);
+            let name = p.map(|p| p.opened.as_ref().map_or_else(|_| p.entry.id.clone(), |o| o.manifest.name.get(lang.code()).to_string()));
+            return (name.unwrap_or_default(), "");
+        }
+        Page::Make => "plugins.make.title",
+        Page::Features => "plugins.features",
         Page::Settings => "home.settings",
         // Beside its list the group has its name over what it holds.
         Page::Set(_) if super::settings::listed(ui) => "home.settings",
@@ -330,7 +348,12 @@ pub fn bar(ui: &mut Ui, cx: &mut Cx<'_>) {
     // A look with large heads has the name on the page itself.
     let name = if cx.t.look.heads != Heads::Card && headed(ui, page).is_some() { String::new() } else { name };
     let mark = |ui: &mut Ui, cx: &Cx<'_>| manual::mark(ui, cx, key);
-    if bar_with(ui, cx, &name, mark, |_, _| ()) {
+    let right = |ui: &mut Ui, cx: &Cx<'_>| {
+        if matches!(page, Page::Text(..)) {
+            read::door(ui, cx);
+        }
+    };
+    if bar_with(ui, cx, &name, mark, right) {
         back(ui, cx);
     }
 }
@@ -396,9 +419,10 @@ fn body(ui: &mut Ui, cx: &mut Cx<'_>, page: Page) {
         Page::Files => files::show(ui, cx),
         Page::Apart => apart::show(ui, cx),
         Page::Reset(which) => reset::show(ui, cx, which),
-        Page::Read => read::list(ui, cx),
-        Page::Text(word, part) => read::show(ui, cx, word, part),
-        Page::Plugins => plugins::show(ui, cx),
+        Page::Read => read::show(ui, cx, None),
+        Page::Text(word, part) => read::show(ui, cx, Some((word, part.unwrap_or(0)))),
+        Page::Plugins | Page::Plug(_) | Page::Make => plugins::show(ui, cx, page),
+        Page::Features => plugins::features(ui, cx),
         Page::Tools => tools::show(ui, cx),
         Page::Own(n) => added(ui, cx, n),
         // The first screen of a computer without the internet is a page of rows.
@@ -430,6 +454,8 @@ pub(super) fn called(word: &str) -> Option<Page> {
     Some(match word {
         "home" => Page::Main,
         "plugins" => Page::Plugins,
+        "make" => Page::Make,
+        "features" => Page::Features,
         "settings" => Page::Settings,
         "believers" => Page::Believers,
         "nodes" | "node" => Page::Nodes,
@@ -443,6 +469,7 @@ pub(super) fn called(word: &str) -> Option<Page> {
         "reset-all" => Page::Reset(Which::All),
         "uninstall" => Page::Reset(Which::App),
         "tools" => Page::Tools,
+        _ if word.starts_with("plugin-") => Page::Plug(plugins::number(&word["plugin-".len()..])),
         _ => Page::Set(Group::called(word)?),
     })
 }

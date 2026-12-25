@@ -160,13 +160,14 @@ const fn deep(key: &'static str) -> Place {
 
 /// Everything that can be set, in the order it is found in. The other words people have
 /// for one are in the catalogue under `find.` and its key.
-const PLACES: [Place; 54] = [
+const PLACES: [Place; 55] = [
     at(Group::General, "home.lang"),
     at(Group::General, "theme"),
     at(Group::General, "way.node"),
     at(Group::General, "button.restart"),
     at(Group::General, "mod.mail"),
     at(Group::General, "letters.set.tell"),
+    at(Group::General, "plugins.features"),
     at(Group::Connection, "way.title"),
     at(Group::Connection, "way.direct"),
     at(Group::Connection, "way.tor"),
@@ -368,6 +369,21 @@ fn found(cx: &Cx<'_>, query: &str) -> Vec<&'static Place> {
     let mut hits = find(cx.lang, query);
     hits.retain(|p| there(cx, p));
     hits
+}
+
+/// How many of the settings the manual's search shows.
+const LED: usize = 4;
+
+/// Whether `key` is what `query` looks for: its name has it, or one of its other words
+/// does (`find.KEY` of the catalogue).
+pub(super) fn answered(lang: Lang, key: &str, query: &str) -> bool {
+    let query = plain(query);
+    !query.is_empty() && answers(lang, key, &query).is_some()
+}
+
+/// The settings `query` finds, for the search of the manual: the key of each and its group.
+pub(super) fn known(cx: &Cx<'_>, query: &str) -> Vec<(&'static str, Group)> {
+    found(cx, &plain(query)).into_iter().filter(|p| !p.expert).take(LED).map(|p| (p.key, p.group)).collect()
 }
 
 /// What the field found; a press goes there.

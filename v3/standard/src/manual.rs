@@ -50,9 +50,12 @@ macro_rules! page {
     };
 }
 
+/// How the Scripture is read; in English where it has no text of its own yet.
+const SCRIPTURE: Source = ("scripture", [include_str!("../manual/en/scripture.md"), include_str!("../manual/ko/scripture.md"), "", "", "", "", "", "", "", ""]);
+
 /// The pages in reading order, under the catalogue key of their part.
 const PARTS: [(&str, &[Source]); 4] = [
-    ("manual.part.start", &[page!("what"), page!("prayer"), page!("believer")]),
+    ("manual.part.start", &[page!("what"), page!("prayer"), page!("believer"), SCRIPTURE]),
     (
         "manual.part.computer",
         &[page!("connection"), page!("running"), page!("name"), page!("backup"), page!("offline"), page!("tags"), page!("machine"), page!("reset")],
@@ -133,7 +136,7 @@ impl Page {
 }
 
 /// A line's words in their styles.
-fn spans(line: &str) -> Vec<Span> {
+pub(crate) fn spans(line: &str) -> Vec<Span> {
     let mut out: Vec<Span> = Vec::new();
     let mut put = |text: &str, bold: bool, code: bool, link: Option<String>| {
         if !text.is_empty() {
@@ -334,7 +337,7 @@ pub struct Hit {
 }
 
 /// `text` without its spaces, in small letters, each letter with where it began.
-fn folded(text: &str) -> Vec<(char, usize)> {
+pub(crate) fn folded(text: &str) -> Vec<(char, usize)> {
     text.char_indices().filter(|(_, c)| !c.is_whitespace()).flat_map(|(i, c)| c.to_lowercase().map(move |l| (l, i))).collect()
 }
 
@@ -347,7 +350,7 @@ fn of_word(c: char) -> bool {
 /// Where `what` stands in `text`, spaces and capitals aside, as bytes. With
 /// `whole`, the gaps between the words asked for, words in Latin letters are found
 /// as words: "Tor" is neither in "BitTorrent" nor in "to reveal".
-fn place(text: &str, what: &[(char, usize)], whole: Option<usize>) -> Option<(usize, usize)> {
+pub(crate) fn place(text: &str, what: &[(char, usize)], whole: Option<usize>) -> Option<(usize, usize)> {
     let all = folded(text);
     let latin = what.first().is_some_and(|x| of_word(x.0));
     let fits = |at: usize| {

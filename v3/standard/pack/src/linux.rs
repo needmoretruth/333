@@ -6,6 +6,8 @@
 //! - `usr/lib/333/modules/`: the signed official modules, the ESP32 board
 //!   module among them (`333-nano esp32 ...` once the window installed it);
 //! - `usr/lib/333/esp32/`: the board firmware images that module writes;
+//! - `usr/lib/333/plugins/`: the signed plugins 333 made, which the window puts into a
+//!   home switched off;
 //! - `usr/lib/333/lyrebird`, `snowflake-client`: the Tor bridge programs;
 //! - `usr/lib/333/install.sh`: puts the app among a person's apps where it was
 //!   handed over as files, with no package (`n333_modkit::app`);
@@ -37,7 +39,8 @@ const PRERM: &str = "#!/bin/sh\nset -e\nif [ \"$1\" = remove ]; then\n  /usr/lib
 ///
 /// # Errors
 /// When a program, module or bridge program is missing.
-pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, board: Option<&Path>, out: &Path) -> Result {
+pub(crate) fn tree(of: &crate::other::Carried, out: &Path) -> Result {
+    let bin = &of.bin;
     let out = fresh(out)?;
     let usr = out.join("usr");
     for p in ["333-standard", "333-nano"] {
@@ -49,17 +52,18 @@ pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, board:
     put(&usr.join("lib/333/update"), files::UPDATE_SH.as_bytes(), 0o755)?;
     put(&usr.join("lib/333/remove"), files::REMOVE_SH.as_bytes(), 0o755)?;
     put(&usr.join("share/polkit-1/actions/dev.the333.standard.policy"), files::POLICY.as_bytes(), 0o644)?;
-    crate::other::board_images(board, &usr.join("lib/333/esp32"))?;
+    crate::other::board_images(of.board.as_deref(), &usr.join("lib/333/esp32"))?;
+    crate::other::plugins(of.plugins.as_deref(), &usr.join("lib/333/plugins"))?;
     put(&usr.join("lib/udev/rules.d/70-333-boards.rules"), files::BOARD_RULES.as_bytes(), 0o644)?;
     // Run as `sh install.sh`: rpmbuild rewrites the first line of a program.
     put(&usr.join("lib/333/install.sh"), files::INSTALL_SH.as_bytes(), 0o644)?;
-    for m in starting(modules, "333-")? {
+    for m in starting(&of.modules, "333-")? {
         if let Some(name) = m.file_name() {
             install(&m, &usr.join("lib/333/modules").join(name), 0o644)?;
         }
     }
     let doc = usr.join("share/doc/333-standard");
-    if let Some(t) = transports {
+    if let Some(t) = &of.transports {
         for p in ["lyrebird", "snowflake-client"] {
             install(&t.join(p), &usr.join("lib/333").join(p), 0o755)?;
         }

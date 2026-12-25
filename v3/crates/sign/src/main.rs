@@ -11,7 +11,7 @@
 //! n333-sign verify DIR [KEY]       check DIR's manifest and files as a node would
 //!                                  (KEY: a key or key set; the official one
 //!                                  when left out)
-//! n333-sign release TAG SEED DIR   sign a release the release workflow built
+//! n333-sign release TAG SEED DIR PLUGINS   sign a release the release workflow built
 //! n333-sign copy SEEDFILE DIR      check the whole copy n333-pack laid out in DIR
 //!                                  against its list and sign the list with the
 //!                                  key set
@@ -252,9 +252,9 @@ fn main() -> ExitCode {
             .or(n333_modkit::OFFICIAL_KEY)
             .ok_or_else(|| "this build has no official key".to_string())
             .and_then(|key| verify(dir, key)),
-        ["release", tag, seed, dir] => release::release(tag, seed, dir),
+        ["release", tag, seed, dir, plugins] => release::release(tag, seed, dir, plugins),
         ["pin", id] => pin(id),
-        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | keys SEEDFILE | manifest SEEDFILE DIR | copy SEEDFILE DIR | app SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR | pin IDENTITY".into()),
+        _ => Err("usage: n333-sign keygen SEEDFILE | key SEEDFILE | keys SEEDFILE | manifest SEEDFILE DIR | copy SEEDFILE DIR | app SEEDFILE DIR | verify DIR [KEY] | release TAG SEEDFILE DIR PLUGINS | pin IDENTITY".into()),
     };
     match result {
         Ok(text) => {

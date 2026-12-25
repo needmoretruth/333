@@ -9,9 +9,9 @@ at its top. Use only names written on this page: a wrong name is an error, and
 the app says which. Prefer the simplest kind of module that does what was asked:
 `settings`, `remove`, `manual`, `words` `look` and a `screen` without a program need no
 code. Write every text the user reads in their language, and in English too when
-you can. Tell the user: "In 333 Standard open Settings, Plugins, and press
+you can. Tell the user: "In 333 Standard open Plugins, Make your own, and press
 'Choose a folder' beside 'Try a plugin from its folder'." (in Korean: "333 스탠다드에서
-설정, 플러그인을 열고 「만드는 중인 폴더 열기」 옆의 「폴더 고르기」를 누르세요.") If you
+플러그인, 직접 만들기를 열고 「만드는 중인 폴더 열기」 옆의 「폴더 고르기」를 누르세요.") If you
 cannot write files, print each file under its name so the user can save it.
 
 ## The folder

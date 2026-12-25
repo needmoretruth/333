@@ -323,12 +323,17 @@ fn last_words(text: &str) -> String {
 
 /// The folder of modules the app arrived with, beside the nano it drives: a
 /// signed manifest and the module programs, as a module source lays them out.
-/// `modules/` beside it on Windows, `../lib/333/modules/` on Linux,
-/// `../Resources/modules/` in a macOS app.
 #[must_use]
 pub fn bundled_dir(nano: &Path) -> Option<PathBuf> {
+    arrived(nano, "modules", manifest::TEXT_NAME)
+}
+
+/// The folder `name` the app arrived with, which holds the file `list`: beside the nano
+/// on Windows and in a folder that was exported, `../lib/333/` on Linux, `../Resources/`
+/// in a macOS app.
+pub(crate) fn arrived(nano: &Path, name: &str, list: &str) -> Option<PathBuf> {
     let dir = nano.parent().filter(|d| d.is_absolute())?;
-    ["modules", "../lib/333/modules", "../Resources/modules"].iter().map(|p| dir.join(p)).find(|d| d.join(manifest::TEXT_NAME).is_file())
+    ["", "../lib/333", "../Resources"].iter().map(|p| dir.join(p).join(name)).find(|d| d.join(list).is_file())
 }
 
 /// One module the app arrived with, for this system.
@@ -364,7 +369,7 @@ fn beside(nano: &Path) -> bool {
 }
 
 /// Adds `name` to the list file `file` in the home unless it is there.
-fn note(home: &Path, file: &str, name: &str) {
+pub(crate) fn note(home: &Path, file: &str, name: &str) {
     let path = home.join(file);
     let mut names: Vec<String> = std::fs::read_to_string(&path).unwrap_or_default().lines().map(str::to_string).collect();
     if !names.iter().any(|n| n == name) {
@@ -651,6 +656,7 @@ impl Worker {
             return;
         }
         self.bundled_done = true;
+        crate::carried::put_in(&self.nano, &self.home.dir);
         let Some(dir) = bundled_dir(&self.nano) else { return };
         let done_file = self.home.dir.join("standard-bundled");
         let mut done: Vec<String> = std::fs::read_to_string(&done_file).unwrap_or_default().lines().map(str::to_string).collect();

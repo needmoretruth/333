@@ -9,6 +9,12 @@ fn zoned(unix: u64, tz: &TimeZone) -> Option<ZonedDateTime> {
     Timestamp::from_second(i64::try_from(unix).ok()?).ok().map(|t| t.to_zoned_datetime(tz.clone()))
 }
 
+/// The year, the month and the day `unix` is in here.
+#[must_use]
+pub fn day(unix: u64) -> (i16, i8, i8) {
+    zoned(unix, &TimeZone::system()).map_or((1970, 1, 1), |z| (z.year(), z.month(), z.day()))
+}
+
 /// The words of a language say how it tells the time: one whose morning is `{}` alone
 /// has a day of 24 hours, and one with a word for the hour says it alone on the hour.
 fn time_in(lang: Lang, unix: u64, tz: &TimeZone) -> String {

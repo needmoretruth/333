@@ -297,7 +297,7 @@ pub fn put(store: &Store, f: &Found, switched: &BTreeMap<String, bool>, yes: &BT
     let was = f.was.as_ref().map(|w| w.manifest.version.clone()).filter(|v| *v != f.opened.manifest.version);
     let (true, Some(version), Some(old)) = (f.file.is_some() && file.is_file(), was, f.old.as_ref().filter(|o| o.making.is_none())) else {
         put_open(store, &id, &f.dir)?;
-        return finish(store, f.file.as_deref(), &file, entry);
+        return finish(store, f.file.as_deref(), &file, entry, false);
     };
     if let Some(d) = kept.parent() {
         std::fs::create_dir_all(d)?;
@@ -311,10 +311,23 @@ pub fn put(store: &Store, f: &Found, switched: &BTreeMap<String, bool>, yes: &BT
     }
     std::fs::rename(next, kept)?;
     entry.before = Some(Before { version, key: old.key.clone() });
-    finish(store, f.file.as_deref(), &file, entry)
+    finish(store, f.file.as_deref(), &file, entry, false)
 }
 
-fn finish(store: &Store, from: Option<&Path>, file: &Path, entry: Entry) -> std::io::Result<()> {
+/// Puts `f`, which the app arrived with and this home does not have, under the others
+/// and switched off: nobody asked for it yet.
+///
+/// # Errors
+/// When this home cannot be written to.
+pub fn put_off(store: &Store, f: &Found) -> std::io::Result<()> {
+    let _held = store.hold();
+    let entry = Entry { on: false, ..f.entry(&BTreeMap::new(), &BTreeSet::new()) };
+    put_open(store, &entry.id, &f.dir)?;
+    let file = store.file(&entry.id);
+    finish(store, f.file.as_deref(), &file, entry, true)
+}
+
+fn finish(store: &Store, from: Option<&Path>, file: &Path, entry: Entry, last: bool) -> std::io::Result<()> {
     if let Some(from) = from {
         file.parent().map_or(Ok(()), std::fs::create_dir_all)?;
         std::fs::rename(from, file)?;
@@ -324,6 +337,7 @@ fn finish(store: &Store, from: Option<&Path>, file: &Path, entry: Entry) -> std:
     // stays where its user put it.
     match l.plugins.iter_mut().find(|p| p.id == entry.id) {
         Some(p) => *p = entry,
+        None if last => l.plugins.push(entry),
         None => l.plugins.insert(0, entry),
     }
     store.save_list(&l)
@@ -357,7 +371,7 @@ pub fn back(store: &Store, f: &Found) -> std::io::Result<()> {
     entry.before = None;
     entry.later = f.was.as_ref().map(|w| w.manifest.version.clone());
     let (file, kept) = (store.file(&entry.id), store.before(&entry.id));
-    finish(store, f.file.as_deref(), &file, entry)?;
+    finish(store, f.file.as_deref(), &file, entry, false)?;
     let _ = std::fs::remove_file(kept);
     Ok(())
 }

@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod away;
+pub mod carried;
 pub mod catalog;
 pub mod clock;
 pub mod computers;
@@ -30,3 +31,4 @@ pub mod status;
 pub mod ui;
 pub mod update;
 pub mod wear;
+pub mod writings;
