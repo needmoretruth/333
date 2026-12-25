@@ -435,7 +435,11 @@ impl Words {
             self.lines.push(tr(lang, "home.longer").into());
         }
         if minutes > 0 {
-            self.lines.push(say(lang, "home.minutes", &[&minutes.to_string()]));
+            let so_far = say(lang, "home.minutes", &[&minutes.to_string()]);
+            match self.lines.last_mut() {
+                Some(line) => *line = format!("{line} {so_far}"),
+                None => self.lines.push(so_far),
+            }
         }
         if matches!(stage, Stage::Starting | Stage::Connecting) && late && self.presses.is_empty() {
             self.presses.push(Press::Do("button.retry", Order::Restart));

@@ -125,12 +125,12 @@ fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, look: &Pillars, [are
 }
 
 /// The figure with nobody in it but the place that waits, over the first step.
-pub(in crate::screen) fn threshold(ui: &mut Ui, cx: &mut Cx<'_>) {
+pub(in crate::screen) fn threshold(ui: &mut Ui, cx: &mut Cx<'_>, light: f32, search: Option<f64>) {
     let t = cx.t;
     let look = match &t.look.picture {
         Picture::Pillars(look) => look,
         Picture::Lights(lights) => {
-            super::waiting(ui, cx, lights);
+            super::waiting(ui, cx, lights, light, search);
             return;
         }
     };

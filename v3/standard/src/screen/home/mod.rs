@@ -545,17 +545,30 @@ fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, lights: &'static Lig
     }
 }
 
-/// The figure with nobody in it but this computer's own place, over the first step where
-/// the window has room for both: what the first screen shows from the first prayer on.
-fn waiting(ui: &mut Ui, cx: &mut Cx<'_>, lights: &'static Lights) {
+/// The figure with nobody in it but this computer's own place, lit by `light` and
+/// looking around itself for as long as `search`, over the first step or before it,  where the window has room for both: what the first screen shows from the first prayer on.
+fn waiting(ui: &mut Ui, cx: &mut Cx<'_>, lights: &'static Lights, light: f32, search: Option<f64>) {
     let t = cx.t;
     let whole = ui.available_width();
-    if !cx.has("picture") || whole < 640.0 || ui.clip_rect().height() < 700.0 {
+    let seen = ui.clip_rect();
+    let ratio = t.look.three.ratio();
+    let (middle, tall) = if let Some(left) = super::first::seat(ui, &t) {
+        let room = left - seen.left();
+        // The words begin where the figure does.
+        ui.add_space(((seen.height() - 640.0) * 0.4).clamp(0.0, 160.0));
+        (pos2(seen.left() + room / 2.0, seen.center().y), (room * 0.68 / ratio).min(seen.height() * 0.42))
+    } else if whole >= 640.0 && seen.height() >= 700.0 {
+        let tall = 136.0;
+        ui.add_space(20.0);
+        let (area, _) = ui.allocate_exact_size(vec2(whole, tall + 32.0), Sense::hover());
+        // Over the first letters of the title under it.
+        (area.left_center() + vec2(tall * ratio / 2.0, 0.0), tall)
+    } else {
+        return;
+    };
+    if !cx.has("picture") {
         return;
     }
-    let tall = 136.0;
-    ui.add_space(20.0);
-    let (area, _) = ui.allocate_exact_size(vec2(whole, tall + 32.0), Sense::hover());
     let own = figure(t.look);
     let scene = &mut *cx.scene;
     if scene.of != Some(t.look) {
@@ -563,9 +576,10 @@ fn waiting(ui: &mut Ui, cx: &mut Cx<'_>, lights: &'static Lights) {
         scene.graph.sit(own.clone());
         paint::forget(ui.ctx());
     }
-    scene.graph.me.light = 0.0;
+    scene.graph.me.light = light;
     let (glow, ground) = paint::textures(ui.ctx(), &t);
     let p = ui.painter().clone();
+    #[allow(clippy::cast_possible_truncation, reason = "seconds for a picture that goes round")]
     let brush = Brush {
         p: &p,
         t: Tokens { ground: self::ground(&t), ..t },
@@ -574,11 +588,10 @@ fn waiting(ui: &mut Ui, cx: &mut Cx<'_>, lights: &'static Lights) {
         lamp: paint::lamp(lights, t.dark),
         within: ui.clip_rect(),
         motion: lights.motion,
-        // Over the first letters of the title under it.
-        middle: area.left_center() + vec2(tall * t.look.three.ratio() / 2.0, 0.0),
+        middle,
         tall,
         mine: 0.0,
-        search: None,
+        search: search.filter(|_| !motion::less()).map(|s| s as f32),
         wide: true,
         few: 1.0,
         pointed: None,
@@ -872,7 +885,10 @@ pub(super) fn again_press(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, ask: &egui::R
 
 /// Where the node of `cx` stands, `status` what it says while it runs.
 pub(super) fn stage_of(ui: &Ui, cx: &Cx<'_>, status: Option<&crate::status::Status>) -> Stage {
-    Stage::of(&cx.snap.node, status, cx.snap.has_identity, stage::waited(ui, status))
+    let stage = Stage::of(&cx.snap.node, status, cx.snap.has_identity, stage::waited(ui, status));
+    // How long it has been on its way is told from its start, on whatever page that was.
+    stage::seeking(ui, &stage);
+    stage
 }
 
 /// The words under the picture, across a window `whole` wide; what opens the answers
@@ -890,11 +906,7 @@ fn under(ui: &mut Ui, cx: &mut Cx<'_>, words: &Words, (wide, whole): (bool, f32)
     } else {
         words_and_presses(ui, cx, words, false);
         ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            ui.add_space(-tokens::PAD_SM);
-            what_is(ui, cx)
-        })
-        .inner
+        ui.horizontal(|ui| what_is(ui, cx)).inner
     }
 }
 

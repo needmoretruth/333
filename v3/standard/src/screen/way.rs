@@ -31,6 +31,11 @@ enum Kind {
     Vpn,
 }
 
+/// Whether a way is picked on the first screen, whole or not.
+pub(super) fn touched(ui: &Ui) -> bool {
+    ui.data(|d| d.get_temp::<Option<Kind>>(kind_id(FIRST))).flatten().is_some()
+}
+
 /// What the user asked for with the choices so far.
 pub(super) enum Asked {
     /// Nothing whole is picked yet.

@@ -94,14 +94,13 @@ mod tests {
     fn a_wrong_backup_says_where_to_look() {
         let whole = backup_grouped(&[0x5a; 32]);
         assert_eq!((backup_fault(&whole), backup_fault(&whole.to_uppercase())), (None, None));
-        let groups: Vec<&str> = whole.split(' ').collect();
+        let groups: alloc::vec::Vec<&str> = whole.split(' ').collect();
         let with = |n: usize, group: &str| {
             let mut g = groups.clone();
             g[n] = group;
             g.join(" ")
         };
-        for n in 1..groups.len() {
-            let own = groups[n];
+        for (n, own) in groups.iter().enumerate().skip(1) {
             let other = if own.ends_with('q') { 'p' } else { 'q' };
             let wrong = alloc::format!("{}{other}", &own[..own.len() - 1]);
             assert_eq!(backup_fault(&with(n, &wrong)), Some(BackupFault::Typo(Some(n))));

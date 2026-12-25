@@ -20,6 +20,12 @@ pub enum Work {
     Note,
 }
 
+/// The colours of a quiet button on a raised ground: in the ground's own it would not look
+/// like one.
+fn above(t: &Tokens) -> Tokens {
+    Tokens { raised: t.surface, ..*t }
+}
+
 /// How a piece of work goes, right where it was started: what is being done, what was
 /// done, or what went wrong and why, with a button for what to do next (`go`, empty
 /// for none). Whether that was pressed. Every order that takes more than an instant
@@ -31,6 +37,7 @@ pub fn stand(ui: &mut Ui, t: &Tokens, how: Work, title: &str, about: &str, go: &
         Work::Failed => ("circle-alert", t.bad, [t.bad_soft, t.bad_soft]),
         Work::Note => ("info", t.dim, [t.raised, t.edge]),
     };
+    let on = above(t);
     boxed(ui, t, t.look.knob, colours, Margin::symmetric(14, 12), false, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -58,11 +65,11 @@ pub fn stand(ui: &mut Ui, t: &Tokens, how: Work, title: &str, about: &str, go: &
                 }
                 if !go.is_empty() && !beside {
                     ui.add_space(10.0);
-                    pressed = quiet_button(ui, t, go).clicked();
+                    pressed = quiet_button(ui, &on, go).clicked();
                 }
             });
             if !go.is_empty() && beside {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| pressed |= quiet_button(ui, t, go).clicked());
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| pressed |= quiet_button(ui, &on, go).clicked());
             }
         });
         pressed
@@ -99,6 +106,7 @@ pub struct Hidden<'a> {
 pub fn secret(ui: &mut Ui, t: &Tokens, id: Id, value: Option<&str>, words: Hidden<'_>) -> Option<bool> {
     let open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     let mut asked = None;
+    let on = &above(t);
     boxed(ui, t, t.look.knob, [t.raised, t.edge], Margin::same(14), false, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -116,12 +124,12 @@ pub fn secret(ui: &mut Ui, t: &Tokens, id: Id, value: Option<&str>, words: Hidde
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = tokens::GAP;
-            if quiet_button(ui, t, if open { words.hide } else { words.show }).clicked() {
+            if quiet_button(ui, on, if open { words.hide } else { words.show }).clicked() {
                 asked = Some(!open);
                 ui.data_mut(|d| d.insert_temp(id, !open));
             }
             if let Some(v) = value.filter(|_| open) {
-                copy(ui, t, v, words.copy);
+                copy(ui, on, v, words.copy);
             }
         });
     });

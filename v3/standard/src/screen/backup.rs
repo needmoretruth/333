@@ -91,8 +91,10 @@ pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.data_mut(|d| d.insert_temp(started, true));
         cx.orders.push(Order::Start);
     }
+    super::home::stage_of(ui, cx, cx.snap.status.as_ref());
     let [title, about] = if cx.snap.offline { ["first.made.offline", "first.made.offline.about"] } else { ["first.made", "first.made.about"] };
-    widgets::stand(ui, &t, Work::Done, tr(lang, title), tr(lang, about), "");
+    super::home::threshold(ui, cx, 1.0, None);
+    super::first::heading(ui, cx, title, about);
     ui.add_space(6.0);
     section(ui, &t, tr(lang, "backup.title"));
     let mut chosen = None;
@@ -111,9 +113,17 @@ pub(super) fn made(ui: &mut Ui, cx: &mut Cx<'_>) {
         widgets::note(ui, RichText::new(tr(lang, words)).size(t.look.label).color(ink));
         ui.add_space(12.0);
         elsewhere(ui, cx, &text);
-        ui.add_space(20.0);
-        chosen = widgets::choices(ui, &t, Some(tr(lang, "backup.done")), tr(lang, "backup.change"));
-        ui.add_space(16.0);
+        ui.add_space(18.0);
+    });
+    ui.add_space(18.0);
+    ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), t.look.control), egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        if button(ui, &t, tr(lang, "backup.onward"), true, true).clicked() {
+            chosen = Some(true);
+        }
+        if quiet_button(ui, &t, tr(lang, "backup.change")).clicked() {
+            chosen = Some(false);
+        }
     });
     if chosen.is_some() {
         cx.orders.push(Order::Forget(KIND));

@@ -24,7 +24,7 @@ use crate::entry::{Entry, KIND, Network, Pick, RESTORE};
 use crate::jobs::{Done, Secret};
 use crate::link::{Node, Order};
 use crate::ui::fonts::strong;
-use crate::ui::tokens;
+use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, Item, Work, button, card, divider, field, option, para, quiet_button, row, section};
 use egui::text::LayoutJob;
 use egui::{Align, FontId, Id, Label, RichText, Ui};
@@ -155,6 +155,13 @@ fn opened(ui: &Ui, top: egui::Pos2) {
     }
 }
 
+/// The field `r` of what was just opened takes the keys: a paste goes there at once.
+fn at_once(ui: &Ui, r: &egui::Response) {
+    if ui.data(|d| d.get_temp::<bool>(shows_id())).unwrap_or(false) {
+        r.request_focus();
+    }
+}
+
 fn sought(ui: &mut Ui) {
     if ui.data_mut(|d| d.remove_temp::<bool>(seek_id())).unwrap_or(false) {
         ui.scroll_to_cursor(Some(Align::Center));
@@ -192,9 +199,17 @@ impl Plan {
     }
 
     /// The button's name, and what stands beside it.
-    const fn words(self) -> (&'static str, &'static str) {
+    const fn words(self, way: Option<&Pick>) -> (&'static str, &'static str) {
         match self {
-            Self::New => ("first.enter", "first.by.new"),
+            Self::New => (
+                "first.enter",
+                match way {
+                    Some(Pick::Direct) => "first.by.direct",
+                    Some(Pick::Tor(_)) => "first.by.tor",
+                    Some(Pick::Vpn(_)) => "first.by.vpn",
+                    Some(Pick::Offline) | None => "",
+                },
+            ),
             Self::Invite => ("first.enter", "first.by.invite"),
             Self::Node => ("first.enter", "first.by.node"),
             Self::Backup(true) => ("first.restore.go", "first.by.backup"),
@@ -220,7 +235,7 @@ fn saved(ui: &Ui, cx: &mut Cx<'_>) -> Option<Saved> {
     ui.data(|d| d.get_temp::<Saved>(saved_id()))
 }
 
-fn heading(ui: &mut Ui, cx: &Cx<'_>, title: &str, about: &str) {
+pub(super) fn heading(ui: &mut Ui, cx: &Cx<'_>, title: &str, about: &str) {
     ui.add_space(28.0);
     ui.add(Label::new(RichText::new(tr(cx.lang, title)).family(strong()).size((cx.t.look.hero * 1.3).round()).color(cx.t.ink)).wrap().selectable(false));
     ui.add_space(10.0);
@@ -231,6 +246,8 @@ fn heading(ui: &mut Ui, cx: &Cx<'_>, title: &str, about: &str) {
 /// connect and the button that goes on with one or makes a new one.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if running(cx, RESTORE) {
+        let time = ui.input(|i| i.time);
+        super::home::threshold(ui, cx, 0.6, Some(time));
         looking(ui, cx);
         return;
     }
@@ -244,7 +261,12 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         return;
     };
-    super::home::threshold(ui, cx);
+    // The user's own place takes light with the way they pick, and burns once they begin.
+    let light = ui.ctx().animate_bool(Id::unique("first-light"), making || way::touched(ui)) * 0.6;
+    // Names kept here come first, and need the room over the ways to connect.
+    if saved.names.is_empty() || seat(ui, &cx.t).is_some() {
+        super::home::threshold(ui, cx, light, None);
+    }
     let mut choice = saved.picked(ui.data(|d| d.get_temp::<Choice>(choice_id())));
     if saved.names.is_empty() {
         heading(ui, cx, "first.title", "first.about");
@@ -393,6 +415,14 @@ fn standing_foot(ui: &Ui) -> Option<Foot> {
     ui.data(|d| d.get_temp::<(Foot, u64)>(foot_id())).filter(|(_, at)| at + 1 >= now).map(|(f, _)| f)
 }
 
+/// Where the column of the first steps begins in a wide window, from its left: the figure
+/// stands in the room before it. Elsewhere the column is in the middle, under the figure.
+pub(super) fn seat(ui: &Ui, t: &Tokens) -> Option<f32> {
+    let whole = ui.ctx().content_rect().width();
+    let before = whole * 0.34;
+    (whole >= 1360.0).then(|| before + (whole - before - t.look.page_width) / 2.0)
+}
+
 /// Whether this step has its bar at the window's foot.
 pub(super) fn has_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
     wanted(cx) && standing_foot(ui).is_some()
@@ -404,9 +434,10 @@ pub(super) fn foot(ui: &mut Ui, cx: &Cx<'_>) {
     let Some(foot) = standing_foot(ui) else { return };
     // Under the page's column, in its middle.
     let width = ui.available_width().min(cx.t.look.page_width);
+    let side = seat(ui, &cx.t).map_or((ui.available_width() - width) / 2.0, |x| x - ui.max_rect().left());
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-        ui.add_space((ui.available_width() - width) / 2.0);
+        ui.add_space(side);
         ui.vertical(|ui| {
             ui.set_width(width);
             bar(ui, cx, foot);
@@ -532,10 +563,29 @@ fn given(ui: &Ui, pick: Pick, threes: u8) -> Entry {
     Entry { invite: put_in(ui, invite_id()), node, backup, threes, ..Entry::by(pick) }
 }
 
+/// The buttons that open the other ways to begin, and the threes to look for.
+fn openers(ui: &mut Ui, cx: &Cx<'_>, more: &mut bool, other: &mut bool) {
+    let (lang, t) = (cx.lang, cx.t);
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, tokens::GAP);
+        for (id, open, key) in [(other_id(), other, "first.other"), (threes_id(), more, "first.threes")] {
+            let r = quiet_button(ui, &t, tr(lang, key));
+            let folded = !*open;
+            r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, !folded, tr(lang, key)));
+            if r.clicked() {
+                *open = folded;
+                ui.data_mut(|d| {
+                    d.insert_temp(id, folded);
+                    d.insert_temp(shows_id(), folded);
+                });
+            }
+        }
+    });
+}
+
 /// Making a new name: the way to connect and the button, and folded under them what
 /// few need: more 3s in the name, an invitation, a backup, a node file.
 fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool) -> Option<Entry> {
-    let (lang, t) = (cx.lang, cx.t);
     let asked = way::first(ui, cx, making);
     let plan = Plan::of(ui);
     let pick = picked(&asked);
@@ -543,23 +593,7 @@ fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool) -> Option<Entry> {
     let (mut more, mut other) = (super::open_state(ui, threes_id()), super::open_state(ui, other_id()));
     // A search under way shows what it looks for, also in a window opened since.
     let searching = making && name::busy(cx);
-    ui.add_enabled_ui(!making, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, tokens::GAP);
-            for (id, open, key) in [(other_id(), &mut other, "first.other"), (threes_id(), &mut more, "first.threes")] {
-                let r = quiet_button(ui, &t, tr(lang, key));
-                let folded = !*open;
-                r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, !folded, tr(lang, key)));
-                if r.clicked() {
-                    *open = folded;
-                    ui.data_mut(|d| {
-                        d.insert_temp(id, folded);
-                        d.insert_temp(shows_id(), folded);
-                    });
-                }
-            }
-        });
-    });
+    ui.add_enabled_ui(!making, |ui| openers(ui, cx, &mut more, &mut other));
     let mut network = None;
     if other {
         network = ui.add_enabled_ui(!making, |ui| others(ui, cx, making, pick.is_some())).inner;
@@ -577,7 +611,7 @@ fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool) -> Option<Entry> {
     } else if let Asked::Now(pick) = &asked {
         entry = whole.then(|| given(ui, pick.clone(), threes));
     } else {
-        let (key, does) = plan.words();
+        let (key, does) = plan.words(pick.as_ref());
         // What was typed wrong is said before the way that is still to be picked.
         let says = if whole && pick.is_none() { way::missing(ui, &asked) } else { does };
         if go(ui, Foot { key, ready: whole && pick.is_some(), says }) {
@@ -701,7 +735,8 @@ fn invitation(ui: &mut Ui, cx: &Cx<'_>, about: &str) {
     para(ui, &cx.t, tr(cx.lang, about));
     ui.add_space(10.0);
     let mut text = ui.data(|d| d.get_temp::<String>(invite_id())).unwrap_or_default();
-    field(ui, &cx.t, &mut text, "PIN@IP:PORT", ui.available_width(), 1);
+    let r = field(ui, &cx.t, &mut text, "PIN@IP:PORT", ui.available_width(), 1);
+    at_once(ui, &r);
     ui.data_mut(|d| d.insert_temp(invite_id(), text));
 }
 
@@ -840,7 +875,8 @@ fn restore(ui: &mut Ui, cx: &Cx<'_>) {
     ui.add_space(10.0);
     let id = restore_id();
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
-    field(ui, &t, &mut text, "333backup1 ...", ui.available_width(), 2);
+    let r = field(ui, &t, &mut text, "333backup1 ...", ui.available_width(), 2);
+    at_once(ui, &r);
     if !text.trim().is_empty() {
         ui.add_space(8.0);
         let (words, ink) = match backup_fault(&text) {

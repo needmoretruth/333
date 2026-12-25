@@ -319,6 +319,15 @@ pub fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
+/// How far from the left a column `width` wide begins in the `whole` room: at `seat`, where
+/// the page has one, or where the manual beside it leaves it.
+fn placed(ui: &Ui, [whole, width]: [f32; 2], seat: Option<f32>, asides: bool) -> f32 {
+    match seat {
+        Some(left) => manual::column(ui, width, width, true) + left - ui.max_rect().left(),
+        None => manual::column(ui, whole, width, asides),
+    }
+}
+
 /// Draws the whole window into `ui`.
 pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
@@ -327,10 +336,15 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     let mut right = 0.0;
     // Beside the ways down the left a page begins at them, not in the middle.
     let asides = chrome::beside(ui, cx);
+    // A home without an identity makes one here first.
+    let first = first::wanted(cx);
+    // The backup of a name just made comes before everything else.
+    let made = !first && backup::fresh(cx);
+    let seat = if first || made { first::seat(ui, &t) } else { None };
     let mut column = |ui: &mut Ui, most: f32, add: &mut dyn FnMut(&mut Ui)| {
         let width = whole.min(most);
         // What the manual says of a row stands beside a page of rows.
-        let side = if most.is_finite() { manual::column(ui, whole, width, asides) } else { 0.0 };
+        let side = if most.is_finite() { placed(ui, [whole, width], seat, asides) } else { 0.0 };
         right = ui.max_rect().left() + side + width;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -347,13 +361,9 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
         if !letters::takes(ui, cx) && !plugins::dropped(ui, cx) {
             files::dropped(ui, cx);
         }
-        // A home without an identity makes one here first.
-        let first = first::wanted(cx);
-        if chrome::has_header(cx) {
+        if made || chrome::has_header(cx) {
             column(ui, f32::INFINITY, &mut |ui| header(ui, cx));
         }
-        // The backup of a name just made comes before everything else.
-        let made = !first && backup::fresh(cx);
         if on_home(ui, cx) {
             first::restored(ui, cx);
             home::show(ui, cx);
