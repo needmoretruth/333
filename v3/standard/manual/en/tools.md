@@ -22,7 +22,7 @@ Do not use it for a break. Switch the node off instead and you can switch it on 
 
 ## Modules
 
-Each module can be updated, reinstalled, taken back to its earlier version, or removed. "Manage" opens its settings. A changed setting is saved once you press "Save" beside it.
+Each module can be updated, reinstalled, taken back to its earlier version, or removed. Press its row for its settings. A changed setting is saved once you press "Save" beside it.
 
 <!-- more -->
 

@@ -4,9 +4,8 @@
 
 use super::first::{ended, running};
 use super::letters::{folder, free};
-use super::pages::{self, Page};
-use super::{Cx, choose, manual, name, named, open_state};
-use crate::catalog::{Lang, bytes, count, from_nano, say, tr};
+use super::{Cx, choose, name, open_state};
+use crate::catalog::{Lang, bytes, from_nano, say, tr};
 use crate::grow::{self, ADD, Ask, COPY, REMOVE, What};
 use crate::link::{Node, Order};
 use crate::ui::fonts::strong;
@@ -32,30 +31,6 @@ fn sure_id() -> Id {
     Id::unique("nodes-remove")
 }
 
-/// The way to the page, a row of the name's card.
-pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    if cx.snap.names.own.is_empty() {
-        return;
-    }
-    let n = cx.snap.names.own.len() + others(cx).len();
-    divider(ui, &t);
-    let pressed = row(
-        ui,
-        t.look.row,
-        |ui| {
-            named(ui, cx, /* i */ "nodes.title", RichText::new(tr(lang, "nodes.title")).size(t.look.text));
-            ui.add_space(tokens::GAP);
-            widgets::line(ui, RichText::new(say(lang, "nodes.count", &[&count(lang, n as u64)])).size(t.look.meta).color(t.dim));
-        },
-        |ui| quiet_button(ui, &t, tr(lang, "nodes.open")).clicked(),
-    );
-    if pressed {
-        pages::open(ui, Page::Nodes);
-    }
-    manual::under(ui, cx, "nodes.title");
-}
-
 /// Why the job of kind `kind` did not do it, if it did not. A search the user ended
 /// did what they asked.
 pub(super) fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
@@ -65,20 +40,12 @@ pub(super) fn failed(ui: &mut Ui, cx: &Cx<'_>, kind: &str) {
     }
 }
 
-/// The name of a page that is under another one, with its "i".
-pub(super) fn heading(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
-    let t = cx.t;
-    let title = RichText::new(tr(cx.lang, key)).family(strong()).size(t.look.hero).color(t.ink);
-    let tall = widgets::tall(ui, 30.0, t.look.hero, strong());
-    row(ui, tall, |ui| named(ui, cx, key, title), |_| ());
-    ui.add_space(8.0);
-    manual::under(ui, cx, key);
-}
-
 /// The page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    heading(ui, cx, /* i */ "nodes.title");
+    super::manual::under(ui, cx, "nodes.title");
+    super::me::show(ui, cx);
+    ui.add_space(t.look.gap_card);
     note(ui, RichText::new(tr(lang, "nodes.about")).size(t.look.text).line_height(Some(25.0)).color(t.dim));
     section(ui, &t, tr(lang, "nodes.here"));
     here(ui, cx);
@@ -90,6 +57,10 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
     super::apart::among_nodes(ui, cx);
     remove(ui, cx);
+    if cx.has("esp32") && cx.snap.installed.iter().any(|(n, _)| n == "esp32") {
+        section(ui, &t, tr(lang, "nodes.board"));
+        card(ui, &t, |ui| super::modules::module_row(ui, cx, "esp32"));
+    }
 }
 
 /// The nodes this computer runs, each with what it does now.

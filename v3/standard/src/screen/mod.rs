@@ -29,7 +29,9 @@ mod parts;
 mod plugins;
 mod read;
 pub mod reset;
+mod settings;
 mod share;
+mod table;
 mod tag;
 mod tools;
 mod tor;
@@ -37,13 +39,13 @@ pub mod update;
 mod vpn;
 mod way;
 
-use crate::catalog::{Lang, say, tr};
+use crate::catalog::{Lang, tr};
 use crate::link::{Order, Snapshot};
 use crate::ui::look::{Hold, Picture};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, card, para, row, theme_switch};
+use crate::ui::widgets::{self, card, row, theme_switch};
 use draft::Draft;
-use egui::{Align, FontId, Id, Layout, RichText, Ui};
+use egui::{Align, Id, Layout, RichText, Ui};
 pub use figures::FIGURES;
 
 /// What a frame of the screen draws from and hands back.
@@ -62,6 +64,8 @@ pub struct Cx<'a> {
     pub scene: &'a mut home::Scene,
     /// The language the user picked this frame.
     pub new_lang: Option<Lang>,
+    /// The theme the user chose: one of the two, or the desktop's.
+    pub theme: crate::ui::theme::Theme,
     /// The theme the user switched to this frame.
     pub new_theme: Option<crate::ui::theme::Theme>,
     /// The expert settings being edited.
@@ -112,10 +116,6 @@ fn open_state(ui: &Ui, id: Id) -> bool {
     ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false)
 }
 
-/// The least width, in points, a row's sentence is set in beside its control;
-/// with less it goes under the control, across the card.
-pub(crate) const BESIDE: f32 = 240.0;
-
 /// A card row with a name and a control at the right, and under the name `about`,
 /// the sentence that says what it is and what the control changes, if any.
 /// Returns what `control` returns.
@@ -126,111 +126,7 @@ pub(crate) fn setting<R>(ui: &mut Ui, cx: &Cx<'_>, name: &str, about: &str, cont
 /// [`setting`], with an "i" beside the name that opens what the manual says of
 /// the row `key` (its catalogue key; no "i" where the manual has nothing).
 fn explained<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
-    explained_from(ui, cx, BESIDE, key, name, about, control)
-}
-
-/// [`explained`] whose sentence is set beside its control from `least` points on:
-/// more than `BESIDE` keeps it like a row next to it with wider controls.
-fn explained_from<R>(ui: &mut Ui, cx: &Cx<'_>, least: f32, key: &str, name: &str, about: &str, control: impl FnOnce(&mut Ui) -> R) -> R {
-    let t = cx.t;
-    let out = Named { name, about, mark: |ui: &mut Ui| manual::mark(ui, cx, key), mark_wide: marked(cx, key) }.row(ui, &t, least, control);
-    manual::under(ui, cx, key);
-    out
-}
-
-/// The name of a row, the mark after it, `mark_wide` points, and the sentence under it.
-struct Named<'a, M> {
-    name: &'a str,
-    about: &'a str,
-    mark: M,
-    mark_wide: f32,
-}
-
-impl<M: FnOnce(&mut Ui)> Named<'_, M> {
-    fn text(&self, t: &Tokens) -> RichText {
-        RichText::new(self.name).size(t.look.text)
-    }
-
-    /// Whether the name is wider than `room`, and whether two lines of it are too.
-    fn beyond(&self, ui: &Ui, t: &Tokens, room: f32) -> (bool, bool) {
-        let size = |words: &str, wrap: f32| ui.painter().layout(words.into(), FontId::proportional(t.look.text), t.ink, wrap).size();
-        if size(self.name, f32::INFINITY).x <= room {
-            return (false, false);
-        }
-        let longest = self.name.split(' ').map(|w| size(w, f32::INFINITY).x).fold(0.0, f32::max);
-        (true, room < 48.0 || longest > room || size(self.name, room).y > t.look.row - 8.0)
-    }
-
-    /// The words over the control.
-    fn over<R>(self, ui: &mut Ui, t: &Tokens, control: impl FnOnce(&mut Ui) -> R) -> R {
-        let (text, about) = (self.text(t), self.about);
-        ui.add_space(14.0);
-        ui.horizontal(|ui| {
-            ui.scope(|ui| {
-                ui.set_max_width((ui.available_width() - self.mark_wide).max(0.0));
-                widgets::note(ui, text);
-            });
-            (self.mark)(ui);
-        });
-        if !about.is_empty() {
-            ui.add_space(2.0);
-            para(ui, t, about);
-        }
-        ui.add_space(8.0);
-        let out = row(ui, t.look.control, |_| (), control);
-        ui.add_space(12.0);
-        out
-    }
-
-    /// The control at the right of the name. A name that has no room beside it takes a
-    /// second line, and where that is not enough the control goes under the words. The
-    /// sentence is set beside the control from `least` points on.
-    fn row<R>(self, ui: &mut Ui, t: &Tokens, least: f32, control: impl FnOnce(&mut Ui) -> R) -> R {
-        let (left, whole, about) = (ui.cursor().left(), ui.available_width(), self.about);
-        #[allow(clippy::cast_possible_truncation, reason = "a width in whole points, to tell widths apart")]
-        let under = Id::unique(("control-under", self.name, whole as i32));
-        if ui.data(|d| d.get_temp(under)).unwrap_or(false) {
-            return self.over(ui, t, control);
-        }
-        // Where the control begins, which leaves the sentence the room before it.
-        let (mut edge, mut two) = (left + whole, false);
-        let words = |ui: &mut Ui| {
-            let room = (ui.available_width() - self.mark_wide).max(0.0);
-            let (cut, more) = self.beyond(ui, t, room);
-            two = cut;
-            if more {
-                ui.data_mut(|d| d.insert_temp(under, true));
-                ui.ctx().request_discard("a control goes under its name");
-            }
-            ui.scope(|ui| {
-                ui.set_max_width(room);
-                if cut { widgets::note(ui, self.text(t)) } else { widgets::line(ui, self.text(t)) }
-            });
-            (self.mark)(ui);
-        };
-        let placed = |ui: &mut Ui| {
-            let out = control(ui);
-            if ui.min_rect().width() > 0.0 {
-                edge = ui.min_rect().left() - tokens::GAP * 1.5;
-            }
-            out
-        };
-        let out = row(ui, t.look.row, words, placed);
-        if about.is_empty() {
-            return out;
-        }
-        let beside = edge - left;
-        // The name stands in the middle of the row: the sentence follows it as the
-        // next line, or starts under the control.
-        let (width, up) = if beside >= least { (beside, t.look.row / 2.0 - 13.0) } else { (ui.available_width(), (t.look.row - t.look.control) / 2.0 - 4.0) };
-        ui.add_space(if two { 0.0 } else { -up });
-        ui.scope(|ui| {
-            ui.set_max_width(width);
-            para(ui, t, about);
-        });
-        ui.add_space(14.0);
-        out
-    }
+    with_mark(ui, cx, key, widgets::Item::new(name).about(about), |item, ui| item.with(ui, &cx.t, control))
 }
 
 /// The room the "i" of `key` takes after a name.
@@ -246,6 +142,14 @@ fn named(ui: &mut Ui, cx: &Cx<'_>, key: &str, name: RichText) {
         widgets::line(ui, name);
     });
     manual::mark(ui, cx, key);
+}
+
+/// A row of a list with the "i" of `key` after its name, and what it opens under the row.
+fn with_mark<R>(ui: &mut Ui, cx: &Cx<'_>, key: &str, item: widgets::Item<'_>, draw: impl FnOnce(widgets::Item<'_>, &mut Ui) -> R) -> R {
+    let mark = |ui: &mut Ui| manual::mark(ui, cx, key);
+    let out = if marked(cx, key) > 0.0 { draw(item.mark(&mark), ui) } else { draw(item, ui) };
+    manual::under(ui, cx, key);
+    out
 }
 
 /// A section's name over its card with the "i" of `key`, and what it opens.
@@ -266,9 +170,9 @@ fn section_explained(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
     manual::under(ui, cx, key);
 }
 
-/// Draws what a look has around the page: the line of the connection across the top,
-/// and the ways along the foot. How far from the left the page begins, beside the
-/// ways down there.
+/// Draws what stands around the page: the line of the connection a look may have across
+/// the top, and the menu, down the left or along the foot. How far from the left the page
+/// begins, beside ways that are drawn over it ([`aside`]).
 pub fn around(ui: &mut Ui, cx: &mut Cx<'_>) -> f32 {
     let t = cx.t;
     let bar = |height: f32| egui::Panel::top("line").exact_size(height).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(t.ground));
@@ -276,10 +180,17 @@ pub fn around(ui: &mut Ui, cx: &mut Cx<'_>) -> f32 {
         bar(t.look.header + if ui.available_width() < 700.0 { 8.0 } else { 0.0 }).show(ui, |ui| chrome::line(ui, cx));
     }
     if chrome::at_foot(ui, cx) {
-        let foot = egui::Panel::bottom("ways").exact_size(56.0).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(t.ground));
+        let foot = egui::Panel::bottom("ways").exact_size(chrome::TABS).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(t.surface));
         foot.show(ui, |ui| chrome::below(ui, cx));
     }
-    if chrome::beside(ui, cx) { ASIDE } else { 0.0 }
+    if chrome::strokes(ui, cx) {
+        return ASIDE;
+    }
+    if chrome::beside(ui, cx) {
+        let side = egui::Panel::left("menu").exact_size(chrome::MENU).resizable(false).show_separator_line(false).frame(egui::Frame::new().fill(t.surface));
+        side.show(ui, |ui| chrome::menu(ui, cx));
+    }
+    0.0
 }
 
 /// Whether the first screen's picture goes on behind the ways beside it.
@@ -303,12 +214,12 @@ pub const fn side(width: f32) -> i8 {
 }
 
 /// Whether the first screen shows.
-fn on_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
+fn on_home(ui: &Ui, cx: &Cx<'_>) -> bool {
     !first::wanted(cx) && !backup::fresh(cx) && pages::is_home(ui, cx) && !cx.snap.offline
 }
 
 /// Whether the picture of the first screen fills the window.
-pub fn on_picture(ui: &mut Ui, cx: &Cx<'_>) -> bool {
+pub fn on_picture(ui: &Ui, cx: &Cx<'_>) -> bool {
     cx.has("picture") && on_home(ui, cx)
 }
 
@@ -324,62 +235,21 @@ fn look(ui: &mut Ui, cx: &mut Cx<'_>) {
     }
 }
 
-/// The header: the sites' lockup (the N, 333's candles and name) and the ways to
-/// the pages; before there is a name, the language, the theme and the manual.
+/// The header before there is a name: the sites' lockup (the N, 333's candles and name),
+/// the language, the theme and the manual.
 fn header(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t, first) = (cx.lang, cx.t, first::wanted(cx));
+    let (lang, t) = (cx.lang, cx.t);
     let right = |ui: &mut Ui| {
-        if first {
-            look(ui, cx);
-            manual::door(ui, cx);
-        } else {
-            pages::menu(ui, cx);
-        }
+        look(ui, cx);
+        manual::door(ui, cx);
     };
     row(ui, t.look.header, |ui| drop(crate::ui::logo::lockup(ui, &t, tr(lang, "app.name"))), right);
 }
 
-/// The settings page: the look, the modules, handing 333 on, and the expert
-/// switch with the node's figures and settings behind it.
-fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let t = cx.t;
-    card(ui, &t, |ui| {
-        let name = tr(cx.lang, "home.look");
-        Named { name, about: "", mark: |_: &mut Ui| (), mark_wide: 0.0 }.row(ui, &t, BESIDE, |ui| look(ui, cx));
-        // A look that was brought here can be taken off and put on where the theme is.
-        if let Some((name, on)) = cx.worn.clone() {
-            widgets::divider(ui, &t);
-            let (name, about) = (say(cx.lang, "looks.row", &[&name]), say(cx.lang, "looks.row.about", &[crate::wear::KEY]));
-            if setting(ui, cx, &name, &about, |ui| widgets::switch(ui, &t, Id::unique("worn"), on, true, &name).clicked()) {
-                cx.ask = Some(crate::wear::Ask::On(!on));
-            }
-        }
-    });
-    if cx.has("update") {
-        update::door(ui, cx);
-    }
-    plugins::door(ui, cx);
-    pages::added(ui, cx);
-    parts::at(ui, cx, "settings");
-    modules::list(ui, cx);
-    if pages::carried(cx) {
-        pages::doors(ui, cx);
-    }
-    machine::door(ui, cx);
-    if cx.has("expert") {
-        ui.add_space(t.look.gap_card);
-        expert_switch(ui, cx);
-    }
-    if *cx.expert {
-        tools::door(ui, cx);
-        expert::figures(ui, cx);
-        expert::settings(ui, cx);
-        parts::at(ui, cx, "expert");
-    }
-    if cx.has("maker") {
-        maker(ui, cx);
-    }
-    reset::door(ui, cx);
+/// Whether the bar with the way back and the page's name is over the page.
+#[must_use]
+pub fn barred(ui: &Ui, cx: &Cx<'_>) -> bool {
+    !chrome::before(cx) && !pages::is_home(ui, cx)
 }
 
 /// The founder's own site.
@@ -389,11 +259,7 @@ const MAKER: &str = "https://needmoretruth.com";
 fn maker(ui: &mut Ui, cx: &Cx<'_>) {
     let (t, lang) = (cx.t, cx.lang);
     ui.add_space(t.look.gap_card);
-    let pressed = card(ui, &t, |ui| {
-        setting(ui, cx, tr(lang, "maker.name"), tr(lang, "maker.about"), |ui| {
-            widgets::button(ui, &t, tr(lang, "maker.open"), false, true).on_hover_text(MAKER).clicked()
-        })
-    });
+    let pressed = card(ui, &t, |ui| widgets::Item::new(tr(lang, "maker.name")).icon("info").about(tr(lang, "maker.about")).leads(ui, &t, "arrow-up-right"));
     if pressed {
         ui.ctx().open_url(egui::OpenUrl::new_tab(MAKER));
     }
@@ -405,17 +271,6 @@ fn maker_link(ui: &mut Ui, cx: &Cx<'_>) {
     let label = RichText::new(tr(cx.lang, "maker.open")).size(cx.t.look.meta).color(cx.t.seal_ink).underline();
     ui.hyperlink_to(label, MAKER).on_hover_text(MAKER);
     ui.add_space(6.0);
-}
-
-/// The expert switch, in a card of its own.
-fn expert_switch(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let t = cx.t;
-    let on = *cx.expert;
-    let (name, about) = (tr(cx.lang, "expert"), tr(cx.lang, "expert.about"));
-    let clicked = card(ui, &t, |ui| setting(ui, cx, name, about, |ui| widgets::switch(ui, &t, Id::unique("expert"), on, true, name).clicked()));
-    if clicked {
-        *cx.expert = !on;
-    }
 }
 
 /// A number for what the state line says, so a change of it can be seen.
@@ -449,19 +304,18 @@ pub fn follows_clock(ctx: &egui::Context) -> bool {
     pages::open_now(ctx) != pages::Page::Main
 }
 
-/// Whether the foot bar shows: the button of the first step, or expert settings
-/// edited and not yet applied.
+/// Whether the foot bar shows: the button of the first step.
 #[must_use]
 pub fn has_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
-    first::has_foot(ui, cx) || (*cx.expert && expert::edited(cx))
+    first::has_foot(ui, cx) || expert::has_foot(ui, cx)
 }
 
-/// The foot bar: going on with the first step, or Undo and Apply.
+/// The foot bar: going on with the first step, or what was changed in the node's values.
 pub fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
     if first::has_foot(ui, cx) {
         first::foot(ui, cx);
     } else {
-        expert::apply_bar(ui, cx);
+        expert::foot(ui, cx);
     }
 }
 
@@ -506,7 +360,8 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
             parts::at(ui, cx, "home");
             return;
         }
-        let most = if pages::wide(ui, cx) { t.look.page_width.max(letters::WIDTH) } else { t.look.page_width };
+        // What comes before the pages is read from its top to its end.
+        let most = if first || made { t.look.page_width } else { pages::widest(ui, cx) };
         column(ui, most, &mut |ui| {
             if first {
                 first::show(ui, cx);

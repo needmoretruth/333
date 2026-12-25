@@ -3,14 +3,14 @@
 //! (`333-nano share --lines read NAME [ko]`), in Markdown.
 
 use super::Cx;
-use super::pages::to_top;
+use super::pages::{self, Page};
 use super::share::job;
 use crate::catalog::{Lang, tr};
 use crate::ui::fonts::strong;
 use crate::ui::tokens::Tokens;
-use crate::ui::widgets::{card, divider, edge_button, para, section};
+use crate::ui::widgets::{Item, card, divider, para, quiet_button, section};
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Align, FontFamily, FontId, Id, Label, RichText, Sense, Ui, pos2, vec2};
+use egui::{Align, FontId, Id, Label, RichText, Sense, Ui, pos2, vec2};
 use std::sync::Arc;
 
 /// The writings beside the Scripture: the module's word, the title's key, and
@@ -47,27 +47,6 @@ enum Block {
 struct Part {
     title: String,
     blocks: Vec<Block>,
-}
-
-/// Which writing is open: the module's word and the part (the Scripture opens
-/// one book at a time).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Open {
-    word: &'static str,
-    part: Option<usize>,
-}
-
-fn open_id() -> Id {
-    Id::unique("read-open")
-}
-
-/// Closes the open writing; `false` when the list shows already.
-pub(super) fn close(ui: &Ui) -> bool {
-    let was = ui.data_mut(|d| d.remove_temp::<Open>(open_id())).is_some();
-    if was {
-        to_top(ui);
-    }
-    was
 }
 
 /// Markdown's marks inside a line taken out: a link keeps its words.
@@ -164,11 +143,20 @@ fn books(all: &[Part]) -> Vec<Part> {
     all.iter().filter(|p| !p.title.is_empty() && !p.blocks.iter().all(|b| matches!(b, Block::Item(_) | Block::Rule))).cloned().collect()
 }
 
+/// The kind of the job that reads the writing `word` in `lang`.
+fn kind_of(lang: Lang, word: &str) -> String {
+    let ko = lang == Lang::Ko && (word == "scripture" || OTHERS.iter().any(|(w, _, ko)| *w == word && *ko));
+    format!("share.read.{word}{}", if ko { ".ko" } else { "" })
+}
+
+fn text_id(kind: &str) -> Id {
+    Id::unique(("read-text", kind))
+}
+
 /// The writing `word` in `lang`, once the module has said it.
 fn text(ui: &Ui, cx: &mut Cx<'_>, word: &'static str) -> Option<Arc<Vec<Part>>> {
-    let ko = cx.lang == Lang::Ko && (word == "scripture" || OTHERS.iter().any(|(w, _, ko)| *w == word && *ko));
-    let kind = format!("share.read.{word}{}", if ko { ".ko" } else { "" });
-    let id = Id::unique(("read-text", &kind));
+    let kind = kind_of(cx.lang, word);
+    let (ko, id) = (kind.ends_with(".ko"), text_id(&kind));
     if let Some(p) = ui.data(|d| d.get_temp::<Arc<Vec<Part>>>(id)) {
         return Some(p);
     }
@@ -188,72 +176,58 @@ fn text(ui: &Ui, cx: &mut Cx<'_>, word: &'static str) -> Option<Arc<Vec<Part>>> 
     }
 }
 
-/// A line of the list that opens a writing.
-fn entry(ui: &mut Ui, t: &Tokens, name: &str, second: &str) -> bool {
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), t.look.row), Sense::click());
-    let p = ui.painter();
-    let ink = if r.hovered() || r.has_focus() { t.seal_ink } else { t.ink };
-    let g = p.layout_no_wrap(name.into(), FontId::new(t.look.text, FontFamily::Proportional), ink);
-    p.galley(pos2(rect.left(), rect.center().y - g.size().y / 2.0), g, ink);
-    let g = p.layout_no_wrap(second.into(), FontId::new(t.look.meta, FontFamily::Proportional), t.dim);
-    p.galley(pos2(rect.right() - g.size().x, rect.center().y - g.size().y / 2.0), g, t.dim);
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-    r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
-}
-
-fn title(ui: &mut Ui, t: &Tokens, text: &str) {
-    ui.add(Label::new(RichText::new(text).family(strong()).size(t.look.hero).color(t.ink)).wrap());
-}
-
 /// Whether a writing is in the window's own language: each is in English, some (`ko`) in
 /// Korean too.
 fn own(lang: Lang, ko: bool) -> bool {
     lang == Lang::En || lang == Lang::Ko && ko
 }
 
-/// The page: the list, or the writing opened from it.
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    let open: Option<Open> = ui.data(|d| d.get_temp(open_id()));
-    if let Some(o) = open {
-        let Some(all) = text(ui, cx, o.word) else { return };
-        match o.part {
-            Some(n) => book(ui, &t, lang, &books(&all), n),
-            None => {
-                title(ui, &t, OTHERS.iter().find(|(w, ..)| *w == o.word).map_or("", |(_, key, _)| tr(lang, key)));
-                ui.add_space(16.0);
-                for p in all.iter() {
-                    part(ui, &t, p, true);
-                }
-            }
-        }
-        return;
-    }
-    if let Some(o) = list(ui, cx) {
-        ui.data_mut(|d| d.insert_temp(open_id(), o));
-        to_top(ui);
+/// The name of the writing `word`, or of the book `part` of the Scripture, once it was read.
+pub(super) fn name(ui: &Ui, cx: &Cx<'_>, word: &str, part: Option<usize>) -> String {
+    match part {
+        Some(n) => ui
+            .data(|d| d.get_temp::<Arc<Vec<Part>>>(text_id(&kind_of(cx.lang, word))))
+            .and_then(|all| books(&all).get(n).map(|b| b.title.clone()))
+            .unwrap_or_else(|| tr(cx.lang, "read.scripture").into()),
+        None => OTHERS.iter().find(|(w, ..)| *w == word).map_or("", |(_, key, _)| tr(cx.lang, key)).to_string(),
     }
 }
 
-/// The books of the Scripture and the other writings, and the one pressed.
-fn list(ui: &mut Ui, cx: &mut Cx<'_>) -> Option<Open> {
+/// The writing `word`, or its book `part` with the ways to the ones beside it.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, word: &'static str, part: Option<usize>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let Some(all) = text(ui, cx, word) else {
+        ui.add_space(16.0);
+        crate::ui::widgets::wait_run(ui, &t);
+        return;
+    };
+    if let Some(n) = part {
+        book(ui, &t, lang, &books(&all), n);
+        return;
+    }
+    for p in all.iter() {
+        self::part(ui, &t, p, true);
+    }
+}
+
+/// The books of the Scripture and the other writings.
+pub(super) fn list(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let mut pick = None;
-    title(ui, &t, tr(lang, "read.scripture"));
-    ui.add_space(8.0);
+    section(ui, &t, tr(lang, "read.scripture"));
     para(ui, &t, tr(lang, "read.by"));
     if !own(lang, true) {
         para(ui, &t, tr(lang, "read.english"));
     }
-    ui.add_space(20.0);
+    ui.add_space(12.0);
     if let Some(all) = text(ui, cx, "scripture") {
         card(ui, &t, |ui| {
             for (i, b) in books(&all).iter().enumerate() {
                 if i > 0 {
                     divider(ui, &t);
                 }
-                if entry(ui, &t, &b.title, "") {
-                    pick = Some(Open { word: "scripture", part: Some(i) });
+                if Item::new(&b.title).open(ui, &t) {
+                    pick = Some(Page::Text("scripture", Some(i)));
                 }
             }
         });
@@ -265,36 +239,36 @@ fn list(ui: &mut Ui, cx: &mut Cx<'_>) -> Option<Open> {
                 divider(ui, &t);
             }
             let second = if own(lang, *ko) { "" } else { tr(lang, "read.english") };
-            if entry(ui, &t, tr(lang, key), second) {
-                pick = Some(Open { word, part: None });
+            if Item::new(tr(lang, key)).value(second).open(ui, &t) {
+                pick = Some(Page::Text(word, None));
             }
         }
     });
-    pick
+    if let Some(page) = pick {
+        pages::open(ui, page);
+    }
 }
 
 /// One book of the Scripture, and the ways to the ones beside it.
 fn book(ui: &mut Ui, t: &Tokens, lang: Lang, books: &[Part], n: usize) {
     let Some(b) = books.get(n) else { return };
-    title(ui, t, &b.title);
-    ui.add_space(12.0);
     part(ui, t, b, false);
     ui.add_space(12.0);
     divider(ui, t);
     ui.add_space(12.0);
     let mut to = None;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
         for (i, key) in [(n.checked_sub(1), "read.before"), (Some(n + 1), "read.next")] {
             if let Some((i, b)) = i.and_then(|i| Some((i, books.get(i)?)))
-                && edge_button(ui, t, &crate::catalog::say(lang, key, &[&b.title])).clicked()
+                && quiet_button(ui, t, &crate::catalog::say(lang, key, &[&b.title])).clicked()
             {
                 to = Some(i);
             }
         }
     });
     if to.is_some() {
-        ui.data_mut(|d| d.insert_temp(open_id(), Open { word: "scripture", part: to }));
-        to_top(ui);
+        pages::open(ui, Page::Text("scripture", to));
     }
 }
 

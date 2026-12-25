@@ -49,7 +49,7 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
   fonts WHOLE OUT
       the window's fonts, the NMT ecosystem's, cut from the whole ones in the
       folder WHOLE: IBM Plex Sans and its KR, JP, SC and TC in three weights,
-      and Liberation Mono
+      and IBM Plex Mono
   cut-font FONT LETTERS OUT
       a font for the folder of a look (spec/look.md): the letters of FONT the window
       shows, LETTERS being latin or hangul, as OUT";

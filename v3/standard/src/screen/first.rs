@@ -279,7 +279,7 @@ fn offline(ui: &mut Ui, cx: &mut Cx<'_>) -> Option<Entry> {
         section(ui, &t, tr(lang, "first.offline.file"));
         super::files::zone(ui, cx, "first.offline.file.about", false);
         ui.add_space(24.0);
-        if widgets::edge_button(ui, &t, tr(lang, "first.offline.back")).clicked() {
+        if button(ui, &t, tr(lang, "first.offline.back"), false, true).clicked() {
             ui.data_mut(|d| d.insert_temp(without_id(), false));
         }
     }
@@ -611,7 +611,7 @@ fn network(ui: &mut Ui, cx: &Cx<'_>, busy: bool) -> Option<Network> {
     let id = Id::unique("first-network");
     ui.add_space(24.0);
     let mut open = super::open_state(ui, id);
-    if widgets::edge_button(ui, &t, tr(lang, "first.network")).clicked() {
+    if widgets::quiet_button(ui, &t, tr(lang, "first.network")).clicked() {
         open = !open;
         ui.data_mut(|d| d.insert_temp(id, open));
     }

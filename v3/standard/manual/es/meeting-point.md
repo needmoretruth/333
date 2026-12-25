@@ -8,7 +8,7 @@ Es para quien tiene un servidor siempre encendido y quiere que 333 dependa menos
 
 ## Abrir uno
 
-Necesitas una dirección IP fija y un puerto accesible desde fuera. Va mejor un servidor alquilado que un ordenador detrás del rúter de casa. La dirección se pone en el modo experto, en «Todas las órdenes»: pulsa «Gestionar» junto a este módulo. En un servidor que solo ejecuta 333-nano, hazlo así.
+Necesitas una dirección IP fija y un puerto accesible desde fuera. Va mejor un servidor alquilado que un ordenador detrás del rúter de casa. La dirección se pone en el modo experto, en «Todas las órdenes»: pulsa la fila de este módulo. En un servidor que solo ejecuta 333-nano, hazlo así.
 
 `333-nano module set meet listen IP:PORT`
 

@@ -6,15 +6,13 @@
 //! [`PLACES`] names where each command of the nano is in the window; a test holds
 //! it to what `333-nano help` lists, so a new command cannot be left out.
 
-use super::pages::{self, Page};
 use super::share;
-use super::{Cx, choose, explained, open_state, setting};
+use super::{Cx, choose, open_state, setting, with_mark};
 use crate::catalog::{from_nano, say, tr};
 use crate::jobs::{Done, Job, Secret, Step};
 use crate::link::Order;
-use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, button, card, danger_button, divider, field, para, password, quiet_button, section, segments, switch};
+use crate::ui::widgets::{self, Item, button, card, danger_button, divider, field, para, password, section, segments, switch};
 use egui::{FontFamily, Id, Label, RichText, Ui, vec2};
 use n333_modkit::kept::Place;
 use n333_modkit::{Registry, TRANSPORTS};
@@ -151,9 +149,9 @@ const PLACES: [(&str, &str); 35] = [
     ("vpn", "Connection"),
     ("kill-switch", "Connection"),
     ("direct", "Connection"),
-    ("reset settings", "Settings: the last row"),
-    ("reset all", "Settings: the last row"),
-    ("uninstall", "Settings: the last row"),
+    ("reset settings", "Settings: Reset and delete"),
+    ("reset all", "Settings: Reset and delete"),
+    ("uninstall", "Settings: Reset and delete"),
     ("help", "the manual"),
     ("version", "Settings: the version"),
     ("run", "Connection: the node's switch (the window has no terminal)"),
@@ -174,16 +172,6 @@ const PLACES: [(&str, &str); 35] = [
     ("module source add", "tools.source"),
     ("module source official", "Tools: the official source"),
 ];
-
-/// The row of the settings that leads here.
-pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(t.look.gap_card);
-    let press = |ui: &mut Ui| button(ui, &t, tr(lang, "tools.open"), false, true).clicked();
-    if card(ui, &t, |ui| setting(ui, cx, tr(lang, "tools.title"), tr(lang, "tools.about"), press)) {
-        pages::open(ui, Page::Tools);
-    }
-}
 
 fn job_of(cx: &Cx<'_>, kind: &str) -> Option<Done> {
     cx.snap.jobs.iter().find(|j| j.kind == kind).cloned()
@@ -306,7 +294,7 @@ fn sure(ui: &Ui, cx: &Cx<'_>, tool: &Tool, sure: Id, mut run: bool) -> bool {
 }
 
 /// The row of one command.
-fn row(ui: &mut Ui, cx: &mut Cx<'_>, tool: &Tool) {
+fn row(ui: &mut Ui, cx: &mut Cx<'_>, tool: &Tool, icon: &str) {
     let (lang, t) = (cx.lang, cx.t);
     let id = Id::unique(("tool", tool.key));
     let kind = kind(tool);
@@ -319,7 +307,13 @@ fn row(ui: &mut Ui, cx: &mut Cx<'_>, tool: &Tool) {
         (true, true) => tr(lang, "tools.close"),
         _ => go,
     };
-    let pressed = explained(ui, cx, tool.key, tr(lang, tool.key), tr(lang, &format!("{}.about", tool.key)), |ui| button(ui, &t, word, false, !busy).clicked());
+    // What ends a name looks like it before it is pressed.
+    let ends = tool.key == "tools.retire";
+    let item = Item::new(tr(lang, tool.key)).icon(icon).about(tr(lang, &format!("{}.about", tool.key)));
+    let item = if ends { item.bad() } else { item };
+    let pressed = with_mark(ui, cx, tool.key, item, |item, ui| {
+        item.with(ui, &t, |ui| if ends && !open { danger_button(ui, &t, word, !busy) } else { button(ui, &t, word, false, !busy) }.clicked())
+    });
     let mut run = pressed && !takes;
     if pressed && takes {
         open = !open;
@@ -345,6 +339,13 @@ fn row(ui: &mut Ui, cx: &mut Cx<'_>, tool: &Tool) {
     ui.data_mut(|d| d.insert_temp(id.with("texts"), texts));
     if let Some(j) = job {
         came(ui, cx, tool.says, &j);
+    }
+}
+
+/// The command `key` as a row of another page: the name's own two in the settings.
+pub(super) fn alone(ui: &mut Ui, cx: &mut Cx<'_>, key: &str, icon: &str) {
+    if let Some(tool) = TOOLS.iter().find(|t| t.key == key) {
+        row(ui, cx, tool, icon);
     }
 }
 
@@ -417,7 +418,7 @@ fn modules(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
         for tool in TOOLS.iter().filter(|x| x.group == Group::Modules) {
             divider(ui, &t);
-            row(ui, cx, tool);
+            row(ui, cx, tool, "");
         }
     });
 }
@@ -433,8 +434,8 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, shelf: &Shelf, busy: bool, name: &str, vers
     let (lang, t) = (cx.lang, cx.t);
     let id = Id::unique(("tools-module", name));
     let mut open = open_state(ui, id);
-    let word = tr(lang, if open { "tools.close" } else { "tools.more" });
-    if setting(ui, cx, &super::modules::called(cx, name), &format!("{name} {version}"), |ui| quiet_button(ui, &t, word).clicked()) {
+    let (called, which) = (super::modules::called(cx, name), format!("{name} {version}"));
+    if widgets::Item::new(&called).about(&which).leads(ui, &t, if open { "chevron-up" } else { "chevron-down" }) {
         open = !open;
         ui.data_mut(|d| d.insert_temp(id, open));
     }
@@ -569,7 +570,7 @@ fn any(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
     let (lang, t) = (cx.lang, cx.t);
     let id = Id::unique(("tools-any", name));
     let mut open = open_state(ui, id);
-    if widgets::edge_button(ui, &t, tr(lang, "tools.any")).clicked() {
+    if widgets::quiet_button(ui, &t, tr(lang, "tools.any")).clicked() {
         open = !open;
         ui.data_mut(|d| d.insert_temp(id, open));
     }
@@ -605,8 +606,6 @@ fn there(cx: &Cx<'_>, of: Option<&str>) -> bool {
 /// The page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    ui.add(Label::new(RichText::new(tr(lang, "tools.title")).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
-    ui.add_space(8.0);
     para(ui, &t, tr(lang, "tools.lede"));
     ui.add_space(16.0);
     let id = Id::unique("tools-group");
@@ -631,7 +630,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             if i > 0 {
                 divider(ui, &t);
             }
-            row(ui, cx, tool);
+            row(ui, cx, tool, "");
         }
     });
 }

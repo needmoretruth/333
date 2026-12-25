@@ -11,14 +11,14 @@ mod list;
 mod newer;
 mod own;
 
+use super::Cx;
 use super::choose::{self, Chosen};
 use super::pages::{self, Page};
-use super::{Cx, explained};
 use crate::catalog::{say, tr};
 use crate::link::Order;
 use crate::plugins::{Ask, Doing, Trouble};
 use crate::ui::fonts::strong;
-use crate::ui::widgets::{self, banner, button, card, note, panel, para, section, wait_run};
+use crate::ui::widgets::{self, banner, button, note, panel, para, section, wait_run};
 use egui::{Id, Label, Pos2, Rect, RichText, Ui};
 use n333_plugin::names;
 use std::path::PathBuf;
@@ -44,27 +44,8 @@ pub(super) fn valued(cx: &Cx<'_>, name: &str, value: &str) -> String {
     }
 }
 
-/// The way to this page from the settings.
-pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    let on = cx.snap.plugins.plan.plugins.iter().filter(|p| p.entry.on).count();
-    let news = cx.snap.plugins.news().len();
-    let about = if news > 0 && cx.has("update") {
-        say(lang, "plugins.updates.new", &[&crate::catalog::count(lang, news as u64)])
-    } else if on == 0 {
-        tr(lang, "plugins.about").to_string()
-    } else {
-        say(lang, "plugins.about.on", &[&crate::catalog::count(lang, on as u64)])
-    };
-    ui.add_space(t.look.gap_card);
-    // The first line of the card; under it the pages plugins bring.
-    let pressed = card(ui, &t, |ui| {
-        explained(ui, cx, "plugins.title", tr(lang, "plugins.title"), &about, |ui| button(ui, &t, tr(lang, "plugins.open"), false, true).clicked())
-    });
-    if pressed {
-        pages::open(ui, Page::Plugins);
-    }
-}
+/// Newer versions of them, among the updates of the settings.
+pub(super) use newer::kept as updates;
 
 /// A file dropped anywhere on the window that is a plugin: looked into, on this page.
 pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) -> bool {
@@ -91,8 +72,6 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         found::show(ui, cx, &f);
         return;
     }
-    ui.add(Label::new(RichText::new(tr(lang, "plugins.title")).family(strong()).size(t.look.hero).color(t.ink)).selectable(false));
-    ui.add_space(8.0);
     para(ui, &t, tr(lang, "plugins.about"));
     doing(ui, cx);
     went_wrong(ui, cx);
@@ -296,7 +275,7 @@ pub(super) fn beside<R>(ui: &mut Ui, words: impl FnOnce(&mut Ui), need: f32, con
 /// Whether what `id` names is unfolded; pressed, its line folds it or not.
 fn folded(ui: &mut Ui, cx: &Cx<'_>, id: Id, open: &str, close: &str) -> bool {
     let is = super::open_state(ui, id);
-    if widgets::edge_button(ui, &cx.t, if is { close } else { open }).clicked() {
+    if widgets::quiet_button(ui, &cx.t, if is { close } else { open }).clicked() {
         ui.data_mut(|d| d.insert_temp(id, !is));
         ui.ctx().request_repaint();
     }

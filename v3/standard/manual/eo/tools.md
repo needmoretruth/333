@@ -22,7 +22,7 @@ Diras al la reto, ke ĉi tiu nomo ĉesas preĝi. La nomo kaj ĉiuj ĝiaj nodoj f
 
 ## Moduloj
 
-Ĉiu modulo estas ĝisdatigebla, reinstalebla, revenigebla al sia antaŭa versio aŭ forigebla. „Administri“ malfermas ĝiajn agordojn. Ŝanĝita agordo ekvalidas, kiam vi premas „Konservi“ apud ĝi.
+Ĉiu modulo estas ĝisdatigebla, reinstalebla, revenigebla al sia antaŭa versio aŭ forigebla. Premu ĝian linion por malfermi ĝiajn agordojn. Ŝanĝita agordo ekvalidas, kiam vi premas „Konservi“ apud ĝi.
 
 <!-- more -->
 

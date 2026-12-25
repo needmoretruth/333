@@ -1,16 +1,16 @@
-//! Setting back and taking away ([`crate::reset`]), behind the last row of the
-//! settings: which of the three, and then for that one what goes and what stays by
-//! their real names, places and sizes, before a window asks once more. Backups go
+//! Setting back and taking away ([`crate::reset`]), a page for each of the three of the
+//! settings: what goes and what stays by their real names, places and sizes, before a window asks once more. Backups go
 //! only after a second one.
 
 use super::pages::{self, Page};
+use super::settings::{Group, seek};
 use super::{Cx, setting};
 use crate::catalog::{Lang, bytes, say, tr};
 use crate::link::Order;
 use crate::reset::{Ask, Change, Facts, Name, Over, Which};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, banner, button, card, danger_button, divider, edge_button, note, option, para, quiet_button, section, wait_run};
+use crate::ui::widgets::{self, banner, button, card, danger_button, divider, note, option, para, quiet_button, section, wait_run};
 use egui::{FontFamily, FontId, Id, Label, RichText, Ui, text::LayoutJob};
 use n333_modkit::kept::Place;
 use n333_modkit::{Way, os};
@@ -19,8 +19,8 @@ use std::path::Path;
 /// What the page holds between frames.
 #[derive(Clone, Copy, Default)]
 struct Picked {
-    /// The one that is open.
-    which: Option<Which>,
+    /// The visit it was picked in.
+    visit: u64,
     /// With an uninstall, the home too.
     data: bool,
     /// The backups too.
@@ -35,38 +35,28 @@ fn id() -> Id {
     Id::unique("reset")
 }
 
-fn picked(ui: &Ui) -> Picked {
-    ui.data(|d| d.get_temp(id())).unwrap_or_default()
-}
-
 fn pick(ui: &Ui, p: Picked) {
     ui.data_mut(|d| d.insert_temp(id(), p));
 }
 
-/// The row of the settings that leads here.
-pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    ui.add_space(t.look.gap_card);
-    let press = |ui: &mut Ui| button(ui, &t, tr(lang, "reset.open"), false, true).clicked();
-    if card(ui, &t, |ui| setting(ui, cx, tr(lang, "reset.title"), tr(lang, "reset.about"), press)) {
-        pick(ui, Picked::default());
+/// What was picked in this visit. As the page opens, and as the user comes back to it from
+/// the backup, the nano is asked anew what there is.
+fn picked(ui: &Ui, cx: &mut Cx<'_>) -> Picked {
+    let (visit, pass) = (pages::visit(ui.ctx()), ui.ctx().cumulative_pass_nr());
+    let drawn = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<u64>(id().with("drawn")), pass));
+    let before = ui.data(|d| d.get_temp::<Picked>(id())).filter(|p| p.visit == visit);
+    if before.is_none() || drawn + 1 < pass {
         cx.orders.push(Order::Reset(Ask::Look));
-        pages::open(ui, Page::Reset);
     }
-}
-
-/// Back from one of the three to all of them; whether one was open.
-pub(super) fn close(ui: &Ui) -> bool {
-    let open = picked(ui).which.is_some();
-    pick(ui, Picked::default());
-    if open {
-        pages::to_top(ui);
-    }
-    open
+    before.unwrap_or_else(|| {
+        let p = Picked { visit, settled: cx.snap.reset.settled, ..Picked::default() };
+        pick(ui, p);
+        p
+    })
 }
 
 /// The key of the name of `which`; with `.about`, what it does.
-const fn key(which: Which) -> &'static str {
+pub(super) const fn key(which: Which) -> &'static str {
     match which {
         Which::Settings => "reset.settings",
         Which::All => "reset.all",
@@ -79,27 +69,10 @@ fn title(ui: &mut Ui, cx: &Cx<'_>, words: &str) {
     ui.add_space(8.0);
 }
 
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
+/// The page of one of the three: what goes, what stays, and the button that asks once more.
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, which: Which) {
     let (lang, t) = (cx.lang, cx.t);
-    let p = picked(ui);
-    let Some(which) = p.which else {
-        title(ui, cx, tr(lang, "reset.title"));
-        ui.add_space(8.0);
-        card(ui, &t, |ui| {
-            for (i, which) in [Which::Settings, Which::All, Which::App].into_iter().enumerate() {
-                if i > 0 {
-                    divider(ui, &t);
-                }
-                let about = format!("{}.about", key(which));
-                if setting(ui, cx, tr(lang, key(which)), tr(lang, &about), |ui| button(ui, &t, tr(lang, "reset.see"), false, true).clicked()) {
-                    pick(ui, Picked { which: Some(which), settled: cx.snap.reset.settled, ..Picked::default() });
-                    pages::to_top(ui);
-                }
-            }
-        });
-        return;
-    };
-    title(ui, cx, tr(lang, key(which)));
+    let p = picked(ui, cx);
     para(ui, &t, tr(lang, &format!("{}.about", key(which))));
     failed(ui, cx, which);
     let facts = cx.snap.reset.facts.clone();
@@ -221,7 +194,7 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>, f: &Facts, p: Picked) {
         setting(ui, cx, tr(lang, "reset.way"), &about, |ui| quiet_button(ui, &t, tr(lang, "reset.way.open")).clicked())
     });
     if open {
-        pages::open(ui, Page::Way);
+        pages::open(ui, Page::Set(Group::Connection));
     }
     ui.add_space(24.0);
     if done {
@@ -284,7 +257,7 @@ fn data(ui: &mut Ui, cx: &mut Cx<'_>, f: &Facts, mut p: Picked) -> Picked {
                 ui.vertical(|ui| {
                     note(ui, RichText::new(tr(lang, "reset.unbacked")).size(t.look.text).color(t.ink));
                     ui.add_space(8.0);
-                    edge_button(ui, &t, tr(lang, "reset.unbacked.see")).clicked()
+                    button(ui, &t, tr(lang, "reset.unbacked.see"), false, true).clicked()
                 })
                 .inner
             });
@@ -317,15 +290,11 @@ fn others(ui: &mut Ui, cx: &mut Cx<'_>) {
     section(ui, &t, tr(lang, "reset.others"));
     let end = card(ui, &t, |ui| {
         fact(ui, cx, tr(lang, "reset.others.about"), "", |_| ());
-        if !cx.has("expert") {
-            return false;
-        }
         divider(ui, &t);
         setting(ui, cx, tr(lang, "tools.retire"), tr(lang, "reset.retire"), |ui| quiet_button(ui, &t, tr(lang, "reset.see")).clicked())
     });
     if end {
-        *cx.expert = true;
-        pages::open(ui, Page::Tools);
+        seek(ui, Group::Name, "tools.retire");
     }
 }
 
@@ -454,7 +423,7 @@ fn code(ui: &mut Ui, cx: &Cx<'_>, what: &str) {
     ui.add(Label::new(RichText::new(what).monospace().size(t.look.meta).color(t.ink)).wrap());
     ui.add_space(8.0);
     // Its word stands under the text, not a button's width in.
-    widgets::copy_by(ui, what, (tr(lang, "copy"), tr(lang, "copied")), |ui, text| edge_button(ui, &t, text));
+    widgets::copy_by(ui, what, (tr(lang, "copy"), tr(lang, "copied")), |ui, text| button(ui, &t, text, false, true));
 }
 
 // ---- asking, and what came of it ----
@@ -511,7 +480,7 @@ fn failed(ui: &mut Ui, cx: &Cx<'_>, which: Which) {
         ui.vertical(|ui| {
             note(ui, RichText::new(words).size(t.look.text).color(t.ink));
             if code_ == "no-agent" {
-                let p = picked(ui);
+                let p = ui.data(|d| d.get_temp::<Picked>(id())).unwrap_or_default();
                 let ask = Ask::App { data: p.data, backups: p.backups };
                 code(ui, cx, &typed(cx.home, os::user_home().as_deref(), &ask.words()));
             }

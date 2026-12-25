@@ -1,16 +1,17 @@
 //! The fonts 333 Standard carries, the NMT ecosystem's faces as its sites draw
-//! them (the shared design's `--font-ui` and `--font-mono`), so the window reads
+//! them (the shared design's `--font-ui`), so the window reads
 //! like the333.dev and every NMT product. IBM Plex Sans draws Latin, Cyrillic
 //! and Greek text and IBM Plex Sans KR the Hangul (the sites' "NMT Hangul" is the
 //! same face, cut into pages); IBM Plex Sans JP, SC and TC draw the characters of
 //! Japanese and of simplified and traditional Chinese, each its own way;
-//! Liberation Mono, the monospace the sites fall to on Linux, draws node names and
-//! addresses. The regular faces keep every character they have, because people
+//! IBM Plex Mono, of the same family, draws node names and addresses: the shared
+//! design leaves its monospace to each computer, and what Linux has looks like a
+//! terminal beside Plex. The regular faces keep every character they have, because people
 //! write anything in a letter; the medium and semibold of Korean, Japanese and
 //! Chinese keep those in common use.
 //!
 //! Every face is cut, and a cut face carries no name table: the faces reserve
-//! their names under the OFL (Plex, Liberation), which a modified copy may not
+//! their names under the OFL, which a modified copy may not
 //! use, and the window finds its faces by the names it gives them itself.
 
 use crate::util::{Result, at, put};
@@ -119,7 +120,7 @@ fn marks() -> impl Iterator<Item = char> {
 
 /// Makes every font into `out` from the folder `whole`, which holds them as their makers
 /// give them: IBM Plex Sans, its KR, JP, SC and TC as `IBMPlexSans*-Regular.ttf`,
-/// `-Medium.ttf` and `-SemiBold.ttf`, and `LiberationMono-Regular.ttf`.
+/// `-Medium.ttf` and `-SemiBold.ttf`, and `IBMPlexMono-Regular.ttf`.
 ///
 /// # Errors
 /// When a source font is missing or cannot be read.
@@ -129,7 +130,7 @@ pub(crate) fn make(whole: &Path, out: &Path) -> Result {
     for (weight, number) in weights {
         put(&out.join(format!("Plex-{number}.ttf")), &cut(&face("IBMPlexSans", weight)?, every(' '))?, 0o644)?;
     }
-    put(&out.join("Mono-400.ttf"), &cut(&face("LiberationMono", "Regular")?, latin())?, 0o644)?;
+    put(&out.join("Mono-400.ttf"), &cut(&face("IBMPlexMono", "Regular")?, latin())?, 0o644)?;
     let korean: Vec<char> = marks().chain('\u{3131}'..'\u{3190}').collect();
     for (weight, number) in weights {
         let syllables = if number == "400" { ('\u{AC00}'..='\u{D7A3}').collect() } else { heavy_syllables() };

@@ -130,13 +130,10 @@ pub(super) fn on(cx: &Cx<'_>) -> bool {
     cx.has("letters") && cx.snap.installed.iter().any(|(n, _)| n == MODULE) && wanted.unwrap_or_else(|| !cx.snap.off.iter().any(|n| n == MODULE))
 }
 
-/// The way's name in the menu, with how many letters are not read yet.
-pub(super) fn way(cx: &Cx<'_>) -> String {
+/// How many letters are not read yet, for the menu.
+pub(super) fn unread(cx: &Cx<'_>) -> usize {
     let (known, others) = cx.letters.view().unread();
-    match known + others {
-        0 => tr(cx.lang, "letters.title").into(),
-        n => say(cx.lang, "letters.title.unread", &[&count(cx.lang, n as u64)]),
-    }
+    if on(cx) { known + others } else { 0 }
 }
 
 /// What the first screen says of letters not read yet.
@@ -268,7 +265,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     // stands still and what is in it scrolls.
     let above = ui.cursor().top() - ui.min_rect().top();
     let foot = cx.t.look.gap_card + 10.0;
-    let tall = ui.clip_rect().height() - super::chrome::header_height(cx) - above - foot;
+    let tall = ui.clip_rect().height() - above - foot;
     if d.narrow {
         if let Open::Nothing = d.open {
             tabs(ui, cx, d);

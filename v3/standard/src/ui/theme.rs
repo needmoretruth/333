@@ -67,7 +67,11 @@ pub fn apply(ctx: &Context, t: &Tokens) {
         style.spacing.button_padding = egui::vec2(f32::from(t.look.card_x), 10.0);
         style.spacing.interact_size.y = t.look.control;
         style.spacing.scroll.floating = true;
-        style.spacing.scroll.bar_width = 6.0;
+        // Seen without looking for it, and wide enough to take hold of.
+        style.spacing.scroll.bar_width = 10.0;
+        style.spacing.scroll.floating_width = 5.0;
+        style.spacing.scroll.handle_min_length = 48.0;
+        style.spacing.scroll.dormant_handle_opacity = 0.35;
         style.animation_time = tokens::DUR;
         let v = &mut style.visuals;
         *v = if t.dark { egui::Visuals::dark() } else { egui::Visuals::light() };

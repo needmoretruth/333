@@ -4,6 +4,8 @@
 //! foot of a narrow window.
 
 use super::home::{self, Stage};
+use super::pages::Page;
+use super::settings::Group;
 use super::{Cx, manual, pages};
 use crate::catalog::{say, tr};
 use crate::link::Node;
@@ -19,29 +21,31 @@ use egui::{Color32, FontFamily, FontId, Id, Pos2, Rect, Sense, Stroke, Ui, pos2,
 const NAME: &str = "333";
 
 /// Whether the window shows what comes before the pages: no way leads on yet.
-fn before(cx: &Cx<'_>) -> bool {
+pub(super) fn before(cx: &Cx<'_>) -> bool {
     super::first::wanted(cx) || super::backup::fresh(cx)
 }
 
-/// Whether the header is over the page: where the look has its ways, and on the
-/// first run where nothing else says the language and the theme.
+/// Whether the header is over the page: before the first name, where nothing else says
+/// the language and the theme.
 pub(super) fn has_header(cx: &Cx<'_>) -> bool {
-    if super::first::wanted(cx) { !cx.t.look.connection } else { cx.t.look.menu == Menu::Top }
-}
-
-/// How much of the page the header takes.
-pub(super) fn header_height(cx: &Cx<'_>) -> f32 {
-    if has_header(cx) { cx.t.look.header } else { 0.0 }
+    super::first::wanted(cx) && !cx.t.look.connection
 }
 
 /// Whether the ways to the pages are down the left now.
 pub(super) fn beside(ui: &Ui, cx: &Cx<'_>) -> bool {
-    cx.t.look.menu == Menu::Side && pages::aside(ui.ctx()) && !before(cx)
+    cx.t.look.menu != Menu::Bottom && pages::aside(ui.ctx()) && !before(cx)
+}
+
+/// Whether they are words beside strokes there, drawn over what the page lays under
+/// them, as a look with its ways at the side has them: else they have a ground of
+/// their own ([`menu`]).
+pub(super) fn strokes(ui: &Ui, cx: &Cx<'_>) -> bool {
+    cx.t.look.menu == Menu::Side && beside(ui, cx)
 }
 
 /// Whether they are along the foot now.
 pub(super) fn at_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
-    cx.t.look.menu != Menu::Top && !beside(ui, cx) && !before(cx)
+    !beside(ui, cx) && !before(cx)
 }
 
 /// What the line says.
@@ -85,6 +89,9 @@ pub(super) fn goes(cx: &Cx<'_>, stage: &Stage) -> (&'static str, String) {
 
 fn said(cx: &Cx<'_>, stage: &Stage) -> Said {
     let lang = cx.lang;
+    if cx.snap.offline {
+        return Said { broken: false, state: tr(lang, "status.offline").into(), seen: String::new(), alarm: None, seeking: false };
+    }
     let s = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running);
     let nothing = || tr(lang, "line.nothing").to_string();
     let (key, seen) = match stage {
@@ -173,7 +180,7 @@ fn name(ui: &mut Ui, cx: &mut Cx<'_>, inner: Rect, first: bool, narrow: bool) ->
     let from = inner.left() + g.size().x + if narrow { 16.0 } else { 26.0 };
     ui.painter().galley(at, g, t.ink);
     if r.clicked() && !first {
-        pages::go(ui, cx, pages::Page::Main);
+        pages::go(ui, cx, Page::Main);
     }
     from
 }
@@ -263,66 +270,229 @@ fn state(ui: &Ui, t: &Tokens, said: &Said, [from, edge]: [f32; 2], bar: Rect, in
     end
 }
 
-/// One way of the menus.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum To {
+/// Where a way of the menu leads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum To {
+    /// The first screen, with everyone's prayers or this node's own.
     Picture(bool),
-    Page(pages::Page),
+    Page(Page),
     Manual,
+}
+
+/// One way of the menu.
+pub(super) struct Way {
+    pub(super) to: To,
+    name: String,
+    icon: &'static str,
+    /// Whether it stands at the foot of the menu down the left.
+    foot: bool,
+    /// How early it gets a place along the foot of a narrow window.
+    first: u8,
+    /// How many things in it were not seen yet.
+    waits: usize,
 }
 
 const PICTURE: [(To, &str); 2] = [(To::Picture(false), "home.everyone"), (To::Picture(true), "home.mine")];
 
-/// The ways to the pages, with their names.
-fn pages_now(cx: &Cx<'_>) -> Vec<(To, String)> {
-    let mut all: Vec<(To, String)> = pages::ways(cx).into_iter().map(|(p, name)| (To::Page(p), name)).collect();
+/// The ways to the pages, in the order of the menu: Ctrl and a number open them.
+pub(super) fn ways(cx: &Cx<'_>) -> Vec<Way> {
+    let page = |page, key: &str, icon, foot, first| Way {
+        to: To::Page(page),
+        name: tr(cx.lang, key).into(),
+        icon,
+        foot,
+        first,
+        waits: match page {
+            Page::Letters => super::letters::unread(cx),
+            Page::Plugins if cx.has("update") => cx.snap.plugins.news().len(),
+            _ => 0,
+        },
+    };
+    let mut all = vec![
+        page(Page::Main, "menu.home", "house", false, 0),
+        page(Page::Nodes, "nodes.title", "server", false, 2),
+        page(Page::Believers, "home.believers", "users", false, 4),
+        page(Page::Letters, "letters.title", "mail", false, 3),
+        page(Page::Read, "menu.read", "book-open", false, 5),
+        page(Page::Plugins, "plugins.title", "layout-grid", false, 6),
+    ];
+    all.extend(pages::brought(cx).into_iter().map(|(p, name)| Way { to: To::Page(p), name, icon: "square", foot: false, first: 8, waits: 0 }));
+    all.push(page(Page::Settings, "home.settings", "settings", true, 1));
     if cx.has("manual") {
-        all.push((To::Manual, tr(cx.lang, "manual.title").into()));
+        all.push(Way { to: To::Manual, name: tr(cx.lang, "manual.title").into(), icon: "circle-help", foot: true, first: 7, waits: 0 });
     }
+    all.retain(|w| !matches!(w.to, To::Page(p) if !pages::there(cx, p)));
     all
-}
-
-/// Whether a way is to a page a plugin brought.
-const fn brought(to: To) -> bool {
-    matches!(to, To::Page(pages::Page::Own(_)))
 }
 
 /// Where the user is.
 fn here(ui: &Ui, cx: &Cx<'_>) -> To {
-    if manual::reading(ui.ctx()) {
-        return To::Manual;
-    }
-    match pages::section_of(ui, cx) {
-        pages::Page::Main => To::Picture(*cx.mine),
-        page => To::Page(page),
-    }
+    if manual::reading(ui.ctx()) { To::Manual } else { To::Page(pages::root(pages::current(ui, cx))) }
 }
 
-fn go(ui: &Ui, cx: &mut Cx<'_>, to: To) {
+pub(super) fn go(ui: &Ui, cx: &mut Cx<'_>, to: To) {
     match to {
         To::Picture(mine) => {
             *cx.mine = mine;
-            pages::go(ui, cx, pages::Page::Main);
+            pages::go(ui, cx, Page::Main);
         }
         To::Page(page) => pages::go(ui, cx, page),
         To::Manual => manual::go(ui.ctx(), None, 0),
     }
 }
 
-/// The ways down the left of a wide window, from `at`: a stroke before each, the
-/// open one's longer and lit.
+/// How wide the menu is.
+pub(super) const MENU: f32 = 232.0;
+/// The room between its ways and its edges.
+const EDGE: f32 = 12.0;
+
+/// The menu down the left of a wide window: the name of the app, which leads to the first
+/// screen, the pages, and at the foot the settings, the manual and how the node is now.
+/// It stands still while a page scrolls.
+pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let bar = ui.max_rect();
+    ui.painter().vline(bar.right() - 0.5, bar.y_range(), Stroke::new(1.0, t.edge));
+    let inner = bar.shrink2(vec2(EDGE, 0.0));
+    let now = here(ui, cx);
+    let (foot, pages): (Vec<Way>, Vec<Way>) = ways(cx).into_iter().partition(|w| w.foot);
+    // A low window keeps every way and gives up the air around them, then the state.
+    let named = !t.look.connection;
+    let head = if named { 74.0 } else { 20.0 };
+    #[allow(clippy::cast_precision_loss, reason = "a handful of ways")]
+    let count = (pages.len() + foot.len()) as f32;
+    let low = bar.height() < head + 44.0 * count + STATE + 40.0;
+    let one = if low { 38.0 } else { 44.0 };
+    let states = !t.look.connection && bar.height() >= head + one * count + STATE + 24.0;
+    let mut to = None;
+    if named {
+        let at = Rect::from_min_size(inner.min + vec2(10.0, 0.0), vec2(inner.width() - 10.0, head - 4.0));
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(at).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        if crate::ui::logo::lockup(&mut ui, &t, tr(lang, "app.name")).clicked() {
+            to = Some(To::Page(Page::Main));
+        }
+    }
+    let foot_tall = foot.iter().map(|_| one).sum::<f32>() + if states { STATE } else { 10.0 };
+    let above = Rect::from_min_max(inner.min + vec2(0.0, head), pos2(inner.right(), bar.bottom() - foot_tall));
+    let mut above = ui.new_child(egui::UiBuilder::new().id_salt("menu-pages").max_rect(above));
+    // Plugins can bring more pages than the window is high.
+    egui::ScrollArea::vertical().id_salt("menu").show(&mut above, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        for w in &pages {
+            if widgets::way(ui, &t, w.icon, &w.name, w.waits, now == w.to, one).clicked() {
+                to = Some(w.to);
+            }
+        }
+    });
+    let below = Rect::from_min_max(pos2(inner.left(), bar.bottom() - foot_tall), inner.max);
+    let mut below = ui.new_child(egui::UiBuilder::new().id_salt("menu-foot").max_rect(below));
+    below.spacing_mut().item_spacing.y = 0.0;
+    for w in &foot {
+        if widgets::way(&mut below, &t, w.icon, &w.name, w.waits, now == w.to, one).clicked() {
+            to = Some(w.to);
+        }
+    }
+    if states {
+        to = standing(&mut below, cx).or(to);
+    }
+    if let Some(to) = to {
+        go(ui, cx, to);
+    }
+}
+
+/// How tall the state at the foot of the menu is.
+const STATE: f32 = 88.0;
+
+/// The words for the node's prayer with the colour of its light, and those for its way.
+fn in_words(cx: &Cx<'_>, stage: &Stage) -> ((&'static str, egui::Color32), &'static str) {
+    let t = cx.t;
+    let (key, light) = match stage {
+        Stage::Arrived => ("status.prayed", t.dot_good),
+        Stage::Sending => ("status.praying", t.dot_good),
+        Stage::Off | Stage::Empty => ("status.off", t.faint),
+        Stage::Stopping => ("home.stopping", t.faint),
+        Stage::Failed(_) => ("status.failed", t.dot_bad),
+        Stage::Alone => ("status.alone", t.dot_wait),
+        s if s.seeking() || *s == Stage::TorSlow => ("status.connecting", t.dot_wait),
+        _ => ("status.broken", t.dot_bad),
+    };
+    let way = match goes(cx, stage).0 {
+        "way.tor" => "status.tor",
+        "way.vpn" => "status.vpn",
+        _ => "status.direct",
+    };
+    ((key, light), way)
+}
+
+/// How the node is now, in two lines: its prayer of this round, which leads to the first
+/// screen, and the way it is connected, which leads to where that is set.
+fn standing(ui: &mut Ui, cx: &Cx<'_>) -> Option<To> {
+    let (lang, t) = (cx.lang, cx.t);
+    let status = cx.snap.status.as_ref().filter(|_| cx.snap.node == Node::Running);
+    let stage = home::stage_of(ui, cx, status);
+    let ((key, light), way) = in_words(cx, &stage);
+    let mut to = None;
+    ui.add_space(9.0);
+    let (rule, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().hline(rule.shrink2(vec2(10.0, 0.0)).x_range(), rule.center().y, Stroke::new(1.0, t.edge));
+    ui.add_space(8.0);
+    let mut lines = vec![(key, To::Page(Page::Main)), (way, To::Page(Page::Set(Group::Connection)))];
+    if cx.snap.offline {
+        lines = vec![("status.offline", To::Page(Page::Main))];
+    }
+    for (n, (key, leads)) in lines.into_iter().enumerate() {
+        let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 29.0), Sense::click());
+        if r.hovered() {
+            t.look.small.fill(ui.painter(), rect, t.raised);
+        }
+        let ink = if r.hovered() { t.ink } else { t.dim };
+        let mark = pos2(rect.left() + 22.0, rect.center().y);
+        if n == 0 && !cx.snap.offline {
+            t.look.dot(ui.painter(), mark, 4.5, light);
+        } else {
+            let icon = match key {
+                "status.tor" => "lock",
+                "status.vpn" => "shield",
+                "status.offline" => "wifi-off",
+                _ => "globe",
+            };
+            let at = Rect::from_center_size(mark, vec2(15.0, 15.0));
+            crate::ui::logo::icon(&mut ui.new_child(egui::UiBuilder::new().max_rect(at)), icon, 15.0, ink);
+        }
+        let words = tr(lang, key);
+        let mut job = egui::text::LayoutJob::simple_singleline(words.into(), FontId::new(t.look.label, FontFamily::Proportional), ink);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 46.0);
+        let g = ui.painter().layout_job(job);
+        ui.painter().galley(pos2(rect.left() + 42.0, rect.center().y - g.size().y / 2.0), g, ink);
+        widgets::focus_ring(ui, rect.shrink(1.0), &r, &t, t.look.small);
+        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, words));
+        if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            to = Some(leads);
+        }
+    }
+    to
+}
+
+/// The ways down the left as words beside strokes, from `at`: the open one's stroke longer
+/// and lit.
 pub(super) fn aside(ui: &Ui, cx: &mut Cx<'_>, at: Pos2) {
     let (lang, t) = (cx.lang, cx.t);
-    let now = here(ui, cx);
+    let now = match here(ui, cx) {
+        To::Page(Page::Main) if cx.has("picture") && !cx.snap.offline => To::Picture(*cx.mine),
+        to => to,
+    };
     let mut top = at.y;
     let (under, mut all) = (ui.painter().add(egui::Shape::Noop), Rect::NOTHING);
-    let picture: Vec<(To, String)> = PICTURE.iter().filter(|_| cx.has("picture")).map(|(to, key)| (*to, tr(lang, key).to_string())).collect();
-    let mut pages = pages_now(cx);
-    // Pages of plugins a low window has no room for are in its settings.
+    let picture: Vec<(To, String)> =
+        PICTURE.iter().filter(|_| cx.has("picture") && !cx.snap.offline).map(|(to, key)| (*to, tr(lang, key).to_string())).collect();
+    let pages: Vec<(To, String)> = ways(cx)
+        .into_iter()
+        .filter(|w| picture.is_empty() || w.to != To::Page(Page::Main))
+        .map(|w| (w.to, if w.waits > 0 { format!("{} {}", w.name, w.waits) } else { w.name }))
+        .collect();
+    // The lines come closer in a low window, so every way has its place.
     #[allow(clippy::cast_precision_loss, reason = "a handful of ways")]
-    let fits = at.y + 18.0 + 44.0 * (picture.len() + pages.len()) as f32 <= ui.max_rect().bottom();
-    pages::had_room(ui, fits);
-    pages.retain(|(to, _)| fits || !brought(*to));
+    let one = ((ui.max_rect().bottom() - 8.0 - at.y - 18.0) / (picture.len() + pages.len()) as f32).clamp(26.0, 44.0);
     for (group, ways) in [picture, pages].iter().enumerate() {
         if group > 0 {
             top += 18.0;
@@ -330,7 +500,7 @@ pub(super) fn aside(ui: &Ui, cx: &mut Cx<'_>, at: Pos2) {
         for (to, name) in ways {
             let on = now == *to;
             let g = ui.painter().layout_no_wrap(name.clone(), FontId::new(t.look.label, FontFamily::Proportional), Color32::PLACEHOLDER);
-            let rect = Rect::from_min_size(pos2(at.x, top), vec2(28.0 + g.size().x + 8.0, 44.0));
+            let rect = Rect::from_min_size(pos2(at.x, top), vec2(28.0 + g.size().x + 8.0, one));
             let r = ui.interact(rect, Id::unique(("aside", name)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, name));
             let time = if motion::less() { 0.0 } else { 0.18 };
@@ -345,73 +515,92 @@ pub(super) fn aside(ui: &Ui, cx: &mut Cx<'_>, at: Pos2) {
                 go(ui, cx, *to);
             }
             all |= rect.shrink2(vec2(0.0, 8.0));
-            top += 44.0;
+            top += one;
         }
     }
     ui.painter().set(under, widgets::cleared(&t, all));
 }
 
-/// The ways along the foot of a narrow window.
-pub(super) fn below(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let t = cx.t;
-    let bar = ui.max_rect();
-    let now = here(ui, cx);
-    ui.painter().hline(bar.x_range(), bar.top() + 0.5, Stroke::new(1.0, t.edge_strong));
-    // A narrow window has no room for the manual: it is among the answers of the first screen.
-    let most = 720.0;
-    let wide = bar.width() >= most;
-    let bar = Rect::from_center_size(bar.center(), vec2(bar.width().min(most), bar.height()));
-    let mut pages = pages_now(cx);
-    pages.retain(|(to, _)| wide || *to != To::Manual);
-    let pen = ui.painter().clone();
-    let size = |name: &str| pen.layout_no_wrap(name.into(), FontId::new(t.look.meta, FontFamily::Proportional), t.ink).size().x.max(36.0);
-    // Pages of plugins it has no room for are in its settings.
-    let fits = size(NAME) + pages.iter().map(|(_, name)| size(name) + 14.0).sum::<f32>() <= bar.width();
-    pages::had_room(ui, fits);
-    pages.retain(|(to, _)| fits || !brought(*to));
-    // Its own that have no room in full are behind a mark at the end, the last ones first.
-    let wide: Vec<f32> = pages.iter().map(|(_, name)| size(name) + 8.0).collect();
-    let folded = pages.split_off(pages::fitting(&wide, bar.width() - 8.0 - size(NAME)));
-    let bar = if folded.is_empty() {
-        bar
-    } else {
-        let (ways, end) = bar.split_left_right_at_x(bar.right() - pages::FOLDED - 8.0);
-        let r = ui.interact(end, Id::unique("below-more"), Sense::click());
-        let ink = if r.hovered() || folded.iter().any(|w| w.0 == now) { t.ink } else { t.dim };
-        widgets::focus_ring(ui, end.shrink(4.0), &r, &t, t.look.small);
-        if let Some(to) = pages::more(ui, cx, &r, ink, &folded, |to| to == now) {
-            go(ui, cx, to);
-        }
-        ways
-    };
-    let ways = std::iter::once((To::Picture(*cx.mine), NAME.to_string())).chain(pages).map(|(to, name)| (to, size(&name), name)).collect();
-    along(ui, cx, bar, ways);
+/// How tall the ways along the foot are.
+pub(super) const TABS: f32 = 62.0;
+/// The least room of one of them.
+const TAB: f32 = 66.0;
+
+/// The ways that have a place in a foot this wide, and the ones behind "More".
+fn fold(all: Vec<Way>, width: f32) -> (Vec<Way>, Vec<Way>) {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a handful of tabs")]
+    let room = ((width / TAB) as usize).max(4);
+    if all.len() <= room {
+        return (all, Vec::new());
+    }
+    // The ones that matter most keep the menu's order.
+    let mut order: Vec<u8> = all.iter().map(|w| w.first).collect();
+    order.sort_unstable();
+    let last = order.get(room - 2).copied().unwrap_or(0);
+    let mut kept = 0;
+    all.into_iter().partition(|w| {
+        let has = w.first <= last && kept < room - 1;
+        kept += usize::from(has);
+        has
+    })
 }
 
-/// The ways along `bar`, each as wide as its word and an equal part of what is left.
-fn along(ui: &mut Ui, cx: &mut Cx<'_>, bar: Rect, ways: Vec<(To, f32, String)>) {
-    let (t, now) = (cx.t, here(ui, cx));
-    #[allow(clippy::cast_precision_loss, reason = "a handful of ways")]
-    let spare = (bar.width() - ways.iter().map(|w| w.1).sum::<f32>()) / ways.len().max(1) as f32;
-    let mut left = bar.left();
-    for (to, word, name) in ways {
-        let one = word + spare;
-        let on = now == to;
-        let rect = Rect::from_min_size(pos2(left, bar.top()), vec2(one, bar.height()));
-        let r = ui.interact(rect, Id::unique(("below", &name)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, &name));
-        let ink = if on || r.hovered() { t.ink } else { t.dim };
-        let mut job = egui::text::LayoutJob::simple_singleline(name, FontId::new(t.look.meta, FontFamily::Proportional), ink);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(one - 2.0);
-        let g = ui.painter().layout_job(job);
-        ui.painter().galley(rect.center() - g.size() / 2.0, g, ink);
-        if on {
-            ui.painter().hline(rect.center().x - 16.0..=rect.center().x + 16.0, bar.top() + 1.0, Stroke::new(2.0, t.seal));
+/// The ways along the foot of a narrow window, as many as a thumb finds, and the rest
+/// behind the last one.
+pub(super) fn below(ui: &mut Ui, cx: &mut Cx<'_>) {
+    let (lang, t) = (cx.lang, cx.t);
+    let bar = ui.max_rect();
+    ui.painter().hline(bar.x_range(), bar.top() + 0.5, Stroke::new(1.0, t.edge_strong));
+    let bar = Rect::from_center_size(bar.center(), vec2(bar.width().min(760.0), bar.height()));
+    let now = here(ui, cx);
+    let (all, folded) = fold(ways(cx), bar.width());
+    #[allow(clippy::cast_precision_loss, reason = "a handful of tabs")]
+    let one = bar.width() / (all.len() + usize::from(!folded.is_empty())) as f32;
+    let mut to = None;
+    #[allow(clippy::cast_precision_loss, reason = "a handful of tabs")]
+    let place = |n: usize| Rect::from_min_size(pos2(bar.left() + one * n as f32, bar.top()), vec2(one, bar.height()));
+    for (n, w) in all.iter().enumerate() {
+        if tab(ui, &t, place(n), w.icon, &w.name, w.waits, now == w.to).clicked() {
+            to = Some(w.to);
         }
-        widgets::focus_ring(ui, rect.shrink(4.0), &r, &t, t.look.small);
-        if r.clicked() {
-            go(ui, cx, to);
-        }
-        left += one;
     }
+    if !folded.is_empty() {
+        let r = tab(ui, &t, place(all.len()), "ellipsis", tr(lang, "home.more"), folded.iter().map(|w| w.waits).sum(), folded.iter().any(|w| w.to == now));
+        let round = if t.look.round { 14.0 } else { 0.0 };
+        let frame = egui::Frame::new().corner_radius(round).fill(t.surface).stroke(Stroke::new(1.0, t.edge_strong)).inner_margin(egui::Margin::same(6));
+        egui::Popup::menu(&r).align(egui::RectAlign::TOP_END).frame(frame).show(|ui| {
+            ui.set_width(210.0);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for w in &folded {
+                if widgets::way(ui, &t, w.icon, &w.name, w.waits, now == w.to, 48.0).clicked() {
+                    to = Some(w.to);
+                    ui.close();
+                }
+            }
+        });
+    }
+    if let Some(to) = to {
+        go(ui, cx, to);
+    }
+}
+
+/// One of the ways along the foot: an icon over its name.
+fn tab(ui: &mut Ui, t: &Tokens, rect: Rect, icon: &str, name: &str, waits: usize, on: bool) -> egui::Response {
+    let r = ui.interact(rect, Id::unique(("tab", icon, name)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, on, name));
+    let ink = if on || r.hovered() { t.ink } else { t.dim };
+    let at = Rect::from_center_size(pos2(rect.center().x, rect.top() + 22.0), vec2(22.0, 22.0));
+    crate::ui::logo::icon(&mut ui.new_child(egui::UiBuilder::new().max_rect(at)), icon, 22.0, if on { t.seal } else { ink });
+    if waits > 0 {
+        widgets::badge(ui, t, pos2(rect.center().x + 26.0, rect.top() + 14.0), waits);
+    }
+    let mut size = 11.5;
+    let wide = ui.painter().layout_no_wrap(name.into(), FontId::new(size, FontFamily::Proportional), ink).size().x;
+    size = (size * (rect.width() - 6.0) / wide.max(1.0)).clamp(10.0, size);
+    let mut job = egui::text::LayoutJob::simple_singleline(name.into(), FontId::new(size, FontFamily::Proportional), ink);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(rect.width() - 2.0);
+    let g = ui.painter().layout_job(job);
+    ui.painter().galley(pos2(rect.center().x - g.size().x / 2.0, rect.top() + 46.0 - g.size().y / 2.0), g, ink);
+    widgets::focus_ring(ui, rect.shrink(4.0), &r, t, t.look.small);
+    r
 }

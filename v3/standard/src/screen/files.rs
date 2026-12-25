@@ -8,9 +8,9 @@ pub(super) mod found;
 
 use super::choose::{self, Chosen};
 use super::first::{ended, running};
-use super::nodes::heading;
 use super::pages::{self, Page};
-use super::{Cx, manual, named};
+use super::settings::Group;
+use super::{Cx, manual, with_mark};
 use crate::catalog::{from_nano, say, tr};
 use crate::clock;
 use crate::link::Order;
@@ -18,7 +18,7 @@ use crate::offline::{self, DO, LOOK, Said};
 use crate::ui::fonts::strong;
 use crate::ui::logo;
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, button, card, divider, note, panel, para, quiet_button, row};
+use crate::ui::widgets::{self, Item, button, card, note, panel, para, quiet_button};
 use egui::text::LayoutJob;
 use egui::{Color32, FontId, Id, Label, RichText, Ui, vec2};
 use std::path::Path;
@@ -86,7 +86,7 @@ fn clear(ui: &Ui, cx: &Cx<'_>) {
 pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) {
     let page = pages::open_now(ui.ctx());
     // These take a drop themselves.
-    if !there(cx) || matches!(page, Page::Share | Page::Plugins) && cx.snap.has_identity {
+    if !there(cx) || matches!(page, Page::Set(Group::Share) | Page::Plugins) && cx.snap.has_identity {
         return;
     }
     let files = choose::all_dropped(ui);
@@ -100,28 +100,21 @@ pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) {
     look(ui, cx, first, files.get(1).cloned());
 }
 
-/// The way to the page, a row of the name's card.
-pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
+/// The way to the page, a row among those of the name; whether there is one.
+pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) -> bool {
     if !there(cx) || cx.snap.offline {
-        return;
+        return false;
     }
-    divider(ui, &t);
-    let pressed = row(
-        ui,
-        t.look.row,
-        |ui| named(ui, cx, /* i */ "files.title", RichText::new(tr(lang, "files.title")).size(t.look.text)),
-        |ui| quiet_button(ui, &t, tr(lang, "files.open")).clicked(),
-    );
-    if pressed {
+    let item = Item::new(tr(cx.lang, "files.title")).icon("file-text").about(tr(cx.lang, "files.row"));
+    if with_mark(ui, cx, "files.title", item, |item, ui| item.open(ui, &cx.t)) {
         pages::open(ui, Page::Files);
     }
-    manual::under(ui, cx, "files.title");
+    true
 }
 
 /// The page.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
-    heading(ui, cx, /* i */ "files.title");
+    manual::under(ui, cx, "files.title");
     zone(ui, cx, "files.about", true);
 }
 

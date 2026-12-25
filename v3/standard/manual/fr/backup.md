@@ -23,8 +23,8 @@ Il peut falloir quelques minutes pour trouver les traces de votre nom sur le ré
 333 fonctionne sans la sauvegarde. Votre nœud prie comme avant et reste croyant. Trois choses deviennent impossibles :
 
 - retrouver le nom sur un autre ordinateur
-- changer la clé du nom si quelqu’un met la main sur les fichiers du nœud (en mode expert, dans « Toutes les commandes »)
-- terminer le nom pour toujours (au même endroit)
+- changer la clé du nom si quelqu’un met la main sur les fichiers du nœud
+- terminer le nom pour toujours
 
 Tant que cet ordinateur marche et que la sauvegarde y est enregistrée, vous pouvez la relire dans « Votre sauvegarde ».
 

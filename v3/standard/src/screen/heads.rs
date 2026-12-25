@@ -4,22 +4,19 @@
 
 use super::home::ink::Ink;
 use super::pages::Page;
+use super::settings::Group;
 use super::{Cx, home, manual};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::look::{Heads, Picture};
-use crate::ui::widgets::{self, section};
+use crate::ui::widgets;
 use egui::{Color32, FontFamily, FontId, Label, Pos2, Rect, RichText, Sense, Ui, pos2, vec2};
+
+/// The connection's page.
+const WAY: Page = Page::Set(Group::Connection);
 
 /// The rounds the picture of the name goes back.
 const ROUNDS: u64 = 333;
-
-/// The name of a page, where its first card has it.
-pub(super) fn title(ui: &mut Ui, cx: &Cx<'_>, key: &str) {
-    if cx.t.look.heads == Heads::Card {
-        section(ui, &cx.t, tr(cx.lang, key));
-    }
-}
 
 /// The top of `page`, whose name is `key`.
 pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, page: Page, key: &str) {
@@ -38,38 +35,38 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, page: Page, key: &str) {
         |ui| {
             ui.add(Label::new(name).selectable(false));
             match page {
-                Page::Name => super::me::ask(ui, cx),
-                Page::Way => manual::mark(ui, cx, "way.title"),
+                Page::Nodes => super::me::ask(ui, cx),
+                WAY => manual::mark(ui, cx, "way.title"),
                 _ => {}
             }
         },
         |_| (),
     );
     match page {
-        Page::Name => super::me::answer(ui, cx),
-        Page::Way => manual::under(ui, cx, "way.title"),
+        Page::Nodes => super::me::answer(ui, cx),
+        WAY => manual::under(ui, cx, "way.title"),
         _ => {}
     }
     if t.look.heads == Heads::Large {
         return;
     }
     let tall = match page {
-        Page::Name => 84.0,
+        Page::Nodes => 84.0,
         Page::Believers => 116.0,
-        Page::Way => 104.0,
+        WAY => 104.0,
         _ => return,
     };
     ui.add_space(22.0);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), tall), Sense::hover());
     let mut ink = Ink::new(ui.ctx().pixels_per_point());
     match page {
-        Page::Name => rounds(&mut ink, cx, rect),
+        Page::Nodes => rounds(&mut ink, cx, rect),
         Page::Believers => crowd(&mut ink, cx, rect),
         _ => way(ui, &mut ink, cx, rect),
     }
     ui.painter().add(ink.done());
     let own = cx.snap.status.iter().flat_map(|s| s.names.iter()).find(|n| n.own);
-    if let (Page::Name, Some(n)) = (page, own) {
+    if let (Page::Nodes, Some(n)) = (page, own) {
         ui.add_space(12.0);
         widgets::para(ui, &t, &say(cx.lang, "home.rounds", &[&count(cx.lang, n.present)]));
     }

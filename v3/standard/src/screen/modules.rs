@@ -55,6 +55,8 @@ pub(super) fn problems(ui: &mut Ui, cx: &Cx<'_>, name: &str) {
     let any = !lines.is_empty();
     // Whole, wrapped: a cut problem does not tell the user why the module waits.
     for l in lines {
+        // The module writes for who runs it in a terminal; here the address is set by hand.
+        let l = if l.starts_with("no listen address") { tr(lang, "mod.meet.no_address").to_string() } else { crate::catalog::from_nano(lang, &l) };
         ui.add(egui::Label::new(RichText::new(l).size(t.look.meta).color(t.quiet)).wrap());
     }
     if any {
@@ -104,12 +106,12 @@ pub(super) fn module_row(ui: &mut Ui, cx: &mut Cx<'_>, name: &str) {
 /// find is when its row is needed most. The Tor the app carries is a way to connect, not a module to switch
 /// ([`super::way`]), the one that keeps the installers has its switch on their
 /// page ([`super::share`]), the one that looks for newer versions on the version's
-/// ([`super::update`]).
+/// ([`super::update`]). The letters', the history's and the board's are where those are set.
 fn listed(cx: &Cx<'_>) -> Vec<String> {
     let carried = |n: &str| cx.snap.installed.iter().any(|(i, _)| i == n);
     let wanted = |k: &Known| *cx.expert || state(cx, k.name).0 || !k.expert;
     let there = |n: &str| n333_plugin::names::FEATURES.iter().all(|f| f.module != Some(n) || cx.has(f.name));
-    let elsewhere = [crate::entry::TOR, pages::MODULE, crate::update::MODULE];
+    let elsewhere = [crate::entry::TOR, pages::MODULE, crate::update::MODULE, "mail", "archive", "esp32"];
     let mut names: Vec<String> =
         KNOWN.iter().filter(|k| !elsewhere.contains(&k.name) && there(k.name) && carried(k.name) && wanted(k)).map(|k| k.name.to_string()).collect();
     names.extend(cx.snap.installed.iter().filter(|(n, _)| modules::of(n).is_none()).map(|(n, _)| n.clone()));

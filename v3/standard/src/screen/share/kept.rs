@@ -4,7 +4,7 @@ use super::super::Cx;
 use super::{EXPORT, FORGET, GET, Here, NUMBERS, TAKE, failed, find, job, runs, size, working};
 use crate::catalog::{say, tr};
 use crate::ui::fonts::strong;
-use crate::ui::widgets::{button, choice, danger_button, edge_button, note, panel, para, picker, section};
+use crate::ui::widgets::{button, choice, danger_button, note, panel, para, picker, quiet_button, section};
 use egui::{FontId, Id, Label, RichText, Ui};
 
 /// The files a person may have been given: their catalogue key, and how the
@@ -132,7 +132,7 @@ fn delete(ui: &mut Ui, cx: &mut Cx<'_>, bytes: u64, busy: bool) {
             });
         });
     } else {
-        asking = edge_button(ui, &t, tr(lang, "share.forget")).clicked();
+        asking = quiet_button(ui, &t, tr(lang, "share.forget")).clicked();
     }
     ui.data_mut(|d| d.insert_temp(id, asking));
 }

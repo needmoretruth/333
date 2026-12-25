@@ -5,15 +5,14 @@
 
 use super::files::{self, day, found, head, trouble, written};
 use super::first::{ended, running};
-use super::nodes::heading;
 use super::pages::{self, Page};
-use super::{Cx, home, me, name};
+use super::{Cx, home, manual, me, name, with_mark};
 use crate::catalog::{say, tr};
 use crate::link::Order;
 use crate::offline::{self, ASK, DO, DROP, Kit, LIST, MAKE, Said};
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, ask, button, card, divider, edge_button, note, para, quiet_button, row, section};
+use crate::ui::widgets::{self, Item, ask, button, card, divider, note, para, quiet_button, row, section};
 use egui::{FontId, Id, Label, RichText, Ui, vec2};
 
 /// What the module last listed: the names prayed for here, and on the computer without
@@ -76,18 +75,33 @@ pub(super) fn among_nodes(ui: &mut Ui, cx: &mut Cx<'_>) {
             ui.add_space(12.0);
             divider(ui, &t);
         }
-        let words = tr(lang, if kits.is_empty() { "apart.door" } else { "apart.door.kits" });
-        let press = |ui: &mut Ui| quiet_button(ui, &t, tr(lang, "apart.open")).clicked();
-        if super::setting(ui, cx, words, if kits.is_empty() { tr(lang, "apart.door.about") } else { "" }, press) {
+        let (words, about) = if kits.is_empty() { ("apart.door", tr(lang, "apart.door.about")) } else { ("apart.door.kits", "") };
+        if Item::new(tr(lang, words)).icon("wifi-off").about(about).open(ui, &t) {
             pages::open(ui, Page::Apart);
         }
     });
 }
 
+/// The way to the page, a row among those of the name; whether there is one.
+pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
+    if !files::there(cx) || cx.snap.offline {
+        return false;
+    }
+    let (now, t) = (cx.now(), cx.t);
+    // Prayers that end soon are said before the user opens it.
+    let ends = kits(ui, cx).into_iter().filter(|k| k.wants(now)).min_by_key(|k| k.until).map(|k| offline::ends(cx.lang, &k, now).0);
+    let about = ends.unwrap_or_else(|| tr(cx.lang, "apart.door.about").to_string());
+    let item = Item::new(tr(cx.lang, "apart.title")).icon("wifi-off").about(&about);
+    if with_mark(ui, cx, "apart.title", item, |item, ui| item.open(ui, &t)) {
+        pages::open(ui, Page::Apart);
+    }
+    true
+}
+
 /// The page, on the side where the node runs.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    heading(ui, cx, /* i */ "apart.title");
+    manual::under(ui, cx, "apart.title");
     if files::busy(ui) {
         // One thing at a time: what is done with the file, and nothing beside it.
         files::zone(ui, cx, "apart.put.about", false);
@@ -174,7 +188,7 @@ fn kit(ui: &mut Ui, cx: &mut Cx<'_>, k: &Kit) {
     }
     ui.add_space(4.0);
     if k.state != "ended" {
-        if edge_button(ui, &t, tr(lang, "apart.ask")).clicked() {
+        if button(ui, &t, tr(lang, "apart.ask"), false, true).clicked() {
             let open = super::open_state(ui, open_id(&k.name));
             ui.data_mut(|d| d.insert_temp(open_id(&k.name), !open));
         }

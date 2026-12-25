@@ -298,15 +298,20 @@ fn behind(ui: &Ui, t: &Tokens, back: &TextureHandle) {
     ui.painter().image(back.id(), room, uv, tint);
 }
 
+/// The window while the data or 333 itself goes, and after: nothing else can be done.
+fn leaving(ui: &mut Ui, cx: &mut Cx<'_>, page: Margin) {
+    let frame = Frame::new().fill(cx.t.ground).inner_margin(page);
+    CentralPanel::default().frame(frame).show(ui, |ui| ScrollArea::vertical().auto_shrink(false).show(ui, |ui| screen::reset::alone(ui, cx)));
+}
+
 /// The window of the first screen, a page, or the manual over them.
 fn window(ui: &mut Ui, cx: &mut Cx<'_>, back: Option<&TextureHandle>) {
     let t = cx.t;
+    screen::pages::keys(ui, cx);
     let side = screen::side(ui.available_width());
     let page = Margin { left: side, right: side, top: 0, bottom: 0 };
-    // Nothing else can be done meanwhile, or after.
     if cx.snap.reset.let_go() {
-        let frame = Frame::new().fill(t.ground).inner_margin(page);
-        CentralPanel::default().frame(frame).show(ui, |ui| ScrollArea::vertical().auto_shrink(false).show(ui, |ui| screen::reset::alone(ui, cx)));
+        leaving(ui, cx, page);
         return;
     }
     // The picture stands in the dark, its own light in the middle.
@@ -337,13 +342,25 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>, back: Option<&TextureHandle>) {
             screen::manual::window(ui, cx);
             return;
         }
-        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            // The mark's light at the top left, scrolling away with the page as on the sites.
-            if !picture && tokens::page_light(&t).iter().any(|k| *k > 0.0) {
-                crate::ui::face::page_light(ui.painter(), ui.max_rect().min, ui.max_rect().width(), &t);
-            }
+        // The mark's light at the top left, as on the sites.
+        if !picture && tokens::page_light(&t).iter().any(|k| *k > 0.0) {
+            crate::ui::face::page_light(ui.painter(), ui.max_rect().min, ui.max_rect().width(), &t);
+        }
+        ui.spacing_mut().item_spacing.y = 0.0;
+        // The way back and the page's name stand still over what scrolls.
+        let barred = screen::barred(ui, cx);
+        if barred {
+            screen::pages::bar(ui, cx);
+        }
+        let top = ui.cursor().top();
+        // What a page was scrolled to is kept with the visit to it, so back leads there.
+        let scroll = ScrollArea::vertical().id_salt(("page", screen::pages::visit(ui.ctx()))).auto_shrink(false);
+        let shown = scroll.show(ui, |ui| {
             Frame::new().inner_margin(page).show(ui, |ui| screen::draw(ui, cx));
         });
+        if barred && shown.state.clamped_offset().y > 1.0 {
+            ui.painter().hline(ui.max_rect().x_range(), top, egui::Stroke::new(1.0, t.edge));
+        }
     });
 }
 
@@ -381,6 +398,7 @@ impl eframe::App for App {
             mine: &mut mine,
             scene: &mut self.scene,
             new_lang: None,
+            theme: self.prefs.theme,
             new_theme: None,
             draft: &mut self.draft,
             home: &self.home,
@@ -489,41 +507,70 @@ mod tests {
         dark: bool,
         size: [f32; 2],
     ) -> Vec<(String, bool, Rect)> {
-        let programs = crate::programs::Programs::new(std::sync::mpsc::channel().0, Arc::new(|| {}));
-        let (mut expert, mut mine, mut scene) = (false, dark, screen::home::Scene::default());
-        let mut draft = Draft::of(&n333_run_std::Settings::default(), "");
-        let t = look.tokens(dark);
-        apply(ctx, &t);
+        let mut held = Held::new(false, dark);
         let mut out = Vec::new();
-        for frame in 0..3_u8 {
-            let input = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size.into())),
-                time: Some(f64::from(frame)),
-                ..egui::RawInput::default()
-            };
+        for n in 0..3_u8 {
+            out = held.frame(ctx, look, (snap, letters), lang, dark, size, f64::from(n), Vec::new());
+        }
+        out
+    }
+
+    /// What the window keeps between two frames.
+    struct Held {
+        expert: bool,
+        mine: bool,
+        scene: screen::home::Scene,
+        draft: Draft,
+        programs: crate::programs::Programs,
+    }
+
+    impl Held {
+        fn new(expert: bool, mine: bool) -> Self {
+            let programs = crate::programs::Programs::new(std::sync::mpsc::channel().0, Arc::new(|| {}));
+            Self { expert, mine, scene: screen::home::Scene::default(), draft: Draft::of(&n333_run_std::Settings::default(), ""), programs }
+        }
+
+        /// One frame at `time` with what the user did in it.
+        #[expect(clippy::too_many_arguments, reason = "everything a frame is drawn from")]
+        fn frame(
+            &mut self,
+            ctx: &egui::Context,
+            look: &'static Look,
+            (snap, letters): (&Snapshot, &crate::letters::Letters),
+            lang: Lang,
+            dark: bool,
+            size: [f32; 2],
+            time: f64,
+            events: Vec<egui::Event>,
+        ) -> Vec<(String, bool, Rect)> {
+            let t = look.tokens(dark);
+            apply(ctx, &t);
+            let input =
+                egui::RawInput { screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), size.into())), time: Some(time), events, ..egui::RawInput::default() };
             let full = ctx.run_ui(input, |ui| {
                 let mut cx = Cx {
                     lang,
                     t,
                     snap,
-                    expert: &mut expert,
-                    mine: &mut mine,
-                    scene: &mut scene,
+                    expert: &mut self.expert,
+                    mine: &mut self.mine,
+                    scene: &mut self.scene,
                     new_lang: None,
+                    theme: crate::ui::theme::Theme::System,
                     new_theme: None,
-                    draft: &mut draft,
+                    draft: &mut self.draft,
                     home: std::path::Path::new("/nowhere"),
                     orders: Vec::new(),
                     ring: None,
                     worn: Some(("one".into(), true)),
                     ask: None,
                     guess: None,
-                    programs: &programs,
+                    programs: &self.programs,
                     letters,
                 };
                 window(ui, &mut cx, None);
             });
-            out = full
+            let out = full
                 .platform_output
                 .accesskit_update
                 .iter()
@@ -537,8 +584,8 @@ mod tests {
                 })
                 .collect();
             full.drop_without_applying_deltas();
+            out
         }
-        out
     }
 
     /// A window for each language, in its own letters.
@@ -655,5 +702,147 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Every page of the menu and every group of the settings fits, in every kind of look
+    /// and language, down to the narrowest window.
+    #[test]
+    fn every_page_fits() {
+        let windows = windows();
+        let mut turn = windows.iter().cycle();
+        let mods = ["mail", "share", "update", "archive", "esp32", "meet", "offline"].map(|m| (m.to_string(), "0.333.7".to_string()));
+        let snap = Snapshot { installed: mods.into(), names: Arc::new(names()), ..states().swap_remove(0).0 };
+        let letters = crate::letters::Letters::none();
+        let pages = [
+            "nodes",
+            "believers",
+            "read",
+            "plugins",
+            "settings",
+            "general",
+            "connection",
+            "name",
+            "space",
+            "updates",
+            "share",
+            "reset",
+            "expert",
+            "backup",
+            "move",
+            "tools",
+            "files",
+            "offline",
+            "reset-settings",
+            "reset-all",
+            "uninstall",
+        ];
+        for (i, text) in looks().iter().enumerate().step_by(5) {
+            let look: &'static Look = Box::leak(Box::new(file::of_text(text)));
+            for (j, size) in [[1920.0, 1000.0], [1100.0, 820.0], [410.0, 700.0], [320.0, 568.0]].into_iter().enumerate() {
+                for page in pages {
+                    let Some((lang, ctx)) = turn.next().map(|(l, c)| (*l, c)) else { continue };
+                    screen::pages::open_at(ctx, page);
+                    let dark = (i + j) % 2 == 0;
+                    let mut held = Held::new(true, dark);
+                    let mut nodes = Vec::new();
+                    for n in 0..3_u8 {
+                        nodes = held.frame(ctx, look, (&snap, &letters), lang, dark, size, f64::from(n), Vec::new());
+                    }
+                    let beyond: Vec<_> =
+                        nodes.iter().filter(|n| n.2.right() > size[0] + 1.0).map(|n| (n.0.chars().take(40).collect::<String>(), n.2)).take(6).collect();
+                    for (word, pressed, rect) in nodes {
+                        let there = !pressed || rect.width() < 1.0 || (rect.left() > -1.0 && rect.right() < size[0] + 1.0);
+                        assert!(there, "\"{word}\" is cut off at {rect:?}: {page} {size:?} {lang:?}, with {beyond:?} in\n{text}");
+                    }
+                }
+            }
+        }
+    }
+
+    fn names() -> crate::away::Names {
+        let mut names = crate::away::Names::default();
+        names.own = vec![format!("333a07c4b1e95d2f86a0c3b7e418fd59260ab1c7e83f4d06b952ea8c1f7{:05x}", 0)];
+        names
+    }
+
+    /// A page that is left alone stays as it was: a row that made room for its own room
+    /// would grow each time the window is drawn.
+    #[test]
+    fn a_page_left_alone_stands_still() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let look: &'static Look = Box::leak(Box::new(file::of_text("format = 1\n")));
+        let snap = Snapshot { installed: vec![("offline".into(), "0.333.7".into())], names: Arc::new(names()), ..states().swap_remove(0).0 };
+        let letters = crate::letters::Letters::none();
+        for (page, size) in ["general", "connection", "name", "space", "updates", "reset", "expert", "nodes", "files", "offline"]
+            .iter()
+            .flat_map(|p| [(p, [1100.0, 2400.0]), (p, [420.0, 2400.0])])
+        {
+            let mut held = Held::new(true, false);
+            screen::pages::open_at(&ctx, page);
+            let mut seen = Vec::new();
+            for n in 0..30_u8 {
+                let now = held.frame(&ctx, look, (&snap, &letters), Lang::En, false, size, 10.0, Vec::new());
+                if n == 9 {
+                    seen = now.iter().map(|x| (x.0.clone(), x.2)).collect();
+                } else if n == 29 {
+                    assert_eq!(seen, now.iter().map(|x| (x.0.clone(), x.2)).collect::<Vec<_>>(), "{page} {size:?}");
+                }
+            }
+        }
+    }
+
+    /// A computer kept without the internet has no way to what needs a node, and its first
+    /// screen is where files are put in and signed.
+    #[test]
+    fn a_computer_without_the_internet_shows_what_it_can_do() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let look: &'static Look = Box::leak(Box::new(file::of_text("format = 1\n")));
+        let mods = ["mail", "share", "offline"].map(|m| (m.to_string(), "0.333.7".to_string()));
+        let snap = Snapshot { offline: true, installed: mods.into(), names: Arc::new(names()), ..states().swap_remove(0).0 };
+        let letters = crate::letters::Letters::none();
+        let mut held = Held::new(true, false);
+        for page in ["home", "nodes", "believers", "letters", "files", "offline", "connection", "updates"] {
+            screen::pages::open_at(&ctx, page);
+            let mut words = Vec::new();
+            for n in 0..3_u8 {
+                words = held.frame(&ctx, look, (&snap, &letters), Lang::En, false, [1100.0, 820.0], f64::from(n), Vec::new());
+            }
+            let said = |key: &str| words.iter().any(|w| w.0 == tr(Lang::En, key));
+            assert!(said("desk.title") && said("desk.put") && said("home.settings"), "{page}");
+            for key in ["nodes.title", "home.believers", "letters.title", "status.direct"] {
+                assert!(!said(key), "{key} on {page}");
+            }
+        }
+    }
+
+    /// The first digit of a value brings the bar that applies it, and the ones after it
+    /// still go into the field.
+    #[test]
+    fn a_number_is_typed_whole() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let look: &'static Look = Box::leak(Box::new(file::of_text("format = 1\n")));
+        let snap = states().swap_remove(0).0;
+        let letters = crate::letters::Letters::none();
+        let mut held = Held::new(true, false);
+        screen::pages::open_at(&ctx, "expert");
+        let mut time = 0.0;
+        let mut frame = |held: &mut Held, events| {
+            time += 0.1;
+            held.frame(&ctx, look, (&snap, &letters), Lang::En, false, [1100.0, 2400.0], time, events)
+        };
+        for _ in 0..3 {
+            frame(&mut held, Vec::new());
+        }
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique(("set-field", "set.watch"))));
+        held.draft.watch.clear();
+        frame(&mut held, Vec::new());
+        for digit in ["5", "0", "0", "0"] {
+            frame(&mut held, vec![egui::Event::Text(digit.into())]);
+            frame(&mut held, Vec::new());
+        }
+        assert_eq!(held.draft.watch, "5000");
     }
 }

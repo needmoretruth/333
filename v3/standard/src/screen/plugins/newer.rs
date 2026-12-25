@@ -3,14 +3,16 @@
 //! for where its next versions come from. Looking, comparing and downloading are the
 //! module `update`'s and `link/plugged.rs`'s.
 
+use super::super::pages::{self, Page};
+use super::super::settings::place;
 use super::super::update::{doing_it, look, looking, since, unheard};
-use super::super::{Cx, by_way, explained, setting};
+use super::super::{Cx, by_way, explained, setting, with_mark};
 use super::{gallery, tr};
 use crate::catalog::{count, say};
 use crate::link::Order;
 use crate::plugins::{Ask, Found, why};
 use crate::ui::tokens;
-use crate::ui::widgets::{button, card, divider, note, para, section, switch};
+use crate::ui::widgets::{Item, button, card, divider, note, para, section};
 use crate::update::{Ask as Updates, What};
 use egui::{Id, RichText, Ui};
 use n333_modkit::Way;
@@ -23,26 +25,44 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if cx.snap.plugins.plan.plugins.is_empty() || !cx.has("update") {
         return;
     }
+    kept(ui, cx);
+}
+
+/// The last look and the two switches, on the page and among the updates of the settings.
+pub(in crate::screen) fn kept(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     section(ui, &t, tr(lang, "plugins.updates"));
     let about = standing(cx);
     let busy = doing_it(cx) || cx.snap.plugins.doing.is_some();
     card(ui, &t, |ui| {
-        if setting(ui, cx, tr(lang, "plugins.updates.last"), &about, |ui| button(ui, &t, tr(lang, "update.look"), false, !busy).clicked()) {
-            cx.orders.push(look(Some(What::Plugins)));
+        if !cx.snap.plugins.plan.plugins.is_empty() {
+            let item = Item::new(tr(lang, "plugins.updates.last")).icon("layout-grid").about(&about);
+            let (see, press) = item.with(ui, &t, |ui| {
+                let see = !cx.snap.plugins.news().is_empty() && pages::open_now(ui.ctx()) != Page::Plugins;
+                let see = see && button(ui, &t, tr(lang, "update.see"), true, true).clicked();
+                (see, button(ui, &t, tr(lang, "update.look"), false, !busy).clicked())
+            });
+            if see {
+                pages::open(ui, Page::Plugins);
+            }
+            if press {
+                cx.orders.push(look(Some(What::Plugins)));
+            }
+            divider(ui, &t);
         }
-        divider(ui, &t);
-        let (name, on) = (tr(lang, "update.by_itself"), cx.snap.update.looks(What::Plugins));
+        let on = cx.snap.update.looks(What::Plugins);
         let every = say(lang, "plugins.updates.about", &[&count(lang, cx.snap.update.rule.minutes)]);
-        if explained(ui, cx, "plugins.updates", name, &every, |ui| switch(ui, &t, Id::unique("plugins-look"), on, true, name).clicked()) {
+        let item = Item::new(tr(lang, "update.by_itself")).icon("bell").about(&every);
+        let press = |ui: &mut Ui| with_mark(ui, cx, "plugins.updates", item, |item, ui| item.switch(ui, &t, Id::unique("plugins-look"), on, true));
+        if place(ui, &t, "plugins.updates", press) {
             cx.orders.push(Order::Update(Updates::By(What::Plugins, !on)));
         }
         if on {
             divider(ui, &t);
-            let (name, auto) = (tr(lang, "plugins.auto"), cx.snap.update.rule.plugins_auto);
-            if explained(ui, cx, "plugins.auto", name, tr(lang, "plugins.auto.about"), |ui| {
-                switch(ui, &t, Id::unique("plugins-auto"), auto, true, name).clicked()
-            }) {
+            let auto = cx.snap.update.rule.plugins_auto;
+            let item = Item::new(tr(lang, "plugins.auto")).icon("download").about(tr(lang, "plugins.auto.about"));
+            let press = |ui: &mut Ui| with_mark(ui, cx, "plugins.auto", item, |item, ui| item.switch(ui, &t, Id::unique("plugins-auto"), auto, true));
+            if place(ui, &t, "plugins.auto", press) {
                 cx.orders.push(Order::Update(Updates::AutoPlugins(!auto)));
             }
         }

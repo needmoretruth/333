@@ -22,7 +22,7 @@ No uses esto para descansar un tiempo. Apaga el nodo y podrás volver a encender
 
 ## Módulos
 
-Cada módulo se puede actualizar, reinstalar, devolver a su versión anterior o quitar. «Gestionar» abre sus ajustes. Un ajuste cambiado se aplica al pulsar «Guardar» a su lado.
+Cada módulo se puede actualizar, reinstalar, devolver a su versión anterior o quitar. Pulsa su fila para abrir sus ajustes. Un ajuste cambiado se aplica al pulsar «Guardar» a su lado.
 
 <!-- more -->
 

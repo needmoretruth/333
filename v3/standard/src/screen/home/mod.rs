@@ -23,7 +23,7 @@ use crate::motion;
 use crate::ui::fonts::{medium, strong};
 use crate::ui::look::{Lights, Look, Picture};
 use crate::ui::tokens::{self, Tokens};
-use crate::ui::widgets::{self, button, copy, edge_button, note, quiet_button};
+use crate::ui::widgets::{self, button, copy, note, quiet_button};
 use egui::{
     Align, Color32, FontFamily, FontId, Id, Key, Label, Layout, Order as Layer, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder, pos2, vec2,
 };
@@ -33,7 +33,7 @@ use paint::{Brush, PRAYERS};
 use record::Record;
 use seats::{FEW, Seats};
 use stage::{Press, Words};
-pub(super) use stage::{Stage, last_touch, tor_failed};
+pub(super) use stage::{Stage, last_touch, stood, tor_failed};
 pub(super) use stand::threshold;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -259,8 +259,22 @@ fn touch(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, area: Rect, place: &Place, pra
     (r, pointed)
 }
 
+/// Whether the picture was reached with the mouse: it takes the arrow keys then too, but
+/// the frame that shows where the keys go is for who came with them.
+fn by_hand() -> Id {
+    Id::unique("picture-by-hand")
+}
+
+/// Whether the frame around the picture shows.
+fn framed(ui: &Ui, r: &egui::Response, scene: &Scene) -> bool {
+    r.has_focus() && scene.picked.is_none() && !ui.data(|d| d.get_temp(by_hand())).unwrap_or(false)
+}
+
 /// The arrow keys go from light to light, Escape lets go.
 fn keys(ui: &Ui, scene: &mut Scene, r: &egui::Response, mine: bool, prayers: usize) {
+    if r.clicked() || ui.input(|i| i.key_pressed(Key::Tab)) {
+        ui.data_mut(|d| d.insert_temp(by_hand(), r.clicked()));
+    }
     if matches!(scene.picked, Some(Pick::Prayer(_))) != mine {
         scene.picked = None;
     }
@@ -495,7 +509,7 @@ fn picture(ui: &mut Ui, cx: &mut Cx<'_>, scene: &mut Scene, lights: &'static Lig
     let shown = scene.picked.clone().or(pointed);
     brush.pointed = shown.as_ref().and_then(|p| whereabouts(scene, &brush, p));
     brush.draw(&scene.graph, &own, prayers);
-    if response.has_focus() && scene.picked.is_none() {
+    if framed(ui, &response, scene) {
         t.look.card.line(&p, hand.shrink(3.0), Stroke::new(1.0, t.ring.gamma_multiply(0.5)), StrokeKind::Inside);
     }
     if let (Some(pick), Some(at), false) = (&shown, brush.pointed, scene.graph.held()) {
@@ -641,7 +655,7 @@ fn about(ui: &Ui, cx: &Cx<'_>, scene: &mut Scene, button: &egui::Response) {
                     note(ui, RichText::new(tr(lang, a)).size(t.look.label).line_height(Some(21.0)).color(t.dim));
                 }
                 ui.add_space(12.0);
-                if edge_button(ui, &t, tr(lang, "manual.title")).clicked() {
+                if quiet_button(ui, &t, tr(lang, "manual.title")).clicked() {
                     super::manual::go(ui.ctx(), None, 0);
                 }
             });
@@ -720,7 +734,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         }
     };
     // The words take what they need and the picture the rest; a window too small for both scrolls.
-    let room = ui.clip_rect().height() - super::chrome::header_height(cx);
+    let room = ui.clip_rect().height();
     let (foot, least) = if wide { (44.0, 300.0) } else { (20.0, 264.0) };
     let tall = (room - scene.words - foot).max(least);
     let whole = ui.max_rect().width();
