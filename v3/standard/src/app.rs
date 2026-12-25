@@ -46,6 +46,8 @@ pub struct App {
     opened: bool,
     /// The change of the window's own choices for a plugin last read.
     window: u64,
+    /// How often the settings had been set back when the choices were last read.
+    settled: u32,
 }
 
 impl App {
@@ -77,6 +79,7 @@ impl App {
             guess: crate::country::guess(),
             opened: false,
             window: 0,
+            settled: 0,
         }
     }
 
@@ -154,6 +157,11 @@ impl App {
     /// Reads the window's own choices again when a plugin changed them. A language
     /// whose plugin went is drawn as the desktop asks.
     fn follow_plugins(&mut self, snap: &Snapshot) {
+        if snap.reset.settled != self.settled {
+            self.settled = snap.reset.settled;
+            self.prefs = Prefs::load(&self.prefs_path);
+            self.wardrobe.ask(crate::wear::Ask::On(false));
+        }
         if snap.plugins.window != self.window {
             self.window = snap.plugins.window;
             self.prefs = Prefs::load(&self.prefs_path);
@@ -189,6 +197,10 @@ impl App {
     ) {
         for o in orders {
             self.link.send(o);
+        }
+        // The home is being emptied, or is: nothing is written into it.
+        if self.link.snapshot().reset.let_go() {
+            return;
         }
         let look = self.wardrobe.saved();
         let mut changed = (expert, mine) != (self.prefs.expert, self.prefs.mine);
@@ -227,7 +239,7 @@ impl App {
                 let _ = n333_modkit::update::Note::Opened.write(&self.home, crate::update::VERSION);
             }
         }
-        if snap.update.stage == Some(crate::update::Stage::Leave) {
+        if snap.update.stage == Some(crate::update::Stage::Leave) || snap.reset.over == Some(crate::reset::Over::Leave) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
@@ -255,6 +267,12 @@ fn window(ui: &mut Ui, cx: &mut Cx<'_>, back: Option<&TextureHandle>) {
     let t = cx.t;
     let side = screen::side(ui.available_width());
     let page = Margin { left: side, right: side, top: 0, bottom: 0 };
+    // Nothing else can be done meanwhile, or after.
+    if cx.snap.reset.let_go() {
+        let frame = Frame::new().fill(t.ground).inner_margin(page);
+        CentralPanel::default().frame(frame).show(ui, |ui| ScrollArea::vertical().auto_shrink(false).show(ui, |ui| screen::reset::alone(ui, cx)));
+        return;
+    }
     // The picture stands in the dark, its own light in the middle.
     let reading = screen::manual::reading(ui.ctx());
     let picture = !reading && screen::on_picture(ui, cx);

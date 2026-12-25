@@ -9,6 +9,7 @@
 
 pub mod away;
 mod plugged;
+mod reset;
 
 use crate::programs::Programs;
 use crate::status::Status;
@@ -108,6 +109,8 @@ pub struct Snapshot {
     pub plugins: crate::plugins::View,
     /// What 333 took of this computer when the window last asked ([`crate::machine`]).
     pub machine: Option<Arc<crate::machine::Machine>>,
+    /// Setting back and taking away ([`crate::reset`]).
+    pub reset: crate::reset::View,
 }
 
 impl Snapshot {
@@ -186,6 +189,8 @@ pub enum Order {
     Update(crate::update::Ask),
     /// Measure what 333 takes of this computer, or make room ([`crate::machine`]).
     Machine(crate::machine::Ask),
+    /// Set settings back, or take data or the app away ([`crate::reset`]).
+    Reset(crate::reset::Ask),
     /// The user has read what the last change of version came to.
     Read,
     /// Another name of this home, or the way from before a plugin.
@@ -236,6 +241,7 @@ impl Link {
             nano,
             names: Default::default(),
             started: starts.then(Instant::now),
+            held: false,
             bundled_done: false,
             window: None,
             shared: shared.clone(),
@@ -270,6 +276,7 @@ pub(crate) fn settle(home: &Path, nano: &Path) {
         nano: nano.to_path_buf(),
         names: Default::default(),
         started: None,
+        held: false,
         bundled_done: false,
         window: None,
         shared,
@@ -348,6 +355,8 @@ struct Worker {
     names: [Option<std::time::SystemTime>; 2],
     /// When the window last started the node, until it answers.
     started: Option<Instant>,
+    /// Whether the home is half emptied: nothing is done with it but to go on.
+    held: bool,
     /// Whether the bundled modules were looked at since the home had an identity.
     bundled_done: bool,
     /// Held while this window is open ([`crate::update::hold_window`]).
@@ -391,44 +400,17 @@ impl Worker {
         self.open(starts);
         loop {
             match rx.recv_timeout(EVERY) {
-                Ok(Order::Start) => self.start(),
-                Ok(Order::Restart) => self.restart(),
-                Ok(Order::Stop) => self.off(),
-                Ok(Order::Switch(name, on)) => self.switch(&name, on),
-                Ok(Order::Way(pick)) => {
-                    self.moving();
-                    self.go(&pick);
-                    // The button said "connect": it does, also from a node that is off.
-                    if self.peek(|s| s.problem.is_none() && matches!(s.node, Node::Stopped | Node::Failed(_))) {
-                        self.start();
+                Ok(Order::Reset(ask)) => {
+                    if self.reset(ask) {
+                        return;
                     }
                 }
-                Ok(Order::TorVpn(vpn)) => {
-                    self.moving();
-                    let words = vpn.as_ref().map_or(vec!["vpn", "off"], |name| vec!["vpn", name.as_str(), "yes"]);
-                    self.ordered(&words);
-                }
-                Ok(Order::KillSwitch(on)) => self.ordered(if on { &["kill-switch", "on"] } else { &["kill-switch", "off", "yes"] }),
-                Ok(Order::Apply(settings, contacts)) => self.apply(&settings, &contacts),
-                Ok(Order::Bridges(name, lines)) => self.bridges(&name, &lines),
-                Ok(Order::Set(name, key, values)) => {
-                    self.set(&name, &key, &values);
-                }
-                Ok(Order::Tag(affiliation, message)) => self.tag(&affiliation, &message),
-                Ok(Order::Job(job)) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
-                Ok(Order::Forget(kind)) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
-                Ok(Order::Enter(entry)) => self.enter(&entry),
-                Ok(Order::Grow(ask)) => self.grow(&ask),
-                Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
-                Ok(Order::Machine(ask)) => self.measure(ask),
-                Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
-                Ok(Order::Name(ask)) => self.name(&ask),
-                Ok(Order::Plugin(ask)) => self.plugin(ask),
-                Ok(Order::NewCircuits) => self.new_circuits(),
-                Ok(Order::Said(path, name, value)) => self.plugin_said(&path, name, value),
-                Ok(Order::Notice(whose, title, text)) => crate::update::notice_of(&self.home.dir, &whose, &title, &text),
-                Err(RecvTimeoutError::Timeout) => {}
+                Ok(order) if !self.held => self.order(order),
+                Ok(_) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
+            }
+            if self.held {
+                continue;
             }
             self.refresh();
             self.install_bundled();
@@ -436,6 +418,49 @@ impl Worker {
             self.forget_searches();
             self.plug();
             self.names();
+        }
+    }
+
+    /// Carries out one order; a [`Order::Reset`] is the loop's own, which it can end.
+    fn order(&mut self, order: Order) {
+        match order {
+            Order::Reset(_) => {}
+            Order::Start => self.start(),
+            Order::Restart => self.restart(),
+            Order::Stop => self.off(),
+            Order::Switch(name, on) => self.switch(&name, on),
+            Order::Way(pick) => {
+                self.moving();
+                self.go(&pick);
+                // The button said "connect": it does, also from a node that is off.
+                if self.peek(|s| s.problem.is_none() && matches!(s.node, Node::Stopped | Node::Failed(_))) {
+                    self.start();
+                }
+            }
+            Order::TorVpn(vpn) => {
+                self.moving();
+                let words = vpn.as_ref().map_or(vec!["vpn", "off"], |name| vec!["vpn", name.as_str(), "yes"]);
+                self.ordered(&words);
+            }
+            Order::KillSwitch(on) => self.ordered(if on { &["kill-switch", "on"] } else { &["kill-switch", "off", "yes"] }),
+            Order::Apply(settings, contacts) => self.apply(&settings, &contacts),
+            Order::Bridges(name, lines) => self.bridges(&name, &lines),
+            Order::Set(name, key, values) => {
+                self.set(&name, &key, &values);
+            }
+            Order::Tag(affiliation, message) => self.tag(&affiliation, &message),
+            Order::Job(job) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
+            Order::Forget(kind) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
+            Order::Enter(entry) => self.enter(&entry),
+            Order::Grow(ask) => self.grow(&ask),
+            Order::Update(ask) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
+            Order::Machine(ask) => self.measure(ask),
+            Order::Read => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
+            Order::Name(ask) => self.name(&ask),
+            Order::Plugin(ask) => self.plugin(ask),
+            Order::NewCircuits => self.new_circuits(),
+            Order::Said(path, name, value) => self.plugin_said(&path, name, value),
+            Order::Notice(whose, title, text) => crate::update::notice_of(&self.home.dir, &whose, &title, &text),
         }
     }
 

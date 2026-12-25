@@ -4,7 +4,9 @@
 //! ([`super::update`]), and from the name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, chrome, explained, heads, letters, machine, manual, me, moving, names, nodes, parts, plugins, read, share, tag, tools, update, way};
+use super::{
+    Cx, backup, chrome, explained, heads, letters, machine, manual, me, moving, names, nodes, parts, plugins, read, reset, share, tag, tools, update, way,
+};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::logo;
@@ -45,10 +47,24 @@ pub(super) enum Page {
     Plugins,
     /// What 333 takes of this computer.
     Machine,
+    /// Setting back and taking away.
+    Reset,
     /// The commands behind expert mode.
     Tools,
     /// A page a plugin brings, by a number of its path ([`own`]).
     Own(u64),
+}
+
+impl Page {
+    /// The page this one is opened from and leads back to, for one that no way of the
+    /// window leads to by itself.
+    const fn under(self) -> Option<Self> {
+        match self {
+            Self::Backup | Self::Nodes | Self::Move => Some(Self::Name),
+            Self::Share | Self::Read | Self::Update | Self::Plugins | Self::Machine | Self::Reset | Self::Tools => Some(Self::Settings),
+            _ => None,
+        }
+    }
 }
 
 /// The number of the plugin's page at `path`.
@@ -115,11 +131,9 @@ pub(super) fn is_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
 
 /// The way of the menu the open page belongs to.
 pub(super) fn section_of(ui: &Ui, cx: &Cx<'_>) -> Page {
-    match current(ui, cx) {
-        Page::Share | Page::Read | Page::Update | Page::Machine | Page::Tools => Page::Settings,
-        Page::Backup | Page::Nodes | Page::Move => Page::Name,
-        page => page,
-    }
+    let page = current(ui, cx);
+    // The plugins have a mark of their own there.
+    if page == Page::Plugins { page } else { page.under().unwrap_or(page) }
 }
 
 /// Goes to `page` from wherever the user is, the manual too.
@@ -147,12 +161,7 @@ fn left(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
 /// Goes to what `page` is under.
 fn back(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
     left(ui, cx, page);
-    let back = match page {
-        Page::Backup | Page::Nodes | Page::Move => Page::Name,
-        Page::Share | Page::Read | Page::Update | Page::Plugins | Page::Machine | Page::Tools => Page::Settings,
-        _ => Page::Main,
-    };
-    open(ui, back);
+    open(ui, page.under().unwrap_or_default());
 }
 
 /// Draws the open page.
@@ -161,17 +170,27 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let line = !chrome::has_header(cx);
     // The ways that are always there lead back from a page of their own.
     let over = page == Page::Letters && letters::deep(ui);
-    let deep =
-        over || matches!(page, Page::Share | Page::Read | Page::Backup | Page::Nodes | Page::Move | Page::Update | Page::Plugins | Page::Machine | Page::Tools);
+    let deep = over || page.under().is_some();
     ui.add_space(if line && !deep { 20.0 } else { 12.0 });
-    // The writings have a page of their own under the list: back leads there first.
-    if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui) || over && letters::close(ui)) {
-        back(ui, cx, page);
+    if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() {
+        // Some have a page of their own under their list: back leads there first.
+        let within = match page {
+            Page::Read => read::close(ui),
+            Page::Reset => reset::close(ui),
+            _ => over && letters::close(ui),
+        };
+        if !within {
+            back(ui, cx, page);
+        }
     }
     ui.add_space(8.0);
     if let Some((_, key)) = DOORS.iter().find(|(p, _)| *p == page && !over) {
         heads::show(ui, cx, page, key);
     }
+    body(ui, cx, page);
+}
+
+fn body(ui: &mut Ui, cx: &mut Cx<'_>, page: Page) {
     match page {
         Page::Name => {
             me::show(ui, cx);
@@ -194,6 +213,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Page::Read => read::show(ui, cx),
         Page::Plugins => plugins::show(ui, cx),
         Page::Machine => machine::show(ui, cx),
+        Page::Reset => reset::show(ui, cx),
         Page::Tools => tools::show(ui, cx),
         Page::Own(n) => {
             let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
@@ -310,12 +330,7 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
     // The app's own that still have no room are behind one more word, the last ones first.
     let wide: Vec<f32> = doors.iter().map(|d| widgets::menu_width(ui, &cx.t, &d.1, pad)).collect();
     let folded = doors.split_off(if fits { doors.len() } else { fitting(&wide, room - tokens::GAP * 1.5 - logo::LOCKUP) });
-    let on = |page: Page| {
-        !reading
-            && (page == open_page
-                || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins | Page::Machine | Page::Tools) && page == Page::Settings
-                || matches!(open_page, Page::Backup | Page::Nodes | Page::Move) && page == Page::Name)
-    };
+    let on = |page: Page| !reading && (page == open_page || open_page.under() == Some(page));
     let mut to = None;
     if !folded.is_empty() {
         let here = folded.iter().any(|d| on(d.0));

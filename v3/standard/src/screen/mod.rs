@@ -26,6 +26,7 @@ pub mod pages;
 mod parts;
 mod plugins;
 mod read;
+pub mod reset;
 mod share;
 mod tag;
 mod tools;
@@ -376,6 +377,7 @@ fn settings(ui: &mut Ui, cx: &mut Cx<'_>) {
     if cx.has("maker") {
         maker(ui, cx);
     }
+    reset::door(ui, cx);
 }
 
 /// The founder's own site.
