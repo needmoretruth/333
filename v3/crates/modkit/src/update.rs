@@ -336,6 +336,15 @@ pub struct State {
     pub found: Option<Found>,
 }
 
+/// The file a window holds locked in its home while it is open.
+pub const WINDOW: &str = "standard-window";
+
+/// Whether a window is open on the home `home`.
+#[must_use]
+pub fn window_open(home: &Path) -> bool {
+    std::fs::File::open(home.join(WINDOW)).is_ok_and(|f| f.try_lock().is_err())
+}
+
 /// What the parts of an app say to each other in a file of [`dir`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Note {

@@ -142,7 +142,7 @@ mod standard {
     //! A newer 333 Standard, from a source laid out as the official one.
 
     use super::*;
-    use crate::app::{AppUpdate, Trouble};
+    use crate::app::{AppUpdate, Then, Trouble};
     use n333_fetch::Held;
     use n333_modkit::copy::{File, List, SIG_NAME, TEXT_NAME};
     use n333_modkit::keyset::{KeySet, sign};
@@ -163,9 +163,15 @@ mod standard {
 
     /// Puts release `version` on a server, as the newest one too.
     fn release(files: &Files, seed: &Seed, leaf: u32, version: &str, issued: u64) {
+        put_release(files, seed, leaf, version, issued, &[]);
+    }
+
+    /// [`release`], with `more` files of the list, each by the last part of its name.
+    pub(super) fn put_release(files: &Files, seed: &Seed, leaf: u32, version: &str, issued: u64, more: &[(File, Vec<u8>)]) {
         let deb = installer(version);
         let news = format!("333-news 1\nversion {version}\nen Prays faster\nko 기도가 빨라졌습니다\n").into_bytes();
-        let named = vec![File::of(&format!("install/{DEB}"), &deb), File::of(&format!("read/{NEWS_NAME}"), &news)];
+        let mut named = vec![File::of(&format!("install/{DEB}"), &deb), File::of(&format!("read/{NEWS_NAME}"), &news)];
+        named.extend(more.iter().map(|(f, _)| f.clone()));
         let text = List { version: version.into(), issued, files: named }.text().into_bytes();
         let sig = SIGNED.lock().unwrap().entry(text.clone()).or_insert_with(|| sign(seed, &text, [1; 32], leaf).unwrap()).clone();
         let mut f = files.lock().unwrap();
@@ -173,10 +179,13 @@ mod standard {
             for (n, b) in [(TEXT_NAME, &text), (SIG_NAME, &sig), (NEWS_NAME, &news), (DEB, &deb)] {
                 f.insert(format!("{at}/{n}"), b.clone());
             }
+            for (n, b) in more {
+                f.insert(format!("{at}/{}", n.path.rsplit('/').next().unwrap()), b.clone());
+            }
         }
     }
 
-    fn bed(tag: &str) -> (AppUpdate, Files, Arc<Mutex<Vec<String>>>, Seed) {
+    pub(super) fn bed(tag: &str) -> (AppUpdate, Files, Arc<Mutex<Vec<String>>>, Seed) {
         let (url, files, log) = serve();
         let home = std::env::temp_dir().join(format!("n333-mod-update-app-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
@@ -268,18 +277,112 @@ mod standard {
         let _ = std::fs::remove_dir_all(&a.home);
     }
 
-    /// The app is started once to tell of a version, and never for one put off.
-    #[cfg(target_os = "linux")]
+    /// A version is told of once, and never one that was put off.
     #[test]
     fn a_version_is_told_of_once() {
         use n333_modkit::update::Note;
         let (a, files, _, seed) = bed("tell");
         release(&files, &seed, 0, "0.333.3", 20);
-        for (n, by_itself) in [(Note::Told, false), (Note::Later, true)] {
-            n.write(&a.home, "0.333.3").unwrap();
-            assert!(a.daily(Ok(Via::Direct), by_itself, Path::new("/nonexistent/333-standard")).unwrap().contains("0.333.3 is out"));
-        }
+        let state = a.look(Ok(Via::Direct)).unwrap();
+        let then = |by_itself| a.after(&state, Ok(Via::Direct), by_itself).unwrap().0;
+        assert_eq!(then(false), Then::Tell);
+        Note::Told.write(&a.home, "0.333.3").unwrap();
+        assert_eq!(then(false), Then::Nothing);
+        Note::Later.write(&a.home, "0.333.3").unwrap();
+        assert_eq!(then(true), Then::Nothing);
         assert!(!whole(&a.home, "0.333.3"), "put off: not brought unasked either");
+        Note::Later.clear(&a.home);
+        assert_eq!(then(true), Then::Install);
+        let _ = std::fs::remove_dir_all(&a.home);
+    }
+}
+
+mod plugins {
+    //! Newer plugins, of 333's release: a list everybody asks for alike, compared here.
+
+    use super::standard::{bed, put_release};
+    use super::*;
+    use crate::plugins::Plugins;
+    use n333_fetch::Held;
+    use n333_modkit::OFFICIAL_KEY;
+    use n333_modkit::copy::File;
+    use n333_plugin::store::{Entry, List, Store};
+    use n333_plugin::updates::{Looked, Untold};
+
+    fn plugin(store: &Store, id: &str, version: &str, more: &str) {
+        std::fs::create_dir_all(store.open(id)).unwrap();
+        std::fs::write(store.open(id).join("plugin.toml"), format!("format = 1\nid = \"{id}\"\nname = \"{id}\"\nversion = \"{version}\"\n{more}")).unwrap();
+    }
+
+    #[test]
+    fn the_release_is_asked_for_its_whole_list_and_never_for_a_name() {
+        let (a, files, log, seed) = bed("plugins");
+        let p = Plugins::of(&a, std::path::Path::new("/nonexistent/333-nano"));
+        let ours = |id: &str, on| Entry { id: id.into(), on, key: OFFICIAL_KEY.map(str::to_string), ..Entry::default() };
+        let list = "light {\"id\":\"light\",\"version\":\"1.1.0\"}\nother {\"id\":\"other\",\"version\":\"1.0.0\"}\nletters {\"id\":\"letters\",\"version\":\"2.0.0\"}\nnofile {\"version\":\"9\"}\n";
+        let named = [
+            ("plugins/333-plugins.txt", list.as_bytes()),
+            ("plugins/light.333plugin", b"light 1.1.0"),
+            ("plugins/letters.333plugin", b"letters"),
+            ("plugins/other.333plugin", b"other"),
+        ];
+        put_release(&files, &seed, 3, "0.333.2", 10, &named.map(|(n, b)| (File::of(n, b), b.to_vec())));
+
+        // None installed: nobody is asked.
+        assert!(!p.need_release());
+        assert!(p.look(&Ok(Via::Direct), None).unwrap().checked > 0 && log.lock().unwrap().is_empty());
+
+        plugin(&p.store, "light", "1.0.0", "");
+        plugin(&p.store, "letters", "1.0.0", "");
+        plugin(&p.store, "mine", "1.0.0", "");
+        p.store
+            .save_list(&List {
+                plugins: vec![ours("light", true), ours("letters", false), Entry { id: "mine".into(), on: true, ..Entry::default() }],
+                ..List::default()
+            })
+            .unwrap();
+        assert!(p.need_release());
+        let via = Ok(Via::Direct);
+        let looked = p.look(&via, Some(&a.ask(&via))).unwrap();
+        assert_eq!((looked.plugins["light"].version.as_str(), looked.plugins["light"].size), ("1.1.0", 11));
+        let out = Untold::of(&p.store).out;
+        assert_eq!(out.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["light"], "one that is off is not told of, one of nobody's cannot be");
+        assert!(!log.lock().unwrap().iter().any(|l| l.contains("light") || l.contains("letters") || l.contains("mine")), "{:?}", log.lock().unwrap());
+
+        // The same list again is not downloaded again; the file is, only when asked for.
+        log.lock().unwrap().clear();
+        p.look(&via, Some(&a.ask(&via))).unwrap();
+        assert!(!log.lock().unwrap().iter().any(|l| l.contains("333-plugins.txt")));
+        let (file, version) = p.get("light", &via).unwrap();
+        assert_eq!((std::fs::read(file).unwrap(), version.as_str()), (b"light 1.1.0".to_vec(), "1.1.0"));
+        assert_eq!(p.get("mine", &via).unwrap_err().0, "file");
+        assert_eq!(p.get("nobody", &via).unwrap_err().0, "none");
+
+        // Held back, or the source gone: said, and what was known stays.
+        let held = Err(Held::Tor("arti".into()));
+        log.lock().unwrap().clear();
+        assert_eq!(p.look(&held, None).unwrap_err().0, "held");
+        assert!(log.lock().unwrap().is_empty());
+        files.lock().unwrap().clear();
+        assert_eq!(p.look(&via, Some(&a.ask(&via))).unwrap_err().0, "download");
+        let kept = Looked::load(&p.store);
+        assert!(kept.trouble.is_some() && kept.tried >= kept.checked && kept.checked > 0 && kept.plugins["light"].version == "1.1.0");
+        let _ = std::fs::remove_dir_all(&a.home);
+    }
+
+    /// Another maker's address is one of the internet: never this computer or this home,
+    /// and never without its signature (`n333_plugin::fresh` has the rest).
+    #[test]
+    fn a_maker_cannot_send_it_into_this_home() {
+        let (a, _, log, _) = bed("site");
+        let p = Plugins::of(&a, std::path::Path::new("/nonexistent/333-nano"));
+        plugin(&p.store, "x", "1.0.0", "updates = \"https://localhost.example/x.txt\"\n");
+        p.store
+            .save_list(&List { plugins: vec![Entry { id: "x".into(), on: true, key: Some("333key:1:aa".into()), ..Entry::default() }], ..List::default() })
+            .unwrap();
+        assert!(!p.need_release(), "the release is not asked for it");
+        assert!(p.look(&Ok(Via::Direct), None).is_err());
+        assert!(log.lock().unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&a.home);
     }
 }

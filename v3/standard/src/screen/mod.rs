@@ -91,10 +91,11 @@ impl Cx<'_> {
     }
 
     /// Whether the feature `name` of the app is there (`n333_plugin::names::FEATURES`):
-    /// a plugin or the user can take one away.
+    /// a plugin or the user can take one away. A computer kept without the internet looks
+    /// for no newer versions.
     #[must_use]
     pub fn has(&self, name: &str) -> bool {
-        self.snap.plugins.has(name)
+        self.snap.plugins.has(name) && !(self.snap.offline && name == "update")
     }
 }
 

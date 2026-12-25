@@ -8,6 +8,7 @@ mod found;
 mod gallery;
 mod installed;
 mod list;
+mod newer;
 mod own;
 
 use super::choose::{self, Chosen};
@@ -47,7 +48,14 @@ pub(super) fn valued(cx: &Cx<'_>, name: &str, value: &str) -> String {
 pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let on = cx.snap.plugins.plan.plugins.iter().filter(|p| p.entry.on).count();
-    let about = if on == 0 { tr(lang, "plugins.about").to_string() } else { say(lang, "plugins.about.on", &[&crate::catalog::count(lang, on as u64)]) };
+    let news = cx.snap.plugins.news().len();
+    let about = if news > 0 && cx.has("update") {
+        say(lang, "plugins.updates.new", &[&crate::catalog::count(lang, news as u64)])
+    } else if on == 0 {
+        tr(lang, "plugins.about").to_string()
+    } else {
+        say(lang, "plugins.about.on", &[&crate::catalog::count(lang, on as u64)])
+    };
     ui.add_space(t.look.gap_card);
     // The first line of the card; under it the pages plugins bring.
     let pressed = card(ui, &t, |ui| {
@@ -97,7 +105,11 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         section(ui, &t, tr(lang, "plugins.installed"));
     }
     installed::show(ui, cx);
-    gallery::show(ui, cx);
+    newer::show(ui, cx);
+    // A computer kept without the internet downloads nothing: its plugins come as files.
+    if !cx.snap.offline {
+        gallery::show(ui, cx);
+    }
     hand_over(ui, cx);
     own::features(ui, cx);
     own::make(ui, cx);

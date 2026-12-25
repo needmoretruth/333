@@ -30,7 +30,8 @@ connects. The **online computer** runs a node.
 ## 2. The home without a network (default)
 
 A home that holds the file `offline` (empty) never runs a node: the runtime refuses to
-open its network, whichever way the node is started. Its name, keys, presence chain
+open its network, whichever way the node is started, and no program beside it reaches
+outside either (`way::out`: downloads, newer versions, plugins). Its name, keys, presence chain
 and journal are those of any home, so `rotate`, `move` and `retire` work there as they
 do anywhere. `333-nano --offline enter` makes one with a new name.
 

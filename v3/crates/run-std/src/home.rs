@@ -20,9 +20,6 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-/// The file that marks a home kept without a network ([`Home::offline`]).
-const OFFLINE: &str = "offline";
-
 /// One identity as its file holds it.
 #[derive(Debug)]
 pub struct Stored {
@@ -225,7 +222,7 @@ impl Home {
     /// here and no node of it ever runs.
     #[must_use]
     pub fn offline(&self) -> bool {
-        self.dir.join(OFFLINE).exists()
+        self.dir.join(n333_modkit::way::OFFLINE).exists()
     }
 
     /// Makes this home one kept without a network, or one like any other again.
@@ -233,7 +230,7 @@ impl Home {
     /// # Errors
     /// When its mark cannot be written or taken away.
     pub fn set_offline(&self, on: bool) -> io::Result<()> {
-        let mark = self.dir.join(OFFLINE);
+        let mark = self.dir.join(n333_modkit::way::OFFLINE);
         if on {
             fs::create_dir_all(&self.dir)?;
             return fs::write(mark, b"");

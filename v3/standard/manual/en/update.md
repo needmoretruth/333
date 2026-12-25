@@ -12,15 +12,17 @@ The app installs only what needmoretruth signed. It checks all three signatures 
 
 Technical specification: [modules.md 8](../../../spec/modules.md)
 
-## New version notices <!-- mod.update -->
+## Check automatically <!-- update.by_itself -->
 
-Looks for a new version once a day. If the window is closed, your computer shows one notice for each version. It is on from the start.
+Looks for a new version when 333 starts and every 333 minutes. If the window is closed, your computer shows one notice for each version. It is on from the start.
 
-Off, you do not hear of new versions. Turn it off only if you would rather look yourself.
+Turn it off and 333 asks nobody by itself, so you do not hear of new versions. "Check now" still works at any time.
+
+Plugins have a switch of their own on the [Plugins](plugins.md) page.
 
 <!-- more -->
 
-It fetches the list of new versions every 24 hours. If you connect through Tor or a VPN, both the look and the download go that way. While your Tor or VPN is off, it asks for nothing.
+It fetches the list of new versions while your node runs, even with the window closed. To change how often, set the minutes of the module "New version notices" under "All commands" in expert mode. If you connect through Tor or a VPN, both the look and the download go that way. While your Tor or VPN is off, it asks for nothing.
 
 ## Install automatically <!-- update.auto -->
 

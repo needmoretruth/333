@@ -3,6 +3,7 @@
 //! very address was allowed.
 
 use n333_fetch::{Held, Request, Url, Via, exchange, route};
+use n333_modkit::way::OFFLINE;
 use n333_plugin::limits;
 use n333_plugin::manifest::{Allow, is_public};
 use n333_plugin::talk::Hear;
@@ -38,7 +39,7 @@ pub(crate) fn fetch(a: Ask) -> Hear {
         return failed(format!("{} is not in its `allow` (`internet:HOST` over https, or `near:HOST:PORT`)", url.at()));
     };
     // Nothing near goes through Tor, and nothing far goes round it.
-    let via = if near { Ok(Via::Direct) } else { route(&a.home, None) };
+    let via = if near && !a.home.join(OFFLINE).exists() { Ok(Via::Direct) } else { route(&a.home, None) };
     let via = match via {
         Ok(v) => v,
         Err(Held::Unknown(e)) => return failed(e),

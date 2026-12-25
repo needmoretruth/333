@@ -130,6 +130,7 @@ status.rotated = new key since round {}
 status.retired = Retired names this node knows: {}.
 error = Could not use {}: {}
 start.done = The node runs in the background (process {}). Log: {}
+module.never = This folder is kept without a network, so nothing is downloaded for it. Bring a file on a USB stick instead.
 start.offline = This folder is kept without a network, so no node runs in it. `333-nano offline` lists what it can do.
 start.running = The node is already running.
 start.ended = The node ended right away. The end of its log:\n{}

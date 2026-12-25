@@ -208,8 +208,8 @@ before 0.12 read it.
 - An update keeps the version it replaced; `module rollback NAME` and
   `update rollback` put it back (and keep the replaced one, so a second
   rollback goes forward again). A rollback is the user's command too.
-- The module `update` looks for new versions on its own schedule (every 24
-  hours by default) at each trusted source and at mirrors the user lists
+- The module `update` looks for new versions on its own schedule (every 333
+  minutes by default, `module set update minutes N`; a home may still say `every HOURS`) at each trusted source and at mirrors the user lists
   (`module set update mirror URL`), checks each manifest as in section 3,
   downloads newer files into `modules/staged/` (resuming a part an earlier try
   left) and states a `notice` naming the command that installs them. It never
@@ -257,7 +257,7 @@ first byte for byte.
 | `nano/` | the node and its modules for each system, with the manifests of section 3 |
 | `board/` | the ESP32-S3 images |
 | `read/` | the Scripture and the other writings, as pages and as text, and from 0.333.2 `333-news.txt`, what the version made better (section 8) |
-| `plugins/` | the plugins 333 makes, with the list the app shows them from (`plugins.md`, section 8) |
+| `plugins/` | the plugins 333 makes, with the list the app shows them from (`plugins.md`, section 9) |
 | `source/333-<version>.tar.gz` | the source of the release |
 | `app/` | the signed list of installed apps (section 7), from 0.333.2 |
 | `LICENSE`, `NOTICE`, `THIRD-PARTY.md`, `SHA256SUMS` | as in the release |
@@ -376,8 +376,14 @@ ko <the same in Korean>
 
 The words are shown only when the signed list names this very file. What was found
 lies in `modules/update/app/` in the home (`state`), where the window reads it. With the window
-closed the system shows one notice for each version. Switching the module `update`
-off ends the looking and the notices.
+closed the system shows one notice for each version. The same look asks for newer plugins
+(`plugins.md`, section 7), and one notice tells of both. `module set update app no` and
+`plugins no` (two switches in the window) end the looking by itself for each, and with
+the app's that at other trusted sources; `333-nano update look` still asks. Switching the
+module `update` off ends all of it.
+
+A look that gets no answer is made again after 10 minutes, then after twice as long each
+time, up to the usual time.
 
 **Downloading.** `333-nano update --lines get` fetches the installer for this system
 into `modules/update/app/<version>/`, resumed where it stopped, and beside it the one of the

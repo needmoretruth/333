@@ -5,6 +5,7 @@
 //! ```text
 //! 333-plugin check FILE               whether FILE (or a folder) is a plugin
 //! 333-plugin pack FOLDER FILE [KEY]   makes FILE of FOLDER, signed with KEY
+//!                                     and, for one with `updates`, the text its address answers
 //! 333-plugin key KEY                  makes a new maker's key; prints what others see of it
 //! 333-plugin release KEY OUT FOLDER...  makes what a release carries of these plugins
 //! 333-plugin picture FILE FOLDER      turns a picture into plain pixels in FOLDER (for the window)

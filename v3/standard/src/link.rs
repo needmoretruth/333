@@ -222,7 +222,7 @@ impl Link {
         let home = Home::new(home);
         // A change of the name that was cut short with the window, not one another
         // window is making.
-        if !crate::update::window_open(&home.dir) {
+        if !n333_modkit::update::window_open(&home.dir) {
             let _ = crate::away::undo(&home.dir);
         }
         // Known before the first frame: a window that is about to start its node
@@ -237,6 +237,7 @@ impl Link {
         let letters = crate::letters::Letters::start(&home.dir, Arc::clone(&repaint));
         let mut worker = Worker {
             plugged: plugged::Plugged::new(&home.dir, Some(programs.clone())),
+            asked: None,
             orders: orders.clone(),
             home,
             nano,
@@ -271,6 +272,7 @@ pub(crate) fn settle(home: &Path, nano: &Path) {
     let shared = Arc::new(Mutex::new(Snapshot::default()));
     let mut w = Worker {
         plugged: plugged::Plugged::new(home, None),
+        asked: None,
         orders: channel().0,
         home: Home::new(home.to_path_buf()),
         nano: nano.to_path_buf(),
@@ -369,6 +371,9 @@ struct Worker {
     orders: Sender<Order>,
     /// The plugins ([`plugged`]).
     plugged: plugged::Plugged,
+    /// When this window last looked for newer versions by itself (Unix seconds); `None`
+    /// until it has seen whether to as it opened.
+    asked: Option<u64>,
     /// The prayers' file as last read: when it was changed and what it said.
     prayers: (Option<(std::time::SystemTime, u64)>, Arc<Vec<Prayer>>),
     /// What the screen showed after the last look ([`Snapshot::shows_as`]).
@@ -394,9 +399,7 @@ impl Worker {
         }
         self.resume_search();
         self.resume_growing();
-        if self.with(|s| s.has_identity && !s.offline && s.update.due(!s.off.iter().any(|n| n == crate::update::MODULE))) {
-            self.look();
-        }
+        self.look_when_due();
     }
 
     fn run(&mut self, rx: &Receiver<Order>, starts: bool) {
@@ -431,7 +434,7 @@ impl Worker {
                 Ok(Order::Forget(kind)) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
                 Ok(Order::Enter(entry)) => self.enter(&entry),
                 Ok(Order::Grow(ask)) => self.grow(&ask),
-                Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
+                Ok(Order::Update(ask)) => self.update(ask),
                 Ok(Order::Machine(ask)) => self.measure(ask),
                 Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
                 Ok(Order::Name(ask)) => self.name(&ask),
@@ -447,6 +450,7 @@ impl Worker {
             self.apply_defaults();
             self.forget_searches();
             self.plug();
+            self.look_when_due();
             self.names();
         }
     }
@@ -651,10 +655,63 @@ impl Worker {
         self.refresh();
     }
 
-    /// Looks for a newer version now, on a thread of its own.
-    fn look(&self) {
-        if let Order::Job(job) = crate::screen::update::look() {
+    /// Looks for newer versions, on a thread of its own, when the user has that done by
+    /// itself and it is time.
+    fn look_when_due(&mut self) {
+        let asked = self.asked;
+        let due = self.peek(|s| if s.has_identity && !s.offline { s.update.due(asked, s.plugins.looked.tried) } else { Vec::new() });
+        let what = match due.as_slice() {
+            [] => {
+                // Opened, and nothing to ask: from here on its time counts.
+                self.asked = asked.or(Some(0)).filter(|_| self.peek(|s| s.has_identity));
+                return;
+            }
+            [one] => Some(*one),
+            _ => None,
+        };
+        self.asked = Some(std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs()));
+        if let Order::Job(job) = crate::screen::update::look(what) {
             crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared);
+        }
+    }
+
+    /// What was asked of the versions: a setting of the module, or a change of version.
+    fn update(&mut self, ask: crate::update::Ask) {
+        use crate::update::{Ask, MODULE};
+        match ask {
+            Ask::By(what, on) => self.look_by_itself(what, on),
+            Ask::AutoPlugins(on) => {
+                self.with(|s| s.update.rule.plugins_auto = on);
+                self.set(MODULE, "plugins-auto", &[if on { "yes" } else { "no" }.into()]);
+            }
+            ask => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
+        }
+    }
+
+    /// Has newer versions of `what` looked for by itself, or no longer.
+    fn look_by_itself(&mut self, what: crate::update::What, on: bool) {
+        use crate::update::{MODULE, What};
+        let off = self.with(|s| {
+            let off = !s.update.on;
+            match what {
+                What::App => s.update.rule.app = on,
+                What::Plugins => s.update.rule.plugins = on,
+            }
+            off
+        });
+        if off && on {
+            // The whole module was switched off, which meant both: the other stays off.
+            let other = if what == What::App { What::Plugins } else { What::App };
+            self.with(|s| match other {
+                What::App => s.update.rule.app = false,
+                What::Plugins => s.update.rule.plugins = false,
+            });
+            if !self.set(MODULE, other.word(), &["no".into()]) {
+                return;
+            }
+        }
+        if self.set(MODULE, what.word(), &[if on { "yes" } else { "no" }.into()]) && off && on {
+            self.switch(MODULE, true);
         }
     }
 

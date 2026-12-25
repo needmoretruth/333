@@ -426,7 +426,7 @@ mod tests {
 
     /// Rows of the window that need no explanation of their own: the name and
     /// the line under it say all, or another task holds their screen.
-    const PLAIN: [&str; 3] = ["mod.share", "mod.arti", "tor.vpn"];
+    const PLAIN: [&str; 4] = ["mod.share", "mod.update", "mod.arti", "tor.vpn"];
 
     /// The pages `lang` has of its own; the others are in English.
     fn pages(lang: Lang) -> impl Iterator<Item = &'static Page> {
@@ -635,7 +635,7 @@ mod tests {
                 ("set.lookups", d.lookups),
                 ("set.serve", d.serve),
                 ("kill", true),
-                ("mod.update", crate::modules::default_on("update")),
+                ("update.by_itself", crate::modules::default_on("update")),
                 ("mod.archive", crate::modules::default_on("archive")),
                 ("mod.esp32", crate::modules::default_on("esp32")),
                 ("mod.meet", crate::modules::default_on("meet")),
