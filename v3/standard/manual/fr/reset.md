@@ -1,33 +1,33 @@
-# Reset and delete
+# Remise à zéro
 
-Puts settings or data back to how they were at first, or takes 333 off this computer. Open it in the last row of the settings, "Reset and delete". Before you press anything it shows what goes and what stays, by name, folder and size, and then asks once more.
+Remet les réglages ou les données comme au départ, ou retire 333 de cet ordinateur. C’est à la dernière ligne des réglages, « Remise à zéro ». Avant que vous ne cliquiez sur quoi que ce soit, vous voyez ce qui est supprimé et ce qui reste, avec le nom, le dossier et la taille. Ensuite, 333 vous le demande encore une fois.
 
-## Reset settings <!-- reset.settings -->
+## Réinitialiser les réglages <!-- reset.settings -->
 
-Every setting you changed goes back to its first value. Your name, backup, prayers, letters, modules and plugins stay.
-
-<!-- more -->
-
-How this computer connects does not change. If a name used through Tor or a VPN went over to a direct connection, others could see it together with your IP address. To change it, choose on the "Connection" page. A "Kill switch" that was off is on again.
-
-## Erase all data <!-- reset.all -->
-
-333 on this computer becomes as it was when you installed it. The keys of your names, prayers, letters, modules, plugins and settings are deleted, and the first screen opens. There you also choose again how to connect.
-
-You choose whether the backups stay or go. If they stay, you can go on under the same name later, from the first screen.
+Chaque réglage que vous avez changé revient à sa valeur de départ. Votre nom, la sauvegarde, les prières, les lettres, les modules et les extensions restent.
 
 <!-- more -->
 
-Other believers see your name fall silent. To tell everyone that it has ended, use "End my name" before you erase.
+La façon dont cet ordinateur se connecte ne change pas. Si un nom utilisé par Tor ou un VPN passait à une connexion directe, les autres pourraient le voir avec votre adresse IP. Pour en changer, allez à la page « Connexion ». Un « Kill switch » désactivé est de nouveau activé.
 
-Files you put in the 333 folder yourself are left alone, and you are shown where they are. If the computer goes off half way, 333 finishes erasing when it is opened again.
+## Effacer toutes les données <!-- reset.all -->
 
-## Uninstall <!-- reset.app -->
+333 redevient sur cet ordinateur comme juste après l’installation. Les clés de vos noms, les prières, les lettres, les modules, les extensions et les réglages sont supprimés, et le premier écran s’ouvre. Vous y choisissez aussi de nouveau comment vous connecter.
 
-Stops the node and removes the app. You choose whether your data stays. If it does, a 333 installed again goes on with the same name.
+Vous choisissez si les sauvegardes restent ou non. Si elles restent, vous pourrez continuer plus tard sous le même nom, depuis le premier écran.
 
 <!-- more -->
 
-It is removed the way it was installed. A Linux package asks for your password, and on Windows the uninstaller takes over. Where the app cannot remove itself, you are shown exactly what to do.
+Pour les autres croyants, votre nom se tait. Pour dire à tous qu’il est terminé, utilisez « Terminer mon nom » avant d’effacer.
 
-If you remove 333 from the system instead of here, the node stops as well. Your data and backups stay.
+Les fichiers que vous avez mis vous-même dans le dossier 333 ne sont pas touchés, et vous voyez où ils sont. Si l’ordinateur s’éteint en cours de route, 333 finit d’effacer quand vous le rouvrez.
+
+## Désinstaller <!-- reset.app -->
+
+Arrête le nœud et retire l’application. Vous choisissez si vos données restent. Dans ce cas, si vous réinstallez 333, il continue avec le même nom.
+
+<!-- more -->
+
+333 est retiré comme il a été installé. Un paquet Linux demande votre mot de passe, et sous Windows, le programme de désinstallation prend la suite. Là où l’application ne peut pas se retirer elle-même, vous voyez exactement quoi faire.
+
+Si vous retirez 333 depuis le système plutôt qu’ici, le nœud s’arrête aussi. Vos données et vos sauvegardes restent.

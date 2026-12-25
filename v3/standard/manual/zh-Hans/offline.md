@@ -1,69 +1,69 @@
-# Sign or check a file <!-- files.title -->
+# 签名或检查文件 <!-- files.title -->
 
-Signs a file with your 333 name, and checks a signature somebody sent you. Open it under My name, or drop a file anywhere on the window.
+用你的 333 名字给文件签名，也能检查别人发来的签名。在“我的名字”里打开，或把文件拖到窗口的任何地方。
 
-Signing puts a second file beside yours, ending in `.333sig`. Send both. Whoever gets them puts both into 333 and sees which name signed, and whether the file is still the same. If one letter was changed, it says so. This works without the internet.
-
-<!-- more -->
-
-## What a signature tells you
-
-It shows that whoever has the keys of that name signed exactly this file. It does not tell you who that person is, or whether what the file says is true. Anyone can make a name, so compare it with the name the person gave you some other way.
-
-The date comes from the clock of the computer that signed, and that clock can be wrong.
-
-Whether the name is a believer now, has changed its key or was ended shows only on a computer that is connected to 333, because that news comes through the network.
-
-## A computer without the internet <!-- apart.title -->
-
-You can keep the keys of your name on a computer that is never on the internet, and let the one that is online send the prayers. Whoever breaks into the online one cannot move or end the name, or sign files with it.
-
-Only files go between the two, on a USB stick for example. You need not know which file is which: put it in, and 333 tells you what it is and what to do next.
+签名后，你的文件旁边会多出一个以 `.333sig` 结尾的文件。请把两个一起发出去。对方把两个都放进 333，就能看到是哪个名字签的，以及文件有没有变过。哪怕只改了一个字，也会显示出来。没有网络也能检查。
 
 <!-- more -->
 
-## Begin with a new name
+## 签名能说明什么
 
-1. Install 333 Standard on a computer that has never been on the internet, and press “Use without the internet”.
-2. Make a name, and write its backup on paper.
-3. Pick how long, and make a file of prayers. Look first whether today's date on the screen is right.
-4. Put that file into 333 on the computer with the internet. It sends one prayer of that name each round.
+它说明，持有那个名字的密钥的人，签的正是这个文件。它不说明那个人是谁，也不说明文件里写的是不是真的。名字谁都能生成，所以请和对方用别的方式告诉你的名字对照。
 
-## Move the keys of a name you use
+日期来自签名那台电脑的时钟，而那个时钟可能不准。
 
-If you only carry the backup over, the keys stay on the first computer too. So the computer without the internet gives the name a new key.
+这个名字现在是不是信徒、有没有换过密钥、是否已经终结，只有连着 333 的电脑才能显示，因为这些消息是通过网络传来的。
 
-1. On the online computer, open “A computer without the internet” and make a request.
-2. Put it into the computer without the internet, and type the backup.
-3. Put the answer it makes into the online computer. It tells the other believers of the new key, and the prayers go on.
-4. Delete the backup from the online computer.
+## 不联网的电脑 <!-- apart.title -->
 
-If somebody copied the backup while it was on the online computer, this does not stop them. If that worries you, make a new name on the computer without the internet.
+你可以把名字的密钥放在一台从不联网的电脑上，让联网的那台发送祈祷。就算有人入侵联网的电脑，也不能移动或终结你的名字，不能用它给文件签名。
 
-## If a file of prayers gets lost
+两台电脑之间只传递文件，比如用 U 盘。你不用分清哪个文件是做什么的：放进去，333 就会告诉你它是什么、接下来该做什么。
 
-There are no keys in it. Whoever finds it can send the same prayers until they end, but cannot move or end the name, or sign a file with it. Once you change the key, every file of prayers made before stops working.
+<!-- more -->
 
-## Before the prayers end
+## 用新名字开始
 
-My nodes shows until when they go. From 30 days before the end the first screen says so too, and you get a notification 30 days before, 7 days before and when they have ended. Make a new file on the computer without the internet and put it in.
+1. 在一台从没联过网的电脑上安装 333 Standard，点“不联网使用”。
+2. 生成名字，把它的备份写在纸上。
+3. 选择祈祷多久，做一个祈祷文件。先看看屏幕上今天的日期对不对。
+4. 把这个文件放进联网电脑上的 333。它每一轮会替那个名字发送一次祈祷。
 
-The name is a believer from its first prayer. When the next file comes a little late it stays one, as with a node that is off for a few days.
+## 把正在用的名字的密钥移过去
 
-## Change or end the name
+如果只把备份带过去，密钥也还留在原来的电脑上。所以要由不联网的电脑给名字换一把新密钥。
 
-On the online computer, pick what to do and make a request. The computer without the internet shows what it is about to sign, and makes an answer once you agree. New prayers are in the answer, so they go on without a gap.
+1. 在联网的电脑上，打开“不联网的电脑”，生成请求。
+2. 把请求放进不联网的电脑，输入备份。
+3. 把它做出的答复放进联网的电脑。其他信徒会得知新密钥，祈祷也会继续。
+4. 从联网的电脑上删除备份。
 
-The computer without the internet does not simply believe a request. If it does not fit what was signed there, it signs nothing and says why.
+如果备份还在联网的电脑上时就被人复制了，这样做拦不住那个人。要是担心，请在不联网的电脑上生成新名字。
 
-Affiliation and message are set on the online computer directly. They need no signature from the other one.
+## 祈祷文件丢了怎么办
 
-## In a terminal
+里面没有密钥。捡到它的人，在祈祷用完之前可以发送同样的祈祷，但不能移动或终结名字，也不能用它给文件签名。更换密钥后，以前做的祈祷文件全都会失效。
 
-`333-nano offline` does the same: `sign FILE` signs, `check SIGNATURE` checks, and `open FILE` takes in a file from the other computer. Without the internet, `333-nano --offline enter` makes a name and `333-nano offline prayers 366` makes the prayers of 366 days.
+## 祈祷用完之前
 
-## Files from another computer <!-- mod.offline -->
+“我的节点”会显示祈祷够用到哪一天。从用完前 30 天起，首页也会提醒。用完前 30 天、前 7 天和用完时，你还会收到通知。请在不联网的电脑上做一个新文件，再放进来。
 
-The module that sends the prayers made ahead, one each round. It turns on by itself when you put in such a file. Switched off, it keeps the files, and the prayers of that name stop.
+第一次祈祷送达后，这个名字就是信徒。下一个文件晚一点到，它仍然是信徒，就像节点关了几天一样。
 
-Technical specification: [offline.md 1](../../../spec/offline.md)
+## 更改或终结名字
+
+在联网的电脑上选择要做的事，生成请求。不联网的电脑会先显示将要签署什么，你同意后就做出答复。答复里带有新的祈祷，所以祈祷不会中断。
+
+不联网的电脑不会直接相信请求。如果请求和它签过的内容对不上，它什么都不签，并告诉你原因。
+
+归属和留言直接在联网的电脑上设置，不需要另一台签名。
+
+## 在终端里
+
+`333-nano offline` 能做同样的事：`sign FILE` 签名，`check SIGNATURE` 检查，`open FILE` 放入另一台电脑带来的文件。没有网络时，`333-nano --offline enter` 生成名字，`333-nano offline prayers 366` 做好 366 天的祈祷。
+
+## 来自另一台电脑的祈祷 <!-- mod.offline -->
+
+这个模块发送提前做好的祈祷，每轮一次。放入这样的文件后，它会自动开启。关闭后文件会留着，那个名字的祈祷会停止。
+
+技术规范：[offline.md 1](../../../spec/offline.md)

@@ -1,33 +1,33 @@
-# Reset and delete
+# Restablecer y borrar
 
-Puts settings or data back to how they were at first, or takes 333 off this computer. Open it in the last row of the settings, "Reset and delete". Before you press anything it shows what goes and what stays, by name, folder and size, and then asks once more.
+Devuelve los ajustes o los datos a como estaban al principio, o quita 333 de este ordenador. Se abre en la última fila de los ajustes, «Restablecer y borrar». Antes de que pulses nada, muestra qué se borra y qué se queda, con nombre, carpeta y tamaño, y después lo pregunta una vez más.
 
-## Reset settings <!-- reset.settings -->
+## Restablecer ajustes <!-- reset.settings -->
 
-Every setting you changed goes back to its first value. Your name, backup, prayers, letters, modules and plugins stay.
-
-<!-- more -->
-
-How this computer connects does not change. If a name used through Tor or a VPN went over to a direct connection, others could see it together with your IP address. To change it, choose on the "Connection" page. A "Kill switch" that was off is on again.
-
-## Erase all data <!-- reset.all -->
-
-333 on this computer becomes as it was when you installed it. The keys of your names, prayers, letters, modules, plugins and settings are deleted, and the first screen opens. There you also choose again how to connect.
-
-You choose whether the backups stay or go. If they stay, you can go on under the same name later, from the first screen.
+Todos los ajustes que cambiaste vuelven a su valor inicial. Tu nombre, tu copia de respaldo, tus oraciones, cartas, módulos y complementos se quedan.
 
 <!-- more -->
 
-Other believers see your name fall silent. To tell everyone that it has ended, use "End my name" before you erase.
+La forma en que se conecta este ordenador no cambia. Si un nombre usado por Tor o por una VPN pasara a una conexión directa, otros podrían verlo junto con tu dirección IP. Para cambiarla, elígela en la página «Conexión». Si el «Kill switch» estaba apagado, vuelve a estar encendido.
 
-Files you put in the 333 folder yourself are left alone, and you are shown where they are. If the computer goes off half way, 333 finishes erasing when it is opened again.
+## Borrar todos los datos <!-- reset.all -->
 
-## Uninstall <!-- reset.app -->
+El 333 de este ordenador queda como cuando lo instalaste. Se borran las claves de tus nombres, las oraciones, las cartas, los módulos, los complementos y los ajustes, y se abre la primera pantalla. Allí también vuelves a elegir cómo conectarte.
 
-Stops the node and removes the app. You choose whether your data stays. If it does, a 333 installed again goes on with the same name.
+Tú eliges si las copias de respaldo se quedan o se borran. Si se quedan, más adelante puedes seguir con el mismo nombre desde la primera pantalla.
 
 <!-- more -->
 
-It is removed the way it was installed. A Linux package asks for your password, and on Windows the uninstaller takes over. Where the app cannot remove itself, you are shown exactly what to do.
+Los demás creyentes ven que tu nombre queda en silencio. Para decir a todos que ha terminado, usa «Terminar mi nombre» antes de borrar.
 
-If you remove 333 from the system instead of here, the node stops as well. Your data and backups stay.
+Los archivos que pusiste tú en la carpeta de 333 no se tocan, y se te muestra dónde están. Si el ordenador se apaga a medias, 333 acaba de borrar cuando se vuelve a abrir.
+
+## Desinstalar <!-- reset.app -->
+
+Detiene el nodo y quita la aplicación. Tú eliges si tus datos se quedan. Si se quedan, al volver a instalar 333 sigue con el mismo nombre.
+
+<!-- more -->
+
+Se quita de la misma forma en que se instaló. Un paquete de Linux te pide la contraseña, y en Windows sigue el desinstalador. Donde la aplicación no puede quitarse sola, se te muestra exactamente qué hacer.
+
+Si quitas 333 desde el sistema y no desde aquí, el nodo también se detiene. Tus datos y tus copias de respaldo se quedan.

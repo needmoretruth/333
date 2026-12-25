@@ -1,33 +1,33 @@
-# Reset and delete
+# 重置和删除
 
-Puts settings or data back to how they were at first, or takes 333 off this computer. Open it in the last row of the settings, "Reset and delete". Before you press anything it shows what goes and what stays, by name, folder and size, and then asks once more.
+把设置或数据恢复到最初的样子，或从这台电脑上移除 333。在设置最后一行的“重置和删除”里打开。在你确认之前，它会按名称、文件夹和大小列出什么会删除、什么会保留，然后再问你一次。
 
-## Reset settings <!-- reset.settings -->
+## 重置设置 <!-- reset.settings -->
 
-Every setting you changed goes back to its first value. Your name, backup, prayers, letters, modules and plugins stay.
-
-<!-- more -->
-
-How this computer connects does not change. If a name used through Tor or a VPN went over to a direct connection, others could see it together with your IP address. To change it, choose on the "Connection" page. A "Kill switch" that was off is on again.
-
-## Erase all data <!-- reset.all -->
-
-333 on this computer becomes as it was when you installed it. The keys of your names, prayers, letters, modules, plugins and settings are deleted, and the first screen opens. There you also choose again how to connect.
-
-You choose whether the backups stay or go. If they stay, you can go on under the same name later, from the first screen.
+你改过的每一项设置都会恢复为最初的值。你的名字、备份、祈祷、信件、模块和插件都会保留。
 
 <!-- more -->
 
-Other believers see your name fall silent. To tell everyone that it has ended, use "End my name" before you erase.
+这台电脑的连接方式不会改变。如果一直经由 Tor 或 VPN 使用的名字换成了直接连接，别人就能同时看到它和你的 IP 地址。要更改，请在“连接”页面选择。关掉的“断网保护”会重新打开。
 
-Files you put in the 333 folder yourself are left alone, and you are shown where they are. If the computer goes off half way, 333 finishes erasing when it is opened again.
+## 清除所有数据 <!-- reset.all -->
 
-## Uninstall <!-- reset.app -->
+这台电脑上的 333 会回到刚安装时的样子。你名字的密钥、祈祷、信件、模块、插件和设置都会删除，并打开第一个页面。连接方式也在那里重新选择。
 
-Stops the node and removes the app. You choose whether your data stays. If it does, a 333 installed again goes on with the same name.
+备份是保留还是删除，由你选择。如果保留，以后可以在第一个页面用同一个名字继续。
 
 <!-- more -->
 
-It is removed the way it was installed. A Linux package asks for your password, and on Windows the uninstaller takes over. Where the app cannot remove itself, you are shown exactly what to do.
+在其他信徒看来，你的名字不再出声。如果想告诉所有人它已经终结，请在清除之前先使用“终结我的名字”。
 
-If you remove 333 from the system instead of here, the node stops as well. Your data and backups stay.
+你自己放进 333 文件夹的文件不会动，并会告诉你它们在哪里。如果清除到一半电脑关了，下次打开 333 时会接着清除完。
+
+## 卸载 <!-- reset.app -->
+
+停止节点并移除应用。数据是否保留由你选择。如果保留，重新安装 333 后会用同一个名字继续。
+
+<!-- more -->
+
+当初怎样安装，就怎样移除。Linux 软件包会要求输入密码，在 Windows 上由卸载程序接着完成。如果应用无法移除自己，会告诉你具体该怎么做。
+
+如果不在这里，而是直接从系统里移除 333，节点也会停止。你的数据和备份会留下。

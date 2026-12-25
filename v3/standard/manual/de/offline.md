@@ -1,69 +1,69 @@
-# Sign or check a file <!-- files.title -->
+# Datei signieren oder prüfen <!-- files.title -->
 
-Signs a file with your 333 name, and checks a signature somebody sent you. Open it under My name, or drop a file anywhere on the window.
+Signiert eine Datei mit deinem 333-Namen und prüft eine Signatur, die dir jemand geschickt hat. Öffne es unter „Mein Name“ oder zieh eine Datei irgendwo auf das Fenster.
 
-Signing puts a second file beside yours, ending in `.333sig`. Send both. Whoever gets them puts both into 333 and sees which name signed, and whether the file is still the same. If one letter was changed, it says so. This works without the internet.
-
-<!-- more -->
-
-## What a signature tells you
-
-It shows that whoever has the keys of that name signed exactly this file. It does not tell you who that person is, or whether what the file says is true. Anyone can make a name, so compare it with the name the person gave you some other way.
-
-The date comes from the clock of the computer that signed, and that clock can be wrong.
-
-Whether the name is a believer now, has changed its key or was ended shows only on a computer that is connected to 333, because that news comes through the network.
-
-## A computer without the internet <!-- apart.title -->
-
-You can keep the keys of your name on a computer that is never on the internet, and let the one that is online send the prayers. Whoever breaks into the online one cannot move or end the name, or sign files with it.
-
-Only files go between the two, on a USB stick for example. You need not know which file is which: put it in, and 333 tells you what it is and what to do next.
+Beim Signieren entsteht neben deiner Datei eine zweite mit der Endung `.333sig`. Schick beide. Wer sie bekommt, gibt beide in 333 hinein und sieht, welcher Name signiert hat und ob die Datei noch dieselbe ist. Wurde auch nur ein Buchstabe geändert, steht es dort. Das geht ohne Internet.
 
 <!-- more -->
 
-## Begin with a new name
+## Was eine Signatur sagt
 
-1. Install 333 Standard on a computer that has never been on the internet, and press “Use without the internet”.
-2. Make a name, and write its backup on paper.
-3. Pick how long, and make a file of prayers. Look first whether today's date on the screen is right.
-4. Put that file into 333 on the computer with the internet. It sends one prayer of that name each round.
+Sie zeigt, dass jemand mit den Schlüsseln dieses Namens genau diese Datei signiert hat. Sie sagt nicht, wer dieser Mensch ist oder ob stimmt, was in der Datei steht. Einen Namen kann jeder anlegen. Vergleiche ihn deshalb mit dem, den dir die Person auf anderem Weg genannt hat.
 
-## Move the keys of a name you use
+Das Datum stammt von der Uhr des Computers, der signiert hat, und die kann falsch gehen.
 
-If you only carry the backup over, the keys stay on the first computer too. So the computer without the internet gives the name a new key.
+Ob der Name zurzeit ein Gläubiger ist, den Schlüssel gewechselt hat oder beendet wurde, zeigt nur ein Computer, der mit 333 verbunden ist. Solche Neuigkeiten kommen über das Netzwerk.
 
-1. On the online computer, open “A computer without the internet” and make a request.
-2. Put it into the computer without the internet, and type the backup.
-3. Put the answer it makes into the online computer. It tells the other believers of the new key, and the prayers go on.
-4. Delete the backup from the online computer.
+## Ein Computer ohne Internet <!-- apart.title -->
 
-If somebody copied the backup while it was on the online computer, this does not stop them. If that worries you, make a new name on the computer without the internet.
+Du kannst die Schlüssel deines Namens auf einem Computer aufbewahren, der nie im Internet ist, und den mit Internet die Gebete senden lassen. Wer in den Computer mit Internet eindringt, kann den Namen dann weder umziehen noch beenden und auch keine Dateien damit signieren.
 
-## If a file of prayers gets lost
+Zwischen den beiden wandern nur Dateien, zum Beispiel auf einem USB-Stick. Du musst nicht wissen, welche Datei welche ist: Gib sie hinein, dann sagt dir 333, was es ist und was als Nächstes kommt.
 
-There are no keys in it. Whoever finds it can send the same prayers until they end, but cannot move or end the name, or sign a file with it. Once you change the key, every file of prayers made before stops working.
+<!-- more -->
 
-## Before the prayers end
+## Mit einem neuen Namen beginnen
 
-My nodes shows until when they go. From 30 days before the end the first screen says so too, and you get a notification 30 days before, 7 days before and when they have ended. Make a new file on the computer without the internet and put it in.
+1. Installiere 333 Standard auf einem Computer, der noch nie im Internet war, und drücke auf „Ohne Internet benutzen“.
+2. Leg einen Namen an und schreib seine Sicherung auf Papier.
+3. Wähle, für wie lange, und erstelle eine Gebetsdatei. Sieh vorher nach, ob das heutige Datum auf dem Bildschirm stimmt.
+4. Gib diese Datei auf dem Computer mit Internet in 333 hinein. Er sendet dann in jeder Runde ein Gebet dieses Namens.
 
-The name is a believer from its first prayer. When the next file comes a little late it stays one, as with a node that is off for a few days.
+## Die Schlüssel eines benutzten Namens umziehen
 
-## Change or end the name
+Bringst du nur die Sicherung hinüber, bleiben die Schlüssel auch auf dem ersten Computer. Deshalb gibt der Computer ohne Internet dem Namen einen neuen Schlüssel.
 
-On the online computer, pick what to do and make a request. The computer without the internet shows what it is about to sign, and makes an answer once you agree. New prayers are in the answer, so they go on without a gap.
+1. Öffne auf dem Computer mit Internet „Ein Computer ohne Internet“ und erstelle eine Anfrage.
+2. Gib sie auf dem Computer ohne Internet hinein und tippe die Sicherung ein.
+3. Gib die Antwort, die dabei entsteht, auf dem Computer mit Internet hinein. Er sagt den anderen Gläubigen den neuen Schlüssel, und die Gebete gehen weiter.
+4. Lösch die Sicherung auf dem Computer mit Internet.
 
-The computer without the internet does not simply believe a request. If it does not fit what was signed there, it signs nothing and says why.
+Hat jemand die Sicherung kopiert, solange sie auf dem Computer mit Internet war, hält ihn das nicht auf. Wenn dir das Sorgen macht, leg auf dem Computer ohne Internet einen neuen Namen an.
 
-Affiliation and message are set on the online computer directly. They need no signature from the other one.
+## Wenn eine Gebetsdatei verloren geht
 
-## In a terminal
+Sie enthält keine Schlüssel. Wer sie findet, kann dieselben Gebete senden, bis sie enden, aber den Namen nicht umziehen oder beenden und keine Datei damit signieren. Sobald du den Schlüssel wechselst, gilt keine der früher erstellten Gebetsdateien mehr.
 
-`333-nano offline` does the same: `sign FILE` signs, `check SIGNATURE` checks, and `open FILE` takes in a file from the other computer. Without the internet, `333-nano --offline enter` makes a name and `333-nano offline prayers 366` makes the prayers of 366 days.
+## Bevor die Gebete enden
 
-## Files from another computer <!-- mod.offline -->
+Unter „Meine Knoten“ steht, bis wann sie reichen. Ab 30 Tagen vor dem Ende steht es auch auf dem ersten Bildschirm. Eine Mitteilung bekommst du 30 Tage vorher, 7 Tage vorher und wenn sie zu Ende sind. Erstelle dann auf dem Computer ohne Internet eine neue Datei und gib sie hinein.
 
-The module that sends the prayers made ahead, one each round. It turns on by itself when you put in such a file. Switched off, it keeps the files, and the prayers of that name stop.
+Der Name ist ab seinem ersten Gebet ein Gläubiger. Kommt die nächste Datei etwas zu spät, bleibt er es, wie bei einem Knoten, der ein paar Tage aus ist.
 
-Technical specification: [offline.md 1](../../../spec/offline.md)
+## Den Namen wechseln oder beenden
+
+Wähle auf dem Computer mit Internet, was geschehen soll, und erstelle eine Anfrage. Der Computer ohne Internet zeigt, was er signieren wird, und erstellt eine Antwort, sobald du zustimmst. Die Antwort enthält auch neue Gebete, deshalb geht es ohne Lücke weiter.
+
+Der Computer ohne Internet glaubt einer Anfrage nicht einfach. Passt sie nicht zu dem, was dort signiert wurde, signiert er nichts und sagt, warum.
+
+Zugehörigkeit und Botschaft stellst du direkt auf dem Computer mit Internet ein. Dafür braucht es keine Signatur vom anderen.
+
+## Im Terminal
+
+`333-nano offline` kann dasselbe: `sign FILE` signiert, `check SIGNATURE` prüft, und `open FILE` nimmt eine Datei vom anderen Computer an. Ohne Internet legt `333-nano --offline enter` einen Namen an, und `333-nano offline prayers 366` erstellt die Gebete für 366 Tage.
+
+## Dateien von einem anderen Computer <!-- mod.offline -->
+
+Das Modul, das die im Voraus erstellten Gebete sendet, eins pro Runde. Es schaltet sich von selbst ein, wenn du so eine Datei hineingibst. Schaltest du es aus, behält es die Dateien, und die Gebete dieses Namens hören auf.
+
+Technische Beschreibung: [offline.md 1](../../../spec/offline.md)

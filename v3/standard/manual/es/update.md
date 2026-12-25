@@ -12,15 +12,17 @@ La aplicación solo instala lo que firmó needmoretruth. Comprueba las tres firm
 
 Especificación técnica: [modules.md 8](../../../spec/modules.md)
 
-## Avisos de versión nueva <!-- mod.update -->
+## Comprobar automáticamente <!-- update.by_itself -->
 
-Mira una vez al día si hay una versión nueva. Si la ventana está cerrada, tu ordenador muestra un aviso por cada versión. Está encendido desde el principio.
+Comprueba si hay una versión nueva al arrancar 333 y cada 333 minutos. Si la ventana está cerrada, tu ordenador muestra un aviso por cada versión. Está encendido desde el principio.
 
-Si está apagado, no te enteras de las versiones nuevas. Apágalo solo si prefieres mirarlo tú.
+Si lo apagas, 333 no pregunta a nadie por su cuenta, así que no te enteras de las versiones nuevas. «Comprobar ahora» sigue funcionando cuando quieras.
+
+Los complementos tienen su propio interruptor en la página [Complementos](plugins.md).
 
 <!-- more -->
 
-Pide la lista de versiones cada 24 horas. Si te conectas por Tor o por una VPN, la consulta y la descarga también van por ahí. Mientras tu Tor o tu VPN esté apagado, no consulta nada.
+Pide la lista de versiones mientras tu nodo está en marcha, también con la ventana cerrada. Para cambiar cada cuánto, pon los minutos del módulo «Avisos de versión nueva» en «Todas las órdenes», en el modo experto. Si te conectas por Tor o por una VPN, la consulta y la descarga también van por ahí. Mientras tu Tor o tu VPN esté apagado, no consulta nada.
 
 ## Instalar automáticamente <!-- update.auto -->
 

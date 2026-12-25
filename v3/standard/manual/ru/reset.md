@@ -1,33 +1,33 @@
-# Reset and delete
+# Сброс и удаление
 
-Puts settings or data back to how they were at first, or takes 333 off this computer. Open it in the last row of the settings, "Reset and delete". Before you press anything it shows what goes and what stays, by name, folder and size, and then asks once more.
+Возвращает настройки или данные к начальному состоянию либо убирает 333 с этого компьютера. Открывается в последней строке настроек, «Сброс и удаление». Прежде чем вы что-то нажмёте, видно, что удалится и что останется, с именами, папками и размером, а потом 333 спросит ещё раз.
 
-## Reset settings <!-- reset.settings -->
+## Сбросить настройки <!-- reset.settings -->
 
-Every setting you changed goes back to its first value. Your name, backup, prayers, letters, modules and plugins stay.
-
-<!-- more -->
-
-How this computer connects does not change. If a name used through Tor or a VPN went over to a direct connection, others could see it together with your IP address. To change it, choose on the "Connection" page. A "Kill switch" that was off is on again.
-
-## Erase all data <!-- reset.all -->
-
-333 on this computer becomes as it was when you installed it. The keys of your names, prayers, letters, modules, plugins and settings are deleted, and the first screen opens. There you also choose again how to connect.
-
-You choose whether the backups stay or go. If they stay, you can go on under the same name later, from the first screen.
+Все настройки, которые вы меняли, возвращаются к начальным значениям. Ваше имя, резервная копия, молитвы, письма, модули и плагины остаются.
 
 <!-- more -->
 
-Other believers see your name fall silent. To tell everyone that it has ended, use "End my name" before you erase.
+То, как подключается этот компьютер, не меняется. Если бы имя, которым вы пользовались через Tor или VPN, перешло на прямое подключение, другие увидели бы его вместе с вашим IP-адресом. Изменить подключение можно на странице «Подключение». Если «Kill switch» был выключен, он снова включится.
 
-Files you put in the 333 folder yourself are left alone, and you are shown where they are. If the computer goes off half way, 333 finishes erasing when it is opened again.
+## Стереть все данные <!-- reset.all -->
 
-## Uninstall <!-- reset.app -->
+333 на этом компьютере станет таким, каким было сразу после установки. Ключи ваших имён, молитвы, письма, модули, плагины и настройки удалятся, и откроется первый экран. Там вы заново выберете и подключение.
 
-Stops the node and removes the app. You choose whether your data stays. If it does, a 333 installed again goes on with the same name.
+Оставить резервные копии или удалить, решаете вы. Если оставить, позже с первого экрана можно будет продолжить под тем же именем.
 
 <!-- more -->
 
-It is removed the way it was installed. A Linux package asks for your password, and on Windows the uninstaller takes over. Where the app cannot remove itself, you are shown exactly what to do.
+Другие верующие увидят, что ваше имя замолчало. Чтобы сообщить всем, что оно завершено, перед стиранием воспользуйтесь «Завершить моё имя».
 
-If you remove 333 from the system instead of here, the node stops as well. Your data and backups stay.
+Файлы, которые вы сами положили в папку 333, остаются нетронутыми, и вам покажут, где они. Если компьютер выключится на полпути, 333 закончит стирать, когда его снова откроют.
+
+## Удалить приложение <!-- reset.app -->
+
+Останавливает узел и убирает приложение. Останутся ли ваши данные, решаете вы. Если останутся, 333 после новой установки продолжит с тем же именем.
+
+<!-- more -->
+
+Приложение удаляется тем же способом, каким было установлено. Пакет Linux спросит ваш пароль, а в Windows дальше сработает программа удаления. Если приложение не может удалить само себя, вам точно покажут, что сделать.
+
+Если удалить 333 не здесь, а средствами системы, узел тоже остановится. Ваши данные и резервные копии останутся.

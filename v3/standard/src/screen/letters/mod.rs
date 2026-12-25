@@ -431,7 +431,8 @@ fn ask(ui: &mut Ui, cx: &Cx<'_>) {
     widgets::boxed(ui, &t, t.look.card, [t.raised, t.edge], egui::Margin::symmetric(12, 10), false, |ui| {
         ui.set_width(ui.available_width());
         widgets::note(ui, egui::RichText::new(tr(lang, "letters.tell.ask")).size(t.look.label).color(t.ink));
-        flush(ui, |ui| {
+        ui.add_space(8.0);
+        in_a_row(ui, |ui| {
             for (key, value) in [("letters.tell.yes", "came"), ("letters.tell.no", "off")] {
                 if quiet_button(ui, &t, tr(lang, key)).clicked() {
                     cx.letters.tell(&format!("set tell {value}"));
@@ -441,13 +442,12 @@ fn ask(ui: &mut Ui, cx: &Cx<'_>) {
     });
 }
 
-/// Buttons without a ground in a row, the first one's words in line with what stands
-/// above. Only the pointer's mark on it reaches past that line, never the layout.
-fn flush(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+/// Small buttons in a row, as wide as what stands above them.
+fn in_a_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     let (from, wide) = (ui.cursor().min, ui.available_width());
-    let rect = Rect::from_min_size(from - vec2(tokens::PAD_SM, 0.0), vec2(wide + tokens::PAD_SM, ui.spacing().interact_size.y));
+    let rect = Rect::from_min_size(from, vec2(wide, ui.spacing().interact_size.y));
     let mut inner = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(Align::Center).with_main_wrap(true)));
-    inner.spacing_mut().item_spacing = vec2(0.0, 0.0);
+    inner.spacing_mut().item_spacing = vec2(8.0, 8.0);
     add(&mut inner);
     ui.allocate_rect(Rect::from_min_max(from, pos2(from.x + wide, inner.min_rect().bottom())), Sense::hover());
 }

@@ -1,69 +1,69 @@
-# Sign or check a file <!-- files.title -->
+# ファイルの署名と確認 <!-- files.title -->
 
-Signs a file with your 333 name, and checks a signature somebody sent you. Open it under My name, or drop a file anywhere on the window.
+自分の333の名前でファイルに署名し、もらった署名を確かめます。「自分の名前」から開きます。ウィンドウのどこかにファイルを落としてもかまいません。
 
-Signing puts a second file beside yours, ending in `.333sig`. Send both. Whoever gets them puts both into 333 and sees which name signed, and whether the file is still the same. If one letter was changed, it says so. This works without the internet.
-
-<!-- more -->
-
-## What a signature tells you
-
-It shows that whoever has the keys of that name signed exactly this file. It does not tell you who that person is, or whether what the file says is true. Anyone can make a name, so compare it with the name the person gave you some other way.
-
-The date comes from the clock of the computer that signed, and that clock can be wrong.
-
-Whether the name is a believer now, has changed its key or was ended shows only on a computer that is connected to 333, because that news comes through the network.
-
-## A computer without the internet <!-- apart.title -->
-
-You can keep the keys of your name on a computer that is never on the internet, and let the one that is online send the prayers. Whoever breaks into the online one cannot move or end the name, or sign files with it.
-
-Only files go between the two, on a USB stick for example. You need not know which file is which: put it in, and 333 tells you what it is and what to do next.
+署名すると、元のファイルの隣に `.333sig` で終わるファイルがもうひとつできます。両方を送ってください。受け取った人が2つを333に入れると、どの名前が署名したか、ファイルがそのときのままかがわかります。1文字でも変わっていれば、違うと出ます。インターネットがなくても確かめられます。
 
 <!-- more -->
 
-## Begin with a new name
+## 署名でわかること
 
-1. Install 333 Standard on a computer that has never been on the internet, and press “Use without the internet”.
-2. Make a name, and write its backup on paper.
-3. Pick how long, and make a file of prayers. Look first whether today's date on the screen is right.
-4. Put that file into 333 on the computer with the internet. It sends one prayer of that name each round.
+その名前の鍵を持つ人が、まさにこのファイルに署名したことがわかります。その人が誰なのか、ファイルに書かれていることが本当かどうかはわかりません。名前は誰でも作れるので、その人から別の方法で聞いた名前と見比べてください。
 
-## Move the keys of a name you use
+日付は署名したパソコンの時計のもので、その時計が違っていることもあります。
 
-If you only carry the backup over, the keys stay on the first computer too. So the computer without the internet gives the name a new key.
+その名前が今も信者か、鍵を変えたか、終わりにしたかは、333につながったパソコンでしかわかりません。その知らせはネットワークを通って届くからです。
 
-1. On the online computer, open “A computer without the internet” and make a request.
-2. Put it into the computer without the internet, and type the backup.
-3. Put the answer it makes into the online computer. It tells the other believers of the new key, and the prayers go on.
-4. Delete the backup from the online computer.
+## インターネットのないパソコン <!-- apart.title -->
 
-If somebody copied the backup while it was on the online computer, this does not stop them. If that worries you, make a new name on the computer without the internet.
+名前の鍵をインターネットに一度もつながないパソコンに置き、祈りはインターネットのあるパソコンに送らせることができます。インターネットのあるほうに誰かが侵入しても、名前を移したり、終わりにしたり、その名前でファイルに署名したりはできません。
 
-## If a file of prayers gets lost
+2台のあいだを行き来するのはファイルだけで、USBメモリなどで運びます。どれが何のファイルかわからなくてもかまいません。入れれば、それが何で、次に何をするかを333が教えます。
 
-There are no keys in it. Whoever finds it can send the same prayers until they end, but cannot move or end the name, or sign a file with it. Once you change the key, every file of prayers made before stops working.
+<!-- more -->
 
-## Before the prayers end
+## 新しい名前で始める
 
-My nodes shows until when they go. From 30 days before the end the first screen says so too, and you get a notification 30 days before, 7 days before and when they have ended. Make a new file on the computer without the internet and put it in.
+1. インターネットに一度もつないだことのないパソコンに333 Standardを入れ、「インターネットなしで使う」を押します。
+2. 名前を作り、バックアップを紙に書きます。
+3. 期間を選び、祈りのファイルを作ります。その前に、画面の今日の日付が合っているかを見てください。
+4. そのファイルを、インターネットのあるパソコンの333に入れます。その名前の祈りが毎回ひとつずつ送られます。
 
-The name is a believer from its first prayer. When the next file comes a little late it stays one, as with a node that is off for a few days.
+## 使っている名前の鍵を移す
 
-## Change or end the name
+バックアップを持っていくだけでは、鍵は元のパソコンにも残ります。そこで、インターネットのないパソコンが名前の鍵を新しくします。
 
-On the online computer, pick what to do and make a request. The computer without the internet shows what it is about to sign, and makes an answer once you agree. New prayers are in the answer, so they go on without a gap.
+1. インターネットのあるパソコンで「インターネットのないパソコン」を開き、依頼ファイルを作ります。
+2. それをインターネットのないパソコンに入れ、バックアップを入力します。
+3. できた回答ファイルを、インターネットのあるパソコンに入れます。新しい鍵がほかの信者に伝わり、祈りは続きます。
+4. インターネットのあるパソコンからバックアップを削除します。
 
-The computer without the internet does not simply believe a request. If it does not fit what was signed there, it signs nothing and says why.
+バックアップがインターネットのあるパソコンにあったあいだに誰かがコピーしていたら、この方法では防げません。心配なら、インターネットのないパソコンで新しい名前を作ってください。
 
-Affiliation and message are set on the online computer directly. They need no signature from the other one.
+## 祈りのファイルをなくしたら
 
-## In a terminal
+中に鍵は入っていません。拾った人は、終わる日まで同じ祈りを送れますが、名前を移したり、終わりにしたり、その名前でファイルに署名したりはできません。鍵を変えると、それまでに作った祈りのファイルはすべて使えなくなります。
 
-`333-nano offline` does the same: `sign FILE` signs, `check SIGNATURE` checks, and `open FILE` takes in a file from the other computer. Without the internet, `333-nano --offline enter` makes a name and `333-nano offline prayers 366` makes the prayers of 366 days.
+## 祈りが終わる前に
 
-## Files from another computer <!-- mod.offline -->
+いつまで祈るかは「自分のノード」に出ます。終わる30日前からは最初の画面にも出て、通知が30日前、7日前、終わったときに届きます。インターネットのないパソコンで新しいファイルを作り、入れてください。
 
-The module that sends the prayers made ahead, one each round. It turns on by itself when you put in such a file. Switched off, it keeps the files, and the prayers of that name stop.
+名前は最初の祈りから信者です。次のファイルが少し遅れても、信者のままです。ノードを数日切っていたときと同じです。
 
-Technical specification: [offline.md 1](../../../spec/offline.md)
+## 名前を変える、終わりにする
+
+インターネットのあるパソコンで、することを選んで依頼ファイルを作ります。インターネットのないパソコンは、何に署名するのかを見せ、よければ回答ファイルを作ります。回答ファイルには新しい祈りも入っているので、祈りは途切れません。
+
+インターネットのないパソコンは、依頼をそのまま信じることはしません。そこで署名した記録と合わなければ、何も署名せず、理由を示します。
+
+所属とメッセージは、インターネットのあるパソコンでそのまま変えられます。もう一台の署名は要りません。
+
+## ターミナルで
+
+`333-nano offline` で同じことができます。`sign FILE` は署名、`check SIGNATURE` は確認、`open FILE` はもう一台のパソコンからのファイルの取り込みです。インターネットなしでは、`333-nano --offline enter` で名前を作り、`333-nano offline prayers 366` で366日分の祈りを作ります。
+
+## ほかのパソコンからのファイル <!-- mod.offline -->
+
+前もって作った祈りを、毎回ひとつずつ送るモジュールです。そのファイルを入れると、自動でオンになります。オフにするとファイルは残り、その名前の祈りが止まります。
+
+技術仕様: [offline.md 1](../../../spec/offline.md)

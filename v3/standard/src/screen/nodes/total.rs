@@ -84,7 +84,8 @@ fn figures(ui: &mut Ui, cx: &Cx<'_>, m: Option<&Machine>) {
     ui.spacing_mut().item_spacing.x = 28.0;
     ui.columns(3, |uis| {
         for (ui, (name, n, about)) in uis.iter_mut().zip(&all) {
-            figure(ui, cx, name, *n, about);
+            // The columns would stretch the lines of a text to their width.
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| figure(ui, cx, name, *n, about));
         }
     });
 }

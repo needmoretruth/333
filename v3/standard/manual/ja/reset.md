@@ -1,33 +1,33 @@
-# Reset and delete
+# リセットと削除
 
-Puts settings or data back to how they were at first, or takes 333 off this computer. Open it in the last row of the settings, "Reset and delete". Before you press anything it shows what goes and what stays, by name, folder and size, and then asks once more.
+設定やデータを最初の状態に戻したり、333をこのパソコンから取り除いたりします。設定の一番下の「リセットと削除」から開きます。押す前に、何が消えて何が残るかを名前、フォルダ、大きさで見せ、そのあともう一度尋ねます。
 
-## Reset settings <!-- reset.settings -->
+## 設定をリセット <!-- reset.settings -->
 
-Every setting you changed goes back to its first value. Your name, backup, prayers, letters, modules and plugins stay.
-
-<!-- more -->
-
-How this computer connects does not change. If a name used through Tor or a VPN went over to a direct connection, others could see it together with your IP address. To change it, choose on the "Connection" page. A "Kill switch" that was off is on again.
-
-## Erase all data <!-- reset.all -->
-
-333 on this computer becomes as it was when you installed it. The keys of your names, prayers, letters, modules, plugins and settings are deleted, and the first screen opens. There you also choose again how to connect.
-
-You choose whether the backups stay or go. If they stay, you can go on under the same name later, from the first screen.
+変えた設定がすべて最初の値に戻ります。名前、バックアップ、祈り、手紙、モジュール、プラグインは残ります。
 
 <!-- more -->
 
-Other believers see your name fall silent. To tell everyone that it has ended, use "End my name" before you erase.
+つなぎ方は変わりません。TorやVPNで使っていた名前が直接の接続に変わると、その名前とIPアドレスが一緒に見えてしまうからです。変えるときは「接続」のページで選んでください。オフにしていた「キルスイッチ」は、またオンになります。
 
-Files you put in the 333 folder yourself are left alone, and you are shown where they are. If the computer goes off half way, 333 finishes erasing when it is opened again.
+## すべてのデータを消去 <!-- reset.all -->
 
-## Uninstall <!-- reset.app -->
+このパソコンの333が、入れたばかりの状態に戻ります。名前の鍵、祈り、手紙、モジュール、プラグイン、設定が削除され、最初の画面が開きます。つなぎ方もそこで選び直します。
 
-Stops the node and removes the app. You choose whether your data stays. If it does, a 333 installed again goes on with the same name.
+バックアップを残すか、一緒に削除するかを選べます。残しておけば、あとで最初の画面から同じ名前で続けられます。
 
 <!-- more -->
 
-It is removed the way it was installed. A Linux package asks for your password, and on Windows the uninstaller takes over. Where the app cannot remove itself, you are shown exactly what to do.
+ほかの信者には、名前が静かになったように見えます。終わったことをみんなに伝えたいなら、消去の前に「この名前を終わりにする」を使ってください。
 
-If you remove 333 from the system instead of here, the node stops as well. Your data and backups stay.
+自分で333のフォルダに入れたファイルはそのまま残り、どこにあるかが出ます。途中でパソコンが切れても、333を次に開いたときに続きを消去します。
+
+## アンインストール <!-- reset.app -->
+
+ノードを止め、アプリを取り除きます。データを残すかどうかを選べます。残しておけば、333をまた入れたときに同じ名前で続きます。
+
+<!-- more -->
+
+入れたときと同じ方法で取り除きます。Linuxのパッケージはパスワードを尋ね、Windowsではアンインストーラーが続きをします。アプリが自分を削除できない場合は、することをそのまま示します。
+
+ここではなくOSのほうから333を削除しても、ノードは止まります。データとバックアップは残ります。

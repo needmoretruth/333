@@ -2,7 +2,7 @@
 //! wrote it. That is said before it is written.
 
 use super::super::Cx;
-use super::{Desk, For, Open, Sure, called, flush, mark, own, paper, trouble, written};
+use super::{Desk, For, Open, Sure, called, in_a_row, mark, own, paper, trouble, written};
 use crate::catalog::{bytes, count, say, tr};
 use crate::clock;
 use crate::letters::{Post, View};
@@ -134,7 +134,7 @@ fn one(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, p: &Post) {
     let rect = r.response.rect;
     let line = egui::Stroke::new(if t.look.hold == Hold::Card { 2.0 } else { 1.0 }, t.edge_strong);
     ui.painter().set(bar, egui::Shape::vline(rect.left() + 1.0, rect.y_range(), line));
-    flush(ui, |ui| {
+    in_a_row(ui, |ui| {
         if long && quiet_button(ui, &t, tr(lang, "letters.all")).clicked() {
             d.whole.insert(key);
         }

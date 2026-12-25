@@ -12,15 +12,17 @@ Die App installiert nur, was needmoretruth signiert hat. Sie prüft alle drei Si
 
 Technische Beschreibung: [modules.md 8](../../../spec/modules.md)
 
-## Hinweis auf neue Versionen <!-- mod.update -->
+## Automatisch prüfen <!-- update.by_itself -->
 
-Sieht einmal am Tag nach einer neuen Version. Ist das Fenster zu, zeigt dein Computer für jede Version eine Mitteilung. Das ist von Anfang an eingeschaltet.
+Sieht beim Start von 333 und alle 333 Minuten nach einer neuen Version. Ist das Fenster zu, zeigt dein Computer für jede Version eine Mitteilung. Das ist von Anfang an eingeschaltet.
 
-Ist es aus, erfährst du nichts von neuen Versionen. Schalte es nur aus, wenn du lieber selbst nachsiehst.
+Schaltest du es aus, fragt 333 von selbst niemanden, und du erfährst nichts von neuen Versionen. „Jetzt prüfen“ geht weiterhin jederzeit.
+
+Plugins haben einen eigenen Schalter auf der Seite [Plugins](plugins.md).
 
 <!-- more -->
 
-Es holt die Liste neuer Versionen alle 24 Stunden. Bist du über Tor oder ein VPN verbunden, laufen das Nachsehen und das Herunterladen auch darüber. Solange dein Tor oder VPN aus ist, fragt es nach nichts.
+Die Liste neuer Versionen wird geholt, solange dein Knoten läuft, auch wenn das Fenster zu ist. Wie oft, stellst du im Expertenmodus unter „Alle Befehle“ beim Modul „Hinweis auf neue Versionen“ in Minuten ein. Bist du über Tor oder ein VPN verbunden, laufen das Nachsehen und das Herunterladen auch darüber. Solange dein Tor oder VPN aus ist, fragt es nach nichts.
 
 ## Automatisch installieren <!-- update.auto -->
 

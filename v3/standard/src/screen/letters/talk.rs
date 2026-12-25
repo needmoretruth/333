@@ -1,7 +1,7 @@
 //! The letters with one name, the last at the foot, and the paper to write on.
 
 use super::super::{Cx, choose};
-use super::{Desk, For, Sure, called, dots, files, flush, mark, own, paper, trouble, written};
+use super::{Desk, For, Sure, called, dots, files, in_a_row, mark, own, paper, trouble, written};
 use crate::catalog::{bytes, count, say, tr};
 use crate::clock;
 use crate::letters::{Inside, Letter, State, View};
@@ -121,7 +121,8 @@ fn top(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &str) {
         }
     };
     if all {
-        flush(ui, acts);
+        ui.add_space(8.0);
+        in_a_row(ui, acts);
     }
     if d.word.is_some() {
         call(ui, cx, d, name);
@@ -207,7 +208,7 @@ fn write(ui: &mut Ui, cx: &Cx<'_>, d: &mut Desk, view: &View, name: &str, went: 
     ui.add_space(8.0);
     let anything = !text.trim().is_empty() || d.file.contains_key(name);
     let mut go = keys;
-    flush(ui, |ui| {
+    in_a_row(ui, |ui| {
         if quiet_button(ui, &t, tr(lang, "letters.file")).clicked() {
             choose::ask(ui, asked, tr(lang, "letters.file"), true);
         }

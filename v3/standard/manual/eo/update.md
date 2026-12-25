@@ -12,15 +12,17 @@ La aplikaĵo instalas nur tion, kion subskribis needmoretruth. Ĝi kontrolas ĉi
 
 Teknika specifo: [modules.md 8](../../../spec/modules.md)
 
-## Sciigoj pri novaj versioj <!-- mod.update -->
+## Kontroli aŭtomate <!-- update.by_itself -->
 
-Unu fojon tage kontrolas, ĉu estas nova versio. Se la fenestro estas fermita, via komputilo montras sciigon por ĉiu versio. Tio estas ŝaltita de la komenco.
+Kontrolas, ĉu estas nova versio, kiam 333 startas kaj ĉiujn 333 minutojn. Se la fenestro estas fermita, via komputilo montras unu sciigon por ĉiu versio. Tio estas ŝaltita de la komenco.
 
-Se ĝi estas malŝaltita, vi ne ekscias pri novaj versioj. Malŝaltu ĝin nur, se vi preferas mem kontroli.
+Se vi malŝaltas ĝin, 333 mem demandas neniun, do vi ne ekscias pri novaj versioj. „Kontroli nun“ plu funkcias iam ajn.
+
+Kromprogramoj havas propran ŝaltilon sur la paĝo [Kromprogramoj](plugins.md).
 
 <!-- more -->
 
-Ĝi petas la liston de versioj ĉiujn 24 horojn. Se vi estas konektita tra Tor aŭ VPN, ankaŭ la kontrolo kaj la elŝuto iras tiel. Dum via Tor aŭ VPN estas malŝaltita, ĝi demandas nenion.
+Ĝi petas la liston de versioj, dum via nodo funkcias, ankaŭ kun fermita fenestro. Por ŝanĝi, kiom ofte, agordu la minutojn de la modulo „Sciigoj pri novaj versioj“ sub „Ĉiuj komandoj“ en la sperta reĝimo. Se vi estas konektita tra Tor aŭ VPN, ankaŭ la kontrolo kaj la elŝuto iras tiel. Dum via Tor aŭ VPN estas malŝaltita, ĝi demandas nenion.
 
 ## Instali aŭtomate <!-- update.auto -->
 

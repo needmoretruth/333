@@ -1,33 +1,33 @@
-# Reset and delete
+# Restarigi kaj forigi
 
-Puts settings or data back to how they were at first, or takes 333 off this computer. Open it in the last row of the settings, "Reset and delete". Before you press anything it shows what goes and what stays, by name, folder and size, and then asks once more.
+Remetas agordojn aŭ datumojn al la komenca stato, aŭ forigas 333 el ĉi tiu komputilo. Malfermu ĝin en la lasta linio de la agordoj, „Restarigi kaj forigi“. Antaŭ ol vi premas ion, ĝi montras, kio foriras kaj kio restas, kun nomo, dosierujo kaj grandeco, kaj poste demandas ankoraŭ unu fojon.
 
-## Reset settings <!-- reset.settings -->
+## Restarigi agordojn <!-- reset.settings -->
 
-Every setting you changed goes back to its first value. Your name, backup, prayers, letters, modules and plugins stay.
-
-<!-- more -->
-
-How this computer connects does not change. If a name used through Tor or a VPN went over to a direct connection, others could see it together with your IP address. To change it, choose on the "Connection" page. A "Kill switch" that was off is on again.
-
-## Erase all data <!-- reset.all -->
-
-333 on this computer becomes as it was when you installed it. The keys of your names, prayers, letters, modules, plugins and settings are deleted, and the first screen opens. There you also choose again how to connect.
-
-You choose whether the backups stay or go. If they stay, you can go on under the same name later, from the first screen.
+Ĉiu agordo, kiun vi ŝanĝis, revenas al sia unua valoro. Viaj nomo, sekurkopio, preĝoj, leteroj, moduloj kaj kromprogramoj restas.
 
 <!-- more -->
 
-Other believers see your name fall silent. To tell everyone that it has ended, use "End my name" before you erase.
+Kiel ĉi tiu komputilo konektiĝas, tio ne ŝanĝiĝas. Se nomo uzata tra Tor aŭ VPN transirus al rekta konekto, aliaj povus vidi ĝin kune kun via IP-adreso. Por ŝanĝi tion, elektu sur la paĝo „Konekto“. Se la „Sekura ŝaltilo“ estis malŝaltita, ĝi denove estas ŝaltita.
 
-Files you put in the 333 folder yourself are left alone, and you are shown where they are. If the computer goes off half way, 333 finishes erasing when it is opened again.
+## Forviŝi ĉiujn datumojn <!-- reset.all -->
 
-## Uninstall <!-- reset.app -->
+La 333 en ĉi tiu komputilo fariĝas tia, kia ĝi estis ĉe la instalo. La ŝlosiloj de viaj nomoj, preĝoj, leteroj, moduloj, kromprogramoj kaj agordoj estas forigitaj, kaj malfermiĝas la unua ekrano. Tie vi ankaŭ denove elektas, kiel konektiĝi.
 
-Stops the node and removes the app. You choose whether your data stays. If it does, a 333 installed again goes on with the same name.
+Vi elektas, ĉu la sekurkopioj restas aŭ foriras. Se ili restas, vi povas poste daŭrigi sub la sama nomo de la unua ekrano.
 
 <!-- more -->
 
-It is removed the way it was installed. A Linux package asks for your password, and on Windows the uninstaller takes over. Where the app cannot remove itself, you are shown exactly what to do.
+Aliaj kredantoj vidas vian nomon silentiĝi. Por diri al ĉiuj, ke ĝi finiĝis, uzu „Fini mian nomon“ antaŭ la forviŝo.
 
-If you remove 333 from the system instead of here, the node stops as well. Your data and backups stay.
+Dosieroj, kiujn vi mem metis en la dosierujon de 333, restas netuŝitaj, kaj vi vidas, kie ili estas. Se la komputilo malŝaltiĝas meze de la laboro, 333 finas la forviŝon, kiam ĝi estas denove malfermita.
+
+## Malinstali <!-- reset.app -->
+
+Haltigas la nodon kaj forigas la aplikaĵon. Vi elektas, ĉu viaj datumoj restas. Se jes, denove instalita 333 daŭrigas per la sama nomo.
+
+<!-- more -->
+
+Ĝi estas forigata tiel, kiel ĝi estis instalita. Linuksa pakaĵo petas vian pasvorton, kaj en Windows daŭrigas la malinstalilo. Kie la aplikaĵo ne povas forigi sin mem, vi vidas precize, kion fari.
+
+Se vi forigas 333 per la sistemo anstataŭ ĉi tie, ankaŭ tiam la nodo haltas. Viaj datumoj kaj sekurkopioj restas.

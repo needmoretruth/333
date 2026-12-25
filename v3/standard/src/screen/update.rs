@@ -419,7 +419,7 @@ pub(super) fn now(cx: &Cx<'_>) -> String {
     let plugins = cx.snap.plugins.news().len() as u64;
     match found(cx) {
         Some(v) => say(cx.lang, "settings.newer", &[&v]),
-        None if plugins > 0 => say(cx.lang, "plugins.updates.new", &[&count(cx.lang, plugins)]).trim_end_matches('.').to_string(),
+        None if plugins > 0 => say(cx.lang, "plugins.updates.new", &[&count(cx.lang, plugins)]).trim_end_matches(['.', '。']).to_string(),
         None => VERSION.to_string(),
     }
 }

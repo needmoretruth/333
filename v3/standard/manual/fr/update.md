@@ -10,17 +10,19 @@ Si le téléchargement se coupe, il reprend au même endroit la fois suivante. M
 
 L’application n’installe que ce que needmoretruth a signé. Elle vérifie les trois signatures de la liste (SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-256s et LMS avec BLAKE2s) avec les clés publiques qu’elle contient, et compare à la liste la taille et les hachages du téléchargement. Le programme qui installe refait toute la vérification depuis le début et installe exactement le fichier qu’il a vérifié. Une version inférieure à la vôtre et une ancienne liste sont refusées.
 
-Spécification technique : [modules.md 8](../../../spec/modules.md)
+Spécification technique : [modules.md 8](../../../spec/modules.md)
 
-## Annonce des nouvelles versions <!-- mod.update -->
+## Vérifier automatiquement <!-- update.by_itself -->
 
-Cherche une nouvelle version une fois par jour. Si la fenêtre est fermée, votre ordinateur affiche une notification par version. C’est activé dès le départ.
+Cherche une nouvelle version au démarrage de 333 et toutes les 333 minutes. Si la fenêtre est fermée, votre ordinateur affiche une notification par version. C’est activé dès le départ.
 
-S’il est désactivé, vous n’apprenez pas les nouvelles versions. Ne le désactivez que si vous préférez regarder vous-même.
+Si vous le désactivez, 333 n’interroge plus personne de lui-même et vous n’apprenez pas les nouvelles versions. « Vérifier maintenant » marche toujours, à tout moment.
+
+Les extensions ont leur propre interrupteur sur la page [Extensions](plugins.md).
 
 <!-- more -->
 
-Il demande la liste des versions toutes les 24 heures. Si vous êtes connecté par Tor ou un VPN, la recherche et le téléchargement passent aussi par là. Tant que votre Tor ou votre VPN est coupé, il ne demande rien.
+La liste des nouvelles versions est demandée tant que votre nœud tourne, même quand la fenêtre est fermée. Pour changer la fréquence, réglez les minutes du module « Annonce des nouvelles versions » dans « Toutes les commandes », en mode expert. Si vous êtes connecté par Tor ou un VPN, la recherche et le téléchargement passent aussi par là. Tant que votre Tor ou votre VPN est coupé, rien n’est demandé.
 
 ## Installer automatiquement <!-- update.auto -->
 
