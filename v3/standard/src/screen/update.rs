@@ -96,7 +96,7 @@ pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>, ground: Color32) {
     let page = pages::open_now(ui.ctx());
     let told = |s: &Says| match s {
         Says::New(_) => page == Page::Set(Group::Updates),
-        Says::Plugins(_) => matches!(page, Page::Set(Group::Updates) | Page::Plugins),
+        Says::Plugins(_) => matches!(page, Page::Set(Group::Updates) | Page::Plugins | Page::Plug(_)),
         _ => false,
     };
     if !cx.has("update") || says(cx).is_none_or(|s| told(&s)) {

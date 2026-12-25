@@ -1,8 +1,8 @@
 # 333 Standard's packages, made around the signed files of a release.
 #
-# Started by `n333-sign release` once the manifest is signed and attached (or by
+# Started by packaging/release.sh once the manifest and the plugins are signed and attached (or by
 # hand: gh workflow run packages.yml --ref main -f tag=v<version>). It takes
-# the draft release's 333-nano, modules, manifest and board images, checks the
+# the draft release's 333-nano, modules, manifest, plugins and board images, checks the
 # manifest against the official key built into the code, and packs them with the
 # window into the Windows installer, the macOS disk image and the deb, rpm and
 # Arch packages. Each is installed once on a clean system before it is attached.
@@ -39,8 +39,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.tag }}
-      - name: Download the program files, the manifest and the board images
-        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release --pattern '333-*' --pattern 'zero-*.bin'
+      - name: Download the program files, the manifest, the plugins and the board images
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release --pattern '333-*' --pattern 'zero-*.bin' --pattern '*.333plugin'
         env:
           GH_TOKEN: ${{ github.token }}
       - name: The manifest verifies with the official key and lists these files
@@ -114,7 +114,7 @@ jobs:
           cp target/release/333-standard target/release/333-install ../modules/target/release/333-plugin ../../bin/
           install -m 755 "../../release/333-nano-$v-x86_64-linux" ../../bin/333-nano
           target/release/n333-pack modules ../../release x86_64-linux "$v" ../../modules
-          target/release/n333-pack tree ../../bin ../../modules ../../transports ../../release ../../tree
+          target/release/n333-pack tree ../../bin ../../modules ../../transports ../../release ../../release ../../tree
           mkdir -p ../../packages
           target/release/n333-pack deb ../../tree "$v" "../../packages/333-standard_${v}_amd64.deb"
           target/release/n333-pack rpm ../../tree "$v" ../../packages
@@ -150,7 +150,7 @@ jobs:
           set -euo pipefail
           cd packages
           ls -l
-          try='333-nano version && 333-standard --version && /usr/lib/333/333-install --version && /usr/lib/333/333-plugin --version && cat /usr/lib/333/package && mkdir -m 700 /tmp/h && 333-nano --home /tmp/h module add /usr/lib/333/modules/333-mod-meet-*-x86_64-linux && ls /usr/lib/333/esp32'
+          try='333-nano version && 333-standard --version && /usr/lib/333/333-install --version && /usr/lib/333/333-plugin --version && cat /usr/lib/333/package && mkdir -m 700 /tmp/h && 333-nano --home /tmp/h module add /usr/lib/333/modules/333-mod-meet-*-x86_64-linux && ls /usr/lib/333/esp32 && for p in anon letters light; do /usr/lib/333/333-plugin check /usr/lib/333/plugins/$p.333plugin; done'
           docker run --rm -v "$PWD:/p:ro" ubuntu:22.04 bash -euc "apt-get update -qq && apt-get install -y -qq /p/*.deb >/dev/null && $try"
           docker run --rm -v "$PWD:/p:ro" fedora:latest bash -euc "dnf install -y -q /p/*.rpm >/dev/null && $try"
           docker run --rm -v "$PWD:/p:ro" archlinux:latest bash -euc "pacman -Sy --noconfirm >/dev/null && pacman -U --noconfirm /p/*.pkg.tar.zst >/dev/null && $try"
@@ -195,7 +195,7 @@ jobs:
           cp target/release/333-standard.exe target/release/333-install.exe ../modules/target/release/333-plugin.exe ../../bin/
           cp "../../release/333-nano-$v-x86_64-windows" ../../bin/333-nano.exe
           target/release/n333-pack modules ../../release x86_64-windows "$v" ../../modules
-          target/release/n333-pack windows ../../bin ../../modules ../../transports ../../release "$v" ../../packages "C:/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          target/release/n333-pack windows ../../bin ../../modules ../../transports ../../release ../../release "$v" ../../packages "C:/Program Files (x86)/Inno Setup 6/ISCC.exe"
           ls -l ../../packages
       # The installer, run silently on this machine, puts a node that starts.
       - name: It installs and its node starts
@@ -210,6 +210,10 @@ jobs:
           if ($LASTEXITCODE) { throw "333-install.exe does not run" }
           & (Join-Path $nano.DirectoryName 333-plugin.exe) --version
           if ($LASTEXITCODE) { throw "333-plugin.exe does not run" }
+          foreach ($p in 'anon', 'letters', 'light') {
+            & (Join-Path $nano.DirectoryName 333-plugin.exe) check (Join-Path $nano.DirectoryName "plugins\$p.333plugin")
+            if ($LASTEXITCODE) { throw "the plugin $p was not installed" }
+          }
       - uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
@@ -255,7 +259,7 @@ jobs:
           cp target/${{ matrix.target }}/release/333-standard target/${{ matrix.target }}/release/333-install ../modules/target/${{ matrix.target }}/release/333-plugin ../../bin/
           install -m 755 "../../release/333-nano-$v-${{ matrix.arch }}-macos" ../../bin/333-nano
           target/release/n333-pack modules ../../release ${{ matrix.arch }}-macos "$v" ../../modules
-          target/release/n333-pack macos ../../bin ../../modules ../../transports ../../release "$v" ../../app
+          target/release/n333-pack macos ../../bin ../../modules ../../transports ../../release ../../release "$v" ../../app
           mkdir -p ../../packages
           target/release/n333-pack app ../../app ${{ matrix.arch }}-macos "$v" ../../packages
           hdiutil create -volname "333 Standard" -srcfolder ../../app -ov -format UDZO "../../packages/333-Standard-macos-${{ matrix.arch }}.dmg"

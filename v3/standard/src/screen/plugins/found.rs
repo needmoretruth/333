@@ -168,6 +168,7 @@ fn maker(cx: &Cx<'_>, f: &Found) -> String {
     let who = match &f.key {
         k if is_ours(k.as_deref()) => tr(lang, "plugins.made.333").to_string(),
         _ if f.making.is_some() => tr(lang, "plugins.made.here").to_string(),
+        k if k.is_some() && *k == cx.snap.plugins.mine => tr(lang, "plugins.made.me").to_string(),
         None => tr(lang, "plugins.made.unsigned").to_string(),
         Some(k) if f.old.as_ref().is_some_and(|o| o.key.as_ref() == Some(k)) => tr(lang, "plugins.made.same").to_string(),
         Some(k) if said.is_empty() => say(lang, "plugins.made.new", &[&short(k)]),

@@ -6,6 +6,7 @@
 
 use super::{Node, Order, Snapshot, Worker};
 use crate::away::Going;
+use crate::carried;
 use crate::catalog::Lang;
 use crate::entry::Pick;
 use crate::plugins::{self, Answers, Ask, Doing, Found, Gallery, Save, Trouble, View};
@@ -147,6 +148,8 @@ impl Worker {
     /// As the window opens: a window that ended twice in a row before it had lived
     /// a few seconds opens with every plugin off, and says so.
     pub(super) fn plugins_open(&mut self) {
+        let (carried, mine) = (carried::all(&self.nano), self.plugged.store.signer());
+        self.plugins(|v| (v.looked, v.carried, v.mine) = (carried::with(Looked::default(), &carried).into(), carried.into(), mine));
         let path = self.plugged.store.dir.join(OPENING);
         let list = self.plugged.store.list();
         if list.plugins.iter().any(|p| p.on) {
@@ -181,7 +184,7 @@ impl Worker {
         if at != self.plugged.looked {
             self.plugged.looked = at;
             let looked = Looked::load(&self.plugged.store);
-            self.plugins(|v| v.looked = looked.into());
+            self.plugins(|v| v.looked = carried::with(looked, &v.carried).into());
         }
         // Settings that cannot be read now say nothing of what their user chose.
         if self.peek(|s| s.has_identity) && self.home.settings().is_ok() {
@@ -562,6 +565,8 @@ impl Worker {
             Ask::Get(id) => self.get(&id),
             Ask::Update(id) => self.update_one(&id),
             Ask::Back(id) => self.go_back(&id),
+            Ask::Restore(id) => self.restore(&id),
+            Ask::Export(id, dir) => self.export(&id, &dir),
             Ask::Later => {
                 let news = self.peek(|s| s.plugins.news());
                 self.edit(|l| {
@@ -614,6 +619,32 @@ impl Worker {
         }
     }
 
+    /// Puts in the plugin `id` the app carries again, switched off as it came.
+    fn restore(&mut self, id: &str) {
+        let Some(c) = self.peek(|s| s.plugins.carried.iter().find(|c| c.id == id).cloned()) else { return };
+        match carried::open(&self.nano, &self.plugged.store, &c) {
+            Ok(f) if f.old.is_none() => self.change(id, &crate::plugins::Name::Keep, |store| install::put_off(store, &f)),
+            Ok(f) => f.forget(),
+            Err(e) => self.plugins(|v| v.trouble = Some(wrong(e))),
+        }
+    }
+
+    /// Copies the file of the plugin `id` as its maker signed it into `dir`; one that is
+    /// being made has none yet and is packed as it is now.
+    fn export(&self, id: &str, dir: &Path) {
+        let Some(p) = self.plugged.plan.plugins.iter().find(|p| p.entry.id == id) else { return };
+        let version = p.opened.as_ref().map(|o| format!("-{}", o.manifest.version)).unwrap_or_default();
+        let to = free_name(dir, &format!("{id}{version}"));
+        let done = match &p.entry.making {
+            Some(from) => plugins::tool(&self.nano, &["pack".as_ref(), from.as_os_str(), to.as_os_str()]).map(drop),
+            None => std::fs::copy(self.plugged.store.file(id), &to).map(drop).map_err(|e| e.to_string()),
+        };
+        self.plugins(|v| match done {
+            Ok(()) => (v.trouble, v.saved) = (None, Some(to)),
+            Err(e) => v.trouble = Some(trouble("plugins.bad.save", e)),
+        });
+    }
+
     /// Has `put` change the files of the plugin `id`, then gives the settings what the
     /// plugins want now; `name` is the one the node goes on under when that is Tor.
     fn change(&mut self, id: &str, name: &crate::plugins::Name, put: impl FnOnce(&Store) -> std::io::Result<()>) {
@@ -647,8 +678,10 @@ impl Worker {
     fn save(&mut self, save: &Save) {
         self.plugins(|v| (v.doing, v.trouble, v.saved) = (Some(Doing::Save), None, None));
         let done = self.save_to(save);
+        let mine = self.plugged.store.signer();
         self.plugins(|v| {
             v.doing = None;
+            v.mine = mine;
             match done {
                 Ok(p) => v.saved = Some(p),
                 Err(e) => v.trouble = Some(trouble("plugins.bad.save", e)),
@@ -719,7 +752,7 @@ impl Worker {
     /// installed at once.
     fn get(&self, id: &str) {
         let ours = |f: &Found| if plugins::is_ours(f.key.as_deref()) { Ok(()) } else { Err(trouble("plugins.bad.not-ours", String::new())) };
-        self.bring(id, &["share", "--lines", "plugin", id], from_share, ours, |f| f.questions(&BTreeMap::new()).is_empty());
+        self.bring(id, None, &["share", "--lines", "plugin", id], from_share, ours, |f| f.questions(&BTreeMap::new()).is_empty());
     }
 
     /// Brings the newest version of the installed plugin `id` from its maker; one that
@@ -728,15 +761,21 @@ impl Worker {
         let list = self.plugged.store.list();
         let site = list.plugins.iter().find(|p| p.id == id).is_some_and(|p| !plugins::is_ours(p.key.as_deref()));
         let maker = |f: &Found| if f.refused.is_none() { Ok(()) } else { Err(trouble("plugins.bad.not-maker", String::new())) };
-        self.bring(id, &["update", "--lines", "get", id], if site { from_site } else { from_share }, maker, Found::is_quiet);
+        // The app may carry the newest one: nothing is downloaded then.
+        let here = self.peek(|s| {
+            let newest = &s.plugins.looked.plugins.get(id)?.version;
+            s.plugins.carried.iter().find(|c| !site && c.id == id && c.version == *newest).map(|c| c.file.clone())
+        });
+        self.bring(id, here, &["update", "--lines", "get", id], if site { from_site } else { from_share }, maker, Found::is_quiet);
     }
 
     /// Runs the nano's command `words`, which downloads the plugin `id`, and looks into
-    /// what came: installed at once when it is `quiet`, else shown. `why` reads what the
+    /// what came, or into the file that is `here`: installed at once when it is `quiet`, else shown. `why` reads what the
     /// command said went wrong; `whose` says whether it is of the one it should be.
     fn bring(
         &self,
         id: &str,
+        here: Option<PathBuf>,
         words: &[&str],
         why: fn(&str) -> Trouble,
         whose: impl Fn(&Found) -> Result<(), Trouble> + Send + 'static,
@@ -748,15 +787,7 @@ impl Worker {
         let (id, orders, words) = (id.to_string(), self.orders.clone(), words.iter().map(|w| (*w).to_string()).collect::<Vec<_>>());
         std::thread::spawn(move || {
             let words: Vec<&str> = words.iter().map(String::as_str).collect();
-            let got = crate::jobs::nano(&nano, &home, &words, &[], None, false, &crate::jobs::stem(GET));
-            let file = match got {
-                Ok(o) if o.status.success() => {
-                    let said = String::from_utf8_lossy(&o.stdout).into_owned();
-                    said.lines().rev().find_map(|l| l.strip_prefix("got ")).map(PathBuf::from).ok_or_else(|| trouble("plugins.bad.other", said))
-                }
-                Ok(o) => Err(why(&String::from_utf8_lossy(&o.stderr))),
-                Err(e) => Err(trouble("plugins.bad.other", e.to_string())),
-            };
+            let file = here.map_or_else(|| downloaded(&nano, &home, &words, why), Ok);
             let found = file.and_then(|f| install::look_into(&nano, &store, &f, None).map_err(wrong)).and_then(|f| {
                 let done = if f.opened.manifest.id == id { whose(&f) } else { Err(trouble("plugins.bad.not-maker", String::new())) };
                 done.inspect_err(|_| f.forget()).map(|()| f)
@@ -787,6 +818,18 @@ impl Worker {
             }
             Err(e) => self.plugins(|v| v.trouble = Some(trouble("plugins.bad.disk", e.to_string()))),
         }
+    }
+}
+
+/// Runs the nano's command `words`, which downloads a plugin; where its file is.
+fn downloaded(nano: &Path, home: &Path, words: &[&str], why: fn(&str) -> Trouble) -> Result<PathBuf, Trouble> {
+    match crate::jobs::nano(nano, home, words, &[], None, false, &crate::jobs::stem(GET)) {
+        Ok(o) if o.status.success() => {
+            let said = String::from_utf8_lossy(&o.stdout).into_owned();
+            said.lines().rev().find_map(|l| l.strip_prefix("got ")).map(PathBuf::from).ok_or_else(|| trouble("plugins.bad.other", said))
+        }
+        Ok(o) => Err(why(&String::from_utf8_lossy(&o.stderr))),
+        Err(e) => Err(trouble("plugins.bad.other", e.to_string())),
     }
 }
 
@@ -825,7 +868,8 @@ fn from_site(said: &str) -> Trouble {
 fn said_of(said: &str, site: bool) -> Trouble {
     let line = said.lines().rev().find_map(|l| l.strip_prefix("trouble ")).unwrap_or_default();
     let (code, about) = line.split_once(' ').unwrap_or((line, ""));
-    let key = plugins::why(code, site);
+    // An app that was built without the module says so in the nano's own words.
+    let key = if said.contains("Unknown command") { "plugins.bad.module" } else { plugins::why(code, site) };
     trouble(key, if key == "plugins.bad.other" { said.trim() } else { about })
 }
 
@@ -915,10 +959,10 @@ fn file_of(name: &str) -> Option<String> {
     (!out.is_empty() && !device).then_some(out)
 }
 
-/// A version that grows with time: the day and the minute it was saved.
+/// The version of what is saved now: the day, as a person writes it.
 fn version_now() -> String {
-    let s = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    format!("1.{}.{}", s / 86_400, s % 86_400 / 60)
+    let (y, m, d) = crate::clock::day(n333_run_std::unix_now());
+    format!("{y}.{m}.{d}")
 }
 
 /// The path of a file `id` in `dir` that is not there yet.

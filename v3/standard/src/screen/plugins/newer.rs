@@ -6,26 +6,25 @@
 use super::super::pages::{self, Page};
 use super::super::settings::place;
 use super::super::update::{doing_it, look, looking, since, unheard};
-use super::super::{Cx, by_way, explained, setting, with_mark};
+use super::super::{Cx, by_way, setting, with_mark};
 use super::{gallery, tr};
 use crate::catalog::{count, say};
 use crate::link::Order;
 use crate::plugins::{Ask, Found, why};
 use crate::ui::tokens;
-use crate::ui::widgets::{Item, button, card, divider, note, para, section};
+use crate::ui::widgets::{Item, button, card, divider, note, panel, para, section};
 use crate::update::{Ask as Updates, What};
 use egui::{Id, RichText, Ui};
 use n333_modkit::Way;
 use n333_plugin::manifest::{Manifest, site_of};
 use n333_plugin::store::{Entry, Shown};
-use n333_plugin::updates::{Source, source};
+use n333_plugin::updates::{Source, Trouble, source};
 
 /// The card under the installed plugins.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
-    if cx.snap.plugins.plan.plugins.is_empty() || !cx.has("update") {
-        return;
+    if !cx.snap.plugins.plan.plugins.is_empty() && cx.has("update") {
+        kept(ui, cx);
     }
-    kept(ui, cx);
 }
 
 /// The last look and the two switches, on the page and among the updates of the settings.
@@ -112,6 +111,17 @@ fn from(p: &Shown) -> Option<Source> {
 /// On the row of the plugin `p`: the button for the newer version there is, or why it
 /// could not be asked for.
 pub(super) fn row(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown) {
+    let t = cx.t;
+    let looked = &cx.snap.plugins.looked;
+    let trouble = looked.plugins.get(&p.entry.id).and_then(|o| o.trouble.clone()).filter(|_| looked.trouble.is_none() && cx.has("update"));
+    if trouble.is_none() && cx.snap.plugins.newer(p).is_none() {
+        return;
+    }
+    ui.add_space(t.look.gap_card);
+    panel(ui, &t, |ui| next(ui, cx, p, trouble));
+}
+
+fn next(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown, trouble: Option<Trouble>) {
     let (lang, t) = (cx.lang, cx.t);
     if let Some(new) = cx.snap.plugins.newer(p).cloned() {
         if gallery::coming(ui, cx, &p.entry.id) {
@@ -125,8 +135,6 @@ pub(super) fn row(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown) {
     }
     // Said with the button too: what is offered may be older than what is out. What
     // stopped the whole look is said once, on the card.
-    let looked = &cx.snap.plugins.looked;
-    let trouble = looked.plugins.get(&p.entry.id).and_then(|o| o.trouble.clone()).filter(|_| looked.trouble.is_none() && cx.has("update"));
     if let Some(w) = trouble {
         let site = matches!(from(p), Some(Source::Site(_)));
         para(ui, &t, &say(lang, &by_way(cx, why(&w.code, site)), &[&w.about]));
@@ -134,21 +142,26 @@ pub(super) fn row(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown) {
     }
 }
 
-/// Under the details of `p`: where its next versions come from, and the way back.
-pub(super) fn details(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown) {
+/// Among the rows of `p`: where its next versions come from, and the way back; whether
+/// there was any.
+pub(super) fn details(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown) -> bool {
     let (lang, t) = (cx.lang, cx.t);
-    if let Ok(o) = &p.opened
-        && let Some(words) = comes(cx, &p.entry, &o.manifest)
-    {
-        ui.add_space(4.0);
-        para(ui, &t, &words);
+    let from = p.opened.as_ref().ok().and_then(|o| comes(cx, &p.entry, &o.manifest));
+    if let Some(words) = &from {
+        Item::new(tr(lang, "plugins.updates")).icon("refresh-cw").about(words).show(ui, &t);
     }
-    let Some(before) = p.entry.before.as_ref().filter(|_| p.entry.making.is_none()) else { return };
+    let Some(before) = p.entry.before.as_ref().filter(|_| p.entry.making.is_none()) else { return from.is_some() };
+    if from.is_some() {
+        divider(ui, &t);
+    }
     let about = say(lang, "plugins.back.about", &[&before.version]);
     let free = cx.snap.plugins.doing.is_none();
-    if explained(ui, cx, "plugins.back", tr(lang, "plugins.back"), &about, |ui| button(ui, &t, tr(lang, "update.back.press"), false, free).clicked()) {
+    let item = Item::new(tr(lang, "plugins.back")).icon("undo-2").about(&about);
+    let press = |item: Item<'_>, ui: &mut Ui| item.with(ui, &t, |ui| button(ui, &t, tr(lang, "update.back.press"), false, free).clicked());
+    if with_mark(ui, cx, "plugins.back", item, press) {
         cx.orders.push(Order::Plugin(Ask::Back(p.entry.id.clone())));
     }
+    true
 }
 
 /// Where the next versions of `m` come from, when that is not needmoretruth.

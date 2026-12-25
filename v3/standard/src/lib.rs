@@ -6,6 +6,7 @@
 
 pub mod app;
 pub mod away;
+pub mod carried;
 pub mod catalog;
 pub mod clock;
 pub mod country;

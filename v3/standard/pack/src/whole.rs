@@ -4,6 +4,7 @@
 //! handed to. Everything in it is public, and everything in it is named in its
 //! list, which `n333-sign copy` then signs.
 
+use crate::other::PLUGINS;
 use crate::util::{Result, at, fresh, install, output, put, starting};
 use n333_modkit::copy::{File, HEADER, List, TEXT_NAME, valid_path};
 use n333_modkit::update::{INSTALLERS, NEWS_NAME, news};
@@ -13,9 +14,6 @@ use std::process::Command;
 
 /// What this version made better, as the app tells its user before the update.
 const NEWS: &str = "packaging/copy/333-news.txt";
-
-/// The list of the plugins needmoretruth made (`333-plugin release`).
-const PLUGINS: &str = "333-plugins.txt";
 
 /// The writings: the page's name, where its text lies in the source, its title
 /// and language.

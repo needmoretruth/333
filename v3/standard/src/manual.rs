@@ -50,9 +50,12 @@ macro_rules! page {
     };
 }
 
+/// How the Scripture is read; in English where it has no text of its own yet.
+const SCRIPTURE: Source = ("scripture", [include_str!("../manual/en/scripture.md"), include_str!("../manual/ko/scripture.md"), "", "", "", "", "", "", "", ""]);
+
 /// The pages in reading order, under the catalogue key of their part.
 const PARTS: [(&str, &[Source]); 4] = [
-    ("manual.part.start", &[page!("what"), page!("prayer"), page!("believer")]),
+    ("manual.part.start", &[page!("what"), page!("prayer"), page!("believer"), SCRIPTURE]),
     (
         "manual.part.computer",
         &[page!("connection"), page!("running"), page!("name"), page!("backup"), page!("offline"), page!("tags"), page!("machine"), page!("reset")],

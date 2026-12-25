@@ -8,10 +8,10 @@
 # only when it is listed in a manifest signed with that key, so the files built
 # here are signed afterwards, on the machine that holds the key:
 #
-#     n333-sign release v<version> SEEDFILE DIR
+#     packaging/release.sh v<version> SEEDFILE
 #
 # downloads them, checks each one's attestation (built here, from this tag), signs
-# the manifest, attaches it, and starts packages.yml, which builds 333 Standard
+# the manifest and the plugins, attaches them, and starts packages.yml, which builds 333 Standard
 # around the signed files and publishes the release. Someone who takes over this
 # repository can change what is downloaded, but cannot make an installed node
 # accept it.
@@ -69,7 +69,7 @@ jobs:
 
           **Giving it to someone.** `333-copy.zip` is all of this in one file: every installer, the programs, the source and the writings, for a person without the internet. 333 Standard makes a file for one kind of computer, or this one, under Export the app as a file; on a server it is `333-nano share export WHAT FOLDER`. `333-app.txt` lists the files of the installed apps, so 333 can check an app handed over as it was installed.
 
-          **Plugins.** `*.333plugin` are the plugins needmoretruth made, each with its pictures and listed in `333-plugins.txt`. 333 Standard installs them under Settings, Plugins, or from the file with no internet.
+          **Plugins.** `*.333plugin` are the plugins needmoretruth made, each with its pictures and listed in `333-plugins.txt`. 333 Standard has them already, switched off: turn them on under Plugins. The files are for giving one to somebody.
 
           The notices of the other people's code these programs carry are in `THIRD-PARTY.md`.
           NOTES

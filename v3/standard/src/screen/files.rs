@@ -86,7 +86,7 @@ fn clear(ui: &Ui, cx: &Cx<'_>) {
 pub(super) fn dropped(ui: &Ui, cx: &mut Cx<'_>) {
     let page = pages::open_now(ui.ctx());
     // These take a drop themselves.
-    if !there(cx) || matches!(page, Page::Set(Group::Share) | Page::Plugins) && cx.snap.has_identity {
+    if !there(cx) || matches!(page, Page::Set(Group::Share) | Page::Plugins | Page::Plug(_) | Page::Make) && cx.snap.has_identity {
         return;
     }
     let files = choose::all_dropped(ui);

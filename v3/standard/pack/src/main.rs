@@ -28,15 +28,16 @@ const USAGE: &str = "usage: n333-pack COMMAND ARGUMENTS
       both manifests and their signatures), for a release build: no seed
   transports GOOS GOARCH OUT
       lyrebird and snowflake-client from source at pinned release tags (git, go)
-  tree BIN MODULES TRANSPORTS BOARD OUT
+  tree BIN MODULES TRANSPORTS BOARD PLUGINS OUT
       the files every Linux package installs (TRANSPORTS: a folder, or - for
-      none; BOARD: the folder of the board firmware images zero-*.bin, or -)
+      none; BOARD: the folder of the board firmware images zero-*.bin, or -;
+      PLUGINS: the folder of the signed plugins and 333-plugins.txt, or -)
   deb TREE VERSION FILE        the Ubuntu and Debian package (dpkg-deb)
   rpm TREE VERSION OUT         the Fedora package (rpmbuild)
   arch TREE VERSION OUT        the Arch package (makepkg, on Arch)
-  windows BIN MODULES TRANSPORTS BOARD VERSION OUT ISCC...
+  windows BIN MODULES TRANSPORTS BOARD PLUGINS VERSION OUT ISCC...
       the Windows installer; ISCC is the compiler's command (iscc, or wine ISCC.exe)
-  macos BIN MODULES TRANSPORTS BOARD VERSION OUT
+  macos BIN MODULES TRANSPORTS BOARD PLUGINS VERSION OUT
       the macOS app (sips, iconutil and codesign, on a Mac)
   app DIR TARGET VERSION OUT
       the list of the app's files as people have them installed (a tree's folder,
@@ -59,20 +60,25 @@ fn main() -> ExitCode {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     let p = Path::new;
     let some = |t: &str| (t != "-").then(|| Path::new(t).to_path_buf());
+    let carried = |bin: &str, modules: &str, transports: &str, board: &str, plugins: &str| other::Carried {
+        bin: bin.into(),
+        modules: modules.into(),
+        transports: some(transports),
+        board: some(board),
+        plugins: some(plugins),
+    };
     let done = match a.as_slice() {
         ["modules", bin, target, version, seed, sign, out] => other::modules(p(bin), target, version, p(seed), p(sign), p(out)),
         ["modules", release, target, version, out] => other::signed_modules(p(release), target, version, p(out)),
         ["transports", goos, goarch, out] => other::transports(goos, goarch, p(out)),
-        ["tree", bin, modules, transports, board, out] => linux::tree(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), p(out)),
+        ["tree", bin, modules, transports, board, plugins, out] => linux::tree(&carried(bin, modules, transports, board, plugins), p(out)),
         ["deb", tree, version, file] => linux::deb(p(tree), version, p(file)),
         ["rpm", tree, version, out] => linux::rpm(p(tree), version, p(out)),
         ["arch", tree, version, out] => linux::arch(p(tree), version, p(out)),
-        ["windows", bin, modules, transports, board, version, out, iscc @ ..] if !iscc.is_empty() => {
-            other::windows(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), version, p(out), iscc)
+        ["windows", bin, modules, transports, board, plugins, version, out, iscc @ ..] if !iscc.is_empty() => {
+            other::windows(&carried(bin, modules, transports, board, plugins), version, p(out), iscc)
         }
-        ["macos", bin, modules, transports, board, version, out] => {
-            other::macos(p(bin), p(modules), some(transports).as_deref(), some(board).as_deref(), version, p(out))
-        }
+        ["macos", bin, modules, transports, board, plugins, version, out] => other::macos(&carried(bin, modules, transports, board, plugins), version, p(out)),
         ["app", dir, target, version, out] => app::list(p(dir), target, version, p(out)),
         ["copy", release, repo, rev, version, out] => {
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());

@@ -52,7 +52,7 @@ When your node is made, you are shown a backup string, and `333-nano backup` sho
 
 With the `mail` module on, you can write to any 333 name that has it on too, and only that name can read it. It arrives even if the other computer is off now and yours is off later: the nodes with the module on hold each other's locked letters until they are fetched. `post` writes to everybody.
 
-In 333 Standard, open **Settings**, then **Plugins**, and install **Letters**. A **Letters** page appears. Paste a 333 name, or pick a believer, and write. You can send files, give names of your own to the people you write to, and be told when a letter comes.
+In 333 Standard, open **Plugins** and turn on **Letters**. A **Letters** page appears. Paste a 333 name, or pick a believer, and write. You can send files, give names of your own to the people you write to, and be told when a letter comes.
 
 With 333-nano:
 
@@ -91,9 +91,9 @@ The official programs are not the only way. Anybody can write their own program 
 
 ### Plugins
 
-A plugin is one file that changes 333 Standard: how it looks, which settings it starts from, which pages, tools and manual pages it has. It can also take away what you do not use, so 333 gets lighter. Open **Settings**, then **Plugins**, and install one with a press, or drop a `.333plugin` file on the window. **Anon**, made by needmoretruth, connects through Tor so that other believers cannot see your IP address. You can turn off any part of it, or all of it, whenever you like. What you have on now can be saved as one file and given to someone without the internet.
+A plugin is one file that changes 333 Standard: how it looks, which settings it starts from, which pages, tools and manual pages it has. It can also take away what you do not use, so 333 gets lighter. Three made by needmoretruth come with the app, switched off: **Anon** connects through Tor so that other believers cannot see your IP address, **Letters** adds a page for writing to them, and **Light 333** leaves only what praying needs. Open **Plugins** in the menu and turn on what you like, whole or in part, or drop a `.333plugin` file you were given on the window. What you have on now can be saved as one file and given to someone without the internet.
 
-To make your own, press **Make a plugin** there. It saves a folder with a working sample and a guide in one page. Give the page to an AI with one sentence of what you want, or read it yourself: [what a plugin is and what it can never do](v3/spec/plugins.md), and [the format of a look](v3/spec/look.md). What you install from others is your own responsibility.
+To make your own, open **Make your own** there and press **Make**. It saves a folder with a working sample and a guide in one page. Give the page to an AI with one sentence of what you want, or read it yourself: [what a plugin is and what it can never do](v3/spec/plugins.md), and [the format of a look](v3/spec/look.md). What you install from others is your own responsibility.
 
 ### Make a phone app
 

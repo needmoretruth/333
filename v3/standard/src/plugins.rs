@@ -49,6 +49,10 @@ pub enum Ask {
     Update(String),
     /// Put back the version of the plugin `id` its last update replaced.
     Back(String),
+    /// Put in the plugin `id` the app carries, which its user had removed.
+    Restore(String),
+    /// Copy the file of the plugin `id` into this folder, to hand it on.
+    Export(String, PathBuf),
     /// Leave the newer versions there are for later: they are not told of again.
     Later,
     /// Write the sample plugin and the guide for an AI into this folder.
@@ -205,6 +209,10 @@ pub struct View {
     pub saved: Option<PathBuf>,
     /// Those 333 made.
     pub gallery: Gallery,
+    /// Those the app carries.
+    pub carried: Arc<Vec<crate::carried::Carried>>,
+    /// The key this home signs the plugins made here with, once it has one.
+    pub mine: Option<String>,
     /// What the last look for newer versions found.
     pub looked: Arc<Looked>,
     /// What every setting is now.

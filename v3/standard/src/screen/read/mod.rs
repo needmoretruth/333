@@ -73,7 +73,7 @@ pub(super) fn name(cx: &Cx<'_>, word: &str, n: Option<usize>) -> String {
 }
 
 /// Opens the page `n` of the writing `word` from its top.
-fn open(ui: &Ui, word: &'static str, n: usize) {
+pub(super) fn open(ui: &Ui, word: &'static str, n: usize) {
     reader(ui, |r| (r.listing, r.sought) = (false, None));
     pages::open(ui, Page::Text(word, (word == SCRIPTURE).then_some(n)));
 }

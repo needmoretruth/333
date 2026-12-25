@@ -1,78 +1,50 @@
-//! What the app comes with that can be switched off, making a plugin, and saving
-//! what is on now as one.
+//! The page for whoever makes a plugin: a sample to start from with a guide for an AI, a
+//! folder that is worked in, and what is on now as one file.
 
 use super::super::choose;
 use super::super::{Cx, open_state, setting};
-use super::{bring, folded, named, picked, unseen, written};
-use crate::catalog::{say, tr};
+use super::{bring, doing, picked, unseen, went_wrong, written};
+use crate::catalog::tr;
 use crate::link::Order;
 use crate::plugins::{Ask, Save};
 use crate::ui::tokens;
-use crate::ui::widgets::{button, card, copy, divider, field, note, para, quiet_button, section, switch};
+use crate::ui::widgets::{Item, button, card, copy, divider, field, note, para, quiet_button, switch};
 use egui::{Id, RichText, Ui};
-use n333_plugin::names::FEATURES;
 use std::path::PathBuf;
 
-/// The features the app comes with: one that is off is not started.
-pub(super) fn features(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
-    section(ui, &t, tr(lang, "plugins.features"));
-    para(ui, &t, tr(lang, "plugins.features.about"));
-    ui.add_space(6.0);
-    if !folded(ui, cx, Id::unique("plugin-features"), tr(lang, "plugins.features.see"), tr(lang, "plugins.features.hide")) {
-        return;
-    }
-    ui.add_space(8.0);
-    // One whose module the app does not carry is not there to begin with.
-    let there = |m: Option<&str>| m.is_none_or(|m| cx.snap.installed.iter().any(|(n, _)| n == m));
-    let shown: Vec<_> = FEATURES.iter().filter(|f| there(f.module)).collect();
-    card(ui, &t, |ui| {
-        for (i, f) in shown.into_iter().enumerate() {
-            if i > 0 {
-                divider(ui, &t);
-            }
-            let (on, name) = (plan.has(f.name), named(cx, "feature", f.name));
-            // Taken away by a plugin: said, and still its user's to have back.
-            let about = match plan.away.get(f.name).filter(|by| !by.is_empty()).and_then(|by| cx.snap.plugins.whose(by, lang.code())) {
-                Some(who) => say(lang, "plugins.feature.by", &[&who]),
-                None => tr(lang, &format!("plugins.feature.{}.about", f.name)).to_string(),
-            };
-            if setting(ui, cx, name, &about, |ui| switch(ui, &t, Id::unique(("feature", f.name)), on, true, name).clicked()) {
-                cx.orders.push(Order::Plugin(Ask::Feature(f.name.into(), !on)));
-            }
-        }
-    });
-}
-
-/// Making a plugin, and saving what is on as one.
-pub(super) fn make(ui: &mut Ui, cx: &mut Cx<'_>) {
+/// The page.
+pub(in crate::screen) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     let (sample, folder, save) = (Id::unique("plugin-sample"), Id::unique("plugin-folder"), Id::unique("plugin-save"));
     let (mut to, mut from) = (picked(ui, sample), picked(ui, folder));
-    section(ui, &t, tr(lang, "plugins.make.title"));
+    para(ui, &t, tr(lang, "plugins.make.page"));
+    doing(ui, cx);
+    went_wrong(ui, cx);
+    ui.add_space(t.look.gap_card);
     card(ui, &t, |ui| {
-        let press = tr(lang, "plugins.make");
-        if setting(ui, cx, press, tr(lang, "plugins.make.about"), |ui| button(ui, &t, tr(lang, "plugins.make.go"), false, true).clicked()) {
-            choose::ask(ui, sample, press, false);
+        if row(ui, cx, ("pencil", "plugins.make", ""), "plugins.make.go", true) {
+            choose::ask(ui, sample, tr(lang, "plugins.make"), false);
         }
         to = to.take().or_else(|| written(ui, cx, sample, "share.path"));
         divider(ui, &t);
-        if setting(ui, cx, tr(lang, "plugins.folder"), tr(lang, "plugins.folder.about"), |ui| button(ui, &t, tr(lang, "share.choose"), false, true).clicked()) {
+        if row(ui, cx, ("folder", "plugins.folder", ""), "share.choose", true) {
             choose::ask(ui, folder, tr(lang, "plugins.folder"), false);
         }
         from = from.take().or_else(|| written(ui, cx, folder, "share.path"));
         divider(ui, &t);
         let any = cx.snap.plugins.plan.plugins.iter().any(|p| p.entry.on) || !cx.snap.plugins.plan.own_away.is_empty() || !cx.snap.plugins.plan.kept.is_empty();
         let open = open_state(ui, save);
-        if setting(ui, cx, tr(lang, "plugins.save"), tr(lang, "plugins.save.about"), |ui| {
-            let word = if open { "plugins.cancel" } else { "plugins.save.go" };
-            button(ui, &t, tr(lang, word), false, any || open).clicked()
-        }) {
+        let why = if any { "" } else { "plugins.save.none" };
+        if row(ui, cx, ("package", "plugins.save", why), if open { "plugins.cancel" } else { "plugins.save.go" }, any || open) {
             ui.data_mut(|d| d.insert_temp(save, !open));
         }
+        let form = save.with("form");
         if open {
+            let top = ui.cursor().min;
             saving(ui, cx, save);
+            bring(ui, form, top, "open");
+        } else {
+            unseen(ui, form);
         }
     });
     if let Some(p) = to {
@@ -82,6 +54,13 @@ pub(super) fn make(ui: &mut Ui, cx: &mut Cx<'_>) {
         cx.orders.push(Order::Plugin(Ask::Make(PathBuf::from(p))));
     }
     came(ui, cx);
+}
+
+/// One way to start: its icon and its key, and in the place of what it is good for why it
+/// cannot be done now (`why`); whether its button `go` was pressed.
+fn row(ui: &mut Ui, cx: &Cx<'_>, (icon, key, why): (&str, &str, &str), go: &str, enabled: bool) -> bool {
+    let (lang, about) = (cx.lang, if why.is_empty() { format!("{key}.about") } else { why.to_string() });
+    Item::new(tr(lang, key)).icon(icon).about(tr(lang, &about)).with(ui, &cx.t, |ui| button(ui, &cx.t, tr(lang, go), false, enabled).clicked())
 }
 
 /// What the file is to be called and hold, then where it goes.
@@ -127,7 +106,7 @@ fn saving(ui: &mut Ui, cx: &mut Cx<'_>, id: Id) {
 struct Writing(Save);
 
 /// The file or the folder that was made, and what to do with it.
-fn came(ui: &mut Ui, cx: &mut Cx<'_>) {
+pub(super) fn came(ui: &mut Ui, cx: &mut Cx<'_>) {
     let id = Id::unique("plugins-saved");
     let Some(at) = cx.snap.plugins.saved.clone() else { return unseen(ui, id) };
     let (lang, t) = (cx.lang, cx.t);

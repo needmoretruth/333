@@ -8,7 +8,7 @@
 //! | here | installed on Linux | on Windows, or handed on | in the macOS app |
 //! |---|---|---|---|
 //! | programs | `usr/bin/`, `usr/lib/333/` | at the top | `Contents/MacOS/`, `Contents/Resources/` |
-//! | `modules/`, `esp32/` | `usr/lib/333/` | at the top | `Contents/Resources/` |
+//! | `modules/`, `esp32/`, `plugins/` | `usr/lib/333/` | at the top | `Contents/Resources/` |
 //! | notices | `usr/share/doc/333-standard/` | `licenses/` | `Contents/Resources/` |
 //!
 //! Only files whose place and name are the app's own are ever taken
@@ -80,6 +80,7 @@ pub fn belongs(path: &str, target: &str) -> bool {
         program || ["333-manifest.txt", "333-manifest.sig", "333-manifest-2.txt", "333-manifest-2.sig"].contains(&name)
     };
     let image = |name: &str| ["zero-full.bin", "zero-app.bin", "zero-screen-full.bin", "zero-screen-app.bin"].contains(&name);
+    let plugin = |name: &str| name == "333-plugins.txt" || name.strip_suffix(".333plugin").is_some_and(crate::valid_name);
     let parts: Vec<&str> = path.split('/').collect();
     if target.ends_with("-macos") {
         return match parts.as_slice() {
@@ -88,6 +89,7 @@ pub fn belongs(path: &str, target: &str) -> bool {
             ["Contents", "Resources", name] => *name == "333-standard.icns" || program(name, &["lyrebird", "snowflake-client"]) || notice(name),
             ["Contents", "Resources", "modules", name] => module(name),
             ["Contents", "Resources", "esp32", name] => image(name),
+            ["Contents", "Resources", "plugins", name] => plugin(name),
             _ => false,
         };
     }
@@ -99,6 +101,7 @@ pub fn belongs(path: &str, target: &str) -> bool {
         }
         ["modules", name] => module(name),
         ["esp32", name] => image(name),
+        ["plugins", name] => plugin(name),
         ["licenses", name] => notice(name),
         _ => false,
     }
@@ -171,9 +174,10 @@ impl App {
                 ("share/icons/hicolor/256x256/apps", ""),
                 ("lib/333/modules", "modules/"),
                 ("lib/333/esp32", "esp32/"),
+                ("lib/333/plugins", "plugins/"),
                 ("share/doc/333-standard", "licenses/"),
             ],
-            Laid::Flat => &[("", ""), ("modules", "modules/"), ("esp32", "esp32/"), ("licenses", "licenses/")],
+            Laid::Flat => &[("", ""), ("modules", "modules/"), ("esp32", "esp32/"), ("plugins", "plugins/"), ("licenses", "licenses/")],
             Laid::Mac => &[
                 ("Contents", "Contents/"),
                 ("Contents/_CodeSignature", "Contents/_CodeSignature/"),
@@ -181,6 +185,7 @@ impl App {
                 ("Contents/Resources", "Contents/Resources/"),
                 ("Contents/Resources/modules", "Contents/Resources/modules/"),
                 ("Contents/Resources/esp32", "Contents/Resources/esp32/"),
+                ("Contents/Resources/plugins", "Contents/Resources/plugins/"),
             ],
         };
         let mut out: Vec<Piece> = Vec::new();
@@ -223,7 +228,7 @@ mod tests {
         for name in &FLAT[2..] {
             assert!(copied.contains(name) && run.contains(name), "{name}");
         }
-        for name in ["install.sh", "333-standard.png", "modules", "esp32", "licenses"] {
+        for name in ["install.sh", "333-standard.png", "modules", "esp32", "plugins", "licenses"] {
             assert!(copied.contains(&name), "{name}");
         }
     }
@@ -238,16 +243,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let exe = |n: &str| crate::os::program_name(n);
         // What a person may have in the folder: a home, a backup, keys named like modules.
-        let own = ["settings", "identity", "node/identities/me", "333-backups/a.txt", "modules/installed", "modules/333-mod-arti.key", "modules/arti/key"];
+        let own = [
+            "settings",
+            "identity",
+            "node/identities/me",
+            "333-backups/a.txt",
+            "modules/installed",
+            "modules/333-mod-arti.key",
+            "modules/arti/key",
+            "plugins/list.json",
+            "plugins/anon/plugin.toml",
+        ];
         let flat = dir.join("flat");
         let (standard, nano) = (exe("333-standard"), exe("333-nano"));
         let target = crate::target_here();
         let module = format!("modules/333-mod-share-0.333.2-{target}");
-        lay(&flat, &[&standard, &nano, "modules/333-manifest.txt", &module, "esp32/zero-app.bin", "licenses/THIRD-PARTY.md"]);
+        lay(
+            &flat,
+            &[
+                &standard,
+                &nano,
+                "modules/333-manifest.txt",
+                &module,
+                "esp32/zero-app.bin",
+                "plugins/333-plugins.txt",
+                "plugins/anon.333plugin",
+                "licenses/THIRD-PARTY.md",
+            ],
+        );
         lay(&flat, &own);
         let a = App::of(&flat.join(&nano)).unwrap();
         if !cfg!(target_os = "macos") {
-            let mut want = vec![nano, standard, "esp32/zero-app.bin".into(), "licenses/THIRD-PARTY.md".into(), "modules/333-manifest.txt".into(), module];
+            let mut want = vec![
+                nano,
+                standard,
+                "esp32/zero-app.bin".into(),
+                "licenses/THIRD-PARTY.md".into(),
+                "modules/333-manifest.txt".into(),
+                module,
+                "plugins/333-plugins.txt".into(),
+                "plugins/anon.333plugin".into(),
+            ];
             want.sort();
             assert_eq!(paths(&a, &target), want);
         }
@@ -261,21 +297,31 @@ mod tests {
                 "lib/333/lyrebird",
                 "lib/333/333-plugin",
                 "lib/333/modules/333-manifest.txt",
+                "lib/333/plugins/333-plugins.txt",
                 "share/doc/333-standard/copyright",
             ],
         );
         assert_eq!(
             paths(&App::of_tree(&usr), "x86_64-linux"),
-            ["333-nano", "333-plugin", "333-standard", "licenses/copyright", "lyrebird", "modules/333-manifest.txt"]
+            ["333-nano", "333-plugin", "333-standard", "licenses/copyright", "lyrebird", "modules/333-manifest.txt", "plugins/333-plugins.txt"]
         );
         let mac = dir.join(MAC_FOLDER);
-        lay(&mac, &["Contents/Info.plist", "Contents/MacOS/333-nano", "Contents/Resources/modules/333-manifest.txt", "Contents/MacOS/node/settings"]);
+        lay(
+            &mac,
+            &[
+                "Contents/Info.plist",
+                "Contents/MacOS/333-nano",
+                "Contents/Resources/modules/333-manifest.txt",
+                "Contents/Resources/plugins/light.333plugin",
+                "Contents/MacOS/node/settings",
+            ],
+        );
         // What the Finder keeps an icon of one's own in; Windows takes no such name.
         #[cfg(unix)]
         lay(&mac, &["Icon\r"]);
         assert_eq!(
             paths(&App::of_folder(&mac, "aarch64-macos"), "aarch64-macos"),
-            ["Contents/Info.plist", "Contents/MacOS/333-nano", "Contents/Resources/modules/333-manifest.txt"]
+            ["Contents/Info.plist", "Contents/MacOS/333-nano", "Contents/Resources/modules/333-manifest.txt", "Contents/Resources/plugins/light.333plugin"]
         );
         // A node alone is no app.
         lay(&dir.join("alone"), &[&exe("333-nano")]);
@@ -297,6 +343,8 @@ mod tests {
             "333-nano.key",
             "licenses/LICENSE.mine",
             "../333-nano",
+            "plugins/key",
+            "plugins/../a.333plugin",
         ] {
             assert!(!belongs(bad, "x86_64-linux"), "{bad}");
         }
