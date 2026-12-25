@@ -26,7 +26,7 @@ use alloc::vec::Vec;
 use n333_crypto::Backup;
 use n333_engine::{Local, Platform, RELEASED_SWITCH, Switch};
 use n333_msg::{Address, Bye, Hello, Item, Items, Leaf, VERSION, open_canonical};
-use n333_presence::{DEFAULT_HEIGHT, Value, position};
+use n333_presence::{DEFAULT_HEIGHT, Tweak, Value, position};
 use n333_rules::epoch_at;
 use n333_wire::{Caps, Frame, Identity, Kind, LENGTH_LEN, frame_length, grease};
 use n333_zero::ahead::AHEAD;
@@ -182,7 +182,9 @@ pub fn records_of(mut bytes: &[u8]) -> Option<Vec<Item>> {
 /// The frames of epochs `first ..`: each epoch's Hello and Leaf.
 fn epochs(local: &Local, upper: &[u8], net: u32, genesis: Identity, first: u64, count: u32) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
     let last = first + u64::from(count.max(1)) - 1;
-    let tweak = local.inception.tweak(local.inception.leaf_at(last)?.batch);
+    // Of the key it has now: a change of the key began another chain, and the
+    // document still names the first key.
+    let tweak = Tweak::in_suite(local.suite(), local.public(), local.inception.leaf_at(last)?.batch);
     // One batch of a height-20 chain lasts 1,048,576 epochs; a kit of more
     // than one would need batch records too.
     (local.inception.leaf_at(first)?.batch == local.inception.leaf_at(last)?.batch).then_some(())?;
@@ -194,6 +196,8 @@ fn epochs(local: &Local, upper: &[u8], net: u32, genesis: Identity, first: u64, 
         values.push(value);
     }
     values.reverse();
+    // The way down met the chain it is of: no kit goes out that nobody takes.
+    (values.first() == local.value(first, upper).as_ref()).then_some(())?;
     let id = local.id;
     let frames = (first..=last).zip(values).map(|(epoch, value)| {
         let salt = u8::try_from(epoch % 16).unwrap_or(0);

@@ -44,6 +44,21 @@ fn a_kit_gives_back_every_epochs_prayer_and_no_other() {
 }
 
 #[test]
+fn a_kit_of_a_key_that_was_changed_reaches_the_chain_of_the_new_one() {
+    let backup = Backup::from_bytes([5; 32]);
+    let (first, _) = Local::create_from(&backup, 990, 10, n333_crypto::Suite::One).unwrap();
+    let suite = first.suite();
+    let (now, anchor, upper) = Local::recovered(backup.recovery_seed(1, suite), backup.roots_after(1), first.inception, suite, 1_000).unwrap();
+    let made = of(&now, &upper, &making(120), &mut Cheap).unwrap();
+    let kit = read(&made.json, made.bin).unwrap();
+    for epoch in [1_000, 1_001, 1_119] {
+        let at = first.inception.leaf_at(epoch).unwrap();
+        let tweak = Tweak::in_suite(suite, now.public(), at.batch);
+        assert_eq!(tweak.walk(kit.prayer(epoch).unwrap().value, position(at.index), 0), anchor, "{epoch}");
+    }
+}
+
+#[test]
 fn a_kit_ends_with_the_chain_and_a_damaged_one_is_none() {
     let (local, upper) = local(6);
     let made = of(&local, &upper, &making(500), &mut Cheap).unwrap();
