@@ -12,8 +12,8 @@ use crate::ui::fonts::strong;
 use crate::ui::tokens;
 use crate::ui::widgets::{self, banner, button, card, danger_button, divider, edge_button, note, option, para, quiet_button, section, wait_run};
 use egui::{FontFamily, FontId, Id, Label, RichText, Ui, text::LayoutJob};
-use n333_modkit::Way;
 use n333_modkit::kept::Place;
+use n333_modkit::{Way, os};
 use std::path::Path;
 
 /// What the page holds between frames.
@@ -284,7 +284,7 @@ fn data(ui: &mut Ui, cx: &mut Cx<'_>, f: &Facts, mut p: Picked) -> Picked {
                 ui.vertical(|ui| {
                     note(ui, RichText::new(tr(lang, "reset.unbacked")).size(t.look.text).color(t.ink));
                     ui.add_space(8.0);
-                    quiet_button(ui, &t, tr(lang, "reset.unbacked.see")).clicked()
+                    edge_button(ui, &t, tr(lang, "reset.unbacked.see")).clicked()
                 })
                 .inner
             });
@@ -491,6 +491,14 @@ fn press(ui: &mut Ui, cx: &mut Cx<'_>, mut p: Picked, key: &str, words: &[String
     }
 }
 
+/// What does it in a terminal: the folder is named where it is not the one 333-nano
+/// takes by itself.
+fn typed(home: &Path, user: Option<&Path>, words: &[&str]) -> String {
+    let own = user.is_some_and(|u| u.join(".333-nano") == home);
+    let at = if own { String::new() } else { format!(" --home '{}'", home.display().to_string().replace('\'', "'\\''")) };
+    format!("333-nano{at} {}", words.join(" "))
+}
+
 /// What went wrong with `which` last.
 fn failed(ui: &mut Ui, cx: &Cx<'_>, which: Which) {
     let (lang, t) = (cx.lang, cx.t);
@@ -505,7 +513,7 @@ fn failed(ui: &mut Ui, cx: &Cx<'_>, which: Which) {
             if code_ == "no-agent" {
                 let p = picked(ui);
                 let ask = Ask::App { data: p.data, backups: p.backups };
-                code(ui, cx, &format!("333-nano --home '{}' {}", cx.home.display(), ask.words().join(" ")));
+                code(ui, cx, &typed(cx.home, os::user_home().as_deref(), &ask.words()));
             }
         });
     });
@@ -569,4 +577,17 @@ fn gone(ui: &mut Ui, cx: &mut Cx<'_>) {
         ui.send_viewport_cmd(egui::ViewportCommand::Close);
     }
     ui.add_space(24.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_names_the_folder_only_where_333_nano_would_take_another() {
+        let user = Some(Path::new("/home/sun"));
+        let all = Ask::App { data: true, backups: true }.words();
+        assert_eq!(typed(Path::new("/home/sun/.333-nano"), user, &all), "333-nano uninstall data backups yes");
+        assert_eq!(typed(Path::new("/srv/sun's node"), user, &["uninstall", "yes"]), "333-nano --home '/srv/sun'\\''s node' uninstall yes");
+    }
 }
