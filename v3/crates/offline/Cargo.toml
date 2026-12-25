@@ -1,0 +1,24 @@
+[package]
+name = "n333-offline"
+description = "What goes between a computer without a network and one with it (spec/offline.md): prayers made ahead, a signature on any file, and what the backup is asked to sign."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+n333-crypto.workspace = true
+n333-engine.workspace = true
+n333-msg.workspace = true
+n333-presence.workspace = true
+n333-rules.workspace = true
+n333-wire.workspace = true
+n333-zero.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sha3.workspace = true
+
+[lints]
+workspace = true

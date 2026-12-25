@@ -838,10 +838,12 @@ version = "0.333.6"
 dependencies = [
  "n333-crypto",
  "n333-dht",
+ "n333-engine",
  "n333-letter",
  "n333-meet",
  "n333-modkit",
  "n333-msg",
+ "n333-offline",
  "n333-presence",
  "n333-roll",
  "n333-rules",
@@ -1027,6 +1029,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "n333-offline"
+version = "0.333.6"
+dependencies = [
+ "n333-crypto",
+ "n333-engine",
+ "n333-msg",
+ "n333-presence",
+ "n333-rules",
+ "n333-wire",
+ "n333-zero",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sha3 0.11.0",
+]
+
+[[package]]
 name = "n333-presence"
 version = "0.333.6"
 dependencies = [
@@ -1117,6 +1136,7 @@ dependencies = [
  "n333-crypto",
  "n333-engine",
  "n333-msg",
+ "n333-offline",
  "n333-presence",
  "n333-rules",
  "n333-seal",
