@@ -26,6 +26,18 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         return;
     }
     section(ui, &t, tr(lang, "plugins.gallery"));
+    // The list is asked for as the page opens, unless its user has 333 ask nothing by
+    // itself of the plugins.
+    if matches!(cx.snap.plugins.gallery, Gallery::Unasked) && !cx.snap.update.looks(crate::update::What::Plugins) {
+        panel(ui, &t, |ui| {
+            para(ui, &t, tr(lang, "plugins.gallery.off"));
+            ui.add_space(14.0);
+            if button(ui, &t, tr(lang, "plugins.gallery.ask"), false, true).clicked() {
+                cx.orders.push(Order::Plugin(Ask::Gallery));
+            }
+        });
+        return;
+    }
     if matches!(cx.snap.plugins.gallery, Gallery::Unasked) {
         cx.orders.push(Order::Plugin(Ask::Gallery));
     }
@@ -86,40 +98,20 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, o: &Offer) {
         ui.add_space(8.0);
         note(ui, RichText::new(o.about.get(lang.code())).size(t.look.text).line_height(Some(26.0)).color(t.dim));
         ui.add_space(18.0);
-        get(ui, cx, o, "plugins.get");
+        get(ui, cx, o);
         ui.add_space(20.0);
     });
 }
 
-/// The newer version of the plugin `id` that 333 has out, if there is one.
-pub(super) fn newer(cx: &Cx<'_>, id: &str, version: &str) -> Option<Offer> {
-    let Gallery::Here(all) = &cx.snap.plugins.gallery else { return None };
-    all.iter().find(|o| o.id == id && n333_modkit::manifest::newer(&o.version, version)).cloned()
-}
-
-/// The button that gets it, named `press`, or how far it is.
-#[allow(clippy::cast_precision_loss, reason = "a share for drawing")]
-pub(super) fn get(ui: &mut Ui, cx: &mut Cx<'_>, o: &Offer, press: &str) {
-    let (lang, t) = (cx.lang, cx.t);
-    if cx.snap.plugins.doing == Some(Doing::Get(o.id.clone())) {
-        match progress(cx, GET_PLUGIN) {
-            Some((done, total)) if total > 0 => {
-                wait_bar(ui, &t, done as f32 / total as f32);
-                ui.add_space(10.0);
-                para(ui, &t, &say(lang, "plugins.getting.at", &[&size(done), &size(total)]));
-            }
-            _ => {
-                wait_run(ui, &t);
-                ui.add_space(10.0);
-                para(ui, &t, tr(lang, "plugins.getting"));
-            }
-        }
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+/// The button that downloads the plugin of `o`, or how far that is.
+fn get(ui: &mut Ui, cx: &mut Cx<'_>, o: &Offer) {
+    if coming(ui, cx, &o.id) {
         return;
     }
+    let (lang, t) = (cx.lang, cx.t);
     let free = cx.snap.plugins.doing.is_none();
     ui.horizontal(|ui| {
-        if button(ui, &t, tr(lang, press), true, free).clicked() {
+        if button(ui, &t, tr(lang, "plugins.get"), true, free).clicked() {
             cx.orders.push(Order::Plugin(Ask::Get(o.id.clone())));
         }
         if ui.available_width() > 120.0 {
@@ -129,7 +121,30 @@ pub(super) fn get(ui: &mut Ui, cx: &mut Cx<'_>, o: &Offer, press: &str) {
     });
 }
 
+/// How far the download of the plugin `id` is, while it is on its way; whether it is.
+#[allow(clippy::cast_precision_loss, reason = "a share for drawing")]
+pub(super) fn coming(ui: &mut Ui, cx: &Cx<'_>, id: &str) -> bool {
+    let (lang, t) = (cx.lang, cx.t);
+    if cx.snap.plugins.doing != Some(Doing::Get(id.into())) {
+        return false;
+    }
+    match progress(cx, GET_PLUGIN) {
+        Some((done, total)) if total > 0 => {
+            wait_bar(ui, &t, done as f32 / total as f32);
+            ui.add_space(10.0);
+            para(ui, &t, &say(lang, "plugins.getting.at", &[&size(done), &size(total)]));
+        }
+        _ => {
+            wait_run(ui, &t);
+            ui.add_space(10.0);
+            para(ui, &t, tr(lang, "plugins.getting"));
+        }
+    }
+    ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+    true
+}
+
 /// A size a person can read, down to kilobytes.
-fn small(bytes: u64) -> String {
+pub(super) fn small(bytes: u64) -> String {
     if bytes < 1_000_000 { format!("{} KB", bytes.div_ceil(1000)) } else { size(bytes) }
 }

@@ -212,8 +212,9 @@ fn look(ui: &Ui, cx: &mut Cx<'_>) -> Option<Here> {
         here = Some(Here::read(&j.said));
         ui.data_mut(|d| d.insert_temp(id, here.clone()));
     }
-    // The module itself asks the internet at most once a day.
-    if find(cx, NEWEST).is_none() {
+    // The module itself asks the internet at most once a day, and nothing by itself for a
+    // user who switched that off.
+    if find(cx, NEWEST).is_none() && cx.snap.update.looks(crate::update::What::App) {
         cx.orders.push(job(NEWEST, &["look"]));
     }
     let now = ui.input(|i| i.time);

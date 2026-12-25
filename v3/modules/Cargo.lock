@@ -2788,6 +2788,8 @@ dependencies = [
  "n333-crypto",
  "n333-fetch",
  "n333-modkit",
+ "n333-plugin",
+ "serde_json",
  "tokio",
 ]
 

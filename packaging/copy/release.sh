@@ -5,7 +5,7 @@
 # a changed one. Then the whole copy: made from
 # the files attached to it, signed with the key set, checked, and attached as
 # 333-copy.zip, 333-copy.txt and 333-copy.sig, with the plugins needmoretruth made (plugins,
-# signed with the same seed; spec/plugins.md, section 8), which it carries, and 333-news.txt: what this version
+# signed with the same seed; spec/plugins.md, section 9), which it carries, and 333-news.txt: what this version
 # made better, in the words of packaging/copy/333-news.txt, as an app says it before
 # it updates itself. Run where the release seed is, after the packages workflow
 # attached every installer.

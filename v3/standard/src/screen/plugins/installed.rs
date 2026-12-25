@@ -4,7 +4,7 @@
 
 use super::super::{Cx, away, setting};
 use super::found::question;
-use super::{folded, gallery, list, named, valued};
+use super::{folded, list, named, newer, valued};
 use crate::catalog::{say, tr};
 use crate::link::{Order, renames};
 use crate::plugins::{Ask, Name, is_ours, sets, short};
@@ -146,11 +146,7 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown, first: bool) {
     if seen && setting(ui, cx, tr(lang, "plugins.seen"), "", |ui| quiet_button(ui, &t, tr(lang, "plugins.seen.go")).clicked()) {
         super::super::way::seek(ui);
     }
-    let version = p.opened.as_ref().map(|o| o.manifest.version.clone()).unwrap_or_default();
-    if let Some(new) = gallery::newer(cx, id, &version).filter(|_| is_ours(p.entry.key.as_deref())) {
-        gallery::get(ui, cx, &new, "plugins.update");
-        ui.add_space(10.0);
-    }
+    newer::row(ui, cx, p);
     let open = Id::unique(("plugin-more", id));
     if folded(ui, cx, open, tr(lang, "plugins.details"), tr(lang, "plugins.details.hide")) {
         ui.add_space(10.0);
@@ -158,6 +154,7 @@ fn one(ui: &mut Ui, cx: &mut Cx<'_>, p: &Shown, first: bool) {
         if is_ours(p.entry.key.as_deref()) && p.entry.making.is_none() && cx.has("maker") {
             super::super::maker_link(ui, cx);
         }
+        newer::details(ui, cx, p);
         ui.add_space(12.0);
         // Those of one that is off are shown as they are when it is on.
         let as_on = p.opened.as_ref().map(|o| o.units(&Entry { on: true, ..p.entry.clone() })).unwrap_or_default();

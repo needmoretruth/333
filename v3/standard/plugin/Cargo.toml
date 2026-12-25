@@ -1,10 +1,12 @@
 # What a plugin file says, and what comes of the plugins a home has: shared by
 # the window (333-standard) and by 333-plugin (modules/plugin), which opens the
-# files and runs their programs in a process of its own. Text and rules only:
-# nothing here opens an archive, runs a program or reaches the network.
+# files and runs their programs in a process of its own, and by 333-mod-update
+# (modules/update), which looks for newer ones. Text, rules and the files of a
+# home: nothing here opens an archive or reaches the network, and the one program
+# it starts is 333-plugin.
 [package]
 name = "n333-plugin"
-description = "The format of 333 plugins, and which of them decides what: read by the 333 Standard window and by 333-plugin."
+description = "The format of 333 plugins, and which of them decides what: read by the 333 Standard window, by 333-plugin and by 333-mod-update."
 version = "0.333.7"
 edition = "2024"
 rust-version = "1.96"

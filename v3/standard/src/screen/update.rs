@@ -9,13 +9,13 @@
 use super::pages::{self, Page};
 use super::share::{progress, size};
 use super::{Cx, backup, explained, setting};
-use crate::catalog::{ago, say, tr};
+use crate::catalog::{Lang, ago, say, tr};
 use crate::jobs::{Job, Step};
 use crate::link::Order;
 use crate::ui::fonts::strong;
 use crate::ui::tokens::{self, Tokens};
 use crate::ui::widgets::{self, button, copy, divider, para, section, switch, wait_bar, wait_run};
-use crate::update::{Ask, GET, LOOK, MODULE, Stage, VERSION, news};
+use crate::update::{Ask, GET, LOOK, LOOK_PLUGINS, MODULE, Stage, VERSION, What, news};
 use egui::{Align, Color32, CornerRadius, Frame, Id, Label, Layout, Margin, Panel, Rect, RichText, Sense, Stroke, Ui, UiBuilder, WidgetText, pos2, vec2};
 use n333_modkit::update::Here;
 
@@ -26,11 +26,12 @@ fn asks(ask: Ask) -> Order {
     Order::Update(ask)
 }
 
-/// The job that asks for a newer version.
+/// The job that asks for newer versions of `what`, or of all there is.
 #[must_use]
-pub fn look() -> Order {
-    let words = [MODULE, "--lines", "look"].iter().map(|w| (*w).to_string()).collect();
-    Order::Job(Job { kind: LOOK.into(), steps: vec![Step::Nano(words)], after: Vec::new(), env: Vec::new(), input: None, held: false })
+pub fn look(what: Option<What>) -> Order {
+    let words = [MODULE, "--lines", "look"].into_iter().chain(what.map(What::word)).map(str::to_string).collect();
+    let kind = if what == Some(What::Plugins) { LOOK_PLUGINS } else { LOOK };
+    Order::Job(Job { kind: kind.into(), steps: vec![Step::Nano(words)], after: Vec::new(), env: Vec::new(), input: None, held: false })
 }
 
 /// The version to offer: found, newer than this one.
@@ -49,6 +50,8 @@ enum Says {
     After(&'static str, String),
     /// This version can be had.
     New(String),
+    /// Newer plugins can be had: the name and the version of each.
+    Plugins(Vec<(String, String)>),
 }
 
 fn says(cx: &Cx<'_>) -> Option<Says> {
@@ -77,15 +80,25 @@ fn says(cx: &Cx<'_>) -> Option<Says> {
     }
     // Making a name first, and keeping its backup, is not interrupted.
     let wanted = cx.snap.has_identity && !backup::fresh(cx) && u.here.is_some();
-    found(cx).filter(|v| wanted && u.later.as_ref() != Some(v)).map(Says::New)
+    let app = found(cx).filter(|v| wanted && u.later.as_ref() != Some(v)).map(Says::New);
+    let ready = wanted && cx.snap.plugins.doing.is_none() && cx.snap.plugins.found.is_none();
+    app.or_else(|| {
+        let news = if ready { cx.snap.plugins.news() } else { Vec::new() };
+        (!news.is_empty()).then(|| Says::Plugins(news.iter().map(|n| (n.name.get(cx.lang.code()).to_string(), n.version.clone())).collect()))
+    })
 }
 
 /// The foot of the window, while there is something to say; `ground` is what the
 /// page over it stands on.
 pub fn panel(ui: &mut Ui, cx: &mut Cx<'_>, ground: Color32) {
     // The settings and the version's page say a newer version themselves, with its button.
-    let told = matches!(pages::open_now(ui.ctx()), Page::Settings | Page::Update);
-    if !cx.has("update") || says(cx).is_none_or(|s| told && matches!(s, Says::New(_))) {
+    let page = pages::open_now(ui.ctx());
+    let told = |s: &Says| match s {
+        Says::New(_) => matches!(page, Page::Settings | Page::Update),
+        Says::Plugins(_) => matches!(page, Page::Settings | Page::Plugins),
+        _ => false,
+    };
+    if !cx.has("update") || says(cx).is_none_or(|s| told(&s)) {
         return;
     }
     let side = super::side(ui.available_width());
@@ -206,6 +219,30 @@ fn said(ui: &mut Ui, cx: &mut Cx<'_>) {
             }
         }
         Says::New(version) => offer(ui, cx, &version),
+        Says::Plugins(all) => plugins(ui, cx, &all),
+    }
+}
+
+/// That there are newer plugins: which, and the way to their page.
+fn plugins(ui: &mut Ui, cx: &mut Cx<'_>, all: &[(String, String)]) {
+    let (lang, t) = (cx.lang, cx.t);
+    let (head, body) = match all {
+        [(name, version)] => (say(lang, "update.tell.one", &[name, version]), String::new()),
+        _ => {
+            let names: Vec<String> = all.iter().map(|(n, v)| format!("{n} {v}")).collect();
+            (say(lang, "update.tell.many", &[&crate::catalog::count(all.len() as u64)]), names.join(", "))
+        }
+    };
+    let words = |ui: &mut Ui, wide: bool| {
+        if !body.is_empty() {
+            ui.add_space(if wide { 6.0 } else { 2.0 });
+            para(ui, &t, &body);
+        }
+    };
+    match laid(ui, &t, &head, words, Some(tr(lang, "update.see")), tr(lang, "update.later")) {
+        Some(true) => pages::open(ui, Page::Plugins),
+        Some(false) => cx.orders.push(Order::Plugin(crate::plugins::Ask::Later)),
+        None => {}
     }
 }
 
@@ -308,15 +345,27 @@ fn failed(ui: &mut Ui, cx: &mut Cx<'_>, code: &str, about: &str) {
     }
 }
 
-/// Whether a look is under way.
-fn looking(cx: &Cx<'_>) -> bool {
-    cx.snap.jobs.iter().any(|j| j.kind == LOOK && j.running)
+/// Whether a look for `what` is under way.
+pub(super) fn looking(cx: &Cx<'_>, what: What) -> bool {
+    let kind = if what == What::App { LOOK } else { LOOK_PLUGINS };
+    cx.snap.jobs.iter().any(|j| j.kind == kind && j.running)
+}
+
+/// Whether any look is under way: one goes at a time.
+pub(super) fn doing_it(cx: &Cx<'_>) -> bool {
+    looking(cx, What::App) || looking(cx, What::Plugins)
+}
+
+/// When the look at `checked` (Unix seconds) was.
+pub(super) fn since(lang: Lang, checked: u64) -> String {
+    let since = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs()).saturating_sub(checked);
+    if since < 60 { tr(lang, "update.checked.now").to_string() } else { say(lang, "update.checked", &[&ago(lang, since)]) }
 }
 
 /// What is known of a newer version, in a line.
 fn standing(cx: &Cx<'_>) -> String {
     let (lang, s) = (cx.lang, &cx.snap.update.state);
-    if looking(cx) {
+    if looking(cx, What::App) {
         return tr(lang, "update.looking").into();
     }
     if let Some(v) = found(cx) {
@@ -325,8 +374,7 @@ fn standing(cx: &Cx<'_>) -> String {
     if s.checked == 0 {
         return if s.trouble.is_some() { unanswered(cx) } else { tr(lang, "update.never").into() };
     }
-    let since = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs()).saturating_sub(s.checked);
-    let when = if since < 60 { tr(lang, "update.checked.now").to_string() } else { say(lang, "update.checked", &[&ago(lang, since)]) };
+    let when = since(lang, s.checked);
     if s.trouble.is_some() { format!("{when}\n{}", unanswered(cx)) } else { format!("{} {when}", tr(lang, "update.newest")) }
 }
 
@@ -384,23 +432,23 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         if offered && button(ui, &t, tr(lang, "update.now"), true, !busy).clicked() {
             cx.orders.push(asks(Ask::Update));
         }
-        if button(ui, &t, tr(lang, "update.look"), false, !busy && !looking(cx)).clicked() {
-            cx.orders.push(look());
+        if button(ui, &t, tr(lang, "update.look"), false, !busy && !doing_it(cx)).clicked() {
+            cx.orders.push(look(Some(What::App)));
         }
     });
     section(ui, &t, tr(lang, "update.section"));
-    let on = !cx.snap.off.iter().any(|n| n == MODULE);
-    let on = cx.snap.pending.iter().find(|(n, _)| n == MODULE).map_or(on, |(_, o)| *o);
+    let on = cx.snap.update.looks(What::App);
     let by_itself = matches!(cx.snap.update.here, Some(Here::Kind(_)));
     widgets::card(ui, &t, |ui| {
-        let name = tr(lang, "mod.update");
-        if explained(ui, cx, "mod.update", name, tr(lang, "update.tell.about"), |ui| switch(ui, &t, Id::unique("update-tell"), on, true, name).clicked()) {
-            cx.orders.push(Order::Switch(MODULE.into(), !on));
+        let name = tr(lang, "update.by_itself");
+        let every = say(lang, "update.tell.about", &[&crate::catalog::count(cx.snap.update.rule.minutes)]);
+        if explained(ui, cx, "update.by_itself", name, &every, |ui| switch(ui, &t, Id::unique("update-tell"), on, true, name).clicked()) {
+            cx.orders.push(asks(Ask::By(What::App, !on)));
         }
         // What needs no asking still needs the look the first switch stands for.
         if on && by_itself {
             divider(ui, &t);
-            let (name, auto) = (tr(lang, "update.auto"), cx.snap.update.auto);
+            let (name, auto) = (tr(lang, "update.auto"), cx.snap.update.rule.app_auto);
             if explained(ui, cx, "update.auto", name, tr(lang, "update.auto.about"), |ui| {
                 switch(ui, &t, Id::unique("update-auto"), auto, !busy, name).clicked()
             }) {
@@ -420,7 +468,6 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::Lang;
 
     #[test]
     fn every_trouble_has_its_sentence() {

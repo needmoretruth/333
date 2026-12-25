@@ -18,7 +18,9 @@ A `.333plugin` is a ZIP archive with `plugin.toml` at its top. Entries are store
 deflated. A folder with the same files is the same plugin while it is being made.
 
 `plugin.toml` says `format = 1`, an `id` (`a-z`, `0-9`, `-`, `.`, at most 64), a `name`, a
-`version`, what it is `about`, a `picture`, and any number of `[[module]]` up to 2000.
+`version`, what it is `about`, a `picture`, the address of its newer versions (`updates`,
+section 7), and any number of `[[module]]` up to 2000. An app of 0.333.7 or before does not
+know `updates` and refuses a plugin that has it.
 Each module has an `id` of its own, a `kind`, a `name` and an `about`, a `group` it is
 listed under, `needs` (modules it does not work without) and `on = false` when it starts
 switched off. A text is one string, or one for each language.
@@ -61,6 +63,8 @@ not say who holds the key, and the app does not call it verified. So:
   another key is another maker's and is refused under that id until the first is taken
   out. A maker who means to change keys names the new one in `next` in a version signed
   with the old one; the app then takes a version signed with either.
+- A lower version than the one installed is refused too, also from a file, until the
+  installed one is taken out. Going back is section 7's.
 - A file with no signature can be installed. The app says that nobody can tell who made
   it.
 - 333's own key is the first key of its releases (`modkit::OFFICIAL_KEY`). Only a file
@@ -202,7 +206,70 @@ names themselves stay, listed with the user's own name, where each can be used a
 Twice in a row without getting to 8 seconds, it opens the third time with every plugin
 off and says so. They stay installed.
 
-## 7. Handing plugins on (default)
+## 7. Newer versions
+
+**Where they come from (format).** For a plugin needmoretruth signed, from the signed list
+of 333's newest release (section 9). For any other, from the address its maker wrote in it:
+
+```toml
+updates = "https://example.org/333/my-plugin.txt"
+```
+
+It is `https` at the usual port, a public name and not an address of a home, and it ends in
+the name of a text file. What it answers is made by `333-plugin pack FOLDER FILE KEY`:
+
+```
+333-plugin-update 1
+id my-plugin
+version 1.1.0
+file my-plugin.333plugin
+size 20480
+sha256 <hex>
+key <the maker's key>
+sig <hex>
+```
+
+The signature, with the schemes of section 2, is over the lines before `key`. The text is
+taken only when its key is the one the plugin was installed with (or the one that version
+named in `next`) and its `id` is the plugin's. `file` is beside the text at the same
+address, and is opened only with the size and the hash the text gives; then its own
+signature is checked as for any file. A plugin with neither a signature nor an address is
+updated from a file, and the app says so.
+
+**Looking (default).** The module `update` looks two minutes after the node starts and
+every 333 minutes, with the window open or closed, for the app and the plugins at once. A
+window that opens looks as well, unless the node did in the last three minutes. The list of
+the release is always read whole and compared on this computer, so nobody learns which
+plugins are installed. A maker's address is asked only while the plugin is on: whoever
+owns it sees the address of the computer that asks, or the Tor exit or VPN it goes through,
+and the app says so before the plugin is installed. Everything goes the way the node goes, and
+nothing leaves while that way is held (`modules.md`, section 4).
+
+**Telling (default).** One notice names the app and every plugin with a newer version, each
+version once. With the window open its foot says it instead.
+
+**Choices.** Looking for the app and looking for the plugins are switched off apart. Off,
+nothing is asked by itself: not by the node, not by a window that opens, not by the page of
+the plugins, whose list then has a button. "Check now" asks at any time. Newer plugins can
+install themselves while no window is open. That is off to begin with: a change of what a
+stranger's program does should be seen before it happens. It never installs one that
+does something new, or has an ordinary program in it.
+
+**Putting it in (default).** What the user switched on and off, the place in the list, and
+what its programs saved go on. An update that does something the version before did not is
+shown first, with only that at the top, and asked about: a module that was not there, a
+permission more, a feature more taken away, a larger folder, another address for its newer
+versions. Another value of a setting it gave before is not one of these, unless it is one of
+the three of section 4. An update without any of it is put in at the press of the button.
+
+**Going back (default).** The file it replaced stays in `<home>/plugins/before/`, one for
+each plugin. Going back puts it in again and keeps the switches; what its programs saved
+stays as it is now. The version that was left is neither told of nor installed by itself
+again; the next one is.
+
+`333-nano update look`, `status`, `plugin ID` and `back ID` do the same without a window.
+
+## 8. Handing plugins on (default)
 
 What is on now, with every switch as it stands, can be saved as one new `.333plugin`:
 the plugins inside it are the files they came as, so their makers' signatures still hold,
@@ -210,7 +277,7 @@ and the file is signed with a key of this home, made the first time
 (`<home>/plugins/key`). Settings the user changed by hand can go in it; that is off
 until they choose it, and addresses, the affiliation and the message never do.
 
-## 8. The plugins 333 makes (protocol)
+## 9. The plugins 333 makes (protocol)
 
 They are plugins like any other and are not in the app. Their source is `plugins/`.
 A release carries, beside the installers and named by its signed list (`modules.md`,
@@ -223,7 +290,7 @@ section 6):
 | `ID.png`, `ID.ko.png` | its picture, and the one shown in another language |
 
 In the whole copy they are in `plugins/`, so a copy handed on brings them along. The app
-reads the list when its page of plugins is opened, over the way the node goes, and gets a
-plugin when its user presses the button. Both are checked against the signed list before
+reads the list when it looks for newer versions and when its page of plugins is opened, over
+the way the node goes, and gets a plugin when its user presses the button. Both are checked against the signed list before
 the app opens them, and the plugin's own signature again after it. With no internet the
 page says how to install from a file.
