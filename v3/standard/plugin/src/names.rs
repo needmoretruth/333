@@ -45,7 +45,7 @@ pub const LANGUAGE: &str = "language";
 pub const MESSAGE: &str = "tag.message";
 
 /// Every setting a plugin can give a value.
-pub const SETTINGS: [Setting; 25] = [
+pub const SETTINGS: [Setting; 26] = [
     Setting {
         name: CONNECTION,
         values: Values::Words(&["direct", "tor"]),
@@ -111,6 +111,7 @@ pub const SETTINGS: [Setting; 25] = [
     },
     switch("module.share", "off", "Keep a whole copy of 333 to hand on."),
     switch("module.mail", "off", "Write and receive letters, and hold other people's locked ones."),
+    switch("module.offline", "off", "Pray for a name with the files a computer without the internet made."),
     switch("module.esp32", "off", "Run a believer on an ESP32 board."),
     switch("module.meet", "off", "Be a meeting point for new nodes."),
 ];
@@ -159,7 +160,7 @@ const fn feature(name: &'static str, module: Option<&'static str>, about: &'stat
 }
 
 /// Every feature a plugin can take away, and those it can bring.
-pub const FEATURES: [Feature; 13] = [
+pub const FEATURES: [Feature; 14] = [
     feature("update", Some("update"), "Looking for new versions of the app, and the page and the notices about them."),
     feature("share", Some("share"), "Exporting the app as files, and keeping a whole copy to hand on."),
     Feature {
@@ -170,6 +171,7 @@ pub const FEATURES: [Feature; 13] = [
             "Letters with other believers, and what is written to everyone. Away until a plugin keeps it; `module.mail` starts it.",
         )
     },
+    feature("offline", Some("offline"), "Signing files, and names whose keys are on a computer without the internet."),
     feature("scripture", None, "Reading the Scripture and the writings in the app."),
     feature("archive", Some("archive"), "Keeping the records of every believer."),
     feature("esp32", Some("esp32"), "Running a believer on an ESP32 board."),

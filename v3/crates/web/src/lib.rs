@@ -12,7 +12,7 @@
 extern crate alloc;
 
 pub mod entropy;
-pub mod kit;
+pub use n333_offline::kit;
 pub mod tab;
 
 use alloc::string::{String, ToString};
@@ -256,7 +256,8 @@ pub struct WorkerKit {
 #[wasm_bindgen(js_name = makeKit)]
 pub fn make_kit(net: u32, genesis: &str, contacts: Vec<String>, now_ms: f64, count: u32) -> Result<WorkerKit, JsError> {
     let backup = Page.draw();
-    let made = kit::make(backup, net, genesis_of(genesis)?, &contacts, seconds(now_ms), count, &mut Web(Page));
+    let to = kit::Making { net, genesis: genesis_of(genesis)?, contacts: &contacts, now: seconds(now_ms), count };
+    let made = kit::make(backup, &to, &mut Web(Page));
     let made = made.ok_or_else(|| JsError::new("the identity could not be made"))?;
     Ok(WorkerKit { identity: made.identity.text(), backup: n333_wire::backup_grouped(&backup), json: made.json, bin: made.bin })
 }

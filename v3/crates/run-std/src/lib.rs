@@ -15,6 +15,7 @@ pub mod entry;
 mod fallback;
 mod fallen;
 pub mod gateway;
+mod guest;
 mod hold;
 pub mod home;
 mod lock;

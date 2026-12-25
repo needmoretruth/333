@@ -134,7 +134,7 @@ jobs:
       - name: Build the node and the modules that live beside it
         working-directory: v3
         run: cargo build --release --locked --target ${{ matrix.target }} -p n333-nano -p n333-mod-meet -p n333-mod-esp32 ${{ matrix.tor }}
-      - name: Build the heavier modules (archive, arti, mail, share, update)
+      - name: Build the heavier modules (archive, arti, mail, offline, share, update)
         working-directory: v3/modules
         run: cargo build --release --locked --target ${{ matrix.target }}
       - name: Name each file as the manifest will
@@ -148,8 +148,8 @@ jobs:
           exe=""
           [ "$RUNNER_OS" = Windows ] && exe=".exe"
           mkdir out
-          # The same list n333-sign release expects: nine programs, no Tor module on Windows.
-          programs="333-nano 333-mod-meet 333-mod-esp32 333-mod-archive 333-mod-arti 333-mod-mail 333-mod-share 333-mod-update"
+          # The same list n333-sign release expects: ten programs, no Tor module on Windows.
+          programs="333-nano 333-mod-meet 333-mod-esp32 333-mod-archive 333-mod-arti 333-mod-mail 333-mod-offline 333-mod-share 333-mod-update"
           [ "$RUNNER_OS" = Windows ] || programs="$programs 333-mod-tor"
           for name in $programs; do
             f="v3/target/$TARGET/release/$name$exe"

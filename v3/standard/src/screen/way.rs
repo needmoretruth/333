@@ -163,6 +163,8 @@ fn begun(ui: &Ui, cx: &Cx<'_>) {
         Pick::Direct => Kind::Direct,
         Pick::Tor(_) => Kind::Tor,
         Pick::Vpn(_) => Kind::Vpn,
+        // It has a page of its own, with no choice of a way.
+        Pick::Offline => return,
     };
     ui.data_mut(|d| {
         d.insert_temp(kind_id(FIRST), Some(kind));
@@ -220,6 +222,7 @@ fn same(cx: &Cx<'_>, pick: &Pick) -> bool {
     let (key, vpn) = now(cx);
     match pick {
         Pick::Direct => key == "way.direct",
+        Pick::Offline => false,
         Pick::Tor(bridges) => key == "way.tor" && bridges.is_empty(),
         Pick::Vpn(name) => key == "way.vpn" && *name == vpn,
     }
@@ -234,7 +237,7 @@ fn change(ui: &mut Ui, cx: &mut Cx<'_>) {
         Asked::Now(p) => Some(p),
         Asked::Ready(p) if !same(cx, &p) => {
             let mut label = match p {
-                Pick::Direct => "way.go.direct",
+                Pick::Direct | Pick::Offline => "way.go.direct",
                 Pick::Tor(_) => "way.go.tor",
                 Pick::Vpn(_) => "way.go.vpn",
             };

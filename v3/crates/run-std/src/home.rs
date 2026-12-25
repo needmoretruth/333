@@ -8,6 +8,7 @@
 //! <home>/identities/<n>.bridges  the roots of its bridges, 64 bytes (mode 0600;
 //!                          spec/stable.md 12)
 //! <home>/journal/          the journal (n333-store-fs)
+//! <home>/offline           there when the home is kept without a network
 //! <home>/control.sock      the local API while the node runs
 //! <home>/log               the log of a node started in the background
 //! ```
@@ -18,6 +19,9 @@ use n333_wire::Inception;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+
+/// The file that marks a home kept without a network ([`Home::offline`]).
+const OFFLINE: &str = "offline";
 
 /// One identity as its file holds it.
 #[derive(Debug)]
@@ -215,6 +219,26 @@ impl Home {
     #[must_use]
     pub fn control(&self) -> PathBuf {
         n333_modkit::os::control_path(&self.dir)
+    }
+
+    /// Whether this home is kept without a network (spec/offline.md): its names sign
+    /// here and no node of it ever runs.
+    #[must_use]
+    pub fn offline(&self) -> bool {
+        self.dir.join(OFFLINE).exists()
+    }
+
+    /// Makes this home one kept without a network, or one like any other again.
+    ///
+    /// # Errors
+    /// When its mark cannot be written or taken away.
+    pub fn set_offline(&self, on: bool) -> io::Result<()> {
+        let mark = self.dir.join(OFFLINE);
+        if on {
+            fs::create_dir_all(&self.dir)?;
+            return fs::write(mark, b"");
+        }
+        fs::remove_file(mark).or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
     }
 
     /// The log file of a background node.

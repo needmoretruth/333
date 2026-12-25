@@ -1,6 +1,7 @@
 //! The one window: the first screen (`home`), and behind it a page each for the
 //! name, the believers, the connection and the settings (`pages`).
 
+mod apart;
 mod away;
 mod backup;
 mod board;
@@ -10,6 +11,7 @@ pub mod draft;
 mod expert;
 mod extra;
 mod figures;
+mod files;
 mod first;
 mod heads;
 pub mod home;
@@ -300,7 +302,7 @@ pub const fn side(width: f32) -> i8 {
 
 /// Whether the first screen shows.
 fn on_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
-    !first::wanted(cx) && !backup::fresh(cx) && pages::is_home(ui, cx)
+    !first::wanted(cx) && !backup::fresh(cx) && pages::is_home(ui, cx) && !cx.snap.offline
 }
 
 /// Whether the picture of the first screen fills the window.
@@ -485,8 +487,8 @@ pub fn draw(ui: &mut Ui, cx: &mut Cx<'_>) {
     };
     ui.with_layout(Layout::top_down(Align::Min), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        if !letters::takes(ui, cx) {
-            plugins::dropped(ui, cx);
+        if !letters::takes(ui, cx) && !plugins::dropped(ui, cx) {
+            files::dropped(ui, cx);
         }
         // A home without an identity makes one here first.
         let first = first::wanted(cx);

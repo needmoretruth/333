@@ -11,7 +11,9 @@ publish = false
 [dependencies]
 n333-crypto.workspace = true
 n333-letter.workspace = true
+n333-engine.workspace = true
 n333-msg.workspace = true
+n333-offline.workspace = true
 n333-presence.workspace = true
 n333-wire.workspace = true
 n333-dht.workspace = true

@@ -4,7 +4,10 @@
 //! ([`super::update`]), and from the name to its backup ([`super::backup`]). Each takes the window over, with a way
 //! back at its top.
 
-use super::{Cx, backup, chrome, explained, heads, letters, machine, manual, me, moving, names, nodes, parts, plugins, read, share, tag, tools, update, way};
+use super::{
+    Cx, apart, backup, chrome, explained, files, heads, letters, machine, manual, me, moving, names, nodes, parts, plugins, read, share, tag, tools, update,
+    way,
+};
 use crate::catalog::{count, say, tr};
 use crate::ui::fonts::strong;
 use crate::ui::logo;
@@ -39,6 +42,10 @@ pub(super) enum Page {
     Nodes,
     /// Going on under a new name.
     Move,
+    /// Signing any file, and the place one that came is put in.
+    Files,
+    /// The names whose keys are on a computer without the internet.
+    Apart,
     /// The version, and newer ones.
     Update,
     /// The plugins.
@@ -92,6 +99,8 @@ fn current(ui: &Ui, cx: &Cx<'_>) -> Page {
         Page::Believers => cx.has("believers"),
         Page::Update => cx.has("update"),
         Page::Letters => letters::on(cx),
+        Page::Files | Page::Apart => files::there(cx) && !cx.snap.offline,
+        Page::Way | Page::Nodes => !cx.snap.offline,
         Page::Tools => *cx.expert && cx.has("expert"),
         Page::Own(n) => cx.snap.plugins.plan.screens.iter().any(|s| s.place == "page" && own(&s.path) == n),
         _ => true,
@@ -117,7 +126,7 @@ pub(super) fn is_home(ui: &mut Ui, cx: &Cx<'_>) -> bool {
 pub(super) fn section_of(ui: &Ui, cx: &Cx<'_>) -> Page {
     match current(ui, cx) {
         Page::Share | Page::Read | Page::Update | Page::Machine | Page::Tools => Page::Settings,
-        Page::Backup | Page::Nodes | Page::Move => Page::Name,
+        Page::Backup | Page::Nodes | Page::Move | Page::Files | Page::Apart => Page::Name,
         page => page,
     }
 }
@@ -140,6 +149,7 @@ fn left(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
     match page {
         Page::Backup => backup::close(ui, cx),
         Page::Move => moving::close(ui),
+        Page::Files | Page::Apart | Page::Main => files::found::close(ui, cx),
         _ => {}
     }
 }
@@ -148,11 +158,21 @@ fn left(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
 fn back(ui: &Ui, cx: &mut Cx<'_>, page: Page) {
     left(ui, cx, page);
     let back = match page {
-        Page::Backup | Page::Nodes | Page::Move => Page::Name,
+        Page::Backup | Page::Nodes | Page::Move | Page::Files => Page::Name,
+        Page::Apart => Page::Nodes,
         Page::Share | Page::Read | Page::Update | Page::Plugins | Page::Machine | Page::Tools => Page::Settings,
         _ => Page::Main,
     };
     open(ui, back);
+}
+
+/// Whether a page lies under another: it begins with the way back.
+const fn is_deep(page: Page) -> bool {
+    match page {
+        Page::Share | Page::Read | Page::Backup | Page::Nodes | Page::Move | Page::Files | Page::Apart => true,
+        Page::Update | Page::Plugins | Page::Machine | Page::Tools => true,
+        Page::Main | Page::Name | Page::Believers | Page::Letters | Page::Way | Page::Settings | Page::Own(_) => false,
+    }
 }
 
 /// Draws the open page.
@@ -161,11 +181,13 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let line = !chrome::has_header(cx);
     // The ways that are always there lead back from a page of their own.
     let over = page == Page::Letters && letters::deep(ui);
-    let deep =
-        over || matches!(page, Page::Share | Page::Read | Page::Backup | Page::Nodes | Page::Move | Page::Update | Page::Plugins | Page::Machine | Page::Tools);
+    let deep = over || is_deep(page);
     ui.add_space(if line && !deep { 20.0 } else { 12.0 });
     // The writings have a page of their own under the list: back leads there first.
-    if (deep || !line) && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked() && !(page == Page::Read && read::close(ui) || over && letters::close(ui)) {
+    if (deep || !line && page != Page::Main)
+        && edge_button(ui, &cx.t, tr(cx.lang, "page.back")).clicked()
+        && !(page == Page::Read && read::close(ui) || over && letters::close(ui))
+    {
         back(ui, cx, page);
     }
     ui.add_space(8.0);
@@ -190,23 +212,29 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
         Page::Backup => backup::show(ui, cx),
         Page::Nodes => nodes::show(ui, cx),
         Page::Move => moving::show(ui, cx),
+        Page::Files => files::show(ui, cx),
+        Page::Apart => apart::show(ui, cx),
         Page::Update => update::show(ui, cx),
         Page::Read => read::show(ui, cx),
         Page::Plugins => plugins::show(ui, cx),
         Page::Machine => machine::show(ui, cx),
         Page::Tools => tools::show(ui, cx),
-        Page::Own(n) => {
-            let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
-            if let Some(s) = plan.screens.iter().find(|s| s.place == "page" && own(&s.path) == n) {
-                // Whoever is making it looks here, not at the page of the plugins.
-                if s.path.split('/').next().is_some_and(|id| plan.plugins.iter().any(|p| p.entry.id == id && p.entry.making.is_some())) {
-                    plugins::went_wrong(ui, cx);
-                }
-                section(ui, &cx.t, s.name.get(cx.lang.code()));
-                parts::one(ui, cx, s);
-            }
+        Page::Own(n) => brought(ui, cx, n),
+        // The first screen of a computer without the internet is a page of rows.
+        Page::Main => apart::desk(ui, cx),
+    }
+}
+
+/// The page a plugin brought.
+fn brought(ui: &mut Ui, cx: &mut Cx<'_>, n: u64) {
+    let plan = std::sync::Arc::clone(&cx.snap.plugins.plan);
+    if let Some(s) = plan.screens.iter().find(|s| s.place == "page" && own(&s.path) == n) {
+        // Whoever is making it looks here, not at the page of the plugins.
+        if s.path.split('/').next().is_some_and(|id| plan.plugins.iter().any(|p| p.entry.id == id && p.entry.making.is_some())) {
+            plugins::went_wrong(ui, cx);
         }
-        Page::Main => {}
+        section(ui, &cx.t, s.name.get(cx.lang.code()));
+        parts::one(ui, cx, s);
     }
 }
 
@@ -223,6 +251,7 @@ const DOORS: [(Page, &str); 5] = [
 /// after the app's own.
 pub(super) fn ways(cx: &Cx<'_>) -> Vec<(Page, String)> {
     let there = |p: Page| match p {
+        Page::Believers | Page::Letters | Page::Way if cx.snap.offline => false,
         Page::Believers => cx.has("believers"),
         Page::Letters => letters::on(cx),
         _ => true,
@@ -314,7 +343,7 @@ pub(super) fn menu(ui: &mut Ui, cx: &mut Cx<'_>) {
         !reading
             && (page == open_page
                 || matches!(open_page, Page::Share | Page::Read | Page::Update | Page::Plugins | Page::Machine | Page::Tools) && page == Page::Settings
-                || matches!(open_page, Page::Backup | Page::Nodes | Page::Move) && page == Page::Name)
+                || matches!(open_page, Page::Backup | Page::Nodes | Page::Move | Page::Files | Page::Apart) && page == Page::Name)
     };
     let mut to = None;
     if !folded.is_empty() {
@@ -362,6 +391,8 @@ pub fn open_at(ctx: &egui::Context, word: &str) {
         "name" => Page::Name,
         "nodes" => Page::Nodes,
         "move" => Page::Move,
+        "files" => Page::Files,
+        "offline" => Page::Apart,
         "letters" => Page::Letters,
         "update" => Page::Update,
         "machine" => Page::Machine,

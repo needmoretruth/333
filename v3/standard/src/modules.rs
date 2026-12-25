@@ -31,7 +31,7 @@ pub const ARCHIVE_MODES: [(&str, &str); 2] = [("half", "mod.archive.half"), ("fu
 
 /// The modules the window has words for, in the order shown. Only those the
 /// node carries are listed: a module that is not there is not promised.
-pub const KNOWN: [Known; 8] = [
+pub const KNOWN: [Known; 9] = [
     known("update", true, false),
     known("arti", false, false),
     Known { first_setting: Some(("mode", "half")), ..known("archive", false, false) },
@@ -39,6 +39,7 @@ pub const KNOWN: [Known; 8] = [
     known("esp32", false, false),
     known("share", false, false),
     known("mail", false, false),
+    known("offline", false, false),
     known("tor", false, true),
 ];
 
@@ -84,6 +85,7 @@ mod tests {
                 && !default_on("esp32")
                 && !default_on("share")
                 && !default_on("mail")
+                && !default_on("offline")
                 && !default_on("unknown")
         );
         assert_eq!(of("archive").and_then(|k| k.first_setting), Some(("mode", "half")));

@@ -116,10 +116,19 @@ pub fn open(home: &Home) -> io::Result<Node> {
 /// that takes seconds goes to another thread ([`Config::apart`]), as the
 /// running node's loop does.
 fn open_engine(home: &Home, apart: bool) -> io::Result<Node> {
+    let offline = home.offline();
+    if offline && apart {
+        // The one door every way of running a node goes through.
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "this home is kept without a network and runs no node"));
+    }
     way::note_lost(&home.dir)?;
     let mut s = home.settings()?;
     let tor = Hold::of(home, &mut s)?.tor;
-    let engine = engine_of(home, s, tor.as_deref(), apart)?;
+    let mut engine = engine_of(home, s, tor.as_deref(), apart)?;
+    if offline {
+        let own: Vec<_> = engine.locals().iter().map(|l| l.inception).collect();
+        engine.watch_documents(&own);
+    }
     // A home that never says it used Tor, whose name does: a restored backup, a
     // copied home. The name keeps to Tor there too.
     if tor.is_none() && crate::hold::told_by_name(home, engine.stated_address().as_deref())? {
@@ -661,7 +670,8 @@ impl Running {
                 let docs = self.engine.crossed_documents(&id);
                 (docs.iter().map(|d| format!("document {}\n", n333_wire::hex::encode(&d.to_bytes()))).collect(), false)
             }
-            _ => ("error unknown request\n".into(), false),
+            // Names whose keys are on a computer without a network (`crate::guest`).
+            w => (crate::guest::answer(&mut self.engine, w).unwrap_or_else(|| "error unknown request\n".into()), false),
         }
     }
 

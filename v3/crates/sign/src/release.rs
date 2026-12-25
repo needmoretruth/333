@@ -25,8 +25,8 @@ const PACKAGES: &str = "packages.yml";
 /// The systems a release is built for, as manifests name them.
 pub(crate) const TARGETS: [&str; 5] = ["x86_64-linux", "aarch64-linux", "x86_64-macos", "aarch64-macos", "x86_64-windows"];
 /// The programs built for every system.
-const EVERYWHERE: [&str; 8] =
-    ["333-nano", "333-mod-meet", "333-mod-esp32", "333-mod-archive", "333-mod-arti", "333-mod-mail", "333-mod-share", "333-mod-update"];
+const EVERYWHERE: [&str; 9] =
+    ["333-nano", "333-mod-meet", "333-mod-esp32", "333-mod-archive", "333-mod-arti", "333-mod-mail", "333-mod-offline", "333-mod-share", "333-mod-update"];
 /// The programs built only where there is a Unix: `333-mod-tor` runs the system's
 /// own tor and keeps its folders private with Unix permissions.
 const UNIX_ONLY: [&str; 1] = ["333-mod-tor"];
@@ -128,7 +128,7 @@ mod tests {
     #[test]
     fn every_system_gets_the_node_and_its_modules() {
         let e = expected("0.11.0");
-        assert_eq!(e.len(), 4 * 9 + 8);
+        assert_eq!(e.len(), 4 * 10 + 9);
         assert!(e.contains(&"333-nano-0.11.0-aarch64-linux".to_string()));
         assert!(e.contains(&"333-mod-tor-0.11.0-x86_64-macos".to_string()));
         assert!(!e.contains(&"333-mod-tor-0.11.0-x86_64-windows".to_string()));

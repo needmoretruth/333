@@ -12,7 +12,8 @@
 //! many nodes and the official counts (`spec/stable.md` 4.2 and 8),
 //! `write-tags` those of tags and their lists (`spec/stable.md` 11),
 //! `write-bridge` those of bridges, suites and crossings (`spec/stable.md` 12),
-//! `write-messages` those of messages (`spec/messages.md`).
+//! `write-messages` those of messages (`spec/messages.md`), `write-offline` those of
+//! files that go by hand (`spec/offline.md`).
 
 #![allow(clippy::print_stdout, clippy::print_stderr, reason = "a tool of this repository, not a program people run")]
 #![forbid(unsafe_code)]
@@ -25,6 +26,7 @@ mod messages;
 mod modules;
 mod network;
 mod nodes;
+mod offline;
 mod rotation;
 mod sample;
 mod seal;
@@ -99,6 +101,11 @@ Format: blocks separated by blank lines; `key: value`; hex for bytes; `mark` is 
 Inputs come before the line `out:`, expected outputs after it.
 Check an implementation with: n333-conform check <this file>";
 
+const OFFLINE_HEADER: &str = "333 v3 test vectors of files that go by hand (spec/offline.md; signatures and requests version 1).
+Format: blocks separated by blank lines; `key: value`; hex for bytes.
+Inputs come before the line `out:`, expected outputs after it.
+Check an implementation with: n333-conform check <this file>";
+
 fn write(path: &str, header: &str, mut blocks: Vec<Block>) -> Result<usize, String> {
     for b in &mut blocks {
         b.outputs = compute::compute(b)?;
@@ -120,8 +127,9 @@ fn main() -> ExitCode {
         (Some("write-tags"), Some(p)) => write(p, TAGS_HEADER, tags::samples()).map(|n| format!("{n} vectors written")),
         (Some("write-bridge"), Some(p)) => write(p, BRIDGE_HEADER, bridge::samples()).map(|n| format!("{n} vectors written")),
         (Some("write-messages"), Some(p)) => write(p, MESSAGES_HEADER, messages::samples()).map(|n| format!("{n} vectors written")),
+        (Some("write-offline"), Some(p)) => write(p, OFFLINE_HEADER, offline::samples()).map(|n| format!("{n} vectors written")),
         _ => {
-            Err("usage: n333-conform check|write|write-entry|write-modules|write-sample|write-archive|write-nodes|write-tags|write-bridge|write-messages <vector file>".into())
+            Err("usage: n333-conform check|write|write-entry|write-modules|write-sample|write-archive|write-nodes|write-tags|write-bridge|write-messages|write-offline <vector file>".into())
         }
     };
     match result {

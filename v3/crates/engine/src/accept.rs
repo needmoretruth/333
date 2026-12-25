@@ -148,12 +148,15 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// table holds K, only an identity nearer the centre than the farthest one
     /// held gets in, and that farthest one leaves (spec/sample.md); a pinned or
     /// local one always gets in.
-    fn learn(&mut self, inc: &Inception, key: u64, stated: u64) -> Outcome {
+    pub(crate) fn learn(&mut self, inc: &Inception, key: u64, stated: u64) -> Outcome {
         let (id, owner) = (inc.identity(), owner_of(&inc.key));
         let kin = self.kept_owner(owner);
         if !kin && !self.beyond_limit(&id) {
-            let Self { watch, cfg, local_ids, kin, nb, .. } = self;
-            match watch.admit(key, stated, self.epoch, |x| cfg.pinned.contains(x) || local_ids.contains_key(x) || kin.contains(x) || nb.kept.contains(x)) {
+            let Self { watch, cfg, local_ids, guests, kin, nb, .. } = self;
+            let stays = |x: &n333_wire::Identity| {
+                cfg.pinned.contains(x) || local_ids.contains_key(x) || guests.contains_key(x) || kin.contains(x) || nb.kept.contains(x)
+            };
+            match watch.admit(key, stated, self.epoch, stays) {
                 Admit::Room => {}
                 Admit::Evicted(e) => self.forget_entry(&e),
                 Admit::Refused => return Outcome::Refused("outside this node's sample"),

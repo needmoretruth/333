@@ -89,6 +89,11 @@ pub struct Snapshot {
     pub jobs: Vec<crate::jobs::Done>,
     /// Whether the app carries the Tor module a new node can enter through.
     pub can_tor: bool,
+    /// Whether it carries what signs files and works without the internet.
+    pub can_offline: bool,
+    /// Whether the home is one kept without the internet, whose node never runs
+    /// (spec/offline.md).
+    pub offline: bool,
     /// How the home's node connects, `None` while that cannot be read
     /// (`n333_modkit::way`).
     pub way: Option<State>,
@@ -222,9 +227,10 @@ impl Link {
         }
         // Known before the first frame: a window that is about to start its node
         // says so, and not for a blink that the node is off.
-        let starts = auto_start && !home.dir.join(OFF).exists() && named(&home);
+        let offline = home.offline();
+        let starts = auto_start && !offline && !home.dir.join(OFF).exists() && named(&home);
         let node = if starts { Node::Starting } else { Node::default() };
-        let shared = Arc::new(Mutex::new(Snapshot { node, has_identity: named(&home), ..Snapshot::default() }));
+        let shared = Arc::new(Mutex::new(Snapshot { node, offline, has_identity: named(&home), ..Snapshot::default() }));
         let (orders, rx) = channel();
         let repaint: Arc<dyn Fn() + Send + Sync> = Arc::from(repaint);
         let programs = Programs::new(orders.clone(), Arc::clone(&repaint));
@@ -330,6 +336,11 @@ fn carried(nano: &Path) -> Vec<Carried> {
         .collect()
 }
 
+/// Whether the module for files lies beside the nano, as where it was built.
+fn beside(nano: &Path) -> bool {
+    nano.with_file_name(os::program_name(&format!("{}{}", n333_modkit::PROGRAM_PREFIX, crate::offline::MODULE))).is_file()
+}
+
 /// Adds `name` to the list file `file` in the home unless it is there.
 fn note(home: &Path, file: &str, name: &str) {
     let path = home.join(file);
@@ -367,11 +378,12 @@ struct Worker {
 impl Worker {
     /// What a window does once, as it opens; `starts` when its node goes on with it.
     fn open(&mut self, starts: bool) {
-        let can_tor = carried(&self.nano).iter().any(|c| c.name == crate::entry::TOR);
+        let has = |name: &str| carried(&self.nano).iter().any(|c| c.name == name);
+        let (can_tor, can_offline) = (has(crate::entry::TOR), has(crate::offline::MODULE) || beside(&self.nano));
         // Said once, by the first window that opens after a change of version.
         let after = Note::After.read(&self.home.dir);
         Note::After.clear(&self.home.dir);
-        self.with(|s| (s.can_tor, s.update.after) = (can_tor, after));
+        self.with(|s| (s.can_tor, s.can_offline, s.update.after) = (can_tor, can_offline, after));
         self.refresh();
         self.names();
         self.set_up();
@@ -382,7 +394,7 @@ impl Worker {
         }
         self.resume_search();
         self.resume_growing();
-        if self.with(|s| s.has_identity && s.update.due(!s.off.iter().any(|n| n == crate::update::MODULE))) {
+        if self.with(|s| s.has_identity && !s.offline && s.update.due(!s.off.iter().any(|n| n == crate::update::MODULE))) {
             self.look();
         }
     }
@@ -415,7 +427,7 @@ impl Worker {
                     self.set(&name, &key, &values);
                 }
                 Ok(Order::Tag(affiliation, message)) => self.tag(&affiliation, &message),
-                Ok(Order::Job(job)) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
+                Ok(Order::Job(job)) => self.job(job),
                 Ok(Order::Forget(kind)) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
                 Ok(Order::Enter(entry)) => self.enter(&entry),
                 Ok(Order::Grow(ask)) => self.grow(&ask),
@@ -539,7 +551,7 @@ impl Worker {
         let backup = kept::place(&self.home.dir);
         self.window = self.window.take().or_else(|| crate::update::hold_window(&self.home.dir));
         let contacts = settings.contacts.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        let has_identity = named(&self.home);
+        let (has_identity, offline) = (named(&self.home), self.home.offline());
         let waiting = self.started.map(|t| t.elapsed() < ANSWER_WITHIN);
         if status.is_some() || waiting == Some(false) {
             self.started = None;
@@ -563,6 +575,7 @@ impl Worker {
             };
             (s.status, s.installed, s.off, s.settings, s.contacts, s.has_identity) = (status, installed, off, settings, contacts, has_identity);
             s.way = way;
+            s.offline = offline;
             s.update.refresh(&self.nano, &self.home.dir);
             (s.backup, s.backup_file) = backup.map_or((None, None), |(p, at)| (Some(p), at));
         }
@@ -728,6 +741,9 @@ impl Worker {
         self.install_bundled();
         self.apply_defaults();
         self.keep_history();
+        if self.home.offline() {
+            return;
+        }
         let _ = std::fs::remove_file(self.home.dir.join(OFF));
         self.with(|s| (s.node, s.problem) = (Node::Starting, None));
         let done = self.nano(&["start"]);
@@ -735,6 +751,28 @@ impl Worker {
             None => self.started = Some(Instant::now()),
             Some(why) => self.with(|s| s.node = Node::Failed(last_words(&why))),
         }
+    }
+
+    fn job(&self, job: crate::jobs::Job) {
+        if crate::offline::is_ours(&job) {
+            self.bring_offline();
+        }
+        crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared);
+    }
+
+    /// Files are signed and looked at before there is a name too: the module for it,
+    /// which the app carries, is put in the home first, off as it always arrives.
+    fn bring_offline(&self) {
+        use crate::offline::MODULE;
+        let reg = Registry::of_home(&self.home.dir);
+        if self.peek(|s| s.has_identity) || reg.modules().is_ok_and(|m| m.iter().any(|m| m.name == MODULE)) {
+            return;
+        }
+        let Some(file) = carried(&self.nano).into_iter().find(|c| c.name == MODULE).map(|c| c.file) else { return };
+        note(&self.home.dir, "standard-seen", MODULE);
+        note(&self.home.dir, "standard-bundled", MODULE);
+        let _ = reg.set_off(MODULE, true);
+        let _ = self.nano(&["module", "add", &file.display().to_string()]);
     }
 
     /// Makes the identity the way the first run chose. Through Tor the module the
@@ -791,6 +829,8 @@ impl Worker {
         use crate::entry::Pick;
         match pick {
             Pick::Direct => self.ordered(&["direct", "yes"]),
+            // Chosen only where a name is made.
+            Pick::Offline => {}
             Pick::Tor(bridges) => self.tor_on(bridges),
             Pick::Vpn(name) => {
                 let reg = Registry::of_home(&self.home.dir);

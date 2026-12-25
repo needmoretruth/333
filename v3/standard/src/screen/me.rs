@@ -8,6 +8,7 @@ use crate::status::Name;
 use crate::ui::widgets::{self, divider, info, para};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, FontFamily, FontId, Id, Label, RichText, Ui};
+use n333_modkit::kept::Place;
 
 /// So many 3s, as the digits themselves.
 pub(super) fn threes(n: u8) -> String {
@@ -28,7 +29,7 @@ pub(super) fn written(id: &str, font: &FontId, orange: Color32, rest: Color32) -
 const ROWS: f32 = 2.0;
 
 /// A whole name over two rows, as large as the width allows up to a figure's size.
-fn whole(ui: &mut Ui, cx: &Cx<'_>, id: &str) {
+pub(super) fn whole(ui: &mut Ui, cx: &Cx<'_>, id: &str) {
     let t = cx.t;
     let font = |size| FontId::new(size, FontFamily::Monospace);
     let digit = ui.fonts_mut(|f| f.glyph_width(&font(t.look.figure), '3')) / t.look.figure;
@@ -107,11 +108,18 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
     }
 }
 
+/// The name of a computer kept without a network: no node runs there that says it.
+fn unsaid(cx: &Cx<'_>) -> Option<Name> {
+    let id = cx.snap.names.own.first().filter(|_| cx.snap.offline)?.clone();
+    let threes = u8::try_from(id.bytes().take_while(|b| *b == b'3').count()).unwrap_or(u8::MAX);
+    Some(Name { id, threes, own: true, ..Name::default() })
+}
+
 /// The card, over the node's state.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
     // The first is the name; the others are its nodes ([`super::nodes`]).
-    let own = cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.own).cloned());
+    let own = cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.own).cloned()).or_else(|| unsaid(cx));
     ui.add_space(f32::from(t.look.card_x));
     widgets::card(ui, &t, |ui| {
         if let Some(n) = own {
@@ -120,12 +128,18 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
             ui.add_space(14.0);
             divider(ui, &t);
         }
-        if cx.has("tags") {
+        if cx.has("tags") && !cx.snap.offline {
             super::tag::rows(ui, cx);
         }
-        super::nodes::door(ui, cx);
+        if !cx.snap.offline {
+            super::nodes::door(ui, cx);
+        }
+        super::files::door(ui, cx);
         super::moving::door(ui, cx);
-        super::backup::door(ui, cx);
+        // Where the backup is on the other computer only, there is none to show here.
+        if !super::apart::away(ui, cx) || matches!(cx.snap.backup, Some(Place::Computer | Place::Folder)) {
+            super::backup::door(ui, cx);
+        }
         super::away::rows(ui, cx);
     });
     super::plugins::name_trouble(ui, cx);

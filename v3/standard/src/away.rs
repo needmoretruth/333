@@ -8,6 +8,7 @@
 //! that was cut short is taken back: the name before it is the name again. Nothing is
 //! moved while the node runs.
 
+use crate::status::Name;
 use n333_modkit::way::{self, Way};
 use n333_modkit::{kept, os};
 use n333_run_std::{Home, Settings, prayers};
@@ -26,8 +27,10 @@ const UNMADE: &str = "unmade";
 /// What of a home belongs to its name: the name itself first, for without it the
 /// rest is no one's. The keys of its onion address are among it, and the address: the
 /// same one under two names says they are one. So are its letters: answered under
-/// another name, they say the same.
-const OF_A_NAME: [&str; 8] = ["identities", "journal", "backup", "prayers", "modules/arti/state", "modules/arti/onion", "modules/tor", "modules/mail"];
+/// another name, they say the same. A name kept without a network stays so wherever it
+/// goes (`offline`), and the names it prays for from a file go with it.
+const OF_A_NAME: [&str; 10] =
+    ["identities", "offline", "journal", "backup", "prayers", "modules/arti/state", "modules/arti/onion", "modules/tor", "modules/mail", "modules/offline"];
 
 /// How a name connected when it was put away.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,6 +93,19 @@ impl Names {
             before = Some(now);
         }
         Self { own: ids(home), away, before }
+    }
+
+    /// These names as the running node says them in `said`. A name whose keys are on
+    /// the user's other computer moves without its file here: the node goes on under
+    /// the new name, and the file has the one before it.
+    #[must_use]
+    pub fn as_said(&self, said: &[Name]) -> Option<Self> {
+        let now = |id: &String| {
+            let runs = said.iter().any(|n| n.own && n.id == *id);
+            said.iter().find(|n| !runs && n.own && n.was.contains(id)).map_or_else(|| id.clone(), |n| n.id.clone())
+        };
+        let own: Vec<String> = self.own.iter().map(now).collect();
+        (own != self.own).then(|| Self { own, ..self.clone() })
     }
 
     /// The way back, while the name that went directly is still here.
@@ -293,6 +309,16 @@ mod tests {
     use n333_engine::Local;
     use std::collections::BTreeMap;
     use std::fs;
+
+    #[test]
+    fn a_name_moved_by_the_other_computer_goes_by_the_new_one() {
+        let names = Names { own: vec!["333a".into(), "333c".into()], ..Names::default() };
+        let said = |id: &str, was: &[&str]| Name { id: id.into(), own: true, was: was.iter().map(|w| (*w).to_string()).collect(), ..Name::default() };
+        let moved = names.as_said(&[said("333b", &["333a"]), said("333c", &[])]).unwrap();
+        assert_eq!(moved.own, ["333b", "333c"]);
+        assert_eq!(moved.as_said(&[said("333b", &["333a"]), said("333c", &[])]), None);
+        assert_eq!(names.as_said(&[]), None, "a node that has not said anything yet");
+    }
 
     /// What a node leaves of the name made of `seed`, each file saying whose it is.
     fn fill(h: &Path, seed: u8) -> String {

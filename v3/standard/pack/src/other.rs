@@ -7,12 +7,13 @@ use std::process::Command;
 
 /// The official modules every package carries: update, archive, meet, arti
 /// (Tor built in), esp32 (a board on the USB cable), share (a whole copy of 333
-/// to hand on, and the Scripture) and mail (the letters). Standard installs all
+/// to hand on, and the Scripture) mail (the letters) and offline
+/// (names whose keys are on a computer without the internet). Standard installs all
 /// but the update notifier switched off: a node with a Tor module on connects
 /// only through it, so turning it on is the user's choice, made after the
 /// warning where Tor is blocked. 333-mod-tor needs a tor program and stays for
 /// those who install one.
-const MODULES: [&str; 7] = ["update", "archive", "meet", "arti", "esp32", "share", "mail"];
+const MODULES: [&str; 8] = ["update", "archive", "meet", "arti", "esp32", "share", "mail", "offline"];
 
 /// The board firmware images the ESP32 module writes: headless and with the
 /// screen, each whole and as the app alone.

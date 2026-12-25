@@ -23,7 +23,7 @@ use n333_msg::{Crossing, Item, Proof, bound, open_canonical, proofs, seal_proofs
 use n333_wire::{Identity, Inception, Kind, encode};
 
 /// The storage key of the document a local identity's crossing made.
-fn crossed_key(id: &Identity) -> alloc::string::String {
+pub(crate) fn crossed_key(id: &Identity) -> alloc::string::String {
     alloc::format!("crossed-{id}")
 }
 
@@ -130,10 +130,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// `local` under the documents its crossings made (a restart).
     pub(crate) fn reopen_crossed(&self, mut local: Local) -> Local {
         for doc in self.crossed_documents(&local.id) {
-            let Some(next) = local.reopen(doc) else {
-                break;
-            };
-            local = next;
+            // A move made where the keys are now leaves this copy of them silent.
+            local = local.follow(doc);
         }
         local
     }
@@ -243,7 +241,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     }
 
     /// Local identity `i` goes on as `next`.
-    fn rename_local(&mut self, i: usize, next: Local) {
+    pub(crate) fn rename_local(&mut self, i: usize, next: Local) {
         let new = next.id;
         let Some(slot) = self.locals.get_mut(i) else {
             return;

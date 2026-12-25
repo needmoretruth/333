@@ -30,7 +30,7 @@ fn from() -> Id {
 
 /// The way to the page, a row of the name's card; while a new name is looked for it
 /// says so.
-pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
+pub(super) fn door(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     if cx.snap.names.own.is_empty() {
         return;
@@ -49,7 +49,8 @@ pub(super) fn door(ui: &mut Ui, cx: &Cx<'_>) {
         |ui| quiet_button(ui, &t, tr(lang, "move.open")).clicked(),
     );
     if pressed {
-        pages::open(ui, Page::Move);
+        // Where the backup is on the other computer, that one signs the move.
+        pages::open(ui, if super::apart::away(ui, cx) { Page::Apart } else { Page::Move });
     }
     manual::under(ui, cx, "move.title");
 }

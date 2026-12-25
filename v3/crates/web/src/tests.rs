@@ -60,7 +60,8 @@ fn records(json: &str) -> Vec<[usize; 3]> {
 /// a Hello of that epoch and a leaf that hashes down to the document's anchor.
 #[test]
 fn a_kit_holds_records_ahead_and_every_epoch_s_leaf() {
-    let made = kit::make([3; 32], NET, genesis(), &["10.33.0.11:3333".into()], NOW, 200, &mut Web(Counted)).unwrap();
+    let to = kit::Making { net: NET, genesis: genesis(), contacts: &["10.33.0.11:3333".into()], now: NOW, count: 200 };
+    let made = kit::make([3; 32], &to, &mut Web(Counted)).unwrap();
     let (json, bin) = (&made.json, &made.bin);
     let (first, count, table, frames) = (field(json, "first") as u64, field(json, "count"), field(json, "table"), field(json, "frames"));
     assert_eq!((first, count), (NOW / u64::from(NET), 200));
