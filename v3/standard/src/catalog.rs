@@ -505,15 +505,32 @@ pub fn rough(lang: Lang, s: u64) -> String {
     }
 }
 
-/// A span of time to the second, from the largest part that is not zero ("2 hours 14 min
-/// 33 s"). As the nano says it (`n333_run_std::naming`).
+/// A long span known only roughly, in its two largest units, as a person says it after
+/// "about": "1 year 3 months", "2 h 10 min". A share of the smaller unit would claim more
+/// than an average knows; from ten of the larger on that one says enough by itself.
 #[must_use]
-pub fn exact(lang: Lang, seconds: f64) -> String {
-    let parts = n333_run_std::naming::parts(seconds.max(1.0));
-    let from = parts.iter().position(|p| *p > 0).unwrap_or(4);
-    let units = ["time.y", "time.d", "time.hours", "time.m", "time.s"];
-    let said = parts.iter().zip(units).skip(from).map(|(n, unit)| say(lang, unit, &[&count(lang, *n)]));
-    said.collect::<Vec<_>>().join(if lang.spaced() { " " } else { "" })
+pub fn span(lang: Lang, seconds: f64) -> String {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a span shown to a person")]
+    let near = |unit: f64| (seconds / unit).round() as u64;
+    let two = |larger: (&str, u64), smaller: (&str, u64)| {
+        let of = |(unit, n): (&str, u64)| say(lang, unit, &[&count(lang, n)]);
+        let small = Some(smaller).filter(|(_, n)| *n > 0 && larger.1 < 10).map(of);
+        [Some(of(larger)), small].into_iter().flatten().collect::<Vec<_>>().join(if lang.spaced() { " " } else { "" })
+    };
+    if seconds < 7200.0 {
+        return rough(lang, near(1.0).max(1));
+    }
+    // Minutes by ten: an hour and 47 of them is no better known than an hour and 50.
+    let tens = near(600.0);
+    if tens < 24 * 6 {
+        return two(("time.hours", tens / 6), ("time.m", tens % 6 * 10));
+    }
+    let hours = near(3600.0);
+    if hours < 60 * 24 {
+        return two(("time.d", hours / 24), ("time.hours", hours % 24));
+    }
+    let months = near(2_629_800.0);
+    if months < 12 { say(lang, "time.months", &[&months.to_string()]) } else { two(("time.y", months / 12), ("time.months", months % 12)) }
 }
 
 /// Bytes as every NMT product writes a size (`~/nmt/ui/lang/format.ts`,

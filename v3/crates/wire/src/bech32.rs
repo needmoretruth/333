@@ -13,6 +13,9 @@ use alloc::vec::Vec;
 /// FROZEN: the bech32 alphabet (BIP 173).
 const ALPHABET: &[u8; 32] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
+/// The same as text, for whoever looks at what was typed character by character.
+pub(crate) const LETTERS: &str = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+
 /// FROZEN: the bech32m checksum constant (BIP 350).
 const BECH32M: u32 = 0x2bc8_30a3;
 

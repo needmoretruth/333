@@ -39,6 +39,7 @@ backup.other = That backup is for another name. This node's name:\n{}
 restore.looking = Looking for your name on the network. This takes a few minutes at most.
 restore.found = Found {} of its nodes. Waiting a little for the rest.
 restore.not_found = No node of this backup's name was found on the network. Check the backup and the network settings, or try again later: a name never recognised as a believer or already retired cannot be found.
+restore.quit = The search ended. Nothing changed.
 restore.done = {} runs again on this computer, with all {} of its nodes. Your backup moved them to a new key: a copy of the lost folder stops counting as other nodes hear of it, and so do nodes of it on other computers until you copy it there again (node copy).\nRun `333-nano start`.
 restore.done_moved = {} runs again on this computer as {}, with all {} of its nodes. Your backup moved it to a new key and a new name: other nodes carry what they saw of the old name over to the new one, and a copy of the lost folder stops counting as they hear of it.\nRun `333-nano start`.
 restore.offline = {} signs on this computer from now on, with a new key. Its earlier key stops counting once a node hears of this one.

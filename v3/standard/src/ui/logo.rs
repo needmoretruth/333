@@ -111,7 +111,7 @@ pub fn lockup(ui: &mut Ui, t: &Tokens, maker: &str, name: &str) -> Option<Mark> 
     }
     // As high as anything that is pressed, around the line in its middle.
     let tall = line.center().y - 22.0..=line.center().y + 22.0;
-    let mut press = |mark: Mark, x: std::ops::RangeInclusive<f32>, label: &str| {
+    let press = |mark: Mark, x: std::ops::RangeInclusive<f32>, label: &str| {
         let r = ui.interact(Rect::from_x_y_ranges(x, tall.clone()), Id::unique(("lockup", mark == Mark::Maker)), Sense::click());
         r.widget_info(|| egui::WidgetInfo::labeled(if mark == Mark::Maker { egui::Role::Link } else { egui::Role::Button }, true, label));
         let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);

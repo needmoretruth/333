@@ -83,7 +83,7 @@ impl Worker {
     /// Opens a window on the empty home: its first screen.
     fn open_again(&self) {
         if let Some(me) = os::this_program() {
-            let _ = os::apart(Command::new(me).arg("--home").arg(&self.home.dir).arg("--nano").arg(&self.nano)).spawn();
+            let _ = os::apart(crate::second::next(Command::new(me).arg("--home").arg(&self.home.dir).arg("--nano").arg(&self.nano))).spawn();
         }
     }
 }

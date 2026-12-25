@@ -32,7 +32,7 @@ mod tests {
     }
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 266] = [
+    const KEYS: [&str; 267] = [
         "enter.offline",
         "restore.offline",
         "module.never",
@@ -98,6 +98,7 @@ mod tests {
         "restore.looking",
         "restore.found",
         "restore.not_found",
+        "restore.quit",
         "restore.done",
         "restore.done_moved",
         "rotate.moved",

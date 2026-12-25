@@ -25,6 +25,7 @@ pub mod prefs;
 pub mod programs;
 pub mod reset;
 pub mod screen;
+pub mod second;
 pub mod status;
 pub mod ui;
 pub mod update;

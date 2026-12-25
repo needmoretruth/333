@@ -19,7 +19,7 @@ use crate::link::{Node, Order};
 use crate::status::Round;
 use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{self, Item, Tile, Work, button, card, divider, option, para, quiet_button};
+use crate::ui::widgets::{self, Item, Tile, Work, button, card, divider, para, quiet_button};
 use egui::{Id, RichText, Ui};
 use n333_modkit::way::{State, Way};
 
@@ -29,6 +29,11 @@ enum Kind {
     Direct,
     Tor,
     Vpn,
+}
+
+/// Whether a way is picked on the first screen, whole or not.
+pub(super) fn touched(ui: &Ui) -> bool {
+    ui.data(|d| d.get_temp::<Option<Kind>>(kind_id(FIRST))).flatten().is_some()
 }
 
 /// What the user asked for with the choices so far.
@@ -84,34 +89,27 @@ const WAYS: [(Kind, &str, &str, &str); 3] = [
     (Kind::Vpn, "way.vpn", "way.vpn.about", "shield"),
 ];
 
-/// The three choices of the first run under `key`, each with what it asks under it;
-/// `save` is the catalogue key of the bridge page's button.
-fn choices(ui: &mut Ui, cx: &Cx<'_>, key: &str, save: &str) -> Asked {
+/// The three choices of the first run, beside each other where there is room, and under
+/// them what the picked one asks.
+fn choices(ui: &mut Ui, cx: &Cx<'_>) -> Asked {
     let (lang, t) = (cx.lang, cx.t);
-    let id = kind_id(key);
+    let id = kind_id(FIRST);
     let mut kind: Option<Kind> = ui.data(|d| d.get_temp::<Option<Kind>>(id)).flatten();
-    let mut asked = Asked::Nothing;
-    for (k, name, about, _) in WAYS {
-        if k == Kind::Tor && !has_tor(cx) {
-            continue;
-        }
-        if option(ui, &t, tr(lang, name), tr(lang, about), kind == Some(k)).clicked() && kind != Some(k) {
-            kind = Some(k);
-            tor::close(ui, key);
-        }
-        ui.add_space(tokens::GAP);
-        if kind != Some(k) {
-            continue;
-        }
-        let from = ui.cursor().top();
-        asked = details(ui, cx, key, k, save);
-        // Something came under it: the next choice stands clear of that too.
-        if ui.cursor().top() > from {
-            ui.add_space(tokens::GAP);
-        }
+    let tiles = WAYS.map(|(k, name, about, icon)| {
+        let there = k != Kind::Tor || has_tor(cx);
+        Tile { icon, name: tr(lang, name), about: tr(lang, if there { about } else { "way.tor.missing" }), tag: "", picked: kind == Some(k), enabled: there }
+    });
+    let (pressed, _) = widgets::tiles(ui, &t, if ui.available_width() >= THREE { 3 } else { 1 }, &tiles);
+    if let Some((k, ..)) = pressed.and_then(|n| WAYS.get(n)).filter(|(k, ..)| kind != Some(*k)) {
+        kind = Some(*k);
+        tor::close(ui, FIRST);
     }
     ui.data_mut(|d| d.insert_temp(id, kind));
-    asked
+    let Some(k) = kind else { return Asked::Nothing };
+    if k != Kind::Direct {
+        ui.add_space(tokens::GAP);
+    }
+    details(ui, cx, FIRST, k, "first.bridge.save")
 }
 
 /// What the way `kind` asks before it can be taken: a bridge, or which VPN.
@@ -149,12 +147,12 @@ fn which_vpn(ui: &mut Ui, cx: &Cx<'_>, key: &str) -> Asked {
 /// taken, and a user who picked Tor or a VPN would go in directly.
 pub(super) fn first(ui: &mut Ui, cx: &Cx<'_>, making: bool) -> Asked {
     section_explained(ui, cx, /* i */ "way.title");
-    para(ui, &cx.t, tr(cx.lang, if making { "way.making" } else { "way.first" }));
-    ui.add_space(12.0);
+    para(ui, &cx.t, tr(cx.lang, if making && super::name::busy(cx) { "way.making" } else { "way.first" }));
+    ui.add_space(14.0);
     if making {
         begun(ui, cx);
     }
-    ui.add_enabled_ui(!making, |ui| choices(ui, cx, FIRST, "first.bridge.save")).inner
+    ui.add_enabled_ui(!making, |ui| choices(ui, cx)).inner
 }
 
 const fn kind_of(pick: &Pick) -> Kind {
@@ -179,10 +177,15 @@ fn begun(ui: &Ui, cx: &Cx<'_>) {
     tor::close(ui, FIRST);
 }
 
-/// Nothing is picked in the first run yet. A VPN that is off is picked without
-/// being whole, and says so itself.
-pub(super) fn untouched(ui: &Ui) -> bool {
-    ui.data(|d| d.get_temp::<Option<Kind>>(kind_id(FIRST))).flatten().is_none()
+/// The key of what the first run still waits for before it can begin, `asked` being what
+/// the choices came to.
+pub(super) fn missing(ui: &Ui, asked: &Asked) -> &'static str {
+    match (ui.data(|d| d.get_temp::<Option<Kind>>(kind_id(FIRST))).flatten(), asked) {
+        (None, _) => "first.pick",
+        (Some(Kind::Vpn), _) => "first.pick.vpn",
+        (_, Asked::Panel) => "first.pick.bridge",
+        _ => "",
+    }
 }
 
 /// What others see once the node leaves the way it goes now for `to`: the title
@@ -446,7 +449,6 @@ fn stood(ui: &mut Ui, cx: &mut Cx<'_>, stage: &Stage) {
         s if s.alarm() == Some(true) => Work::Failed,
         _ => Work::Note,
     };
-    let under = if let Stage::Failed(why) = stage { super::apply::why_off(lang, why, &cx.snap.settings) } else { under };
     let go = press.as_ref().map_or("", |(key, _)| tr(lang, key));
     if widgets::stand(ui, &t, how, &title, &under, go)
         && let Some((_, order)) = press

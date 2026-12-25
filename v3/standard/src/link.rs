@@ -231,7 +231,7 @@ impl Link {
         let home = Home::new(home);
         // A change of the name that was cut short with the window, not one another
         // window is making.
-        if !n333_modkit::update::window_open(&home.dir) {
+        if crate::second::ours() || !n333_modkit::update::window_open(&home.dir) {
             let _ = crate::away::undo(&home.dir);
         }
         // Known before the first frame: a window that is about to start its node
@@ -270,6 +270,12 @@ impl Link {
     #[must_use]
     pub fn snapshot(&self) -> Snapshot {
         self.shared.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// A way to hand it orders from elsewhere.
+    #[must_use]
+    pub fn orders(&self) -> Sender<Order> {
+        self.orders.clone()
     }
 
     /// Hands the thread an order.
@@ -597,7 +603,7 @@ impl Worker {
         let settings = self.home.settings().unwrap_or_default();
         let way = n333_modkit::way::state(&self.home.dir).ok();
         let backup = kept::place(&self.home.dir);
-        self.window = self.window.take().or_else(|| crate::update::hold_window(&self.home.dir));
+        self.window = self.window.take().or_else(crate::second::held).or_else(|| crate::update::hold_window(&self.home.dir));
         let contacts = settings.contacts.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
         let (has_identity, offline) = (named(&self.home), self.home.offline());
         let over = self.over(status.is_some());

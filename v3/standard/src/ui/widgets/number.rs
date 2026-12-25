@@ -2,7 +2,7 @@
 
 use crate::ui::fonts::strong;
 use crate::ui::tokens::Tokens;
-use egui::{Align, FontId, Id, Response, TextEdit, Ui, vec2};
+use egui::{Align2, FontId, Id, Response, TextEdit, Ui, vec2};
 use std::ops::RangeInclusive;
 
 /// How wide the field of a number is.
@@ -16,8 +16,7 @@ pub fn number(ui: &mut Ui, t: &Tokens, id: Id, label: &str, value: &mut u32, mos
     let edit = TextEdit::singleline(&mut text)
         .id(id)
         .font(FontId::new(t.look.section + 2.0, strong()))
-        .horizontal_align(Align::Center)
-        .vertical_align(Align::Center)
+        .align(Align2::CENTER_CENTER)
         .desired_width(WIDE)
         .margin(vec2(6.0, 8.0))
         .min_size(vec2(WIDE, t.look.control));

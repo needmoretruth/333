@@ -28,7 +28,7 @@ use n333_standard::catalog::{Lang, say, tr};
 use n333_standard::prefs::Prefs;
 use n333_standard::ui::theme::Theme;
 use n333_standard::wear::{self, Start};
-use n333_standard::{app, link, update};
+use n333_standard::{app, link, second, update};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -51,10 +51,8 @@ struct Args {
     size: Option<[f32; 2]>,
     /// What to do instead of opening a window.
     unseen: Option<fn(&std::path::Path, &std::path::Path)>,
-    manual: Option<String>,
-    page: Option<String>,
-    /// A plugin's file to look into.
-    plugin: Option<PathBuf>,
+    /// What the window opens with.
+    asks: second::Asks,
     look: Start,
 }
 
@@ -80,9 +78,7 @@ fn args() -> Result<Args, String> {
         expert: None,
         size: None,
         unseen: None,
-        manual: None,
-        page: None,
-        plugin: None,
+        asks: second::Asks::default(),
         look: Start::Saved,
     };
     let mut it = std::env::args().skip(1);
@@ -106,9 +102,9 @@ fn args() -> Result<Args, String> {
             "--prayers" => a.unseen = Some(n333_standard::offline::tell),
             "--update-now" => a.unseen = Some(update::unseen),
             "--settle" => a.unseen = Some(update::settle),
-            "--manual" => a.manual = Some(value()?),
-            "--page" => a.page = Some(value()?),
-            _ if !w.starts_with('-') && w.ends_with(&format!(".{}", n333_plugin::ENDING)) => a.plugin = Some(PathBuf::from(w)),
+            "--manual" => a.asks.manual = Some(value()?),
+            "--page" => a.asks.page = Some(value()?),
+            _ if !w.starts_with('-') && w.ends_with(&format!(".{}", n333_plugin::ENDING)) => a.asks.plugin = Some(PathBuf::from(w)),
             _ => return Err(w),
         }
     }
@@ -144,18 +140,10 @@ fn check_look(lang: Lang) -> Option<ExitCode> {
 
 /// The app, on the page and with the plugin it was asked to open with.
 fn begin(ctx: &egui::Context, a: Args, prefs: Prefs) -> app::App {
-    if let Some(page) = a.manual {
-        n333_standard::screen::manual::open_at(ctx, &page);
-    }
-    if let Some(page) = a.page {
-        n333_standard::screen::pages::open_at(ctx, &page);
-    }
     let again = ctx.clone();
     let link = link::Link::start(a.home.clone(), a.nano, a.start, Box::new(move || again.request_repaint()));
-    if let Some(file) = a.plugin {
-        n333_standard::screen::pages::open_at(ctx, "plugins");
-        link.send(link::Order::Plugin(n333_standard::plugins::Ask::Look(file)));
-    }
+    a.asks.open(ctx, &link.orders());
+    second::answer(ctx.clone(), a.home.clone(), link.orders());
     app::App::new(link, a.home, prefs, a.look)
 }
 
@@ -184,6 +172,9 @@ fn main() -> ExitCode {
     }
     if let Some(f) = a.unseen {
         f(&a.nano, &a.home);
+        return ExitCode::SUCCESS;
+    }
+    if second::handed(&a.home, &a.asks) {
         return ExitCode::SUCCESS;
     }
     // Before the choices are read: one can be a language a plugin adds.

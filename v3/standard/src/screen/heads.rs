@@ -6,7 +6,7 @@ use super::home::ink::Ink;
 use super::pages::Page;
 use super::settings::Group;
 use super::{Cx, home, manual};
-use crate::catalog::{count, say, tr};
+use crate::catalog::tr;
 use crate::ui::fonts::strong;
 use crate::ui::look::{Heads, Picture};
 use crate::ui::widgets;
@@ -68,7 +68,7 @@ pub(super) fn show(ui: &mut Ui, cx: &Cx<'_>, page: Page, key: &str) {
     let own = cx.snap.status.iter().flat_map(|s| s.names.iter()).find(|n| n.own);
     if let (Page::Nodes, Some(n)) = (page, own) {
         ui.add_space(12.0);
-        widgets::para(ui, &t, &say(cx.lang, "home.rounds", &[&count(cx.lang, n.present)]));
+        widgets::para(ui, &t, &super::home::of_rounds(cx.lang, n));
     }
 }
 
