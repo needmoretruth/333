@@ -1,8 +1,9 @@
 //! The download: the one button for the visitor's computer, what to do once the file
 //! is down, every other file, and the links that open a chat AI with the question.
 //!
-//! Every link goes straight to a file of the latest release, whose names carry no
-//! version (the packaging workflow names them so), never to the release's page.
+//! Every link goes straight to a file of the release [`version`] says, under its name
+//! with the version in (the packaging workflow attaches them so), never to the
+//! release's page.
 
 use std::fmt::Write as _;
 
@@ -13,40 +14,62 @@ use super::visitor::{Package, System, Visitor};
 use crate::site::Language;
 use crate::words::Speaker;
 
-/// Where the latest release's files are, each by its name.
-pub(crate) const LATEST: &str = "https://github.com/needmoretruth/333/releases/latest/download/";
+/// The release the page gives, written once that release is public.
+pub(crate) fn version() -> &'static str {
+    include_str!("../../../../site/released.txt").trim()
+}
+
+/// Where the files of that release are, each by its name.
+pub(crate) fn release() -> String {
+    format!(
+        "https://github.com/needmoretruth/333/releases/download/v{}/",
+        version()
+    )
+}
 
 /// One file of 333 Standard: who it is for (a message key) and its name.
 struct File {
     /// The message naming the computer it is for.
     computer: &'static str,
-    /// The file's name in the release.
-    name: &'static str,
+    /// The file's name in the release, `{v}` standing for the version.
+    named: &'static str,
+}
+
+impl File {
+    /// Its name in the release the page gives.
+    fn name(&self) -> String {
+        self.named.replace("{v}", version())
+    }
+
+    /// Where it is.
+    fn link(&self) -> String {
+        format!("{}{}", release(), self.name())
+    }
 }
 
 const WINDOWS: File = File {
     computer: "start-row-windows",
-    name: "333-Standard-windows-x86_64-setup.exe",
+    named: "333-Standard-{v}-windows-x86_64-setup.exe",
 };
 const MAC_SILICON: File = File {
     computer: "start-row-macos-aarch64",
-    name: "333-Standard-macos-aarch64.dmg",
+    named: "333-Standard-{v}-macos-aarch64.dmg",
 };
 const MAC_INTEL: File = File {
     computer: "start-row-macos-x86_64",
-    name: "333-Standard-macos-x86_64.dmg",
+    named: "333-Standard-{v}-macos-x86_64.dmg",
 };
 const DEB: File = File {
     computer: "start-row-ubuntu",
-    name: "333-standard_amd64.deb",
+    named: "333-standard_{v}_amd64.deb",
 };
 const RPM: File = File {
     computer: "start-row-fedora",
-    name: "333-standard-x86_64.rpm",
+    named: "333-standard-{v}-x86_64.rpm",
 };
 const ARCH: File = File {
     computer: "start-row-arch",
-    name: "333-standard-x86_64.pkg.tar.zst",
+    named: "333-standard-{v}-x86_64.pkg.tar.zst",
 };
 
 /// Every file of 333 Standard, in the order the page lists them.
@@ -72,7 +95,7 @@ fn install_command(package: Package) -> String {
     };
     format!(
         r#"sudo {installer} "$(xdg-user-dir DOWNLOAD)/{}""#,
-        file.name
+        file.name()
     )
 }
 
@@ -123,8 +146,9 @@ fn get(system: System, words: &Speaker<'_>) -> String {
     let button = |out: &mut String, file: &File, label: &str| {
         let _ = write!(
             out,
-            r#"<a class="nmt-btn" data-size="xl" href="{LATEST}{name}">{label}</a><p class="get-file">{name}</p>"#,
-            name = file.name,
+            r#"<a class="nmt-btn" data-size="xl" href="{link}">{label}</a><p class="get-file">{name}</p>"#,
+            link = file.link(),
+            name = file.name(),
             label = plain(words, label),
         );
     };
@@ -135,9 +159,9 @@ fn get(system: System, words: &Speaker<'_>) -> String {
             // browser can tell, and the other one is always one link away.
             let _ = write!(
                 out,
-                r#"<a class="nmt-btn" data-size="xl" href="{LATEST}{silicon}" data-mac-swap="{LATEST}{intel}">{label}</a><p class="get-file" data-mac-swap="{intel_note}">{silicon_note}</p><p class="get-alt"><a href="{LATEST}{intel}" data-mac-swap="{LATEST}{silicon}" data-mac-text="{silicon_link}">{intel_link}</a></p>"#,
-                silicon = MAC_SILICON.name,
-                intel = MAC_INTEL.name,
+                r#"<a class="nmt-btn" data-size="xl" href="{silicon}" data-mac-swap="{intel}">{label}</a><p class="get-file" data-mac-swap="{intel_note}">{silicon_note}</p><p class="get-alt"><a href="{intel}" data-mac-swap="{silicon}" data-mac-text="{silicon_link}">{intel_link}</a></p>"#,
+                silicon = MAC_SILICON.link(),
+                intel = MAC_INTEL.link(),
                 label = plain(words, "get-mac"),
                 intel_note = plain(words, "get-mac-intel-note"),
                 silicon_note = plain(words, "get-mac-silicon-note"),
@@ -159,8 +183,8 @@ fn get(system: System, words: &Speaker<'_>) -> String {
                 let (file, _) = package(which);
                 let _ = write!(
                     out,
-                    r#"<a class="nmt-btn" data-variant="secondary" data-size="lg" href="{LATEST}{}" data-distro="{}">{}</a>"#,
-                    file.name,
+                    r#"<a class="nmt-btn" data-variant="secondary" data-size="lg" href="{}" data-distro="{}">{}</a>"#,
+                    file.link(),
                     distro(which),
                     plain(words, file.computer)
                 );
@@ -281,8 +305,9 @@ fn files(words: &Speaker<'_>) -> String {
     for file in FILES {
         let _ = write!(
             out,
-            r#"<li><a class="nmt-card" data-pad="sm" href="{LATEST}{name}"><span class="nmt-card-title">{computer}</span><p>{name}</p></a></li>"#,
-            name = file.name,
+            r#"<li><a class="nmt-card" data-pad="sm" href="{link}"><span class="nmt-card-title">{computer}</span><p>{name}</p></a></li>"#,
+            link = file.link(),
+            name = file.name(),
             computer = words.word(file.computer),
         );
     }
@@ -323,13 +348,13 @@ mod tests {
             let html = get(system, &english);
             hrefs(&html).first().map(|href| (*href).to_owned())
         };
-        let file = |name: &str| Some(format!("{LATEST}{name}"));
-        assert_eq!(first(System::Windows), file(WINDOWS.name));
-        assert_eq!(first(System::Mac), file(MAC_SILICON.name));
-        assert_eq!(first(System::Linux(Some(Package::Rpm))), file(RPM.name));
-        assert_eq!(first(System::Linux(Some(Package::Deb))), file(DEB.name));
-        assert_eq!(first(System::Linux(Some(Package::Arch))), file(ARCH.name));
-        assert_eq!(first(System::Linux(None)), file(DEB.name));
+        let file = |file: &File| Some(file.link());
+        assert_eq!(first(System::Windows), file(&WINDOWS));
+        assert_eq!(first(System::Mac), file(&MAC_SILICON));
+        assert_eq!(first(System::Linux(Some(Package::Rpm))), file(&RPM));
+        assert_eq!(first(System::Linux(Some(Package::Deb))), file(&DEB));
+        assert_eq!(first(System::Linux(Some(Package::Arch))), file(&ARCH));
+        assert_eq!(first(System::Linux(None)), file(&DEB));
         for system in [
             System::Windows,
             System::Mac,
@@ -348,7 +373,7 @@ mod tests {
             assert!(!html.contains("releases/latest\""), "{html}");
             for href in hrefs(&html) {
                 assert!(
-                    href.starts_with(LATEST)
+                    href.starts_with(&release())
                         || href.starts_with('#')
                         || href.starts_with("/start")
                         || href.starts_with("/assets/ui/icons.svg#"),

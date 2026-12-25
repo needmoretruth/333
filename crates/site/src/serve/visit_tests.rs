@@ -9,7 +9,7 @@ use http_body_util::{BodyExt as _, Full};
 use hyper::body::Bytes;
 use hyper::{Request, StatusCode};
 
-use super::get_view::LATEST;
+use super::get_view::release;
 use super::routes::handle;
 use super::state::State;
 use crate::site::LANGUAGES;
@@ -89,8 +89,12 @@ async fn every_release_link_on_every_page_is_a_file() {
                     .filter_map(|rest| rest.split('"').next())
                 {
                     if link.contains("github.com/needmoretruth/333/releases") {
+                        // `SHA256SUMS` is asked for by its name alone.
+                        let latest =
+                            "https://github.com/needmoretruth/333/releases/latest/download/";
                         let name = link
-                            .strip_prefix(LATEST)
+                            .strip_prefix(&release())
+                            .or_else(|| link.strip_prefix(latest))
                             .unwrap_or_else(|| panic!("{path}: {link}"));
                         assert!(!name.is_empty() && !name.contains('/'), "{path}: {link}");
                         checked += 1;

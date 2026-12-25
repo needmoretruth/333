@@ -39,6 +39,17 @@ jobs:
           echo "$(echo "$line" | cut -d' ' -f6)  333-nano" | sha256sum -c -
           chmod +x 333-nano
           ./333-nano version
+      - name: The site gives the released installers
+        run: |
+          set -euo pipefail
+          page="$(curl -fsSL -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' https://the333.dev/start)"
+          links="$(echo "$page" | grep -oE 'https://github.com/needmoretruth/333/releases/download/[^"]+' | sort -u)"
+          version="$(cut -d' ' -f3 <<< "$(grep -E '^file 333-nano [^ ]+ x86_64-linux ' 333-manifest.txt)")"
+          for link in $links; do
+            case $link in */download/v"$version"/*) ;; *) echo "::error::the site gives $link, the release is $version"; exit 1 ;; esac
+            curl -fsSLI -o /dev/null "$link"; echo "ok $link"
+          done
+          [ -n "$links" ]
       - name: A new node enters and is connected within five minutes
         run: |
           set -u
