@@ -94,7 +94,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if running(cx, MOVE) {
         card(ui, &t, |ui| {
             ui.add_space(16.0);
-            if !name::searching(ui, cx, true) {
+            if !name::searching(ui, cx, false) {
                 para(ui, &t, tr(lang, "move.going"));
                 ui.add_space(12.0);
                 widgets::wait_run(ui, &t);

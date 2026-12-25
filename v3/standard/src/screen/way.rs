@@ -142,12 +142,35 @@ fn which_vpn(ui: &mut Ui, cx: &Cx<'_>, key: &str) -> Asked {
     asked
 }
 
-/// The three choices of the first run.
-pub(super) fn first(ui: &mut Ui, cx: &Cx<'_>) -> Asked {
+/// The three choices of the first run. While a name is `making` they show the way it
+/// was begun with and cannot be pressed: another picked now would be shown and not
+/// taken, and a user who picked Tor or a VPN would go in directly.
+pub(super) fn first(ui: &mut Ui, cx: &Cx<'_>, making: bool) -> Asked {
     section_explained(ui, cx, /* i */ "way.title");
-    para(ui, &cx.t, tr(cx.lang, "way.first"));
+    para(ui, &cx.t, tr(cx.lang, if making { "way.making" } else { "way.first" }));
     ui.add_space(12.0);
-    choices(ui, cx, FIRST, "first.bridge.save", |_, _| ())
+    if making {
+        begun(ui, cx);
+    }
+    ui.add_enabled_ui(!making, |ui| choices(ui, cx, FIRST, "first.bridge.save", |_, _| ())).inner
+}
+
+/// Picks the way the search under way was begun with, also when an earlier window began it.
+fn begun(ui: &Ui, cx: &Cx<'_>) {
+    let kept = std::fs::read_to_string(cx.home.join(crate::entry::SEARCH)).ok();
+    let Some(pick) = kept.as_deref().and_then(crate::entry::Entry::from_kept).map(|e| e.pick) else { return };
+    let kind = match &pick {
+        Pick::Direct => Kind::Direct,
+        Pick::Tor(_) => Kind::Tor,
+        Pick::Vpn(_) => Kind::Vpn,
+    };
+    ui.data_mut(|d| {
+        d.insert_temp(kind_id(FIRST), Some(kind));
+        if let Pick::Vpn(name) = pick {
+            d.insert_temp(vpn_id(FIRST), Some(vpn::Picked { name, looks_vpn: true }));
+        }
+    });
+    tor::close(ui, FIRST);
 }
 
 /// Nothing is picked in the first run yet. A VPN that is off is picked without
