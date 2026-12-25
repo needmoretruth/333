@@ -357,6 +357,30 @@ pub(super) fn doing_it(cx: &Cx<'_>) -> bool {
     looking(cx, What::App) || looking(cx, What::Plugins)
 }
 
+/// How long a look is shown at least, in seconds: one that fails at once would change
+/// nothing on the page, and the button would seem dead.
+const SHOWN: f64 = 0.8;
+
+fn asked_id(what: What) -> Id {
+    Id::unique(("look-asked", what.word()))
+}
+
+/// Remembers that the user asked for a look for `what` at this moment.
+pub(super) fn ask_look(ui: &Ui, cx: &mut Cx<'_>, what: What) {
+    let now = ui.input(|i| i.time);
+    ui.data_mut(|d| d.insert_temp(asked_id(what), now));
+    cx.orders.push(look(Some(what)));
+}
+
+/// Whether the look the user asked for was only just begun.
+pub(super) fn just_asked(ui: &Ui, what: What) -> bool {
+    let left = ui.data(|d| d.get_temp::<f64>(asked_id(what))).map_or(0.0, |at| at + SHOWN - ui.input(|i| i.time));
+    if left > 0.0 {
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+    }
+    left > 0.0
+}
+
 /// When the look at `checked` (Unix seconds) was.
 pub(super) fn since(lang: Lang, checked: u64) -> String {
     let since = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_secs()).saturating_sub(checked);
@@ -417,15 +441,17 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
     ui.add_space(12.0);
     let (busy, offered) = (cx.snap.update.busy(), offered(cx));
-    let (name, about) = (say(lang, "update.version", &[VERSION]), standing(cx));
+    let fresh = just_asked(ui, What::App);
+    let about = if fresh { tr(lang, "update.looking").to_string() } else { standing(cx) };
+    let name = say(lang, "update.version", &[VERSION]);
     widgets::card(ui, &t, |ui| {
         Item::new(&name).icon("refresh-cw").about(&about).with(ui, &t, |ui| {
             // From the right: what matters now stands at the end of the row.
             if offered && button(ui, &t, tr(lang, "update.now"), true, !busy).clicked() {
                 cx.orders.push(asks(Ask::Update));
             }
-            if button(ui, &t, tr(lang, "update.look"), false, !busy && !doing_it(cx)).clicked() {
-                cx.orders.push(look(Some(What::App)));
+            if button(ui, &t, tr(lang, "update.look"), false, !busy && !fresh && !doing_it(cx)).clicked() {
+                ask_look(ui, cx, What::App);
             }
         });
         if let Some(version) = found(cx) {

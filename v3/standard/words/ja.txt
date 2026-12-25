@@ -945,7 +945,6 @@ update.allowing = 自動更新の設定を変えています
 update.opening = 333を開いています
 update.done = 333が版{}になりました
 update.gone_back = 333が版{}に戻りました
-update.section = 更新
 update.tell.about = 1日に一度確かめて、新しい版があればお知らせします。
 update.tell.open = 333を開くと更新できます。
 update.open.window = 333を開く

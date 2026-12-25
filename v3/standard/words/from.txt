@@ -953,7 +953,6 @@ update.allowing = Changing automatic installs
 update.opening = Opening 333
 update.done = 333 is now version {}
 update.gone_back = 333 is back at version {}
-update.section = Updates
 update.tell.about = Looks once a day and tells you when there is one.
 update.tell.open = Open 333 to update.
 update.open.window = Open 333

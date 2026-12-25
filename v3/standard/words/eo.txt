@@ -945,7 +945,6 @@ update.allowing = Ŝanĝas la aŭtomatan instaladon
 update.opening = Malfermas 333
 update.done = 333 nun estas versio {}
 update.gone_back = 333 denove estas versio {}
-update.section = Ĝisdatigoj
 update.tell.about = Rigardas unufoje tage kaj sciigas vin, kiam estas nova.
 update.tell.open = Malfermu 333 por ĝisdatigi.
 update.open.window = Malfermi 333

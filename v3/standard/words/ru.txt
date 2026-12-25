@@ -945,7 +945,6 @@ update.allowing = Меняется автоматическая установк
 update.opening = 333 открывается
 update.done = Теперь у вас 333 версии {}
 update.gone_back = 333 снова версии {}
-update.section = Обновления
 update.tell.about = Проверяет раз в день и сообщает, когда выходит новая версия.
 update.tell.open = Откройте 333, чтобы обновить.
 update.open.window = Открыть 333

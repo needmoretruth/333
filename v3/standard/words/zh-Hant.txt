@@ -945,7 +945,6 @@ update.allowing = 正在變更自動安裝
 update.opening = 正在打開 333
 update.done = 333 現在是版本 {}
 update.gone_back = 333 已恢復到版本 {}
-update.section = 更新
 update.tell.about = 每天檢查一次，有新版本時通知你。
 update.tell.open = 打開 333 進行更新。
 update.open.window = 打開 333
