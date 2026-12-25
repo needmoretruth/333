@@ -7,8 +7,10 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-/// A window that ends faster than a hand could close it never opened.
-const TOO_FAST: Duration = Duration::from_millis(400);
+/// A window that ends this fast most likely never opened: on a busy computer without one
+/// the failure alone took longer than 400 ms, and the button seemed to do nothing. Whoever
+/// closed a real one this fast sees a field for the path, which is no harm.
+const TOO_FAST: Duration = Duration::from_secs(2);
 
 /// What came of the window asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
