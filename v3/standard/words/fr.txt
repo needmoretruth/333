@@ -273,7 +273,6 @@ set.caps.value = {} en tout, {} par nœud
 set.fixed = Fixe
 set.apply = Appliquer et redémarrer
 set.undo = Annuler les changements
-set.apply.note = Le nœud redémarre pour les utiliser.
 set.bad_number = Un nombre de {} à {}
 set.bad_address = Une adresse par ligne, au format IP:PORT
 error.command = {} : {}

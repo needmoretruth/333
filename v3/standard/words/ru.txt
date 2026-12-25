@@ -273,7 +273,6 @@ set.caps.value = всего {}, на узел {}
 set.fixed = Постоянно
 set.apply = Применить и перезапустить
 set.undo = Отменить изменения
-set.apply.note = Чтобы их применить, узел перезапустится.
 set.bad_number = Число от {} до {}
 set.bad_address = По одному адресу в строке, в виде IP:PORT
 error.command = {}: {}

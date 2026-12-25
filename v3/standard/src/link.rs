@@ -7,6 +7,7 @@
 //! on|off`), apply settings (the node reads them at start, so it restarts). It
 //! also installs the modules the app arrived with (see [`bundled_dir`]).
 
+pub mod apply;
 pub mod away;
 mod plugged;
 mod reset;
@@ -116,6 +117,8 @@ pub struct Snapshot {
     pub machine: Option<Arc<crate::machine::Machine>>,
     /// Setting back and taking away ([`crate::reset`]).
     pub reset: crate::reset::View,
+    /// How the node's own values were applied last ([`apply`]).
+    pub applied: apply::Applied,
 }
 
 impl Snapshot {
@@ -171,7 +174,8 @@ pub enum Order {
     /// Turn the kill switch of the way the node goes now on, or off as the user
     /// chose after reading what others can see then.
     KillSwitch(bool),
-    /// Save these settings and contacts file text, and restart the node.
+    /// Save the node's own values of these settings and the contacts file text, and
+    /// restart the node; the ones from before when it does not run with them ([`apply`]).
     Apply(Box<Settings>, String),
     /// Give a Tor module these bridge lines and switch it on.
     Bridges(String, Vec<String>),
@@ -237,6 +241,7 @@ impl Link {
         let node = if starts { Node::Starting } else { Node::default() };
         let shared = Arc::new(Mutex::new(Snapshot { node, offline, has_identity: named(&home), ..Snapshot::default() }));
         let (orders, rx) = channel();
+        let log_from = std::fs::metadata(home.log()).map_or(0, |m| m.len());
         let repaint: Arc<dyn Fn() + Send + Sync> = Arc::from(repaint);
         let programs = Programs::new(orders.clone(), Arc::clone(&repaint));
         let letters = crate::letters::Letters::start(&home.dir, Arc::clone(&repaint));
@@ -248,6 +253,7 @@ impl Link {
             nano,
             names: Default::default(),
             started: starts.then(Instant::now),
+            log_from,
             held: false,
             bundled_done: false,
             window: None,
@@ -284,6 +290,7 @@ pub(crate) fn settle(home: &Path, nano: &Path) {
         nano: nano.to_path_buf(),
         names: Default::default(),
         started: None,
+        log_from: 0,
         held: false,
         bundled_done: false,
         window: None,
@@ -368,6 +375,8 @@ struct Worker {
     names: [Option<std::time::SystemTime>; 2],
     /// When the window last started the node, until it answers.
     started: Option<Instant>,
+    /// How long the log was before that ([`Worker::mark`]).
+    log_from: u64,
     /// Whether the home is half emptied: nothing is done with it but to go on.
     held: bool,
     /// Whether the bundled modules were looked at since the home had an identity.
@@ -416,11 +425,19 @@ impl Worker {
         loop {
             match rx.recv_timeout(EVERY) {
                 Ok(Order::Reset(ask)) => {
+                    self.mark();
                     if self.reset(ask) {
                         return;
                     }
+                    self.on_its_way();
                 }
-                Ok(order) if !self.held => self.order(order),
+                Ok(order) if !self.held => {
+                    if self.peek(|s| s.node == Node::Running) {
+                        self.mark();
+                    }
+                    self.order(order);
+                    self.on_its_way();
+                }
                 Ok(_) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -581,11 +598,8 @@ impl Worker {
         self.window = self.window.take().or_else(|| crate::update::hold_window(&self.home.dir));
         let contacts = settings.contacts.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
         let (has_identity, offline) = (named(&self.home), self.home.offline());
-        let waiting = self.started.map(|t| t.elapsed() < ANSWER_WITHIN);
-        if status.is_some() || waiting == Some(false) {
-            self.started = None;
-        }
-        let log = self.home.log();
+        let over = self.over(status.is_some());
+        let coming = self.started.is_some();
         let changed = std::fs::metadata(prayers::path(&self.home.dir)).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
         if changed != self.prayers.0 {
             self.prayers = (changed, Arc::new(prayers::read(&self.home.dir)));
@@ -594,11 +608,11 @@ impl Worker {
         let mut s = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
         {
             s.prayers = kept;
-            s.node = match (&status, &s.node, waiting) {
-                (Some(_), _, _) => Node::Running,
+            s.node = match (&status, &s.node, over) {
+                (Some(_), ..) => Node::Running,
+                (None, _, Some(words)) => Node::Failed(words),
                 (None, Node::Restarting, _) => Node::Restarting,
-                (None, _, Some(true)) => Node::Starting,
-                (None, _, Some(false)) => Node::Failed(last_words(&std::fs::read_to_string(&log).unwrap_or_default())),
+                (None, _, None) if coming => Node::Starting,
                 (None, Node::Failed(why), None) => Node::Failed(why.clone()),
                 (None, _, None) => Node::Stopped,
             };
@@ -828,6 +842,7 @@ impl Worker {
         }
         let _ = std::fs::remove_file(self.home.dir.join(OFF));
         self.with(|s| (s.node, s.problem) = (Node::Starting, None));
+        self.mark();
         let done = self.nano(&["start"]);
         match self.problem(done) {
             None => self.started = Some(Instant::now()),
@@ -996,34 +1011,19 @@ impl Worker {
         self.start();
     }
 
-    /// Stops a running node and waits for it to be gone; the window shows it
-    /// restarting meanwhile.
+    /// Stops the node and waits for it to be gone; the window shows it restarting
+    /// meanwhile. One on its way up is waited for first: it would go on with what it
+    /// has read already.
     fn stop(&mut self) {
-        let was_running = self.with(|s| {
-            let running = s.node == Node::Running;
-            s.node = Node::Restarting;
-            running
-        });
-        if was_running {
-            let _ = request(&self.home.control(), "stop");
+        let coming = self.with(|s| std::mem::replace(&mut s.node, Node::Restarting)) == Node::Starting;
+        let until = Instant::now() + ANSWER_WITHIN;
+        while coming && Instant::now() < until && request(&self.home.control(), "status").is_none() && self.ended().is_none() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        if request(&self.home.control(), "stop").is_some() {
             let _ = os::gone(&self.home.control(), STOP_WITHIN);
         }
-    }
-
-    /// Stops the node, saves, and starts it again. Settings that cannot be read
-    /// are not written over: what the window shows then are not the user's.
-    fn apply(&mut self, settings: &Settings, contacts: &str) {
-        if let Err(e) = self.home.settings() {
-            self.with(|s| s.problem = Some(format!("{}: {e}", self.home.dir.join("settings").display())));
-            return;
-        }
-        self.stop();
-        let mut problem = self.home.save_settings(settings).err().map(|e| e.to_string());
-        if let Some(path) = &settings.contacts {
-            problem = problem.or_else(|| std::fs::write(path, contacts).err().map(|e| format!("{path}: {e}")));
-        }
-        self.with(|s| (s.node, s.problem) = (Node::Stopped, problem));
-        self.start();
+        self.started = None;
     }
 }
 

@@ -273,7 +273,6 @@ set.caps.value = {} entute, {} por nodo
 set.fixed = Fiksa
 set.apply = Apliki kaj restartigi
 set.undo = Malfari
-set.apply.note = La nodo restartas por uzi ilin.
 set.bad_number = Nombro inter {} kaj {}
 set.bad_address = Unu adreso en linio, kiel IP:PORT
 error.command = {}: {}

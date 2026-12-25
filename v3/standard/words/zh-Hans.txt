@@ -273,7 +273,6 @@ set.caps.value = 总共 {}，每个节点 {}
 set.fixed = 固定
 set.apply = 应用并重新启动
 set.undo = 撤销
-set.apply.note = 节点会重新启动，让设置生效。
 set.bad_number = {} 到 {} 之间的数字
 set.bad_address = 每行一个地址，写成 IP:PORT
 error.command = {}：{}

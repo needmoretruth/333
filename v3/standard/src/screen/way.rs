@@ -446,6 +446,7 @@ fn stood(ui: &mut Ui, cx: &mut Cx<'_>, stage: &Stage) {
         s if s.alarm() == Some(true) => Work::Failed,
         _ => Work::Note,
     };
+    let under = if let Stage::Failed(why) = stage { super::apply::why_off(lang, why, &cx.snap.settings) } else { under };
     let go = press.as_ref().map_or("", |(key, _)| tr(lang, key));
     if widgets::stand(ui, &t, how, &title, &under, go)
         && let Some((_, order)) = press
@@ -557,10 +558,10 @@ pub(super) fn node(ui: &mut Ui, cx: &mut Cx<'_>) {
             cx.orders.push(if on { Order::Stop } else { Order::Start });
         }
     });
-    if matches!(cx.snap.node, Node::Running | Node::Restarting) {
+    if on {
         divider(ui, &t);
         place(ui, &t, "button.restart", |ui| {
-            let busy = cx.snap.node == Node::Restarting;
+            let busy = !steady;
             let item = Item::new(tr(lang, "button.restart")).icon("refresh-cw").value(if busy { tr(lang, "restart.going") } else { "" });
             if busy {
                 item.show(ui, &t);

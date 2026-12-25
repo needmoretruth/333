@@ -274,7 +274,6 @@ set.caps.value = {} in all, {} a node
 set.fixed = Fixed
 set.apply = Apply and restart
 set.undo = Undo
-set.apply.note = The node restarts to use them.
 set.bad_number = A number from {} to {}
 set.bad_address = One address a line, as IP:PORT
 error.command = {}: {}

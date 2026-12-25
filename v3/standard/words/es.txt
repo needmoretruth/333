@@ -273,7 +273,6 @@ set.caps.value = {} en total, {} por nodo
 set.fixed = Fijo
 set.apply = Aplicar y reiniciar
 set.undo = Deshacer
-set.apply.note = El nodo se reinicia para usarlos.
 set.bad_number = Un número de {} a {}
 set.bad_address = Una dirección por línea, como IP:PUERTO
 error.command = {}: {}

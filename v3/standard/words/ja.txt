@@ -273,7 +273,6 @@ set.caps.value = 全体で{}、ノードごとに{}
 set.fixed = 固定
 set.apply = 適用して再起動
 set.undo = 元に戻す
-set.apply.note = 使うにはノードを再起動します。
 set.bad_number = {}から{}までの数
 set.bad_address = 1行にひとつ、IP:PORTで書いてください
 error.command = {}: {}

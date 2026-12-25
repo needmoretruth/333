@@ -181,9 +181,15 @@ impl App {
 
     /// Follows the saved settings while the user has not edited the fields.
     fn follow(&mut self, snap: &Snapshot) {
+        // While values are tried the file says now these and now those: the fields stay.
+        if snap.applied.going() {
+            return;
+        }
         let saved = Draft::of(&snap.settings, &snap.contacts);
         if saved != self.draft_base {
-            if self.draft == self.draft_base {
+            // What was applied reads back as it was written, without its loose ends.
+            let same = |d: &Draft| d.to_settings(&snap.settings, &self.home).is_some_and(|(s, lines)| Draft::of(&s, &lines) == saved);
+            if self.draft == self.draft_base || same(&self.draft) {
                 self.draft = saved.clone();
             }
             self.draft_base = saved;
@@ -854,5 +860,48 @@ mod tests {
         let last = frame(&mut held, Vec::new());
         let apply = last.iter().find(|w| w.1 && w.0 == tr(Lang::En, "set.apply")).map(|w| w.2);
         assert!(apply.is_some_and(|r| r.height() >= 40.0 && r.bottom() <= 2400.0), "{apply:?}");
+    }
+
+    /// What applying the values comes to is said in the bar, and under the value that kept
+    /// the node from starting; what the user wrote stays, and nothing moves while the node
+    /// is off.
+    #[test]
+    fn applying_says_how_it_goes_and_what_came_of_it() {
+        use crate::link::apply::{Applied, Fault, Refused};
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let look: &'static Look = Box::leak(Box::new(file::of_text("format = 1\n")));
+        let snap = states().swap_remove(0).0;
+        let letters = crate::letters::Letters::none();
+        let mut held = Held::new(true, false);
+        screen::pages::open_at(&ctx, "expert");
+        let mut time = 0.0;
+        let mut frame = |held: &mut Held, snap: &Snapshot| {
+            time += 0.1;
+            held.frame(&ctx, look, (snap, &letters), Lang::En, false, [1100.0, 2400.0], time, Vec::new());
+            time += 0.1;
+            held.frame(&ctx, look, (snap, &letters), Lang::En, false, [1100.0, 2400.0], time, Vec::new())
+        };
+        let says = |seen: &[(String, bool, Rect)], key: &str| seen.iter().any(|w| w.0.contains(tr(Lang::En, key)));
+        let at = |seen: &[(String, bool, Rect)], key: &str| seen.iter().find(|w| w.0 == tr(Lang::En, key)).map(|w| w.2.top());
+        let runs = frame(&mut held, &snap);
+        let place = at(&runs, "set.lookups");
+        assert!(place.is_some() && says(&runs, "set.none"));
+        for (applied, key) in [(Applied::Going, "set.applying"), (Applied::Back, "set.putting_back"), (Applied::Done(std::time::Instant::now()), "set.applied")]
+        {
+            let seen = frame(&mut held, &Snapshot { applied, node: Node::Restarting, status: None, ..snap.clone() });
+            assert!(says(&seen, key), "{key}");
+            assert_eq!(at(&seen, "set.lookups"), place, "{key}");
+        }
+        held.draft.listen = "8.8.8.8:3333".into();
+        let tried = held.draft.to_settings(&snap.settings, std::path::Path::new("/h")).unwrap_or_default();
+        let refused = Refused { tried, fault: Some(Fault::Elsewhere), why: String::new(), runs: true };
+        let refused = Snapshot { applied: Applied::Refused(Box::new(refused)), ..snap };
+        let seen = frame(&mut held, &refused);
+        assert!(says(&seen, "set.refused") && says(&seen, "set.listen.elsewhere"));
+        assert!(seen.iter().any(|w| w.1 && w.0 == tr(Lang::En, "set.apply")), "and it can be tried again");
+        held.draft.listen = "10.0.0.2:3333".into();
+        let seen = frame(&mut held, &refused);
+        assert!(says(&seen, "set.undo") && !says(&seen, "set.refused") && !says(&seen, "set.listen.elsewhere"), "another value is not at fault");
     }
 }

@@ -273,7 +273,6 @@ set.caps.value = {} insgesamt, {} je Knoten
 set.fixed = Fest
 set.apply = Übernehmen und neu starten
 set.undo = Rückgängig
-set.apply.note = Der Knoten startet dafür neu.
 set.bad_number = Eine Zahl von {} bis {}
 set.bad_address = Eine Adresse pro Zeile, als IP:PORT
 error.command = {}: {}

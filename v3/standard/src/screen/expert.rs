@@ -7,27 +7,39 @@ use super::draft::{Draft, HISTORY_RANGE, NEIGHBOURS_RANGE, WATCH_RANGE, Wrong};
 use super::pages::{self, Page};
 use super::settings::{Group, place};
 use super::table::{Set, about_of, heads, part, untouched, value};
-use super::{Cx, with_mark};
-use crate::catalog::{Lang, bytes, count, say, tr};
+use super::{Cx, apply, with_mark};
+use crate::catalog::{bytes, count, say, tr};
 use crate::clock;
-use crate::link::Order;
 use crate::ui::tokens::Tokens;
-use crate::ui::widgets::{self, Item, button, card, divider, section};
+use crate::ui::widgets::{self, Item, card, divider, section};
 use egui::{Id, RichText, Ui, vec2};
 
-/// The text under a field that does not read.
-fn wrong_line(ui: &mut Ui, lang: Lang, t: &Tokens, wrong: &[Wrong], which: Wrong) {
-    if !wrong.contains(&which) {
-        return;
-    }
-    let text = match which {
-        Wrong::Watch => say(lang, "set.bad_number", &[&count(lang, WATCH_RANGE.0 as u64), &count(lang, WATCH_RANGE.1 as u64)]),
-        Wrong::Neighbours => say(lang, "set.bad_number", &[&NEIGHBOURS_RANGE.0.to_string(), &NEIGHBOURS_RANGE.1.to_string()]),
-        Wrong::History => say(lang, "set.bad_number", &[&HISTORY_RANGE.0.to_string(), &HISTORY_RANGE.1.to_string()]),
-        _ => tr(lang, "set.bad_address").to_string(),
+/// What is wrong with the value `key` as the fields hold it: it does not read, or the node
+/// did not start with it.
+pub(super) fn trouble(cx: &Cx<'_>, d: &Draft, key: &str) -> Option<String> {
+    let lang = cx.lang;
+    let which = match key {
+        "set.watch" => Wrong::Watch,
+        "set.neighbours" => Wrong::Neighbours,
+        "set.history" => Wrong::History,
+        "set.listen" => Wrong::Listen,
+        "set.seeds" => Wrong::Seeds,
+        "set.mainline_nodes" => Wrong::Mainline,
+        "set.meet" => Wrong::Meets,
+        "set.direct" => Wrong::Direct,
+        "set.contacts" => return apply::fault(cx, d, true),
+        _ => return None,
     };
-    widgets::note(ui, RichText::new(text).size(t.look.meta).color(t.bad));
-    ui.add_space(8.0);
+    let (low, high) = match which {
+        Wrong::Watch => WATCH_RANGE,
+        Wrong::Neighbours => NEIGHBOURS_RANGE,
+        Wrong::History => HISTORY_RANGE,
+        _ => (0, 0),
+    };
+    if !d.wrong().contains(&which) {
+        return if which == Wrong::Listen { apply::fault(cx, d, false) } else { None };
+    }
+    Some(if high > 0 { say(lang, "set.bad_number", &[&count(lang, low as u64), &count(lang, high as u64)]) } else { tr(lang, which.form()).into() })
 }
 
 /// The round running: a ruler of 333 minutes (every third drawn, every 33rd
@@ -50,23 +62,28 @@ fn ruler(ui: &mut Ui, t: &Tokens, done: f32) {
 }
 
 /// What the node counts for itself, which the first screen leaves out: its
-/// neighbours, who took its leaf, the last contact, and the round running.
+/// neighbours, who took its leaf, the last contact, and the round running. While it is off
+/// the lines stay, with nothing in those only it knows: what stands under them must not
+/// move away from whoever is looking at it.
 fn figures(ui: &mut Ui, cx: &Cx<'_>) {
     let (lang, t) = (cx.lang, cx.t);
-    let Some(s) = cx.snap.status.as_ref() else { return };
+    let s = cx.snap.status.as_ref();
+    let none = || "–".to_string();
+    let (now, net) = s.map_or_else(|| (n333_run_std::unix_now(), u64::from(cx.snap.settings.net.max(1))), |s| (s.now, s.net.max(1)));
+    let epoch = s.map_or(now / net, |s| s.epoch);
     section(ui, &t, tr(lang, "stat.title"));
-    let at = |age: Option<u64>| age.map_or_else(|| "–".to_string(), |a| clock::when(lang, s.now.saturating_sub(a), s.now));
+    let at = |age: Option<u64>| age.map_or_else(none, |a| clock::when(lang, now.saturating_sub(a), now));
     let most = u64::try_from(cx.snap.settings.neighbours).unwrap_or(u64::MAX);
     let rows = [
-        ("stat.leaf.took", say(lang, "stat.leaf.rounds", &[&count(lang, s.took_leaf.0), &count(lang, s.took_leaf.1)])),
-        ("stat.neighbours", format!("{} ({})", count(lang, s.neighbours), say(lang, "stat.neighbours.of", &[&count(lang, most)]))),
-        ("stat.praying.now", s.praying.map_or_else(|| "–".into(), |n| count(lang, n))),
-        ("touch.dialled", at(s.contact_age)),
-        ("touch.reached", at(s.reached_age)),
-        ("stat.next", clock::when(lang, (s.epoch + 1) * s.net, s.now)),
-        ("set.epoch", count(lang, s.epoch)),
-        ("set.watching", say(lang, "set.watching.value", &[&count(lang, s.watched), &count(lang, s.limit)])),
-        ("set.connections", say(lang, "set.connections.value", &[&count(lang, s.sealed), &count(lang, s.plain)])),
+        ("stat.leaf.took", s.map_or_else(none, |s| say(lang, "stat.leaf.rounds", &[&count(lang, s.took_leaf.0), &count(lang, s.took_leaf.1)]))),
+        ("stat.neighbours", s.map_or_else(none, |s| format!("{} ({})", count(lang, s.neighbours), say(lang, "stat.neighbours.of", &[&count(lang, most)])))),
+        ("stat.praying.now", s.and_then(|s| s.praying).map_or_else(none, |n| count(lang, n))),
+        ("touch.dialled", at(s.and_then(|s| s.contact_age))),
+        ("touch.reached", at(s.and_then(|s| s.reached_age))),
+        ("stat.next", clock::when(lang, (epoch + 1) * net, now)),
+        ("set.epoch", count(lang, epoch)),
+        ("set.watching", s.map_or_else(none, |s| say(lang, "set.watching.value", &[&count(lang, s.watched), &count(lang, s.limit)]))),
+        ("set.connections", s.map_or_else(none, |s| say(lang, "set.connections.value", &[&count(lang, s.sealed), &count(lang, s.plain)]))),
     ];
     card(ui, &t, |ui| {
         for (i, (key, value)) in rows.into_iter().enumerate() {
@@ -75,17 +92,16 @@ fn figures(ui: &mut Ui, cx: &Cx<'_>) {
             }
             said(ui, cx, key, &value);
         }
-        if let Some(p) = s.epoch_progress() {
-            ruler(ui, &t, p);
-            ui.add_space(16.0);
-        }
+        #[allow(clippy::cast_precision_loss, reason = "a fraction for a bar")]
+        ruler(ui, &t, (now.saturating_sub(epoch * net) as f32 / net as f32).min(1.0));
+        ui.add_space(16.0);
     });
 }
 
 /// A line of the table that only says something.
 fn said(ui: &mut Ui, cx: &Cx<'_>, key: &str, value: &str) {
     let t = cx.t;
-    with_mark(ui, cx, key, Item::new(tr(cx.lang, key)).about(about_of(cx.lang, key)).value(value), |item, ui| item.show(ui, &t));
+    with_mark(ui, cx, key, Item::new(tr(cx.lang, key)).about(about_of(cx.lang, key)).value(value).keeps(300.0), |item, ui| item.show(ui, &t));
 }
 
 /// A switch in words.
@@ -93,27 +109,23 @@ fn word(cx: &Cx<'_>, on: bool) -> &'static str {
     tr(cx.lang, if on { "plugins.on" } else { "plugins.off" })
 }
 
-fn node_card(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
+fn node_card(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft) {
     let (lang, t) = (cx.lang, cx.t);
     let f = untouched();
     section(ui, &t, tr(lang, "set.node"));
     card(ui, &t, |ui| {
         heads(ui, cx);
         value(ui, cx, d, "set.watch", part!(watch), &f.watch, |d| Set::Line(&mut d.watch, "3000".into(), 130.0));
-        wrong_line(ui, lang, &t, wrong, Wrong::Watch);
         divider(ui, &t);
         value(ui, cx, d, "set.neighbours", part!(neighbours), &f.neighbours, |d| Set::Line(&mut d.neighbours, "8".into(), 130.0));
-        wrong_line(ui, lang, &t, wrong, Wrong::Neighbours);
         divider(ui, &t);
         value(ui, cx, d, "set.history", part!(history), &f.history, |d| Set::Line(&mut d.history, "333".into(), 130.0));
-        wrong_line(ui, lang, &t, wrong, Wrong::History);
         divider(ui, &t);
         value(ui, cx, d, "set.listen", part!(listen), &f.listen, |d| Set::Line(&mut d.listen, "IP:PORT".into(), 250.0));
-        wrong_line(ui, lang, &t, wrong, Wrong::Listen);
     });
 }
 
-fn ways_card(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
+fn ways_card(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft) {
     let (lang, t) = (cx.lang, cx.t);
     let f = untouched();
     let hint = cx.home.join("contacts").display().to_string();
@@ -123,17 +135,14 @@ fn ways_card(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
         value(ui, cx, d, "set.nearby", part!(nearby), word(cx, f.nearby), |d| Set::Switch(&mut d.nearby, true));
         divider(ui, &t);
         value(ui, cx, d, "set.seeds", part!(seeds), &f.seeds, |d| Set::Lines(&mut d.seeds, "IP:PORT".into()));
-        wrong_line(ui, lang, &t, wrong, Wrong::Seeds);
         divider(ui, &t);
         value(ui, cx, d, "set.mainline", part!(mainline_dht), word(cx, f.mainline_dht), |d| Set::Switch(&mut d.mainline_dht, true));
         if d.mainline_dht {
             divider(ui, &t);
             value(ui, cx, d, "set.mainline_nodes", part!(mainline), &f.mainline, |d| Set::Lines(&mut d.mainline, "HOST:PORT".into()));
-            wrong_line(ui, lang, &t, wrong, Wrong::Mainline);
         }
         divider(ui, &t);
         value(ui, cx, d, "set.meet", part!(meets), &f.meets, |d| Set::Lines(&mut d.meets, "HOST:PORT".into()));
-        wrong_line(ui, lang, &t, wrong, Wrong::Meets);
         divider(ui, &t);
         value(ui, cx, d, "set.defaults", part!(default_sources), word(cx, f.default_sources), |d| Set::Switch(&mut d.default_sources, true));
         divider(ui, &t);
@@ -141,7 +150,6 @@ fn ways_card(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft, wrong: &[Wrong]) {
         value(ui, cx, d, "set.contacts", part!(contacts), &f.contacts, |d| Set::Line(&mut d.contacts, hint, 250.0));
         divider(ui, &t);
         value(ui, cx, d, "set.direct", part!(direct), &f.direct, |d| Set::Lines(&mut d.direct, "IP:PORT".into()));
-        wrong_line(ui, lang, &t, wrong, Wrong::Direct);
     });
 }
 
@@ -204,75 +212,6 @@ pub(super) fn has_foot(ui: &Ui, cx: &Cx<'_>) -> bool {
     open(ui, cx)
 }
 
-/// How many values differ from what is saved.
-fn unsaved(cx: &Cx<'_>, saved: &Draft) -> usize {
-    let d = &*cx.draft;
-    [
-        d.watch != saved.watch,
-        d.neighbours != saved.neighbours,
-        d.history != saved.history,
-        d.listen != saved.listen,
-        d.nearby != saved.nearby,
-        d.seeds != saved.seeds,
-        d.mainline_dht != saved.mainline_dht,
-        d.mainline != saved.mainline,
-        d.meets != saved.meets,
-        d.default_sources != saved.default_sources,
-        d.contacts != saved.contacts,
-        d.direct != saved.direct,
-        d.encrypt != saved.encrypt,
-        d.only != saved.only,
-        d.serve != saved.serve,
-        d.push != saved.push,
-        d.relay != saved.relay,
-        d.lookups != saved.lookups,
-    ]
-    .into_iter()
-    .filter(|c| *c)
-    .count()
-}
-
-/// How many values wait to be applied, and the buttons that apply them or take them back.
-pub(super) fn foot(ui: &mut Ui, cx: &mut Cx<'_>) {
-    let (lang, t) = (cx.lang, cx.t);
-    let saved = Draft::of(&cx.snap.settings, &cx.snap.contacts);
-    let (n, bad) = (unsaved(cx, &saved), !cx.draft.wrong().is_empty());
-    let ready = cx.draft.to_settings(&cx.snap.settings, cx.home).filter(|_| n > 0);
-    let words = match n {
-        0 => tr(lang, "set.none").to_string(),
-        _ if bad => tr(lang, "set.wrong").to_string(),
-        n => format!("{} {}", say(lang, "set.unsaved", &[&count(lang, n as u64)]), tr(lang, "set.apply.note")),
-    };
-    let (mut undo, mut apply) = (false, false);
-    let (whole, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), t.look.control), egui::Sense::hover());
-    let place = egui::Rect::from_x_y_ranges(super::settings::under(ui), whole.y_range());
-    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(place));
-    widgets::row(
-        &mut ui,
-        t.look.control,
-        |ui| {
-            let ink = if n == 0 {
-                t.faint
-            } else if bad {
-                t.bad
-            } else {
-                t.ink
-            };
-            widgets::note(ui, RichText::new(words).size(t.look.label).color(ink));
-        },
-        |ui| {
-            apply = n > 0 && button(ui, &t, tr(lang, "set.apply"), true, ready.is_some()).clicked();
-            undo = n > 0 && button(ui, &t, tr(lang, "set.undo"), false, true).clicked();
-        },
-    );
-    if undo {
-        *cx.draft = saved;
-    }
-    if apply && let Some((s, contacts)) = ready {
-        cx.orders.push(Order::Apply(Box::new(s), contacts));
-    }
-}
-
 /// The expert's part of the settings: its switch, the values of the node as a table, what
 /// the node counts, every command, and the programs beside the node.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
@@ -300,9 +239,8 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     if on {
         place(ui, &t, "stat.title", |ui| figures(ui, cx));
         let mut d = cx.draft.clone();
-        let wrong = d.wrong();
-        node_card(ui, cx, &mut d, &wrong);
-        ways_card(ui, cx, &mut d, &wrong);
+        node_card(ui, cx, &mut d);
+        ways_card(ui, cx, &mut d);
         privacy_card(ui, cx, &mut d);
         duties_card(ui, cx, &mut d);
         fixed_card(ui, cx);
