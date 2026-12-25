@@ -48,6 +48,8 @@ How many nodes to stay connected with. It starts at 8. Prayers spread through th
 
 Try more if your connections often drop. Fewer use less traffic.
 
+Eight is plenty for the network too. With 40 nodes, going to 16 spread prayers no faster and doubled what each node sent. To do more for the network, [keep its history](archive.md).
+
 <!-- more -->
 
 It can be 1 to 64. With only one, you are cut off whenever that node goes away or withholds prayers, until another is found. When a neighbour leaves, the node finds another in its place.
