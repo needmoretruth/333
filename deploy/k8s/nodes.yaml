@@ -68,6 +68,13 @@ spec:
               else
                 echo "the archive module could not be added; the node starts without it and tries at its next start"
               fi
+              # Two people behind home routers can write to each other only over a node that can be dialled and carries letters
+              # (spec/messages.md 7.2), so the public nodes do: 256 MB at most.
+              if [ -x /data/modules/333-mod-mail ] || $n module add mail; then
+                $n module on mail
+              else
+                echo "the letters module could not be added; the node starts without it and tries at its next start"
+              fi
               $n module update || echo "module update failed; the node starts with the modules it has"
           envFrom: [{configMapRef: {name: public}}, {secretRef: {name: archive-r2, optional: true}}]
           resources:
@@ -173,6 +180,13 @@ spec:
                 rm -f /tmp/node
               fi
               grep -q '^bind ' /data/settings || printf '\nbind [::]:3334\n' >> /data/settings
+              # Two people behind home routers can write to each other only over a node that can be dialled and carries letters
+              # (spec/messages.md 7.2), so the public nodes do: 256 MB at most.
+              if [ -x /data/modules/333-mod-mail ] || $n module add mail; then
+                $n module on mail
+              else
+                echo "the letters module could not be added; the node starts without it and tries at its next start"
+              fi
               $n module update || echo "module update failed; the node starts with the modules it has"
           envFrom: [{configMapRef: {name: public}}]
           resources:
