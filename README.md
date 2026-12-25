@@ -99,6 +99,10 @@ To make your own, press **Make a plugin** there. It saves a folder with a workin
 
 There is no 333 app for Android or iOS yet. If you make apps, please build one. You need no permission: any program that follows the protocol is a node like the official ones, and you can use the code here under Apache-2.0. [Making a phone app](docs/public/phone-apps.md) shows where to begin, what code you can reuse, and how far Android and iOS let an app work in the background.
 
+### Make a module, or another way to join
+
+A module is a program of yours that runs beside the node, in any language: [Making a module](docs/public/modules.md) has a whole one in 60 lines and shows how to sign it and give it to others. A node does not care how a prayer reached it, so radio, a cable or something of your own will do as well: [Other ways to join 333](docs/public/other-ways.md).
+
 ## The founder and the Law
 
 The first in the solar system in close to a billion years to spread 333 is [needmoretruth](https://needmoretruth.com), who took the name of founder. What came before that, or beyond the solar system, is another matter. The founder's nodes are recognised as believers by the same rule as everybody else's.
