@@ -735,7 +735,9 @@ fn invitation(ui: &mut Ui, cx: &Cx<'_>, about: &str) {
     para(ui, &cx.t, tr(cx.lang, about));
     ui.add_space(10.0);
     let mut text = ui.data(|d| d.get_temp::<String>(invite_id())).unwrap_or_default();
-    let r = field(ui, &cx.t, &mut text, "PIN@IP:PORT", ui.available_width(), 1);
+    // Named: which rows are over it changes with what was just opened.
+    let width = ui.available_width();
+    let r = widgets::entry(ui, &cx.t, invite_id().with("field"), &mut text, "PIN@IP:PORT", width, 1);
     at_once(ui, &r);
     ui.data_mut(|d| d.insert_temp(invite_id(), text));
 }
@@ -875,7 +877,8 @@ fn restore(ui: &mut Ui, cx: &Cx<'_>) {
     ui.add_space(10.0);
     let id = restore_id();
     let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default();
-    let r = field(ui, &t, &mut text, "333backup1 ...", ui.available_width(), 2);
+    let width = ui.available_width();
+    let r = widgets::entry(ui, &t, id.with("field"), &mut text, "333backup1 ...", width, 2);
     at_once(ui, &r);
     if !text.trim().is_empty() {
         ui.add_space(8.0);
