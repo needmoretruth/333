@@ -11,7 +11,7 @@
 //! The node itself is switched off, on and on again in the general settings ([`node`]).
 
 use super::home::Stage;
-use super::settings::place;
+use super::settings::{light, place};
 use super::{Cx, section_explained, tor, vpn, with_mark};
 use crate::catalog::{say, tr};
 use crate::entry::Pick;
@@ -272,7 +272,11 @@ fn ways(ui: &mut Ui, cx: &mut Cx<'_>, now: Option<Kind>) -> Option<Pick> {
         })
         .collect();
     let columns = if ui.available_width() >= THREE { 3 } else { 1 };
-    if let Some((k, ..)) = widgets::tiles(ui, &t, columns, &tiles).and_then(|n| WAYS.get(n)) {
+    let (pressed, places) = widgets::tiles(ui, &t, columns, &tiles);
+    for ((_, key, ..), rect) in WAYS.iter().zip(places) {
+        light(ui, &t, key, rect, 0.0);
+    }
+    if let Some((k, ..)) = pressed.and_then(|n| WAYS.get(n)) {
         // The one that is used already is picked to change its bridge or its VPN.
         kind = if kind == Some(*k) && now == Some(*k) { None } else { Some(*k) };
         tor::close(ui, CARD);
@@ -609,7 +613,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let kind = WAYS.iter().find(|w| w.1 == used).map(|w| w.0);
     let vpn = now(cx).1;
     let pick =
-        place(ui, &t, "way.title", |ui| place(ui, &t, "way.direct", |ui| place(ui, &t, "way.tor", |ui| place(ui, &t, "way.vpn", |ui| ways(ui, cx, kind)))));
+        place(ui, &t, "way.title", |ui| ways(ui, cx, kind));
     if let Some(p) = pick {
         take(ui, cx, p);
     }

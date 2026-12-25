@@ -306,6 +306,7 @@ fn row(ui: &mut Ui, cx: &mut Cx<'_>, tool: &Tool, icon: &str) {
     // What ends a name looks like it before it is pressed.
     let ends = tool.key == "tools.retire";
     let item = Item::new(tr(lang, tool.key)).icon(icon).about(tr(lang, &format!("{}.about", tool.key)));
+    let item = if ends { item.bad() } else { item };
     let pressed = with_mark(ui, cx, tool.key, item, |item, ui| {
         item.with(ui, &t, |ui| if ends && !open { danger_button(ui, &t, word, !busy) } else { button(ui, &t, word, false, !busy) }.clicked())
     });

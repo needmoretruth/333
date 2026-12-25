@@ -38,9 +38,9 @@ fn words(ui: &Ui, text: &str, font: FontId, ink: Color32, width: f32) -> std::sy
 /// Two to four choices in `columns`, all as tall as the tallest of a line. For what is
 /// picked once and weighed first (the ways to connect); a list of values takes
 /// [`pick`](super::pick), two or three short words [`segments`](super::segments). The
-/// one that was pressed.
-pub fn tiles(ui: &mut Ui, t: &Tokens, columns: usize, all: &[Tile<'_>]) -> Option<usize> {
-    let mut pressed = None;
+/// one that was pressed, and where each stands.
+pub fn tiles(ui: &mut Ui, t: &Tokens, columns: usize, all: &[Tile<'_>]) -> (Option<usize>, Vec<Rect>) {
+    let (mut pressed, mut places) = (None, Vec::new());
     let columns = columns.max(1);
     #[expect(clippy::cast_precision_loss, reason = "a few columns")]
     let wide = ((ui.available_width() - BETWEEN * (columns - 1) as f32) / columns as f32).floor();
@@ -58,12 +58,13 @@ pub fn tiles(ui: &mut Ui, t: &Tokens, columns: usize, all: &[Tile<'_>]) -> Optio
         for (i, (x, about)) in few.iter().zip(about).enumerate() {
             let rect = Rect::from_min_size(pos2(left, whole.top()), vec2(wide, tall));
             left += wide + BETWEEN;
+            places.push(rect);
             if one(ui, t, rect, x, about, columns > 1) {
                 pressed = Some(line * columns + i);
             }
         }
     }
-    pressed
+    (pressed, places)
 }
 
 fn one(ui: &mut Ui, t: &Tokens, rect: Rect, x: &Tile<'_>, about: std::sync::Arc<egui::Galley>, tall: bool) -> bool {

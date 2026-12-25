@@ -214,29 +214,43 @@ fn plain(text: &str) -> String {
     text.to_lowercase().split_whitespace().collect()
 }
 
-/// How well `key` answers `query` in `lang`: a name that begins with it first, then one
-/// that has it, then its other words. English ones are known in every language.
-fn answers(lang: Lang, key: &str, query: &str) -> Option<u8> {
-    let name = plain(tr(lang, key));
-    if name.starts_with(query) {
-        return Some(0);
+/// Whether `query` is in `words`: Latin letters from where a word begins, since "tor" is
+/// also in "restore" and in "history"; the scripts without spaces anywhere.
+fn has(words: &str, query: &str) -> bool {
+    if !query.is_ascii() {
+        return plain(words).contains(query);
     }
-    if name.contains(query) {
-        return Some(1);
+    let words = words.to_lowercase();
+    words.char_indices().filter(|(i, _)| !words[..*i].ends_with(|c: char| c.is_ascii_alphanumeric())).any(|(i, _)| plain(&words[i..]).starts_with(query))
+}
+
+/// How well `key` answers `query` in `lang`, the lowest best: a name that begins with it,
+/// then one that has it, then one of its other words that is just that, the earlier the
+/// better, then one that has it. English ones are known in every language.
+fn answers(lang: Lang, key: &str, query: &str) -> Option<(u8, usize)> {
+    let name = tr(lang, key);
+    if plain(name).starts_with(query) {
+        return Some((0, 0));
+    }
+    if has(name, query) {
+        return Some((1, 0));
     }
     let find = format!("find.{key}");
     [tr(lang, &find), tr(Lang::En, &find), tr(Lang::En, key)]
         .iter()
         .filter(|words| **words != find)
-        .any(|words| words.split(',').any(|w| plain(w).contains(query)))
-        .then_some(2)
+        .flat_map(|words| words.split(',').enumerate())
+        .filter(|(_, w)| has(w, query))
+        .map(|(i, w)| if plain(w) == query { (2, i) } else { (3, 0) })
+        .min()
 }
 
 /// What `query` finds.
-fn find(lang: Lang, expert: bool, query: &str) -> Vec<&'static Place> {
+fn find(lang: Lang, query: &str) -> Vec<&'static Place> {
     let query = plain(query);
-    let mut hits: Vec<(u8, &Place)> = PLACES.iter().filter(|p| expert || !p.expert).filter_map(|p| answers(lang, p.key, &query).map(|n| (n, p))).collect();
-    hits.sort_by_key(|h| h.0);
+    let mut hits: Vec<_> = PLACES.iter().filter_map(|p| answers(lang, p.key, &query).map(|n| (n, p))).collect();
+    // What cannot be undone comes after all that can.
+    hits.sort_by_key(|h| (h.1.key == "tools.retire", h.0));
     hits.into_iter().map(|h| h.1).collect()
 }
 
@@ -257,8 +271,10 @@ struct Sought {
     since: Option<f64>,
 }
 
-/// Goes to where `key` is set, and lights it.
-fn seek(ui: &Ui, group: Group, key: &'static str) {
+/// Goes to where `p` is set, and lights it: the switch of expert mode while what was
+/// looked for is behind it.
+fn seek(ui: &Ui, cx: &Cx<'_>, p: &Place) {
+    let (group, key) = (p.group, if p.expert && !*cx.expert { "expert" } else { p.key });
     ui.data_mut(|d| {
         d.insert_temp(sought_id(), Sought { key, frames: 4, since: None });
         d.remove_temp::<String>(query_id());
@@ -270,8 +286,14 @@ fn seek(ui: &Ui, group: Group, key: &'static str) {
 /// is lit for a moment when it did.
 pub(super) fn place<R>(ui: &mut Ui, t: &tokens::Tokens, key: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     let shown = ui.scope(add);
-    let Some(mut sought) = ui.data(|d| d.get_temp::<Sought>(sought_id())).filter(|s| s.key == key) else { return shown.inner };
-    let rect = shown.response.rect;
+    light(ui, t, key, shown.response.rect, f32::from(t.look.card_x) - 6.0);
+    shown.inner
+}
+
+/// The light of [`place`] on what stands in `rect` and is set under `key`, `out` points
+/// wider on both sides.
+pub(super) fn light(ui: &Ui, t: &tokens::Tokens, key: &str, rect: egui::Rect, out: f32) {
+    let Some(mut sought) = ui.data(|d| d.get_temp::<Sought>(sought_id())).filter(|s| s.key == key) else { return };
     let now = ui.input(|i| i.time);
     let since = *sought.since.get_or_insert(now);
     if sought.frames > 0 {
@@ -281,7 +303,7 @@ pub(super) fn place<R>(ui: &mut Ui, t: &tokens::Tokens, key: &str, add: impl FnO
     #[expect(clippy::cast_possible_truncation, reason = "a share from 0 to 1")]
     let left = (1.0 - (now - since) / 2.4).clamp(0.0, 1.0) as f32;
     if left > 0.0 {
-        let out = rect.expand2(vec2(f32::from(t.look.card_x) - 6.0, 0.0));
+        let out = rect.expand2(vec2(out, 0.0));
         t.look.small.fill(ui.painter(), out, t.seal.gamma_multiply(0.14 * left.min(0.5) * 2.0));
         t.look.small.line(ui.painter(), out, egui::Stroke::new(1.5, t.seal.gamma_multiply(left.min(0.5) * 2.0)), egui::StrokeKind::Inside);
         ui.ctx().request_repaint();
@@ -289,7 +311,6 @@ pub(super) fn place<R>(ui: &mut Ui, t: &tokens::Tokens, key: &str, add: impl FnO
     } else {
         ui.data_mut(|d| d.remove::<Sought>(sought_id()));
     }
-    shown.inner
 }
 
 /// The field that finds a setting, and what is in it.
@@ -305,14 +326,14 @@ fn finder(ui: &mut Ui, cx: &Cx<'_>) -> String {
         && ui.input(|i| i.key_pressed(egui::Key::Enter))
         && let Some(p) = Some(query.trim()).filter(|q| !q.is_empty()).and_then(|q| found(cx, q).into_iter().next())
     {
-        seek(ui, p.group, p.key);
+        seek(ui, cx, p);
         return String::new();
     }
     query.trim().to_string()
 }
 
 fn found(cx: &Cx<'_>, query: &str) -> Vec<&'static Place> {
-    let mut hits = find(cx.lang, *cx.expert, query);
+    let mut hits = find(cx.lang, query);
     hits.retain(|p| p.group.there(cx));
     hits
 }
@@ -341,7 +362,7 @@ fn hits(ui: &mut Ui, cx: &Cx<'_>, query: &str) {
         widgets::focus_ring(ui, rect, &r, &t, t.look.small);
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{name}, {group}")));
         if r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            seek(ui, p.group, p.key);
+            seek(ui, cx, p);
         }
     }
 }
@@ -449,7 +470,7 @@ mod tests {
     use super::*;
 
     fn first(lang: Lang, words: &str) -> Option<(Group, &'static str)> {
-        find(lang, true, words).first().map(|p| (p.group, p.key))
+        find(lang, words).first().map(|p| (p.group, p.key))
     }
 
     #[test]
@@ -466,13 +487,16 @@ mod tests {
             ("버전", Group::Updates, "settings.updates"),
             ("알림", Group::General, "letters.set.tell"),
         ] {
-            assert!(find(Lang::Ko, true, words).iter().any(|p| (p.group, p.key) == (group, key)), "{words}: {:?}", first(Lang::Ko, words));
+            assert!(find(Lang::Ko, words).iter().any(|p| (p.group, p.key) == (group, key)), "{words}: {:?}", first(Lang::Ko, words));
         }
-        assert!(find(Lang::Ko, false, "지우기").iter().any(|p| p.group == Group::Reset));
-        assert!(find(Lang::En, false, "delete").iter().any(|p| p.group == Group::Reset));
-        assert!(find(Lang::Ko, true, "피어").iter().any(|p| p.key == "set.neighbours"));
-        assert!(find(Lang::Ko, false, "이웃 수").iter().all(|p| !p.expert), "what is not on the page is not found");
-        assert!(find(Lang::Ko, true, "ㅋㅋㅋ").is_empty());
+        assert!(find(Lang::Ko, "지우기").iter().any(|p| p.group == Group::Reset));
+        assert!(find(Lang::En, "delete").iter().any(|p| p.group == Group::Reset));
+        assert!(find(Lang::Ko, "피어").iter().any(|p| p.key == "set.neighbours"));
+        assert_eq!(first(Lang::Ko, "지우기"), Some((Group::Reset, "settings.reset")), "the first one found is what Enter opens");
+        assert_eq!(first(Lang::Ko, "Tor"), Some((Group::Connection, "way.tor")));
+        assert!(find(Lang::Ko, "Tor").iter().all(|p| p.group == Group::Connection), "a word is not found inside another");
+        assert_eq!(find(Lang::Ko, "삭제").last().map(|p| p.key), Some("tools.retire"));
+        assert!(find(Lang::Ko, "ㅋㅋㅋ").is_empty());
     }
 
     #[test]
