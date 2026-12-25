@@ -137,7 +137,7 @@ const SETTINGS: [(&str, &str, &str, bool); 16] = [
 
 /// Where the window has each command `333-nano help` lists, for whoever looks for it.
 #[cfg(test)]
-const PLACES: [(&str, &str); 30] = [
+const PLACES: [(&str, &str); 31] = [
     ("begin", "first screen: another network"),
     ("join", "first screen: an invitation"),
     ("enter", "first screen"),
@@ -159,8 +159,8 @@ const PLACES: [(&str, &str); 30] = [
     ("backup", "Name: the backup"),
     ("rotate", "tools.rotate"),
     ("retire", "tools.retire"),
-    // Made by the names page.
-    ("node", "Name"),
+    ("node", "Name: my nodes"),
+    ("move", "Name: a new name"),
     ("update", "Settings: the version"),
     ("module add", "Settings: another module"),
     ("module remove|reinstall|update|rollback", "Tools: the module's row"),
