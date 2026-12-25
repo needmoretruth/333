@@ -1,0 +1,32 @@
+[package]
+name = "n333-mod-offline"
+description = "333-mod-offline: names whose keys stay on a computer without the internet, and a 333 name's signature on any file (spec/offline.md)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "333-mod-offline"
+path = "src/main.rs"
+
+[dependencies]
+n333-modkit.workspace = true
+n333-crypto = { path = "../../crates/crypto" }
+n333-engine = { path = "../../crates/engine" }
+n333-msg = { path = "../../crates/msg" }
+n333-offline = { path = "../../crates/offline" }
+n333-rules = { path = "../../crates/rules" }
+n333-run-std = { path = "../../crates/run-std" }
+n333-wire = { path = "../../crates/wire" }
+n333-zero = { path = "../../crates/zero" }
+tokio.workspace = true
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["alloc"] }
+# The file that goes by hand is a zip any system opens. MIT.
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+
+[lints]
+workspace = true

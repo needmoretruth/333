@@ -88,7 +88,7 @@ The kit of `stable.md` section 13.2, unchanged, in a zip whose files are stored:
 
 So the same file does for a node and for a Worker. `contacts` is empty: a node knows
 its own. A kit begins with the round it is made in and holds as many as are asked for
-(choice; a year unless said, 10 years at most). It takes about 0.6 MB a year of 333's
+(choice; a year unless said, 10 years at most). It takes about 0.8 MB a year of 333's
 rounds: 40 bytes of table and frames beside each chain value, and one address record
 of 30 kB every 90 rounds. Its address records state no address.
 
@@ -200,13 +200,14 @@ for the name, or sign.
 | `ask WISH [--of NAME] [--threes N] [OUT]` | on the online one |
 | `list`, `drop NAME` | the names prayed for from a file |
 
-`OUT` may be a folder: the file gets a name of its own there.
+`OUT` may be a folder: the file gets a name of its own there. Without it an answer goes
+beside its request, a signature beside its file.
 
 Files are known by their first bytes, not their names. The endings are `.333sig`,
 `.333pray` and `.333ask`.
 
 With `--lines` it answers a window, one `key value` a line, and `trouble WORD ABOUT` when
 something is wrong; `step DONE ALL` counts the signatures made, each of which takes a
-second or so. Beside a node it reports `kit-NAME STATE UNTIL MADE` for each kit, with
+second or so. Beside a node it reports `kit NAME STATE UNTIL MADE` for each kit, with
 STATE `praying`, `waiting`, `over`, `ahead`, `key`, `moved`, `ended` or `bad`. Thirty days before a
 kit ends, seven days before and when it has, 333 Standard shows a notice of the system.

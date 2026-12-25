@@ -9,6 +9,8 @@
 #                   resumed downloads, rollback.
 #   333-mod-mail    letters between names; its signatures (ML-DSA, Ed25519) and
 #                   its work (Argon2id) stay out of the node.
+#   333-mod-offline names whose keys stay on a computer without the internet, and
+#                   signatures on files: it opens the files that go between.
 #   333-plugin      opens the plugins of 333 Standard and runs their programs, shut
 #                   in: archives, pictures, WebAssembly and scripts are read here,
 #                   in a process of their own, never in the window.
@@ -20,7 +22,7 @@
 
 [workspace]
 resolver = "3"
-members = ["archive", "arti", "fetch", "mail", "plugin", "share", "update"]
+members = ["archive", "arti", "fetch", "mail", "offline", "plugin", "share", "update"]
 
 [workspace.package]
 version = "0.333.6"
