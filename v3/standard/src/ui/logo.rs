@@ -5,7 +5,7 @@
 //! icons come the same way, from its sprite (`parts/icons.svg`).
 
 use super::tokens::Tokens;
-use egui::{Color32, ColorImage, Context, Id, Rect, Response, Sense, TextureHandle, TextureOptions, Ui, pos2, vec2};
+use egui::{Color32, ColorImage, Context, Id, Painter, Pos2, Rect, Sense, TextureHandle, TextureOptions, Ui, pos2, vec2};
 use resvg::{tiny_skia, usvg};
 
 /// The N, the NMT ecosystem's mark (`brand/n.svg`).
@@ -71,12 +71,30 @@ fn logo(ui: &mut Ui, key: &str, svg: &str, height: f32, ink: Color32, tight: boo
     ui.painter().image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
 }
 
+/// 333's candles, `height` tall around `at`, for a picture.
+pub fn candles(p: &Painter, at: Pos2, height: f32, ink: Color32) {
+    let Some(tex) = texture(p.ctx(), "candles", CANDLES, height, ink, true) else { return };
+    let [w, h] = tex.size();
+    let rect = Rect::from_center_size(at, vec2(height * w as f32 / h as f32, height));
+    p.image(tex.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+}
+
+/// Which mark of the [`lockup`] was pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    /// The N: its maker's site, as on every NMT site.
+    Maker,
+    /// The candles and the name: home.
+    Three,
+}
+
 /// How wide the whole [`lockup`] is.
 pub const LOCKUP: f32 = 104.0;
 
 /// The lockup as the sites' header draws it on a phone, measured there: the N
 /// 26 tall, a hairline, the candles 25 tall from 18 px after the N, the name.
-pub fn lockup(ui: &mut Ui, t: &Tokens, name: &str) -> Response {
+/// Each mark is a button of its own: `maker` names the N's, `name` the other's.
+pub fn lockup(ui: &mut Ui, t: &Tokens, maker: &str, name: &str) -> Option<Mark> {
     let start = ui.cursor().min;
     // Without the room for the name the candles stand for it, rather than half a name.
     let named = ui.available_width() >= LOCKUP;
@@ -92,10 +110,17 @@ pub fn lockup(ui: &mut Ui, t: &Tokens, name: &str) -> Response {
         logo(ui, "name", NAME, 26.0, t.ink, false);
     }
     // As high as anything that is pressed, around the line in its middle.
-    let rect = Rect::from_x_y_ranges(start.x..=ui.cursor().min.x, line.center().y - 22.0..=line.center().y + 22.0);
-    let response = ui.interact(rect, Id::unique("lockup"), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    let tall = line.center().y - 22.0..=line.center().y + 22.0;
+    let press = |mark: Mark, x: std::ops::RangeInclusive<f32>, label: &str| {
+        let r = ui.interact(Rect::from_x_y_ranges(x, tall.clone()), Id::unique(("lockup", mark == Mark::Maker)), Sense::click());
+        r.widget_info(|| egui::WidgetInfo::labeled(if mark == Mark::Maker { egui::Role::Link } else { egui::Role::Button }, true, label));
+        let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
+        let r = if mark == Mark::Maker { r.on_hover_text(label) } else { r };
+        r.clicked().then_some(mark)
+    };
+    let end = ui.cursor().min.x;
+    // The N is narrow, so its button takes the room before it too.
+    press(Mark::Maker, start.x - 10.0..=line.left(), maker).or(press(Mark::Three, line.right()..=end, name))
 }
 
 #[cfg(test)]

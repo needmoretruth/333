@@ -49,6 +49,9 @@ fn sizes_come_from_the_offsets_and_the_last_prefix() {
     let sizes: Vec<Option<u32>> = (0..4).map(|at| j.size(Log::Address, at)).collect();
     assert_eq!(sizes, vec![Some(1), Some(5), Some(7), None]);
     assert_eq!(j.size(Log::Batch, 0), None);
+    assert_eq!(j.stored(Log::Address, 1), Some(9), "its length prefix too");
+    j.put("chain", &[0; 77]);
+    assert_eq!((j.value_size("chain"), j.value_size("none"), j.value_size("../x")), (Some(77), None, None));
 }
 
 #[test]

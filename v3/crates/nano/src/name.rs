@@ -13,7 +13,7 @@ use n333_run_std::naming::{self, How};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// The most threes a name can start with (32 bytes, 64 hex digits).
 pub(crate) const MOST: u8 = 64;
@@ -84,25 +84,47 @@ pub(crate) fn stop_file(home: &Path) -> PathBuf {
 /// What that file says when the search is to end without a name.
 const QUIT: &str = "quit";
 
+/// The searches of this process share one reader of the input: `node add` runs
+/// several one after another, and a reader left from an earlier one took the
+/// Enter meant for the one that runs.
+static READING: AtomicBool = AtomicBool::new(false);
+/// How many times Enter was pressed at a search, and whether the window is gone.
+static ENTERS: AtomicU64 = AtomicU64::new(0);
+static GONE: AtomicBool = AtomicBool::new(false);
+
 /// Watches standard input while a search runs. Enter on a terminal stops it with
 /// the best name; a closed input does not, unless the input is the window's
 /// (`N333_WINDOW_INPUT=1`), whose end is the window's: then the search stops and
-/// the returned flag says no name is to be made.
-fn watch_input(stop: &Arc<AtomicBool>) -> Arc<AtomicBool> {
-    let (enter, gone) = (stop.clone(), Arc::new(AtomicBool::new(false)));
+/// `GONE` says no name is to be made.
+fn watch_input() {
+    if READING.swap(true, Ordering::Relaxed) {
+        return;
+    }
     let window = from_window();
-    let ended = gone.clone();
     std::thread::spawn(move || {
         let mut line = String::new();
         let n = std::io::stdin().read_line(&mut line);
         if window && n.as_ref().is_ok_and(|n| *n == 0) {
-            ended.store(true, Ordering::Relaxed);
-            enter.store(true, Ordering::Relaxed);
+            GONE.store(true, Ordering::Relaxed);
         } else if n.is_ok_and(|n| n > 0) {
-            enter.store(true, Ordering::Relaxed);
+            ENTERS.fetch_add(1, Ordering::Relaxed);
+            READING.store(false, Ordering::Relaxed);
         }
     });
-    gone
+}
+
+/// Says on the terminal what is looked for and how long that takes. The window says both
+/// itself, and shows what is written here as what went wrong.
+fn foretell(want: u8, threads: usize, rate: f64) {
+    if from_window() {
+        return;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "names a second, shown")]
+    let shown_rate = group(rate.round() as u64);
+    n333_modkit::errln!("{}", say("name.looking", &[&want.to_string(), &threads.to_string(), &shown_rate, &span(naming::expected_seconds(want, rate))]));
+    if naming::expected_seconds(want, rate) > naming::LONG {
+        n333_modkit::errln!("{}", say("name.long", &[]));
+    }
 }
 
 /// Searches `unnamed`'s nonces (made in `created`) for a name with `want`
@@ -118,18 +140,11 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Re
     }
     let threads = naming::threads();
     let rate = naming::rate(threads);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "names a second, shown")]
-    let shown_rate = group(rate.round() as u64);
-    // The window says both itself, and shows what is written here as what went wrong.
-    if !from_window() {
-        n333_modkit::errln!("{}", say("name.looking", &[&want.to_string(), &threads.to_string(), &shown_rate, &span(naming::expected_seconds(want, rate))]));
-        if naming::expected_seconds(want, rate) > naming::LONG {
-            n333_modkit::errln!("{}", say("name.long", &[]));
-        }
-    }
+    foretell(want, threads, rate);
     let _ = std::fs::remove_file(stop_file(home));
     let stop = Arc::new(AtomicBool::new(false));
-    let gone = watch_input(&stop);
+    let enters = ENTERS.load(Ordering::Relaxed);
+    watch_input();
     let start = u64::from(unnamed.node()) << 32;
     let terminal = std::io::stderr().is_terminal();
     let (file, halt) = (progress_file(home), stop_file(home));
@@ -139,6 +154,9 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Re
         tell(&file, &format!("want {want}\nthrees {}\ntried {tried}\nrate {}\nthreads {threads}\n", n.threes, rate.round()));
         if let Ok(how) = std::fs::read_to_string(&halt) {
             quit |= how.trim() == QUIT;
+            stop.store(true, Ordering::Relaxed);
+        }
+        if GONE.load(Ordering::Relaxed) || ENTERS.load(Ordering::Relaxed) != enters {
             stop.store(true, Ordering::Relaxed);
         }
         if terminal {
@@ -154,7 +172,7 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Re
     }
     let _ = std::fs::remove_file(&file);
     let _ = std::fs::remove_file(stop_file(home));
-    if gone.load(Ordering::Relaxed) {
+    if GONE.load(Ordering::Relaxed) {
         return Err(say("name.window_closed", &[]));
     }
     if quit {

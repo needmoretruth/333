@@ -137,8 +137,8 @@ fn belongs(folder: Folder, name: &str, known: &BTreeSet<String>) -> What {
             _ => file([".log.old", ".log"].iter().find_map(|e| name.strip_suffix(e)).is_some_and(valid_name)),
         },
         Folder::Plugins => match name {
-            "file" | "open" | "data" | "offers" => What::Whole,
-            _ => file(["list.toml", "record.toml", "opening"].contains(&base)),
+            "file" | "open" | "data" | "offers" | "look" | "before" => What::Whole,
+            _ => file(["list.toml", "record.toml", "updates.toml", "told.toml", "opening", "lock", "key"].contains(&base)),
         },
         Folder::Names => match name {
             _ if name.split('-').all(digits) => What::In(Folder::Home),

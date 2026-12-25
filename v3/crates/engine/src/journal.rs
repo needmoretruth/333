@@ -50,6 +50,10 @@ pub trait Journal {
     fn size(&self, log: Log, at: u32) -> Option<u32> {
         self.read(log, at).and_then(|b| u32::try_from(b.len()).ok())
     }
+    /// The bytes of storage the record at `at` takes, with what is kept beside it.
+    fn stored(&self, log: Log, at: u32) -> Option<u64> {
+        self.size(log, at).map(u64::from)
+    }
     /// The positions of every record of `log`, in order.
     fn positions(&self, log: Log) -> Vec<u32>;
     /// The epochs that have leaf logs.
@@ -66,6 +70,11 @@ pub trait Journal {
     fn put(&mut self, key: &str, bytes: &[u8]);
     /// Reads a small named value.
     fn get(&self, key: &str) -> Option<Vec<u8>>;
+    /// The length of a small named value. A journal that knows it without reading
+    /// the value says so.
+    fn value_size(&self, key: &str) -> Option<u64> {
+        self.get(key).and_then(|b| u64::try_from(b.len()).ok())
+    }
     /// Removes a small named value.
     fn remove(&mut self, key: &str);
 }
@@ -192,6 +201,10 @@ impl Journal for MemJournal {
         let out = self.values.get(key).cloned();
         self.count(5, out.as_ref().map_or(0, Vec::len));
         out
+    }
+
+    fn value_size(&self, key: &str) -> Option<u64> {
+        u64::try_from(self.values.get(key)?.len()).ok()
     }
 
     fn remove(&mut self, key: &str) {

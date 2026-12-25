@@ -247,7 +247,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("n333-nano-reset-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        Home::new(std::fs::canonicalize(dir).unwrap())
+        Home::new(n333_modkit::os::resolved(&dir))
     }
 
     /// Makes a name in `home` whose backup is kept in the home itself; the name.

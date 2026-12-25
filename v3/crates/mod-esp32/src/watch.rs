@@ -10,7 +10,8 @@
 //! values: `looking`, `none`, `asking PORT`, `denied PORT`, `taken PORT`,
 //! `silent PORT`, `new PORT BUILD PARTS`, `on PORT BUILD IDENTITY PARTS` (PARTS:
 //! `?` until the board said it, else [`crate::parts::Parts::word`]), and `busy
-//! WORK PERCENT` (`-` when the work has no measure).
+//! WORK PERCENT` (`-` when the work has no measure). A board of ours also says what
+//! memory and storage it uses, in the value `board-holds` ([`crate::parts::holds`]).
 
 use crate::cable::{Cable, Stop, Trouble};
 use crate::{bridge, claim};
@@ -38,9 +39,9 @@ enum Seen {
     /// One it cannot speak to, and why.
     Trouble(PathBuf, Trouble),
     /// A 333 board with no identity yet (not set up).
-    New(PathBuf, String, String),
+    New(PathBuf, String, String, String),
     /// A set-up board, its connections carried by this computer.
-    On(PathBuf, String, String, String),
+    On(PathBuf, String, String, String, String),
     /// A command works on the board: which, and how far.
     Busy(String),
 }
@@ -55,9 +56,17 @@ impl Seen {
             Self::Trouble(p, Trouble::Denied) => format!("denied {}", p.display()),
             Self::Trouble(p, Trouble::Taken) => format!("taken {}", p.display()),
             Self::Trouble(p, Trouble::Silent) => format!("silent {}", p.display()),
-            Self::New(p, b, has) => format!("new {} {b} {has}", p.display()),
-            Self::On(p, b, id, has) => format!("on {} {b} {id} {has}", p.display()),
+            Self::New(p, b, has, _) => format!("new {} {b} {has}", p.display()),
+            Self::On(p, b, id, has, _) => format!("on {} {b} {id} {has}", p.display()),
             Self::Busy(work) => format!("busy {work}"),
+        }
+    }
+
+    /// The state value `board-holds`.
+    fn holds(&self) -> &str {
+        match self {
+            Self::New(.., holds) | Self::On(.., holds) => holds,
+            _ => "-",
         }
     }
 
@@ -69,8 +78,8 @@ impl Seen {
             Self::Asking(p) => format!("a board at {}: asking who it is", p.display()),
             Self::Trouble(p, Trouble::Silent) => format!("the board at {} does not answer: write the firmware (333-nano esp32 flash)", p.display()),
             Self::Trouble(p, t) => t.say(p),
-            Self::New(p, b, _) => format!("the board at {} runs build {b} and has no name yet: 333-nano esp32 setup", p.display()),
-            Self::On(p, b, id, _) => format!("the board {id} at {} runs build {b}; its connections go through this computer", p.display()),
+            Self::New(p, b, ..) => format!("the board at {} runs build {b} and has no name yet: 333-nano esp32 setup", p.display()),
+            Self::On(p, b, id, ..) => format!("the board {id} at {} runs build {b}; its connections go through this computer", p.display()),
             Self::Busy(work) => format!("a command works on the board: {}", work.trim_end_matches(" -")),
         }
     }
@@ -115,18 +124,18 @@ fn look(tx: &watch::Sender<Seen>, dir: &Path, port: impl Fn() -> Option<PathBuf>
             }
             Ok((cable, build, None)) => {
                 silent = None;
-                let new = |has: String| Seen::New(p.clone(), build.clone(), has);
-                say(new("?".into()));
-                carry(cable, dir, &|has| say(new(has)));
+                let new = |has: String, holds: String| Seen::New(p.clone(), build.clone(), has, holds);
+                say(new("?".into(), "-".into()));
+                carry(cable, dir, &|has, holds| say(new(has, holds)));
             }
             Ok((mut cable, build, Some(id))) => {
                 silent = None;
                 if crossed(&mut cable, dir, &id) {
                     continue;
                 }
-                let on = |has: String| Seen::On(p.clone(), build.clone(), id.clone(), has);
-                say(on("?".into()));
-                carry(cable, dir, &|has| say(on(has)));
+                let on = |has: String, holds: String| Seen::On(p.clone(), build.clone(), id.clone(), has, holds);
+                say(on("?".into(), "-".into()));
+                carry(cable, dir, &|has, holds| say(on(has, holds)));
             }
         }
     }
@@ -161,12 +170,13 @@ fn crossed(cable: &mut Cable, dir: &Path, id: &str) -> bool {
 
 /// Carries the board's connections until the cable fails: the board was taken
 /// out, restarted or hangs, or a command wants it. Tells `say` its parts.
-fn carry(cable: Cable, dir: &Path, say: &dyn Fn(String)) {
-    let has = |parts: crate::parts::Parts| {
+fn carry(cable: Cable, dir: &Path, say: &dyn Fn(String, String)) {
+    let has = |status: &[(String, String)]| {
+        let parts = crate::parts::Parts::said(status);
         if let Err(e) = parts.keep(dir) {
             n333_modkit::errln!("{} {e}", crate::setup::unix_now());
         }
-        say(parts.word());
+        say(parts.word(), crate::parts::holds(status));
     };
     if let Err(e) = bridge::run(cable, Duration::ZERO, &has) {
         n333_modkit::errln!("{} the bridge ended: {e}", crate::setup::unix_now());
@@ -174,8 +184,8 @@ fn carry(cable: Cable, dir: &Path, say: &dyn Fn(String)) {
 }
 
 /// The state lines for `seen`.
-fn lines(seen: &Seen) -> [(&'static str, String); 3] {
-    [("ready", "1".into()), ("board", seen.value()), ("notice", seen.notice())]
+fn lines(seen: &Seen) -> [(&'static str, String); 4] {
+    [("ready", "1".into()), ("board", seen.value()), ("board-holds", seen.holds().into()), ("notice", seen.notice())]
 }
 
 /// Runs as a module of the node until it says Stop.
@@ -217,10 +227,11 @@ mod tests {
         assert_eq!(Seen::None.value(), "none");
         assert_eq!(Seen::Trouble(p.clone(), Trouble::Silent).value(), "silent /dev/ttyACM0");
         assert_eq!(Seen::Trouble(p.clone(), Trouble::Denied).value(), "denied /dev/ttyACM0");
-        assert_eq!(Seen::New(p.clone(), "b7".into(), "-".into()).value(), "new /dev/ttyACM0 b7 -");
+        assert_eq!(Seen::New(p.clone(), "b7".into(), "-".into(), "-".into()).value(), "new /dev/ttyACM0 b7 -");
         assert_eq!(Seen::Busy("flash 40".into()).value(), "busy flash 40");
-        let on = Seen::On(p, "b7".into(), "333id".into(), "screen,ko".into());
+        let on = Seen::On(p, "b7".into(), "333id".into(), "screen,ko".into(), "free=9".into());
         assert_eq!(on.value(), "on /dev/ttyACM0 b7 333id screen,ko");
+        assert_eq!((on.holds(), Seen::None.holds()), ("free=9", "-"));
         assert!(on.notice().contains("through this computer"));
     }
 

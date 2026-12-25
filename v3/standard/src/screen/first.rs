@@ -370,7 +370,7 @@ fn offline(ui: &mut Ui, cx: &mut Cx<'_>) -> Option<Entry> {
         }
     }
     let entry = go.then(|| Entry { threes, ..Entry::by(Pick::Offline) });
-    name::agreed(ui, cx, Id::unique("first-agreed"), threes, entry)
+    name::agreed(ui, cx, Id::unique("first-agreed"), (threes, 1), entry)
 }
 
 /// What the bar at the window's foot says on this step: the button that goes on is
@@ -622,7 +622,7 @@ fn make(ui: &mut Ui, cx: &Cx<'_>, making: bool) -> Option<Entry> {
         entry = Some(Entry { network: Some(network), threes, ..Entry::by(pick) });
     }
     let threes = entry.as_ref().map_or(threes, |e| e.threes);
-    name::agreed(ui, cx, Id::unique("first-agreed"), threes, entry)
+    name::agreed(ui, cx, Id::unique("first-agreed"), (threes, 1), entry)
 }
 
 /// When the restore that runs was first seen, by the window's clock.

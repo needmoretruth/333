@@ -36,6 +36,8 @@ pub struct IdentityStatus {
     pub now: bool,
     /// Its leaf of the current epoch came (`now` also takes the epoch before).
     pub praying: bool,
+    /// The newest epoch this node counted it present in, of the last 333.
+    pub last: Option<u64>,
     /// It took a leaf of this node's identities this epoch.
     pub took: bool,
     /// Others can dial it (it stated an address).
@@ -132,6 +134,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 standing: false,
                 now: false,
                 praying: false,
+                last: None,
                 took: false,
                 reachable: false,
                 duplicity: false,
@@ -156,6 +159,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             standing: standing(present, absent),
             now: e.present.get(base, epoch) || epoch.checked_sub(1).is_some_and(|p| e.present.get(base, p)),
             praying: e.present.get(base, epoch),
+            last: e.present.newest(base),
             took: self.has_taken(&e.id),
             reachable: self.reachable.contains_key(&e.id),
             duplicity: self.duplicity.contains_key(&e.id),

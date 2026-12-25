@@ -41,6 +41,13 @@ impl Window {
         Self::slot(base, epoch).and_then(|(w, b)| self.0.get(w).map(|x| x & (1 << b) != 0)).unwrap_or(false)
     }
 
+    /// The newest epoch whose bit is set.
+    #[must_use]
+    pub fn newest(&self, base: u64) -> Option<u64> {
+        let (w, word) = (0u64..).zip(&self.0).find(|(_, x)| **x != 0)?;
+        base.checked_sub(w * 64 + u64::from(word.trailing_zeros()))
+    }
+
     /// Moves every bit `by` epochs older, as the base moves `by` epochs on; bits
     /// that leave the window are dropped.
     pub fn shift(&mut self, by: u64) {
@@ -147,9 +154,9 @@ mod tests {
         assert!(w.set(1000, 668));
         w.shift(70);
         assert!(w.get(1070, 1000) && w.get(1070, 990) && !w.get(1070, 668), "668 left the window");
-        assert_eq!(w.count(), 2);
+        assert_eq!((w.count(), w.newest(1070)), (2, Some(1000)));
         w.shift(400);
-        assert_eq!(w.count(), 0);
+        assert_eq!((w.count(), w.newest(1470)), (0, None));
     }
 
     #[test]

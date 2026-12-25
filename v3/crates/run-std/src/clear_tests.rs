@@ -8,7 +8,7 @@ fn folder(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("n333-clear-{tag}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     fs::create_dir_all(&d).unwrap();
-    fs::canonicalize(d).unwrap()
+    os::resolved(&d)
 }
 
 fn put(home: &Path, files: &[&str]) {

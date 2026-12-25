@@ -246,6 +246,15 @@ pub(super) fn back(ui: &Ui, cx: &mut Cx<'_>) {
     ui.ctx().request_repaint();
 }
 
+fn typed_in() -> Id {
+    Id::unique("typed-in")
+}
+
+/// The next Escape is for what is open on the page, not for the page.
+pub(super) fn keep_escape(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(typed_in(), true));
+}
+
 /// The keys that move between the pages: Alt+Left, Escape and the mouse's back button
 /// go back, Ctrl and a number open a page of the menu. Asked before the page is drawn,
 /// so a window over it, a list or a field takes its Escape first.
@@ -253,7 +262,7 @@ pub fn keys(ui: &Ui, cx: &mut Cx<'_>) {
     let ctx = ui.ctx();
     // Escape takes the focus from a field before this frame began: what was typed in at
     // the end of the last one says whether it was for the field.
-    let id = Id::unique("typed-in");
+    let id = typed_in();
     let typing = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(id), false)) || ctx.text_edit_focused();
     if ctx.text_edit_focused() {
         ctx.data_mut(|d| d.insert_temp(id, true));

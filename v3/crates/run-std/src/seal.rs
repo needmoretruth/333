@@ -171,11 +171,15 @@ async fn read_frame(s: &mut TcpStream, max: usize) -> io::Result<Frame> {
     let n = frame_length(prefix).filter(|n| *n <= max).ok_or(io::ErrorKind::InvalidData)?;
     let mut body = vec![0u8; n];
     s.read_exact(&mut body).await?;
+    crate::traffic::received(prefix.len() + body.len());
     Frame::from_bytes(body).ok_or_else(|| io::ErrorKind::InvalidData.into())
 }
 
 async fn send(s: &mut TcpStream, kind: Kind, body: Vec<u8>) -> io::Result<()> {
-    s.write_all(&Frame { kind: kind.number(), body }.to_bytes()).await
+    let bytes = Frame { kind: kind.number(), body }.to_bytes();
+    s.write_all(&bytes).await?;
+    crate::traffic::sent(bytes.len());
+    Ok(())
 }
 
 /// Runs a handshake on `s` to the end; `first` is a message already read.
