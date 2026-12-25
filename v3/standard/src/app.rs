@@ -556,6 +556,7 @@ mod tests {
             posts: (0..40).map(post).collect(),
             names: [(known.to_string(), Named { accepted: true, blocked: false, word: Some("W".repeat(32)) }), ("333b10c4ed".into(), blocked)].into(),
             readers: [known.to_string()].into(),
+            moved: [("333c".repeat(16), known.to_string())].into(),
             figures: crate::letters::Figures::default(),
         }
     }

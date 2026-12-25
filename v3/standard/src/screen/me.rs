@@ -60,11 +60,18 @@ pub(super) fn answer(ui: &mut Ui, cx: &Cx<'_>) {
     }
 }
 
-/// One of this node's names.
-fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name, first: bool) {
+/// What `n` was called before it moved to the name it has, if it did
+/// (spec/stable.md 12.9).
+pub(super) fn was(cx: &Cx<'_>, n: &Name) -> Option<String> {
+    let old = n.was.first()?;
+    Some(say(cx.lang, "name.was", &[&super::home::short(old)]))
+}
+
+/// This node's name.
+fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name) {
     let (lang, t) = (cx.lang, cx.t);
     // Under a title of its own the page has said what this is.
-    let first = first && t.look.heads == crate::ui::look::Heads::Card;
+    let first = t.look.heads == crate::ui::look::Heads::Card;
     if first {
         let tall = widgets::tall(ui, 30.0, t.look.meta, FontFamily::Proportional);
         widgets::row(
@@ -92,6 +99,9 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name, first: bool) {
         },
         |ui| widgets::copy(ui, &t, &n.id, (tr(lang, "copy"), tr(lang, "copied"))),
     );
+    if let Some(was) = was(cx, n) {
+        widgets::note(ui, RichText::new(was).size(t.look.meta).color(t.dim));
+    }
     if first {
         answer(ui, cx);
     }
@@ -100,20 +110,21 @@ fn name(ui: &mut Ui, cx: &Cx<'_>, n: &Name, first: bool) {
 /// The card, over the node's state.
 pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let t = cx.t;
-    let own: Vec<Name> = cx.snap.status.iter().flat_map(|s| s.names.iter().filter(|n| n.own).cloned()).collect();
+    // The first is the name; the others are its nodes ([`super::nodes`]).
+    let own = cx.snap.status.as_ref().and_then(|s| s.names.iter().find(|n| n.own).cloned());
     ui.add_space(f32::from(t.look.card_x));
     widgets::card(ui, &t, |ui| {
-        if !own.is_empty() {
+        if let Some(n) = own {
             ui.add_space(10.0);
-            for (i, n) in own.iter().enumerate() {
-                name(ui, cx, n, i == 0);
-            }
+            name(ui, cx, &n);
             ui.add_space(14.0);
             divider(ui, &t);
         }
         if cx.has("tags") {
             super::tag::rows(ui, cx);
         }
+        super::nodes::door(ui, cx);
+        super::moving::door(ui, cx);
         super::backup::door(ui, cx);
         super::away::rows(ui, cx);
     });

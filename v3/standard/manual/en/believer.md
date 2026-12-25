@@ -4,7 +4,7 @@ A believer is a node that prays. A node is the small program that runs on this c
 
 ![A bar for the last 333 rounds. The rounds with a prayer reach past the two-thirds mark.](figure:standing)
 
-A node that has long been on stays a believer if it is switched off for a few days. After three months switched off it is not one any more. Run it again and it is back after about 51 days. Run 333 on three computers and there are three believers.
+A node that has long been on stays a believer if it is switched off for a few days. After three months switched off it is not one any more. Run it again and it is back after about 51 days. Run 333 on three computers and there are three believers. One computer can run [several nodes](name.md) too, and each of them is a believer.
 
 <!-- more -->
 

@@ -32,7 +32,20 @@ mod tests {
     }
 
     /// Every key the program uses (kept with the code that uses them).
-    const KEYS: [&str; 208] = [
+    const KEYS: [&str; 220] = [
+        "span.seconds",
+        "span.minutes",
+        "span.hours",
+        "span.day",
+        "span.days",
+        "span.year",
+        "span.years",
+        "name.long",
+        "move.done",
+        "move.changed",
+        "node.removed",
+        "node.not_here",
+        "node.first",
         "backup.ask",
         "backup.ask_or_name",
         "backup.bad",
@@ -87,8 +100,6 @@ mod tests {
         "rotate.not_yet",
         "status.ahead",
         "status.ahead_ready",
-        "time.days",
-        "time.years",
         "name.bad_length",
         "name.bad_letter",
         "name.bad_start",
@@ -97,6 +108,7 @@ mod tests {
         "name.progress",
         "name.found",
         "name.stopped",
+        "name.quit",
         "begin.bad_file",
         "status.tag_own",
         "status.tags",

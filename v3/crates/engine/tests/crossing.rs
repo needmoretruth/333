@@ -275,6 +275,24 @@ fn the_engine_recovers_as_the_spec_vectors_say() {
     }
 }
 
+/// What `333-nano move` makes of a found nonce is what the spec's vectors say,
+/// bit for bit.
+#[test]
+fn the_engine_renames_as_the_spec_vectors_say() {
+    let vectors = vectors("rename");
+    assert_eq!(vectors.len(), 1);
+    for v in vectors {
+        let bytes: [u8; 32] = unhex(&v["seed"]).try_into().unwrap();
+        let (local, _) = Local::create(Seed::from_bytes(bytes), v["created"].parse().unwrap(), v["height"].parse().unwrap()).unwrap();
+        let (next, _) = local.unnamed_rename(v["epoch"].parse().unwrap(), 0, v["node"].parse().unwrap()).unwrap().named(None).unwrap();
+        assert_eq!(next.inception.to_bytes().to_vec(), unhex(&v["new_document"]));
+        let to = n333_engine::Rename { old: &local.inception, network: &n333_wire::Identity(unhex(&v["genesis"]).try_into().unwrap()), rule: 1 };
+        let record = n333_engine::rename_record(&n333_crypto::Backup::from_bytes(bytes), &to, &next.inception).unwrap();
+        assert_eq!(record.len().to_string(), v["record_len"]);
+        assert_eq!(n333_crypto::hash(b"", &record).to_vec(), unhex(&v["record_sha256"]));
+    }
+}
+
 /// The machine's signing names the scheme of the key that signed: a key of
 /// suite 2 signs in scheme 2 (the simulation's fake signatures cannot show
 /// this; a release that labelled them scheme 1 refused its own records after
@@ -291,4 +309,17 @@ fn a_suite_two_key_signs_as_scheme_two() {
     let (scheme, sig) = n333_engine::Platform::sign(&mut Os, &key, b"333.v2.test", b"333");
     assert_eq!(scheme, 2);
     assert_eq!(n333_crypto::verify(&key.public(), b"333.v2.test", b"333", scheme, &sig), Ok(()));
+}
+
+/// A new document's chain is another than the old one's: the first values of
+/// that one are known to everybody, so with the same chain anybody could pray for
+/// the new name.
+#[test]
+fn a_document_that_keeps_its_key_begins_another_chain() {
+    let old = Local::create_v1(Seed::from_bytes([7; 32]), 3, 8).expect("an identity of version 1").0;
+    let next = old.upgraded(5, None).expect("its next document").0;
+    assert_eq!(old.inception.key, next.inception.key, "the key goes over");
+    assert_ne!(old.inception.anchor, next.inception.anchor);
+    // Made again on every machine that holds the seed, the same one.
+    assert_eq!(old.upgraded(5, None).map(|(l, _)| l.id), Some(next.id));
 }

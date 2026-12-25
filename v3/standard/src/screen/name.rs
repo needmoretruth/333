@@ -1,78 +1,225 @@
-//! The name a new identity gets: every name starts with three 3s, and
-//! the first run lets the user look longer for one with six or nine, with the
-//! time that takes at the speed this computer measured, then shows how the
-//! search stands with a button that stops it and keeps the best name found
-//! (`333-nano --threes N`, spec/stable.md 4.4). Each choice is the digits the
-//! hash will start with; every node shows them and they give no power.
+//! How many 3s a new name starts with, wherever one is made: on the first run, for
+//! one more node ([`super::nodes`]) and when the name moves ([`super::moving`]).
+//! Every name starts with three; more are looked for, which takes time
+//! (`333-nano --threes N`, spec/stable.md 4.4): said to the second at the speed
+//! this computer measured, louder the longer it is, asked again over a day and
+//! once more over a week, and never refused. While the search runs its place shows
+//! how it stands, with a button that ends it and takes the best name found. The 3s
+//! give no power.
 
 use super::{Cx, section_explained};
-use crate::catalog::{count, rough, say, tr};
+use crate::catalog::{count, exact, rough, say, tr};
+use crate::grow::MOST;
+use crate::ui::fonts::strong;
 use crate::ui::tokens;
-use crate::ui::widgets::{button, option, para, wait_bar};
-use egui::{Id, Label, RichText, Ui};
+use crate::ui::widgets::{self, ask, button, card, note, para, segments, step, wait_bar};
+use egui::{FontFamily, FontId, Id, Label, RichText, Ui};
 use n333_run_std::naming;
-use std::sync::{Once, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
-/// The counts the window offers: the one every name has, and two steps more.
-const CHOICES: [u8; 3] = [3, 6, 9];
+/// The counts that are one press away.
+const QUICK: [u8; 4] = [3, 6, 9, 12];
 
-/// What [`rate`] measured.
-static RATE: OnceLock<f64> = OnceLock::new();
+/// The fewest: what every name has.
+const LEAST: u8 = n333_wire::MARK_STEP;
 
-/// Names this computer tries a second on all its threads, measured once on
-/// a thread of its own (about a third of a second) the first time it is asked.
-fn rate() -> Option<f64> {
-    static ASKED: Once = Once::new();
-    ASKED.call_once(|| {
-        std::thread::spawn(|| {
-            let _ = RATE.set(naming::rate(naming::threads()));
-        });
-    });
-    RATE.get().copied()
+/// From here on the window asks once more before it looks, in seconds.
+const DAY: f64 = 86_400.0;
+/// And from here on twice.
+const WEEK: f64 = 7.0 * DAY;
+
+/// The most names a second [`rate`] measured, as the bits of an `f64` (of two positive
+/// ones the larger has the larger bits); 0 before the first.
+static RATE: AtomicU64 = AtomicU64::new(0);
+
+/// How many times it is measured, and how long after one the next may begin: other
+/// programs that hold the threads, as this window does while it opens, only ever make
+/// the figure too low, so the best of them is the nearest.
+const TAKES: u8 = 4;
+const APART: Duration = Duration::from_secs(3);
+
+/// The measurements begun, and when the last one was.
+static TAKEN: Mutex<(u8, Option<Instant>)> = Mutex::new((0, None));
+
+/// The speed measured so far.
+fn known() -> Option<f64> {
+    Some(f64::from_bits(RATE.load(Ordering::Relaxed))).filter(|r| *r > 0.0)
 }
 
-/// Seconds a search for `threes` takes on average at `rate`, roughly, as a
-/// person says an estimate ("about 5 hours").
-fn takes(cx: &Cx<'_>, threes: u8, rate: f64) -> String {
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a span shown to a person")]
-    let s = naming::expected_seconds(threes, rate).round() as u64;
-    rough(cx.lang, s.max(1))
+/// Names this computer tries a second on the threads a search takes, measured on
+/// a thread of its own (about a third of a second each time) while the choice is
+/// shown; not while a search runs, which holds the threads and tells the speed itself
+/// ([`speed`]).
+fn rate(ui: &Ui, cx: &Cx<'_>) -> Option<f64> {
+    let mut taken = TAKEN.lock().unwrap_or_else(PoisonError::into_inner);
+    if taken.0 < TAKES {
+        if taken.1.is_none_or(|last| last.elapsed() >= APART) && !busy(cx) {
+            *taken = (taken.0 + 1, Some(Instant::now()));
+            std::thread::spawn(|| RATE.fetch_max(naming::rate(naming::threads()).to_bits(), Ordering::Relaxed));
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(if known().is_none() { 100 } else { 500 }));
+    }
+    known()
 }
 
-/// The choice of how many 3s the name starts with, under `title`; returns it.
+/// Takes the speed a search really has for what this computer does.
+fn learned(real: f64) {
+    TAKEN.lock().unwrap_or_else(PoisonError::into_inner).0 = TAKES;
+    RATE.store(real.to_bits(), Ordering::Relaxed);
+}
+
+/// What a wait of so many seconds asks of the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Wait {
+    /// None, or one to sit through.
+    Short,
+    /// The computer has to stay on: said beside the time.
+    Long,
+    /// More than a day: asked before it begins.
+    Days,
+    /// More than a week: asked twice.
+    Weeks,
+}
+
+fn wait(seconds: f64) -> Wait {
+    match seconds {
+        s if s > WEEK => Wait::Weeks,
+        s if s > DAY => Wait::Days,
+        s if s > naming::LONG => Wait::Long,
+        _ => Wait::Short,
+    }
+}
+
+/// The choice of the first run, under `title`; returns it.
 pub(super) fn pick(ui: &mut Ui, cx: &Cx<'_>, title: &str) -> u8 {
-    let (lang, t) = (cx.lang, cx.t);
-    let id = Id::unique("first-name-threes");
-    // While a search runs, its count is the choice: also one the window started
-    // again on opening, before this window was asked anything.
-    let mut picked = standing(cx.home).map(|s| s.want).or_else(|| ui.data(|d| d.get_temp::<u8>(id))).unwrap_or(CHOICES[0]);
+    let t = cx.t;
     section_explained(ui, cx, title);
-    para(ui, &t, tr(lang, "name.about"));
+    para(ui, &t, tr(cx.lang, "name.about"));
     ui.add_space(12.0);
-    // While the nano searches, the speed it really makes, as the line below the
-    // choices says it: two times for one name on one page would contradict.
-    let measured = match standing(cx.home) {
-        Some(s) => Some(speed(ui, &s)),
-        None => rate(),
-    };
-    if measured.is_none() {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
-    }
-    for (i, n) in CHOICES.into_iter().enumerate() {
-        if i > 0 {
-            ui.add_space(tokens::GAP);
+    let id = Id::unique("first-name-threes");
+    let picked = card(ui, &t, |ui| {
+        ui.add_space(16.0);
+        let picked = choose(ui, cx, id, LEAST);
+        // Nobody has to wait to begin.
+        if known().is_some_and(|r| wait(naming::expected_seconds(picked, r)) > Wait::Short) {
+            ui.add_space(8.0);
+            para(ui, &t, tr(cx.lang, "name.long.first"));
         }
-        let about = match (i, measured) {
-            (0, _) => tr(lang, "name.plain").to_string(),
-            (_, Some(r)) => say(lang, "name.takes", &[&takes(cx, n, r)]),
-            (_, None) => tr(lang, "name.measuring").to_string(),
-        };
-        if option(ui, &t, &super::me::threes(n), &about, picked == n).clicked() {
-            picked = n;
-        }
+        ui.add_space(16.0);
+        picked
+    });
+    ui.add_space(tokens::GAP);
+    picked
+}
+
+/// The choice itself, in a card of its place's own; `start` until the user picks.
+pub(super) fn choose(ui: &mut Ui, cx: &Cx<'_>, id: Id, start: u8) -> u8 {
+    let (lang, t) = (cx.lang, cx.t);
+    // While a search runs its count is the choice: also one the window began
+    // again on opening, before it was asked anything.
+    let running = standing(cx.home).map(|s| s.want);
+    let mut picked = running.or_else(|| ui.data(|d| d.get_temp::<u8>(id))).unwrap_or(start).clamp(LEAST, MOST);
+    let free = running.is_none();
+    let now = picked;
+    // The name as it will start, and one more or one fewer.
+    widgets::row(
+        ui,
+        t.look.control,
+        |ui| {
+            let font = FontId::new(t.look.figure, FontFamily::Monospace);
+            widgets::line(ui, super::me::written(&format!("{}...", super::me::threes(now)), &font, t.seal_ink, t.faint));
+        },
+        |ui| {
+            ui.spacing_mut().item_spacing.x = tokens::GAP;
+            if step(ui, &t, true, tr(lang, "name.more"), free && picked < MOST).clicked() {
+                picked += 1;
+            }
+            let figure = say(lang, "name.count", &[&picked.to_string()]);
+            let wide = widgets::text_width(ui, &say(lang, "name.count", &["88"]), t.look.section, strong());
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(wide, t.look.control), egui::Sense::hover());
+            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, figure, FontId::new(t.look.section, strong()), t.ink);
+            if step(ui, &t, false, tr(lang, "name.fewer"), free && picked > LEAST).clicked() {
+                picked -= 1;
+            }
+        },
+    );
+    ui.add_space(14.0);
+    let words = QUICK.map(|n| (n, say(lang, "name.count", &[&n.to_string()])));
+    let items: Vec<(u8, &str)> = words.iter().map(|(n, w)| (*n, w.as_str())).collect();
+    if let Some(n) = segments(ui, &t, id.with("quick"), &items, picked).filter(|_| free) {
+        picked = n;
     }
+    ui.add_space(18.0);
+    time(ui, cx, picked);
     ui.data_mut(|d| d.insert_temp(id, picked));
     picked
+}
+
+/// How long that takes here, to the second, and what it asks of the user.
+fn time(ui: &mut Ui, cx: &Cx<'_>, threes: u8) {
+    let (lang, t) = (cx.lang, cx.t);
+    let measured = rate(ui, cx).map(|r| naming::expected_seconds(threes, r));
+    let said = match measured {
+        _ if threes == LEAST => tr(lang, "name.plain").to_string(),
+        None => tr(lang, "name.measuring").to_string(),
+        Some(s) if s < 1.0 => tr(lang, "name.soon").to_string(),
+        Some(s) => say(lang, "name.takes", &[&exact(lang, s)]),
+    };
+    note(ui, RichText::new(said).family(strong()).size(t.look.section).color(t.ink));
+    ui.add_space(4.0);
+    let seconds = measured.filter(|_| threes > LEAST).unwrap_or(0.0);
+    para(ui, &t, tr(lang, if threes == LEAST { "name.plain.about" } else { "name.luck" }));
+    if wait(seconds) > Wait::Short {
+        ui.add_space(12.0);
+        widgets::warning(ui, &t, tr(lang, "name.long"));
+    }
+}
+
+/// What was asked and waits for its answers: which question is open.
+#[derive(Clone)]
+struct Asked<T> {
+    what: T,
+    again: bool,
+}
+
+/// Holds `asked`, which begins a search for `threes`, until the user agreed to how
+/// long that takes: at once up to a day, asked once over it and twice over a week.
+pub(super) fn agreed<T: Clone + Send + Sync + 'static>(ui: &Ui, cx: &Cx<'_>, id: Id, threes: u8, asked: Option<T>) -> Option<T> {
+    let (lang, t, id) = (cx.lang, cx.t, id.with("agreed"));
+    let held = asked.map(|what| Asked { what, again: false }).or_else(|| ui.data(|d| d.get_temp::<Asked<T>>(id)))?;
+    let done = |ui: &Ui| ui.data_mut(|d| d.remove::<Asked<T>>(id));
+    if threes <= LEAST {
+        done(ui);
+        return Some(held.what);
+    }
+    ui.data_mut(|d| d.insert_temp(id, held.clone()));
+    let speed = rate(ui, cx)?;
+    let seconds = naming::expected_seconds(threes, speed);
+    let long = wait(seconds);
+    if long < Wait::Days {
+        done(ui);
+        return Some(held.what);
+    }
+    let (number, takes) = (threes.to_string(), exact(lang, seconds));
+    let [title, body, go] = if held.again {
+        let fewer = exact(lang, naming::expected_seconds(threes - 1, speed));
+        [say(lang, "name.week.title", &[&takes]), say(lang, "name.week.body", &[&fewer]), tr(lang, "name.week.go").into()]
+    } else {
+        [say(lang, "name.day.title", &[&takes]), say(lang, "name.day.body", &[&number]), tr(lang, "name.day.go").into()]
+    };
+    match ask(ui, &t, id.with(held.again), &title, &body, &go, tr(lang, "name.day.keep"))? {
+        true if long == Wait::Weeks && !held.again => {
+            ui.data_mut(|d| d.insert_temp(id, Asked { again: true, ..held }));
+            ui.ctx().request_repaint();
+            None
+        }
+        yes => {
+            done(ui);
+            yes.then_some(held.what)
+        }
+    }
 }
 
 /// How the search stands, from the file the nano keeps in the home while it
@@ -98,16 +245,27 @@ fn standing(home: &std::path::Path) -> Option<Standing> {
 /// Names a second the search really makes: the tries counted since the window
 /// first saw this search, over the time since, once that is two seconds long.
 /// Until then the speed measured before it began (the window's own, which the
-/// choices showed; the nano's if the window never measured), so the time shown
-/// keeps to what the user picked from and then settles on the true speed.
+/// choice showed; the nano's if the window never measured), so the time shown
+/// keeps to what the user picked from and then settles on the true speed, which every
+/// time shown from then on is worked out from.
 fn speed(ui: &Ui, s: &Standing) -> f64 {
     let id = Id::unique(("name-search-seen", s.want));
     let now = ui.input(|i| i.time);
-    let (since, from) = ui.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || (now, s.tried)));
+    let (since, from) = ui.data_mut(|d| {
+        let seen = d.get_temp_mut_or_insert_with(id, || (now, s.tried));
+        // Fewer than before: another search.
+        if s.tried < seen.1 {
+            *seen = (now, s.tried);
+        }
+        *seen
+    });
     let (secs, tried) = (now - since, s.tried.saturating_sub(from));
     #[allow(clippy::cast_precision_loss, reason = "a rate")]
     let real = (secs >= 2.0 && tried > 0).then(|| tried as f64 / secs);
-    real.or_else(|| RATE.get().copied()).unwrap_or(s.rate)
+    if let Some(real) = real {
+        learned(real);
+    }
+    real.or_else(known).unwrap_or(s.rate)
 }
 
 /// How far the search is, as the shared wait shows it: the chance it would have
@@ -121,25 +279,65 @@ fn share(s: &Standing) -> f32 {
     p.min(0.95)
 }
 
-/// While the first run's search runs: what it looks for and how long that takes
+/// What the file `naming.stop` says to end a search without making a name
+/// (`333-nano`, `name::QUIT`); empty, the best name found is made.
+const QUIT: &str = "quit";
+
+/// While a search runs: what it looks for and how long that takes
 /// on average, the shared long wait's bar, how many names it tried and the best
-/// so far, and the button that stops it with the best name found. Returns
-/// whether it showed.
-pub(super) fn searching(ui: &mut Ui, cx: &Cx<'_>) -> bool {
+/// so far, and the button that stops it with the best name found; with `quits`
+/// also one that makes none. Returns whether it showed.
+pub(super) fn searching(ui: &mut Ui, cx: &Cx<'_>, quits: bool) -> bool {
     let Some(s) = standing(cx.home) else { return false };
-    let (lang, t) = (cx.lang, cx.t);
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
-    let line = say(lang, "name.looking", &[&super::me::threes(s.want), &takes(cx, s.want, speed(ui, &s))]);
+    let (lang, mut t) = (cx.lang, cx.t);
+    if !quits {
+        // On the bar at the foot, which has the grey of the buttons itself.
+        (t.raised, t.raised_strong) = (t.raised_strong, t.edge_strong);
+    }
+    ui.ctx().request_repaint_after(Duration::from_millis(250));
+    let speed = speed(ui, &s);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a span shown to a person")]
+    let average = rough(lang, (naming::expected_seconds(s.want, speed).round() as u64).max(1));
+    let line = say(lang, "name.looking", &[&super::me::threes(s.want), &average]);
     ui.add(Label::new(RichText::new(line).size(t.look.text).color(t.ink)).wrap().selectable(false));
     ui.add_space(8.0);
     wait_bar(ui, &t, share(&s));
     ui.add_space(8.0);
     let tried = if s.tried == 0 { tr(lang, "name.starting").to_string() } else { say(lang, "name.tried", &[&count(s.tried), &super::me::threes(s.threes)]) };
     ui.add(Label::new(RichText::new(tried).size(t.look.meta).color(t.dim)).wrap().selectable(false));
+    // Begun again when the window opens next, where that needs nothing typed.
+    let resumes = [crate::grow::SEARCH, crate::entry::SEARCH].iter().any(|f| cx.home.join(f).exists());
+    para(ui, &t, tr(lang, if resumes { "name.window" } else { "name.window.ends" }));
     ui.add_space(14.0);
     let stopping = cx.home.join("naming.stop").exists();
-    if button(ui, &t, tr(lang, if stopping { "name.stopping" } else { "name.stop" }), false, !stopping).clicked() {
-        let _ = std::fs::write(cx.home.join("naming.stop"), b"");
-    }
+    let stop = |how: &str| drop(std::fs::write(cx.home.join("naming.stop"), how));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(tokens::GAP, tokens::GAP);
+        if button(ui, &t, tr(lang, if stopping { "name.stopping" } else { "name.stop" }), false, !stopping).clicked() {
+            stop("");
+        }
+        if quits && !stopping && button(ui, &t, tr(lang, "name.quit"), false, true).clicked() {
+            stop(QUIT);
+        }
+    });
     true
+}
+
+/// Whether a search runs in this home, whatever for.
+pub(super) fn busy(cx: &Cx<'_>) -> bool {
+    cx.home.join("naming").exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_longer_it_takes_the_more_it_is_asked() {
+        let h = 3600.0;
+        assert_eq!([1.0, 6.0 * h, 6.1 * h, 24.0 * h, 24.1 * h, 168.0 * h, 169.0 * h].map(wait), {
+            use Wait::{Days, Long, Short, Weeks};
+            [Short, Short, Long, Long, Days, Days, Weeks]
+        });
+    }
 }

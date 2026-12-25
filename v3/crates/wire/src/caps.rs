@@ -70,6 +70,12 @@ pub const CAP_BRIDGE: u16 = 10;
 /// the module that does it runs, so carriers find each other; never in a Hello.
 pub const CAP_CARRY: u16 = 11;
 
+/// FROZEN number: the node takes a crossing the backup of a document of version 2
+/// or 3 signed (a move to a new name, spec/stable.md 12.9). Listed in every Hello
+/// of a build that has them; a node that does not list it is sent none, as it
+/// would refuse them again at every reconciliation.
+pub const CAP_RENAME: u16 = 12;
+
 /// The capability numbers a node has, in the order it sent them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caps(pub Vec<u16>);
@@ -78,7 +84,7 @@ impl Caps {
     /// The capabilities this build has, plus one GREASE value picked by `salt`.
     #[must_use]
     pub fn ours(salt: u8) -> Self {
-        Self(alloc::vec![CAP_RECONCILE, grease(salt), CAP_BUNDLE, CAP_RANGE, CAP_BRIDGE])
+        Self(alloc::vec![CAP_RECONCILE, grease(salt), CAP_BUNDLE, CAP_RANGE, CAP_BRIDGE, CAP_RENAME])
     }
 
     /// Whether both sides can use capability `cap`.

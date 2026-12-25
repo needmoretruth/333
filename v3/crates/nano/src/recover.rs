@@ -55,7 +55,7 @@ pub(crate) fn ask_line(prompt: &str) -> Result<String, String> {
 /// retired, and anyone who copied the seed can do the same, so the user
 /// confirms by typing the identity, as they do when this computer keeps the
 /// backup (`kept`). A rotation takes a kept backup unasked.
-fn secret(seed: &Seed, inc: &Inception, retire: bool, kept: Option<Backup>) -> Result<(Backup, Option<SecretKey>), String> {
+pub(crate) fn secret(seed: &Seed, inc: &Inception, retire: bool, kept: Option<Backup>) -> Result<(Backup, Option<SecretKey>), String> {
     let id = inc.identity().text();
     let own = Backup::from_bytes(*seed.as_bytes());
     let legacy = match inc.recovery {
@@ -107,7 +107,7 @@ pub(crate) fn turn(home: &Home, retire: bool) -> Result<String, String> {
     drop(engine);
     let keeper = Keeper::of(home);
     let (backup, key) = secret(&first.seed, &inc, retire, keeper.fitting(&inc))?;
-    let done = life::paused(home, || write_turn(home, &stored, &backup, key, retire))?;
+    let done = life::paused(home, || write_turn(home, &stored, &backup, key, retire, None))?;
     if let Some(now) = home.stored().ok().as_deref().and_then(<[Stored]>::first) {
         keeper.renamed(&backup, &filed(&now.inception.identity().text(), retire));
     }
@@ -125,6 +125,9 @@ pub(crate) struct Mover {
     pub suite: Suite,
     pub epoch: u64,
     pub genesis: Identity,
+    /// The epoch and nonce of the name the first document of version 1 moves
+    /// to, when one was looked for (`crate::rename`).
+    pub named: Option<(u64, Option<u64>)>,
 }
 
 /// What one node of the identity goes on with: its document, the seed and
@@ -149,7 +152,8 @@ impl Mover {
         let other = || say("backup.other", &[&inc.identity().text()]);
         if inc.version() == 1 {
             let key = self.key.as_ref().ok_or_else(other)?;
-            let to = Move { suite: self.suite, epoch: self.epoch, generation: 1, network: &self.genesis, rule: BASE_RULE, nonce: None };
+            let (epoch, nonce) = self.named.unwrap_or((self.epoch, None));
+            let to = Move { suite: self.suite, epoch, generation: 1, network: &self.genesis, rule: BASE_RULE, nonce };
             let (record, next, marks) = move_record(key, &self.backup, inc, &to).ok_or_else(other)?;
             if local {
                 engine.journal_mut().put(&Local::chain_key(&next.id, 0), &marks);
@@ -212,13 +216,21 @@ pub(crate) fn retired(s: &Stored) -> bool {
 /// to run on (the next chain's marks in the journal), and passes the other
 /// nodes' on from the journal; returns what to tell the user. Every node of
 /// the identity moves to the same generation: one more than the network holds.
-fn write_turn(home: &Home, stored: &[Stored], backup: &Backup, key: Option<SecretKey>, retire: bool) -> Result<String, String> {
+/// `named`: the epoch and nonce of the name a document of version 1 moves to.
+pub(crate) fn write_turn(
+    home: &Home,
+    stored: &[Stored],
+    backup: &Backup,
+    key: Option<SecretKey>,
+    retire: bool,
+    named: Option<(u64, Option<u64>)>,
+) -> Result<String, String> {
     let mut engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
     let id = stored.first().map(|s| engine.newest_document(&s.inception).identity()).ok_or_else(|| say("no_identity", &[]))?;
     let genesis = engine.genesis().ok_or_else(|| say("rotate.no_network", &[]))?;
     let epoch = epoch_at(unix_now(), home.settings().map_err(|e| io_error(&home.dir, &e))?.net);
     let generation = (!retire).then(|| engine.generation(&id).saturating_add(1));
-    let mover = Mover { backup: backup.clone(), key, generation, suite: engine.suite_at(epoch), epoch, genesis };
+    let mover = Mover { backup: backup.clone(), key, generation, suite: engine.suite_at(epoch), epoch, genesis, named };
     let mut files = Vec::new();
     let mut others: Vec<Inception> = engine.identity_nodes();
     let local_docs: Vec<(Inception, &Stored)> = stored.iter().filter(|s| !retired(s)).map(|s| (engine.newest_document(&s.inception), s)).collect();

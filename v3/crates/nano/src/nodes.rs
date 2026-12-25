@@ -1,5 +1,5 @@
 //! One identity, many nodes (spec/stable.md 4.2): `node add` makes another node
-//! of the home's identity in this process, `node copy FILE` writes what another
+//! of the home's identity in this process, `node remove NAME` stops running one, `node copy FILE` writes what another
 //! computer needs to run nodes of it, and `--node FILE` with `join` or `enter`
 //! makes such a node there.
 //!
@@ -13,7 +13,7 @@ use crate::{io_error, life, recover};
 use n333_crypto::bridge::Roots;
 use n333_engine::{Journal, Local, Platform};
 use n333_rules::epoch_at;
-use n333_run_std::{Home, OsPlatform, Stored, read_identity, save_roots, unix_now, write_identity};
+use n333_run_std::{Home, OsPlatform, Stored, open, read_identity, unix_now, write_identity};
 use n333_store_fs::FsJournal;
 use std::path::Path;
 
@@ -24,6 +24,8 @@ pub(crate) fn command(home: &Home, rest: &[&str], threes: Option<u8>) -> Result<
         ["add", n] => {
             add(home, n.parse().ok().filter(|n| (1..=MOST_AT_ONCE).contains(n)).ok_or_else(|| say("node.bad_count", &[&MOST_AT_ONCE.to_string()]))?, threes)
         }
+        ["list"] => list(home),
+        ["remove", name] => remove(home, name),
         ["copy", file] => copy(home, Path::new(file)),
         _ => Err(say("usage", &[])),
     }
@@ -44,7 +46,7 @@ fn identity(home: &Home) -> Result<Stored, String> {
 
 /// A node number for a new node: random, so that nodes made on different
 /// computers from one copy do not meet (0 is the identity's first node).
-fn number() -> u32 {
+pub(crate) fn number() -> u32 {
     let r = OsPlatform::default().random();
     u32::from_be_bytes([r[0], r[1], r[2], r[3]]).max(1)
 }
@@ -113,9 +115,50 @@ fn add(home: &Home, n: u32, threes: Option<u8>) -> Result<String, String> {
     })
 }
 
+/// `node list`: the names of the nodes this process runs, the home's first first.
+fn list(home: &Home) -> Result<String, String> {
+    let stored = home.stored().map_err(|e| io_error(&home.dir, &e))?;
+    let engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
+    Ok(stored.iter().map(|s| engine.newest_document(&s.inception).identity().text()).collect::<Vec<_>>().join("\n"))
+}
+
+/// Where the files of removed nodes go, in the home: a name somebody looked
+/// long for is not lost to a wrong word.
+const REMOVED: &str = "removed-nodes";
+
+/// `node remove NAME`: this computer stops running that node of the home's
+/// name. The others see it stop praying, as when a computer is switched off. The
+/// home's first node is the name itself, which `retire` ends.
+fn remove(home: &Home, name: &str) -> Result<String, String> {
+    let id = n333_wire::Identity::typed(name).map_err(crate::name_fault)?;
+    let stored = home.stored().map_err(|e| io_error(&home.dir, &e))?;
+    let engine = open(home).map_err(|e| io_error(&home.dir, &e))?;
+    let at = stored.iter().position(|s| engine.newest_document(&s.inception).identity() == id);
+    drop(engine);
+    let file = match at {
+        None => return Err(say("node.not_here", &[&id.text()])),
+        Some(0) => return Err(say("node.first", &[])),
+        Some(i) => stored.get(i).map(|s| s.file.clone()).ok_or_else(|| say("node.not_here", &[&id.text()]))?,
+    };
+    life::paused(home, || {
+        let dir = home.dir.join(REMOVED);
+        std::fs::create_dir_all(&dir).map_err(|e| io_error(&dir, &e))?;
+        let _ = n333_modkit::os::make_private_dir(&dir);
+        // The document last: without it the bridges are nobody's.
+        for (from, to) in [(file.with_extension("bridges"), format!("{}.bridges", id.text())), (file.clone(), id.text())] {
+            if from.exists() {
+                std::fs::rename(&from, dir.join(to)).map_err(|e| io_error(&from, &e))?;
+            }
+        }
+        Ok(say("node.removed", &[&id.text(), &(stored.len() - 1).to_string()]))
+    })
+}
+
 /// `node copy FILE`: what another computer needs to run nodes of the home's
 /// identity: its seed, its first document and newest rotation (never the
-/// backup), readable by the user only.
+/// backup), readable by the user only. The bridges of the home's own first node
+/// stay here: a new node makes its own, so they would be one more secret in the
+/// file for nothing.
 fn copy(home: &Home, file: &Path) -> Result<String, String> {
     let first = identity(home)?;
     if file.exists() {
@@ -123,9 +166,6 @@ fn copy(home: &Home, file: &Path) -> Result<String, String> {
     }
     let record = first.rotation.clone().unwrap_or_default();
     write_identity(file, &first.seed, &first.inception, &record).map_err(|e| io_error(file, &e))?;
-    if let Some(roots) = &first.roots {
-        save_roots(file, roots).map_err(|e| io_error(file, &e))?;
-    }
     let mut out = say("node.copied", &[&file.display().to_string()]);
     // The other computer asks how it connects; say here what keeps the name hidden.
     let key = match n333_modkit::way(&home.dir) {

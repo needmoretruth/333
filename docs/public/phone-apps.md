@@ -247,7 +247,7 @@ The backup is 32 bytes, shown as text that starts with `333backup`, in groups of
 - **From the app to a computer.** Show the backup. `333-nano restore` and 333 Standard run the same name from it, and its history stays. This works when the app makes its document from the backup as sections 12.2 and 12.5 say; `kit::make` does. It also needs the name to have been seen: the restore finds the document on the network.
 - **A restore moves the name to a new key.** What the phone still holds stops being recognised once the other nodes hear of it, so tell the user to choose one or the other. A name can be restored 30 times.
 - **From a computer to the app.** The app has to do the restore of section 4.3 itself: find the name's document on the network and sign a recovery. `kit::make` does not do this; it always makes a new name.
-- **Two machines at once** without a restore need the node's files, not its backup: `333-nano node copy FILE` writes them (section 4.2).
+- **Two machines at once** without a restore need the node's files, not its backup: `333-nano node copy FILE` writes them (section 4.2). In 333 Standard it is a button under My nodes.
 
 Whoever has the backup has the name. Keep it out of logs, analytics and screenshots, and out of cloud backups the user did not choose.
 

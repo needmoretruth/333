@@ -10,7 +10,7 @@ use crate::recon::Recon;
 use alloc::vec::Vec;
 use core::net::SocketAddr;
 use n333_msg::{Bye, Hello, Show, VERSION};
-use n333_wire::{CAP_SHOW, CAP_TAGS, Caps, Frame, Identity, Kind};
+use n333_wire::{CAP_RENAME, CAP_SHOW, CAP_TAGS, Caps, Frame, Identity, Kind};
 
 /// Why a connection exists.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +136,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     fn hello(&self, local: usize) -> Hello {
         let salt = u8::try_from(self.epoch % 16).unwrap_or(0);
         let mut caps = Caps::ours(salt);
+        if !self.cfg.renames {
+            caps.0.retain(|c| *c != CAP_RENAME);
+        }
         if self.cfg.tags {
             caps.0.push(CAP_TAGS);
         }

@@ -58,6 +58,12 @@ impl Made {
     }
 }
 
+/// What an upgraded document's node number differs from its old one's by
+/// ([`Local::upgraded`]): the seed and the key stay, so the same number would
+/// make the same chain, whose first values the old name revealed already, and
+/// anybody could pray for the new name with them.
+const UPGRADED: u32 = 1 << 31;
+
 /// What a new document commits to besides its first key and chain.
 #[derive(Clone, Copy, Debug)]
 pub enum Pledge {
@@ -218,7 +224,7 @@ impl Local {
     /// bridges it holds (else those [`Self::create`] takes from the seed), and
     /// the recovery bridges of its seed, which stands for its backup (a
     /// document of version 1 committed to a key of the seed). Its nonce as in
-    /// [`Self::cross`].
+    /// [`Self::cross`], from a node number of its own ([`UPGRADED`]).
     #[must_use]
     pub fn upgraded(&self, epoch: u64, nonce: Option<u64>) -> Option<(Self, Vec<u8>)> {
         self.unnamed_upgrade(epoch).named(nonce)
@@ -230,7 +236,25 @@ impl Local {
         let own = Backup::from_bytes(*self.seed.as_bytes());
         let roots = self.roots.clone().unwrap_or_else(|| own.bridge_roots());
         let made = Made { suite: self.suite, after: Some(After { suite: self.suite.number(), generation: 0, ancestor: self.id.0 }) };
-        Self::unnamed(self.seed.clone(), Pledge::V2(own.recovery_roots().commitments()), epoch, self.inception.height, self.node(), roots, made)
+        Self::unnamed(self.seed.clone(), Pledge::V2(own.recovery_roots().commitments()), epoch, self.inception.height, self.node() ^ UPGRADED, roots, made)
+    }
+
+    /// The document of this identity's next name (spec/stable.md 12.9) made in
+    /// `epoch`, before its nonce is chosen: version 3 in the suite it runs on,
+    /// its key now (of generation `generation`), its bridges and recovery
+    /// commitments, its name as the ancestor. `None` without the bridges'
+    /// roots, for a document of version 1 and for a node number the old
+    /// document's chain has: the same key, seed and number make the same
+    /// chain, whose first values the old name revealed already, so anybody
+    /// could pray for the new one with them.
+    #[must_use]
+    pub fn unnamed_rename(&self, epoch: u64, generation: u8, node: u32) -> Option<Unnamed> {
+        let (roots, recovery) = (self.roots.clone()?, self.inception.recovery?);
+        if node == self.node() {
+            return None;
+        }
+        let made = Made { suite: self.suite, after: Some(After { suite: self.suite.number(), generation, ancestor: self.id.0 }) };
+        Some(Self::unnamed(self.seed.clone(), Pledge::V2(recovery), epoch, self.inception.height, node, roots, made))
     }
 
     /// The document a move by the backup makes of `old`, a document of
@@ -246,9 +270,7 @@ impl Local {
     /// thread. Returns the new local half and its first chain's checkpoints.
     #[must_use]
     pub fn moved(backup: &Backup, old: &Inception, suite: Suite, epoch: u64, nonce: Option<u64>) -> Option<(Self, Vec<u8>)> {
-        let made = Made { suite, after: Some(After { suite: suite.number(), generation: 1, ancestor: old.identity().0 }) };
-        let recovery = Pledge::V2(backup.recovery_roots().commitments());
-        let unnamed = Self::unnamed(backup.recovery_seed(1, suite), recovery, epoch, old.height, node_number(old.nonce), backup.roots_after(1), made);
+        let unnamed = Self::unnamed_moved(backup, old, suite, epoch);
         let keep = old.identity().mark().min(2) * MARK_STEP;
         // Six threes turn up in about 16 million tries, far below a number's 2^32.
         let nonce = match nonce.is_none() && keep > MARK_STEP {
@@ -258,6 +280,14 @@ impl Local {
             false => nonce,
         };
         unnamed.named(nonce)
+    }
+
+    /// The document [`Self::moved`] makes, before its nonce is chosen.
+    #[must_use]
+    pub fn unnamed_moved(backup: &Backup, old: &Inception, suite: Suite, epoch: u64) -> Unnamed {
+        let made = Made { suite, after: Some(After { suite: suite.number(), generation: 1, ancestor: old.identity().0 }) };
+        let recovery = Pledge::V2(backup.recovery_roots().commitments());
+        Self::unnamed(backup.recovery_seed(1, suite), recovery, epoch, old.height, node_number(old.nonce), backup.roots_after(1), made)
     }
 
     /// This identity under `next`, the document its crossing made

@@ -503,7 +503,8 @@ impl Core {
     /// The work a letter to `name` needs, whose keys ask for `asked`: none of its own when
     /// that name wrote here, for writing accepts.
     pub(crate) fn owes(&self, name: &Identity, asked: u8) -> u8 {
-        if self.letters.all.values().any(|k| !k.out && k.name == *name) { 0 } else { asked }
+        let now = self.settings.now(name);
+        if self.letters.all.values().any(|k| !k.out && self.settings.now(&k.name) == now) { 0 } else { asked }
     }
 
     /// Whether letters of `name` are shown as those of one the user knows. Names of

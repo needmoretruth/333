@@ -89,6 +89,11 @@ async fn tend(app: Arc<App>) {
         {
             n333_modkit::errln!("{e}");
         }
+        if turn.is_multiple_of(if quick { 5 } else { LOOK_KEYS })
+            && let Err(e) = view::follow(&app).await
+        {
+            n333_modkit::errln!("{e}");
+        }
         if turn.is_multiple_of(3600)
             && let Err(e) = app.core().expire()
         {

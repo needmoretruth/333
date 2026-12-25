@@ -338,7 +338,8 @@ impl Home {
     pub fn save_identity(&self, seed: &Seed, inception: &Inception, roots: Option<&Roots>) -> io::Result<()> {
         let dir = self.dir.join("identities");
         fs::create_dir_all(&dir)?;
-        let n = fs::read_dir(&dir)?.filter(|e| e.as_ref().is_ok_and(|e| e.file_name().to_str().is_some_and(|n| n.parse::<u32>().is_ok()))).count();
+        // After the last one: a node taken away in between leaves its number free.
+        let n = fs::read_dir(&dir)?.filter_map(|e| e.ok()?.file_name().to_str()?.parse::<u32>().ok()).max().map_or(0, |n| n.saturating_add(1));
         let file = dir.join(n.to_string());
         if let Some(roots) = roots {
             save_roots(&file, roots)?;

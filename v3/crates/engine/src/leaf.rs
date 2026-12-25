@@ -170,7 +170,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let mut out = Vec::new();
         let items = |item| Frame::of(Kind::Items.number(), &n333_msg::Items { items: alloc::vec![item] }).to_bytes();
         let bridges = self.takes_bridges(conn);
-        if let Some(rotation) = self.fresh_rotation(id).filter(|_| bridges) {
+        if let Some(rotation) = self.fresh_rotation(id, self.takes_renames(conn)).filter(|_| bridges) {
             out.push(items(rotation));
         }
         let Some((_, e)) = self.watch.find(id) else {

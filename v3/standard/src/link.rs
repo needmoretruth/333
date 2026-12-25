@@ -177,6 +177,9 @@ pub enum Order {
     Forget(&'static str),
     /// Make this home's identity the way the first run chose ([`crate::entry`]).
     Enter(crate::entry::Entry),
+    /// Make a new name for this home: for one more node, or to go on under
+    /// ([`crate::grow`]).
+    Grow(crate::grow::Ask),
     /// Change the version of the app, or how that is done ([`crate::update`]).
     Update(crate::update::Ask),
     /// The user has read what the last change of version came to.
@@ -374,6 +377,7 @@ impl Worker {
             self.start();
         }
         self.resume_search();
+        self.resume_growing();
         if self.with(|s| s.has_identity && s.update.due(!s.off.iter().any(|n| n == crate::update::MODULE))) {
             self.look();
         }
@@ -384,10 +388,7 @@ impl Worker {
         loop {
             match rx.recv_timeout(EVERY) {
                 Ok(Order::Start) => self.start(),
-                Ok(Order::Restart) => {
-                    self.stop();
-                    self.start();
-                }
+                Ok(Order::Restart) => self.restart(),
                 Ok(Order::Stop) => self.off(),
                 Ok(Order::Switch(name, on)) => self.switch(&name, on),
                 Ok(Order::Way(pick)) => {
@@ -413,6 +414,7 @@ impl Worker {
                 Ok(Order::Job(job)) => crate::jobs::start(self.nano.clone(), self.home.dir.clone(), job, &self.shared),
                 Ok(Order::Forget(kind)) => self.with(|s| s.jobs.retain(|j| j.kind != kind || j.running)),
                 Ok(Order::Enter(entry)) => self.enter(&entry),
+                Ok(Order::Grow(ask)) => self.grow(&ask),
                 Ok(Order::Update(ask)) => crate::update::start(ask, self.nano.clone(), self.home.dir.clone(), &self.shared),
                 Ok(Order::Read) => self.with(|s| (s.update.stage, s.update.after) = (None, None)),
                 Ok(Order::Name(ask)) => self.name(&ask),
@@ -426,10 +428,15 @@ impl Worker {
             self.refresh();
             self.install_bundled();
             self.apply_defaults();
-            self.forget_search();
+            self.forget_searches();
             self.plug();
             self.names();
         }
+    }
+
+    fn forget_searches(&mut self) {
+        self.forget_search();
+        self.forget_growing();
     }
 
     /// Starts again the first run's name search a closed window stopped
@@ -442,6 +449,36 @@ impl Worker {
             _ => {
                 let _ = std::fs::remove_file(path);
             }
+        }
+    }
+
+    /// Makes a new name for this home; a search for one is kept while it runs, to be
+    /// begun again should the window close ([`crate::grow::SEARCH`]).
+    fn grow(&self, ask: &crate::grow::Ask) {
+        let path = self.home.dir.join(crate::grow::SEARCH);
+        match ask.kept(&self.peek(|s| s.names.clone()).own) {
+            Some(kept) => drop(std::fs::write(path, kept)),
+            None => drop(std::fs::remove_file(path)),
+        }
+        crate::jobs::start(self.nano.clone(), self.home.dir.clone(), ask.job(), &self.shared);
+    }
+
+    /// Begins again the search for a further name a closed window stopped.
+    fn resume_growing(&self) {
+        let path = self.home.dir.join(crate::grow::SEARCH);
+        let Ok(kept) = std::fs::read_to_string(&path) else { return };
+        let names = self.peek(|s| s.names.clone());
+        match crate::grow::Ask::from_kept(&kept, &names.own) {
+            Some(ask) if self.peek(|s| s.has_identity) => self.grow(&ask),
+            _ => drop(std::fs::remove_file(path)),
+        }
+    }
+
+    /// Lets go of a kept search for a further name once it ended with the window open.
+    fn forget_growing(&self) {
+        let running = self.peek(|s| s.jobs.iter().any(|j| j.running && [crate::grow::ADD, crate::grow::MOVE].contains(&j.kind.as_str())));
+        if !running {
+            let _ = std::fs::remove_file(self.home.dir.join(crate::grow::SEARCH));
         }
     }
 
@@ -481,7 +518,10 @@ impl Worker {
     }
 
     fn refresh(&mut self) {
-        let status = request(&self.home.control(), "status").map(|t| Status::parse(&t));
+        let mut status = request(&self.home.control(), "status").map(|t| Status::parse(&t));
+        if let Some(s) = &mut status {
+            s.in_order(&self.peek(|s| s.names.clone()).own);
+        }
         let reg = Registry::of_home(&self.home.dir);
         let installed = reg.modules().unwrap_or_default().into_iter().map(|m| (m.name, m.version)).collect();
         let off = reg.off().unwrap_or_default();
@@ -818,6 +858,11 @@ impl Worker {
         let _ = os::gone(&self.home.control(), STOP_WITHIN);
         self.started = None;
         self.with(|s| (s.node, s.status, s.problem) = (Node::Stopped, None, problem));
+    }
+
+    fn restart(&mut self) {
+        self.stop();
+        self.start();
     }
 
     /// Stops a running node and waits for it to be gone; the window shows it

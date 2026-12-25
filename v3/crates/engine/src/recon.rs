@@ -81,8 +81,9 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// record: every item id is kept in memory.
     /// Bridge records and crossings go only to a peer that takes them (`bridges`,
     /// [`n333_wire::CAP_BRIDGE`]): an older node would be offered again at
-    /// every reconciliation what it refuses.
-    pub(crate) fn entries(&self, range: Option<Range>, locals: bool, bridges: bool) -> Vec<Entry> {
+    /// every reconciliation what it refuses. So do moves to a new name
+    /// (`renames`, [`n333_wire::CAP_RENAME`]).
+    pub(crate) fn entries(&self, range: Option<Range>, locals: bool, (bridges, renames): (bool, bool)) -> Vec<Entry> {
         let mut out = Vec::with_capacity(self.watch.len() + self.batches.len());
         let mut keys = BTreeMap::new();
         for m in self.watch.iter().filter(|m| m.address_at != NONE && m.stated != NONE) {
@@ -114,7 +115,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             }
         }
         // A crossing goes while offered, by the new name's key or the old one's.
-        for (new, c) in self.crossings.iter().filter(|(_, c)| bridges && self.offered(c)) {
+        for (new, c) in self.crossings.iter().filter(|(_, c)| (if c.renames() { renames } else { bridges }) && self.offered(c)) {
             if let Some(key) = keys.get(new).or_else(|| keys.get(&c.old)).copied() {
                 out.push(Entry { id: c.item, kind: Kind::Crossing.number(), log: Log::Crossing, at: c.at, key });
             }
@@ -130,7 +131,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         if let Some(r) = range {
             self.send(conn, &Frame::of(Kind::Range.number(), &r));
         }
-        let entries = self.entries(range, true, self.takes_bridges(conn));
+        let entries = self.entries(range, true, (self.takes_bridges(conn), self.takes_renames(conn)));
         let ids: Vec<u64> = entries.iter().map(|e| e.id).collect();
         let first = Symbols { start: 0, symbols: symbols(&ids, 0, FIRST_BATCH) };
         self.send(conn, &Frame::of(Kind::Symbols.number(), &first));
@@ -151,7 +152,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let fresh = self.conns.get(&conn).is_some_and(|c| matches!(c.recon, Recon::Idle));
         if fresh {
             let range = self.conns.get(&conn).and_then(|c| c.range);
-            let entries = self.entries(range, false, self.takes_bridges(conn));
+            let entries = self.entries(range, false, (self.takes_bridges(conn), self.takes_renames(conn)));
             let decoder = Decoder::new(entries.iter().map(|e| e.id).collect());
             if let Some(c) = self.conns.get_mut(&conn) {
                 c.recon = Recon::Receiving { decoder, entries };

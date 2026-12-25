@@ -12,6 +12,7 @@ mod manage;
 mod name;
 mod nodes;
 mod recover;
+mod rename;
 mod restore;
 mod service;
 mod status;
@@ -235,7 +236,7 @@ fn invitation(typed: &str) -> Result<String, String> {
 }
 
 /// What is wrong with a name the user typed.
-fn name_fault(e: NameFault) -> String {
+pub(crate) fn name_fault(e: NameFault) -> String {
     match e {
         NameFault::Start => say("name.bad_start", &[]),
         NameFault::Letter(c) => say("name.bad_letter", &[&c.to_string()]),
@@ -414,6 +415,7 @@ fn command(args: &Args) -> Result<String, String> {
         ["seek", until] => seek(args, until),
         ["collision", a, b] => collide::command(&args.home(), a, b),
         ["canary", m, s] => collide::canary(&args.home(), m, s),
+        ["move"] => rename::command(&args.home(), args.threes),
         ["rotate"] => recover::turn(&args.home(), false),
         ["retire"] => recover::turn(&args.home(), true),
         ["update"] => life::update(&args.home(), false),

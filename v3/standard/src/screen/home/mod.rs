@@ -45,6 +45,8 @@ const WIDE: f32 = 700.0;
 const OVER: f32 = 1.5;
 /// Seconds of looking for others after which the picture looks slower.
 const LONG_LOOK: f32 = 120.0;
+/// Letters of a word the user gave a name that fit beside its light.
+const CALLED: usize = 14;
 
 /// The figure of 333 places of the look last drawn, worked out once for each look.
 static FIGURE: Mutex<Option<(&'static Look, Arc<Seats>)>> = Mutex::new(None);
@@ -182,6 +184,11 @@ impl Scene {
             if people <= self.graph.seats.at.len() {
                 self.graph.take(&Shown { names: &s.names, epoch: s.epoch, connected: stage.connected(), on: stage.sends(), still });
             }
+            if self.graph.standing() <= graph::WORDED {
+                for c in &mut self.graph.others {
+                    c.word = called(cx, &c.id);
+                }
+            }
         } else {
             self.seat(ui.ctx(), cx.t.look, 1);
             let none = cx.snap.status.as_ref().map(|s| s.names.clone()).unwrap_or_default();
@@ -314,6 +321,12 @@ fn facts(cx: &Cx<'_>, pick: &Pick, r: &Record) -> Option<(String, Vec<String>)> 
             let n = s.names.iter().find(|n| id.as_ref().map_or(n.own, |id| n.id == *id))?;
             let mut lines = Vec::new();
             if id.is_some() {
+                if n.mine && cx.letters.view().called(&n.id).is_some() {
+                    lines.push(tr(lang, "nodes.mine").to_string());
+                }
+                if let Some(was) = super::me::was(cx, n) {
+                    lines.push(was);
+                }
                 lines.push(tr(lang, if n.praying { "home.has_prayed" } else { "home.not_yet" }).to_string());
                 if n.took {
                     lines.push(tr(lang, "home.took_mine").to_string());
@@ -324,6 +337,20 @@ fn facts(cx: &Cx<'_>, pick: &Pick, r: &Record) -> Option<(String, Vec<String>)> 
             Some((n.id.clone(), lines))
         }
     }
+}
+
+/// What another believer is called beside its light: the word the user gave it, that
+/// it is a node of the user's own, or a believer.
+fn called(cx: &Cx<'_>, id: &str) -> String {
+    if let Some(word) = cx.letters.view().called(id) {
+        let mut short: String = word.chars().take(CALLED).collect();
+        if short.len() < word.len() {
+            short.push('…');
+        }
+        return short;
+    }
+    let mine = cx.snap.status.as_ref().is_some_and(|s| s.names.iter().any(|n| n.mine && n.id == id));
+    tr(cx.lang, if mine { "nodes.mine" } else { "home.believer" }).into()
 }
 
 /// The card of a light beside it: read while it is pointed at, and with its name
@@ -351,7 +378,7 @@ fn card(ui: &Ui, cx: &Cx<'_>, at: Pos2, pick: &Pick, r: &Record, pinned: bool) {
             ui.spacing_mut().item_spacing.y = 3.0;
             match pick {
                 Pick::Light(who) => {
-                    let title = tr(lang, if who.is_none() { "home.me" } else { "home.believer" });
+                    let title = who.as_deref().map_or_else(|| tr(lang, "home.me").into(), |id| called(cx, id));
                     let left = |ui: &mut Ui| drop(widgets::line(ui, RichText::new(title).family(strong()).size(t.look.text).color(t.ink)));
                     if pinned {
                         widgets::row(ui, t.look.control_sm, left, |ui| copy(ui, &t, &head, (tr(lang, "home.copy"), tr(lang, "copied"))));

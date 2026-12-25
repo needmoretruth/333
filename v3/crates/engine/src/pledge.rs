@@ -21,7 +21,7 @@ use alloc::vec::Vec;
 use n333_crypto::bridge::all_signed;
 use n333_crypto::{BRIDGE_FAMILIES, Digest, Family, PublicKey, Suite};
 use n333_msg::{Item, Proof, bound, proof_view};
-use n333_wire::{CAP_BRIDGE, Identity, Inception, Kind, Signed, signed_scheme};
+use n333_wire::{CAP_BRIDGE, CAP_RENAME, Identity, Inception, Kind, Signed, signed_scheme};
 
 /// What a document commits to: the node's bridges and the recovery bridges,
 /// each in the order of `BRIDGE_FAMILIES`.
@@ -73,6 +73,12 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Whether the peer on `conn` takes recoveries and crossings.
     pub(crate) fn takes_bridges(&self, conn: ConnId) -> bool {
         self.conns.get(&conn).is_some_and(|c| c.peer.as_ref().is_none_or(|h| h.caps.0.contains(&CAP_BRIDGE)))
+    }
+
+    /// Whether the peer on `conn` said it takes moves to a new name
+    /// (spec/stable.md 12.9).
+    pub(crate) fn takes_renames(&self, conn: ConnId) -> bool {
+        self.conns.get(&conn).and_then(|c| c.peer.as_ref()).is_some_and(|h| h.caps.0.contains(&CAP_RENAME))
     }
 
     /// Whether signature scheme `scheme` is retired: the switch began and it is

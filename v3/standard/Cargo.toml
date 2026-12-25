@@ -103,3 +103,21 @@ lto = "thin"
 codegen-units = 1
 panic = "abort"
 opt-level = "s"
+
+# The hashing a name is made by, as the nano has it (../Cargo.toml): the window measures
+# how long a search takes with this code and the nano searches with its own. At "s" the
+# window's was five times slower, and it said five hours for one.
+[profile.release.package.sha2]
+opt-level = 3
+
+[profile.release.package.sha3]
+opt-level = 3
+
+[profile.release.package.keccak]
+opt-level = 3
+
+[profile.release.package.blake2]
+opt-level = 3
+
+[profile.release.package.n333-crypto]
+opt-level = 3

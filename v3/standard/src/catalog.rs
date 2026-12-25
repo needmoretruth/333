@@ -286,6 +286,23 @@ pub fn rough(lang: Lang, s: u64) -> String {
     }
 }
 
+/// A span of time to the second, from the largest part that is not zero ("2 hours 14 min
+/// 33 s"). As the nano says it (`n333_run_std::naming`).
+#[must_use]
+pub fn exact(lang: Lang, seconds: f64) -> String {
+    let parts = n333_run_std::naming::parts(seconds.max(1.0));
+    let from = parts.iter().position(|p| *p > 0).unwrap_or(4);
+    let units = ["time.y", "time.d", "time.hours", "time.m", "time.s"];
+    let one = |unit: &'static str, n: u64| match (unit, n) {
+        ("time.y", 1) => "time.y.one",
+        ("time.d", 1) => "time.d.one",
+        ("time.hours", 1) => "time.hours.one",
+        (unit, _) => unit,
+    };
+    let said = parts.iter().zip(units).skip(from).map(|(n, unit)| say(lang, one(unit, *n), &[&count(*n)]));
+    said.collect::<Vec<_>>().join(" ")
+}
+
 /// Bytes as every NMT product writes a size (`~/nmt/ui/lang/format.ts`,
 /// `formatBytes`): the binary scale, one decimal above bytes, no space before
 /// the unit (`812B`, `64.0MB`, `5.2GB`).

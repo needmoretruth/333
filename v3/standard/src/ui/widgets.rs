@@ -425,6 +425,41 @@ pub fn option_beside(ui: &mut Ui, t: &Tokens, name: &str, about: &str, beside: &
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
+/// How wide `text` is in one line.
+pub fn text_width(ui: &Ui, text: &str, size: f32, family: FontFamily) -> f32 {
+    ui.painter().layout_no_wrap(text.into(), FontId::new(size, family), Color32::PLACEHOLDER).size().x
+}
+
+/// One more (`up`) or one fewer: a square button with a plus or a minus, `label` its
+/// name for who hears the window.
+pub fn step(ui: &mut Ui, t: &Tokens, up: bool, label: &str, enabled: bool) -> Response {
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let (rect, response) = ui.allocate_exact_size(vec2(t.look.control, t.look.control), sense);
+    let share = if enabled { 1.0 } else { 0.45 };
+    let p = ui.painter();
+    let ground = if enabled && response.hovered() { t.raised_strong } else { t.raised };
+    t.look.knob.fill(p, rect, faded(ground, share));
+    if !t.look.round {
+        t.look.knob.line(p, rect, Stroke::new(t.look.line, faded(t.edge_strong, share)), StrokeKind::Inside);
+    }
+    let (c, line) = (rect.center(), Stroke::new(1.8, faded(t.ink, share)));
+    p.line_segment([c - vec2(6.5, 0.0), c + vec2(6.5, 0.0)], line);
+    if up {
+        p.line_segment([c - vec2(0.0, 6.5), c + vec2(0.0, 6.5)], line);
+    }
+    focus_ring(ui, rect, &response, t, t.look.knob);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    if enabled { response.on_hover_cursor(egui::CursorIcon::PointingHand) } else { response }
+}
+
+/// A sentence the user should not pass over, on the soft ground of what is wrong.
+pub fn warning(ui: &mut Ui, t: &Tokens, text: &str) {
+    boxed(ui, t, t.look.small, [t.bad_soft, t.bad_soft], Margin::symmetric(14, 12), false, |ui| {
+        ui.set_width(ui.available_width());
+        note(ui, RichText::new(text).size(t.look.label).color(t.bad));
+    });
+}
+
 /// Choices side by side in one tray, as the shared segmented control: a grey
 /// tray, the picked choice raised on it with a hairline. Returns the one
 /// clicked. Laid out by hand, left to right, so the order holds inside a row

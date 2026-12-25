@@ -55,6 +55,9 @@ pub(crate) struct Settings {
     /// Bytes a day, both ways.
     pub traffic: u64,
     pub names: BTreeMap<Identity, Named>,
+    /// The name each of them moved to (spec/stable.md 12.9): kept here, since the
+    /// node lets go of what it no longer watches.
+    pub moved: BTreeMap<Identity, Identity>,
     pub plugins: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -74,6 +77,7 @@ impl Default for Settings {
             room: 256 * MB,
             traffic: 2000 * MB,
             names: BTreeMap::new(),
+            moved: BTreeMap::new(),
             plugins: BTreeMap::new(),
         }
     }
@@ -102,6 +106,11 @@ impl Settings {
                     let known = [Known::Accepted, Known::Blocked].into_iter().find(|k| k.word() == known).unwrap_or_default();
                     s.names.insert(id, Named { known, word: word.filter(|w| is_word(w)).map(str::to_string) });
                 }
+                (Some("moved"), Some(old), Some(new), None) => {
+                    if let (Some(old), Some(new)) = (Identity::parse(old), Identity::parse(new)) {
+                        s.moved.insert(old, new);
+                    }
+                }
                 (Some("allow"), Some(plugin), ..) => s.allow(plugin, &line.split(' ').skip(2).collect::<Vec<_>>()),
                 (Some(key), Some(value), None, None) => drop(s.set(key, value)),
                 _ => {}
@@ -122,6 +131,9 @@ impl Settings {
         );
         for (id, n) in &self.names {
             let _ = writeln!(out, "name {} {}{}", id.text(), n.known.word(), n.word.as_ref().map_or(String::new(), |w| format!(" {w}")));
+        }
+        for (old, new) in &self.moved {
+            let _ = writeln!(out, "moved {} {}", old.text(), new.text());
         }
         for (plugin, rights) in &self.plugins {
             let _ = writeln!(out, "allow {plugin} {}", rights.iter().map(String::as_str).collect::<Vec<_>>().join(" "));
@@ -158,21 +170,60 @@ impl Settings {
         }
     }
 
-    pub(crate) fn known(&self, id: &Identity) -> Known {
-        self.names.get(id).map_or(Known::Not, |n| n.known)
+    /// The name `id` goes by now.
+    pub(crate) fn now(&self, id: &Identity) -> Identity {
+        let mut at = *id;
+        // As many moves as it takes, but never around in a ring.
+        for _ in 0..=self.moved.len() {
+            let Some(next) = self.moved.get(&at) else { break };
+            at = *next;
+        }
+        at
     }
 
-    pub(crate) fn decide(&mut self, id: Identity, known: Known) {
-        let n = self.names.entry(id).or_default();
-        n.known = known;
-        if *n == Named::default() {
-            self.names.remove(&id);
+    /// Takes in that `old` goes by `new` now: what the user decided of it and
+    /// calls it goes over, where nothing else was said of the new name; a name
+    /// that is blocked stays blocked. Whether that is news.
+    pub(crate) fn moves(&mut self, old: Identity, new: Identity) -> bool {
+        if old == new || self.now(&new) == self.now(&old) {
+            return false;
         }
+        let was = self.names.get(&old).cloned().unwrap_or_default();
+        self.moved.insert(old, new);
+        let is = self.names.entry(new).or_default();
+        is.known = match (was.known, is.known) {
+            (Known::Blocked, _) => Known::Blocked,
+            (known, Known::Not) => known,
+            (_, known) => known,
+        };
+        if is.word.is_none() {
+            is.word = was.word;
+            if let Some(n) = self.names.get_mut(&old) {
+                n.word = None;
+            }
+        }
+        self.names.retain(|_, n| *n != Named::default());
+        true
+    }
+
+    pub(crate) fn known(&self, id: &Identity) -> Known {
+        self.names.get(&self.now(id)).map_or(Known::Not, |n| n.known)
+    }
+
+    /// Decides of `id`, and so of every name it had.
+    pub(crate) fn decide(&mut self, id: Identity, known: Known) {
+        let now = self.now(&id);
+        let had: Vec<Identity> = self.moved.keys().filter(|old| self.now(old) == now).copied().collect();
+        for id in had.into_iter().chain([now]) {
+            self.names.entry(id).or_default().known = known;
+        }
+        self.names.retain(|_, n| *n != Named::default());
     }
 
     /// Calls `id` `word`; a word means one name at a time.
     /// With no word it is called by its name again.
     pub(crate) fn call(&mut self, id: Identity, word: Option<String>) {
+        let id = self.now(&id);
         for n in self.names.values_mut().filter(|n| word.is_some() && n.word == word) {
             n.word = None;
         }
@@ -196,6 +247,27 @@ pub(crate) const WORK_MOST: u8 = 20;
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_was_decided_of_a_name_goes_where_it_moves() {
+        let [a, b, c, d] = [0x31, 0x32, 0x33, 0x34].map(|n| Identity([n; 32]));
+        let mut s = Settings::default();
+        s.decide(a, Known::Accepted);
+        s.call(a, Some("엄마".into()));
+        assert!(s.moves(a, b) && !s.moves(a, b) && s.moves(b, c) && !s.moves(c, a), "each once, and never back into a ring");
+        assert_eq!((s.now(&a), s.meant("엄마"), s.known(&c), s.known(&a)), (c, Some(c), Known::Accepted, Known::Accepted));
+        // Blocked under its new name, it is under the old ones: letters signed by them still come.
+        s.decide(c, Known::Blocked);
+        assert!([a, b, c].iter().all(|n| s.known(n) == Known::Blocked));
+        assert!(s.moves(c, d) && s.known(&d) == Known::Blocked, "a new name is no way around it");
+        s.call(a, Some("옛날 이름".into()));
+        assert_eq!(s.meant("옛날_이름"), Some(d));
+        let dir = std::env::temp_dir().join(format!("n333-mail-moved-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        s.save(&dir).unwrap();
+        assert_eq!(Settings::load(&dir), s);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn choices_are_kept() {

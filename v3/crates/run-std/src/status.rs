@@ -57,7 +57,7 @@ fn identity_lines(identities: &[n333_engine::IdentityStatus]) -> String {
     let mut out = String::new();
     for m in identities {
         out.push_str(&format!(
-            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={} owner={:016x} threes={} praying={} took={}\n",
+            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={} owner={:016x} threes={} praying={} took={} was={}\n",
             m.id.text(),
             u8::from(m.local),
             m.seen_for,
@@ -71,7 +71,8 @@ fn identity_lines(identities: &[n333_engine::IdentityStatus]) -> String {
             m.owner,
             m.id.threes(),
             u8::from(m.praying),
-            u8::from(m.took)
+            u8::from(m.took),
+            if m.was.is_empty() { "-".to_string() } else { m.was.iter().map(n333_wire::Identity::text).collect::<Vec<_>>().join(",") }
         ));
     }
     out

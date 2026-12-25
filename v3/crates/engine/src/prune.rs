@@ -44,9 +44,14 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let proofs = self.duplicity.values().map(|(at, _)| *at).collect();
         // A node's own names back to its first stay, as their crossings
         // answer a dial to any of them ([`Self::own_crossings`]).
-        let own: BTreeSet<Identity> = self.locals.iter().flat_map(|l| self.made_by(&l.id).into_iter().map(|(n, _)| n)).collect();
+        // So do those a watched name went by, back as far as a name is
+        // followed: a pin, an alias or a letter that still says one of them
+        // finds the name it goes by now ([`Self::name_now`]).
+        let local = self.locals.iter().map(|l| l.id);
+        let ends = local.chain(self.crossings.keys().filter(|new| self.watch.find(new).is_some()).copied());
+        let led: BTreeSet<Identity> = ends.flat_map(|id| self.made_by(&id).into_iter().map(|(n, _)| n)).collect();
         let watch = &self.watch;
-        self.crossings.retain(|new, c| watch.find(new).is_some() || watch.find(&c.old).is_some() || own.contains(new));
+        self.crossings.retain(|new, c| led.contains(new) || watch.find(&c.old).is_some());
         let recoveries = self.turns.values().map(|t| t.at).collect();
         let crossings = self.crossings.values().map(|c| c.at).collect();
         let logs = [

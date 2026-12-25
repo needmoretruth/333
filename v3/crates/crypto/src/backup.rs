@@ -98,6 +98,19 @@ impl Backup {
         Seed::from_bytes(suite.family().guarded(domain::RECOVERY_SEED, &[&self.0, &[k]]))
     }
 
+    /// The key that moves an identity of version 2 or 3 to a new name
+    /// (spec/stable.md 12.9): generation 0 of the seed
+    /// `guarded_SHA3("333.v2.rename.key", backup)` in suite 2, FROZEN. The
+    /// recovery bridges sign it once, with leaf 0, and it signs every move
+    /// after that: a leaf signs one message only, and a move's message (the
+    /// new document) differs each time. In suite 2 whatever suite the identity
+    /// runs on, so one leaf names it for good and a break of SHA-2 forges none.
+    #[must_use]
+    pub fn renamer(&self) -> SecretKey {
+        let suite = crate::Suite::Two;
+        SecretKey::derive_in(suite, &Seed::from_bytes(suite.family().guarded(domain::RENAME_KEY, &[&self.0])), 0)
+    }
+
     /// The roots of the node's bridges after the recovery to generation `k`
     /// ([`Roots::of_generation`]).
     #[must_use]
