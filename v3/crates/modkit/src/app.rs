@@ -238,6 +238,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines, reason = "a list of files for each system an app is laid out on")]
     fn an_app_is_its_own_files_wherever_it_lies_and_nothing_beside_them() {
         let dir = std::env::temp_dir().join(format!("n333-app-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
