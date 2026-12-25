@@ -5,7 +5,7 @@
 [package]
 name = "n333-plugin"
 description = "The format of 333 plugins, and which of them decides what: read by the 333 Standard window and by 333-plugin."
-version = "0.333.6"
+version = "0.333.7"
 edition = "2024"
 rust-version = "1.96"
 license = "Apache-2.0"

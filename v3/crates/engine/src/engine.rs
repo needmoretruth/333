@@ -91,6 +91,8 @@ pub struct Engine<J: Journal, P: Platform> {
     pub(crate) turns: BTreeMap<Identity, crate::rotate::Turn>,
     /// The crossings taken, by the new name, while it is watched.
     pub(crate) crossings: BTreeMap<Identity, crate::cross::Crossed>,
+    /// The nodes told of this node's moves to a new name in this run.
+    pub(crate) told: BTreeSet<Identity>,
     /// The switch the release (or the node's setting) names, before any
     /// collision proof ([`crate::raise`]).
     pub(crate) given_switch: Option<crate::Switch>,
@@ -158,6 +160,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             serving: crate::share::Serving::default(),
             turns: BTreeMap::new(),
             crossings: BTreeMap::new(),
+            told: BTreeSet::new(),
             given_switch,
             fallen: BTreeMap::new(),
             made: BTreeMap::new(),

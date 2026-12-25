@@ -291,6 +291,7 @@ impl<J: Journal, P: Platform> Engine<J, P> {
             && self.locals.iter().any(|l| self.holds_leaf(&l.id, self.epoch))
         {
             self.took_leaf(conn);
+            self.tell_moves(conn);
         }
     }
 

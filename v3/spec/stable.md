@@ -1603,7 +1603,10 @@ own record of it, as it does every name. Such a node keeps the record too once
 it watches the new name, only to know which name it was (`was`, section 10): the
 record says so by the old name's own signature and needs nobody's word.
 A node keeps the crossings of each name it watches back through 4 names, and
-offers them for as long as it does.
+offers them for as long as it does. Offering is not enough for a node behind a
+router, which nobody can ask, so a node that moved also sends the record to each
+node it pushes a prayer to, once a run, for the 111 epochs in which an old name
+may still be listed (default).
 
 **Two moves of one name** (one backup used on two machines at once): the one
 with the greater `(epoch, item id)` stands, unless its rival's name moved on

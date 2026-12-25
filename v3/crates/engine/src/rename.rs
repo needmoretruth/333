@@ -15,19 +15,24 @@
 //! ([`n333_wire::CAP_RENAME`]): it meets the new name as one that just came.
 
 use crate::accept::Outcome;
+use crate::command::ConnId;
 use crate::engine::Engine;
-use crate::journal::Journal;
+use crate::journal::{Journal, Log};
 use crate::platform::Platform;
 use crate::recover::{KeySign, deterministic};
 use alloc::vec::Vec;
 use n333_crypto::bridge::{commitment, family_of, sign_all};
 use n333_crypto::{BRIDGE_FAMILIES, Backup, PublicKey, Suite, domain};
-use n333_msg::{Crossing, Proof, bound, proofs, proofs_of, seal_proofs};
-use n333_wire::{Identity, Inception, Prefix, Signed, encode};
+use n333_msg::{Crossing, Item, Items, Proof, bound, proofs, proofs_of, seal_proofs};
+use n333_rules::RECORD_LIFE;
+use n333_wire::{Frame, Identity, Inception, Kind, Prefix, Signed, encode};
 
 /// The leaf of the recovery bridges that names the key ([`crate::recover`]
 /// uses the others).
 const LEAF: u32 = 0;
+
+/// The nodes remembered as told of a move; past it they are told again.
+const MAX_TOLD: usize = 333;
 
 /// What a move to a new name is made of besides the backup and the two
 /// documents.
@@ -112,6 +117,33 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         let same = new.generation() == generation && new.key == key && new.suite() == Some(suite) && new.bridges == self.bridges_now(&id, old);
         if same { Outcome::Stored } else { refused }
+    }
+
+    /// Sends a node this one pushed to the moves to a new name that made the
+    /// names it runs, once each run, for as long as somebody may still list the
+    /// old name ([`RECORD_LIFE`]). A push goes out before the other side says it
+    /// takes them, and a node behind a router is seldom asked for its records, so
+    /// without this whether anybody hears of its move is luck.
+    pub(crate) fn tell_moves(&mut self, conn: ConnId) {
+        let peer = self.conns.get(&conn).and_then(|c| c.peer.as_ref()).and_then(|h| h.identity);
+        let Some(peer) = peer.filter(|p| self.takes_renames(conn) && !self.told.contains(p)) else { return };
+        let mut news = Vec::new();
+        for l in &self.locals {
+            // Oldest first: a node that knows the first name follows them all.
+            let moves = self.made_by(&l.id).into_iter().rev().filter(|(_, c)| c.renames() && self.epoch <= c.epoch + RECORD_LIFE);
+            news.extend(moves.filter_map(|(_, c)| self.journal.read(Log::Crossing, c.at)));
+        }
+        if news.is_empty() {
+            return;
+        }
+        if self.told.len() >= MAX_TOLD {
+            self.told.clear();
+        }
+        self.told.insert(peer);
+        // One a frame, as records of 39 KB go everywhere.
+        for bytes in news {
+            self.send(conn, &Frame::of(Kind::Items.number(), &Items { items: alloc::vec![Item { kind: Kind::Crossing.number(), bytes }] }));
+        }
     }
 
     /// Whether every recovery bridge of `old` named the key in `signed` with
