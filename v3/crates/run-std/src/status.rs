@@ -81,13 +81,13 @@ fn identity_lines(identities: &[n333_engine::IdentityStatus]) -> String {
 }
 
 /// One `node-holds` line per node of this process (spec/stable.md 10): what it
-/// holds of its own, `files` being the bytes of each one's files beside the journal,
+/// keeps on the disk of its own, `files` being the bytes of each one's files beside the journal,
 /// in the order the process runs them.
 #[must_use]
 pub(crate) fn holds_lines(engine: &Node, files: &[u64]) -> String {
     let mut out = String::new();
     for (i, h) in engine.held().iter().enumerate() {
-        out.push_str(&format!("node-holds {} memory={} disk={}\n", h.id.text(), h.memory, h.disk + files.get(i).copied().unwrap_or(0)));
+        out.push_str(&format!("node-holds {} disk={}\n", h.id.text(), h.disk + files.get(i).copied().unwrap_or(0)));
     }
     out
 }

@@ -22,10 +22,10 @@ use egui::{Align2, FontFamily, FontId, Id, Label, RichText, Sense, Ui, vec2};
 const FEW: usize = 8;
 const FIRST: usize = 5;
 
-/// From this width on what a node takes stands in columns; under it, in a line.
+/// From this width on what a node takes stands in a column; under it, in a line.
 const WIDE: f32 = 640.0;
-/// How wide a column of figures is, and the room of a node's two buttons.
-const COLUMN: f32 = 104.0;
+/// How wide the column of figures is, and the room of a node's two buttons.
+const COLUMN: f32 = 140.0;
 const TOOLS: f32 = 104.0;
 /// The room before the words of a row, for its icon or its light.
 const LEAD: f32 = 40.0;
@@ -65,10 +65,10 @@ fn head(ui: &mut Ui, cx: &Cx<'_>, icon: &str, name: &str, about: &str, right: im
 }
 
 /// A figure of a column, its right edge at the column's.
-fn cell(ui: &mut Ui, cx: &Cx<'_>, text: &str, strong: bool) {
+fn cell(ui: &mut Ui, cx: &Cx<'_>, text: &str, known: bool) {
     let t = cx.t;
     let (rect, _) = ui.allocate_exact_size(vec2(COLUMN, 24.0), Sense::hover());
-    let (size, ink) = if strong { (t.look.text, t.ink) } else { (t.look.meta, t.dim) };
+    let (size, ink) = if known { (t.look.text, t.ink) } else { (t.look.meta, t.dim) };
     ui.painter().text(rect.right_center(), Align2::RIGHT_CENTER, text, FontId::new(size, FontFamily::Proportional), ink);
 }
 
@@ -128,33 +128,22 @@ fn copies(ui: &mut Ui, cx: &Cx<'_>, id: &str) {
     });
 }
 
-/// What the nodes here share: the program, its connections and what it keeps of the
-/// others. All that is measured of the node, less what each says it holds alone.
-fn shared(cx: &Cx<'_>, m: Option<&Machine>) -> Option<[u64; 2]> {
-    let holds: Vec<(u64, u64)> = cx.snap.names.own.iter().filter_map(|id| known(cx, id)?.holds).collect();
-    let m = m.filter(|_| !holds.is_empty())?;
-    let kept: u64 = m.disk.iter().filter(|(p, _)| matches!(p, Part::Own | Part::Others)).map(|p| p.1).sum();
-    let sum = holds.iter().fold([0, 0], |[a, b], (x, y)| [a + x, b + y]);
-    Some([m.node?.saturating_sub(sum[0]), kept.saturating_sub(sum[1])])
+/// What of the disk all nodes here use together: what is kept of the others, and what
+/// no single node says is its own.
+fn shared(cx: &Cx<'_>, m: Option<&Machine>) -> Option<u64> {
+    let holds: Vec<u64> = cx.snap.names.own.iter().filter_map(|id| known(cx, id)?.holds).collect();
+    m.filter(|_| !holds.is_empty()).map(|m| kept(m).saturating_sub(holds.iter().sum()))
 }
 
-/// The row over the nodes, for what they share, with the names of the columns.
-fn shared_row(ui: &mut Ui, cx: &Cx<'_>, [memory, disk]: [u64; 2], wide: bool) {
+/// What the nodes here keep on the disk, all of them together.
+pub(super) fn kept(m: &Machine) -> u64 {
+    m.disk.iter().filter(|(p, _)| matches!(p, Part::Own | Part::Others)).map(|p| p.1).sum()
+}
+
+/// The row over the nodes, for what they use together, with the name of the column.
+fn shared_row(ui: &mut Ui, cx: &Cx<'_>, disk: u64, wide: bool) {
     let (lang, t) = (cx.lang, cx.t);
-    let takes = say(lang, "nodes.takes", &[&bytes(lang, memory), &bytes(lang, disk)]);
-    if wide {
-        row(
-            ui,
-            26.0,
-            |_| (),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                ui.add_space(TOOLS);
-                cell(ui, cx, tr(lang, "machine.disk"), false);
-                cell(ui, cx, tr(lang, "machine.memory"), false);
-            },
-        );
-    }
+    let takes = say(lang, "nodes.takes", &[&bytes(lang, disk)]);
     let words = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.add_space(LEAD);
@@ -164,12 +153,11 @@ fn shared_row(ui: &mut Ui, cx: &Cx<'_>, [memory, disk]: [u64; 2], wide: bool) {
             note(ui, RichText::new(if wide { tr(lang, "nodes.shared.about") } else { &takes }).size(t.look.meta).color(t.dim));
         });
     };
-    row(ui, 60.0, words, |ui| {
+    row(ui, 68.0, words, |ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         if wide {
             ui.add_space(TOOLS);
-            cell(ui, cx, &bytes(lang, disk), true);
-            cell(ui, cx, &bytes(lang, memory), true);
+            cell(ui, cx, &takes, true);
         }
     });
 }
@@ -178,7 +166,7 @@ fn shared_row(ui: &mut Ui, cx: &Cx<'_>, [memory, disk]: [u64; 2], wide: bool) {
 fn mine(ui: &mut Ui, cx: &Cx<'_>, id: &str, first: bool, wide: bool, figures: bool) {
     let (lang, t) = (cx.lang, cx.t);
     let holds = known(cx, id).and_then(|n| n.holds).filter(|_| figures);
-    let takes = holds.filter(|_| !wide).map(|(m, d)| say(lang, "nodes.takes", &[&bytes(lang, m), &bytes(lang, d)]));
+    let takes = holds.filter(|_| !wide).map(|d| say(lang, "nodes.takes", &[&bytes(lang, d)]));
     let tag = first.then(|| tr(lang, "names.own"));
     let idle = ![grow::ADD, REMOVE, grow::MOVE].iter().any(|k| super::running(cx, k)) && stands(cx) != Stands::Between;
     ui.add_space(6.0);
@@ -199,8 +187,7 @@ fn mine(ui: &mut Ui, cx: &Cx<'_>, id: &str, first: bool, wide: bool, figures: bo
             }
             if wide && figures {
                 let not = tr(lang, "nodes.unknown").to_string();
-                cell(ui, cx, &holds.map_or_else(|| not.clone(), |h| bytes(lang, h.1)), holds.is_some());
-                cell(ui, cx, &holds.map_or(not, |h| bytes(lang, h.0)), holds.is_some());
+                cell(ui, cx, &holds.map_or(not, |d| say(lang, "nodes.takes", &[&bytes(lang, d)])), holds.is_some());
             }
         },
     );
@@ -215,18 +202,17 @@ pub(super) fn here(ui: &mut Ui, cx: &mut Cx<'_>, m: Option<&Machine>) {
     let all_id = Id::unique("nodes-all");
     card(ui, &t, |ui| {
         let name = called.clone().unwrap_or_else(|| tr(lang, "nodes.here").into());
-        let about = match &called {
-            Some(_) => format!("{}, {}", tr(lang, "nodes.here"), super::total::many(cx, own.len())),
-            None => super::total::many(cx, own.len()),
-        };
+        let on = stands(cx) == Stands::On;
+        // The nodes run in one program: its memory is all theirs together.
+        let memory = m.and_then(|m| m.node).filter(|_| on).map(|n| say(lang, "nodes.memory.all", &[&bytes(lang, n)]));
+        let place = called.as_ref().map(|_| tr(lang, "nodes.here").to_string());
+        let about = place.into_iter().chain([super::total::many(cx, own.len())]).chain(memory).collect::<Vec<_>>().join(", ");
         let mut renames = false;
         head(ui, cx, "laptop", &name, &about, |ui| renames = icon_button(ui, &t, "pencil", tr(lang, "nodes.call")).clicked());
         calling(ui, cx, "here", renames, called.as_deref(), |c, name| c.call_here(name));
         divider(ui, &t);
         let wide = ui.available_width() >= WIDE;
-        let on = stands(cx) == Stands::On;
         if let Some(shared) = shared(cx, m).filter(|_| on) {
-            ui.add_space(8.0);
             shared_row(ui, cx, shared, wide);
             divider(ui, &t);
         }

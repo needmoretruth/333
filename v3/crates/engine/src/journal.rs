@@ -75,10 +75,6 @@ pub trait Journal {
     fn value_size(&self, key: &str) -> Option<u64> {
         self.get(key).and_then(|b| u64::try_from(b.len()).ok())
     }
-    /// The bytes of memory the journal keeps for each record it stores elsewhere.
-    fn record_memory(&self) -> usize {
-        0
-    }
     /// Removes a small named value.
     fn remove(&mut self, key: &str);
 }

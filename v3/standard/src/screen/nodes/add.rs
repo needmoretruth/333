@@ -8,10 +8,12 @@ use super::super::letters::{folder, free};
 use super::super::pages::{self, Page};
 use super::super::settings::{self, Group};
 use super::super::{Cx, choose, name};
+use super::machines::kept;
 use super::{Stands, change, computers, others, quit, running, stands};
 use crate::catalog::{bytes, from_nano, say, tr};
 use crate::grow::{self, ADD, Ask, COPY, MOST_NODES, What};
 use crate::link::Order;
+use crate::machine::Machine;
 use crate::ui::fonts::{medium, strong};
 use crate::ui::tokens::{GAP, Tokens};
 use crate::ui::widgets::{self, Tile, Work, button, card, divider, icon_button, note, para, quiet_button, row, stand, step, tiles};
@@ -54,6 +56,11 @@ fn threes_id() -> Id {
     Id::unique("nodes-threes")
 }
 
+/// The memory and disk of the nodes here before more were made.
+fn before_id() -> Id {
+    Id::unique("nodes-before")
+}
+
 /// Whether the nodes being made were counted already.
 fn far_id() -> Id {
     Id::unique("nodes-far")
@@ -74,7 +81,7 @@ pub(super) fn begin(ui: &Ui) {
 }
 
 /// Draws the way, when it is open. Whether it shows the board, which then is not below.
-pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
+pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>, m: Option<&Machine>) -> bool {
     let (lang, t) = (cx.lang, cx.t);
     let mut f = flow(ui);
     // Nodes being made here show how far they are, also after the page was left.
@@ -96,7 +103,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
         places(ui, cx, &mut f, board);
         ui.add_space(18.0);
         match f.place {
-            Some(Place::Here) => here(ui, cx, &mut f),
+            Some(Place::Here) => here(ui, cx, &mut f, m),
             Some(Place::There) => there(ui, cx),
             Some(Place::Board) => {
                 note(ui, RichText::new(tr(lang, "nodes.add.board.about")).size(t.look.text).line_height(Some(25.0)).color(t.ink));
@@ -156,19 +163,17 @@ fn how_many(ui: &mut Ui, cx: &Cx<'_>, count: &mut u32) {
     ui.add_space(8.0);
 }
 
-/// What so many more take, by what one of the nodes here takes now.
+/// What so many more take of the disk, by what a node here takes now. Memory is told
+/// once they run ([`done`]): what a process grows by is not known before.
 fn takes(ui: &mut Ui, cx: &Cx<'_>, count: u32) {
     let (lang, t) = (cx.lang, cx.t);
     let s = cx.snap.status.as_ref().filter(|_| stands(cx) == Stands::On);
-    let holds: Vec<(u64, u64)> = s.map(|s| s.names.iter().filter_map(|n| n.holds).collect()).unwrap_or_default();
-    let n = u64::try_from(holds.len()).unwrap_or_default();
-    let said = if n == 0 {
-        tr(lang, if stands(cx) == Stands::Off { "nodes.cost.off" } else { "nodes.cost.soon" }).to_string()
-    } else {
-        let more = |all: u64| bytes(lang, all / n * u64::from(count));
-        let (memory, disk) = holds.iter().fold((0, 0), |(a, b), (x, y)| (a + x, b + y));
-        say(lang, "nodes.cost.now", &[&more(memory), &more(disk)])
-    };
+    // The most one keeps: a new one has not made all of it yet.
+    let one = s.and_then(|s| s.names.iter().filter_map(|n| n.holds).max());
+    let said = one.map_or_else(
+        || tr(lang, if stands(cx) == Stands::Off { "nodes.cost.off" } else { "nodes.cost.soon" }).to_string(),
+        |one| say(lang, "nodes.cost.now", &[&bytes(lang, one * u64::from(count))]),
+    );
     note(ui, RichText::new(said).size(t.look.text).line_height(Some(25.0)).color(t.ink));
     // In the first hour the node fetches what it missed: no day looks like that.
     if let Some((x, up)) = s.and_then(|s| Some((s.traffic?, s.now.saturating_sub(s.traffic?.since)))).filter(|(_, up)| *up >= 3600) {
@@ -201,13 +206,13 @@ fn front(ui: &mut Ui, cx: &Cx<'_>, f: &mut Flow) -> u8 {
 }
 
 /// More on this computer.
-fn here(ui: &mut Ui, cx: &mut Cx<'_>, f: &mut Flow) {
+fn here(ui: &mut Ui, cx: &mut Cx<'_>, f: &mut Flow, m: Option<&Machine>) {
     let (lang, t) = (cx.lang, cx.t);
     if running(cx, ADD) {
         making(ui, cx, f.count);
         return;
     }
-    if done(ui, cx) {
+    if done(ui, cx, m) {
         return;
     }
     divider(ui, &t);
@@ -236,7 +241,13 @@ fn here(ui: &mut Ui, cx: &mut Cx<'_>, f: &mut Flow) {
     if let Some(a) = name::agreed(ui, cx, threes_id(), (threes, f.count), asked) {
         f.front = false;
         cx.orders.push(Order::Forget(grow::REMOVE));
-        ui.data_mut(|d| d.remove_temp::<bool>(far_id()));
+        ui.data_mut(|d| {
+            d.remove_temp::<bool>(far_id());
+            d.remove_temp::<[u64; 2]>(before_id());
+            if let Some(was) = m.and_then(|m| Some([m.node?, kept(m)])) {
+                d.insert_temp(before_id(), was);
+            }
+        });
         cx.orders.push(Order::Grow(a));
     }
 }
@@ -283,14 +294,18 @@ fn making(ui: &mut Ui, cx: &Cx<'_>, asked: u32) {
 }
 
 /// What was made, once it is; the way starts over on a press.
-fn done(ui: &mut Ui, cx: &mut Cx<'_>) -> bool {
+fn done(ui: &mut Ui, cx: &mut Cx<'_>, m: Option<&Machine>) -> bool {
     let (lang, t) = (cx.lang, cx.t);
     let Some(said) = ended(cx, ADD).filter(|d| d.ok).map(|d| d.said.clone()) else { return false };
     let made = said.lines().filter(|l| l.trim_start().starts_with("333")).count().max(1);
     let title = say(lang, "nodes.added.many", &[&made.to_string()]);
     let off = stands(cx) == Stands::Off;
     let (about, go) = if off { ("nodes.added.off", "home.on") } else { ("nodes.added.on", "nodes.add.more") };
-    if stand(ui, &t, Work::Done, &title, tr(lang, about), tr(lang, go)) {
+    // Measured again since: more on the disk than before is the sign that it was.
+    let before = ui.data(|d| d.get_temp::<[u64; 2]>(before_id()));
+    let grown = m.filter(|_| !off).and_then(|m| Some([m.node?, kept(m)])).zip(before).filter(|(now, was)| now[1] > was[1]);
+    let about = grown.map_or_else(|| tr(lang, about).to_string(), |(now, was)| say(lang, "nodes.added.grown", &[was[0], now[0], was[1], now[1]].map(|n| bytes(lang, n)).each_ref().map(String::as_str)));
+    if stand(ui, &t, Work::Done, &title, &about, tr(lang, go)) {
         cx.orders.push(if off { Order::Start } else { Order::Forget(ADD) });
     }
     ui.add_space(18.0);

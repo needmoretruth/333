@@ -86,7 +86,7 @@ pub(super) fn show(ui: &mut Ui, cx: &mut Cx<'_>) {
     let machine = super::machine::looked(ui, cx);
     total::show(ui, cx, machine.as_deref());
     // A node of the name is signed by its keys, which may be on the other computer.
-    let board = if super::apart::away(ui, cx) { false } else { add::show(ui, cx) };
+    let board = if super::apart::away(ui, cx) { false } else { add::show(ui, cx, machine.as_deref()) };
     machines::removed(ui, cx);
     ui.add_space(t.look.gap_card);
     machines::here(ui, cx, machine.as_deref());

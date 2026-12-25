@@ -58,13 +58,12 @@ fn three_nodes_of_one_identity_are_three_believers() {
         net.join(i, 0);
     }
     net.run(10);
-    // What each of p's two nodes holds of its own is told, and it is little.
+    // What each of p's two nodes keeps on the disk is told.
     let held = net.node(p).held();
     assert_eq!(held.iter().map(|h| h.id).collect::<Vec<_>>(), [nodes[0], nodes[1]]);
     for h in &held {
         let marks = net.node(p).journal().get(&Local::chain_key(&h.id, 0)).unwrap().len() as u64;
         assert!(marks > 0 && h.disk > marks, "its chain, and its document, address and leaves: {h:?}");
-        assert!(h.memory > 500 && h.memory < 64 * 1024, "{h:?}");
     }
     for at in 0..3 {
         let s = net.node(at).status();

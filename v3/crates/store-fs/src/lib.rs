@@ -415,10 +415,6 @@ impl Journal for FsJournal {
         safe_key(key).then(|| fs::metadata(self.dir.join("values").join(key)).ok().map(|m| m.len())).flatten()
     }
 
-    fn record_memory(&self) -> usize {
-        size_of::<Rec>()
-    }
-
     fn remove(&mut self, key: &str) {
         self.settle(false);
         if safe_key(key) {

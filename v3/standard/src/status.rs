@@ -169,7 +169,7 @@ pub struct Name {
     pub last: Option<u64>,
     /// For one of this node's own: the memory and the disk it alone takes, as the node
     /// measured them (`node-holds`).
-    pub holds: Option<(u64, u64)>,
+    pub holds: Option<u64>,
 }
 
 /// What the node sent and received since it started: the bytes, and when that was (unix
@@ -227,7 +227,7 @@ impl Status {
         let id = rest.split(' ').next().unwrap_or_default();
         let n = |key: &str| field(rest, key).and_then(|v| v.parse().ok());
         if let Some(name) = Arc::make_mut(&mut self.names).iter_mut().find(|n| n.id == id) {
-            name.holds = n("memory").zip(n("disk"));
+            name.holds = n("disk");
         }
     }
 
@@ -456,10 +456,10 @@ mod tests {
     fn what_a_node_takes_and_when_it_last_prayed_are_read() {
         let mut s = Status::parse(
             "identity 333a local=1 owner=aa last=70\nidentity 333b local=0 owner=aa last=68\nidentity 333c local=0 owner=bb last=-\n\
-             node-holds 333a memory=5400 disk=39000\nnode-holds 333z memory=1 disk=1\ntraffic sent=10 received=20 since=30\n",
+             node-holds 333a disk=39000\nnode-holds 333z disk=1\ntraffic sent=10 received=20 since=30\n",
         );
         let of = |s: &Status| s.names.iter().map(|n| (n.last, n.holds)).collect::<Vec<_>>();
-        assert_eq!(of(&s), [(Some(70), Some((5400, 39000))), (Some(68), None), (None, None)]);
+        assert_eq!(of(&s), [(Some(70), Some(39000)), (Some(68), None), (None, None)]);
         assert_eq!(s.traffic, Some(Traffic { sent: 10, received: 20, since: 30 }));
         // Only a node of the user's own can have been removed here.
         s.without(|id| id != "333a");
