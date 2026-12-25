@@ -39,6 +39,14 @@ pub(crate) struct TagBook {
     own: BTreeMap<Identity, (u64, Said)>,
 }
 
+impl TagBook {
+    /// The tag of `id` is this node's to say no longer.
+    pub(crate) fn forget_own(&mut self, id: &Identity) {
+        self.own.remove(id);
+        self.shown.remove(id);
+    }
+}
+
 /// How the identities of this node's sample counted present in the epoch
 /// before are tagged. Every count is of identities, not of people: a user with
 /// many identities is many here, as in every count of 333.
@@ -192,6 +200,17 @@ impl<J: Journal, P: Platform> Engine<J, P> {
                 Some(next) => self.tags.own.insert(id, (epoch, say(&next, &id, epoch, tag))),
                 None => self.tags.own.remove(&id),
             };
+        }
+        // The names prayed for from a kit say what this node says; a kit ends with
+        // a prayer whose tag nothing can key.
+        for (id, next) in self.guest_keys() {
+            match next.filter(|_| !tag.is_empty()) {
+                Some(next) => {
+                    self.tags.shown.insert(id, (epoch, tag));
+                    self.tags.own.insert(id, (epoch, say(&next, &id, epoch, tag)));
+                }
+                None => self.tags.forget_own(&id),
+            }
         }
     }
 

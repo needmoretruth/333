@@ -15,6 +15,7 @@
 //! ([`n333_wire::CAP_RENAME`]): it meets the new name as one that just came.
 
 use crate::accept::Outcome;
+use crate::command::ConnId;
 use crate::engine::Engine;
 use crate::journal::Journal;
 use crate::platform::Platform;
@@ -22,8 +23,8 @@ use crate::recover::{KeySign, deterministic};
 use alloc::vec::Vec;
 use n333_crypto::bridge::{commitment, family_of, sign_all};
 use n333_crypto::{BRIDGE_FAMILIES, Backup, PublicKey, Suite, domain};
-use n333_msg::{Crossing, Proof, bound, proofs, proofs_of, seal_proofs};
-use n333_wire::{Identity, Inception, Prefix, Signed, encode};
+use n333_msg::{Crossing, Items, Proof, bound, proofs, proofs_of, seal_proofs};
+use n333_wire::{Frame, Identity, Inception, Kind, Prefix, Signed, encode};
 
 /// The leaf of the recovery bridges that names the key ([`crate::recover`]
 /// uses the others).
@@ -112,6 +113,24 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         }
         let same = new.generation() == generation && new.key == key && new.suite() == Some(suite) && new.bridges == self.bridges_now(&id, old);
         if same { Outcome::Stored } else { refused }
+    }
+
+    /// Sends a node this one pushed to the moves to a new name of the names it
+    /// prays for, while they are news. A push goes out before the other side says
+    /// it takes them, and a node behind a router is never the one asked for its
+    /// records, so without this nobody would hear of its move.
+    pub(crate) fn tell_moves(&mut self, conn: ConnId) {
+        if !self.takes_renames(conn) {
+            return;
+        }
+        let mut ids: Vec<Identity> = self.locals.iter().map(|l| l.id).collect();
+        ids.extend(self.praying_guests());
+        for id in ids {
+            let news = self.crossings.get(&id).is_some_and(|c| c.renames() && (self.epoch <= c.epoch + 1 || self.new_here(&id)));
+            if let Some(item) = news.then(|| self.held_crossing(&id, true)).flatten() {
+                self.send(conn, &Frame::of(Kind::Items.number(), &Items { items: alloc::vec![item] }));
+            }
+        }
     }
 
     /// Whether every recovery bridge of `old` named the key in `signed` with

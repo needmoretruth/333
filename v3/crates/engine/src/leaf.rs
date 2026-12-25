@@ -57,7 +57,7 @@ const LEAVES_HEAD: u64 = 32;
 impl<J: Journal, P: Platform> Engine<J, P> {
     /// Stores a checked value (once an epoch), holds it if it is the newest, and
     /// counts it if it came in time. Returns whether it made its identity present.
-    fn keep(&mut self, id: &Identity, epoch: u64, value: Value) -> bool {
+    pub(crate) fn keep(&mut self, id: &Identity, epoch: u64, value: Value) -> bool {
         if self.watch.find(id).is_none() {
             return false;
         }
@@ -156,7 +156,8 @@ impl<J: Journal, P: Platform> Engine<J, P> {
     /// Pushes the local identities' leaves of the current epoch, each made when
     /// the wire takes it (a node may run many identities).
     pub(crate) fn push_own(&mut self, conn: ConnId) {
-        let ids: Vec<Identity> = self.locals.iter().map(|l| l.id).collect();
+        let mut ids: Vec<Identity> = self.locals.iter().map(|l| l.id).collect();
+        ids.extend(self.praying_guests());
         self.queue_own(conn, ids);
     }
 
@@ -170,13 +171,16 @@ impl<J: Journal, P: Platform> Engine<J, P> {
         let mut out = Vec::new();
         let items = |item| Frame::of(Kind::Items.number(), &n333_msg::Items { items: alloc::vec![item] }).to_bytes();
         let bridges = self.takes_bridges(conn);
-        if let Some(rotation) = self.fresh_rotation(id, self.takes_renames(conn)).filter(|_| bridges) {
+        let carried = self.guest_records(id, conn);
+        let new_here = carried.is_some();
+        out.extend(carried.into_iter().flatten().map(items));
+        if let Some(rotation) = self.fresh_rotation(id, self.takes_renames(conn)).filter(|_| bridges && !new_here) {
             out.push(items(rotation));
         }
         let Some((_, e)) = self.watch.find(id) else {
             return out;
         };
-        let fresh = (e.stated != NONE && u64::from(e.stated) + 1 >= epoch).then_some(e.address_at);
+        let fresh = (!new_here && e.stated != NONE && u64::from(e.stated) + 1 >= epoch).then_some(e.address_at);
         if let Some(bytes) = fresh.and_then(|at| self.journal.read(Log::Address, at)) {
             out.push(items(n333_msg::Item { kind: Kind::Address.number(), bytes }));
         }

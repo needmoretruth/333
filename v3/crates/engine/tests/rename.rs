@@ -213,3 +213,25 @@ fn nothing_but_the_backup_moves_a_name() {
     assert!(net.node_mut(1).take_record(Kind::Recovery.number(), retire));
     assert!(!net.node_mut(1).take_record(KIND, late));
 }
+
+#[test]
+fn a_node_behind_a_router_tells_the_others_of_its_move() {
+    let mut net = Net::new(NET, 5);
+    for a in [Some("a:1"), None, Some("c:1"), Some("d:1")] {
+        net.add(a);
+    }
+    net.genesis(0);
+    for i in 1..4 {
+        net.join(i, 0);
+    }
+    net.run(6);
+    let (old, backup) = (net.id(1), Backup::from_bytes(net.machines[1].seed));
+    let (record, next, marks) = net.rename_record(1, &backup, 0x9000_0001);
+    let new = next.id;
+    net.rename(1, record, next, &marks);
+    net.run(3);
+    for w in 0..4 {
+        assert_eq!(seen(&net, w, new).expect("the new name is watched").was, vec![old], "{w}");
+        assert!(seen(&net, w, old).is_none(), "{w} still lists the old name");
+    }
+}
