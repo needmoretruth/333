@@ -200,7 +200,7 @@ fn walk(folder: Folder, dir: &Path, found: &mut Found) -> Result<(), Fault> {
         let Ok(m) = fs::symlink_metadata(&path) else { continue };
         if what != What::Other && m.is_symlink() {
             // The link is 333's by its name; where it leads is somebody's own.
-            found.left.extend(fs::canonicalize(&path));
+            found.left.extend(fs::canonicalize(&path).map(os::plain));
             found.ours.push(path);
             continue;
         }
@@ -239,7 +239,7 @@ fn checked(home: &Path) -> Result<PathBuf, Fault> {
     if !real.is_dir() || real.parent().is_none() || own.into_iter().any(|p| p.starts_with(&real)) || !marked(&real) {
         return Err(not());
     }
-    Ok(real)
+    Ok(os::plain(real))
 }
 
 /// What emptying `home` takes and leaves. Changes nothing.
