@@ -288,13 +288,15 @@ const QUIT: &str = "quit";
 /// so far, the button that stops it with the best name found and the one that makes
 /// none. `foot` when it is in the bar at the window's foot. Returns whether it showed.
 pub(super) fn searching(ui: &mut Ui, cx: &Cx<'_>, foot: bool) -> bool {
+    // Looked at again also before the search says anything: nothing else wakes the window
+    // when it begins, and the buttons that end it would wait for the mouse.
+    ui.ctx().request_repaint_after(Duration::from_millis(250));
     let Some(s) = standing(cx.home) else { return false };
     let (lang, mut t) = (cx.lang, cx.t);
     if foot {
         // On the bar at the foot, which has the grey of the buttons itself.
         (t.raised, t.raised_strong) = (t.raised_strong, t.edge_strong);
     }
-    ui.ctx().request_repaint_after(Duration::from_millis(250));
     let speed = speed(ui, &s);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a span shown to a person")]
     let average = rough(lang, (naming::expected_seconds(s.want, speed).round() as u64).max(1));

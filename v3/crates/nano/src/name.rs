@@ -61,6 +61,13 @@ pub(crate) fn progress_file(home: &Path) -> PathBuf {
     home.join("naming")
 }
 
+/// Says how the search stands, whole at every moment: the window reads this file while
+/// it is written, and one cut short looked like no search at all.
+fn tell(file: &Path, text: &str) {
+    let next = file.with_extension("new");
+    let _ = std::fs::write(&next, text).and_then(|()| std::fs::rename(&next, file));
+}
+
 /// Set by 333 Standard: the search's input is the window's and ends with it.
 const WINDOW_INPUT: &str = "N333_WINDOW_INPUT";
 
@@ -129,7 +136,7 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Re
     let mut quit = false;
     let mut report = |n: &Named| {
         let tried = n.upto.saturating_sub(start);
-        let _ = std::fs::write(&file, format!("want {want}\nthrees {}\ntried {tried}\nrate {}\nthreads {threads}\n", n.threes, rate.round()));
+        tell(&file, &format!("want {want}\nthrees {}\ntried {tried}\nrate {}\nthreads {threads}\n", n.threes, rate.round()));
         if let Ok(how) = std::fs::read_to_string(&halt) {
             quit |= how.trim() == QUIT;
             stop.store(true, Ordering::Relaxed);
@@ -140,7 +147,7 @@ pub(crate) fn find(home: &Path, unnamed: &Unnamed, created: u64, want: u8) -> Re
         }
     };
     // Shown at once: the first chain takes a moment before the first try.
-    let _ = std::fs::write(&file, format!("want {want}\nthrees 3\ntried 0\nrate {}\nthreads {threads}\n", rate.round()));
+    tell(&file, &format!("want {want}\nthrees 3\ntried 0\nrate {}\nthreads {threads}\n", rate.round()));
     let found = naming::search(unnamed, created, want, None, How::all(), &stop, &mut report);
     if terminal {
         n333_modkit::errln!();
