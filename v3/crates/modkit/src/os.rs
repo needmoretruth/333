@@ -144,12 +144,16 @@ pub fn user_folder(key: &str, plain: &str) -> Option<PathBuf> {
     Some(named(&dirs, key, &home).unwrap_or_else(|| home.join(plain))).filter(|p| *p != home && p.is_dir())
 }
 
-/// `path` made absolute with its links resolved, written as people and
-/// `cmd.exe` read it: Windows writes a resolved path as `\\?\C:\...`, and the
-/// `\\?\` is dropped from a plain drive path.
+/// `path` made absolute with its links resolved, written as [`plain`] does.
 #[must_use]
 pub fn resolved(path: &Path) -> PathBuf {
-    let p = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    plain(std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf()))
+}
+
+/// `p` as people and `cmd.exe` read it: Windows writes a resolved path as
+/// `\\?\C:\...`, and the `\\?\` is dropped from a plain drive path.
+#[must_use]
+pub fn plain(p: PathBuf) -> PathBuf {
     match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
         Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
         _ => p,
@@ -277,6 +281,8 @@ mod tests {
         assert!(program_name("333-nano").starts_with("333-nano"));
         assert!(request(Path::new("/nonexistent/control.sock"), "status", Duration::from_secs(1)).is_none());
         assert_eq!(resolved(Path::new("/nonexistent/x")), Path::new("/nonexistent/x"));
+        assert_eq!(plain(PathBuf::from(r"\\?\C:\Users\sun\a")), Path::new(r"C:\Users\sun\a"));
+        assert_eq!(plain(PathBuf::from(r"\\?\UNC\s\a")), Path::new(r"\\?\UNC\s\a"));
     }
 
     /// A node that is ending takes connections and answers none of them.

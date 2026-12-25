@@ -90,6 +90,19 @@ fn number(text: &str, (low, high): (usize, usize)) -> Option<usize> {
     text.trim().parse().ok().filter(|n| (low..=high).contains(n))
 }
 
+impl Wrong {
+    /// What its field should look like, for one that takes addresses: each in its own form.
+    #[must_use]
+    pub const fn form(self) -> &'static str {
+        match self {
+            Self::Listen => "set.bad_listen",
+            Self::Mainline | Self::Meets => "set.bad_host",
+            Self::Direct => "set.bad_direct",
+            _ => "set.bad_address",
+        }
+    }
+}
+
 impl Draft {
     /// The fields as `s` and the contacts file's text `contacts` say.
     #[must_use]

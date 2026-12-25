@@ -1,6 +1,6 @@
-# Reset and uninstall
+# Reset and delete
 
-Puts settings or data back to how they were at first, or takes 333 off this computer. Open it in the last row of the settings, "Reset and uninstall". Before you press anything it shows what goes and what stays, by name, folder and size, and then asks once more.
+Puts settings or data back to how they were at first, or takes 333 off this computer. Open it in the last row of the settings, "Reset and delete". Before you press anything it shows what goes and what stays, by name, folder and size, and then asks once more.
 
 ## Reset settings <!-- reset.settings -->
 

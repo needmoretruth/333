@@ -139,6 +139,9 @@ const fn on(b: bool) -> &'static str {
     if b { "on" } else { "off" }
 }
 
+/// The names of the node's own values among the settings a plugin gives ([`Worker::edited`]).
+const VALUES: [&str; 11] = ["encrypt", "neighbours", "watch", "history", "nearby", "mainline-dht", "default-sources", "serve", "push", "relay", "lookups"];
+
 impl Worker {
     fn plugins<R>(&self, f: impl FnOnce(&mut View) -> R) -> R {
         self.with(|s| f(&mut s.plugins))
@@ -355,15 +358,15 @@ impl Worker {
         let mut failed = Vec::new();
         self.carry_window(changes);
         let running = self.peek(|s| matches!(s.node, Node::Running | Node::Starting));
-        let edited = self.edited(changes);
+        let (before, edited) = (self.home.settings().ok(), self.edited(changes));
         let moves = changes.iter().any(|(n, _)| n == CONNECTION);
         // Stopped first: a node that is to go another way sends nothing on the way.
         let stopped = running && (edited.is_some() || moves);
         if stopped {
             self.stop();
         }
-        if let Some(settings) = edited
-            && let Err(e) = self.home.save_settings(&settings)
+        if let Some(settings) = &edited
+            && let Err(e) = self.home.save_settings(settings)
         {
             self.with(|s| s.problem = Some(e.to_string()));
         }
@@ -390,6 +393,14 @@ impl Worker {
         let why = self.peek(|s| s.problem.clone());
         if stopped {
             self.start();
+            // Values the node does not run with are taken back, as the user's own are.
+            if let Some(before) = before.filter(|_| edited.is_some())
+                && let Err(words) = self.came_up()
+            {
+                self.give_back(&before);
+                failed.extend(changes.iter().filter(|(n, _)| VALUES.contains(&n.as_str())).cloned());
+                self.with(|s| s.problem = Some(words));
+            }
             self.with(|s| s.problem = s.problem.take().or(why));
         }
         failed
@@ -414,7 +425,7 @@ impl Worker {
         }
     }
 
-    /// The node's settings with `changes`, when any of them is there.
+    /// The node's settings with `changes` ([`VALUES`]), when any of them is there.
     fn edited(&self, changes: &[(String, String)]) -> Option<n333_run_std::Settings> {
         let before = self.home.settings().ok()?;
         let mut s = before.clone();

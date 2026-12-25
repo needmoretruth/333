@@ -117,15 +117,16 @@ pub(super) fn value(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft, key: &'static str, 
     let t = cx.t;
     let untouched = untouched();
     let changed = !part.1(d, &untouched);
+    let bad = super::expert::trouble(cx, d, key);
     let mut back = false;
     place(ui, &t, key, |ui| {
         ui.add_space(13.0);
         let set = set(d);
         let whole = ui.available_width();
         if whole >= COLUMNS {
-            back = across(ui, cx, key, set, was, changed);
+            back = across(ui, cx, key, set, was, changed, bad.as_deref());
         } else {
-            back = stacked(ui, cx, key, set, was, changed);
+            back = stacked(ui, cx, key, set, was, changed, bad.as_deref());
         }
         manual::under(ui, cx, key);
         ui.add_space(13.0);
@@ -135,8 +136,16 @@ pub(super) fn value(ui: &mut Ui, cx: &Cx<'_>, d: &mut Draft, key: &'static str, 
     }
 }
 
+/// What is wrong with the value, right under its field.
+fn wrong(ui: &mut Ui, cx: &Cx<'_>, bad: Option<&str>) {
+    if let Some(text) = bad {
+        ui.add_space(6.0);
+        widgets::note(ui, RichText::new(text).size(cx.t.look.meta).color(cx.t.bad));
+    }
+}
+
 /// The three columns of a wide window.
-fn across(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed: bool) -> bool {
+fn across(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed: bool, bad: Option<&str>) -> bool {
     let whole = ui.available_width();
     let top = |ui: &mut Ui, width: f32, add: &mut dyn FnMut(&mut Ui)| {
         ui.vertical(|ui| {
@@ -156,6 +165,7 @@ fn across(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed:
                 let wide = s.wide();
                 s.draw(ui, cx, key, wide);
             }
+            wrong(ui, cx, bad);
         });
         ui.add_space(8.0);
         let place = vec2(FIRST, cx.t.look.control);
@@ -166,7 +176,7 @@ fn across(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed:
 
 /// The same without columns: a switch or a number beside the name, a longer field across
 /// the card under it, and what a changed value was at first under both.
-fn stacked(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed: bool) -> bool {
+fn stacked(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed: bool, bad: Option<&str>) -> bool {
     let whole = ui.available_width();
     let wide = set.wide();
     if wide <= NUMBER {
@@ -183,6 +193,7 @@ fn stacked(ui: &mut Ui, cx: &Cx<'_>, key: &str, set: Set<'_>, was: &str, changed
         ui.add_space(8.0);
         set.draw(ui, cx, key, whole);
     }
+    wrong(ui, cx, bad);
     if !changed {
         return false;
     }

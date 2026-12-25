@@ -33,6 +33,7 @@ pub struct Item<'a> {
     value: &'a str,
     tone: Option<Color32>,
     bad: bool,
+    keep: f32,
     mark: Option<&'a dyn Fn(&mut Ui)>,
 }
 
@@ -66,7 +67,7 @@ impl<'a> Item<'a> {
     /// A row called `title`.
     #[must_use]
     pub const fn new(title: &'a str) -> Self {
-        Self { title, icon: "", about: "", value: "", tone: None, bad: false, mark: None }
+        Self { title, icon: "", about: "", value: "", tone: None, bad: false, keep: 0.0, mark: None }
     }
 
     /// With the icon `name` before the name.
@@ -97,6 +98,14 @@ impl<'a> Item<'a> {
         self
     }
 
+    /// With at least this much room for its value, for one that changes by itself: the
+    /// sentence beside it breaks alike whatever it says, and nothing under it moves.
+    #[must_use]
+    pub const fn keeps(mut self, room: f32) -> Self {
+        self.keep = room;
+        self
+    }
+
     /// In red: for what cannot be undone.
     #[must_use]
     pub const fn bad(mut self) -> Self {
@@ -123,7 +132,7 @@ impl<'a> Item<'a> {
         let mark = if self.mark.is_some() { MARK } else { 0.0 };
         let set = |text: &str, font: FontId, ink: Color32, wide: f32| (!text.is_empty()).then(|| ui.painter().layout(text.into(), font, ink, wide.max(60.0)));
         let value = set(self.value, small.clone(), self.tone.unwrap_or(t.dim), whole - lead);
-        let value_wide = value.as_ref().map_or(0.0, |g| g.size().x + GAP);
+        let value_wide = value.as_ref().map_or(0.0, |g| g.size().x.max(self.keep) + GAP);
         // The value stands beside the name while both have room, else under it.
         let name_wide = ui.painter().layout_no_wrap(self.title.into(), name.clone(), ink).size().x;
         let beside = value.as_ref().is_some_and(|g| g.rows.len() == 1) && value_wide + mark + name_wide.min(BESIDE) <= room;

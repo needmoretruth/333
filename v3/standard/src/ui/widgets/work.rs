@@ -76,6 +76,27 @@ pub fn stand(ui: &mut Ui, t: &Tokens, how: Work, title: &str, about: &str, go: &
     })
 }
 
+/// The same in one line, for a bar: how what its buttons do goes.
+pub fn stand_line(ui: &mut Ui, t: &Tokens, how: Work, text: &str) {
+    ui.spacing_mut().item_spacing.x = 10.0;
+    let (at, _) = ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+    let ink = match how {
+        Work::Failed => t.bad,
+        _ => t.ink,
+    };
+    if how == Work::Running {
+        turning(ui, t, at.center());
+    } else {
+        let (icon, colour) = match how {
+            Work::Done => ("circle-check", t.dot_good),
+            Work::Failed => ("circle-alert", t.bad),
+            _ => ("info", t.dim),
+        };
+        logo::icon(&mut ui.new_child(UiBuilder::new().max_rect(at)), icon, 20.0, colour);
+    }
+    note(ui, RichText::new(text).size(t.look.label).color(ink));
+}
+
 /// A ring with a part of it lit, going round while something is being done.
 fn turning(ui: &Ui, t: &Tokens, c: egui::Pos2) {
     let p = ui.painter();
