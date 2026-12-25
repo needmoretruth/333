@@ -184,9 +184,9 @@ struct Asked<T> {
     again: bool,
 }
 
-/// Holds `asked`, which begins a search for `threes`, until the user agreed to how
+/// Holds `asked`, which begins a search for `threes` (one for each of `names`), until the user agreed to how
 /// long that takes: at once up to a day, asked once over it and twice over a week.
-pub(super) fn agreed<T: Clone + Send + Sync + 'static>(ui: &Ui, cx: &Cx<'_>, id: Id, threes: u8, asked: Option<T>) -> Option<T> {
+pub(super) fn agreed<T: Clone + Send + Sync + 'static>(ui: &Ui, cx: &Cx<'_>, id: Id, (threes, names): (u8, u32), asked: Option<T>) -> Option<T> {
     let (lang, t, id) = (cx.lang, cx.t, id.with("agreed"));
     let held = asked.map(|what| Asked { what, again: false }).or_else(|| ui.data(|d| d.get_temp::<Asked<T>>(id)))?;
     let done = |ui: &Ui| ui.data_mut(|d| d.remove::<Asked<T>>(id));
@@ -195,7 +195,8 @@ pub(super) fn agreed<T: Clone + Send + Sync + 'static>(ui: &Ui, cx: &Cx<'_>, id:
         return Some(held.what);
     }
     ui.data_mut(|d| d.insert_temp(id, held.clone()));
-    let speed = rate(ui, cx)?;
+    // All of them at once take as long as one does at a part of the speed.
+    let speed = rate(ui, cx)? / f64::from(names.max(1));
     let seconds = naming::expected_seconds(threes, speed);
     let long = wait(seconds);
     if long < Wait::Days {

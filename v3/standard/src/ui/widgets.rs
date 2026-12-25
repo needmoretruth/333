@@ -13,10 +13,12 @@
 //!   [`secret`]; the name of a page: [`page_title`]
 
 mod item;
+mod number;
 mod tile;
 mod work;
 pub(crate) use item::badge;
 pub use item::{Item, icon_button, page_title, search, way};
+pub use number::{held, number};
 pub use tile::{Tile, tiles};
 pub use work::{Hidden, Work, secret, stand};
 
@@ -662,6 +664,26 @@ pub fn row<R>(ui: &mut Ui, height: f32, left: impl FnOnce(&mut Ui), right: impl 
     l.set_clip_rect(left_rect.expand2(vec2(0.0, height / 2.0)).intersect(ui.clip_rect()));
     left(&mut l);
     out
+}
+
+/// Lines one under the other in the middle of a row's height, whatever they come to:
+/// how tall they are is known once they are drawn, and they are drawn again when it was
+/// another.
+pub fn centred(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    let id = ui.next_auto_id().with("centred");
+    let at = ui.available_rect_before_wrap();
+    let known = ui.data(|d| d.get_temp::<f32>(id));
+    let top = at.top() + ((at.height() - known.unwrap_or(at.height())) / 2.0).max(0.0);
+    let place = Rect::from_min_max(pos2(at.left(), top.round()), at.max);
+    let mut lines = ui.new_child(UiBuilder::new().max_rect(place).layout(Layout::top_down(Align::Min)));
+    lines.spacing_mut().item_spacing.y = 0.0;
+    add(&mut lines);
+    let drawn = lines.min_rect();
+    if known.is_none_or(|k| (k - drawn.height()).abs() > 0.5) {
+        ui.data_mut(|d| d.insert_temp(id, drawn.height()));
+        ui.ctx().request_discard("the height of the lines is known now");
+    }
+    ui.advance_cursor_after_rect(drawn);
 }
 
 /// A hairline across the width, between rows.

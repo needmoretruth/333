@@ -57,7 +57,7 @@ fn identity_lines(identities: &[n333_engine::IdentityStatus]) -> String {
     let mut out = String::new();
     for m in identities {
         out.push_str(&format!(
-            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={} owner={:016x} threes={} praying={} took={} guest={} was={}\n",
+            "identity {} local={} seen={} present={} absent={} standing={} now={} reachable={} duplicity={} rotated={} owner={:016x} threes={} praying={} last={} took={} guest={} was={}\n",
             m.id.text(),
             u8::from(m.local),
             m.seen_for,
@@ -71,10 +71,23 @@ fn identity_lines(identities: &[n333_engine::IdentityStatus]) -> String {
             m.owner,
             m.id.threes(),
             u8::from(m.praying),
+            m.last.map_or_else(|| "-".to_string(), |e| e.to_string()),
             u8::from(m.took),
             u8::from(m.guest),
             if m.was.is_empty() { "-".to_string() } else { m.was.iter().map(n333_wire::Identity::text).collect::<Vec<_>>().join(",") }
         ));
+    }
+    out
+}
+
+/// One `node-holds` line per node of this process (spec/stable.md 10): what it
+/// holds of its own, `files` being the bytes of each one's files beside the journal,
+/// in the order the process runs them.
+#[must_use]
+pub(crate) fn holds_lines(engine: &Node, files: &[u64]) -> String {
+    let mut out = String::new();
+    for (i, h) in engine.held().iter().enumerate() {
+        out.push_str(&format!("node-holds {} memory={} disk={}\n", h.id.text(), h.memory, h.disk + files.get(i).copied().unwrap_or(0)));
     }
     out
 }

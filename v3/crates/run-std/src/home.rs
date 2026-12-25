@@ -389,6 +389,21 @@ impl Home {
         write_identity(file, seed, inception, record)
     }
 
+    /// The bytes of each stored identity's files, in the order made, read from the
+    /// folder alone: no seed is read for it.
+    #[must_use]
+    pub fn identity_sizes(&self) -> Vec<u64> {
+        let dir = self.dir.join("identities");
+        let mut files: Vec<(u32, u64)> = Vec::new();
+        for e in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let Some(n) = e.file_name().to_str().and_then(|n| n.parse().ok()) else { continue };
+            let bridges = fs::metadata(roots_file(&e.path())).map_or(0, |m| m.len());
+            files.push((n, e.metadata().map_or(0, |m| m.len()) + bridges));
+        }
+        files.sort_unstable();
+        files.into_iter().map(|(_, bytes)| bytes).collect()
+    }
+
     /// Every stored identity, in the order made.
     ///
     /// # Errors

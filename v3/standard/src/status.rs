@@ -134,6 +134,8 @@ pub struct Status {
     /// The name searched ahead of a named switch, from its `name-ahead` line:
     /// the 3s wanted, the most found, and whether the search is done.
     pub ahead: Option<(u8, u8, bool)>,
+    /// What went over its connections, when the node counts it.
+    pub traffic: Option<Traffic>,
 }
 
 /// A name the node watches.
@@ -163,6 +165,23 @@ pub struct Name {
     pub present: u64,
     /// The names it had before, the last one first (spec/stable.md 12.9).
     pub was: Vec<String>,
+    /// The last epoch this node saw a prayer of it in, when the node says it.
+    pub last: Option<u64>,
+    /// For one of this node's own: the memory and the disk it alone takes, as the node
+    /// measured them (`node-holds`).
+    pub holds: Option<(u64, u64)>,
+}
+
+/// What the node sent and received since it started: the bytes, and when that was (unix
+/// seconds).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Traffic {
+    /// Bytes to other nodes.
+    pub sent: u64,
+    /// Bytes from them.
+    pub received: u64,
+    /// When it started.
+    pub since: u64,
 }
 
 /// One entry of a tag ranking as the node lists it.
@@ -198,7 +217,27 @@ impl Status {
         let was = field(rest, "was").filter(|w| *w != "-").map(|w| w.split(',').map(String::from).collect()).unwrap_or_default();
         let owner = field(rest, "owner").unwrap_or_default().to_string();
         let seen = field(rest, "seen").and_then(|n| n.parse().ok()).unwrap_or(0);
-        Arc::make_mut(&mut self.names).push(Name { id, threes, own, owner, mine: own, believer, praying: is("praying"), took: is("took"), seen, present, was });
+        let last = field(rest, "last").and_then(|n| n.parse().ok());
+        let (mine, praying, took) = (own, is("praying"), is("took"));
+        Arc::make_mut(&mut self.names).push(Name { id, threes, own, owner, mine, believer, praying, took, seen, present, was, last, holds: None });
+    }
+
+    /// One `node-holds` line: what one of its own nodes takes for itself.
+    fn holds_line(&mut self, rest: &str) {
+        let id = rest.split(' ').next().unwrap_or_default();
+        let n = |key: &str| field(rest, key).and_then(|v| v.parse().ok());
+        if let Some(name) = Arc::make_mut(&mut self.names).iter_mut().find(|n| n.id == id) {
+            name.holds = n("memory").zip(n("disk"));
+        }
+    }
+
+    /// Leaves out the nodes of this user that were `removed` on this computer: the network
+    /// knows them for a while yet, and to the user they are gone.
+    pub fn without(&mut self, removed: impl Fn(&str) -> bool) {
+        let gone = |n: &Name| n.mine && !n.own && removed(&n.id);
+        if self.names.iter().any(gone) {
+            Arc::make_mut(&mut self.names).retain(|n| !gone(n));
+        }
     }
 
     /// Reads an answer (without its `api 1` line). Unknown lines are skipped, so a
@@ -258,6 +297,11 @@ impl Status {
                     s.vpn = Some((name, field(rest, "up") == Some("1")));
                 }
                 "identity" => s.identity_line(rest),
+                "node-holds" => s.holds_line(rest),
+                "traffic" => {
+                    let n = |k: &str| field(rest, k).and_then(|v| v.parse().ok()).unwrap_or(0);
+                    s.traffic = Some(Traffic { sent: n("sent"), received: n("received"), since: n("since") });
+                }
                 "name-ahead" => {
                     let n = |k: &str| field(rest, k).and_then(|v| v.parse::<u8>().ok()).unwrap_or(0);
                     s.ahead = Some((n("want"), n("threes"), field(rest, "complete") == Some("1")));
@@ -319,7 +363,7 @@ impl Status {
                 n.believer |= o.believer;
                 n.praying |= o.praying;
                 n.took |= o.took;
-                (n.seen, n.present) = (n.seen.max(o.seen), n.present.max(o.present));
+                (n.seen, n.present, n.last) = (n.seen.max(o.seen), n.present.max(o.present), n.last.max(o.last));
             }
         }
         names.retain(|n| !left.contains_key(&n.id));
@@ -407,6 +451,20 @@ mod tests {
         module-problem meet cannot listen\nmodule-notice meet listening\nmodule-value meet listening 10.0.0.1:3330\nsomething-new 1\n\
         tags counted=40 tagged=12 estimate=4000 places=1 words=1\ntag-affiliation CN-3 count=5 share=12.5 weight=500\n\
         tag-affiliation none count=35 share=87.5 weight=3500\ntag-message TRUTH count=7 share=17.5 weight=700\n";
+
+    #[test]
+    fn what_a_node_takes_and_when_it_last_prayed_are_read() {
+        let mut s = Status::parse(
+            "identity 333a local=1 owner=aa last=70\nidentity 333b local=0 owner=aa last=68\nidentity 333c local=0 owner=bb last=-\n\
+             node-holds 333a memory=5400 disk=39000\nnode-holds 333z memory=1 disk=1\ntraffic sent=10 received=20 since=30\n",
+        );
+        let of = |s: &Status| s.names.iter().map(|n| (n.last, n.holds)).collect::<Vec<_>>();
+        assert_eq!(of(&s), [(Some(70), Some((5400, 39000))), (Some(68), None), (None, None)]);
+        assert_eq!(s.traffic, Some(Traffic { sent: 10, received: 20, since: 30 }));
+        // Only a node of the user's own can have been removed here.
+        s.without(|id| id != "333a");
+        assert_eq!(s.names.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["333a", "333c"]);
+    }
 
     #[test]
     fn the_first_name_stays_first_while_it_moves() {

@@ -41,6 +41,7 @@ pub mod socks;
 mod status;
 pub mod tags;
 mod tickets;
+mod traffic;
 mod upnp;
 pub mod vpn;
 mod wire_log;

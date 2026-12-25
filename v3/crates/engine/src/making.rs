@@ -125,6 +125,11 @@ pub struct Ready {
 }
 
 impl Ready {
+    /// The bytes it holds beside itself.
+    pub(crate) fn len(&self) -> usize {
+        self.record.len() + self.marks.len() + self.address.as_ref().map_or(0, Vec::len)
+    }
+
     /// The identity it goes on as.
     #[must_use]
     pub const fn next(&self) -> &Local {

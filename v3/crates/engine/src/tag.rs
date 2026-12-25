@@ -40,6 +40,12 @@ pub(crate) struct TagBook {
 }
 
 impl TagBook {
+    /// The bytes it holds for `id`.
+    pub(crate) fn held(&self, id: &Identity) -> usize {
+        let own = self.own.get(id).map_or(0, |_| size_of::<(Identity, (u64, Said))>());
+        own + self.shown.get(id).map_or(0, |_| size_of::<(Identity, (u64, Tag))>())
+    }
+
     /// The tag of `id` is this node's to say no longer.
     pub(crate) fn forget_own(&mut self, id: &Identity) {
         self.own.remove(id);

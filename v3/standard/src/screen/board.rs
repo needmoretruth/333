@@ -172,6 +172,42 @@ fn plugged(ui: &Ui) -> bool {
     there
 }
 
+/// What a set-up board says of itself, for the page that lists the machines.
+pub(super) struct Facts {
+    /// Its node's name.
+    pub id: String,
+    /// The version of its firmware.
+    pub build: String,
+    /// The memory it uses and has left, and the storage it fills of what it has; none
+    /// where its firmware does not say.
+    pub memory: Option<String>,
+    pub storage: Option<String>,
+}
+
+/// How much of the board's flash one block of its journal is.
+const BLOCK: u64 = 64 << 10;
+/// The blocks its journal keeps empty, or one or two that it is about to.
+const SPARE: u64 = 4;
+
+/// The board that is plugged in, once it has a name.
+pub(super) fn facts(cx: &Cx<'_>) -> Option<Facts> {
+    let module = cx.snap.status.as_ref()?.module(NAME)?;
+    let Board::On(build, id, _) = Board::read(module.value("board")?) else { return None };
+    let holds = module.value("board-holds").unwrap_or_default();
+    let n = |key: &str| holds.split(' ').find_map(|w| w.strip_prefix(key)?.strip_prefix('=')?.parse::<u64>().ok());
+    let left = n("free").map(|f| f + n("psram").unwrap_or(0));
+    let start = n("boot").map(|b| b + n("boot-psram").unwrap_or(0));
+    let size = |n: u64| crate::catalog::bytes(cx.lang, n);
+    let of = |used: u64, left: u64| say(cx.lang, "nodes.board.of", &[&size(used), &size(left)]);
+    let memory = start.zip(left).map(|(s, l)| of(s.saturating_sub(l), l));
+    let storage = n("blocks").zip(n("of")).map(|(b, all)| {
+        // Full is how it always is after a while: it lets go of what nobody needs to
+        // write the next (the firmware's journal), so nothing about it runs out.
+        if all.saturating_sub(b) <= SPARE { say(cx.lang, "nodes.board.round", &[&size(all * BLOCK)]) } else { of(b * BLOCK, all.saturating_sub(b) * BLOCK) }
+    });
+    Some(Facts { id, build, memory, storage })
+}
+
 /// The two lines of `words`, the first in the text's size.
 fn said(ui: &mut Ui, cx: &Cx<'_>, (head, under): &(String, String)) {
     let t = cx.t;

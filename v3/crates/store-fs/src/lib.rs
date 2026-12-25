@@ -368,6 +368,10 @@ impl Journal for FsJournal {
         self.logs.get(&log)?.find(at).map(|r| r.len)
     }
 
+    fn stored(&self, log: Log, at: u32) -> Option<u64> {
+        self.logs.get(&log)?.find(at).map(|r| r.span())
+    }
+
     fn positions(&self, log: Log) -> Vec<u32> {
         self.logs.get(&log).map(|l| l.recs.iter().map(|r| r.pos).collect()).unwrap_or_default()
     }
@@ -405,6 +409,14 @@ impl Journal for FsJournal {
 
     fn get(&self, key: &str) -> Option<Vec<u8>> {
         value(&self.dir, key)
+    }
+
+    fn value_size(&self, key: &str) -> Option<u64> {
+        safe_key(key).then(|| fs::metadata(self.dir.join("values").join(key)).ok().map(|m| m.len())).flatten()
+    }
+
+    fn record_memory(&self) -> usize {
+        size_of::<Rec>()
     }
 
     fn remove(&mut self, key: &str) {
