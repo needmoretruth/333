@@ -6,8 +6,8 @@
 # The app goes to ~/.local/share/333-standard, with an entry in the desktop's
 # menu. It asks for no password and needs no internet. Run again from a newer
 # app, it takes the older one's place; your 333 itself (~/.333-nano) stays as it
-# is. To take the app away, delete that folder and
-# ~/.local/share/applications/333-standard.desktop.
+# is. To take the app away, use the end of its settings, or run
+# ~/.local/share/333-standard/333-nano uninstall
 set -eu
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)

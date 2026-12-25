@@ -31,4 +31,17 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/333/333-install</annotate>
   </action>
+  <action id="dev.the333.standard.remove">
+    <description>Remove 333 Standard</description>
+    <description xml:lang="ko">333 스탠다드 삭제</description>
+    <message>333 Standard is about to be removed from this computer</message>
+    <message xml:lang="ko">이 컴퓨터에서 333 스탠다드를 삭제합니다</message>
+    <icon_name>333-standard</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/333/remove</annotate>
+  </action>
 </policyconfig>

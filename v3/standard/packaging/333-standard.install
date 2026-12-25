@@ -1,5 +1,9 @@
 # Run by pacman. What 333-install keeps goes with the package; a node's home stays.
+pre_remove() {
+  # Its nodes stop as it goes, and no longer start with the computer.
+  /usr/lib/333/333-install leave >/dev/null 2>&1 || :
+}
 post_remove() {
   rm -rf /var/lib/333-standard
-  rm -f /etc/polkit-1/rules.d/49-333-standard-*.rules
+  rm -f /etc/polkit-1/rules.d/49-333-standard-*.rules /etc/polkit-1/localauthority/50-local.d/49-333-standard-*.pkla
 }

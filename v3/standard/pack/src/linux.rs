@@ -9,9 +9,9 @@
 //! - `usr/lib/333/lyrebird`, `snowflake-client`: the Tor bridge programs;
 //! - `usr/lib/333/install.sh`: puts the app among a person's apps where it was
 //!   handed over as files, with no package (`n333_modkit::app`);
-//! - `usr/lib/333/333-install` and `update`, with their polkit actions: bring an
-//!   installed app to a newer version, from its own window (`n333-install`). Each
-//!   package says its kind for it in `usr/lib/333/package`;
+//! - `usr/lib/333/333-install`, `update` and `remove`, with their polkit actions:
+//!   bring an installed app to a newer version, or take it away, from its own window
+//!   (`n333-install`). Each package says its kind for it in `usr/lib/333/package`;
 //! - `usr/lib/333/333-plugin`: opens plugins and runs what they bring, apart from
 //!   the window;
 //! - `usr/lib/udev/rules.d/70-333-boards.rules`: lets the person at the
@@ -30,6 +30,9 @@ const ABOUT: &str = "333 Standard, a 333 node with its window
 /// Run by dpkg: what 333-install keeps goes with the package; a node's home stays.
 const POSTRM: &str = "#!/bin/sh\nset -e\nif [ \"$1\" = remove ] || [ \"$1\" = purge ]; then\n  rm -rf /var/lib/333-standard\n  rm -f /etc/polkit-1/rules.d/49-333-standard-*.rules /etc/polkit-1/localauthority/50-local.d/49-333-standard-*.pkla\nfi\n";
 
+/// Run by dpkg before the files go: its nodes stop, and no longer start with the computer.
+const PRERM: &str = "#!/bin/sh\nset -e\nif [ \"$1\" = remove ]; then\n  /usr/lib/333/333-install leave >/dev/null 2>&1 || :\nfi\n";
+
 /// Lays out the files every Linux package installs under `out/usr`.
 ///
 /// # Errors
@@ -44,6 +47,7 @@ pub(crate) fn tree(bin: &Path, modules: &Path, transports: Option<&Path>, board:
         install(&bin.join(p), &usr.join("lib/333").join(p), 0o755)?;
     }
     put(&usr.join("lib/333/update"), files::UPDATE_SH.as_bytes(), 0o755)?;
+    put(&usr.join("lib/333/remove"), files::REMOVE_SH.as_bytes(), 0o755)?;
     put(&usr.join("share/polkit-1/actions/dev.the333.standard.policy"), files::POLICY.as_bytes(), 0o644)?;
     crate::other::board_images(board, &usr.join("lib/333/esp32"))?;
     put(&usr.join("lib/udev/rules.d/70-333-boards.rules"), files::BOARD_RULES.as_bytes(), 0o644)?;
@@ -104,6 +108,7 @@ pub(crate) fn deb(tree: &Path, version: &str, file: &Path) -> Result {
     let package = w.join("package");
     copy_tree(tree, &package)?;
     put(&package.join("usr/lib/333").join(n333_modkit::update::PACKAGE), b"deb\n", 0o644)?;
+    put(&package.join("DEBIAN/prerm"), PRERM.as_bytes(), 0o755)?;
     put(&package.join("DEBIAN/postrm"), POSTRM.as_bytes(), 0o755)?;
     let usr_bin = package.join("usr/bin");
     let glibc = glibc(&[&usr_bin.join("333-standard"), &usr_bin.join("333-nano")])?;
