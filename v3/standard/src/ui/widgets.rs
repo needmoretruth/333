@@ -668,8 +668,8 @@ pub fn row<R>(ui: &mut Ui, height: f32, left: impl FnOnce(&mut Ui), right: impl 
 
 /// Lines one under the other in the middle of a row's height, whatever they come to:
 /// how tall they are is known once they are drawn, and they are drawn again when it was
-/// another.
-pub fn centred(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+/// another. Returns how tall they are.
+pub fn centred(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> f32 {
     let id = ui.next_auto_id().with("centred");
     let at = ui.available_rect_before_wrap();
     let known = ui.data(|d| d.get_temp::<f32>(id));
@@ -684,6 +684,7 @@ pub fn centred(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
         ui.ctx().request_discard("the height of the lines is known now");
     }
     ui.advance_cursor_after_rect(drawn);
+    drawn.height()
 }
 
 /// A hairline across the width, between rows.
